@@ -114,8 +114,8 @@ To hear what your phone plays (music, videos, app sounds) through your PC's spea
 - It's the same sound mirroring sends: on Android 10 and newer, apps that allow their audio to be captured (most media and games). Calls aren't included.
 - The sound goes compressed (Opus), about 16 KB/s instead of 190 KB/s, when both apps are 0.1.7 or later and the phone runs Android 10 or later. That keeps it smooth over a slow connection or the relay. With an older app on either side, it goes uncompressed as before.
 - On Linux, the PC plays it with `pacat`, `pw-play` or `aplay` (in `pulseaudio-utils`, `pipewire-bin` or `alsa-utils`). With none of them, the PC says so and stops, rather than leave the phone sharing into nothing.
-- Your phone goes quiet while its sound plays on the PC. Without `Elevated` it turns its media volume down to 0 and back up when you turn this off (if you turned the volume up yourself meanwhile, yours stays).
-- Use **Volume** next to **Stop** in the phone's sharing banner to change the PC playback level. The chevron folds the slider, and the banner follows the PC's **Phone sound volume** slider and Android's cast volume.
+- The phone's own volume buttons stay with the phone. With `Elevated` the PC's level doesn't follow the phone's volume, and without it the phone keeps playing the sound aloud.
+- Use **Volume** next to **Stop** in the phone's sharing banner to change the PC playback level. The chevron folds the slider, and the banner follows the PC's **Phone sound volume** slider.
 - Opening the phone's mirror window takes over, since that brings the sound with the picture. Turn it off on the PC, or tap **Stop** on the phone.
 
 ### 4. Phone as Microphone

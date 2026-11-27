@@ -116,7 +116,7 @@ means 0, so PCs and phones that predate sessions work as before.
 - `mirror.volume` (either way, `level` 0 to 100): how loud the PC plays the
   phone's sound, apart from the PC's own volume (#577). The PC sends it when
   its slider moves and when the sound starts; the phone sends it when its
-  volume keys are pressed while its sound plays on the PC on its own. Only
+  sharing banner's volume moves while its sound plays on the PC on its own. Only
   between devices that both offer `mirror.volume`, with `mirroring` on. Not
   answered.
 - `mirror.power` (PC → phone): update `stay_awake` and `screen_off` while

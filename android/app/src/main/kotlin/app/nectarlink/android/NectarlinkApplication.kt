@@ -68,8 +68,8 @@ class NectarlinkApplication : Application(), DefaultLifecycleObserver {
             BankingPause.init(this)
             BankingPause.restoreIfStranded(this)
         }
-        // The media volume, if the app stopped while the phone's sound played on the PC.
-        app.nectarlink.android.mirror.PhoneQuiet.end(this)
+        // The media volume, left at zero by an earlier version of sound sharing.
+        app.nectarlink.android.mirror.PhoneQuiet.restore(this)
         // The call volume, if it stopped while a call's sound was on a PC (#133).
         app.nectarlink.android.calls.CallEarpiece.end(this)
         Elevated.init(this)
