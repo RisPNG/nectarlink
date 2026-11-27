@@ -1463,8 +1463,6 @@ Item {
 
                 // Calls through this PC (call.audio): what a phone call uses here.
                 Card {
-                    readonly property bool platformExcluded: Qt.platform.os !== "windows" && !page.onMac
-                    visible: !platformExcluded
                     width: parent.width
                     Column {
                         width: parent.width
