@@ -3021,6 +3021,11 @@
         <source>The phone isn&apos;t connected.</source>
         <translation>휴대폰이 연결되어 있지 않습니다.</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="136"/>
+        <source>The PC couldn&apos;t play the call.</source>
+        <translation>PC에서 통화를 재생할 수 없습니다.</translation>
+    </message>
 </context>
 <context>
     <name>CallsPage</name>
@@ -14153,6 +14158,16 @@ What it needs
         <location filename="../qml/components/MediaHandoffToggles.qml" line="100"/>
         <source>Playing %1&apos;s sound</source>
         <translation>%1의 소리 재생 중</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="102"/>
+        <source>Waiting for %1</source>
+        <translation>%1 기다리는 중</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="101"/>
+        <source>Ready to play calls</source>
+        <translation>통화를 재생할 준비됨</translation>
     </message>
 </context>
 <context>
