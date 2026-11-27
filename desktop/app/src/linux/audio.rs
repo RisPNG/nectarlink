@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional permission: LICENSES/APP-STORE-EXCEPTION.md
-//! Linux speaker volume, mute, output device enumeration, microphone mute
+//! Linux speaker volume, mute, audio device enumeration, microphone mute
 //! state, and event-driven change notifications via PipeWire (`wpctl`) and
 //! PulseAudio (`pactl`).
 
@@ -57,6 +57,44 @@ pub(crate) fn parse_pactl_volume_and_mute(vol_out: &str, mute_out: Option<&str>)
     let pct = pct_val.round().clamp(0.0, 100.0) as u8;
     let muted = mute_out.and_then(parse_pactl_mute).unwrap_or(false);
     Some((pct, muted))
+}
+
+/// Parses `pactl list sources` with the default source into sorted `AudioOutputDevice` entries (default first, then alphabetical by name).
+fn parse_pactl_sources(list_out: &str, default: Option<&str>) -> Vec<AudioOutputDevice> {
+    let default = default.map(str::trim).filter(|s| !s.is_empty());
+    let mut out = Vec::new();
+    let mut current_id: Option<String> = None;
+    let mut current_desc: Option<String> = None;
+
+    let flush = |id: &mut Option<String>, desc: &mut Option<String>, out: &mut Vec<AudioOutputDevice>| {
+        let desc = desc.take();
+        if let Some(id) = id.take().filter(|name| !name.ends_with(".monitor")) {
+            let name = desc.filter(|d| !d.is_empty()).unwrap_or_else(|| id.clone());
+            let is_default = default == Some(id.as_str());
+            out.push(AudioOutputDevice { id, name, is_default });
+        }
+    };
+
+    for raw_line in list_out.lines() {
+        let line = raw_line.trim();
+        if line.starts_with("Source #") {
+            flush(&mut current_id, &mut current_desc, &mut out);
+        } else if let Some(rest) = line.strip_prefix("Name:") {
+            let id = rest.trim();
+            if !id.is_empty() && current_id.is_none() {
+                current_id = Some(id.to_owned());
+            }
+        } else if let Some(rest) = line.strip_prefix("Description:") {
+            let desc = rest.trim();
+            if !desc.is_empty() && current_desc.is_none() {
+                current_desc = Some(desc.to_owned());
+            }
+        }
+    }
+    flush(&mut current_id, &mut current_desc, &mut out);
+
+    out.sort_by(|a, b| b.is_default.cmp(&a.is_default).then_with(|| a.name.cmp(&b.name)));
+    out
 }
 
 /// Parses `pactl list sinks` output into outputs with their own volume and mute
@@ -123,9 +161,9 @@ pub(crate) fn parse_pactl_outputs(list_out: &str, default_sink: Option<&str>) ->
 
 /// Parses the `Sinks:` section of `wpctl status` into sorted `AudioOutputDevice`
 /// entries (default first, then alphabetical by name).
-pub(crate) fn parse_wpctl_status_sinks(status_out: &str) -> Vec<AudioOutputDevice> {
+fn parse_wpctl_devices(status_out: &str, section: &str) -> Vec<AudioOutputDevice> {
     let mut out = Vec::new();
-    let mut in_sinks = false;
+    let mut in_section = false;
 
     for raw_line in status_out.lines() {
         let stripped = raw_line
@@ -136,11 +174,11 @@ pub(crate) fn parse_wpctl_status_sinks(status_out: &str) -> Vec<AudioOutputDevic
         if stripped.is_empty() {
             continue;
         }
-        if stripped == "Sinks:" {
-            in_sinks = true;
+        if stripped == section {
+            in_section = true;
             continue;
         }
-        if !in_sinks {
+        if !in_section {
             continue;
         }
         let has_tree_indent =
@@ -189,13 +227,13 @@ pub(crate) fn resolve_wpctl_sink_node_id(
     if trimmed.chars().all(|c| c.is_ascii_digit()) {
         return Some(trimmed.to_owned());
     }
-    for sink in parse_wpctl_status_sinks(status_out) {
+    for sink in parse_wpctl_devices(status_out, "Sinks:") {
         if sink.id == trimmed || sink.name.eq_ignore_ascii_case(trimmed) {
             return Some(sink.id);
         }
     }
     if let Some(name_out) = status_name_out {
-        for sink in parse_wpctl_status_sinks(name_out) {
+        for sink in parse_wpctl_devices(name_out, "Sinks:") {
             if sink.id == trimmed || sink.name.eq_ignore_ascii_case(trimmed) {
                 return Some(sink.id);
             }
@@ -429,7 +467,7 @@ fn wpctl_status(names: bool) -> Option<String> {
 /// another one after a restart, and the players (`pacat --device`, `pw-play
 /// --target`) take it for something else.
 fn with_node_names(mut devices: Vec<AudioOutputDevice>, names: &str) -> Vec<AudioOutputDevice> {
-    let named = parse_wpctl_status_sinks(names);
+    let named = parse_wpctl_devices(names, "Sinks:");
     for device in &mut devices {
         if let Some(node) = named.iter().find(|n| n.id == device.id) {
             device.id.clone_from(&node.name);
@@ -445,7 +483,7 @@ fn read_output_devices() -> Vec<AudioOutputDevice> {
         return devices_of(sinks);
     }
     let Some(status) = wpctl_status(false) else { return Vec::new() };
-    let sinks = parse_wpctl_status_sinks(&status);
+    let sinks = parse_wpctl_devices(&status, "Sinks:");
     if sinks.is_empty() {
         return sinks;
     }
@@ -473,6 +511,35 @@ fn pactl_outputs() -> Option<Vec<PcOutput>> {
     (!parsed.is_empty()).then_some(parsed)
 }
 
+/// Lists microphones by source name, excluding speaker monitors.
+pub fn input_devices() -> Vec<AudioOutputDevice> {
+    if let Some(list) = super::run_cmd_timeout("pactl", &["list", "sources"], CMD_TIMEOUT)
+        && list.status.success()
+    {
+        let default = super::run_cmd_timeout("pactl", &["get-default-source"], CMD_TIMEOUT)
+            .filter(|out| out.status.success())
+            .map(|out| String::from_utf8_lossy(&out.stdout).into_owned());
+        return parse_pactl_sources(&String::from_utf8_lossy(&list.stdout), default.as_deref());
+    }
+
+    let (Some(status), Some(names)) = (wpctl_status(false), wpctl_status(true)) else {
+        return Vec::new();
+    };
+    let descriptions = parse_wpctl_devices(&status, "Sources:");
+    parse_wpctl_devices(&names, "Sources:")
+        .into_iter()
+        .filter(|node| !node.name.ends_with(".monitor"))
+        .map(|node| AudioOutputDevice {
+            name: descriptions
+                .iter()
+                .find(|d| d.id == node.id)
+                .map_or_else(|| node.name.clone(), |d| d.name.clone()),
+            id: node.name,
+            is_default: node.is_default,
+        })
+        .collect()
+}
+
 /// This PC's outputs, each with its own volume and mute, for a phone (#1731).
 /// They go by the same IDs as [`output_devices`].
 pub fn outputs() -> Vec<PcOutput> {
@@ -486,7 +553,7 @@ fn read_outputs() -> Vec<PcOutput> {
     }
     // PipeWire without PulseAudio's tools.
     let Some(status) = wpctl_status(false) else { return Vec::new() };
-    let sinks = parse_wpctl_status_sinks(&status);
+    let sinks = parse_wpctl_devices(&status, "Sinks:");
     let named = with_node_names(sinks.clone(), &wpctl_status(true).unwrap_or_default());
     sinks
         .iter()
@@ -788,6 +855,26 @@ Sink #58
     }
 
     #[test]
+    fn pulse_input_devices_exclude_speaker_monitors() {
+        let sample = "\
+Source #41
+\tName: alsa_output.speakers.monitor
+\tDescription: Monitor of Built-in Audio
+Source #42
+\tName: alsa_input.usb_headset
+\tDescription: USB headset
+Source #43
+\tName: alsa_input.internal_mic
+\tDescription: Built-in microphone
+";
+        let microphones = parse_pactl_sources(sample, Some("alsa_input.usb_headset"));
+        assert_eq!(microphones.len(), 2);
+        assert_eq!(microphones[0].id, "alsa_input.usb_headset");
+        assert!(microphones[0].is_default);
+        assert_eq!(microphones[1].id, "alsa_input.internal_mic");
+    }
+
+    #[test]
     fn parse_wpctl_status_sinks_parses_pipewire_tree_and_resolves_node_id() {
         let status = "\
 PipeWire 'pipewire-0' [1.0.5, user@host, cookie:1234]
@@ -812,7 +899,7 @@ Audio
  │  *   58. bluez_output.AA_BB_CC_DD_EE_FF.1    [vol: 0.80 MUTED]
  ├─ Sources:
 ";
-        let devices = parse_wpctl_status_sinks(status);
+        let devices = parse_wpctl_devices(status, "Sinks:");
         assert_eq!(devices.len(), 2);
         assert_eq!(devices[0].id, "58");
         assert_eq!(devices[0].name, "Pixel Buds Pro");
