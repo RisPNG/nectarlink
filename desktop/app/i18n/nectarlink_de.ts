@@ -3491,6 +3491,11 @@
         <source>Your headset isn&apos;t there. Plug it in, or choose another speaker for calls.</source>
         <translation>Dein Headset ist nicht da. Schließ es an oder wähle einen anderen Lautsprecher für Anrufe.</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="136"/>
+        <source>The PC couldn&apos;t play the call.</source>
+        <translation>Der PC konnte den Anrufton nicht wiedergeben.</translation>
+    </message>
 </context>
 <context>
     <name>CallsPage</name>
@@ -13368,6 +13373,16 @@ Voraussetzungen
         <location filename="../qml/components/MediaHandoffToggles.qml" line="104"/>
         <source>Playing %1&apos;s sound</source>
         <translation>Ton von %1 wird abgespielt</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="102"/>
+        <source>Waiting for %1</source>
+        <translation>Warten auf %1</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="101"/>
+        <source>Ready to play calls</source>
+        <translation>Bereit für Anrufe</translation>
     </message>
 </context>
 <context>

@@ -3491,6 +3491,11 @@
         <source>Your headset isn&apos;t there. Plug it in, or choose another speaker for calls.</source>
         <translation>Гарнітуру не підключено. Підключіть її або виберіть інший динамік для дзвінків.</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="136"/>
+        <source>The PC couldn&apos;t play the call.</source>
+        <translation>Не вдалося відтворити звук дзвінка на ПК.</translation>
+    </message>
 </context>
 <context>
     <name>CallsPage</name>
@@ -13388,6 +13393,16 @@ What it needs
         <location filename="../qml/components/MediaHandoffToggles.qml" line="104"/>
         <source>Playing %1&apos;s sound</source>
         <translation>Грає звук %1</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="102"/>
+        <source>Waiting for %1</source>
+        <translation>Очікування %1</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="101"/>
+        <source>Ready to play calls</source>
+        <translation>Готово до відтворення дзвінків</translation>
     </message>
 </context>
 <context>

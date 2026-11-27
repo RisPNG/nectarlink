@@ -3491,6 +3491,11 @@
         <source>Your headset isn&apos;t there. Plug it in, or choose another speaker for calls.</source>
         <translation>ヘッドセットが見つかりません。接続するか、別の通話用スピーカーを選んでください。</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="136"/>
+        <source>The PC couldn&apos;t play the call.</source>
+        <translation>PC で通話音声を再生できませんでした。</translation>
+    </message>
 </context>
 <context>
     <name>CallsPage</name>
@@ -13348,6 +13353,16 @@ What it needs
         <location filename="../qml/components/MediaHandoffToggles.qml" line="104"/>
         <source>Playing %1&apos;s sound</source>
         <translation>%1のサウンドを再生中</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="101"/>
+        <source>Ready to play calls</source>
+        <translation>通話の再生の準備完了</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="102"/>
+        <source>Waiting for %1</source>
+        <translation>%1 を待っています</translation>
     </message>
 </context>
 <context>

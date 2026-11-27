@@ -24,7 +24,7 @@ pub(super) fn call_media() -> CallMedia {
 /// auto-pause/resume, and whether PC media was seen to for that call.
 static ONGOING_CALLS: Mutex<Option<OngoingCalls>> = Mutex::new(None);
 
-fn ongoing_calls<T>(f: impl FnOnce(&mut OngoingCalls) -> T) -> T {
+pub(super) fn ongoing_calls<T>(f: impl FnOnce(&mut OngoingCalls) -> T) -> T {
     f(ONGOING_CALLS.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_default())
 }
 

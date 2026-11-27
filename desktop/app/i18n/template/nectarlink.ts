@@ -3491,6 +3491,11 @@
         <source>Your headset isn&apos;t there. Plug it in, or choose another speaker for calls.</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <location filename="../rust_strings.h" line="136"/>
+        <source>The PC couldn&apos;t play the call.</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>CallsPage</name>
@@ -13264,6 +13269,16 @@ The sync button at the top right shows what waits for the phone.</source>
     <message>
         <location filename="../../qml/components/MediaHandoffToggles.qml" line="104"/>
         <source>Playing %1&apos;s sound</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../qml/components/MediaHandoffToggles.qml" line="102"/>
+        <source>Waiting for %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../qml/components/MediaHandoffToggles.qml" line="101"/>
+        <source>Ready to play calls</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
