@@ -4,7 +4,10 @@
 //! while the phone shows that its call sounds here. Windows and macOS;
 //! Linux carries calls over Bluetooth (`linux::bt_hfp`).
 
-use std::sync::{Arc, Mutex};
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex},
+};
 
 use nectarlink_core::{DeviceId, FeatureState, MicSink, MirrorAudioConfig, features::UnsupportedReason};
 
@@ -46,6 +49,27 @@ enum Source {
     Chat { package: String, name: String },
 }
 
+struct CallAttempt {
+    id: String,
+    state: AttemptState,
+}
+
+/// What became of the last try to bring a call here.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AttemptState {
+    Tried,
+    Disconnected,
+    ReturnedToPhone,
+}
+
+/// Why a call's sound leaves this PC.
+#[derive(Debug, Clone, Copy)]
+pub enum Departure {
+    Finished,
+    Disconnected,
+    ReturnedToPhone,
+}
+
 #[derive(Default)]
 struct State {
     phase: Phase,
@@ -53,6 +77,8 @@ struct State {
     /// the one going on.
     attempt: u64,
     source: Option<Source>,
+    /// Avoids repeated automatic requests for the same call on this connection.
+    attempted_calls: HashMap<DeviceId, CallAttempt>,
     /// The PC's microphone, going into the call.
     #[cfg(any(windows, target_os = "macos"))]
     recorder: Option<crate::platform::audio_in::Recorder>,
@@ -75,9 +101,32 @@ impl State {
     fn is_current(&self, attempt: u64) -> bool {
         self.phase != Phase::Off && self.attempt == attempt
     }
+
+    /// Records why `device`'s call left, which decides whether it's asked for again by itself.
+    fn call_departed(&mut self, device: DeviceId, departure: Departure) {
+        match departure {
+            Departure::Finished => {
+                self.attempted_calls.remove(&device);
+            }
+            Departure::Disconnected => {
+                if let Some(call) = self.attempted_calls.get_mut(&device)
+                    && call.state != AttemptState::ReturnedToPhone
+                {
+                    call.state = AttemptState::Disconnected;
+                }
+            }
+            Departure::ReturnedToPhone => {
+                if let Some(call) = self.attempted_calls.get_mut(&device) {
+                    call.state = AttemptState::ReturnedToPhone;
+                }
+            }
+        }
+    }
 }
 
 static STATE: Mutex<Option<State>> = Mutex::new(None);
+/// The start the phone carries out: serializes the commands, so a late stop cannot end a newer one.
+static REMOTE: tokio::sync::Mutex<Option<(DeviceId, u64)>> = tokio::sync::Mutex::const_new(None);
 
 fn state<T>(f: impl FnOnce(&mut State) -> T) -> T {
     f(STATE.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_default())
@@ -140,28 +189,43 @@ pub fn chat_here(device: DeviceId) -> Option<(String, bool)> {
 /// `device`'s call is over: its sound ends. A picked voice chat isn't a call
 /// and goes on.
 pub fn call_over(device: DeviceId) {
+    state(|s| s.call_departed(device, Departure::Finished));
     if chat_here(device).is_none() {
-        end(device);
+        end_attempt(device, None);
     }
 }
 
 /// `device` went offline or was removed: nothing of it sounds here any more,
 /// a picked voice chat included, and its voice chats as last asked are stale.
-pub fn gone(device: DeviceId) {
-    end(device);
+pub fn gone(device: DeviceId, departure: Departure) {
+    end(device, departure);
     let mut chats = CHATS.lock().unwrap_or_else(|e| e.into_inner());
     if chats.as_ref().is_some_and(|(d, _)| *d == device) {
         *chats = None;
     }
 }
 
-/// Moves `device`'s call in progress here.
-pub fn start(device: DeviceId) {
-    let Some(call) = crate::calls::active(device) else { return };
+/// Moves `device`'s call in progress here. An `automatic` move takes phone calls only, and asks once
+/// for each unless the connection dropped since.
+pub fn start(device: DeviceId, automatic: bool) {
+    let Some(call) = crate::calls::active(device).filter(|c| !automatic || c.app.is_none()) else {
+        return;
+    };
     if !available(device) {
         return;
     }
-    begin(device, if call.app.is_some() { Source::AppCall(call.id) } else { Source::Call(call.id) });
+    let reconnecting = state(|s| {
+        let attempt = s.attempted_calls.get(&device);
+        let reconnecting = attempt.is_some_and(|a| a.state == AttemptState::Disconnected);
+        let asked_before = automatic && !reconnecting && attempt.is_some_and(|a| a.id == call.id);
+        (!asked_before && s.phase == Phase::Off).then_some(reconnecting)
+    });
+    let Some(reconnecting) = reconnecting else { return };
+    state(|s| {
+        s.attempted_calls.insert(device, CallAttempt { id: call.id.clone(), state: AttemptState::Tried })
+    });
+    let source = if call.app.is_some() { Source::AppCall(call.id) } else { Source::Call(call.id) };
+    begin(device, source, reconnecting);
 }
 
 /// The phone's voice chats as last asked, for one phone at a time.
@@ -233,10 +297,10 @@ pub fn start_chat(device: DeviceId, package: &str) {
     let chats = CHATS.lock().unwrap_or_else(|e| e.into_inner()).clone();
     let Some((_, Chats::Ready(apps))) = chats.filter(|(d, _)| *d == device) else { return };
     let Some(app) = apps.into_iter().find(|a| a.package == package) else { return };
-    begin(device, Source::Chat { package: app.package, name: app.name });
+    begin(device, Source::Chat { package: app.package, name: app.name }, false);
 }
 
-fn begin(device: DeviceId, source: Source) {
+fn begin(device: DeviceId, source: Source, reconnecting: bool) {
     let Some(node) = core_host::node() else { return };
     if phase() != Phase::Off {
         return;
@@ -248,6 +312,15 @@ fn begin(device: DeviceId, source: Source) {
     let Some(attempt) = state(|s| s.claim(device, source.clone())) else { return };
     core_host::host().hub.changed(Changes::CALLS);
     core_host::spawn(async move {
+        let mut remote = REMOTE.lock().await;
+        if !state(|s| s.is_current(attempt)) {
+            return;
+        }
+        if let Some((previous, _)) = remote.take()
+            && (!reconnecting || previous != device)
+        {
+            node.call_audio_stop(previous).await;
+        }
         // Ask for the microphone before the call's sound moves here: macOS asks the first time
         // and waits, and the other party would hear nothing meanwhile.
         if let Some(e) = microphone_refused().await {
@@ -270,6 +343,7 @@ fn begin(device: DeviceId, source: Source) {
             if !end_attempt(device, Some(attempt)) {
                 return;
             }
+            node.call_audio_stop(device).await;
             show_message(match e {
                 nectarlink_core::Error::Unsupported if app => {
                     tr!("Calls", "The phone couldn't move that app's sound here.")
@@ -282,11 +356,13 @@ fn begin(device: DeviceId, source: Source) {
             });
             return;
         }
+        *remote = Some((device, attempt));
+        drop(remote);
+        // The call plays from these speakers now: not at a volume lowered for it (#1090).
+        crate::calls::call_sound_here();
         if !state(|s| s.is_current(attempt)) {
             return;
         }
-        // The call plays from these speakers now: not at a volume lowered for it (#1090).
-        crate::calls::call_sound_here();
         let uplink = match node.call_audio_open(device, true).await {
             Ok(stream) => Arc::new(stream),
             Err(e) => {
@@ -424,9 +500,7 @@ fn line_closed(device: DeviceId, attempt: u64) {
     }
     tracing::info!("the line for the PC's microphone closed during the call");
     lost(device);
-    if let Some(node) = core_host::node() {
-        core_host::spawn(async move { node.call_audio_stop(device).await });
-    }
+    release(device, attempt);
 }
 
 /// Records the chosen microphone as a call does: 16 kHz mono 16-bit, each
@@ -548,27 +622,43 @@ fn record_into(
 
 /// Gives the call's sound back to `device` and tells it.
 pub fn stop(device: DeviceId) {
+    state(|s| s.call_departed(device, Departure::ReturnedToPhone));
     stop_attempt(device, None);
 }
 
-/// As [`stop`], only for start number `attempt` when given. Whether it was going on.
+/// Ends start number `attempt` when given (whatever is going on for `device` when not) and tells the
+/// phone. Whether it was going on.
 fn stop_attempt(device: DeviceId, attempt: Option<u64>) -> bool {
-    if !end_attempt(device, attempt) {
+    let Some(attempt) = state(|s| s.phase.device().map(|_| attempt.unwrap_or(s.attempt))) else {
+        return false;
+    };
+    if !end_attempt(device, Some(attempt)) {
         return false;
     }
-    if let Some(node) = core_host::node() {
-        core_host::spawn(async move { node.call_audio_stop(device).await });
-    }
+    release(device, attempt);
     true
 }
 
-/// Ends the call's sound here (the call ended, the phone took it back or
-/// went away); whether it was `device`'s.
-pub fn end(device: DeviceId) -> bool {
-    end_attempt(device, None)
+/// Tells the phone to take its sound back, unless a newer start has its place.
+fn release(device: DeviceId, attempt: u64) {
+    let Some(node) = core_host::node() else { return };
+    core_host::spawn(async move {
+        let mut remote = REMOTE.lock().await;
+        if *remote == Some((device, attempt)) {
+            *remote = None;
+            node.call_audio_stop(device).await;
+        }
+    });
 }
 
-/// As [`end`], only for start number `attempt` when given.
+/// Ends the call's sound here (the call ended, the phone took it back or
+/// went away) and remembers whether another automatic try is welcome.
+pub fn end(device: DeviceId, departure: Departure) {
+    state(|s| s.call_departed(device, departure));
+    end_attempt(device, None);
+}
+
+/// Ends the sound here, only for start number `attempt` when given; whether it was `device`'s.
 fn end_attempt(device: DeviceId, attempt: Option<u64>) -> bool {
     // The recorder stops when `_recorder` goes, at the end: outside the lock,
     // which its thread may be waiting on.
@@ -600,7 +690,7 @@ fn end_attempt(device: DeviceId, attempt: Option<u64>) -> bool {
 pub fn lost(device: DeviceId) {
     let app =
         state(|s| s.phase.device() == Some(device) && !matches!(s.source, None | Some(Source::Call(_))));
-    end(device);
+    end(device, Departure::ReturnedToPhone);
     if app {
         show_message(tr!(
             "Calls",
@@ -616,14 +706,13 @@ pub fn lost(device: DeviceId) {
 
 /// Where the other party plays: only while this PC asked `peer` for the call.
 pub fn sink(peer: &DeviceId) -> Option<Arc<dyn MicSink>> {
-    if phase().device() != Some(*peer) {
-        return None;
-    }
-    Some(Arc::new(Sink { peer: *peer, player: Mutex::new(None) }))
+    let attempt = state(|s| (s.phase.device() == Some(*peer)).then_some(s.attempt))?;
+    Some(Arc::new(Sink { peer: *peer, attempt, player: Mutex::new(None) }))
 }
 
 struct Sink {
     peer: DeviceId,
+    attempt: u64,
     #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     player: Mutex<Option<crate::platform::audio_out::Player>>,
     #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
@@ -635,9 +724,16 @@ impl MicSink for Sink {
         // Plays on the default output; on speakers the microphone hears
         // the other party too (no echo cancelling), so headphones work best.
         #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
-        match crate::platform::audio_out::Player::start(config.rate, u16::from(config.channels)) {
-            Ok(player) => *self.player.lock().unwrap_or_else(|e| e.into_inner()) = Some(player),
-            Err(e) => tracing::warn!(error = %e, "can't play the call"),
+        if state(|s| s.is_current(self.attempt)) {
+            match crate::platform::audio_out::Player::start(config.rate, u16::from(config.channels)) {
+                Ok(player) => *self.player.lock().unwrap_or_else(|e| e.into_inner()) = Some(player),
+                Err(e) => {
+                    tracing::warn!(error = %e, "can't play the call");
+                    if stop_attempt(self.peer, Some(self.attempt)) {
+                        show_message(tr!("Calls", "The PC couldn't play the call."));
+                    }
+                }
+            }
         }
         #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
         let _ = config;
@@ -645,7 +741,9 @@ impl MicSink for Sink {
 
     fn audio(&self, _time_us: u64, data: Vec<u8>) {
         #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
-        if let Some(player) = self.player.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+        if state(|s| s.is_current(self.attempt))
+            && let Some(player) = self.player.lock().unwrap_or_else(|e| e.into_inner()).as_ref()
+        {
             player.push(data);
         }
         #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
@@ -655,7 +753,7 @@ impl MicSink for Sink {
     /// The phone stopped sending: the call ended or it took the sound back.
     fn ended(&self) {
         self.player.lock().unwrap_or_else(|e| e.into_inner()).take();
-        end(self.peer);
+        end_attempt(self.peer, Some(self.attempt));
     }
 }
 
@@ -688,5 +786,20 @@ mod tests {
         assert!(s.is_current(second));
         s.phase = Phase::Live(device);
         assert!(s.is_current(second));
+    }
+
+    #[test]
+    fn a_dropped_connection_retries_the_call_unless_its_sound_was_returned() {
+        let device = DeviceId([1; 32]);
+        let mut s = State::default();
+        s.attempted_calls.insert(device, CallAttempt { id: "current".into(), state: AttemptState::Tried });
+        s.call_departed(device, Departure::Disconnected);
+        assert_eq!(s.attempted_calls[&device].state, AttemptState::Disconnected);
+
+        s.attempted_calls.insert(device, CallAttempt { id: "current".into(), state: AttemptState::Tried });
+        s.call_departed(device, Departure::ReturnedToPhone);
+        s.call_departed(device, Departure::Disconnected);
+        assert_eq!(s.attempted_calls[&device].id, "current");
+        assert_eq!(s.attempted_calls[&device].state, AttemptState::ReturnedToPhone);
     }
 }

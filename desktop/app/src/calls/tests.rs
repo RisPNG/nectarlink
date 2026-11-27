@@ -163,6 +163,23 @@ fn the_call_media_setting_reads_back() {
 }
 
 #[test]
+fn a_late_end_leaves_other_calls_and_media_pause_in_place() {
+    let device = DeviceId([253; 32]);
+    let active_call = CallState { id: "active".into(), state: "active".into(), ..call(None, None) };
+    let ringing_call = CallState { id: "ringing".into(), ..call(None, None) };
+    let ended_call = CallState { id: "old".into(), state: "ended".into(), ..call(None, None) };
+    in_progress(|calls| calls.insert(device, active_call.clone()));
+    ringing(|calls| calls.insert(device, ringing_call.clone()));
+    ongoing_calls(|calls| calls.0.insert(device, false));
+
+    changed(device, &ended_call);
+
+    assert_eq!(in_progress(|calls| calls.remove(&device)), Some(active_call));
+    assert_eq!(ringing(|calls| calls.remove(&device)), Some(ringing_call));
+    assert!(ongoing_calls(|calls| calls.0.remove(&device)).is_some());
+}
+
+#[test]
 fn callers_are_named_as_well_as_known() {
     assert_eq!(caller(&call(Some("Sam"), Some("+1555"))), "Sam");
     assert_eq!(caller(&call(Some(" "), Some("+1555"))), "+1555");

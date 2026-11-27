@@ -391,7 +391,7 @@ impl qobject::PhoneCall {
         self.as_mut().set_call_audio(here);
         // App calls move too, where the phone offers call.audio.app.
         self.as_mut().set_call_audio_available(
-            !is_ringing && (here || call_device.is_some_and(crate::call_audio::available)),
+            !is_ringing && call.is_some() && (here || call_device.is_some_and(crate::call_audio::available)),
         );
         self.as_mut().set_call_audio_kept(
             !is_ringing && !here && call_device.is_some_and(crate::call_audio::kept_by_phone),
@@ -555,7 +555,7 @@ impl qobject::PhoneCall {
     pub fn move_call_audio(&self, here: bool) {
         let Some((device, _)) = self.rust().call.clone() else { return };
         if here {
-            crate::call_audio::start(device);
+            crate::call_audio::start(device, false);
         } else {
             crate::call_audio::stop(device);
         }
