@@ -4,6 +4,7 @@
 
 pub mod appimage;
 pub mod audio;
+pub mod audio_in;
 pub mod audio_out;
 pub mod autostart;
 mod autostart_session;
