@@ -2028,6 +2028,11 @@
         <source>The phone isn&apos;t connected.</source>
         <translation>スマートフォンが接続されていません。</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="65"/>
+        <source>The PC couldn&apos;t play the call.</source>
+        <translation>PC で通話音声を再生できませんでした。</translation>
+    </message>
 </context>
 <context>
     <name>CallsPage</name>
@@ -9920,8 +9925,13 @@ Windows のあらゆるアプリからスマートフォンのカメラを起動
         <translation>%1 が近くにあるか判定できません</translation>
     </message>
     <message>
-        <location filename="../qml/pages/HomePage.qml" line="784"/>
-        <location filename="../qml/pages/HomePage.qml" line="832"/>
+        <location filename="../qml/pages/HomePage.qml" line="2110"/>
+        <source>Ready to play calls</source>
+        <translation>通話音声を再生できます</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="849"/>
+        <location filename="../qml/pages/HomePage.qml" line="897"/>
         <source>Phone screen</source>
         <translation>スマートフォンの画面</translation>
     </message>

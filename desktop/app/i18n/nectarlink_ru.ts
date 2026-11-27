@@ -2028,6 +2028,11 @@
         <source>The phone isn&apos;t connected.</source>
         <translation>Телефон не подключён.</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="65"/>
+        <source>The PC couldn&apos;t play the call.</source>
+        <translation>Не удалось воспроизвести звук звонка на ПК.</translation>
+    </message>
 </context>
 <context>
     <name>CallsPage</name>
@@ -9941,8 +9946,13 @@ What it needs
         <translation>Не определить, рядом ли %1</translation>
     </message>
     <message>
-        <location filename="../qml/pages/HomePage.qml" line="784"/>
-        <location filename="../qml/pages/HomePage.qml" line="832"/>
+        <location filename="../qml/pages/HomePage.qml" line="2110"/>
+        <source>Ready to play calls</source>
+        <translation>Готово к воспроизведению звука звонков</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="849"/>
+        <location filename="../qml/pages/HomePage.qml" line="897"/>
         <source>Phone screen</source>
         <translation>Экран телефона</translation>
     </message>
