@@ -2023,6 +2023,11 @@
         <source>The phone isn&apos;t connected.</source>
         <translation>Điện thoại chưa kết nối.</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="65"/>
+        <source>The PC couldn&apos;t play the call.</source>
+        <translation>Máy tính không phát được âm thanh cuộc gọi.</translation>
+    </message>
 </context>
 <context>
     <name>CallsPage</name>
@@ -9893,6 +9898,11 @@ Nó cần gì
         <location filename="../qml/pages/HomePage.qml" line="2467"/>
         <source>Can&apos;t tell if %1 is near</source>
         <translation>Không xác định được %1 có ở gần không</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2110"/>
+        <source>Ready to play calls</source>
+        <translation>Sẵn sàng phát âm thanh cuộc gọi</translation>
     </message>
     <message>
         <source>Phone screen</source>
