@@ -3432,6 +3432,11 @@
         <source>Your headset isn&apos;t there. Plug it in, or choose another speaker for calls.</source>
         <translation>Tai nghe của bạn không có ở đây. Hãy cắm vào hoặc chọn loa khác cho cuộc gọi.</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="136"/>
+        <source>The PC couldn&apos;t play the call.</source>
+        <translation>Máy tính không phát được âm thanh cuộc gọi.</translation>
+    </message>
 </context>
 <context>
     <name>CallsPage</name>
@@ -15787,6 +15792,16 @@ Nó cần gì
         <location filename="../qml/components/MediaHandoffToggles.qml" line="100"/>
         <source>Playing %1&apos;s sound</source>
         <translation>Đang phát âm thanh của %1</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="101"/>
+        <source>Ready to play calls</source>
+        <translation>Sẵn sàng phát cuộc gọi</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="102"/>
+        <source>Waiting for %1</source>
+        <translation>Đang chờ %1</translation>
     </message>
 </context>
 <context>

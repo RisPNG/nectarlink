@@ -3432,6 +3432,11 @@
         <source>Your headset isn&apos;t there. Plug it in, or choose another speaker for calls.</source>
         <translation>Seu headset não está conectado. Conecte-o ou escolha outro alto-falante para chamadas.</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="136"/>
+        <source>The PC couldn&apos;t play the call.</source>
+        <translation>O PC não conseguiu reproduzir o áudio da chamada.</translation>
+    </message>
 </context>
 <context>
     <name>CallsPage</name>
@@ -15826,6 +15831,16 @@ O que precisa
         <location filename="../qml/components/MediaHandoffToggles.qml" line="100"/>
         <source>Playing %1&apos;s sound</source>
         <translation>Tocando o som de %1</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="102"/>
+        <source>Waiting for %1</source>
+        <translation>Aguardando %1</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="101"/>
+        <source>Ready to play calls</source>
+        <translation>Pronto para tocar chamadas</translation>
     </message>
 </context>
 <context>
