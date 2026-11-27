@@ -2901,6 +2901,11 @@
         <source>macOS keeps NectarLink off the microphone. Turn on System Settings › Privacy &amp; Security › Microphone › NectarLink, then try again.</source>
         <translation>مک نمی‌گذارد NectarLink به میکروفون برسد. در System Settings › Privacy &amp; Security › Microphone گزینه NectarLink را روشن کنید و دوباره امتحان کنید.</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="136"/>
+        <source>The PC couldn&apos;t play the call.</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>CallsPage</name>
@@ -12635,6 +12640,16 @@ What it needs
         <location filename="../qml/components/MediaHandoffToggles.qml" line="100"/>
         <source>Playing %1&apos;s sound</source>
         <translation>در حال پخش صدای %1</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="101"/>
+        <source>Ready to play calls</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="102"/>
+        <source>Waiting for %1</source>
+        <translation type="unfinished">در انتظار %1</translation>
     </message>
 </context>
 <context>
