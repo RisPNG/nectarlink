@@ -23,14 +23,14 @@ pub(super) fn call_media() -> CallMedia {
 /// auto-pause/resume, and whether PC media was seen to for that call.
 static ONGOING_CALLS: Mutex<Option<OngoingCalls>> = Mutex::new(None);
 
-fn ongoing_calls<T>(f: impl FnOnce(&mut OngoingCalls) -> T) -> T {
+pub(super) fn ongoing_calls<T>(f: impl FnOnce(&mut OngoingCalls) -> T) -> T {
     f(ONGOING_CALLS.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_default())
 }
 
 /// The phones with a call ringing or going on, and whether PC media was seen
 /// to for each one's call.
 #[derive(Default)]
-pub(crate) struct OngoingCalls(HashMap<DeviceId, bool>);
+pub(crate) struct OngoingCalls(pub(super) HashMap<DeviceId, bool>);
 
 impl OngoingCalls {
     /// `device`'s call rings or goes on: what to do with PC media now, if
