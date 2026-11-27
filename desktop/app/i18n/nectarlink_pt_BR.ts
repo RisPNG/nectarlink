@@ -1905,6 +1905,11 @@
         <source>The phone isn&apos;t connected.</source>
         <translation>O celular não está conectado.</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="65"/>
+        <source>The PC couldn&apos;t play the call.</source>
+        <translation>O PC não conseguiu reproduzir o áudio da chamada.</translation>
+    </message>
 </context>
 <context>
     <name>CallsPage</name>
@@ -9181,6 +9186,11 @@ O que precisa
         <location filename="../qml/pages/HomePage.qml" line="2362"/>
         <source>Can&apos;t tell if %1 is near</source>
         <translation>Não dá para saber se %1 está perto</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2110"/>
+        <source>Ready to play calls</source>
+        <translation>Pronto para reproduzir o áudio das chamadas</translation>
     </message>
 </context>
 <context>

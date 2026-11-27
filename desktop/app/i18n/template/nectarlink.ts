@@ -1826,6 +1826,11 @@
         <source>The phone isn&apos;t connected.</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <location filename="../rust_strings.h" line="65"/>
+        <source>The PC couldn&apos;t play the call.</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>CallsPage</name>
@@ -8648,6 +8653,11 @@ What it needs
     <message>
         <location filename="../../qml/pages/HomePage.qml" line="2362"/>
         <source>Can&apos;t tell if %1 is near</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../qml/pages/HomePage.qml" line="2110"/>
+        <source>Ready to play calls</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

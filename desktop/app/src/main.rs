@@ -321,7 +321,7 @@ impl Platform for DesktopPlatform {
         call_audio_test::sink(peer)
     }
     fn call_audio_stop_requested(&self, peer: &nectarlink_core::DeviceId) {
-        call_audio::end(*peer);
+        call_audio::end(*peer, call_audio::Departure::ReturnedToPhone);
     }
     fn call_audio_lost(&self, peer: &nectarlink_core::DeviceId) {
         call_audio::lost(*peer);

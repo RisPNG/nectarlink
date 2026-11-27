@@ -108,6 +108,7 @@ static const char *const nectarlink_rust_strings[] = {
     QT_TRANSLATE_NOOP("Calls", "Silence"), // desktop/app/src/calls.rs
     QT_TRANSLATE_NOOP("Calls", "Speaker"), // desktop/app/src/calls.rs
     QT_TRANSLATE_NOOP("Calls", "That call is over."), // desktop/app/src/call_audio.rs
+    QT_TRANSLATE_NOOP("Calls", "The PC couldn't play the call."), // desktop/app/src/call_audio.rs
     QT_TRANSLATE_NOOP("Calls", "The PC's microphone couldn't be started. Pick another one in Settings › Camera & Audio › Microphone for calls, or try again."), // desktop/app/src/call_audio.rs
     QT_TRANSLATE_NOOP("Calls", "The PC's speakers couldn't be started."), // desktop/app/src/call_audio_test.rs
     QT_TRANSLATE_NOOP("Calls", "The call's sound went back to the phone because the phone stopped sending it. Some phones don't let apps keep a call's sound."), // desktop/app/src/call_audio.rs

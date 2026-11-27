@@ -67,6 +67,8 @@ QtObject {
                 : ""
         return sound === "playing" ? qsTr("Playing %1's sound").arg(deviceName)
             : sound === "asking" ? qsTr("Allow it on %1").arg(deviceName)
+            : sound === "ready" ? qsTr("Ready to play calls")
+            : sound === "reconnecting" ? qsTr("Waiting for %1").arg(deviceName)
             : ""
     }
     // Turns `t` on or off.
