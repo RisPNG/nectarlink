@@ -14,19 +14,10 @@ import android.util.Log
 import androidx.core.content.edit
 
 /**
- * Keeps the phone quiet while its sound plays on the PC (#94, #732).
- *
- * Android's playback capture runs at full volume whatever the media volume is
- * (a loopback mix is fixed volume, `SwAudioOutputDescriptor::isFixedVolume`),
- * so turning the media volume to 0 silences the speaker and not the PC.
- * Muting the stream instead would silence both. Elevated captures through the
- * remote submix, which takes the sound off the speaker by itself, so it
- * doesn't need this.
- *
- * The volume to give back is kept on disk, so it comes back even if the app
- * stopped while the phone was quiet ([end] at startup). Android keeps a volume
- * for each output, so it's noted for the one it was turned down on: with
- * headphones plugged in since, the speaker's comes back once they're out.
+ * Gives back a media volume left at zero by an earlier version of sound sharing, which quieted the
+ * phone while its sound played on the PC. Android keeps a volume for each output, so it was noted
+ * for the one it was turned down on: with headphones plugged in since, the speaker's comes back once
+ * they're out.
  */
 object PhoneQuiet {
     private const val TAG = "PhoneQuiet"
@@ -40,9 +31,6 @@ object PhoneQuiet {
 
     /** How long Android takes to route the sound after an output came or went. */
     private const val ROUTES_MS = 500L
-
-    /** Quiet now, between [start] and [end]. */
-    @Volatile private var quieting = false
 
     /** Waits for the output a volume still belongs to; null when none does. */
     private var outputs: AudioDeviceCallback? = null
@@ -60,33 +48,12 @@ object PhoneQuiet {
         AudioDeviceInfo.TYPE_BLE_SPEAKER,
     )
 
-    /** Turns the media volume to 0, remembering what it was. */
-    @Synchronized
-    fun start(context: Context) {
-        val audio = context.getSystemService(AudioManager::class.java) ?: return
-        if (audio.isVolumeFixed) return
-        quieting = true
-        val prefs = prefs(context)
-        val key = if (isSpeakerMediaOutput(context)) KEY_SPEAKER else KEY_OTHER
-        if (prefs.contains(key)) return
-        // Kept even at 0: the phone counts as quiet, so turning it up later
-        // is caught and put back (PcSoundVolume) instead of playing aloud
-        // beside the PC (#1043).
-        val volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
-        prefs.edit(commit = true) { putInt(key, volume) }
-        runCatching { audio.setStreamVolume(AudioManager.STREAM_MUSIC, 0, 0) }.onFailure {
-            Log.w(TAG, "can't turn the media volume down", it)
-            prefs.edit(commit = true) { remove(key) }
-        }
-    }
-
     /**
      * Gives the media volume back, unless the user turned it up meanwhile
-     * (then theirs stays). Nothing to do if [start] didn't turn it down.
+     * (then theirs stays). Nothing to do if none was left down.
      */
     @Synchronized
     fun end(context: Context) {
-        quieting = false
         val app = context.applicationContext ?: context
         val prefs = prefs(app)
         val audio = app.getSystemService(AudioManager::class.java) ?: return
@@ -112,7 +79,7 @@ object PhoneQuiet {
             return
         }
         val main = Handler(Looper.getMainLooper())
-        val look = Runnable { synchronized(this) { if (!quieting && outputs != null) end(app) } }
+        val look = Runnable { synchronized(this) { if (outputs != null) end(app) } }
         val callback = object : AudioDeviceCallback() {
             override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>) = lookSoon()
 
@@ -138,10 +105,6 @@ object PhoneQuiet {
             .onFailure { Log.w(TAG, "can't give the media volume back", it) }
             .isSuccess
     }
-
-    /** Whether [start] turned the media volume down and it's still to give back. */
-    fun quiet(context: Context): Boolean =
-        quieting && prefs(context).let { it.contains(KEY_SPEAKER) || it.contains(KEY_OTHER) }
 
     /**
      * Whether media audio is currently routed to the phone's own built-in speaker.
