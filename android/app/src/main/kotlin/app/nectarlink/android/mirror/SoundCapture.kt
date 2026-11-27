@@ -26,12 +26,12 @@ import app.nectarlink.services.client.NectarlinkServiceContract
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * The phone's sound while its screen is shared: what apps play (media, games,
- * and apps that don't say), captured via Android 10+
- * [AudioPlaybackCaptureConfiguration] or via the Elevated `shell` helper's
- * internal submix (`"A"` stream) as 48 kHz stereo PCM in 10 ms packets,
- * none while it's silent ([SilenceGate]). To a PC that plays Opus, it goes
- * compressed ([OpusSoundEncoder], #1043).
+ * The phone's sound: what apps play (media, games, and apps that don't say),
+ * as 48 kHz stereo PCM in 10 ms packets, none while it's silent
+ * ([SilenceGate]). Taken through the Elevated helper's fixed-gain mix when
+ * available, and through Android 10+ [AudioPlaybackCaptureConfiguration] when
+ * sharing through MediaProjection. To a PC that plays Opus, it goes compressed
+ * ([OpusSoundEncoder], #1043).
  */
 class SoundCapture(
     private val projection: MediaProjection?,
@@ -46,14 +46,6 @@ class SoundCapture(
     @Volatile private var running = false
     @Volatile private var elevatedSocket: ElevatedAudioStream? = null
     @Volatile private var thread: Thread? = null
-
-    /**
-     * After [start]: whether the sound comes through Android's playback
-     * capture, which leaves the phone's speaker playing (the Elevated helper's
-     * remote submix takes the sound off it).
-     */
-    var usesPlaybackCapture = false
-        private set
 
     /** Whether any sound got as far as being sent. */
     @Volatile
@@ -73,126 +65,46 @@ class SoundCapture(
 
     /** Claims the one-shot pause-on-stop check for this capture session. */
     internal fun claimEndPause(): Boolean = endPauseHandled.compareAndSet(false, true)
-
-    @SuppressLint("MissingPermission")
     fun start() {
-        val proj = projection
-        if (proj != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val record = runCatching {
-                val config = AudioPlaybackCaptureConfiguration.Builder(proj)
-                    .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
-                    .addMatchingUsage(AudioAttributes.USAGE_GAME)
-                    .addMatchingUsage(AudioAttributes.USAGE_UNKNOWN)
-                    .build()
-                val format = AudioFormat.Builder()
-                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                    .setSampleRate(RATE)
-                    .setChannelMask(AudioFormat.CHANNEL_IN_STEREO)
-                    .build()
-                val minimum = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_STEREO, AudioFormat.ENCODING_PCM_16BIT)
-                AudioRecord.Builder()
-                    .setAudioFormat(format)
-                    .setBufferSizeInBytes(maxOf(minimum, PACKET_BYTES * 8))
-                    .setAudioPlaybackCaptureConfig(config)
-                    .build()
-            }.getOrNull()
-
-            if (record != null && record.state == AudioRecord.STATE_INITIALIZED) {
-                running = true
-                usesPlaybackCapture = true
-                val worker = Thread({ runRecord(record) }, "sound-capture").apply {
-                    priority = Thread.MAX_PRIORITY
+        running = true
+        val worker = Thread({
+            var sender: SoundSender? = null
+            try {
+                val out = SoundSender.open(stream, pcPlaysOpus)
+                sender = out
+                if (running && Elevated.hasCapability(NectarlinkServiceContract.CAP_DEVICE_AUDIO)) captureElevated(out)
+                if (running && !sentSound && projection != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    captureProjection(projection, out)
                 }
-                thread = worker
-                worker.start()
-                return
+            } catch (_: InterruptedException) {
+                // Stopped while waiting to try the helper again.
+            } catch (e: Exception) {
+                if (running) Log.w(TAG, "sound capture stopped", e)
+            } finally {
+                sender?.release()
+                running = false
+                if (thread === Thread.currentThread()) thread = null
+                elevatedSocket = null
+                stream.end()
+                onEnded()
             }
-            record?.runCatching { release() }
+        }, "sound-capture").apply {
+            priority = Thread.MAX_PRIORITY
         }
-
-        if (Elevated.hasCapability(NectarlinkServiceContract.CAP_DEVICE_AUDIO)) {
-            running = true
-            val worker = Thread({ runElevated() }, "sound-capture-elevated").apply {
-                priority = Thread.MAX_PRIORITY
-            }
-            thread = worker
-            worker.start()
-            return
-        }
-
-        Log.w(TAG, "no sound capture available")
-        stream.end()
-        onEnded()
+        thread = worker
+        worker.start()
     }
 
-    private fun runRecord(record: AudioRecord) {
-        var sender: SoundSender? = null
-        try {
-            record.startRecording()
-            sentSound = true
-            val out = SoundSender.open(stream, pcPlaysOpus)
-            sender = out
-            if (!out.config()) {
-                onStreamLost()
-                return
-            }
-            val started = SystemClock.elapsedRealtimeNanos()
-            val packet = ByteArray(PACKET_BYTES)
-            val gate = SilenceGate()
-            while (running) {
-                var filled = 0
-                while (filled < packet.size && running) {
-                    val read = record.read(packet, filled, packet.size - filled)
-                    if (read < 0) return
-                    filled += read
-                }
-                if (!running) return
-                // Nothing goes out while the phone is silent (see SilenceGate).
-                if (!gate.shouldSend(packet)) continue
-                if (gate.lastPacketAudible) lastSoundAtMs = SystemClock.elapsedRealtime()
-                val time = (SystemClock.elapsedRealtimeNanos() - started) / 1000
-                if (!out.send(packet, time)) {
-                    onStreamLost()
-                    return
-                }
-            }
-        } catch (e: Exception) {
-            Log.w(TAG, "sound capture stopped", e)
-        } finally {
-            sender?.release()
-            running = false
-            if (thread === Thread.currentThread()) thread = null
-            runCatching { record.stop() }
-            record.release()
-            stream.end()
-            onEnded()
-        }
-    }
-
-    private fun runElevated() {
-        val out = SoundSender.open(stream, pcPlaysOpus)
-        try {
-            var attempt = 0
-            while (running) {
-                val helperEnded = captureElevatedOnce(out)
-                if (!retryHelper(attempt, sentSound, helperEnded && running)) return
-                // The helper gave nothing: most likely the last session's capture
-                // still holds the phone's sound (#1327). One more try, after it lets go.
-                Log.i(TAG, "the helper sent no sound; trying once more")
-                attempt++
-                Thread.sleep(HELPER_RETRY_MS)
-            }
-        } catch (_: InterruptedException) {
-            // Stopped while waiting to try again.
-        } catch (e: Exception) {
-            Log.w(TAG, "elevated sound capture stopped", e)
-        } finally {
-            out.release()
-            running = false
-            if (thread === Thread.currentThread()) thread = null
-            elevatedSocket = null
-            stream.end()
-            onEnded()
+    private fun captureElevated(out: SoundSender) {
+        var attempt = 0
+        while (running) {
+            val helperEnded = captureElevatedOnce(out)
+            if (!retryHelper(attempt, sentSound, helperEnded && running)) return
+            // The helper gave nothing: most likely the last session's capture
+            // still holds the phone's sound (#1327). One more try, after it lets go.
+            Log.i(TAG, "the helper sent no sound; trying once more")
+            attempt++
+            Thread.sleep(HELPER_RETRY_MS)
         }
     }
 
@@ -209,38 +121,7 @@ class SoundCapture(
             return false
         }
         try {
-            val input = sock.inputStream
-            val packet = ByteArray(PACKET_BYTES)
-            val gate = SilenceGate()
-            var configSent = false
-            var started = 0L
-            while (running) {
-                var filled = 0
-                while (filled < packet.size && running) {
-                    val read = input.read(packet, filled, packet.size - filled)
-                    if (read <= 0) return true
-                    filled += read
-                }
-                if (!running) return false
-                if (!configSent) {
-                    configSent = true
-                    sentSound = true
-                    started = SystemClock.elapsedRealtimeNanos()
-                    if (!out.config()) {
-                        onStreamLost()
-                        return false
-                    }
-                }
-                // Nothing goes out while the phone is silent (see SilenceGate).
-                if (!gate.shouldSend(packet)) continue
-                if (gate.lastPacketAudible) lastSoundAtMs = SystemClock.elapsedRealtime()
-                val time = (SystemClock.elapsedRealtimeNanos() - started) / 1000
-                if (!out.send(packet, time)) {
-                    onStreamLost()
-                    return false
-                }
-            }
-            return false
+            return capture(sock.inputStream::read, out)
         } catch (e: Exception) {
             if (running) Log.w(TAG, "elevated sound capture stopped", e)
             return true
@@ -248,6 +129,71 @@ class SoundCapture(
             if (elevatedSocket === sock) elevatedSocket = null
             runCatching { sock.close() }
         }
+    }
+
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.Q)
+    @SuppressLint("MissingPermission")
+    private fun captureProjection(projection: MediaProjection, out: SoundSender) {
+        val config = AudioPlaybackCaptureConfiguration.Builder(projection)
+            .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
+            .addMatchingUsage(AudioAttributes.USAGE_GAME)
+            .addMatchingUsage(AudioAttributes.USAGE_UNKNOWN)
+            .build()
+        val format = AudioFormat.Builder()
+            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+            .setSampleRate(RATE)
+            .setChannelMask(AudioFormat.CHANNEL_IN_STEREO)
+            .build()
+        val minimum = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_STEREO, AudioFormat.ENCODING_PCM_16BIT)
+        val record = AudioRecord.Builder()
+            .setAudioFormat(format)
+            .setBufferSizeInBytes(maxOf(minimum, PACKET_BYTES * 8))
+            .setAudioPlaybackCaptureConfig(config)
+            .build()
+        try {
+            if (!running || record.state != AudioRecord.STATE_INITIALIZED) return
+            record.startRecording()
+            capture(record::read, out)
+        } finally {
+            runCatching { record.stop() }
+            record.release()
+        }
+    }
+
+    /**
+     * Sends what [read] gives until stopped, none of it while the phone is
+     * silent (see [SilenceGate]). True when the source ended it, false when
+     * this side or the PC did.
+     */
+    private fun capture(read: (ByteArray, Int, Int) -> Int, out: SoundSender): Boolean {
+        val packet = ByteArray(PACKET_BYTES)
+        val gate = SilenceGate()
+        var started = 0L
+        while (running) {
+            var filled = 0
+            while (filled < packet.size && running) {
+                val count = read(packet, filled, packet.size - filled)
+                if (count <= 0) return true
+                filled += count
+            }
+            if (!running) return false
+            if (!sentSound) {
+                sentSound = true
+                started = SystemClock.elapsedRealtimeNanos()
+                if (!out.config()) {
+                    onStreamLost()
+                    return false
+                }
+            }
+            if (!gate.shouldSend(packet)) continue
+            if (gate.lastPacketAudible) lastSoundAtMs = SystemClock.elapsedRealtime()
+            val time = (SystemClock.elapsedRealtimeNanos() - started) / 1000
+            if (!out.send(packet, time)) {
+                onStreamLost()
+                return false
+            }
+        }
+        return false
     }
 
     fun stop() {

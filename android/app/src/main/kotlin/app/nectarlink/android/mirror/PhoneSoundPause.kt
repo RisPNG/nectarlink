@@ -33,12 +33,6 @@ object PhoneSoundPause {
     /** How recently [SoundCapture] must have heard sound to count as playing right now. */
     internal const val RECENT_SOUND_MS = 2_000L
 
-    /**
-     * How long [MirrorService] waits before putting the phone's speaker volume
-     * back after pausing media, so the player finishes pausing while still muted.
-     */
-    internal const val RESTORE_VOLUME_DELAY_MS = 250L
-
     internal data class SessionInfo(
         val packageName: String,
         val playbackState: Int?,
