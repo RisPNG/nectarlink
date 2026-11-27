@@ -14,7 +14,7 @@ pub(super) fn ringing<T>(f: impl FnOnce(&mut HashMap<DeviceId, CallState>) -> T)
 /// The call in progress per phone (answered, or held).
 pub(super) static IN_PROGRESS: Mutex<Option<HashMap<DeviceId, CallState>>> = Mutex::new(None);
 
-fn in_progress<T>(f: impl FnOnce(&mut HashMap<DeviceId, CallState>) -> T) -> T {
+pub(super) fn in_progress<T>(f: impl FnOnce(&mut HashMap<DeviceId, CallState>) -> T) -> T {
     f(IN_PROGRESS.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_default())
 }
 
@@ -156,7 +156,7 @@ pub fn on_event(event: &NodeEvent) {
         NodeEvent::LinkChanged { device, link: LinkState::Offline { .. } } => {
             stop_ringing(*device);
             // A picked voice chat can't go on without the phone either.
-            crate::call_audio::gone(*device);
+            crate::call_audio::gone(*device, crate::call_audio::Departure::Disconnected);
             finish(*device);
             note_call_ended(*device);
             if Some(*device) == page_device {
@@ -177,7 +177,7 @@ pub fn on_event(event: &NodeEvent) {
         }
         NodeEvent::DeviceRemoved(device) => {
             stop_ringing(*device);
-            crate::call_audio::gone(*device);
+            crate::call_audio::gone(*device, crate::call_audio::Departure::Finished);
             finish(*device);
             note_call_ended(*device);
             forget_page_data(*device);
@@ -190,6 +190,11 @@ pub fn on_event(event: &NodeEvent) {
                 && notified(|n| n.get(&matrix.device) != Some(&call.id))
             {
                 show_in_progress(matrix.device, &call);
+            }
+            if matrix.state("calls.audio") == Some(FeatureState::Available)
+                && crate::phone_sound::routes_calls(matrix.device)
+            {
+                crate::call_audio::start(matrix.device, true);
             }
             if Some(matrix.device) == page_device {
                 if matrix.state("calls.log") == Some(FeatureState::Available)
@@ -223,6 +228,7 @@ pub(super) fn changed(device: DeviceId, call: &CallState) {
             Some(previous) if previous.id == call.id => {}
             previous => {
                 if let Some(previous) = previous {
+                    crate::call_audio::stop(device);
                     toast::remove(TOAST_GROUP, &format!("{ACTIVE}{}", key(device, &previous.id)));
                 }
                 if can_control_call(device, call) {
@@ -243,8 +249,8 @@ pub(super) fn changed(device: DeviceId, call: &CallState) {
                 .unwrap_or_else(|e| e.into_inner())
                 .take_if(|(d, at)| *d == device && at.elapsed() < DIALED_HERE_FOR)
                 .is_some();
-        if answered_here || dialed_here {
-            crate::call_audio::start(device);
+        if answered_here || dialed_here || crate::phone_sound::routes_calls(device) {
+            crate::call_audio::start(device, true);
         }
         core_host::host().hub.changed(Changes::CALLS);
     } else if in_progress(|c| is_call(c, device, &call.id)) {
