@@ -122,7 +122,7 @@ pub fn gather(update_busy: bool) -> Vec<Live> {
         &hub.read(|s| s.transfers.iter().map(|t| t.transfer.clone()).collect::<Vec<_>>()),
         name_of,
     );
-    if matches!(crate::call_audio::phase(), crate::call_audio::Phase::Live(_)) {
+    if crate::call_audio::device().is_some() {
         live.push(Live::CallAudio);
     }
     if let Some(peer) = crate::pc_mirror::active_peer() {
