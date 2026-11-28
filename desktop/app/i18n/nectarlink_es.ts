@@ -9905,6 +9905,16 @@ Qué necesitas
         <translation>No se puede saber si %1 está cerca</translation>
     </message>
     <message>
+        <location filename="../qml/pages/HomePage.qml" line="2029"/>
+        <source>Elevated on</source>
+        <translation>Elevated activado</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2029"/>
+        <source>Elevated off</source>
+        <translation>Elevated desactivado</translation>
+    </message>
+    <message>
         <source>Phone screen</source>
         <translation>Pantalla del teléfono</translation>
     </message>
