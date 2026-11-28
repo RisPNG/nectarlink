@@ -54,6 +54,7 @@ async fn the_phone_sound_sent_as_opus_plays_as_pcm() {
         codec: nectarlink_core::MIRROR_OPUS.into(),
         rate: 48_000,
         channels: 2,
+        capture: None,
     };
     let sender = sound.clone();
     let sent = tokio::task::spawn_blocking(move || {
@@ -118,6 +119,7 @@ async fn opus_sound_to_a_pc_that_doesnt_offer_it_ends_as_bad_format() {
         codec: nectarlink_core::MIRROR_OPUS.into(),
         rate: 48_000,
         channels: 2,
+        capture: None,
     };
     let sender = sound.clone();
     tokio::task::spawn_blocking(move || {
@@ -396,6 +398,7 @@ async fn the_phone_sound_plays_on_the_pc_without_its_screen() {
         codec: nectarlink_core::MIRROR_PCM.into(),
         rate: 48_000,
         channels: 2,
+        capture: None,
     };
     let sender = sound.clone();
     let sent = tokio::task::spawn_blocking(move || {
@@ -589,6 +592,7 @@ async fn the_phone_screen_streams_to_the_pc() {
         codec: nectarlink_core::MIRROR_PCM.into(),
         rate: 48_000,
         channels: 2,
+        capture: None,
     };
     let sender = sound.clone();
     let sent = tokio::task::spawn_blocking(move || {
