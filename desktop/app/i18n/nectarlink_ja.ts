@@ -10060,6 +10060,11 @@ Windows のあらゆるアプリからスマートフォンのカメラを起動
         <source>Webcam source</source>
         <translation>ウェブカメラのソース</translation>
     </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="3178"/>
+        <source>Getting the phone&apos;s apps…</source>
+        <translation>スマートフォンのアプリを取得しています…</translation>
+    </message>
 </context>
 <context>
     <name>Hotspot</name>
@@ -15937,6 +15942,11 @@ Windows のあらゆるアプリからスマートフォンのカメラを起動
         <location filename="rust_strings.h" line="482"/>
         <source>Couldn't start app audio outputs. Check that NectarLink is Elevated on the phone, then try again.</source>
         <translation>アプリ別の出力先を開始できませんでした。スマートフォンの NectarLink でElevated が有効か確認してから、もう一度お試しください。</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="860"/>
+        <source>Couldn&apos;t start app audio outputs. Check that NectarLink is Elevated on the phone, then try again.</source>
+        <translation>アプリごとの音声出力を開始できませんでした。スマートフォンで NectarLink が Elevated になっていることを確認して、もう一度お試しください。</translation>
     </message>
 </context>
 <context>
