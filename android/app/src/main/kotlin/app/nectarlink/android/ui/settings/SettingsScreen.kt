@@ -569,6 +569,7 @@ private fun rememberRowContext(state: CoreState): RowContext {
             otherServices = BuildConfig.BANKING_PAUSE_OTHER_ACCESSIBILITY &&
                 app.nectarlink.android.banking.BankingServiceChoices.available,
             stylus = stylus,
+            phonePlayback = app.nectarlink.android.mirror.PhoneSoundPlayback.supported,
         )
     }
 }
