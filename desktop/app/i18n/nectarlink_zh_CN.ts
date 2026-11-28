@@ -6066,6 +6066,16 @@ What it needs
         <translation>在此电脑上播放手机声音</translation>
     </message>
     <message>
+        <location filename="../qml/pages/HomePage.qml" line="2141"/>
+        <source>Media only · App calls stay on phone</source>
+        <translation>仅媒体 · 应用通话仍在手机上</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2142"/>
+        <source>Playing on phone and PC</source>
+        <translation>正在手机和电脑上播放</translation>
+    </message>
+    <message>
         <location filename="../qml/pages/HomePage.qml" line="2153"/>
         <source>Keep sound playing on the phone</source>
         <translation>继续在手机上播放声音</translation>

@@ -5991,6 +5991,16 @@ Qué necesitas
         <translation>Sonido del teléfono en este PC</translation>
     </message>
     <message>
+        <location filename="../qml/pages/HomePage.qml" line="2141"/>
+        <source>Media only · App calls stay on phone</source>
+        <translation>Solo multimedia · Llamadas de apps en el teléfono</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2142"/>
+        <source>Playing on phone and PC</source>
+        <translation>Reproduciendo en el teléfono y el PC</translation>
+    </message>
+    <message>
         <location filename="../qml/pages/HomePage.qml" line="2153"/>
         <source>Keep sound playing on the phone</source>
         <translation>Seguir reproduciendo el sonido en el teléfono</translation>

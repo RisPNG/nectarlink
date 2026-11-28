@@ -91,6 +91,8 @@ To hear playback on both devices, turn on **Keep sound playing on the phone** in
 
 On compatible Android 13 or newer phones, the Elevated helper can also copy eligible app calls while their sound continues playing on the phone. The calling app still uses the phone's microphone. If the helper can't start a playback copy, Android 10 or newer can share eligible media after you allow capture on the phone. Some apps prevent their playback from being copied.
 
+The PC's **Phone sound on this PC** row shows the active playback mode. **Playing on phone and PC** means the Elevated copy is active. **Media only · App calls stay on phone** means Android is sharing eligible media. To retry an app call in that case, check that Elevated is on and restart **Phone sound on this PC**. For PC-only WhatsApp playback, turn off **Keep sound playing on the phone** before restarting sharing. If the Elevated copy is active and you hear sound only on the phone, check **Phone sound volume** and select your speakers or headphones directly under **Phone sound output**.
+
 ### 4. Voice Recorder: Record on Phone, Save on PC
 
 Use your phone's microphone to record voice notes, interviews, or meeting memos that transfer straight to your PC in the audio format you prefer:

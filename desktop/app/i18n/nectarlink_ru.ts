@@ -5993,6 +5993,16 @@ What it needs
         <translation>Звук телефона на этом ПК</translation>
     </message>
     <message>
+        <location filename="../qml/pages/HomePage.qml" line="2141"/>
+        <source>Media only · App calls stay on phone</source>
+        <translation>Только медиа · Звонки в приложениях на телефоне</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2142"/>
+        <source>Playing on phone and PC</source>
+        <translation>Воспроизведение на телефоне и ПК</translation>
+    </message>
+    <message>
         <location filename="../qml/pages/HomePage.qml" line="2153"/>
         <source>Keep sound playing on the phone</source>
         <translation>Продолжать воспроизводить звук на телефоне</translation>

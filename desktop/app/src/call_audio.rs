@@ -192,6 +192,7 @@ pub fn start(device: DeviceId, automatic: bool) {
                 codec: nectarlink_core::MIRROR_PCM.into(),
                 rate: nectarlink_core::CALLS_AUDIO_RATE,
                 channels: 1,
+                capture: None,
             };
             recording.send(nectarlink_core::PacketKind::Config, 0, config.to_cbor());
             recorder(&recording)
