@@ -9800,6 +9800,22 @@ What it needs
         <source>Webcam source</source>
         <translation>مصدر كاميرا الويب</translation>
     </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="1898"/>
+        <location filename="../qml/pages/HomePage.qml" line="3045"/>
+        <source>Phone sound output</source>
+        <translation>مخرج صوت الهاتف</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="3047"/>
+        <source>System default</source>
+        <translation>الإعداد الافتراضي للنظام</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="3065"/>
+        <source>Close</source>
+        <translation>إغلاق</translation>
+    </message>
 </context>
 <context>
     <name>Hotspot</name>
