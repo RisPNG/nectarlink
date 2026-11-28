@@ -112,6 +112,8 @@ pub mod qobject {
         #[qproperty(bool, call_audio_test_available, cxx_name = "callAudioTestAvailable")]
         /// What the call audio test shows now (JSON, after `pollCallAudioTest`).
         #[qproperty(QString, call_audio_test, cxx_name = "callAudioTest")]
+        /// The PC playback level for routed calls.
+        #[qproperty(i32, call_playback_volume, cxx_name = "callPlaybackVolume", READ, NOTIFY)]
         type PhoneCall = super::PhoneCallRust;
     }
 
@@ -228,6 +230,10 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "pollCallAudioTest"]
         fn poll_call_audio_test(self: Pin<&mut PhoneCall>);
+        /// Applies the call playback level now and saves it once settled.
+        #[qinvokable]
+        #[cxx_name = "setCallPlaybackVolume"]
+        fn set_call_playback_volume(self: &PhoneCall, level: i32, done: bool);
     }
 }
 
@@ -292,6 +298,7 @@ pub struct PhoneCallRust {
     voice_chat_waiting: bool,
     call_audio_test_available: bool,
     call_audio_test: QString,
+    call_playback_volume: i32,
     /// The call's ID on the phone, for its commands.
     call: Option<(DeviceId, String)>,
     /// What the Calls page last showed, to skip JSON updates that changed nothing.
@@ -316,6 +323,7 @@ impl cxx_qt::Initialize for qobject::PhoneCall {
         }
         self.as_mut().set_call_audio_test(QString::from("{}"));
         self.as_mut().set_call_audio_test_available(crate::call_audio_test::supported());
+        self.as_mut().refresh_call_playback_volume();
         super::subscribe(self.qt_thread(), Changes::CALLS | Changes::CAPABILITIES, Self::refresh_state);
     }
 }
@@ -388,6 +396,7 @@ impl qobject::PhoneCall {
     }
 
     fn refresh_state(mut self: Pin<&mut Self>) {
+        self.as_mut().refresh_call_playback_volume();
         let preferred_device = super::parse_device(&self.rust().device);
         let active_call = calls::active_or_ringing(preferred_device);
         let call_device = active_call.as_ref().map(|(d, _, _)| *d).or(preferred_device);
@@ -542,7 +551,13 @@ impl qobject::PhoneCall {
     }
 
     pub fn volume(&self, up: bool) {
-        self.send(CallCommand::Volume(up));
+        if self.rust().call.as_ref().is_some_and(|(device, _)| crate::call_audio::playing_on_pc(*device)) {
+            let volume = crate::call_audio::volume();
+            let level = if up { volume.saturating_add(5).min(100) } else { volume.saturating_sub(5) };
+            crate::call_audio::set_volume(level, true);
+        } else {
+            self.send(CallCommand::Volume(up));
+        }
     }
 
     /// Lists the microphones on a worker: asking Windows (WASAPI) or macOS
@@ -643,6 +658,18 @@ impl qobject::PhoneCall {
             crate::call_audio::stop(device);
         }
         self.as_mut().refresh_state();
+    }
+
+    pub fn set_call_playback_volume(&self, level: i32, done: bool) {
+        crate::call_audio::set_volume(level.clamp(0, 100) as u8, done);
+    }
+
+    fn refresh_call_playback_volume(mut self: Pin<&mut Self>) {
+        let level = i32::from(crate::call_audio::volume());
+        if self.rust().call_playback_volume != level {
+            self.as_mut().rust_mut().call_playback_volume = level;
+            self.call_playback_volume_changed();
+        }
     }
 
     pub fn move_call_audio(&self, here: bool) {

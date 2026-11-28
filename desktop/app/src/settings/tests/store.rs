@@ -106,6 +106,7 @@ fn every_field_set() -> Settings {
         phone_mic_phone: Some("abc".to_owned()),
         call_mic: Some("{0.0.1.00000000}.{headset}".into()),
         call_speaker: Some("{0.0.0.00000000}.{headset}".into()),
+        call_playback_volume: 72,
         webcam_file: Some("clip.mp4".into()),
         received_folder: Some(PathBuf::from("received")),
         phones_folder: Some(PathBuf::from("phones")),

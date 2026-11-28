@@ -312,6 +312,7 @@ fn round_trips_and_defaults() {
         phone_mic_auto_start: true,
         call_mic: Some("{0.0.1.00000000}.{headset}".into()),
         call_speaker: Some("{0.0.0.00000000}.{headset}".into()),
+        call_playback_volume: 72,
         timeline_retention_days: 30,
         chat_retention_days: 7,
         start_empty: "clipboard,chats".into(),

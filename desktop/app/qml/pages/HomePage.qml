@@ -1021,6 +1021,12 @@ Item {
         id: unencryptedSheet
     }
 
+    readonly property OnDemand callSpeaker: callSpeakerSheet
+    OnDemand {
+        id: callSpeakerSheet
+        CallSpeakerSheet {}
+    }
+
     // Notifications from the last day that are gone from the phone.
     AppsSheet {
         id: appsSheet
