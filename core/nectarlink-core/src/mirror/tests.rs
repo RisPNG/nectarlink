@@ -4,7 +4,7 @@ use super::*;
 
 #[cfg(feature = "opus")]
 fn opus_config(channels: u8) -> MirrorAudioConfig {
-    MirrorAudioConfig { codec: mirror::OPUS.into(), rate: mirror::OPUS_RATE, channels }
+    MirrorAudioConfig { codec: mirror::OPUS.into(), rate: mirror::OPUS_RATE, channels, routes: None }
 }
 
 #[cfg(feature = "opus")]
@@ -38,7 +38,7 @@ fn played(decoded: Decoded) -> Vec<u8> {
 
 #[test]
 fn pcm_sound_passes_through_as_it_came() {
-    let pcm = MirrorAudioConfig { codec: mirror::PCM.into(), rate: 44_100, channels: 1 };
+    let pcm = MirrorAudioConfig { codec: mirror::PCM.into(), rate: 44_100, channels: 1, routes: None };
     let (mut decoder, plays) = SoundDecoder::for_config(&pcm, true).unwrap();
     assert_eq!(plays, pcm);
     assert_eq!(decoder.decode(vec![1, 2, 3, 4]), Decoded::Play(vec![1, 2, 3, 4]));
@@ -57,7 +57,10 @@ fn a_decoder_panic_ends_the_sound_instead_of_unwinding() {
 #[test]
 fn opus_sound_plays_as_pcm_on_a_pc_that_offers_it() {
     let (mut decoder, plays) = SoundDecoder::for_config(&opus_config(2), true).unwrap();
-    assert_eq!(plays, MirrorAudioConfig { codec: mirror::PCM.into(), rate: 48_000, channels: 2 });
+    assert_eq!(
+        plays,
+        MirrorAudioConfig { codec: mirror::PCM.into(), rate: 48_000, channels: 2, routes: None }
+    );
     let mut loudest = 0i16;
     for packet in opus_tone_packets(10) {
         // Much smaller than the 3,840 bytes of the same 20 ms as PCM.
@@ -132,6 +135,7 @@ fn screen_view(audio: bool) -> MirrorStart {
         no_prompt: false,
         notification_key: None,
         camera: false,
+        audio_routes: None,
     }
 }
 
@@ -235,9 +239,12 @@ fn a_slower_path_replaces_the_round_trip_it_remembers() {
 #[test]
 fn a_queued_keyframe_replaces_what_is_ahead_of_it() {
     let kinds = |kinds: &[PacketKind]| -> Vec<PacketKind> {
-        let mut batch: Vec<_> = kinds.iter().map(|k| (*k, 0, Vec::new())).collect();
+        let mut batch: Vec<_> = kinds
+            .iter()
+            .map(|&kind| OutgoingPacket { kind, time_us: 0, data: Vec::new(), last: false })
+            .collect();
         skip_to_keyframe(&mut batch);
-        batch.into_iter().map(|p| p.0).collect()
+        batch.into_iter().map(|p| p.kind).collect()
     };
     use PacketKind::{Config, Frame, Keyframe};
     assert_eq!(kinds(&[Frame, Frame]), [Frame, Frame], "nothing replaces these");
@@ -264,6 +271,7 @@ async fn a_full_queue_drops_frames_until_a_keyframe() {
         closed: Arc::default(),
         stop: Arc::default(),
         ended_here: Arc::default(),
+        finishing: AtomicBool::new(false),
         resyncing: Mutex::new(false),
         audio: false,
         link_rate: Arc::default(),
@@ -290,6 +298,7 @@ async fn sound_drops_only_what_doesnt_fit() {
         closed: Arc::default(),
         stop: Arc::default(),
         ended_here: Arc::default(),
+        finishing: AtomicBool::new(false),
         resyncing: Mutex::new(false),
         audio: true,
         link_rate: Arc::default(),
@@ -310,6 +319,7 @@ async fn config_packet_wait_does_not_block_resyncing_lock() {
         closed: Arc::default(),
         stop: Arc::default(),
         ended_here: Arc::default(),
+        finishing: AtomicBool::new(false),
         resyncing: Mutex::new(false),
         audio: false,
         link_rate: Arc::default(),
@@ -347,6 +357,7 @@ fn the_first_reason_given_for_closing_is_the_one_kept() {
         closed: Arc::default(),
         stop: Arc::default(),
         ended_here: Arc::default(),
+        finishing: AtomicBool::new(false),
         resyncing: Mutex::new(false),
         audio: false,
         link_rate: Arc::default(),
