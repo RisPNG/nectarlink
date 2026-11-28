@@ -185,6 +185,7 @@ class CapabilityListPinTest {
                 "toggles.read",
                 "toggles.ringer",
                 "toggles.volume",
+                "toggles.keep_sound_on_phone",
                 "toggles.volumes",
                 "toggles.pc_active.opt_in",
                 "call.audio.test",
@@ -233,6 +234,7 @@ class CapabilityListPinTest {
                 "toggles.read",
                 "toggles.ringer",
                 "toggles.volume",
+                "toggles.keep_sound_on_phone",
                 "toggles.volumes",
                 "toggles.brightness",
                 "toggles.auto_brightness",
@@ -383,7 +385,7 @@ class CapabilityListPinTest {
     fun everyIdTheTogglesAndStorageBuildersName() {
         assertEquals(
             listOf(
-                "toggles.read", "toggles.ringer", "toggles.volume", "toggles.volumes", "toggles.flashlight", "toggles.dnd",
+                "toggles.read", "toggles.ringer", "toggles.volume", "toggles.keep_sound_on_phone", "toggles.volumes", "toggles.flashlight", "toggles.dnd",
                 "toggles.brightness", "toggles.auto_brightness", "toggles.wifi", "toggles.bluetooth", "toggles.location",
             ),
             builderIds("app/nectarlink/android/toggles/PhoneToggles.kt", "fun capabilities(): List<String>"),

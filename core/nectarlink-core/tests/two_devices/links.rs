@@ -774,6 +774,7 @@ async fn quick_settings_work_over_bluetooth_and_a_network_change_keeps_the_link(
         notification_volume: None,
         alarm_volume: None,
         auto_brightness: None,
+        keep_sound_on_phone: None,
     };
     let phone_offers = [TOGGLES_READ, TOGGLES_FLASHLIGHT];
     let mut pc = start_usb_device("Desktop BT", DeviceKind::Desktop, None, &[TOGGLES_SHOW]).await;
@@ -957,6 +958,7 @@ async fn three_devices_at_rest_send_next_to_nothing() {
             notification_volume: None,
             alarm_volume: None,
             auto_brightness: None,
+            keep_sound_on_phone: None,
         })
         .await
         .unwrap();
@@ -1006,6 +1008,7 @@ async fn the_same_state_sent_over_and_over_is_held_to_a_few_copies() {
         notification_volume: None,
         alarm_volume: None,
         auto_brightness: None,
+        keep_sound_on_phone: None,
     };
     for _ in 0..40 {
         phone.node.toggles_changed(state(50)).await.unwrap();

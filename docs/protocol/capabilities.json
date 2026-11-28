@@ -740,6 +740,11 @@
       "needed_by": ["toggles.flashlight: phone"]
     },
     {
+      "id": "toggles.keep_sound_on_phone",
+      "doc": "Keeps playing its sound itself while a PC plays it, from the next session",
+      "sent_by": ["phone/android"]
+    },
+    {
       "id": "toggles.location",
       "doc": "Turns location on or off",
       "sent_by": ["phone/android"],
