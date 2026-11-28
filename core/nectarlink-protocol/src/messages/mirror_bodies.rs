@@ -38,11 +38,16 @@ pub mod mirror {
     /// Offered by phones that share their sound on its own, without the
     /// screen (`MirrorStart::sound_only`).
     pub const SOUND: &str = "mirror.sound";
+    /// Offered by phones that can share separate app audio streams in sound-only mode.
+    pub const SOUND_ROUTES: &str = "mirroring.sound.routes";
+    /// The maximum number of app-specific routes in one sound-only request.
+    pub const MAX_SOUND_APPS: usize = 8;
     /// Offered by devices that keep the phone's sound on the PC at its own
     /// volume and share it both ways (`mirror.volume`, #577): the PC's slider,
     /// and the phone's volume keys while its sound plays on the PC.
     pub const VOLUME: &str = "mirror.volume";
     pub const OP_AUDIO: &str = "audio";
+    pub const OP_AUDIO_ROUTES: &str = "audio_routes";
     /// 16-bit little-endian PCM, channels interleaved.
     pub const PCM: &str = "pcm_s16le";
     /// Offered by PCs that play a phone's sound sent as Opus ([`OPUS`], #1043).
@@ -280,6 +285,27 @@ pub fn is_app_key(key: &str) -> bool {
     parse_app_key(key).is_some()
 }
 
+/// Request for separate playback from the named Android packages, in slot order.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MirrorAudioRoutes {
+    /// Identifies this request when the phone opens its audio stream.
+    pub nonce: u64,
+    /// Unique package names, with the first assigned slot 1.
+    pub apps: Vec<String>,
+}
+
+impl MirrorAudioRoutes {
+    pub fn is_valid(&self) -> bool {
+        self.nonce != 0
+            && (1..=mirror::MAX_SOUND_APPS).contains(&self.apps.len())
+            && self
+                .apps
+                .iter()
+                .enumerate()
+                .all(|(index, app)| is_package_name(app) && !self.apps[..index].contains(app))
+    }
+}
+
 /// Body of `mirror.start`: show me your screen.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MirrorStart {
@@ -346,6 +372,9 @@ pub struct MirrorStart {
     /// only, no sound), sent to a PC that offers [`mirror::CAMERA`].
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub camera: bool,
+    /// Separate audio from selected apps in a sound-only session.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audio_routes: Option<MirrorAudioRoutes>,
 }
 
 /// Never prints the notification key (protocol v0 §11).
@@ -410,13 +439,15 @@ impl MirrorStart {
                 && self.notification_key.is_none()
                 && self.watch.is_none()
                 && !self.stay_awake
-                && !self.screen_off;
+                && !self.screen_off
+                && self.audio_routes.as_ref().is_none_or(MirrorAudioRoutes::is_valid);
         }
         let watch_ok = self
             .watch
             .as_ref()
             .is_none_or(|p| self.app.is_none() && (1..=media_limits::ID_BYTES).contains(&p.len()));
-        watch_ok
+        self.audio_routes.is_none()
+            && watch_ok
             && match &self.app {
                 None => {
                     self.session == mirror::SCREEN
@@ -828,6 +859,30 @@ pub struct MirrorAudioConfig {
     /// Samples per second.
     pub rate: u32,
     pub channels: u8,
+    /// Present only on the routed sound stream.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub routes: Option<MirrorAudioRouteConfig>,
+}
+
+/// The result of setting up separate capture for the requested Android apps.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MirrorAudioRouteConfig {
+    /// The nonce from the matching request.
+    pub nonce: u64,
+    /// Captured slots, with slot 0 for the rest of the phone's audio. An empty
+    /// list reports that separate capture could not be started.
+    pub slots: Vec<u8>,
+}
+
+impl MirrorAudioRouteConfig {
+    pub fn is_valid(&self) -> bool {
+        self.nonce != 0
+            && self.slots.len() <= mirror::MAX_SOUND_APPS + 1
+            && (self.slots.is_empty() || self.slots.contains(&0))
+            && self.slots.iter().enumerate().all(|(index, slot)| {
+                usize::from(*slot) <= mirror::MAX_SOUND_APPS && !self.slots[..index].contains(slot)
+            })
+    }
 }
 
 impl MirrorAudioConfig {
@@ -843,7 +898,10 @@ impl MirrorAudioConfig {
 
     /// A format this version can play: PCM, 8-96 kHz, mono or stereo.
     pub fn is_valid(&self) -> bool {
-        self.codec == mirror::PCM && (8_000..=96_000).contains(&self.rate) && (1..=2).contains(&self.channels)
+        self.codec == mirror::PCM
+            && (8_000..=96_000).contains(&self.rate)
+            && (1..=2).contains(&self.channels)
+            && self.routes.as_ref().is_none_or(MirrorAudioRouteConfig::is_valid)
     }
 
     /// Opus sound a PC that offers [`mirror::AUDIO_OPUS`] can play: 48 kHz,

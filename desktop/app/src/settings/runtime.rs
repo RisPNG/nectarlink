@@ -421,6 +421,43 @@ pub fn set_clear_photo_thumbnails_on_disconnect(on: bool) {
 pub(crate) static PHONE_SOUND_OUTPUT: std::sync::LazyLock<tokio::sync::watch::Sender<Option<String>>> =
     std::sync::LazyLock::new(|| tokio::sync::watch::channel(None).0);
 
+/// App endpoint overrides, keyed by the paired phone and Android package.
+pub(crate) type PhoneAppOutputs =
+    std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>>;
+
+pub(crate) static PHONE_APP_OUTPUTS: std::sync::LazyLock<tokio::sync::watch::Sender<PhoneAppOutputs>> =
+    std::sync::LazyLock::new(|| tokio::sync::watch::channel(PhoneAppOutputs::default()).0);
+
+/// Removing an override inherits the global output. An empty endpoint
+/// explicitly uses the Windows system default.
+pub(crate) fn set_phone_app_output(device: String, package: String, endpoint: Option<String>) -> bool {
+    if !nectarlink_protocol::messages::is_package_name(&package) {
+        return false;
+    }
+    let mut accepted = true;
+    PHONE_APP_OUTPUTS.send_if_modified(|all| {
+        let Some(endpoint) = endpoint else {
+            let Some(apps) = all.get_mut(&device) else { return false };
+            let removed = apps.remove(&package).is_some();
+            if apps.is_empty() {
+                all.remove(&device);
+            }
+            return removed;
+        };
+        let apps = all.entry(device).or_default();
+        if apps.get(&package) == Some(&endpoint) {
+            return false;
+        }
+        if apps.len() >= nectarlink_core::MAX_SOUND_APPS && !apps.contains_key(&package) {
+            accepted = false;
+            return false;
+        }
+        apps.insert(package, endpoint);
+        true
+    });
+    accepted
+}
+
 /// How loud a phone's sound plays here, `0..=100` of what it sends (#577).
 pub fn phone_sound_volume() -> u8 {
     read_runtime(|s| s.phone_sound_volume)
@@ -1084,6 +1121,7 @@ impl Settings {
         set_phone_sound_volume(self.phone_sound_volume);
         #[cfg(windows)]
         PHONE_SOUND_OUTPUT.send_replace(self.phone_sound_output.clone());
+        PHONE_APP_OUTPUTS.send_replace(self.phone_app_outputs.clone());
         set_keep_screen_off_phones(self.keep_screen_off.clone());
         set_own_name(self.own_name.clone());
         set_device_nicknames(self.device_nicknames.clone());

@@ -117,12 +117,22 @@ impl Player {
     /// (from [`super::audio::output_devices`]), or the default one when
     /// it's `None` or, for as long as it is, unplugged.
     pub fn start_on(device: Option<String>, rate: u32, channels: u16) -> std::io::Result<Player> {
+        Self::start_with_fallback(device, None, rate, channels)
+    }
+
+    /// Try the app endpoint, the global endpoint, and then the system default.
+    pub fn start_with_fallback(
+        device: Option<String>,
+        fallback: Option<String>,
+        rate: u32,
+        channels: u16,
+    ) -> std::io::Result<Player> {
         let (queue, packets) = sync_channel(QUEUE);
         std::thread::Builder::new().name("mirror-sound".into()).spawn(move || {
             let mut failures = 0;
             loop {
                 let began = Instant::now();
-                match play(device.as_deref(), rate, channels, &packets) {
+                match play(device.as_deref(), fallback.as_deref(), rate, channels, &packets) {
                     Ok(End::Dropped) => return,
                     Ok(End::Moved) => {
                         tracing::info!("the sound moves to another output");
@@ -195,14 +205,20 @@ fn wait_without_output(packets: &Receiver<Vec<u8>>, wait: Duration) -> bool {
 /// the default one, with its ID.
 fn pick_output(
     devices: &IMMDeviceEnumerator,
-    chosen: Option<&str>,
+    preferred: &[Option<&str>],
 ) -> windows::core::Result<(IMMDevice, Option<String>)> {
     // SAFETY: plain enumerator and endpoint calls on live objects. Windows
     // finds an unplugged device by its ID too, so its state is asked for.
     let device = unsafe {
-        chosen
-            .and_then(|id| devices.GetDevice(&windows::core::HSTRING::from(id)).ok())
-            .filter(|device| device.GetState().is_ok_and(|state| state == DEVICE_STATE_ACTIVE))
+        preferred
+            .iter()
+            .flatten()
+            .find_map(|id| {
+                devices
+                    .GetDevice(&windows::core::HSTRING::from(*id))
+                    .ok()
+                    .filter(|device| device.GetState().is_ok_and(|state| state == DEVICE_STATE_ACTIVE))
+            })
             .map_or_else(|| devices.GetDefaultAudioEndpoint(eRender, eConsole), Ok)?
     };
     let id = super::audio::device_id_string(&device);
@@ -391,6 +407,7 @@ impl Jitter {
 /// the device fails (`Err`).
 fn play(
     device: Option<&str>,
+    fallback: Option<&str>,
     rate: u32,
     channels: u16,
     packets: &Receiver<Vec<u8>>,
@@ -398,7 +415,7 @@ fn play(
     // SAFETY: balanced below; this thread is ours and uses only the MTA.
     unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.ok()?;
     let event = Event::new()?;
-    let result = render(device, rate, channels, packets, event.0);
+    let result = render(device, fallback, rate, channels, packets, event.0);
     drop(event);
     // SAFETY: pairs with CoInitializeEx above; every COM object is gone.
     unsafe { CoUninitialize() };
@@ -407,6 +424,7 @@ fn play(
 
 fn render(
     device: Option<&str>,
+    fallback: Option<&str>,
     rate: u32,
     channels: u16,
     packets: &Receiver<Vec<u8>>,
@@ -429,8 +447,6 @@ fn render(
         let devices: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
         // Read first: a change while this opens is seen below.
         let mut changes = super::audio::device_changes();
-        let mut chosen = device;
-        let (device, mut id) = pick_output(&devices, chosen)?;
         let open = |device: IMMDevice| -> windows::core::Result<(IAudioClient, IAudioRenderClient, u32)> {
             let client: IAudioClient = device.Activate(CLSCTX_ALL, None)?;
             // Windows converts the rate and channels to the device's own.
@@ -449,16 +465,21 @@ fn render(
             let output = client.GetService()?;
             Ok((client, output, size))
         };
-        let (client, output, size) = match open(device) {
-            Ok(stream) => stream,
-            Err(e) if chosen.is_some() => {
-                tracing::warn!(error = %e, "can't open the selected sound output; using the default");
-                chosen = None;
-                let (device, default) = pick_output(&devices, chosen)?;
-                id = default;
-                open(device)?
+        // An app's own output, then the phone sound output, then the default: one
+        // that can't be opened is passed over.
+        let mut preferred = [device, fallback];
+        let ((client, output, size), id) = loop {
+            let (picked, id) = pick_output(&devices, &preferred)?;
+            match open(picked) {
+                Ok(stream) => break (stream, id),
+                Err(e) => {
+                    let Some(refused) = preferred.iter_mut().find(|choice| choice.is_some()) else {
+                        return Err(e);
+                    };
+                    tracing::warn!(error = %e, "can't open the selected sound output");
+                    *refused = None;
+                }
             }
-            Err(e) => return Err(e),
         };
         let mut jitter =
             Jitter::new(rate, channels, Sizes::for_buffer(crate::settings::phone_sound_buffer_ms()));
@@ -488,7 +509,7 @@ fn render(
             let now = super::audio::device_changes();
             if now != changes {
                 changes = now;
-                if pick_output(&devices, chosen).is_ok_and(|(_, wanted)| wanted != id) {
+                if pick_output(&devices, &preferred).is_ok_and(|(_, wanted)| wanted != id) {
                     break Ok(End::Moved);
                 }
             }
