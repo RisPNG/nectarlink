@@ -14143,6 +14143,63 @@ Nó cần gì
         <source>Phone sound output</source>
         <translation>Đầu ra âm thanh điện thoại</translation>
     </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="200"/>
+        <source>The selected output is unavailable. This app will use the phone sound output.</source>
+        <translation>Đầu ra đã chọn không khả dụng. Ứng dụng này sẽ dùng đầu ra âm thanh điện thoại.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="148"/>
+        <source>No apps match.</source>
+        <translation>Không có ứng dụng nào khớp.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="145"/>
+        <source>App outputs require an updated Android app and Elevated mode.</source>
+        <translation>Đầu ra theo ứng dụng cần ứng dụng Android đã cập nhật và chế độ Elevated.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="63"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="95"/>
+        <source>App outputs</source>
+        <translation>Đầu ra theo ứng dụng</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="129"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="134"/>
+        <source>Search apps</source>
+        <translation>Tìm ứng dụng</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="233"/>
+        <source>You can set outputs for up to %1 apps per phone. Clear one before adding another.</source>
+        <translation>Bạn có thể đặt đầu ra cho tối đa %1 ứng dụng trên mỗi điện thoại. Hãy xóa một đầu ra trước khi thêm đầu ra khác.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="149"/>
+        <source>Getting the phone&apos;s apps…</source>
+        <translation type="unfinished">Đang lấy ứng dụng của điện thoại…</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="109"/>
+        <source>Restart Phone sound on this PC after adding or removing an app output.</source>
+        <translation>Hãy tắt rồi bật lại âm thanh điện thoại trên PC này sau khi thêm hoặc xóa đầu ra của ứng dụng.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="203"/>
+        <source>Use phone sound output</source>
+        <translation>Dùng đầu ra âm thanh điện thoại</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="154"/>
+        <source>Try again</source>
+        <translation>Thử lại</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="54"/>
+        <source>Unavailable output</source>
+        <translation>Đầu ra không khả dụng</translation>
+    </message>
 </context>
 <context>
     <name>HotkeyField</name>
@@ -21202,6 +21259,21 @@ Nó cần gì
         <location filename="rust_strings.h" line="1027"/>
         <source>Update NectarLink on %1 to play its sound here.</source>
         <translation>Cập nhật NectarLink trên %1 để phát âm thanh của nó tại đây.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="979"/>
+        <source>Check your app audio outputs and try again.</source>
+        <translation>Kiểm tra đầu ra âm thanh của ứng dụng rồi thử lại.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="980"/>
+        <source>Couldn&apos;t start app audio outputs. Check that NectarLink is Elevated on the phone, then try again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="985"/>
+        <source>Update NectarLink on %1 and turn on Elevated mode to use app audio outputs.</source>
+        <translation>Cập nhật NectarLink trên %1 và bật chế độ Elevated để dùng đầu ra theo ứng dụng.</translation>
     </message>
 </context>
 <context>

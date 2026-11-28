@@ -14185,6 +14185,63 @@ What it needs
         <source>System default</source>
         <translation>Системный по умолчанию</translation>
     </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="129"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="134"/>
+        <source>Search apps</source>
+        <translation>Поиск приложений</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="109"/>
+        <source>Restart Phone sound on this PC after adding or removing an app output.</source>
+        <translation>После добавления или удаления выхода приложения выключите и снова включите звук телефона на этом ПК.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="63"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="95"/>
+        <source>App outputs</source>
+        <translation>Выходы приложений</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="233"/>
+        <source>You can set outputs for up to %1 apps per phone. Clear one before adding another.</source>
+        <translation>На каждом телефоне можно задать выходы для %1 приложений. Удалите один выход перед добавлением нового.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="145"/>
+        <source>App outputs require an updated Android app and Elevated mode.</source>
+        <translation>Для выходов приложений нужны обновлённое приложение на Android и режим Elevated.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="54"/>
+        <source>Unavailable output</source>
+        <translation>Выход недоступен</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="203"/>
+        <source>Use phone sound output</source>
+        <translation>Использовать выход звука телефона</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="200"/>
+        <source>The selected output is unavailable. This app will use the phone sound output.</source>
+        <translation>Выбранный выход недоступен. Это приложение будет использовать выход звука телефона.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="149"/>
+        <source>Getting the phone&apos;s apps…</source>
+        <translation type="unfinished">Получение списка приложений телефона…</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="154"/>
+        <source>Try again</source>
+        <translation>Повторить</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="148"/>
+        <source>No apps match.</source>
+        <translation>Нет подходящих приложений.</translation>
+    </message>
 </context>
 <context>
     <name>HotkeyField</name>
@@ -21320,6 +21377,21 @@ What it needs
         <location filename="rust_strings.h" line="1027"/>
         <source>Update NectarLink on %1 to play its sound here.</source>
         <translation>Обновите NectarLink на %1, чтобы воспроизводить его звук здесь.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="985"/>
+        <source>Update NectarLink on %1 and turn on Elevated mode to use app audio outputs.</source>
+        <translation>Обновите NectarLink на %1 и включите режим Elevated, чтобы использовать выходы приложений.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="980"/>
+        <source>Couldn&apos;t start app audio outputs. Check that NectarLink is Elevated on the phone, then try again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="979"/>
+        <source>Check your app audio outputs and try again.</source>
+        <translation>Проверьте выходы звука приложений и повторите попытку.</translation>
     </message>
 </context>
 <context>

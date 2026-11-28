@@ -14117,6 +14117,63 @@ What it needs
         <source>System default</source>
         <translation>Типовий у системі</translation>
     </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="200"/>
+        <source>The selected output is unavailable. This app will use the phone sound output.</source>
+        <translation>Вибраний вихід недоступний. Цей застосунок використовуватиме вихід звуку телефона.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="63"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="95"/>
+        <source>App outputs</source>
+        <translation>Виходи застосунків</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="233"/>
+        <source>You can set outputs for up to %1 apps per phone. Clear one before adding another.</source>
+        <translation>Для кожного телефона можна налаштувати виходи щонайбільше для %1 застосунків. Видаліть один вихід, перш ніж додати інший.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="154"/>
+        <source>Try again</source>
+        <translation>Спробувати ще раз</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="149"/>
+        <source>Getting the phone&apos;s apps…</source>
+        <translation type="unfinished">Отримуємо застосунки телефона…</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="148"/>
+        <source>No apps match.</source>
+        <translation>Немає відповідних застосунків.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="54"/>
+        <source>Unavailable output</source>
+        <translation>Вихід недоступний</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="145"/>
+        <source>App outputs require an updated Android app and Elevated mode.</source>
+        <translation>Для виходів застосунків потрібні оновлений застосунок Android і режим Elevated.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="129"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="134"/>
+        <source>Search apps</source>
+        <translation>Пошук застосунків</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="109"/>
+        <source>Restart Phone sound on this PC after adding or removing an app output.</source>
+        <translation>Після додавання або видалення виходу застосунку вимкніть і знову ввімкніть звук телефона на цьому ПК.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="203"/>
+        <source>Use phone sound output</source>
+        <translation>Використовувати вихід звуку телефона</translation>
+    </message>
 </context>
 <context>
     <name>HotkeyField</name>
@@ -21240,6 +21297,21 @@ What it needs
         <location filename="rust_strings.h" line="1027"/>
         <source>Update NectarLink on %1 to play its sound here.</source>
         <translation>Оновіть NectarLink на %1, щоб відтворювати його звук тут.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="979"/>
+        <source>Check your app audio outputs and try again.</source>
+        <translation>Перевірте виходи звуку застосунків і спробуйте ще раз.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="985"/>
+        <source>Update NectarLink on %1 and turn on Elevated mode to use app audio outputs.</source>
+        <translation>Оновіть NectarLink на %1 й увімкніть режим Elevated, щоб використовувати виходи застосунків.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="980"/>
+        <source>Couldn&apos;t start app audio outputs. Check that NectarLink is Elevated on the phone, then try again.</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>

@@ -1002,6 +1002,7 @@ Item {
 
     readonly property PhoneSoundOutputSheet phoneSoundOutput: phoneSoundOutputSheet
     PhoneSoundOutputSheet {
+        page: page
         id: phoneSoundOutputSheet
     }
 
