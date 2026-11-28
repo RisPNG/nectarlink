@@ -5948,6 +5948,16 @@ Nó cần gì
         <translation>Âm thanh điện thoại trên PC này</translation>
     </message>
     <message>
+        <location filename="../qml/pages/HomePage.qml" line="2141"/>
+        <source>Media only · App calls stay on phone</source>
+        <translation>Chỉ nội dung đa phương tiện · Cuộc gọi ứng dụng trên điện thoại</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2142"/>
+        <source>Playing on phone and PC</source>
+        <translation>Đang phát trên điện thoại và máy tính</translation>
+    </message>
+    <message>
         <location filename="../qml/pages/HomePage.qml" line="2153"/>
         <source>Keep sound playing on the phone</source>
         <translation>Tiếp tục phát âm thanh trên điện thoại</translation>

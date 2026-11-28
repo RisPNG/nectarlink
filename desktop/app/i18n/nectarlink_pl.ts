@@ -5967,6 +5967,16 @@ Wymagania
         <translation>Dźwięk telefonu na tym komputerze</translation>
     </message>
     <message>
+        <location filename="../qml/pages/HomePage.qml" line="2141"/>
+        <source>Media only · App calls stay on phone</source>
+        <translation>Tylko multimedia · Połączenia z aplikacji na telefonie</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2142"/>
+        <source>Playing on phone and PC</source>
+        <translation>Odtwarzanie na telefonie i komputerze</translation>
+    </message>
+    <message>
         <location filename="../qml/pages/HomePage.qml" line="2153"/>
         <source>Keep sound playing on the phone</source>
         <translation>Nadal odtwarzaj dźwięk na telefonie</translation>

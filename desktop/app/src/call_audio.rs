@@ -183,7 +183,8 @@ fn mic_message(e: &MicError) -> String {
 #[cfg(any(windows, target_os = "macos"))]
 fn record_into(uplink: &Arc<nectarlink_core::MirrorStream>, device: DeviceId) -> Result<(), MicError> {
     let rate = nectarlink_core::CALLS_AUDIO_RATE;
-    let config = MirrorAudioConfig { codec: nectarlink_core::MIRROR_PCM.into(), rate, channels: 1 };
+    let config =
+        MirrorAudioConfig { codec: nectarlink_core::MIRROR_PCM.into(), rate, channels: 1, capture: None };
     uplink.send(nectarlink_core::PacketKind::Config, 0, config.to_cbor());
     let recorder = recorder(uplink)?;
     state(|s| {

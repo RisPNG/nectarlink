@@ -389,7 +389,7 @@ class MirrorService : Service() {
                 return@post
             }
             lateinit var capture: SoundCapture
-            capture = SoundCapture(running, stream, keepSoundOnPhone = keepSoundOnPhone) {
+            capture = SoundCapture(running, stream, keepSoundOnPhone = keepSoundOnPhone, reportCaptureMode = soundOnly) {
                 main.post ended@{
                     if (sound !== capture || !soundOnly) return@ended
                     val needsConsent = running == null && !capture.sentSound

@@ -20,6 +20,7 @@ import app.nectarlink.core.MirrorSendResult
 import app.nectarlink.core.MirrorStream
 import app.nectarlink.core.VideoPacketKind
 import app.nectarlink.core.mirrorAudioConfig
+import app.nectarlink.core.mirrorSoundConfig
 import app.nectarlink.services.client.NectarlinkServiceContract
 
 /**
@@ -32,6 +33,7 @@ class SoundCapture(
     private val projection: MediaProjection?,
     private val stream: MirrorStream,
     private val keepSoundOnPhone: Boolean = false,
+    private val reportCaptureMode: Boolean = false,
     /** Called once the sound stops (the PC stopped listening, or capture failed). */
     private val onEnded: () -> Unit = {},
 ) {
@@ -124,7 +126,7 @@ class SoundCapture(
         try {
             if (!running) return
             record.startRecording()
-            capture(record::read)
+            capture(record::read, "media_only")
         } finally {
             runCatching { record.stop() }
             record.release()
@@ -136,7 +138,7 @@ class SoundCapture(
             Elevated.openAudioStream(keepOnPhone)?.use { socket ->
                 elevatedSocket = socket
                 try {
-                    capture(socket.inputStream::read)
+                    capture(socket.inputStream::read, if (keepOnPhone) "copy" else "device")
                 } finally {
                     elevatedSocket = null
                 }
@@ -146,7 +148,7 @@ class SoundCapture(
         }
     }
 
-    private fun capture(read: (ByteArray, Int, Int) -> Int) {
+    private fun capture(read: (ByteArray, Int, Int) -> Int, mode: String) {
         val packet = ByteArray(PACKET_BYTES)
         var started = 0L
         while (running) {
@@ -160,7 +162,12 @@ class SoundCapture(
             if (!sentSound) {
                 sentSound = true
                 started = SystemClock.elapsedRealtimeNanos()
-                if (stream.send(VideoPacketKind.CONFIG, 0u, mirrorAudioConfig(RATE.toUInt(), CHANNELS.toUByte())) == MirrorSendResult.CLOSED) return
+                val config = if (reportCaptureMode) {
+                    mirrorSoundConfig(RATE.toUInt(), CHANNELS.toUByte(), mode)
+                } else {
+                    mirrorAudioConfig(RATE.toUInt(), CHANNELS.toUByte())
+                }
+                if (stream.send(VideoPacketKind.CONFIG, 0u, config) == MirrorSendResult.CLOSED) return
             }
             val time = ((SystemClock.elapsedRealtimeNanos() - started) / 1000).toULong()
             if (stream.send(VideoPacketKind.FRAME, time, packet.copyOf()) == MirrorSendResult.CLOSED) return
