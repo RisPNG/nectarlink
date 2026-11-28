@@ -9945,6 +9945,17 @@ What it needs
         <translation>无法判断 %1 是否在附近</translation>
     </message>
     <message>
+        <location filename="../qml/pages/HomePage.qml" line="2139"/>
+        <location filename="../qml/pages/HomePage.qml" line="2833"/>
+        <source>Phone sound output</source>
+        <translation>手机声音输出</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2835"/>
+        <source>System default</source>
+        <translation>系统默认</translation>
+    </message>
+    <message>
         <location filename="../qml/pages/HomePage.qml" line="849"/>
         <location filename="../qml/pages/HomePage.qml" line="897"/>
         <source>Phone screen</source>

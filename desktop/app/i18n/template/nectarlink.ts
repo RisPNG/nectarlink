@@ -9112,6 +9112,17 @@ What it needs
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location filename="../../qml/pages/HomePage.qml" line="2139"/>
+        <location filename="../../qml/pages/HomePage.qml" line="2833"/>
+        <source>Phone sound output</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../qml/pages/HomePage.qml" line="2835"/>
+        <source>System default</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location filename="../../qml/pages/HomePage.qml" line="849"/>
         <location filename="../../qml/pages/HomePage.qml" line="897"/>
         <source>Phone screen</source>
@@ -9182,6 +9193,11 @@ What it needs
         <location filename="../../qml/pages/HomePage.qml" line="1134"/>
         <location filename="../../qml/pages/HomePage.qml" line="2176"/>
         <source>Webcam source</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../qml/pages/HomePage.qml" line="3065"/>
+        <source>Close</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

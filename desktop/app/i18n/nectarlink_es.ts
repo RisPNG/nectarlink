@@ -9936,6 +9936,17 @@ Qué necesitas
         <translation>No se puede saber si %1 está cerca</translation>
     </message>
     <message>
+        <location filename="../qml/pages/HomePage.qml" line="2139"/>
+        <location filename="../qml/pages/HomePage.qml" line="2833"/>
+        <source>Phone sound output</source>
+        <translation>Salida de sonido del teléfono</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2835"/>
+        <source>System default</source>
+        <translation>Predeterminada del sistema</translation>
+    </message>
+    <message>
         <location filename="../qml/pages/HomePage.qml" line="849"/>
         <location filename="../qml/pages/HomePage.qml" line="897"/>
         <source>Phone screen</source>

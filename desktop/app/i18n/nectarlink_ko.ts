@@ -9764,6 +9764,22 @@ What it needs
         <source>Webcam source</source>
         <translation>웹캠 소스</translation>
     </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="1898"/>
+        <location filename="../qml/pages/HomePage.qml" line="3045"/>
+        <source>Phone sound output</source>
+        <translation>휴대폰 소리 출력 장치</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="3047"/>
+        <source>System default</source>
+        <translation>시스템 기본값</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="3065"/>
+        <source>Close</source>
+        <translation>닫기</translation>
+    </message>
 </context>
 <context>
     <name>Hotspot</name>

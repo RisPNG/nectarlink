@@ -10017,6 +10017,17 @@ What it needs
         <source>Webcam source</source>
         <translation>攝影機來源</translation>
     </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="1898"/>
+        <location filename="../qml/pages/HomePage.qml" line="3045"/>
+        <source>Phone sound output</source>
+        <translation>手機聲音輸出裝置</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="3047"/>
+        <source>System default</source>
+        <translation>系統預設</translation>
+    </message>
 </context>
 <context>
     <name>Hotspot</name>
