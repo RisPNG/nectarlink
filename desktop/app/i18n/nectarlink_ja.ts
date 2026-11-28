@@ -12697,9 +12697,9 @@ Windows のあらゆるアプリからスマートフォンのカメラを起動
         <translation>スマートフォン 1 台につき最大 %1 個のアプリに出力先を設定できます。追加するには、既存の設定を 1 つ解除してください。</translation>
     </message>
     <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="149"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="155"/>
         <source>Getting the phone&apos;s apps…</source>
-        <translation type="unfinished">スマートフォンのアプリを取得中…</translation>
+        <translation>スマートフォンのアプリを取得しています…</translation>
     </message>
     <message>
         <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="145"/>
@@ -19374,7 +19374,7 @@ Windows のあらゆるアプリからスマートフォンのカメラを起動
     <message>
         <location filename="rust_strings.h" line="980"/>
         <source>Couldn&apos;t start app audio outputs. Check that NectarLink is Elevated on the phone, then try again.</source>
-        <translation type="unfinished"></translation>
+        <translation>アプリごとの音声出力を開始できませんでした。スマートフォンで NectarLink が Elevated になっていることを確認して、もう一度お試しください。</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="979"/>

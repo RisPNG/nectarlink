@@ -12784,9 +12784,9 @@ Wymagania
         <translation>Wybrane wyjście jest niedostępne. Ta aplikacja użyje wyjścia dźwięku telefonu.</translation>
     </message>
     <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="149"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="155"/>
         <source>Getting the phone&apos;s apps…</source>
-        <translation type="unfinished">Pobieranie listy aplikacji telefonu…</translation>
+        <translation>Pobieranie aplikacji z telefonu…</translation>
     </message>
     <message>
         <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="109"/>
@@ -19544,7 +19544,7 @@ Wymagania
     <message>
         <location filename="rust_strings.h" line="980"/>
         <source>Couldn&apos;t start app audio outputs. Check that NectarLink is Elevated on the phone, then try again.</source>
-        <translation type="unfinished"></translation>
+        <translation>Nie udało się uruchomić wyjść dźwięku aplikacji. Sprawdź, czy NectarLink na telefonie działa w trybie Elevated, i spróbuj ponownie.</translation>
     </message>
 </context>
 <context>
