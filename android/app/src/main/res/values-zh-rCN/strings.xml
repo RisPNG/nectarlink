@@ -127,6 +127,9 @@
     <string name="local_network_text">允许 NectarLink 访问网络中的设备，以便找到你的电脑。</string>
     <string name="channel_elevated">无线调试设置</string>
     <string name="elevated_title">Elevated</string>
+    <string name="home_elevated_on">Elevated 已开启</string>
+    <string name="home_elevated_off">Elevated 已关闭</string>
+    <string name="home_elevated_find_wireless">在 Android 设置中查找无线调试</string>
     <string name="elevated_not_set_up">还可以从电脑使用通话中的静音、保持和拨号盘。</string>
     <string name="elevated_turn_on_wireless">重新开启无线调试</string>
     <string name="elevated_turn_on_wireless_hint">仅限以前成功使用过的网络。</string>

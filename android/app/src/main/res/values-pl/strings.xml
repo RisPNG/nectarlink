@@ -133,6 +133,9 @@
     <string name="local_network_text">Pozwól NectarLink łączyć się z urządzeniami w Twojej sieci, aby znalazł komputer.</string>
     <string name="channel_elevated">Konfiguracja debugowania bezprzewodowego</string>
     <string name="elevated_title">Elevated</string>
+    <string name="home_elevated_on">Elevated włączone</string>
+    <string name="home_elevated_off">Elevated wyłączone</string>
+    <string name="home_elevated_find_wireless">Znajdź debugowanie bezprzewodowe w ustawieniach Androida</string>
     <string name="elevated_not_set_up">A także wyciszanie, wstrzymywanie i klawiatura numerów podczas rozmów, z komputera.</string>
     <string name="elevated_turn_on_wireless">Ponownie włączaj debugowanie bezprzewodowe</string>
     <string name="elevated_turn_on_wireless_hint">Tylko w sieciach, w których już działało.</string>

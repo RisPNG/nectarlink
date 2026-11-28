@@ -133,6 +133,9 @@
     <string name="local_network_text">Erlaube NectarLink, Geräte in deinem Netzwerk zu erreichen, damit es deinen PC findet.</string>
     <string name="channel_elevated">Einrichtung für Kabelloses Debugging</string>
     <string name="elevated_title">Elevated</string>
+    <string name="home_elevated_on">Elevated an</string>
+    <string name="home_elevated_off">Elevated aus</string>
+    <string name="home_elevated_find_wireless">Kabelloses Debugging in den Android-Einstellungen finden</string>
     <string name="elevated_not_set_up">Bei Anrufen auch Stummschalten, Halten und Ziffernblock vom PC aus.</string>
     <string name="elevated_turn_on_wireless">Kabelloses Debugging wieder einschalten</string>
     <string name="elevated_turn_on_wireless_hint">Nur in Netzwerken, in denen es schon funktioniert hat.</string>

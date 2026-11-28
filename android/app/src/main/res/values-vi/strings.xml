@@ -130,6 +130,9 @@
 <string name="local_network_text">Cho phép NectarLink truy cập các thiết bị trên mạng để tìm thấy PC của bạn.</string>
 <string name="channel_elevated">Thiết lập gỡ lỗi không dây</string>
 <string name="elevated_title">Elevated</string>
+<string name="home_elevated_on">Elevated đang bật</string>
+<string name="home_elevated_off">Elevated đang tắt</string>
+<string name="home_elevated_find_wireless">Tìm Gỡ lỗi không dây trong phần cài đặt Android</string>
 <string name="elevated_not_set_up">Thêm tắt tiếng, giữ và bàn phím số khi gọi từ PC.</string>
     <string name="elevated_turn_on_wireless">Bật lại Gỡ lỗi không dây</string>
     <string name="elevated_turn_on_wireless_hint">Chỉ trên các mạng mà tính năng này từng hoạt động.</string>

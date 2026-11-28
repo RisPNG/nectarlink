@@ -133,6 +133,9 @@
     <string name="local_network_text">PCを見つけられるように、NectarLinkにネットワーク上のデバイスへの接続を許可してください。</string>
     <string name="channel_elevated">ワイヤレス デバッグの設定</string>
     <string name="elevated_title">Elevated</string>
+    <string name="home_elevated_on">Elevated オン</string>
+    <string name="home_elevated_off">Elevated オフ</string>
+    <string name="home_elevated_find_wireless">Android の設定でワイヤレス デバッグを探す</string>
     <string name="elevated_not_set_up">PCから通話のミュート、保留、キーパッド操作もできます。</string>
     <string name="elevated_turn_on_wireless">ワイヤレス デバッグをオンに戻す</string>
     <string name="elevated_turn_on_wireless_hint">以前に使えたネットワークでのみ。</string>
