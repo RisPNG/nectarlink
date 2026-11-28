@@ -1327,6 +1327,7 @@ Item {
                 page: page
                 settingsLogic: settingsLogic
                 callMicSheet: callMicSheet
+                callOutputSheet: callOutputSheet
                 callAudioTestSheet: callAudioTestSheet
             }
 
@@ -2834,6 +2835,8 @@ Item {
             }
         }
     }
+
+    CallOutputSheet { id: callOutputSheet }
 
     OnDemand {
         id: callMicSheet
