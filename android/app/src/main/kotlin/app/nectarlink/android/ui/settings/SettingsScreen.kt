@@ -619,6 +619,7 @@ private fun rememberRowContext(state: CoreState): RowContext {
                 app.nectarlink.android.banking.BankingServiceChoices.available,
             stylus = stylus,
             rightToLeft = rightToLeft,
+            phonePlayback = app.nectarlink.android.mirror.PhoneSoundPlayback.supported,
         )
     }
 }
