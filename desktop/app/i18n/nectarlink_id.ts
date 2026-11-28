@@ -12514,8 +12514,9 @@ Kebutuhannya
         <translation type="vanished">Pratinjau gambar</translation>
     </message>
     <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="41"/>
         <source>Close</source>
-        <translation type="vanished">Tutup</translation>
+        <translation>Tutup</translation>
     </message>
     <message>
         <source>Open externally</source>
@@ -12740,6 +12741,17 @@ Kebutuhannya
         <location filename="../qml/components/HomeUnencryptedSheet.qml" line="39"/>
         <source>Send anyway</source>
         <translation>Tetap kirim</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="23"/>
+        <source>System default</source>
+        <translation>Default sistem</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="241"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="21"/>
+        <source>Phone sound output</source>
+        <translation>Keluaran suara ponsel</translation>
     </message>
 </context>
 <context>

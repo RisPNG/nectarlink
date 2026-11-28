@@ -12583,8 +12583,9 @@ Nó cần gì
         <translation type="vanished">Xem trước hình ảnh</translation>
     </message>
     <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="41"/>
         <source>Close</source>
-        <translation type="vanished">Đóng</translation>
+        <translation>Đóng</translation>
     </message>
     <message>
         <source>Open externally</source>
@@ -12809,6 +12810,17 @@ Nó cần gì
         <location filename="../qml/components/HomeUnencryptedSheet.qml" line="39"/>
         <source>Send anyway</source>
         <translation>Vẫn gửi</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="241"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="21"/>
+        <source>Phone sound output</source>
+        <translation>Đầu ra âm thanh điện thoại</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="23"/>
+        <source>System default</source>
+        <translation>Mặc định của hệ thống</translation>
     </message>
 </context>
 <context>
