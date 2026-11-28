@@ -12670,6 +12670,16 @@ What it needs
         <source>Send anyway</source>
         <translation>الإرسال على أي حال</translation>
     </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="251"/>
+        <source>Keep sound playing on the phone</source>
+        <translation>إبقاء الصوت قيد التشغيل على الهاتف</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="252"/>
+        <source>Applies to the next session</source>
+        <translation>ينطبق على الجلسة التالية</translation>
+    </message>
 </context>
 <context>
     <name>HotkeyField</name>

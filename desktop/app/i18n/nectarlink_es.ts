@@ -12830,6 +12830,16 @@ Qué necesitas
         <source>Send anyway</source>
         <translation>Enviar de todos modos</translation>
     </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="251"/>
+        <source>Keep sound playing on the phone</source>
+        <translation>Seguir reproduciendo el sonido en el teléfono</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="252"/>
+        <source>Applies to the next session</source>
+        <translation>Se aplica en la próxima sesión</translation>
+    </message>
 </context>
 <context>
     <name>HotkeyField</name>

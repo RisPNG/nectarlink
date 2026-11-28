@@ -12579,6 +12579,16 @@ What it needs
         <source>Send anyway</source>
         <translation>그래도 보내기</translation>
     </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="252"/>
+        <source>Applies to the next session</source>
+        <translation>다음 세션부터 적용됩니다</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="251"/>
+        <source>Keep sound playing on the phone</source>
+        <translation>휴대전화에서도 소리 계속 재생</translation>
+    </message>
 </context>
 <context>
     <name>HotkeyField</name>

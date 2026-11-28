@@ -12849,6 +12849,16 @@ Voraussetzungen
         <source>Send anyway</source>
         <translation>Trotzdem senden</translation>
     </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="252"/>
+        <source>Applies to the next session</source>
+        <translation>Gilt ab der nächsten Sitzung</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="251"/>
+        <source>Keep sound playing on the phone</source>
+        <translation>Ton weiterhin auf dem Handy abspielen</translation>
+    </message>
 </context>
 <context>
     <name>HotkeyField</name>
