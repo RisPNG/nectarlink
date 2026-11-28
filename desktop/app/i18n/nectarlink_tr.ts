@@ -11342,6 +11342,16 @@ Neler gerekir
         <source>Playing %1&apos;s sound</source>
         <translation>%1 cihazının sesi çalınıyor</translation>
     </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="70"/>
+        <source>Ready to play calls</source>
+        <translation>Aramaları çalmaya hazır</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="71"/>
+        <source>Waiting for %1</source>
+        <translation>%1 bekleniyor</translation>
+    </message>
 </context>
 <context>
     <name>MediaTray</name>

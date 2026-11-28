@@ -1798,6 +1798,8 @@ pub mod mirror {
     /// `mirror.notice`: the PC's own desktop is back after `pc_secure_screen`
     /// or `pc_locked`: the picture and input carry on.
     pub const NOTICE_PC_DESKTOP_BACK: &str = "pc_desktop_back";
+    /// `mirror.notice`: the phone's user stopped standalone sound sharing.
+    pub const NOTICE_PHONE_SOUND_STOPPED: &str = "phone_sound_stopped";
     /// `mirror.notice` for session 0: the phone's own screen, turned off for
     /// this mirroring (`MirrorStart::screen_off`, `mirror.power`), lit again
     /// because someone touched the phone or pressed a volume key. It stays
