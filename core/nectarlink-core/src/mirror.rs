@@ -802,6 +802,7 @@ impl SoundDecoder {
                 codec: mirror::PCM.into(),
                 rate: mirror::OPUS_RATE,
                 channels: config.channels,
+                capture: config.capture.clone(),
             };
             let sound = OpusSound { decoder, channels, out: vec![0; OPUS_MAX_FRAMES * channels], failed: 0 };
             return Some((SoundDecoder::Opus(Box::new(sound)), plays));
@@ -2014,7 +2015,7 @@ mod tests {
 
     #[cfg(feature = "opus")]
     fn opus_config(channels: u8) -> MirrorAudioConfig {
-        MirrorAudioConfig { codec: mirror::OPUS.into(), rate: mirror::OPUS_RATE, channels }
+        MirrorAudioConfig { codec: mirror::OPUS.into(), rate: mirror::OPUS_RATE, channels, capture: None }
     }
 
     #[cfg(feature = "opus")]
@@ -2049,7 +2050,7 @@ mod tests {
 
     #[test]
     fn pcm_sound_passes_through_as_it_came() {
-        let pcm = MirrorAudioConfig { codec: mirror::PCM.into(), rate: 44_100, channels: 1 };
+        let pcm = MirrorAudioConfig { codec: mirror::PCM.into(), rate: 44_100, channels: 1, capture: None };
         let (mut decoder, plays) = SoundDecoder::for_config(&pcm, true).unwrap();
         assert_eq!(plays, pcm);
         assert_eq!(decoder.decode(vec![1, 2, 3, 4]), Decoded::Play(vec![1, 2, 3, 4]));
@@ -2068,7 +2069,10 @@ mod tests {
     #[test]
     fn opus_sound_plays_as_pcm_on_a_pc_that_offers_it() {
         let (mut decoder, plays) = SoundDecoder::for_config(&opus_config(2), true).unwrap();
-        assert_eq!(plays, MirrorAudioConfig { codec: mirror::PCM.into(), rate: 48_000, channels: 2 });
+        assert_eq!(
+            plays,
+            MirrorAudioConfig { codec: mirror::PCM.into(), rate: 48_000, channels: 2, capture: None }
+        );
         let mut loudest = 0i16;
         for packet in opus_tone_packets(10) {
             // Much smaller than the 3,840 bytes of the same 20 ms as PCM.
