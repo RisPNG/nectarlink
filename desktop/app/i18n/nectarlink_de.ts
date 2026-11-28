@@ -14186,6 +14186,16 @@ Voraussetzungen
         <source>Send anyway</source>
         <translation>Trotzdem senden</translation>
     </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="159"/>
+        <source>Elevated on</source>
+        <translation>Elevated an</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="159"/>
+        <source>Elevated off</source>
+        <translation>Elevated aus</translation>
+    </message>
 </context>
 <context>
     <name>HotkeyField</name>

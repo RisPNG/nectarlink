@@ -14146,6 +14146,16 @@ Windows のあらゆるアプリからスマートフォンのカメラを起動
         <source>Send anyway</source>
         <translation>このまま送信</translation>
     </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="159"/>
+        <source>Elevated on</source>
+        <translation>Elevated オン</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="159"/>
+        <source>Elevated off</source>
+        <translation>Elevated オフ</translation>
+    </message>
 </context>
 <context>
     <name>HotkeyField</name>

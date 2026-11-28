@@ -14012,6 +14012,16 @@ What it needs
         <source>Send anyway</source>
         <translation>الإرسال على أي حال</translation>
     </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="159"/>
+        <source>Elevated off</source>
+        <translation>Elevated متوقف</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="159"/>
+        <source>Elevated on</source>
+        <translation>Elevated قيد التشغيل</translation>
+    </message>
 </context>
 <context>
     <name>HotkeyField</name>

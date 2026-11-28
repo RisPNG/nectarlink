@@ -14165,6 +14165,16 @@ Neler gerekir
         <source>Send anyway</source>
         <translation>Yine de gönder</translation>
     </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="159"/>
+        <source>Elevated on</source>
+        <translation>Elevated açık</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="159"/>
+        <source>Elevated off</source>
+        <translation>Elevated kapalı</translation>
+    </message>
 </context>
 <context>
     <name>HotkeyField</name>

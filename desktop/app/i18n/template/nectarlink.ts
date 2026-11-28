@@ -10913,6 +10913,16 @@ What it needs
         <source>Send anyway</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="159"/>
+        <source>Elevated on</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="159"/>
+        <source>Elevated off</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>HotkeyField</name>

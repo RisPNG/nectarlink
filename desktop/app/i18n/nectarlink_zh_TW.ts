@@ -14165,6 +14165,16 @@ What it needs
         <source>Send anyway</source>
         <translation>仍要傳送</translation>
     </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="159"/>
+        <source>Elevated off</source>
+        <translation>Elevated 已關閉</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="159"/>
+        <source>Elevated on</source>
+        <translation>Elevated 已開啟</translation>
+    </message>
 </context>
 <context>
     <name>HotkeyField</name>

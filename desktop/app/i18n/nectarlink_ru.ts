@@ -14188,6 +14188,16 @@ What it needs
         <source>Send anyway</source>
         <translation>Всё равно отправить</translation>
     </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="159"/>
+        <source>Elevated off</source>
+        <translation>Elevated выключен</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="159"/>
+        <source>Elevated on</source>
+        <translation>Elevated включён</translation>
+    </message>
 </context>
 <context>
     <name>HotkeyField</name>

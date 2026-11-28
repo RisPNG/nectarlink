@@ -14078,6 +14078,16 @@ Kebutuhannya
         <source>Send anyway</source>
         <translation>Tetap kirim</translation>
     </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="159"/>
+        <source>Elevated on</source>
+        <translation>Elevated aktif</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="159"/>
+        <source>Elevated off</source>
+        <translation>Elevated nonaktif</translation>
+    </message>
 </context>
 <context>
     <name>HotkeyField</name>
