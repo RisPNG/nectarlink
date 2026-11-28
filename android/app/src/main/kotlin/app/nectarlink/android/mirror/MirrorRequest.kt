@@ -36,7 +36,7 @@ data class MirrorRequest(
      * asking its user for it (its app windows, #1061). Never shown, so not in the intent.
      */
     val noPrompt: Boolean = false,
-    /** Use Android playback capture so a sound-only session leaves local audio playing. */
+    /** Leave local playback running during a sound-only session. */
     val keepSoundOnPhone: Boolean = false,
 ) {
     fun toIntent(intent: Intent): Intent = intent
