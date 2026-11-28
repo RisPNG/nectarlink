@@ -37,6 +37,7 @@ import app.nectarlink.android.mirror.PcTyping
 import app.nectarlink.android.mirror.ScreenYes
 import app.nectarlink.android.mirror.ShareStops
 import app.nectarlink.android.mirror.SoundFallback
+import app.nectarlink.android.mirror.PhoneSoundPlayback
 import app.nectarlink.android.sms.PhoneSms
 import app.nectarlink.android.sms.SmsNotificationMatch
 import app.nectarlink.android.storage.PhoneStorage
@@ -312,6 +313,8 @@ internal class PhonePlatform(
                 options.screenOff,
                 options.soundOnly,
                 noPrompt = options.soundOnly && options.noPrompt,
+                keepSoundOnPhone = options.soundOnly && PhoneSoundPlayback.keepOnPhone(context),
+                keepSoundOnPhone = options.soundOnly && PhoneSoundPlayback.keepOnPhone(context),
             )
             // Elevated shares at once, unless this PC has to ask each time. The stops are read first ([ShareStops]).
             val stops = ShareStops.count(pcId, ScreenYes.Sight.SCREEN)

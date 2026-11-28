@@ -41,6 +41,7 @@ class SoundCapture(
     private val onStreamLost: () -> Unit = {},
     /** Called for each packet that went to the PC, on the capture's thread. */
     private val onSent: () -> Unit = {},
+    private val allowElevated: Boolean = true,
     /** Called once the sound stops (the PC stopped listening, or capture failed). */
     private val onEnded: () -> Unit = {},
 ) {
@@ -111,7 +112,7 @@ class SoundCapture(
             record?.runCatching { release() }
         }
 
-        if (Elevated.hasCapability(NectarlinkServiceContract.CAP_DEVICE_AUDIO)) {
+        if (allowElevated && Elevated.hasCapability(NectarlinkServiceContract.CAP_DEVICE_AUDIO)) {
             running = true
             val worker = Thread({ runElevated() }, "sound-capture-elevated").apply {
                 priority = Thread.MAX_PRIORITY
