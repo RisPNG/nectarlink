@@ -221,6 +221,7 @@ pub const EXCLUDED_KEYS: &[(&str, &str)] = &[
     ("networkInterface", "this PC's network"),
     ("ownName", "this PC's name"),
     ("phoneMicOutput", "this PC's sound output"),
+    ("phoneSoundOutput", "this PC's sound output"),
     ("receivedFolder", "a folder on this PC"),
     ("recordingsFolder", "a folder on this PC"),
     ("ringSound", "a file on this PC"),

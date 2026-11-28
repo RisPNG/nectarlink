@@ -27,7 +27,7 @@ pub(super) struct Sink {
     /// Another PC's screen: its sound doesn't go by the phones' switches.
     pc: bool,
     pub(super) video: OnceLock<Video>,
-    pub(super) sound: Mutex<Option<Player>>,
+    pub(super) sound: Mutex<Option<Playback>>,
 }
 
 /// Asks the phone for a keyframe, at most every 500 ms per window: a
@@ -285,13 +285,7 @@ impl MirrorSink for Sink {
         }
         let mut sound = self.sound.lock().unwrap_or_else(|e| e.into_inner());
         // A new format: a new player (the old one ends when dropped).
-        *sound = match Player::start(config.rate, u16::from(config.channels)) {
-            Ok(player) => Some(player),
-            Err(e) => {
-                tracing::warn!(error = %e, "can't play the phone's sound");
-                None
-            }
-        };
+        *sound = Playback::start(config, !self.pc);
         if self.pc {
             return;
         }
@@ -301,7 +295,7 @@ impl MirrorSink for Sink {
         }
     }
 
-    fn audio(&self, time_us: u64, mut data: Vec<u8>) {
+    fn audio(&self, time_us: u64, data: Vec<u8>) {
         // Another PC's sound is off until it's asked for here, whatever that PC sends.
         if self.pc && !super::pc::plays_sound(&self.window.device) {
             return;
@@ -309,14 +303,8 @@ impl MirrorSink for Sink {
         if self.window.session == MIRROR_SCREEN {
             with_recording(&self.window, |r| r.sound(time_us, &data));
         }
-        if !self.pc {
-            if muted() {
-                return;
-            }
-            // After the recording, which keeps the phone's own level.
-            crate::phone_sound::apply_volume(&mut data);
-        }
-        if let Some(player) = self.sound.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+        // After the recording, which keeps the phone's own level.
+        if let Some(player) = self.sound.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
             player.push(data);
         }
     }

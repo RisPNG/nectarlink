@@ -429,23 +429,37 @@ fn render(
         let devices: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
         // Read first: a change while this opens is seen below.
         let mut changes = super::audio::device_changes();
-        let chosen = device;
-        let (device, id) = pick_output(&devices, chosen)?;
-        let client: IAudioClient = device.Activate(CLSCTX_ALL, None)?;
-        // Windows converts the rate and channels to the device's own.
-        client.Initialize(
-            AUDCLNT_SHAREMODE_SHARED,
-            AUDCLNT_STREAMFLAGS_EVENTCALLBACK
-                | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM
-                | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY,
-            (DEVICE_BUFFER.as_nanos() / 100) as i64,
-            0,
-            &format,
-            None,
-        )?;
-        client.SetEventHandle(event)?;
-        let size = client.GetBufferSize()?;
-        let output: IAudioRenderClient = client.GetService()?;
+        let mut chosen = device;
+        let (device, mut id) = pick_output(&devices, chosen)?;
+        let open = |device: IMMDevice| -> windows::core::Result<(IAudioClient, IAudioRenderClient, u32)> {
+            let client: IAudioClient = device.Activate(CLSCTX_ALL, None)?;
+            // Windows converts the rate and channels to the device's own.
+            client.Initialize(
+                AUDCLNT_SHAREMODE_SHARED,
+                AUDCLNT_STREAMFLAGS_EVENTCALLBACK
+                    | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM
+                    | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY,
+                (DEVICE_BUFFER.as_nanos() / 100) as i64,
+                0,
+                &format,
+                None,
+            )?;
+            client.SetEventHandle(event)?;
+            let size = client.GetBufferSize()?;
+            let output = client.GetService()?;
+            Ok((client, output, size))
+        };
+        let (client, output, size) = match open(device) {
+            Ok(stream) => stream,
+            Err(e) if chosen.is_some() => {
+                tracing::warn!(error = %e, "can't open the selected sound output; using the default");
+                chosen = None;
+                let (device, default) = pick_output(&devices, chosen)?;
+                id = default;
+                open(device)?
+            }
+            Err(e) => return Err(e),
+        };
         let mut jitter =
             Jitter::new(rate, channels, Sizes::for_buffer(crate::settings::phone_sound_buffer_ms()));
         client.Start()?;
