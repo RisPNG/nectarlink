@@ -30,8 +30,8 @@ use crate::{
         native::ffi,
     },
     core_host,
+    phone_sound::Playback,
     platform::{
-        audio_out::Player,
         h264::{Decoder, to_bgrx},
         image::{Bitmap, encode_png},
         mp4::{MirrorRecorder, VideoCodec, can_record, local_timestamp_filename, merge_sps_pps},

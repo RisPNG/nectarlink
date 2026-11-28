@@ -298,6 +298,7 @@ const QML: &[&str] = &[
     "qml/components/HomeEmptyState.qml",
     "qml/components/HomeNicknameSheet.qml",
     "qml/components/HomeUnencryptedSheet.qml",
+    "qml/components/PhoneSoundOutputSheet.qml",
     "qml/components/HomeHistorySheet.qml",
     "qml/components/HomeClipboardSheet.qml",
     "qml/pages/AppsPage.qml",

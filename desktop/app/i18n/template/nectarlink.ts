@@ -9134,14 +9134,14 @@ What it needs
     </message>
     <message>
         <location filename="../../qml/components/HomeStandaloneTransfersCard.qml" line="21"/>
-        <location filename="../../qml/pages/HomePage.qml" line="1141"/>
+        <location filename="../../qml/pages/HomePage.qml" line="1146"/>
         <source>Transfers</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../../qml/components/HomeStandaloneTransfersCard.qml" line="30"/>
         <location filename="../../qml/components/HomeTransfersCard.qml" line="26"/>
-        <location filename="../../qml/pages/HomePage.qml" line="1158"/>
+        <location filename="../../qml/pages/HomePage.qml" line="1163"/>
         <source>Clear finished</source>
         <translation type="unfinished"></translation>
     </message>
@@ -9202,13 +9202,13 @@ What it needs
     </message>
     <message>
         <location filename="../../qml/pages/HomePage.qml" line="496"/>
-        <location filename="../../qml/pages/HomePage.qml" line="1009"/>
+        <location filename="../../qml/pages/HomePage.qml" line="1014"/>
         <source>Away · %1 ms</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../../qml/pages/HomePage.qml" line="496"/>
-        <location filename="../../qml/pages/HomePage.qml" line="1009"/>
+        <location filename="../../qml/pages/HomePage.qml" line="1014"/>
         <source>Away</source>
         <translation type="unfinished"></translation>
     </message>
@@ -9226,19 +9226,19 @@ What it needs
     </message>
     <message>
         <location filename="../../qml/pages/HomePage.qml" line="490"/>
-        <location filename="../../qml/pages/HomePage.qml" line="1011"/>
+        <location filename="../../qml/pages/HomePage.qml" line="1016"/>
         <source>Not reconnecting</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../../qml/pages/HomePage.qml" line="491"/>
-        <location filename="../../qml/pages/HomePage.qml" line="1013"/>
+        <location filename="../../qml/pages/HomePage.qml" line="1018"/>
         <source>Offline · %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../../qml/pages/HomePage.qml" line="492"/>
-        <location filename="../../qml/pages/HomePage.qml" line="1014"/>
+        <location filename="../../qml/pages/HomePage.qml" line="1019"/>
         <source>Offline</source>
         <translation type="unfinished"></translation>
     </message>
@@ -9266,7 +9266,7 @@ What it needs
     </message>
     <message>
         <location filename="../../qml/components/HomeDeviceCard.qml" line="26"/>
-        <location filename="../../qml/pages/HomePage.qml" line="1028"/>
+        <location filename="../../qml/pages/HomePage.qml" line="1033"/>
         <source>Reconnect</source>
         <translation type="unfinished"></translation>
     </message>
@@ -9294,20 +9294,20 @@ What it needs
     <message>
         <location filename="../../qml/components/HomeLocalSendPeers.qml" line="87"/>
         <location filename="../../qml/components/HomeQuickActionsCard.qml" line="26"/>
-        <location filename="../../qml/pages/HomePage.qml" line="1045"/>
+        <location filename="../../qml/pages/HomePage.qml" line="1050"/>
         <source>Send files</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../../qml/components/HomeQuickActionsCard.qml" line="32"/>
         <location filename="../../qml/components/HomeQuickActionsCard.qml" line="107"/>
-        <location filename="../../qml/pages/HomePage.qml" line="1051"/>
+        <location filename="../../qml/pages/HomePage.qml" line="1056"/>
         <source>Send a folder</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../../qml/components/HomeQuickActionsCard.qml" line="27"/>
-        <location filename="../../qml/pages/HomePage.qml" line="1057"/>
+        <location filename="../../qml/pages/HomePage.qml" line="1062"/>
         <source>Send clipboard</source>
         <translation type="unfinished"></translation>
     </message>
@@ -9319,7 +9319,7 @@ What it needs
     </message>
     <message>
         <location filename="../../qml/components/HomeQuickActionsCard.qml" line="28"/>
-        <location filename="../../qml/pages/HomePage.qml" line="1076"/>
+        <location filename="../../qml/pages/HomePage.qml" line="1081"/>
         <source>Stop ringing</source>
         <translation type="unfinished"></translation>
     </message>
@@ -9330,19 +9330,19 @@ What it needs
     </message>
     <message>
         <location filename="../../qml/pages/HomePage.qml" line="537"/>
-        <location filename="../../qml/pages/HomePage.qml" line="1100"/>
+        <location filename="../../qml/pages/HomePage.qml" line="1105"/>
         <source>Send to %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../../qml/pages/HomePage.qml" line="574"/>
-        <location filename="../../qml/pages/HomePage.qml" line="1106"/>
+        <location filename="../../qml/pages/HomePage.qml" line="1111"/>
         <source>Send a folder to %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../../qml/components/HomeNicknameSheet.qml" line="68"/>
-        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="327"/>
+        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="338"/>
         <location filename="../../qml/components/HomeQuickActionsCard.qml" line="109"/>
         <location filename="../../qml/components/HomeUnencryptedSheet.qml" line="34"/>
         <location filename="../../qml/components/ShelfClearSheet.qml" line="41"/>
@@ -9352,7 +9352,7 @@ What it needs
     </message>
     <message>
         <location filename="../../qml/components/HomeTransfersCard.qml" line="18"/>
-        <location filename="../../qml/pages/HomePage.qml" line="1150"/>
+        <location filename="../../qml/pages/HomePage.qml" line="1155"/>
         <source>Timeline</source>
         <translation type="unfinished"></translation>
     </message>
@@ -9517,33 +9517,39 @@ What it needs
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="267"/>
-        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="282"/>
+        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="241"/>
+        <location filename="../../qml/components/PhoneSoundOutputSheet.qml" line="21"/>
+        <source>Phone sound output</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="278"/>
+        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="293"/>
         <source>Phone sound volume</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="318"/>
+        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="329"/>
         <source>Turning off Wi‑Fi may disconnect %1.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="333"/>
+        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="344"/>
         <source>Turn off</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="358"/>
+        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="369"/>
         <source>Ring</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="359"/>
+        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="370"/>
         <source>Vibrate</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="360"/>
+        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="371"/>
         <source>Silent</source>
         <translation type="unfinished"></translation>
     </message>
@@ -9683,7 +9689,7 @@ What it needs
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/pages/HomePage.qml" line="1093"/>
+        <location filename="../../qml/pages/HomePage.qml" line="1098"/>
         <source>Sync clipboard is off in Settings, so copies only go over with Send clipboard.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -9925,62 +9931,62 @@ What it needs
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/pages/HomePage.qml" line="1010"/>
+        <location filename="../../qml/pages/HomePage.qml" line="1015"/>
         <source>Connected · %1 ms</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/pages/HomePage.qml" line="1010"/>
+        <location filename="../../qml/pages/HomePage.qml" line="1015"/>
         <source>Connected</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../../qml/pages/HomePage.qml" line="513"/>
-        <location filename="../../qml/pages/HomePage.qml" line="1016"/>
+        <location filename="../../qml/pages/HomePage.qml" line="1021"/>
         <source>%1% · charging</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="275"/>
-        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="283"/>
+        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="286"/>
+        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="294"/>
         <location filename="../../qml/components/HomeToggleSlider.qml" line="69"/>
         <location filename="../../qml/components/HomeToggleSlider.qml" line="81"/>
         <location filename="../../qml/components/NowPlayingExpandedControls.qml" line="112"/>
         <location filename="../../qml/pages/HomePage.qml" line="511"/>
-        <location filename="../../qml/pages/HomePage.qml" line="1017"/>
+        <location filename="../../qml/pages/HomePage.qml" line="1022"/>
         <source>%1%</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/pages/HomePage.qml" line="1067"/>
+        <location filename="../../qml/pages/HomePage.qml" line="1072"/>
         <source>Open a link</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/pages/HomePage.qml" line="1076"/>
+        <location filename="../../qml/pages/HomePage.qml" line="1081"/>
         <source>Ring PC</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/pages/HomePage.qml" line="1092"/>
+        <location filename="../../qml/pages/HomePage.qml" line="1097"/>
         <source>What you copy here also goes to %1, and what you copy there comes here.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../../qml/components/HomeLocalSendCard.qml" line="18"/>
-        <location filename="../../qml/pages/HomePage.qml" line="1191"/>
+        <location filename="../../qml/pages/HomePage.qml" line="1196"/>
         <source>LocalSend nearby · %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../../qml/components/HomeLocalSendCard.qml" line="19"/>
-        <location filename="../../qml/pages/HomePage.qml" line="1192"/>
+        <location filename="../../qml/pages/HomePage.qml" line="1197"/>
         <source>LocalSend nearby</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../../qml/components/HomeLocalSendCard.qml" line="25"/>
-        <location filename="../../qml/pages/HomePage.qml" line="1201"/>
+        <location filename="../../qml/pages/HomePage.qml" line="1206"/>
         <source>Refresh</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10080,7 +10086,7 @@ What it needs
     </message>
     <message>
         <location filename="../../qml/components/HomeDeviceCard.qml" line="21"/>
-        <location filename="../../qml/pages/HomePage.qml" line="1012"/>
+        <location filename="../../qml/pages/HomePage.qml" line="1017"/>
         <source>Removed on %1. Pair again or remove it.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10182,6 +10188,16 @@ What it needs
     <message>
         <location filename="../../qml/components/HomeUnencryptedSheet.qml" line="38"/>
         <source>Send anyway</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../qml/components/PhoneSoundOutputSheet.qml" line="23"/>
+        <source>System default</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../qml/components/PhoneSoundOutputSheet.qml" line="41"/>
+        <source>Close</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
