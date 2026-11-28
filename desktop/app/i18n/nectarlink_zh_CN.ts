@@ -5978,12 +5978,12 @@ What it needs
     <message>
         <location filename="../qml/pages/HomePage.qml" line="2029"/>
         <source>Elevated on</source>
-        <translation>高级权限已开启</translation>
+        <translation>Elevated 已开启</translation>
     </message>
     <message>
         <location filename="../qml/pages/HomePage.qml" line="2029"/>
         <source>Elevated off</source>
-        <translation>高级权限已关闭</translation>
+        <translation>Elevated 已关闭</translation>
     </message>
     <message>
         <location filename="../qml/pages/HomePage.qml" line="1983"/>

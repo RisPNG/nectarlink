@@ -5900,12 +5900,12 @@ Windows のあらゆるアプリからスマートフォンのカメラを起動
     <message>
         <location filename="../qml/pages/HomePage.qml" line="2029"/>
         <source>Elevated on</source>
-        <translation>昇格オン</translation>
+        <translation>Elevated オン</translation>
     </message>
     <message>
         <location filename="../qml/pages/HomePage.qml" line="2029"/>
         <source>Elevated off</source>
-        <translation>昇格オフ</translation>
+        <translation>Elevated オフ</translation>
     </message>
     <message>
         <location filename="../qml/pages/HomePage.qml" line="1983"/>

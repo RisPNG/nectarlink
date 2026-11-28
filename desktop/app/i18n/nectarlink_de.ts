@@ -5980,12 +5980,12 @@ Voraussetzungen
     <message>
         <location filename="../qml/pages/HomePage.qml" line="2029"/>
         <source>Elevated on</source>
-        <translation>Erweitert an</translation>
+        <translation>Elevated an</translation>
     </message>
     <message>
         <location filename="../qml/pages/HomePage.qml" line="2029"/>
         <source>Elevated off</source>
-        <translation>Erweitert aus</translation>
+        <translation>Elevated aus</translation>
     </message>
     <message>
         <location filename="../qml/pages/HomePage.qml" line="1983"/>

@@ -5978,12 +5978,12 @@ Neler gerekir
     <message>
         <location filename="../qml/pages/HomePage.qml" line="2029"/>
         <source>Elevated on</source>
-        <translation>Yükseltilmiş mod açık</translation>
+        <translation>Elevated açık</translation>
     </message>
     <message>
         <location filename="../qml/pages/HomePage.qml" line="2029"/>
         <source>Elevated off</source>
-        <translation>Yükseltilmiş mod kapalı</translation>
+        <translation>Elevated kapalı</translation>
     </message>
     <message>
         <location filename="../qml/pages/HomePage.qml" line="1983"/>
