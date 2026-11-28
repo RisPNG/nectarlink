@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.nectarlink.android.ui.home
 
+import android.content.Intent
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -14,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -39,11 +42,13 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.nectarlink.android.NectarlinkApplication
 import app.nectarlink.android.R
 import app.nectarlink.android.core.Device
+import app.nectarlink.android.elevated.Elevated
 import app.nectarlink.android.notifications.PermissionAsks
 import app.nectarlink.android.ui.icons.NectarIconSize
 import app.nectarlink.android.ui.icons.NectarIcons
@@ -381,6 +386,28 @@ fun HomeScreen(
                         onOpenWhatsNew = actions.open.onOpenWhatsNew,
                         onRefresh = refresh::start,
                         onPairNew = actions.open.onPairNew,
+                    )
+                }
+            }
+
+            if (!editState.editing) {
+                item(key = "home_elevated_status", contentType = "shortcut") {
+                    val elevated by Elevated.state.collectAsStateWithLifecycle()
+                    val action = stringResource(
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) R.string.home_elevated_find_wireless
+                        else R.string.elevated_open_developer,
+                    )
+                    AssistChip(
+                        onClick = { openWirelessDebuggingSettings(context) },
+                        label = {
+                            Text(
+                                stringResource(
+                                    if (elevated is Elevated.State.Running) R.string.home_elevated_on else R.string.home_elevated_off,
+                                ),
+                            )
+                        },
+                        leadingIcon = { Icon(painterResource(R.drawable.ic_settings), contentDescription = null) },
+                        modifier = Modifier.semantics { onClick(label = action, action = null) },
                     )
                 }
             }
@@ -766,3 +793,20 @@ private fun rememberSlides(shownIds: List<String>, mode: Any): Boolean {
     }
     return slides
 }
+
+private fun openWirelessDebuggingSettings(context: android.content.Context) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+        openDeveloperOptions(context)
+        return
+    }
+    // Try dedicated actions before falling back to Developer options.
+    val actions = listOf("android.settings.WIRELESS_DEBUGGING_SETTINGS", "com.android.settings.WIRELESS_DEBUGGING_SETTINGS")
+    for (action in actions) {
+        val intent = Intent(action)
+            .setPackage("com.android.settings")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (runCatching { context.startActivity(intent) }.isSuccess) return
+    }
+    openDeveloperOptions(context, highlight = "toggle_adb_wireless")
+}
+

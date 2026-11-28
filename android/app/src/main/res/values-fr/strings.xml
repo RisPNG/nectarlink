@@ -2327,4 +2327,9 @@
         <item quantity="many">Vous pouvez choisir jusqu\'à %1$d fichiers à la fois. Envoyez-les en plus petits groupes, ou envoyez plutôt un dossier.</item>
         <item quantity="other">Vous pouvez choisir jusqu\'à %1$d fichiers à la fois. Envoyez-les en plus petits groupes, ou envoyez plutôt un dossier.</item>
     </plurals>
+    <string name="home_elevated_on">Elevated activé</string>
+    <string name="home_elevated_off">Elevated désactivé</string>
+    <string name="home_elevated_find_wireless">Trouver le débogage sans fil dans les paramètres Android</string>
+    <string name="elevated_running_wireless">Activé (démarré par le débogage sans fil).</string>
+    <string name="elevated_running_usb">Activé (démarré par le débogage USB).</string>
 </resources>
