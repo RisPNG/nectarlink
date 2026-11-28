@@ -1694,7 +1694,7 @@
         <translation>Ponsel</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1163"/>
+        <location filename="../qml/IslandWindow.qml" line="1166"/>
         <location filename="rust_strings.h" line="122"/>
         <source>Quit NectarLink</source>
         <translation>Keluar dari NectarLink</translation>
@@ -3473,7 +3473,7 @@
     <message>
         <location filename="../qml/components/CallCard.qml" line="439"/>
         <location filename="../qml/components/VoiceChatCard.qml" line="33"/>
-        <location filename="../qml/IslandWindow.qml" line="1993"/>
+        <location filename="../qml/IslandWindow.qml" line="1996"/>
         <location filename="rust_strings.h" line="222"/>
         <source>Your headset isn&apos;t there. The sound is on the phone.</source>
         <translation>Headset Anda tidak ada. Suaranya ada di ponsel.</translation>
@@ -3481,7 +3481,7 @@
     <message>
         <location filename="../qml/components/CallCard.qml" line="447"/>
         <location filename="../qml/components/VoiceChatCard.qml" line="45"/>
-        <location filename="../qml/IslandWindow.qml" line="1046"/>
+        <location filename="../qml/IslandWindow.qml" line="1049"/>
         <source>Play here</source>
         <translation>Putar di sini</translation>
     </message>
@@ -10269,29 +10269,29 @@ Kebutuhannya
     </message>
     <message>
         <location filename="../qml/components/HomeStandaloneTransfersCard.qml" line="22"/>
-        <location filename="../qml/pages/HomePage.qml" line="1284"/>
+        <location filename="../qml/pages/HomePage.qml" line="1286"/>
         <source>Transfers</source>
         <translation>Transfer</translation>
     </message>
     <message>
         <location filename="../qml/components/HomeStandaloneTransfersCard.qml" line="31"/>
         <location filename="../qml/components/HomeTransfersCard.qml" line="27"/>
-        <location filename="../qml/pages/HomePage.qml" line="1301"/>
+        <location filename="../qml/pages/HomePage.qml" line="1303"/>
         <source>Clear finished</source>
         <translation>Bersihkan yang selesai</translation>
     </message>
     <message>
-        <location filename="../qml/pages/HomePage.qml" line="501"/>
+        <location filename="../qml/pages/HomePage.qml" line="502"/>
         <source>Drop to send to %1</source>
         <translation>Lepaskan untuk mengirim ke %1</translation>
     </message>
     <message>
-        <location filename="../qml/pages/HomePage.qml" line="508"/>
+        <location filename="../qml/pages/HomePage.qml" line="509"/>
         <source>Hold Shift while dropping a document to open it on arrival</source>
         <translation>Tahan Shift saat melepaskan dokumen agar langsung terbuka saat tiba</translation>
     </message>
     <message>
-        <location filename="../qml/pages/HomePage.qml" line="629"/>
+        <location filename="../qml/pages/HomePage.qml" line="631"/>
         <source>%1% · %2</source>
         <translation>%1% · %2</translation>
     </message>
@@ -10301,37 +10301,37 @@ Kebutuhannya
         <translation>Android %1</translation>
     </message>
     <message>
-        <location filename="../qml/pages/HomePage.qml" line="606"/>
-        <location filename="../qml/pages/HomePage.qml" line="1138"/>
+        <location filename="../qml/pages/HomePage.qml" line="608"/>
+        <location filename="../qml/pages/HomePage.qml" line="1140"/>
         <source>Away · %1 ms</source>
         <translation>Jauh · %1 md</translation>
     </message>
     <message>
-        <location filename="../qml/pages/HomePage.qml" line="606"/>
-        <location filename="../qml/pages/HomePage.qml" line="1138"/>
+        <location filename="../qml/pages/HomePage.qml" line="608"/>
+        <location filename="../qml/pages/HomePage.qml" line="1140"/>
         <source>Away</source>
         <translation>Jauh</translation>
     </message>
     <message>
-        <location filename="../qml/pages/HomePage.qml" line="609"/>
+        <location filename="../qml/pages/HomePage.qml" line="611"/>
         <source>USB · %1 ms</source>
         <translation>USB · %1 md</translation>
     </message>
     <message>
         <location filename="../qml/pages/AdbPage.qml" line="396"/>
-        <location filename="../qml/pages/HomePage.qml" line="609"/>
+        <location filename="../qml/pages/HomePage.qml" line="611"/>
         <source>USB</source>
         <translation>USB</translation>
     </message>
     <message>
-        <location filename="../qml/pages/HomePage.qml" line="615"/>
+        <location filename="../qml/pages/HomePage.qml" line="617"/>
         <source>Wi‑Fi · %1 ms</source>
         <translation>Wi‑Fi · %1 md</translation>
     </message>
     <message>
         <location filename="../qml/components/HomePhoneControlsCard.qml" line="106"/>
         <location filename="../qml/components/HomePhoneControlsCard.qml" line="112"/>
-        <location filename="../qml/pages/HomePage.qml" line="615"/>
+        <location filename="../qml/pages/HomePage.qml" line="617"/>
         <source>Wi‑Fi</source>
         <translation>Wi‑Fi</translation>
     </message>
@@ -10341,26 +10341,26 @@ Kebutuhannya
         <translation>Seluler</translation>
     </message>
     <message>
-        <location filename="../qml/pages/HomePage.qml" line="614"/>
+        <location filename="../qml/pages/HomePage.qml" line="616"/>
         <source> · %1 ms</source>
         <translation> · %1 md</translation>
     </message>
     <message>
-        <location filename="../qml/pages/HomePage.qml" line="598"/>
-        <location filename="../qml/pages/HomePage.qml" line="1140"/>
+        <location filename="../qml/pages/HomePage.qml" line="600"/>
+        <location filename="../qml/pages/HomePage.qml" line="1142"/>
         <source>Not reconnecting</source>
         <translation>Tidak menyambung ulang</translation>
     </message>
     <message>
-        <location filename="../qml/pages/HomePage.qml" line="600"/>
-        <location filename="../qml/pages/HomePage.qml" line="1142"/>
+        <location filename="../qml/pages/HomePage.qml" line="602"/>
+        <location filename="../qml/pages/HomePage.qml" line="1144"/>
         <source>Offline · %1</source>
         <translation>Offline · %1</translation>
     </message>
     <message>
-        <location filename="../qml/pages/HomePage.qml" line="601"/>
-        <location filename="../qml/pages/HomePage.qml" line="620"/>
-        <location filename="../qml/pages/HomePage.qml" line="1143"/>
+        <location filename="../qml/pages/HomePage.qml" line="603"/>
+        <location filename="../qml/pages/HomePage.qml" line="622"/>
+        <location filename="../qml/pages/HomePage.qml" line="1145"/>
         <source>Offline</source>
         <translation>Offline</translation>
     </message>
@@ -10388,7 +10388,7 @@ Kebutuhannya
     </message>
     <message>
         <location filename="../qml/components/HomeDeviceCard.qml" line="36"/>
-        <location filename="../qml/pages/HomePage.qml" line="1157"/>
+        <location filename="../qml/pages/HomePage.qml" line="1159"/>
         <source>Reconnect</source>
         <translation>Sambungkan ulang</translation>
     </message>
@@ -10431,20 +10431,20 @@ Kebutuhannya
     <message>
         <location filename="../qml/components/HomeLocalSendPeers.qml" line="96"/>
         <location filename="../qml/components/HomeQuickActionsCard.qml" line="27"/>
-        <location filename="../qml/pages/HomePage.qml" line="1187"/>
+        <location filename="../qml/pages/HomePage.qml" line="1189"/>
         <source>Send files</source>
         <translation>Kirim berkas</translation>
     </message>
     <message>
         <location filename="../qml/components/HomeQuickActionsCard.qml" line="33"/>
         <location filename="../qml/components/HomeQuickActionsCard.qml" line="108"/>
-        <location filename="../qml/pages/HomePage.qml" line="1193"/>
+        <location filename="../qml/pages/HomePage.qml" line="1195"/>
         <source>Send a folder</source>
         <translation>Kirim folder</translation>
     </message>
     <message>
         <location filename="../qml/components/HomeQuickActionsCard.qml" line="28"/>
-        <location filename="../qml/pages/HomePage.qml" line="1199"/>
+        <location filename="../qml/pages/HomePage.qml" line="1201"/>
         <source>Send clipboard</source>
         <translation>Kirim papan klip</translation>
     </message>
@@ -10456,7 +10456,7 @@ Kebutuhannya
     </message>
     <message>
         <location filename="../qml/components/HomeQuickActionsCard.qml" line="29"/>
-        <location filename="../qml/pages/HomePage.qml" line="1218"/>
+        <location filename="../qml/pages/HomePage.qml" line="1220"/>
         <source>Stop ringing</source>
         <translation>Hentikan dering</translation>
     </message>
@@ -10467,14 +10467,14 @@ Kebutuhannya
         <translation>Temukan ponsel</translation>
     </message>
     <message>
-        <location filename="../qml/pages/HomePage.qml" line="655"/>
-        <location filename="../qml/pages/HomePage.qml" line="1242"/>
+        <location filename="../qml/pages/HomePage.qml" line="657"/>
+        <location filename="../qml/pages/HomePage.qml" line="1244"/>
         <source>Send to %1</source>
         <translation>Kirim ke %1</translation>
     </message>
     <message>
-        <location filename="../qml/pages/HomePage.qml" line="692"/>
-        <location filename="../qml/pages/HomePage.qml" line="1248"/>
+        <location filename="../qml/pages/HomePage.qml" line="694"/>
+        <location filename="../qml/pages/HomePage.qml" line="1250"/>
         <source>Send a folder to %1</source>
         <translation>Kirim folder ke %1</translation>
     </message>
@@ -10485,7 +10485,7 @@ Kebutuhannya
     </message>
     <message>
         <location filename="../qml/components/HomeNicknameSheet.qml" line="69"/>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="329"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="342"/>
         <location filename="../qml/components/HomeQuickActionsCard.qml" line="110"/>
         <location filename="../qml/components/HomeUnencryptedSheet.qml" line="35"/>
         <location filename="../qml/components/MirrorStatusOverlay.qml" line="82"/>
@@ -10497,7 +10497,7 @@ Kebutuhannya
     </message>
     <message>
         <location filename="../qml/components/HomeTransfersCard.qml" line="19"/>
-        <location filename="../qml/pages/HomePage.qml" line="1293"/>
+        <location filename="../qml/pages/HomePage.qml" line="1295"/>
         <source>Timeline</source>
         <translation>Timeline</translation>
     </message>
@@ -10657,13 +10657,13 @@ Kebutuhannya
     </message>
     <message>
         <location filename="../qml/components/HomePhoneControlsCard.qml" line="113"/>
-        <location filename="../qml/pages/HomePage.qml" line="621"/>
+        <location filename="../qml/pages/HomePage.qml" line="623"/>
         <source>Bluetooth</source>
         <translation>Bluetooth</translation>
     </message>
     <message>
         <location filename="../qml/components/HomePhoneControlsCard.qml" line="107"/>
-        <location filename="../qml/pages/HomePage.qml" line="614"/>
+        <location filename="../qml/pages/HomePage.qml" line="616"/>
         <source>Hotspot</source>
         <translation>Hotspot</translation>
     </message>
@@ -10678,33 +10678,33 @@ Kebutuhannya
         <translation>Suara dan layar</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="269"/>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="284"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="282"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="297"/>
         <source>Phone sound volume</source>
         <translation>Volume suara ponsel</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="320"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="333"/>
         <source>Turning off Wi‑Fi may disconnect %1.</source>
         <translation>Mematikan Wi‑Fi dapat memutus %1.</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="335"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="348"/>
         <source>Turn off</source>
         <translation>Matikan</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="360"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="373"/>
         <source>Ring</source>
         <translation>Dering</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="361"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="374"/>
         <source>Vibrate</source>
         <translation>Getar</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="362"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="375"/>
         <source>Silent</source>
         <translation>Senyap</translation>
     </message>
@@ -10777,7 +10777,7 @@ Kebutuhannya
     <message>
         <location filename="../qml/components/HomeActionTile.qml" line="57"/>
         <location filename="../qml/components/HomeActionTile.qml" line="112"/>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="164"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="177"/>
         <location filename="../qml/components/HomeTypeOnPhoneCard.qml" line="54"/>
         <source>When connected</source>
         <translation>Saat terhubung</translation>
@@ -10846,12 +10846,12 @@ Kebutuhannya
         <translation>Simpan</translation>
     </message>
     <message>
-        <location filename="../qml/pages/HomePage.qml" line="608"/>
+        <location filename="../qml/pages/HomePage.qml" line="610"/>
         <source>USB network · %1 ms</source>
         <translation>Jaringan USB · %1 md</translation>
     </message>
     <message>
-        <location filename="../qml/pages/HomePage.qml" line="608"/>
+        <location filename="../qml/pages/HomePage.qml" line="610"/>
         <source>USB network</source>
         <translation>Jaringan USB</translation>
     </message>
@@ -10867,7 +10867,7 @@ Kebutuhannya
     </message>
     <message>
         <location filename="../qml/components/HomeWebcamCard.qml" line="100"/>
-        <location filename="../qml/pages/HomePage.qml" line="773"/>
+        <location filename="../qml/pages/HomePage.qml" line="775"/>
         <source>Open in a window</source>
         <translation>Buka di jendela</translation>
     </message>
@@ -11064,57 +11064,57 @@ Kebutuhannya
         <translation>Hapus</translation>
     </message>
     <message>
-        <location filename="../qml/pages/HomePage.qml" line="1139"/>
+        <location filename="../qml/pages/HomePage.qml" line="1141"/>
         <source>Connected · %1 ms</source>
         <translation>Terhubung · %1 md</translation>
     </message>
     <message>
-        <location filename="../qml/pages/HomePage.qml" line="1139"/>
+        <location filename="../qml/pages/HomePage.qml" line="1141"/>
         <source>Connected</source>
         <translation>Terhubung</translation>
     </message>
     <message>
-        <location filename="../qml/pages/HomePage.qml" line="629"/>
-        <location filename="../qml/pages/HomePage.qml" line="1145"/>
+        <location filename="../qml/pages/HomePage.qml" line="631"/>
+        <location filename="../qml/pages/HomePage.qml" line="1147"/>
         <source>%1% · charging</source>
         <translation>%1% · mengisi daya</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="277"/>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="285"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="290"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="298"/>
         <location filename="../qml/components/HomeToggleSlider.qml" line="70"/>
         <location filename="../qml/components/HomeToggleSlider.qml" line="82"/>
         <location filename="../qml/components/NowPlayingExpandedControls.qml" line="136"/>
-        <location filename="../qml/pages/HomePage.qml" line="627"/>
-        <location filename="../qml/pages/HomePage.qml" line="1146"/>
+        <location filename="../qml/pages/HomePage.qml" line="629"/>
+        <location filename="../qml/pages/HomePage.qml" line="1148"/>
         <source>%1%</source>
         <translation>%1%</translation>
     </message>
     <message>
-        <location filename="../qml/pages/HomePage.qml" line="1209"/>
+        <location filename="../qml/pages/HomePage.qml" line="1211"/>
         <source>Open a link</source>
         <translation>Buka tautan</translation>
     </message>
     <message>
-        <location filename="../qml/pages/HomePage.qml" line="1218"/>
+        <location filename="../qml/pages/HomePage.qml" line="1220"/>
         <source>Ring PC</source>
         <translation>Bunyikan PC</translation>
     </message>
     <message>
         <location filename="../qml/components/HomeLocalSendCard.qml" line="19"/>
-        <location filename="../qml/pages/HomePage.qml" line="1334"/>
+        <location filename="../qml/pages/HomePage.qml" line="1336"/>
         <source>LocalSend nearby · %1</source>
         <translation>LocalSend di sekitar · %1</translation>
     </message>
     <message>
         <location filename="../qml/components/HomeLocalSendCard.qml" line="20"/>
-        <location filename="../qml/pages/HomePage.qml" line="1335"/>
+        <location filename="../qml/pages/HomePage.qml" line="1337"/>
         <source>LocalSend nearby</source>
         <translation>LocalSend di sekitar</translation>
     </message>
     <message>
         <location filename="../qml/components/HomeLocalSendCard.qml" line="26"/>
-        <location filename="../qml/pages/HomePage.qml" line="1344"/>
+        <location filename="../qml/pages/HomePage.qml" line="1346"/>
         <source>Refresh</source>
         <translation>Muat ulang</translation>
     </message>
@@ -11151,7 +11151,7 @@ Kebutuhannya
         <translation>Nama panggilan ponsel</translation>
     </message>
     <message>
-        <location filename="../qml/pages/HomePage.qml" line="607"/>
+        <location filename="../qml/pages/HomePage.qml" line="609"/>
         <source>Bluetooth: notifications, texts and calls</source>
         <translation>Bluetooth: notifikasi, pesan teks, dan panggilan</translation>
     </message>
@@ -11199,94 +11199,94 @@ Kebutuhannya
     </message>
     <message>
         <location filename="../qml/components/HomeDeviceCard.qml" line="29"/>
-        <location filename="../qml/pages/HomePage.qml" line="1141"/>
+        <location filename="../qml/pages/HomePage.qml" line="1143"/>
         <source>Removed on %1. Pair again or remove it.</source>
         <translation>Dihapus di %1. Pasangkan lagi atau hapus.</translation>
     </message>
     <message>
-        <location filename="../qml/pages/HomePage.qml" line="669"/>
+        <location filename="../qml/pages/HomePage.qml" line="671"/>
         <source>Hand off and open on %1</source>
         <translation>Serahkan dan buka di %1</translation>
     </message>
     <message>
-        <location filename="../qml/pages/HomePage.qml" line="714"/>
-        <location filename="../qml/pages/HomePage.qml" line="762"/>
+        <location filename="../qml/pages/HomePage.qml" line="716"/>
+        <location filename="../qml/pages/HomePage.qml" line="764"/>
         <source>Phone screen</source>
         <translation>Layar ponsel</translation>
     </message>
     <message>
-        <location filename="../qml/pages/HomePage.qml" line="715"/>
+        <location filename="../qml/pages/HomePage.qml" line="717"/>
         <source>Window: %1</source>
         <translation>Jendela: %1</translation>
     </message>
     <message>
-        <location filename="../qml/pages/HomePage.qml" line="716"/>
+        <location filename="../qml/pages/HomePage.qml" line="718"/>
         <source>A window on this PC</source>
         <translation>Jendela di PC ini</translation>
     </message>
     <message>
-        <location filename="../qml/pages/HomePage.qml" line="717"/>
+        <location filename="../qml/pages/HomePage.qml" line="719"/>
         <source>Video: %1</source>
         <translation>Video: %1</translation>
     </message>
     <message>
-        <location filename="../qml/pages/HomePage.qml" line="718"/>
+        <location filename="../qml/pages/HomePage.qml" line="720"/>
         <source>A video file</source>
         <translation>Berkas video</translation>
     </message>
     <message>
-        <location filename="../qml/pages/HomePage.qml" line="719"/>
-        <location filename="../qml/pages/HomePage.qml" line="759"/>
+        <location filename="../qml/pages/HomePage.qml" line="721"/>
+        <location filename="../qml/pages/HomePage.qml" line="761"/>
         <source>Phone camera</source>
         <translation>Kamera ponsel</translation>
     </message>
     <message>
-        <location filename="../qml/pages/HomePage.qml" line="764"/>
+        <location filename="../qml/pages/HomePage.qml" line="766"/>
         <source>A window on this PC…</source>
         <translation>Jendela di PC ini…</translation>
     </message>
     <message>
-        <location filename="../qml/pages/HomePage.qml" line="769"/>
+        <location filename="../qml/pages/HomePage.qml" line="771"/>
         <source>Choose a video file…</source>
         <translation>Pilih berkas video…</translation>
     </message>
     <message>
-        <location filename="../qml/pages/HomePage.qml" line="774"/>
+        <location filename="../qml/pages/HomePage.qml" line="776"/>
         <source>Webcam settings</source>
         <translation>Pengaturan webcam</translation>
     </message>
     <message>
-        <location filename="../qml/pages/HomePage.qml" line="781"/>
+        <location filename="../qml/pages/HomePage.qml" line="783"/>
         <source>No open windows found</source>
         <translation>Tidak ada jendela terbuka</translation>
     </message>
     <message>
-        <location filename="../qml/pages/HomePage.qml" line="824"/>
+        <location filename="../qml/pages/HomePage.qml" line="826"/>
         <source>Choose a video file</source>
         <translation>Pilih berkas video</translation>
     </message>
     <message>
-        <location filename="../qml/pages/HomePage.qml" line="827"/>
+        <location filename="../qml/pages/HomePage.qml" line="829"/>
         <source>Videos (*.mp4 *.m4v *.mov *.mkv *.webm *.avi *.wmv)</source>
         <translation>Video (*.mp4 *.m4v *.mov *.mkv *.webm *.avi *.wmv)</translation>
     </message>
     <message>
-        <location filename="../qml/pages/HomePage.qml" line="828"/>
+        <location filename="../qml/pages/HomePage.qml" line="830"/>
         <source>All files (*)</source>
         <translation>Semua berkas (*)</translation>
     </message>
     <message>
-        <location filename="../qml/pages/HomePage.qml" line="1176"/>
+        <location filename="../qml/pages/HomePage.qml" line="1178"/>
         <source>See its screen</source>
         <translation>Lihat layarnya</translation>
     </message>
     <message>
-        <location filename="../qml/pages/HomePage.qml" line="1234"/>
+        <location filename="../qml/pages/HomePage.qml" line="1236"/>
         <source>The clipboard syncs with %1.</source>
         <translation>Papan klip disinkronkan dengan %1.</translation>
     </message>
     <message>
-        <location filename="../qml/pages/HomePage.qml" line="1235"/>
+        <location filename="../qml/pages/HomePage.qml" line="1237"/>
         <source>Sync clipboard is off.</source>
         <translation>Sinkronkan papan klip nonaktif.</translation>
     </message>
@@ -11320,7 +11320,7 @@ Kebutuhannya
         <translation>Tetap kirim</translation>
     </message>
     <message>
-        <location filename="../qml/pages/HomePage.qml" line="599"/>
+        <location filename="../qml/pages/HomePage.qml" line="601"/>
         <source>Asleep</source>
         <translation>Tidur</translation>
     </message>
@@ -11334,6 +11334,16 @@ Kebutuhannya
         <location filename="../qml/components/HomeNotificationsCard.qml" line="169"/>
         <source>They come over Bluetooth once that&apos;s set up.</source>
         <translation>Tiba lewat Bluetooth setelah disiapkan.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="161"/>
+        <source>Elevated on</source>
+        <translation>Elevated aktif</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="161"/>
+        <source>Elevated off</source>
+        <translation>Elevated nonaktif</translation>
     </message>
 </context>
 <context>
@@ -11936,269 +11946,269 @@ Kebutuhannya
         <translation>Nectar Island</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="784"/>
+        <location filename="../qml/IslandWindow.qml" line="787"/>
         <source>%1 KB/s</source>
         <translation>%1 KB/s</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="785"/>
+        <location filename="../qml/IslandWindow.qml" line="788"/>
         <source>%1 MB/s</source>
         <translation>%1 MB/s</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="833"/>
+        <location filename="../qml/IslandWindow.qml" line="836"/>
         <source>Resets: %1</source>
         <translation>Diatur ulang: %1</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="833"/>
+        <location filename="../qml/IslandWindow.qml" line="836"/>
         <source>Ends: %1</source>
         <translation>Berakhir: %1</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="968"/>
+        <location filename="../qml/IslandWindow.qml" line="971"/>
         <source>Open Now playing</source>
         <translation>Buka Sedang diputar</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="975"/>
+        <location filename="../qml/IslandWindow.qml" line="978"/>
         <source>Phone as speaker</source>
         <translation>Ponsel sebagai speaker</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="988"/>
+        <location filename="../qml/IslandWindow.qml" line="991"/>
         <source>Phone sound on this PC</source>
         <translation>Suara ponsel di PC ini</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="998"/>
+        <location filename="../qml/IslandWindow.qml" line="1001"/>
         <source>Hide until the next song</source>
         <translation>Sembunyikan hingga lagu berikutnya</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1064"/>
+        <location filename="../qml/IslandWindow.qml" line="1067"/>
         <source>Hide during this call</source>
         <translation>Sembunyikan selama panggilan ini</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1074"/>
-        <location filename="../qml/IslandWindow.qml" line="1110"/>
+        <location filename="../qml/IslandWindow.qml" line="1077"/>
+        <location filename="../qml/IslandWindow.qml" line="1113"/>
         <source>Open</source>
         <translation>Buka</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1079"/>
+        <location filename="../qml/IslandWindow.qml" line="1082"/>
         <source>Show in folder</source>
         <translation>Tampilkan di folder</translation>
     </message>
     <message>
         <location filename="../qml/components/IslandExpandedView.qml" line="513"/>
-        <location filename="../qml/IslandWindow.qml" line="1086"/>
-        <location filename="../qml/IslandWindow.qml" line="1100"/>
-        <location filename="../qml/IslandWindow.qml" line="1122"/>
+        <location filename="../qml/IslandWindow.qml" line="1089"/>
+        <location filename="../qml/IslandWindow.qml" line="1103"/>
+        <location filename="../qml/IslandWindow.qml" line="1125"/>
         <source>Hide</source>
         <translation>Sembunyikan</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1093"/>
+        <location filename="../qml/IslandWindow.qml" line="1096"/>
         <source>Cancel transfer</source>
         <translation>Batalkan transfer</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1115"/>
+        <location filename="../qml/IslandWindow.qml" line="1118"/>
         <source>Dismiss</source>
         <translation>Tutup</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1127"/>
+        <location filename="../qml/IslandWindow.qml" line="1130"/>
         <source>Turn off for %1</source>
         <translation>Matikan untuk %1</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1134"/>
+        <location filename="../qml/IslandWindow.qml" line="1137"/>
         <source>Open NectarLink</source>
         <translation>Buka NectarLink</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1141"/>
+        <location filename="../qml/IslandWindow.qml" line="1144"/>
         <source>Resume phone notifications</source>
         <translation>Lanjutkan notifikasi ponsel</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1142"/>
+        <location filename="../qml/IslandWindow.qml" line="1145"/>
         <source>Pause phone notifications</source>
         <translation>Jeda notifikasi ponsel</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1152"/>
+        <location filename="../qml/IslandWindow.qml" line="1155"/>
         <source>Hide for 1 hour</source>
         <translation>Sembunyikan selama 1 jam</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1158"/>
+        <location filename="../qml/IslandWindow.qml" line="1161"/>
         <source>Island settings…</source>
         <translation>Pengaturan Island…</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1946"/>
+        <location filename="../qml/IslandWindow.qml" line="1949"/>
         <source>Phone call</source>
         <translation>Panggilan ponsel</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1949"/>
+        <location filename="../qml/IslandWindow.qml" line="1952"/>
         <source>Transfer complete</source>
         <translation>Transfer selesai</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1949"/>
+        <location filename="../qml/IslandWindow.qml" line="1952"/>
         <source>Transfer failed</source>
         <translation>Transfer gagal</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1952"/>
+        <location filename="../qml/IslandWindow.qml" line="1955"/>
         <source>Transferring 1 file…</source>
         <translation>Mentransfer 1 berkas…</translation>
     </message>
     <message numerus="yes">
-        <location filename="../qml/IslandWindow.qml" line="1953"/>
+        <location filename="../qml/IslandWindow.qml" line="1956"/>
         <source>Transferring %n files…</source>
         <translation>
             <numerusform>Mentransfer %n berkas…</numerusform>
         </translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1962"/>
+        <location filename="../qml/IslandWindow.qml" line="1965"/>
         <source>1 phone notification</source>
         <translation>1 notifikasi ponsel</translation>
     </message>
     <message numerus="yes">
-        <location filename="../qml/IslandWindow.qml" line="1963"/>
+        <location filename="../qml/IslandWindow.qml" line="1966"/>
         <source>%n phone notifications</source>
         <translation>
             <numerusform>%n notifikasi ponsel</numerusform>
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../qml/IslandWindow.qml" line="1965"/>
-        <location filename="../qml/IslandWindow.qml" line="2010"/>
-        <location filename="../qml/IslandWindow.qml" line="2019"/>
+        <location filename="../qml/IslandWindow.qml" line="1968"/>
+        <location filename="../qml/IslandWindow.qml" line="2013"/>
+        <location filename="../qml/IslandWindow.qml" line="2022"/>
         <source>%n waiting</source>
         <translation>
             <numerusform>%n menunggu</numerusform>
         </translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1970"/>
+        <location filename="../qml/IslandWindow.qml" line="1973"/>
         <source>No phone paired</source>
         <translation>Tidak ada ponsel yang tersambung</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1972"/>
+        <location filename="../qml/IslandWindow.qml" line="1975"/>
         <source>%1%</source>
         <translation>%1%</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="2037"/>
+        <location filename="../qml/IslandWindow.qml" line="2040"/>
         <source>Live calls, transfers and media</source>
         <translation>Panggilan langsung, transfer dan media</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1956"/>
+        <location filename="../qml/IslandWindow.qml" line="1959"/>
         <source>Now playing</source>
         <translation>Sedang diputar</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1991"/>
+        <location filename="../qml/IslandWindow.qml" line="1994"/>
         <source>Incoming call</source>
         <translation>Panggilan masuk</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1997"/>
+        <location filename="../qml/IslandWindow.qml" line="2000"/>
         <source>On hold</source>
         <translation>Ditahan</translation>
     </message>
     <message>
         <location filename="../qml/components/IslandExpandedView.qml" line="300"/>
-        <location filename="../qml/IslandWindow.qml" line="1039"/>
-        <location filename="../qml/IslandWindow.qml" line="1999"/>
+        <location filename="../qml/IslandWindow.qml" line="1042"/>
+        <location filename="../qml/IslandWindow.qml" line="2002"/>
         <source>On PC</source>
         <translation>Di PC</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1999"/>
+        <location filename="../qml/IslandWindow.qml" line="2002"/>
         <source>On phone</source>
         <translation>Di ponsel</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="2000"/>
+        <location filename="../qml/IslandWindow.qml" line="2003"/>
         <source>Mic off</source>
         <translation>Mikrofon mati</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="2000"/>
+        <location filename="../qml/IslandWindow.qml" line="2003"/>
         <source>Mic on</source>
         <translation>Mikrofon aktif</translation>
     </message>
     <message>
         <location filename="../qml/components/IslandCompactView.qml" line="225"/>
         <location filename="../qml/components/IslandExpandedView.qml" line="398"/>
-        <location filename="../qml/IslandWindow.qml" line="955"/>
+        <location filename="../qml/IslandWindow.qml" line="958"/>
         <source>Pause</source>
         <translation>Jeda</translation>
     </message>
     <message>
         <location filename="../qml/components/IslandCompactView.qml" line="225"/>
         <location filename="../qml/components/IslandExpandedView.qml" line="398"/>
-        <location filename="../qml/IslandWindow.qml" line="955"/>
+        <location filename="../qml/IslandWindow.qml" line="958"/>
         <source>Play</source>
         <translation>Putar</translation>
     </message>
     <message>
         <location filename="../qml/components/IslandCompactView.qml" line="264"/>
         <location filename="../qml/components/IslandExpandedView.qml" line="437"/>
-        <location filename="../qml/IslandWindow.qml" line="962"/>
+        <location filename="../qml/IslandWindow.qml" line="965"/>
         <source>Next track</source>
         <translation>Lagu berikutnya</translation>
     </message>
     <message>
         <location filename="../qml/components/IslandExpandedView.qml" line="227"/>
-        <location filename="../qml/IslandWindow.qml" line="1009"/>
+        <location filename="../qml/IslandWindow.qml" line="1012"/>
         <source>Answer call</source>
         <translation>Jawab panggilan</translation>
     </message>
     <message>
         <location filename="../qml/components/IslandExpandedView.qml" line="252"/>
-        <location filename="../qml/IslandWindow.qml" line="1016"/>
+        <location filename="../qml/IslandWindow.qml" line="1019"/>
         <source>Silence</source>
         <translation>Senyapkan</translation>
     </message>
     <message>
         <location filename="../qml/components/IslandExpandedView.qml" line="275"/>
-        <location filename="../qml/IslandWindow.qml" line="1032"/>
+        <location filename="../qml/IslandWindow.qml" line="1035"/>
         <source>Unmute microphone</source>
         <translation>Bunyikan mikrofon</translation>
     </message>
     <message>
         <location filename="../qml/components/IslandExpandedView.qml" line="275"/>
-        <location filename="../qml/IslandWindow.qml" line="1032"/>
+        <location filename="../qml/IslandWindow.qml" line="1035"/>
         <source>Mute microphone</source>
         <translation>Bisukan mikrofon</translation>
     </message>
     <message>
         <location filename="../qml/components/IslandExpandedView.qml" line="300"/>
-        <location filename="../qml/IslandWindow.qml" line="1039"/>
+        <location filename="../qml/IslandWindow.qml" line="1042"/>
         <source>Back to phone</source>
         <translation>Kembali ke ponsel</translation>
     </message>
     <message>
         <location filename="../qml/components/IslandExpandedView.qml" line="324"/>
-        <location filename="../qml/IslandWindow.qml" line="1023"/>
+        <location filename="../qml/IslandWindow.qml" line="1026"/>
         <source>Decline call</source>
         <translation>Tolak panggilan</translation>
     </message>
     <message>
         <location filename="../qml/components/IslandExpandedView.qml" line="324"/>
-        <location filename="../qml/IslandWindow.qml" line="1053"/>
+        <location filename="../qml/IslandWindow.qml" line="1056"/>
         <source>End call</source>
         <translation>Akhiri panggilan</translation>
     </message>
@@ -12208,34 +12218,34 @@ Kebutuhannya
         <translation>Beralih ke pemutar berikutnya</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="2014"/>
+        <location filename="../qml/IslandWindow.qml" line="2017"/>
         <source>This PC</source>
         <translation>PC ini</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="2014"/>
+        <location filename="../qml/IslandWindow.qml" line="2017"/>
         <source>Phone</source>
         <translation>Ponsel</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="2024"/>
+        <location filename="../qml/IslandWindow.qml" line="2027"/>
         <source>Click to view in NectarLink</source>
         <translation>Klik untuk melihat di NectarLink</translation>
     </message>
     <message numerus="yes">
-        <location filename="../qml/IslandWindow.qml" line="2026"/>
+        <location filename="../qml/IslandWindow.qml" line="2029"/>
         <source>%1 · %n notifications</source>
         <translation>
             <numerusform>%1 · %n notifikasi</numerusform>
         </translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="2032"/>
+        <location filename="../qml/IslandWindow.qml" line="2035"/>
         <source>Will send when %1 is back</source>
         <translation>Akan dikirim saat %1 kembali</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="2033"/>
+        <location filename="../qml/IslandWindow.qml" line="2036"/>
         <source>Will send when connected</source>
         <translation>Akan dikirim saat terhubung</translation>
     </message>
@@ -21527,7 +21537,7 @@ Kebutuhannya
     <message>
         <location filename="../qml/components/HomeLayoutController.qml" line="329"/>
         <location filename="../qml/components/MediaHandoffToggles.qml" line="74"/>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="242"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="240"/>
         <location filename="../qml/pages/SettingsPage.qml" line="205"/>
         <source>Phone as microphone</source>
         <translation>Ponsel sebagai mikrofon</translation>
@@ -21818,55 +21828,55 @@ Kebutuhannya
         <translation>Lebih mulus</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="250"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="248"/>
         <source>Live from %1, playing into %2.</source>
         <translation>Langsung dari %1, diputar ke %2.</translation>
     </message>
     <message>
         <location filename="../qml/components/MediaHandoffToggles.qml" line="35"/>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="245"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="243"/>
         <source>VB-CABLE isn&apos;t available, so apps can&apos;t hear the phone.</source>
         <translation>VB-CABLE tidak tersedia, jadi aplikasi tidak bisa mendengar ponsel.</translation>
     </message>
     <message>
         <location filename="../qml/components/MediaHandoffToggles.qml" line="54"/>
         <location filename="../qml/components/MediaHandoffToggles.qml" line="102"/>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="253"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="251"/>
         <source>Tap Start on %1.</source>
         <translation>Ketuk Mulai di %1.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="255"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="253"/>
         <source>Plays into %1, so apps can pick its other end as a microphone.</source>
         <translation>Diputar ke %1, sehingga aplikasi dapat memilih ujung lainnya sebagai mikrofon.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="263"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="261"/>
         <source>Output</source>
         <translation>Output</translation>
     </message>
     <message>
         <location filename="../qml/components/SettingsHelpSection.qml" line="34"/>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="273"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="271"/>
         <source>Start</source>
         <translation>Mulai</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="273"/>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="460"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="271"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="458"/>
         <source>Stop</source>
         <translation>Hentikan</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="427"/>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="435"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="425"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="433"/>
         <source>Microphone volume</source>
         <translation>Volume mikrofon</translation>
     </message>
     <message>
         <location filename="../qml/components/SettingsClipboardSection.qml" line="394"/>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="428"/>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="436"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="426"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="434"/>
         <location filename="../qml/pages/SettingsPage.qml" line="1765"/>
         <source>%1%</source>
         <translation>%1%</translation>
@@ -21895,7 +21905,7 @@ Kebutuhannya
         <location filename="../qml/components/SettingsCameraSection.qml" line="74"/>
         <location filename="../qml/components/SettingsCameraSection.qml" line="158"/>
         <location filename="../qml/components/SettingsDevicesSection.qml" line="229"/>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="362"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="360"/>
         <location filename="../qml/components/UnlockExtra.qml" line="229"/>
         <source>Set up</source>
         <translation>Siapkan</translation>
@@ -22325,28 +22335,28 @@ Kebutuhannya
         <translation>Berlaku saat Anda berbagi berikutnya.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="222"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="220"/>
         <source>Phone sound buffer</source>
         <translation>Buffer suara ponsel</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="226"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="224"/>
         <source>Low</source>
         <translation>Rendah</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="227"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="225"/>
         <source>Medium</source>
         <translation>Sedang</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="228"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="226"/>
         <source>High</source>
         <translation>Tinggi</translation>
     </message>
     <message>
         <location filename="../qml/components/SettingsCameraSection.qml" line="194"/>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="286"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="284"/>
         <source>Phone</source>
         <translation>Ponsel</translation>
     </message>
@@ -24509,7 +24519,7 @@ Kebutuhannya
     </message>
     <message>
         <location filename="../qml/components/SettingsSoundSection.qml" line="207"/>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="212"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="210"/>
         <source>Mute this PC while a phone plays its sound</source>
         <translation>Bisukan PC ini saat ponsel memutar suaranya</translation>
     </message>
@@ -25317,7 +25327,7 @@ Kebutuhannya
     </message>
     <message>
         <location filename="../qml/components/SettingsConnectionSection.qml" line="200"/>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="362"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="360"/>
         <source>Manage</source>
         <translation>Kelola</translation>
     </message>
@@ -26136,7 +26146,7 @@ Kebutuhannya
         <translation>Suara (%1)</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="446"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="444"/>
         <source>Ring sound</source>
         <translation>Suara dering</translation>
     </message>
@@ -26181,173 +26191,172 @@ Kebutuhannya
         <translation>bilah tugas</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="209"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="208"/>
         <source>The speakers come back when it stops.</source>
         <translation>Speaker menyala lagi setelah selesai.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="210"/>
         <source>For Play on phone and Sound on phone.</source>
-        <translation>Untuk Putar di ponsel dan Suara di ponsel.</translation>
+        <translation type="vanished">Untuk Putar di ponsel dan Suara di ponsel.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="223"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="221"/>
         <source>Raise it if the phone&apos;s sound skips. Adds a little delay.</source>
         <translation>Naikkan jika suara ponsel tersendat. Menambah sedikit jeda.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="247"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="245"/>
         <source>Listen on %1 or set up a microphone for other apps.</source>
         <translation>Dengarkan melalui %1 atau siapkan mikrofon untuk aplikasi lain.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="251"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="249"/>
         <source>Live from %1, playing into %2. For other apps, install a virtual audio cable such as VB-CABLE.</source>
         <translation>Langsung dari %1, diputar ke %2. Untuk aplikasi lain, instal kabel audio virtual seperti VB-CABLE.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="256"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="254"/>
         <source>Plays into %1. For other apps, install a virtual audio cable such as VB-CABLE.</source>
         <translation>Diputar ke %1. Untuk aplikasi lain, instal kabel audio virtual seperti VB-CABLE.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="313"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="311"/>
         <location filename="../qml/pages/SettingsPage.qml" line="3167"/>
         <source>Microphone for other apps</source>
         <translation>Mikrofon untuk aplikasi lain</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="319"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="317"/>
         <source>Still going. Windows may be waiting for your answer.</source>
         <translation>Masih berjalan. Windows mungkin menunggu jawaban Anda.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="320"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="318"/>
         <source>Removing VB-CABLE…</source>
         <translation>Menghapus VB-CABLE…</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="321"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="319"/>
         <source>Setting up…</source>
         <translation>Menyiapkan…</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="322"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="320"/>
         <location filename="../qml/pages/SettingsPage.qml" line="3181"/>
         <source>Select %1 as the microphone in your app.</source>
         <translation>Pilih %1 sebagai mikrofon di aplikasi Anda.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="323"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="321"/>
         <location filename="../qml/pages/SettingsPage.qml" line="3182"/>
         <source>Use %1</source>
         <translation>Gunakan %1</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="324"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="322"/>
         <location filename="../qml/pages/SettingsPage.qml" line="3180"/>
         <source>Check VB-CABLE in Windows sound settings.</source>
         <translation>Periksa VB-CABLE di pengaturan suara Windows.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="325"/>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="343"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="323"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="341"/>
         <location filename="../qml/pages/SettingsPage.qml" line="3179"/>
         <source>Restart Windows to finish setup.</source>
         <translation>Mulai ulang Windows untuk menyelesaikan penyiapan.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="326"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="324"/>
         <source>Install VB-CABLE from VB-Audio&apos;s website, then restart Windows.</source>
         <translation>Pasang VB-CABLE dari situs web VB-Audio, lalu mulai ulang Windows.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="327"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="325"/>
         <source>One-time setup for Zoom, Teams and Meet. Windows asks you to approve it.</source>
         <translation>Cukup atur sekali untuk Zoom, Teams, dan Meet. Windows akan meminta persetujuan Anda.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="329"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="327"/>
         <source>Restart Windows to finish removing VB-CABLE.</source>
         <translation>Mulai ulang Windows untuk menyelesaikan penghapusan VB-CABLE.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="331"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="329"/>
         <source>Couldn&apos;t confirm removal. Check VB-CABLE in Windows&apos; installed apps.</source>
         <translation>Penghapusan tidak dapat dikonfirmasi. Periksa VB-CABLE di aplikasi terinstal Windows.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="333"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="331"/>
         <source>VB-CABLE&apos;s setup didn&apos;t work. Try again, or install it yourself from VB-Audio&apos;s website.</source>
         <translation>Penyiapan VB-CABLE tidak berhasil. Coba lagi, atau pasang sendiri dari situs web VB-Audio.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="335"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="333"/>
         <source>Couldn&apos;t download VB-CABLE. Check your internet connection, or install it yourself from VB-Audio&apos;s website.</source>
         <translation>Tidak bisa mengunduh VB-CABLE. Periksa koneksi internet, atau pasang sendiri dari situs web VB-Audio.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="337"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="335"/>
         <source>VB-Audio changed the VB-CABLE package, so NectarLink didn&apos;t install it. Install it yourself from VB-Audio&apos;s website.</source>
         <translation>VB-Audio mengubah paket VB-CABLE, jadi NectarLink tidak memasangnya. Pasang sendiri dari situs web VB-Audio.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="339"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="337"/>
         <source>VB-CABLE&apos;s setup is still open. Answer Windows if it asks something, then restart it.</source>
         <translation>Penyiapan VB-CABLE masih terbuka. Jawab Windows jika ada pertanyaan, lalu mulai ulang.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="341"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="339"/>
         <source>Windows kept the current name. You can change it in Sound settings.</source>
         <translation>Windows mempertahankan nama saat ini. Anda dapat mengubahnya di pengaturan suara.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="353"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="351"/>
         <source>VB-Audio&apos;s website</source>
         <translation>Situs web VB-Audio</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="378"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="376"/>
         <source>Input level</source>
         <translation>Level input</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="449"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="447"/>
         <source>Plays when a phone rings this PC.</source>
         <translation>Diputar saat ponsel membunyikan PC ini.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="451"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="449"/>
         <source>Can&apos;t find %1, so the default sound plays.</source>
         <translation>%1 tidak ditemukan, jadi suara default yang diputar.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="452"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="450"/>
         <source>Plays %1 when a phone rings this PC.</source>
         <translation>Memutar %1 saat ponsel berdering di PC ini.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="460"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="458"/>
         <source>Play</source>
         <translation>Putar</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="461"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="459"/>
         <source>Stop the ring sound</source>
         <translation>Hentikan suara dering</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="461"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="459"/>
         <source>Play the ring sound</source>
         <translation>Putar suara dering</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="476"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="474"/>
         <source>Use default</source>
         <translation>Gunakan default</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="486"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="484"/>
         <source>Choose file</source>
         <translation>Pilih berkas</translation>
     </message>
@@ -26790,18 +26799,18 @@ Kebutuhannya
         <translation>Matikan monitor tambahan saat tidak dipakai</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="408"/>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="417"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="406"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="415"/>
         <source>Start when an app opens the microphone</source>
         <translation>Mulai saat aplikasi membuka mikrofon</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="409"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="407"/>
         <source>Stops when the last app closes it. The phone asks first, unless you let this PC start its microphone without asking.</source>
         <translation>Berhenti saat aplikasi terakhir menutupnya. Ponsel bertanya dulu, kecuali Anda mengizinkan PC ini memulai mikrofonnya tanpa bertanya.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="413"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="411"/>
         <source>Choose a virtual audio cable or microphone under Output first.</source>
         <translation>Pilih dulu kabel audio atau mikrofon virtual di Output.</translation>
     </message>
