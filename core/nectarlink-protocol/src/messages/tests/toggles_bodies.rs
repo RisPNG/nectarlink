@@ -29,6 +29,7 @@ mod tests {
             wifi: false,
             bluetooth: true,
             location: Some(true),
+            keep_sound_on_phone: None,
             ring_volume: Some(70),
             notification_volume: Some(50),
             alarm_volume: Some(90),
@@ -80,6 +81,7 @@ mod tests {
             wifi: true,
             bluetooth: true,
             location: Some(false),
+            keep_sound_on_phone: None,
             ring_volume: Some(70),
             notification_volume: Some(50),
             alarm_volume: Some(90),
@@ -97,6 +99,13 @@ mod tests {
         let back: PhoneToggles = Envelope::from_cbor(&env.to_cbor()).unwrap().body().unwrap();
         assert_eq!(back, no_flash);
 
+        // Older or unsupported phones omit the playback preference.
+        let unsupported = PhoneToggles { keep_sound_on_phone: None, ..state.clone() };
+        let env = Envelope::new(types::PHONE_TOGGLES, &unsupported).unwrap();
+        assert!(!format!("{:?}", env.body_value().unwrap()).contains(toggle_ids::KEEP_SOUND_ON_PHONE));
+        let back: PhoneToggles = Envelope::from_cbor(&env.to_cbor()).unwrap().body().unwrap();
+        assert_eq!(back, unsupported);
+
         // Invalid ringer mode is rejected; out-of-range volume/brightness clamp in sanitized().
         assert!(!PhoneToggles { ringer: "loud".into(), ..state.clone() }.is_valid());
         assert_eq!(PhoneToggles { ringer: "loud".into(), ..state.clone() }.sanitized(), None);
@@ -113,6 +122,7 @@ mod tests {
             toggle_ids::WIFI,
             toggle_ids::BLUETOOTH,
             toggle_ids::LOCATION,
+            toggle_ids::KEEP_SOUND_ON_PHONE,
             toggle_ids::AUTO_BRIGHTNESS,
         ] {
             let set = PhoneToggleSet { id: id.into(), value: PhoneToggleValue::Bool(true) };

@@ -302,7 +302,6 @@ internal class PhonePlatform(
                 options.soundOnly,
                 noPrompt = options.soundOnly && options.noPrompt,
                 keepSoundOnPhone = options.soundOnly && PhoneSoundPlayback.keepOnPhone(context),
-                keepSoundOnPhone = options.soundOnly && PhoneSoundPlayback.keepOnPhone(context),
             )
             // Elevated shares at once, unless the user wants this PC to ask each time.
             val ask = app.nectarlink.android.mirror.MirrorAsk.isOn(context, pcId)

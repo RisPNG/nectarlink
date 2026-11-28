@@ -760,6 +760,12 @@ object CapabilityIds {
     /** Turns the flashlight on or off. Sent by phone/android. Needed by toggles.flashlight: phone. */
     const val TOGGLES_FLASHLIGHT = "toggles.flashlight"
 
+    /**
+     * Keeps playing its sound itself while a PC plays it, from the next session. Sent by
+     * phone/android.
+     */
+    const val TOGGLES_KEEP_SOUND_ON_PHONE = "toggles.keep_sound_on_phone"
+
     /** Turns location on or off. Sent by phone/android. Needed by toggles.location: phone. */
     const val TOGGLES_LOCATION = "toggles.location"
 
@@ -980,6 +986,7 @@ object CapabilityIds {
         TOGGLES_BRIGHTNESS,
         TOGGLES_DND,
         TOGGLES_FLASHLIGHT,
+        TOGGLES_KEEP_SOUND_ON_PHONE,
         TOGGLES_LOCATION,
         TOGGLES_PC_ACTIVE_OPT_IN,
         TOGGLES_PC_ACTIVE_WANT,
