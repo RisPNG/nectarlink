@@ -1231,6 +1231,10 @@ fn default_phone_sound_volume() -> u8 {
 
 static PHONE_SOUND_VOLUME: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(100);
 
+#[cfg(windows)]
+pub(crate) static PHONE_SOUND_OUTPUT: std::sync::LazyLock<tokio::sync::watch::Sender<Option<String>>> =
+    std::sync::LazyLock::new(|| tokio::sync::watch::channel(None).0);
+
 static CLEAR_PHOTO_THUMBNAILS_ON_DISCONNECT: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
 
@@ -1859,6 +1863,9 @@ pub struct Settings {
     /// the slider under Phone sound on this PC, or the phone's volume keys.
     #[serde(default = "default_phone_sound_volume")]
     pub phone_sound_volume: u8,
+    /// The Windows playback endpoint for phone sound. `None` uses the system default.
+    #[serde(default)]
+    pub phone_sound_output: Option<String>,
     /// The battery level that counts as low, in percent (default 15).
     #[serde(default = "default_battery_low_threshold", alias = "battery_low_threshold")]
     pub battery_low_threshold: u8,
@@ -2311,6 +2318,7 @@ impl Default for Settings {
             battery_low_threshold: default_battery_low_threshold(),
             phone_sound_buffer_ms: default_sound_buffer_ms(),
             phone_sound_volume: default_phone_sound_volume(),
+            phone_sound_output: None,
             ui_scale: default_ui_scale(),
             text_size: default_percent(),
             font_family: String::new(),
@@ -2556,6 +2564,8 @@ impl Settings {
         set_battery_low_threshold(self.battery_low_threshold);
         set_phone_sound_buffer_ms(self.phone_sound_buffer_ms);
         set_phone_sound_volume(self.phone_sound_volume);
+        #[cfg(windows)]
+        PHONE_SOUND_OUTPUT.send_replace(self.phone_sound_output.clone());
         set_keep_screen_off_phones(self.keep_screen_off.clone());
         set_own_name(self.own_name.clone());
         set_device_nicknames(self.device_nicknames.clone());
@@ -2951,6 +2961,7 @@ mod tests {
             battery_low_threshold: 10,
             phone_sound_buffer_ms: 200,
             phone_sound_volume: 60,
+            phone_sound_output: Some("{0.0.0.00000000}.{output}".into()),
             ui_scale: 125,
             text_size: 112,
             font_family: "Microsoft YaHei UI".into(),
@@ -3261,6 +3272,7 @@ mod tests {
         let loaded = Settings::load(dir.path());
         assert_eq!(loaded.theme, Theme::Graphite);
         assert_eq!(loaded.seed, "wallpaper");
+        assert_eq!(loaded.phone_sound_output, None);
 
         fs::write(dir.path().join(FILE_NAME), "{ not json").unwrap();
         assert_eq!(Settings::load(dir.path()), Settings::default());
