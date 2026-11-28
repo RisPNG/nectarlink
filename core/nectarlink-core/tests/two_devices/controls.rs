@@ -224,8 +224,8 @@ async fn two_pcs_open_links_on_each_other() {
 async fn phone_toggles_arrive_on_connect_change_and_respect_capabilities_and_toggle() {
     use nectarlink_core::{
         PhoneToggleValue, PhoneToggles, TOGGLES_AUTO_BRIGHTNESS, TOGGLES_BLUETOOTH, TOGGLES_BRIGHTNESS,
-        TOGGLES_DND, TOGGLES_FLASHLIGHT, TOGGLES_READ, TOGGLES_RINGER, TOGGLES_SHOW, TOGGLES_VOLUME,
-        TOGGLES_VOLUMES, TOGGLES_WIFI, ringer_modes, toggle_ids,
+        TOGGLES_DND, TOGGLES_FLASHLIGHT, TOGGLES_KEEP_SOUND_ON_PHONE, TOGGLES_READ, TOGGLES_RINGER,
+        TOGGLES_SHOW, TOGGLES_VOLUME, TOGGLES_VOLUMES, TOGGLES_WIFI, ringer_modes, toggle_ids,
     };
 
     let mut pc = device_with("Desktop", DeviceKind::Desktop, &[TOGGLES_SHOW]).await;
@@ -249,6 +249,7 @@ async fn phone_toggles_arrive_on_connect_change_and_respect_capabilities_and_tog
         notification_volume: None,
         alarm_volume: None,
         auto_brightness: None,
+        keep_sound_on_phone: None,
     };
     phone.node.toggles_changed(initial.clone()).await.unwrap();
 
@@ -311,6 +312,12 @@ async fn phone_toggles_arrive_on_connect_change_and_respect_capabilities_and_tog
         pc.node.set_phone_toggle(phone_id, toggle_ids::WIFI.into(), PhoneToggleValue::Bool(false)).await,
         Err(Error::Unsupported)
     ));
+    assert!(matches!(
+        pc.node
+            .set_phone_toggle(phone_id, toggle_ids::KEEP_SOUND_ON_PHONE.into(), PhoneToggleValue::Bool(true))
+            .await,
+        Err(Error::Unsupported)
+    ));
 
     // Invalid IDs or out-of-range values are rejected as protocol errors.
     assert!(matches!(
@@ -337,6 +344,7 @@ async fn phone_toggles_arrive_on_connect_change_and_respect_capabilities_and_tog
                 TOGGLES_BRIGHTNESS.into(),
                 TOGGLES_WIFI.into(),
                 TOGGLES_BLUETOOTH.into(),
+                TOGGLES_KEEP_SOUND_ON_PHONE.into(),
             ],
         )
         .await;
@@ -378,6 +386,16 @@ async fn phone_toggles_arrive_on_connect_change_and_respect_capabilities_and_tog
     )
     .await
     .unwrap();
+    with_timeout(
+        "keep phone sound playing",
+        pc.node.set_phone_toggle(
+            phone_id,
+            toggle_ids::KEEP_SOUND_ON_PHONE.into(),
+            PhoneToggleValue::Bool(true),
+        ),
+    )
+    .await
+    .unwrap();
 
     let recorded = phone.platform.phone_toggles.lock().unwrap().clone();
     assert_eq!(
@@ -390,6 +408,7 @@ async fn phone_toggles_arrive_on_connect_change_and_respect_capabilities_and_tog
             (toggle_ids::DND.into(), PhoneToggleValue::Bool(true)),
             (toggle_ids::BRIGHTNESS.into(), PhoneToggleValue::Level(90)),
             (toggle_ids::WIFI.into(), PhoneToggleValue::Bool(false)),
+            (toggle_ids::KEEP_SOUND_ON_PHONE.into(), PhoneToggleValue::Bool(true)),
         ]
     );
 
@@ -408,6 +427,7 @@ async fn phone_toggles_arrive_on_connect_change_and_respect_capabilities_and_tog
         notification_volume: Some(50),
         alarm_volume: Some(90),
         auto_brightness: Some(true),
+        keep_sound_on_phone: None,
     };
     phone.node.toggles_changed(updated.clone()).await.unwrap();
     let got_updated = wait_for(&mut pc, "updated toggles", |e| match e {
@@ -431,6 +451,7 @@ async fn phone_toggles_arrive_on_connect_change_and_respect_capabilities_and_tog
             vec![
                 TOGGLES_READ.into(),
                 TOGGLES_VOLUME.into(),
+                TOGGLES_KEEP_SOUND_ON_PHONE.into(),
                 TOGGLES_VOLUMES.into(),
                 TOGGLES_BRIGHTNESS.into(),
                 TOGGLES_AUTO_BRIGHTNESS.into(),
@@ -470,6 +491,12 @@ async fn phone_toggles_arrive_on_connect_change_and_respect_capabilities_and_tog
     phone.node.set_device_toggle(pc_id, "toggles", false).unwrap();
     assert!(matches!(
         pc.node.set_phone_toggle(phone_id, toggle_ids::VOLUME.into(), PhoneToggleValue::Level(50)).await,
+        Err(Error::Denied)
+    ));
+    assert!(matches!(
+        pc.node
+            .set_phone_toggle(phone_id, toggle_ids::KEEP_SOUND_ON_PHONE.into(), PhoneToggleValue::Bool(false))
+            .await,
         Err(Error::Denied)
     ));
 }
