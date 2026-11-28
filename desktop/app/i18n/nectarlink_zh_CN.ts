@@ -12964,6 +12964,16 @@ What it needs
         <source>Send anyway</source>
         <translation>仍然发送</translation>
     </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="251"/>
+        <source>Keep sound playing on the phone</source>
+        <translation>继续在手机上播放声音</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="252"/>
+        <source>Applies to the next session</source>
+        <translation>在下次共享时生效</translation>
+    </message>
 </context>
 <context>
     <name>HotkeyField</name>

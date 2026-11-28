@@ -12876,6 +12876,16 @@ Kebutuhannya
         <source>Send anyway</source>
         <translation>Tetap kirim</translation>
     </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="252"/>
+        <source>Applies to the next session</source>
+        <translation>Berlaku pada sesi berikutnya</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="251"/>
+        <source>Keep sound playing on the phone</source>
+        <translation>Tetap putar suara di ponsel</translation>
+    </message>
 </context>
 <context>
     <name>HotkeyField</name>
