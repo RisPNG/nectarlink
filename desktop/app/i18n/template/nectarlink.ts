@@ -9099,6 +9099,17 @@ What it needs
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location filename="../../qml/pages/HomePage.qml" line="2139"/>
+        <location filename="../../qml/pages/HomePage.qml" line="2833"/>
+        <source>Phone sound output</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../qml/pages/HomePage.qml" line="2835"/>
+        <source>System default</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Phone screen</source>
         <translation type="unfinished"></translation>
     </message>
@@ -9152,6 +9163,11 @@ What it needs
     </message>
     <message>
         <source>Webcam source</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../qml/pages/HomePage.qml" line="3065"/>
+        <source>Close</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

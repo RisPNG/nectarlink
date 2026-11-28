@@ -9701,6 +9701,22 @@ Ce qu&apos;il vous faut
         <source>Webcam source</source>
         <translation>Source de la webcam</translation>
     </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="1898"/>
+        <location filename="../qml/pages/HomePage.qml" line="3045"/>
+        <source>Phone sound output</source>
+        <translation>Sortie du son du téléphone</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="3047"/>
+        <source>System default</source>
+        <translation>Sortie par défaut du système</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="3065"/>
+        <source>Close</source>
+        <translation>Fermer</translation>
+    </message>
 </context>
 <context>
     <name>Hotspot</name>
