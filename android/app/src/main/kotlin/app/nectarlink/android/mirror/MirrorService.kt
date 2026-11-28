@@ -97,6 +97,8 @@ class MirrorService : Service() {
      * any path puts the screen back on, and another mirror's never does (#1424).
      */
     private val aheadPower = "${StreamPower.SCREEN}-ahead-${System.identityHashCode(this)}"
+    /** With [soundOnly]: the phone keeps playing the sound itself while the PC does (Settings). */
+    private var keepSoundOnPhone: Boolean = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -137,6 +139,7 @@ class MirrorService : Service() {
         screenOff = intent.getBooleanExtra(EXTRA_SCREEN_OFF, false)
         soundOnly = intent.getBooleanExtra(EXTRA_SOUND_ONLY, false)
         noPrompt = soundOnly && intent.getBooleanExtra(EXTRA_NO_PROMPT, false)
+        keepSoundOnPhone = soundOnly && intent.getBooleanExtra(EXTRA_KEEP_SOUND_ON_PHONE, false)
 
         if (isElevated) {
             val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE else 0
@@ -498,7 +501,7 @@ class MirrorService : Service() {
         val activeSound = sound
         val quiet = shouldQuietPhone(
             soundOnly = soundOnly,
-            soundActive = activeSound != null,
+            soundActive = activeSound != null && !keepSoundOnPhone,
             usesPlaybackCapture = activeSound?.usesPlaybackCapture == true,
             speakerOutput = if (soundOnly) true else PhoneQuiet.isSpeakerMediaOutput(this),
         )
@@ -596,6 +599,7 @@ class MirrorService : Service() {
                 running,
                 stream,
                 pcPlaysOpus = opus,
+                allowElevated = !keepSoundOnPhone,
                 onStreamLost = {
                     val lost = created
                     if (lost != null && sound === lost) {
@@ -645,7 +649,7 @@ class MirrorService : Service() {
             if (!soundOnly && capture.usesPlaybackCapture) startAudioOutputWatch()
             syncPhoneQuiet()
             // Its volume keys set how loud it plays there (#577).
-            if (soundOnly) PcSoundVolume.start(this, pc)
+            if (soundOnly && !keepSoundOnPhone) PcSoundVolume.start(this, pc)
         }
     }
 
@@ -726,6 +730,7 @@ class MirrorService : Service() {
         screenOff = false
         soundOnly = false
         noPrompt = false
+        keepSoundOnPhone = false
         elevatedStarting = false
         _session.value = MirrorSession()
         stoppedPc?.let { PcInput.sharingEnded(this, it) }
@@ -789,6 +794,7 @@ class MirrorService : Service() {
         private const val EXTRA_NO_PROMPT = "noPrompt"
         /** The stops until this start was allowed ([ShareStops]). */
         private const val EXTRA_STOPS = "stops"
+        private const val EXTRA_KEEP_SOUND_ON_PHONE = "keepSoundOnPhone"
 
         internal fun fallbackForegroundType(sdkInt: Int): Int =
             if (sdkInt >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE else 0
@@ -849,6 +855,7 @@ class MirrorService : Service() {
                 .putExtra(EXTRA_SCREEN_OFF, request.screenOff)
                 .putExtra(EXTRA_SOUND_ONLY, request.soundOnly)
                 .putExtra(EXTRA_STOPS, ShareStops.count(request.pcId, ScreenYes.Sight.SCREEN))
+                .putExtra(EXTRA_KEEP_SOUND_ON_PHONE, request.keepSoundOnPhone)
             val started = ForegroundServiceStart.start(context, intent).onFailure {
                 Log.w(TAG, "can't start mirror service", it)
             }.isSuccess
@@ -908,7 +915,9 @@ class MirrorService : Service() {
             stops: Int = ShareStops.count(request.pcId, ScreenYes.Sight.SCREEN),
         ): Boolean {
             if (ShareStops.count(request.pcId, ScreenYes.Sight.SCREEN) != stops) return false
-            if (!app.nectarlink.android.elevated.Elevated.hasCapability(NectarlinkServiceContract.CAP_SCREEN_MIRROR)) {
+            if (request.keepSoundOnPhone ||
+                !app.nectarlink.android.elevated.Elevated.hasCapability(NectarlinkServiceContract.CAP_SCREEN_MIRROR)
+            ) {
                 return false
             }
             val running = current
