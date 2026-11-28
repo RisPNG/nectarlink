@@ -511,6 +511,10 @@ pub const TOGGLES_DND: &str = "toggles.dnd";
 /// Turns the flashlight on or off. Sent by phone/android. Needed by toggles.flashlight: phone.
 pub const TOGGLES_FLASHLIGHT: &str = "toggles.flashlight";
 
+/// Keeps playing its sound itself while a PC plays it, from the next session. Sent by
+/// phone/android.
+pub const TOGGLES_KEEP_SOUND_ON_PHONE: &str = "toggles.keep_sound_on_phone";
+
 /// Turns location on or off. Sent by phone/android. Needed by toggles.location: phone.
 pub const TOGGLES_LOCATION: &str = "toggles.location";
 
@@ -703,6 +707,7 @@ pub const ALL: &[&str] = &[
     TOGGLES_BRIGHTNESS,
     TOGGLES_DND,
     TOGGLES_FLASHLIGHT,
+    TOGGLES_KEEP_SOUND_ON_PHONE,
     TOGGLES_LOCATION,
     TOGGLES_PC_ACTIVE_OPT_IN,
     TOGGLES_PC_ACTIVE_WANT,

@@ -27,6 +27,7 @@ pub mod toggles {
     pub const PC_ACTIVE_OPT_IN: &str = "toggles.pc_active.opt_in";
     /// Phone wants `pc_active` updates right now ("Quiet while you use the PC" is on).
     pub const PC_ACTIVE_WANT: &str = "toggles.pc_active.want";
+    pub const KEEP_SOUND_ON_PHONE: &str = "toggles.keep_sound_on_phone";
     pub const SHOW: &str = "toggles.show";
 }
 
@@ -46,6 +47,7 @@ pub mod toggle_ids {
     pub const AUTO_BRIGHTNESS: &str = "auto_brightness";
     pub const HOTSPOT: &str = "hotspot";
     pub const PC_ACTIVE: &str = "pc_active";
+    pub const KEEP_SOUND_ON_PHONE: &str = "keep_sound_on_phone";
     pub const ALL: &[&str] = &[
         DND,
         RINGER,
@@ -61,6 +63,7 @@ pub mod toggle_ids {
         AUTO_BRIGHTNESS,
         HOTSPOT,
         PC_ACTIVE,
+        KEEP_SOUND_ON_PHONE,
     ];
 }
 
@@ -91,6 +94,9 @@ pub struct PhoneToggles {
     /// left out on the wire then, so older apps on either side are unaffected.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub location: Option<bool>,
+    /// Whether the next standalone phone sound session keeps local playback.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keep_sound_on_phone: Option<bool>,
     /// Ring volume, `0..=100` (#1447); this and the three below are `None`
     /// from phones that don't share them, and left out on the wire then.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -161,7 +167,8 @@ impl PhoneToggleSet {
                 | toggle_ids::LOCATION
                 | toggle_ids::AUTO_BRIGHTNESS
                 | toggle_ids::HOTSPOT
-                | toggle_ids::PC_ACTIVE,
+                | toggle_ids::PC_ACTIVE
+                | toggle_ids::KEEP_SOUND_ON_PHONE,
                 PhoneToggleValue::Bool(_),
             ) => true,
             (

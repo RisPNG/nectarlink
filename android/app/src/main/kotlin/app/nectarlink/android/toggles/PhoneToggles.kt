@@ -25,6 +25,7 @@ import androidx.core.content.ContextCompat
 import app.nectarlink.android.core.CapabilityIds
 import app.nectarlink.android.elevated.Elevated
 import app.nectarlink.android.media.ACTION_VOLUME_CHANGED
+import app.nectarlink.android.mirror.PhoneSoundPlayback
 import app.nectarlink.android.webcam.WebcamService
 import app.nectarlink.core.PhoneToggleValue
 import app.nectarlink.core.PhoneToggles as CorePhoneToggles
@@ -60,7 +61,7 @@ class PhoneToggles(
     @Volatile private var torchOn: Boolean = false
     private var started = false
     private var lastSent: CorePhoneToggles? = null
-    private var webcamWatch: Job? = null
+    private var stateWatch: Job? = null
 
     private val emitRunnable = Runnable { pushIfChanged() }
     private val followUpRunnable = Runnable { pushIfChanged() }
@@ -127,7 +128,8 @@ class PhoneToggles(
         // The flashlight follows the webcam while it streams, so the PC hears when
         // the webcam starts, stops or switches its torch. Without this the PC kept
         // showing a torch from the last webcam session as on (#353).
-        webcamWatch = CoroutineScope(Dispatchers.Main).launch {
+        stateWatch = CoroutineScope(Dispatchers.Main).launch {
+            launch { PhoneSoundPlayback.state(context).collect { schedulePush() } }
             WebcamService.session
                 .map { Triple(it.active, it.hasFlash, it.torchOn) }
                 .distinctUntilChanged()
@@ -142,8 +144,8 @@ class PhoneToggles(
         started = false
         mainHandler.removeCallbacks(emitRunnable)
         mainHandler.removeCallbacks(followUpRunnable)
-        webcamWatch?.cancel()
-        webcamWatch = null
+        stateWatch?.cancel()
+        stateWatch = null
         if (torchCameraId != null) {
             runCatching { camera?.unregisterTorchCallback(torchCallback) }
         }
@@ -156,6 +158,7 @@ class PhoneToggles(
         add(CapabilityIds.TOGGLES_READ)
         add(CapabilityIds.TOGGLES_RINGER)
         add(CapabilityIds.TOGGLES_VOLUME)
+        if (PhoneSoundPlayback.supported) add(CapabilityIds.TOGGLES_KEEP_SOUND_ON_PHONE)
         add(CapabilityIds.TOGGLES_VOLUMES)
         if (torchCameraId != null) add(CapabilityIds.TOGGLES_FLASHLIGHT)
         if (canChangeDnd(context)) add(CapabilityIds.TOGGLES_DND)
@@ -181,6 +184,7 @@ class PhoneToggles(
         wifi = readWifi(),
         bluetooth = readBluetooth(),
         location = readLocation(),
+        keepSoundOnPhone = if (PhoneSoundPlayback.supported) PhoneSoundPlayback.keepOnPhone(context) else null,
         ringVolume = readVolume(AudioManager.STREAM_RING).toUByte(),
         notificationVolume = readVolume(AudioManager.STREAM_NOTIFICATION).toUByte(),
         alarmVolume = readVolume(AudioManager.STREAM_ALARM).toUByte(),
@@ -250,6 +254,12 @@ class PhoneToggles(
                 "hotspot" -> {
                     val on = (value as? PhoneToggleValue.Bool)?.on ?: return false
                     Elevated.runCommand(if (on) "hotspot on" else "hotspot off")
+                }
+                "keep_sound_on_phone" -> {
+                    val on = (value as? PhoneToggleValue.Bool)?.on ?: return false
+                    if (!PhoneSoundPlayback.supported) return false
+                    PhoneSoundPlayback.setKeepOnPhone(context, on)
+                    true
                 }
                 "pc_active" -> {
                     val on = (value as? PhoneToggleValue.Bool)?.on ?: return false

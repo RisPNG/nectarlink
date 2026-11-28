@@ -262,6 +262,7 @@ async fn photos_storage_and_quick_settings_through_the_gateway() {
             notification_volume: None,
             alarm_volume: None,
             auto_brightness: None,
+            keep_sound_on_phone: None,
         })
         .await
         .unwrap();
