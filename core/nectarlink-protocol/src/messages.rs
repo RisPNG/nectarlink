@@ -1749,6 +1749,8 @@ pub mod mirror {
     /// `mirror.notice`: the PC's own desktop is back after `pc_secure_screen`
     /// or `pc_locked`: the picture and input carry on.
     pub const NOTICE_PC_DESKTOP_BACK: &str = "pc_desktop_back";
+    /// `mirror.notice`: the phone's user stopped standalone sound sharing.
+    pub const NOTICE_PHONE_SOUND_STOPPED: &str = "phone_sound_stopped";
     /// Offered by PCs that list their screens (`mirror.displays`) and share
     /// the one a phone picks (`MirrorStart::display`).
     pub const DISPLAYS: &str = "mirror.displays";
