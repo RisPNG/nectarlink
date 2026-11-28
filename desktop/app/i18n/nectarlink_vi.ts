@@ -9926,6 +9926,16 @@ Nó cần gì
         <translation>Không xác định được %1 có ở gần không</translation>
     </message>
     <message>
+        <location filename="../qml/pages/HomePage.qml" line="2153"/>
+        <source>Keep sound playing on the phone</source>
+        <translation>Tiếp tục phát âm thanh trên điện thoại</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2154"/>
+        <source>Applies to the next session</source>
+        <translation>Áp dụng từ phiên tiếp theo</translation>
+    </message>
+    <message>
         <location filename="../qml/pages/HomePage.qml" line="849"/>
         <location filename="../qml/pages/HomePage.qml" line="897"/>
         <source>Phone screen</source>
