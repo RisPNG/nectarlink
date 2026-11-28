@@ -9915,6 +9915,17 @@ What it needs
         <translation>Не определить, рядом ли %1</translation>
     </message>
     <message>
+        <location filename="../qml/pages/HomePage.qml" line="2139"/>
+        <location filename="../qml/pages/HomePage.qml" line="2833"/>
+        <source>Phone sound output</source>
+        <translation>Вывод звука телефона</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2835"/>
+        <source>System default</source>
+        <translation>Системный по умолчанию</translation>
+    </message>
+    <message>
         <source>Phone screen</source>
         <translation>Экран телефона</translation>
     </message>

@@ -9846,6 +9846,17 @@ What it needs
         <translation>Не визначити, чи %1 поруч</translation>
     </message>
     <message>
+        <location filename="../qml/pages/HomePage.qml" line="2139"/>
+        <location filename="../qml/pages/HomePage.qml" line="2833"/>
+        <source>Phone sound output</source>
+        <translation>Виведення звуку телефона</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2835"/>
+        <source>System default</source>
+        <translation>Типовий у системі</translation>
+    </message>
+    <message>
         <source>Phone screen</source>
         <translation>Екран телефона</translation>
     </message>
