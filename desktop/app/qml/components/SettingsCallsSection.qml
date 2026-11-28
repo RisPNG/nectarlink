@@ -105,6 +105,17 @@ SettingsSection {
                         }
                     }
                 }
+                ListRow {
+                    visible: Qt.platform.os === "windows"
+                    width: parent.width
+                    iconPath: StrokeIcons.speaker
+                    title: callVolumeSlider.label
+                    description: callVolumeSlider.valueText
+                    CallVolumeSlider {
+                        id: callVolumeSlider
+                        width: 200
+                    }
+                }
                 Divider { width: parent.width; visible: PhoneCall.callAudioTestAvailable }
                 ListRow {
                     visible: PhoneCall.callAudioTestAvailable

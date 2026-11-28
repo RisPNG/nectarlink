@@ -51,6 +51,8 @@ const QML: &[&str] = &[
     "qml/components/CallCard.qml",
     "qml/components/VoiceChatCard.qml",
     "qml/components/ChargeTargetPicker.qml",
+    "qml/components/CallSpeakerSheet.qml",
+    "qml/components/CallVolumeSlider.qml",
     "qml/components/ChatAttachment.qml",
     "qml/components/ChatNote.qml",
     "qml/components/ChatPasteSheet.qml",
