@@ -1222,6 +1222,7 @@ impl Platform for RecordingPlatform {
 #[derive(Debug, Default)]
 pub(super) struct ScreenSink {
     pub(super) got: Mutex<Vec<String>>,
+    pub(super) audio_nonce: AtomicU64,
 }
 
 impl nectarlink_core::MirrorSink for ScreenSink {
@@ -1238,8 +1239,18 @@ impl nectarlink_core::MirrorSink for ScreenSink {
     fn ended(&self) {
         self.got.lock().unwrap().push("ended".into());
     }
+    fn accepts_audio_stream(&self, routed: bool) -> bool {
+        routed == (self.audio_nonce.load(Ordering::Relaxed) != 0)
+    }
+    fn accepts_audio_config(&self, config: &nectarlink_core::MirrorAudioConfig) -> bool {
+        self.audio_nonce.load(Ordering::Relaxed) == config.routes.as_ref().map_or(0, |r| r.nonce)
+    }
     fn audio_config(&self, config: nectarlink_core::MirrorAudioConfig) {
-        self.got.lock().unwrap().push(format!("sound {} Hz x{}", config.rate, config.channels));
+        let description = match config.routes {
+            Some(routes) => format!("routes {} {:?}", routes.nonce, routes.slots),
+            None => format!("sound {} Hz x{}", config.rate, config.channels),
+        };
+        self.got.lock().unwrap().push(description);
     }
     fn audio(&self, time_us: u64, data: Vec<u8>) {
         self.got.lock().unwrap().push(format!("sound {time_us} {}", data.len()));

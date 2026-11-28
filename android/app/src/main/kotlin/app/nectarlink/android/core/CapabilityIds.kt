@@ -516,6 +516,9 @@ object CapabilityIds {
      */
     const val MIRROR_WINDOWS = "mirror.windows"
 
+    /** Streams selected apps' sound separately, without the screen. Sent by phone/android. */
+    const val MIRRORING_SOUND_ROUTES = "mirroring.sound.routes"
+
     /**
      * Tells two chats of one name apart: a phone gives each conversation's ID, and refuses a reply
      * or button meant for another chat than its notification shows now. Sent by phone/android,
@@ -936,6 +939,7 @@ object CapabilityIds {
         MIRROR_VIRTUAL_DISPLAY,
         MIRROR_VOLUME,
         MIRROR_WINDOWS,
+        MIRRORING_SOUND_ROUTES,
         NOTIFY_CHAT_ID,
         NOTIFY_HIDE,
         NOTIFY_LIVE,
