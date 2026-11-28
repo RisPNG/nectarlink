@@ -1282,6 +1282,12 @@ impl MirrorStream {
         }
     }
 
+    /// Writes a final config and finishes the stream, even if the object is
+    /// freed before the write completes.
+    pub fn finish_with_config(&self, data: Vec<u8>) -> MirrorSendResult {
+        if self.0.finish_with_config(data) { MirrorSendResult::Queued } else { MirrorSendResult::Closed }
+    }
+
     /// Ends the stream (`close` frees the object, as for every object).
     pub fn end(&self) {
         self.0.close();
@@ -1320,6 +1326,15 @@ pub struct MirrorOptions {
     pub screen_off: bool,
     /// Only the sound, no picture: the PC plays it without a window.
     pub sound_only: bool,
+    /// Separate capture of selected apps in a sound-only session.
+    pub audio_routes: Option<MirrorAudioRoutes>,
+}
+
+/// Android packages to capture separately, in their assigned order.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct MirrorAudioRoutes {
+    pub nonce: u64,
+    pub apps: Vec<String>,
 }
 
 /// The phone's screen as the pointer the PC's mouse moves sees it, and how
@@ -1358,7 +1373,19 @@ impl std::fmt::Debug for PhoneApp {
 /// The bytes of a config packet for 16-bit PCM sound.
 #[uniffi::export]
 pub fn mirror_audio_config(rate: u32, channels: u8) -> Vec<u8> {
-    core::MirrorAudioConfig { codec: core::MIRROR_PCM.into(), rate, channels }.to_cbor()
+    core::MirrorAudioConfig { codec: core::MIRROR_PCM.into(), rate, channels, routes: None }.to_cbor()
+}
+
+/// The bytes of a config packet for separate sound-only capture.
+#[uniffi::export]
+pub fn mirror_routed_sound_config(rate: u32, channels: u8, nonce: u64, slots: Vec<u8>) -> Vec<u8> {
+    core::MirrorAudioConfig {
+        codec: core::MIRROR_PCM.into(),
+        rate,
+        channels,
+        routes: Some(core::MirrorAudioRouteConfig { nonce, slots }),
+    }
+    .to_cbor()
 }
 
 /// The bytes of a config packet for an H.264 webcam stream
@@ -3285,6 +3312,10 @@ impl core::Platform for PlatformAdapter {
             stay_awake: options.stay_awake,
             screen_off: options.screen_off,
             sound_only: options.sound_only,
+            audio_routes: options
+                .audio_routes
+                .as_ref()
+                .map(|routes| MirrorAudioRoutes { nonce: routes.nonce, apps: routes.apps.clone() }),
         };
         if self.0.mirror_requested(peer.to_string(), options) {
             Ok(())
@@ -4983,6 +5014,13 @@ impl NectarlinkNode {
         self.run(async move { Ok(Arc::new(MirrorStream(node.mirror_open_audio(id).await?))) }).await
     }
 
+    /// Opens this phone's app-routed sound stream to the PC that requested it.
+    pub async fn mirror_open_routed_audio(&self, pc_id: String) -> Result<Arc<MirrorStream>> {
+        let id = parse_id(&pc_id)?;
+        let node = self.node.clone();
+        self.run(async move { Ok(Arc::new(MirrorStream(node.mirror_open_routed_audio(id).await?))) }).await
+    }
+
     /// The Elevated helper's taps and keys are refused by this phone (Xiaomi,
     /// until USB debugging (Security settings) is on): tells the PC showing
     /// mirroring `session`, so it can say what to turn on.
@@ -5040,6 +5078,7 @@ impl NectarlinkNode {
             watch,
             sound_only: false,
             display,
+            audio_routes: None,
         };
         self.run(async move { Ok(node.mirror_start(id, options).await?) }).await
     }

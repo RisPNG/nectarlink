@@ -205,10 +205,13 @@ internal class PhonePlatform(
                 options.stayAwake,
                 options.screenOff,
                 options.soundOnly,
+                audioRoutes = options.audioRoutes,
             )
             // Elevated shares at once, unless the user wants this PC to ask each time.
             val ask = app.nectarlink.android.mirror.MirrorAsk.isOn(context, pcId)
-            if (Elevated.running && !ask && MirrorService.startElevated(context, request)) {
+            if (request.audioRoutes != null && !Elevated.canRouteAppAudio()) {
+                false
+            } else if (Elevated.running && !ask && MirrorService.startElevated(context, request)) {
                 true
             } else {
                 onMirror(pcId, request)

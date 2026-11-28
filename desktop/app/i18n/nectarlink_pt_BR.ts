@@ -6410,6 +6410,68 @@ O que precisa
         <source>Bluetooth: notifications, texts and calls</source>
         <translation>Bluetooth: notificações, mensagens e chamadas</translation>
     </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2865"/>
+        <source>Unavailable output</source>
+        <translation>Saída indisponível</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2874"/>
+        <location filename="../qml/pages/HomePage.qml" line="2906"/>
+        <source>App outputs</source>
+        <translation>Saídas por aplicativo</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2920"/>
+        <source>Restart Phone sound on this PC after adding or removing an app output.</source>
+        <translation>Desative e reative o som do telefone neste PC após adicionar ou remover uma saída de aplicativo.</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2940"/>
+        <location filename="../qml/pages/HomePage.qml" line="2945"/>
+        <source>Search apps</source>
+        <translation>Buscar apps</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2956"/>
+        <source>App outputs require an updated Android app and Elevated mode.</source>
+        <translation>As saídas por aplicativo exigem o app Android atualizado e o modo elevado.</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2959"/>
+        <source>No apps match.</source>
+        <translation>Nenhum app encontrado.</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2960"/>
+        <source>Getting the phone's apps…</source>
+        <translation>Carregando os apps do celular…</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2965"/>
+        <source>Try again</source>
+        <translation>Tentar de novo</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2986"/>
+        <source>%1 · %2</source>
+        <translation>%1 · %2</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="3011"/>
+        <source>The selected output is unavailable. This app will use the phone sound output.</source>
+        <translation>A saída selecionada está indisponível. Este aplicativo usará a saída de som do telefone.</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="3014"/>
+        <source>Use phone sound output</source>
+        <translation>Usar a saída de som do telefone</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="3044"/>
+        <source>You can set outputs for up to %1 apps per phone. Clear one before adding another.</source>
+        <translation>Você pode configurar saídas para até %1 aplicativos por telefone. Remova uma antes de adicionar outra.</translation>
+    </message>
 </context>
 <context>
     <name>Hotspot</name>
@@ -8593,6 +8655,21 @@ O que precisa
         <location filename="rust_strings.h" line="452"/>
         <source>Update NectarLink on %1 to play its sound here.</source>
         <translation>Atualize o NectarLink em %1 para tocar o som dele aqui.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="485"/>
+        <source>Update NectarLink on %1 and turn on Elevated mode to use app audio outputs.</source>
+        <translation>Atualize o NectarLink em %1 e ative o modo elevado para usar as saídas por aplicativo.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="481"/>
+        <source>Check your app audio outputs and try again.</source>
+        <translation>Confira as saídas de áudio dos aplicativos e tente novamente.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="482"/>
+        <source>Couldn't start app audio outputs. Check that NectarLink is Elevated on the phone, then try again.</source>
+        <translation>Não foi possível iniciar as saídas por aplicativo. Confira se o modo elevado está ativo no NectarLink no telefone e tente novamente.</translation>
     </message>
 </context>
 <context>

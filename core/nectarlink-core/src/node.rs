@@ -3664,28 +3664,38 @@ impl Node {
     /// Opens this phone's video stream to a PC that asked for the screen
     /// or an app window.
     pub async fn mirror_open(&self, peer: DeviceId) -> Result<crate::MirrorStream> {
-        self.open_mirror_stream(peer, false).await
+        self.open_mirror_stream(peer, false, false).await
     }
 
     /// Opens this phone's sound stream to a PC that asked for the screen
     /// with its sound.
     pub async fn mirror_open_audio(&self, peer: DeviceId) -> Result<crate::MirrorStream> {
-        self.open_mirror_stream(peer, true).await
+        self.open_mirror_stream(peer, true, false).await
+    }
+
+    /// Opens this phone's app-routed sound stream to the PC that requested it.
+    pub async fn mirror_open_routed_audio(&self, peer: DeviceId) -> Result<crate::MirrorStream> {
+        self.open_mirror_stream(peer, true, true).await
     }
 
     /// The PC asked for the stream a moment ago, but the connection it asked
     /// over can drop or be replaced (a reconnect, a duplicate connection
     /// resolved) before the stream opens. Waits for the connection to come
     /// back, and retries once on a new one.
-    async fn open_mirror_stream(&self, peer: DeviceId, audio: bool) -> Result<crate::MirrorStream> {
+    async fn open_mirror_stream(
+        &self,
+        peer: DeviceId,
+        audio: bool,
+        routed: bool,
+    ) -> Result<crate::MirrorStream> {
         let first = self.connected_soon(&peer).await?;
-        match crate::mirror::open(&self.shared, &first, audio).await {
+        match crate::mirror::open(&self.shared, &first, audio, routed).await {
             Err(err @ (Error::Offline | Error::Network(_))) => {
                 let next = self.connected_soon(&peer).await?;
                 if Arc::ptr_eq(&next, &first) {
                     return Err(err);
                 }
-                crate::mirror::open(&self.shared, &next, audio).await
+                crate::mirror::open(&self.shared, &next, audio, routed).await
             }
             other => other,
         }

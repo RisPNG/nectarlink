@@ -13,8 +13,8 @@ use std::{
 };
 
 use nectarlink_core::{
-    DeviceId, Error, FeatureState, LinkState, MIRROR_SCREEN, MirrorAudioConfig, MirrorConfig, MirrorSink,
-    MirrorStart,
+    DeviceId, Error, FeatureState, LinkState, MIRROR_SCREEN, MirrorAudioConfig, MirrorAudioRoutes,
+    MirrorConfig, MirrorSink, MirrorStart,
 };
 
 use crate::{
@@ -24,6 +24,8 @@ use crate::{
     state::{AppState, Changes},
     win::audio_out::Player,
 };
+
+mod routes;
 
 /// How long the phone's prompt may go unanswered.
 const ASK_TIMEOUT: Duration = Duration::from_secs(120);
@@ -45,7 +47,11 @@ struct Session {
 
 /// The one phone whose sound plays here, if any.
 static ACTIVE: Mutex<Option<Session>> = Mutex::new(None);
-static NEXT_REQUEST: AtomicU64 = AtomicU64::new(0);
+static NEXT_REQUEST: AtomicU64 = AtomicU64::new(1);
+// Read and write while holding ACTIVE so the request and roster agree.
+static ACTIVE_ROUTES: Mutex<Option<Arc<MirrorAudioRoutes>>> = Mutex::new(None);
+
+pub(crate) use routes::available as app_routes_available;
 /// Serialize remote stop/start commands, including rapid source changes.
 static REMOTE: tokio::sync::Mutex<Option<Session>> = tokio::sync::Mutex::const_new(None);
 /// Whether it plays for the phone's app windows (it stops with the last
@@ -274,23 +280,41 @@ pub fn for_app_windows(device: DeviceId, open: bool) {
 /// it, so a phone that can't share it only says so in the log.
 fn start(device: DeviceId, name: String, quiet: bool) {
     let Some(node) = core_host::node() else { return };
-    let session = {
+    let (session, audio_routes) = {
         let mut active = ACTIVE.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(current) = *active {
             // App windows must not replace sound explicitly turned on here.
             if quiet {
                 return;
             }
-            FOR_APPS.store(false, Ordering::Relaxed);
             if current.device == device {
+                FOR_APPS.store(false, Ordering::Relaxed);
+                return;
+            }
+        }
+        let request = NEXT_REQUEST.fetch_add(1, Ordering::Relaxed);
+        let routes = routes::request(device, request).map(Arc::new);
+        if let Some(routes) = &routes {
+            if !node.peer_offers(device, nectarlink_core::MIRROR_SOUND_ROUTES) {
+                drop(active);
+                show_message(tr!(
+                    "PhoneSound",
+                    "Update NectarLink on %1 and turn on Elevated mode to use app audio outputs.",
+                    name
+                ));
+                return;
+            }
+            if !routes.is_valid() {
+                drop(active);
+                show_message(tr!("PhoneSound", "Check your app audio outputs and try again."));
                 return;
             }
         }
         FOR_APPS.store(quiet, Ordering::Relaxed);
-        let session =
-            Session { device, request: NEXT_REQUEST.fetch_add(1, Ordering::Relaxed), phase: Phase::Asking };
+        let session = Session { device, request, phase: Phase::Asking };
+        *ACTIVE_ROUTES.lock().unwrap_or_else(|e| e.into_inner()) = routes.clone();
         *active = Some(session);
-        session
+        (session, routes)
     };
     changed();
     core_host::spawn(async move {
@@ -317,10 +341,15 @@ fn start(device: DeviceId, name: String, quiet: bool) {
             watch: None,
             sound_only: true,
             display: None,
+            audio_routes: audio_routes.as_deref().cloned(),
         };
         if let Err(e) = node.mirror_start(device, options).await {
             *remote = None;
             if !update_current(session, None) {
+                return;
+            }
+            if audio_routes.is_some() && matches!(e, Error::Unsupported) {
+                show_message(routes::split_failed_message());
                 return;
             }
             if quiet {
@@ -350,6 +379,9 @@ fn start(device: DeviceId, name: String, quiet: bool) {
         tokio::time::sleep(ASK_TIMEOUT).await;
         if clear_current(session, Some(Phase::Asking)) {
             stop_remote(session);
+            if audio_routes.is_some() {
+                show_message(routes::split_failed_message());
+            }
         }
     });
 }
@@ -382,15 +414,23 @@ pub fn stop_for_window(device: DeviceId) {
 
 /// The sink for `device`'s sound stream while it plays here without a window.
 pub fn sink(device: &DeviceId) -> Option<Arc<dyn MirrorSink>> {
-    active()
-        .filter(|s| s.device == *device)
-        .map(|session| Arc::new(Sink { session, player: Mutex::new(None) }) as Arc<dyn MirrorSink>)
+    let active = ACTIVE.lock().unwrap_or_else(|e| e.into_inner());
+    let session = active.filter(|s| s.device == *device)?;
+    let audio_routes = ACTIVE_ROUTES.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    Some(Arc::new(Sink { session, audio_routes, player: Mutex::new(None) }))
 }
 
 /// Plays the sound stream; there's no picture with it.
 struct Sink {
     session: Session,
-    player: Mutex<Option<Playback>>,
+    audio_routes: Option<Arc<MirrorAudioRoutes>>,
+    player: Mutex<Option<SoundPlayback>>,
+}
+
+enum SoundPlayback {
+    Mixed(Playback),
+    #[cfg(windows)]
+    Split(Box<routes::SplitPlayback>),
 }
 
 impl MirrorSink for Sink {
@@ -400,12 +440,39 @@ impl MirrorSink for Sink {
 
     fn ended(&self) {}
 
+    fn accepts_audio_stream(&self, routed: bool) -> bool {
+        is_current(self.session) && routed == self.audio_routes.is_some()
+    }
+
+    fn accepts_audio_config(&self, config: &MirrorAudioConfig) -> bool {
+        is_current(self.session) && routes::matches_request(self.audio_routes.as_deref(), config)
+    }
+
     fn audio_config(&self, config: MirrorAudioConfig) {
         if !is_current(self.session) {
             return;
         }
         // A new format: a new player (the old one ends when dropped).
-        let player = Playback::start(config);
+        let player = match &self.audio_routes {
+            #[cfg(windows)]
+            Some(request) => {
+                if config.routes.as_ref().is_some_and(|routes| routes.slots.is_empty()) {
+                    if clear_current(self.session, None) {
+                        stop_remote(self.session);
+                        show_message(routes::split_failed_message());
+                    }
+                    return;
+                }
+                Some(SoundPlayback::Split(Box::new(routes::SplitPlayback::new(
+                    self.session.device,
+                    request.clone(),
+                    config,
+                ))))
+            }
+            #[cfg(not(windows))]
+            Some(_) => return,
+            None => Playback::start(config).map(SoundPlayback::Mixed),
+        };
         let playing = player.is_some();
         *self.player.lock().unwrap_or_else(|e| e.into_inner()) = player;
         if playing {
@@ -418,8 +485,11 @@ impl MirrorSink for Sink {
         if !is_current(self.session) {
             return;
         }
-        if let Some(player) = self.player.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
-            player.push(data);
+        match self.player.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+            Some(SoundPlayback::Mixed(player)) => player.push(data),
+            #[cfg(windows)]
+            Some(SoundPlayback::Split(player)) => player.push(data),
+            None => {}
         }
     }
 
