@@ -9924,6 +9924,17 @@ Kebutuhannya
         <source>Webcam source</source>
         <translation>Sumber webcam</translation>
     </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="1898"/>
+        <location filename="../qml/pages/HomePage.qml" line="3045"/>
+        <source>Phone sound output</source>
+        <translation>Keluaran suara ponsel</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="3047"/>
+        <source>System default</source>
+        <translation>Default sistem</translation>
+    </message>
 </context>
 <context>
     <name>Hotspot</name>
