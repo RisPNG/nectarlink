@@ -14285,6 +14285,16 @@ What it needs
         <source>Playing %1&apos;s sound</source>
         <translation>جارٍ تشغيل صوت %1</translation>
     </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="102"/>
+        <source>Playing on phone and PC</source>
+        <translation>يجري التشغيل على الهاتف والكمبيوتر</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="101"/>
+        <source>Media only · App calls stay on phone</source>
+        <translation>الوسائط فقط · مكالمات التطبيقات تبقى على الهاتف</translation>
+    </message>
 </context>
 <context>
     <name>MediaTray</name>

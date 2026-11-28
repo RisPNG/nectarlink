@@ -14164,6 +14164,16 @@ What it needs
         <source>Playing %1&apos;s sound</source>
         <translation>%1의 소리 재생 중</translation>
     </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="102"/>
+        <source>Playing on phone and PC</source>
+        <translation>휴대폰과 PC에서 재생 중</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="101"/>
+        <source>Media only · App calls stay on phone</source>
+        <translation>미디어만 · 앱 통화는 휴대폰에 유지</translation>
+    </message>
 </context>
 <context>
     <name>MediaTray</name>

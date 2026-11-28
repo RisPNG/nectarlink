@@ -14411,6 +14411,16 @@ Nó cần gì
         <source>Playing %1&apos;s sound</source>
         <translation>Đang phát âm thanh của %1</translation>
     </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="102"/>
+        <source>Playing on phone and PC</source>
+        <translation>Đang phát trên điện thoại và PC</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="101"/>
+        <source>Media only · App calls stay on phone</source>
+        <translation>Chỉ nội dung đa phương tiện · Cuộc gọi trong ứng dụng ở lại điện thoại</translation>
+    </message>
 </context>
 <context>
     <name>MediaTray</name>

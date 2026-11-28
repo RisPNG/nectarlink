@@ -14449,6 +14449,16 @@ O que precisa
         <source>Playing %1&apos;s sound</source>
         <translation>Tocando o som de %1</translation>
     </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="102"/>
+        <source>Playing on phone and PC</source>
+        <translation>Tocando no celular e no PC</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="101"/>
+        <source>Media only · App calls stay on phone</source>
+        <translation>Só mídia · Chamadas de apps ficam no celular</translation>
+    </message>
 </context>
 <context>
     <name>MediaTray</name>

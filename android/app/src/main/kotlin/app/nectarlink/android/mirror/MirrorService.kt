@@ -592,6 +592,7 @@ class MirrorService : Service() {
                 stream,
                 pcPlaysOpus = opus,
                 keepSoundOnPhone = keep,
+                reportCaptureMode = soundOnly,
                 onStreamLost = {
                     val lost = created
                     if (lost != null && sound === lost) {
