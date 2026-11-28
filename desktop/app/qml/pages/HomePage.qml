@@ -3041,7 +3041,6 @@ Item {
             ? Preferences.phoneSoundOutput : ""
         readonly property var overrides: Preferences.phoneAppOutputsRevision >= 0
             ? JSON.parse(Preferences.phoneAppOutputs(deviceId)) : ({})
-        readonly property int overrideCount: Object.keys(overrides).length
         readonly property bool appRoutingAvailable: AppController.capsRevision >= 0
             && MediaList.phoneAppRoutingAvailable(deviceId)
         readonly property string loadState: Mirror.appsDevice === deviceId ? Mirror.appsState : ""
@@ -3067,9 +3066,15 @@ Item {
 
         function openApps() {
             view = "apps"
-            if (appRoutingAvailable && (!loadState || loadState === "failed"))
+            loadAppsIfNeeded()
+        }
+
+        function loadAppsIfNeeded() {
+            if (opened && view === "apps" && appRoutingAvailable && (!loadState || loadState === "failed"))
                 Mirror.loadApps(deviceId)
         }
+
+        onAppRoutingAvailableChanged: loadAppsIfNeeded()
 
         function endpointName(id) {
             if (id === "")
@@ -3112,7 +3117,6 @@ Item {
                 }
                 Button {
                     width: parent.width
-                    visible: phoneSoundOutputSheet.appRoutingAvailable || phoneSoundOutputSheet.overrideCount > 0
                     variant: "outline"
                     iconPath: Icons.apps
                     text: qsTr("App outputs")
@@ -3134,6 +3138,8 @@ Item {
                 Rectangle {
                     width: parent.width
                     height: 40
+                    visible: phoneSoundOutputSheet.appRoutingAvailable
+                        || Object.keys(phoneSoundOutputSheet.overrides).length > 0
                     radius: Theme.radiusSm
                     color: Theme.surfaceContainerHighest
                     border.color: appOutputSearch.activeFocus ? Theme.primary : Theme.outlineVariant
