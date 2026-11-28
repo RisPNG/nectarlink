@@ -386,7 +386,8 @@ fn record_into(
     attempt: u64,
 ) -> Result<(), MicError> {
     let rate = nectarlink_core::CALLS_AUDIO_RATE;
-    let config = MirrorAudioConfig { codec: nectarlink_core::MIRROR_PCM.into(), rate, channels: 1 };
+    let config =
+        MirrorAudioConfig { codec: nectarlink_core::MIRROR_PCM.into(), rate, channels: 1, capture: None };
     uplink.send(nectarlink_core::PacketKind::Config, 0, config.to_cbor());
     let recorder = recorder(uplink, device, attempt)?;
     state(|s| {
