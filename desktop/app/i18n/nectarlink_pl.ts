@@ -12735,6 +12735,16 @@ Wymagania
         <source>Send anyway</source>
         <translation>Wyślij mimo to</translation>
     </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="159"/>
+        <source>Elevated off</source>
+        <translation>Elevated wyłączone</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="159"/>
+        <source>Elevated on</source>
+        <translation>Elevated włączone</translation>
+    </message>
 </context>
 <context>
     <name>HotkeyField</name>
