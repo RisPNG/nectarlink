@@ -11144,6 +11144,16 @@ What it needs
         <source>Sync clipboard is off in Settings, so copies only go over with Send clipboard.</source>
         <translation>«همگام‌سازی کلیپ‌بورد» در تنظیمات خاموش است، پس کپی‌ها فقط با «ارسال کلیپ‌بورد» می‌روند.</translation>
     </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="273"/>
+        <source>Applies to the next session</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="271"/>
+        <source>Keep sound playing on the phone</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>HotkeyField</name>
@@ -12635,6 +12645,16 @@ What it needs
         <location filename="../qml/components/MediaHandoffToggles.qml" line="100"/>
         <source>Playing %1&apos;s sound</source>
         <translation>در حال پخش صدای %1</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="101"/>
+        <source>Media only · App calls stay on phone</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="102"/>
+        <source>Playing on phone and PC</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>

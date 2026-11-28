@@ -14304,6 +14304,16 @@ Neler gerekir
         <source>Playing %1&apos;s sound</source>
         <translation>%1 cihazının sesi çalınıyor</translation>
     </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="101"/>
+        <source>Media only · App calls stay on phone</source>
+        <translation>Yalnızca medya · Uygulama aramaları telefonda kalır</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="102"/>
+        <source>Playing on phone and PC</source>
+        <translation>Telefonda ve PC’de çalıyor</translation>
+    </message>
 </context>
 <context>
     <name>MediaTray</name>

@@ -14204,6 +14204,16 @@ Kebutuhannya
         <source>Playing %1&apos;s sound</source>
         <translation>Memutar suara %1</translation>
     </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="102"/>
+        <source>Playing on phone and PC</source>
+        <translation>Diputar di ponsel dan PC</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="101"/>
+        <source>Media only · App calls stay on phone</source>
+        <translation>Hanya media · Panggilan aplikasi tetap di ponsel</translation>
+    </message>
 </context>
 <context>
     <name>MediaTray</name>
