@@ -9099,6 +9099,16 @@ What it needs
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location filename="../../qml/pages/HomePage.qml" line="2153"/>
+        <source>Keep sound playing on the phone</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../qml/pages/HomePage.qml" line="2154"/>
+        <source>Applies to the next session</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Phone screen</source>
         <translation type="unfinished"></translation>
     </message>

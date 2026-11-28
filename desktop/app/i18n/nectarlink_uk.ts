@@ -9846,6 +9846,16 @@ What it needs
         <translation>Не визначити, чи %1 поруч</translation>
     </message>
     <message>
+        <location filename="../qml/pages/HomePage.qml" line="2153"/>
+        <source>Keep sound playing on the phone</source>
+        <translation>Продовжувати відтворювати звук на телефоні</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2154"/>
+        <source>Applies to the next session</source>
+        <translation>Діє з наступного сеансу</translation>
+    </message>
+    <message>
         <source>Phone screen</source>
         <translation>Екран телефона</translation>
     </message>

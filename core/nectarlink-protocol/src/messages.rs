@@ -5148,6 +5148,7 @@ pub mod toggles {
     pub const PC_ACTIVE_OPT_IN: &str = "toggles.pc_active.opt_in";
     /// Phone wants `pc_active` updates right now ("Quiet while you use the PC" is on).
     pub const PC_ACTIVE_WANT: &str = "toggles.pc_active.want";
+    pub const KEEP_SOUND_ON_PHONE: &str = "toggles.keep_sound_on_phone";
     pub const SHOW: &str = "toggles.show";
 }
 
@@ -5163,8 +5164,20 @@ pub mod toggle_ids {
     pub const LOCATION: &str = "location";
     pub const HOTSPOT: &str = "hotspot";
     pub const PC_ACTIVE: &str = "pc_active";
-    pub const ALL: &[&str] =
-        &[DND, RINGER, FLASHLIGHT, VOLUME, BRIGHTNESS, WIFI, BLUETOOTH, LOCATION, HOTSPOT, PC_ACTIVE];
+    pub const KEEP_SOUND_ON_PHONE: &str = "keep_sound_on_phone";
+    pub const ALL: &[&str] = &[
+        DND,
+        RINGER,
+        FLASHLIGHT,
+        VOLUME,
+        BRIGHTNESS,
+        WIFI,
+        BLUETOOTH,
+        LOCATION,
+        HOTSPOT,
+        PC_ACTIVE,
+        KEEP_SOUND_ON_PHONE,
+    ];
 }
 
 /// Ringer modes for [`PhoneToggles::ringer`] and `phone.toggle.set` (`id = "ringer"`).
@@ -5194,6 +5207,9 @@ pub struct PhoneToggles {
     /// left out on the wire then, so older apps on either side are unaffected.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub location: Option<bool>,
+    /// Whether the next standalone phone sound session keeps local playback.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keep_sound_on_phone: Option<bool>,
 }
 
 impl PhoneToggles {
@@ -5243,7 +5259,8 @@ impl PhoneToggleSet {
                 | toggle_ids::BLUETOOTH
                 | toggle_ids::LOCATION
                 | toggle_ids::HOTSPOT
-                | toggle_ids::PC_ACTIVE,
+                | toggle_ids::PC_ACTIVE
+                | toggle_ids::KEEP_SOUND_ON_PHONE,
                 PhoneToggleValue::Bool(_),
             ) => true,
             (toggle_ids::VOLUME | toggle_ids::BRIGHTNESS, PhoneToggleValue::Level(n)) => *n <= 100,
@@ -9204,6 +9221,7 @@ name"
             wifi: false,
             bluetooth: true,
             location: Some(true),
+            keep_sound_on_phone: None,
         };
         // An older PC reads a newer phone's state, location left aside.
         let env = Envelope::new(types::PHONE_TOGGLES, &newer).unwrap();
@@ -9244,6 +9262,7 @@ name"
             wifi: true,
             bluetooth: true,
             location: Some(false),
+            keep_sound_on_phone: Some(false),
         };
         assert!(state.is_valid());
         let env = Envelope::new(types::PHONE_TOGGLES, &state).unwrap();
@@ -9256,6 +9275,13 @@ name"
         assert!(!format!("{:?}", env.body_value().unwrap()).contains("flashlight"));
         let back: PhoneToggles = Envelope::from_cbor(&env.to_cbor()).unwrap().body().unwrap();
         assert_eq!(back, no_flash);
+
+        // Older or unsupported phones omit the playback preference.
+        let unsupported = PhoneToggles { keep_sound_on_phone: None, ..state.clone() };
+        let env = Envelope::new(types::PHONE_TOGGLES, &unsupported).unwrap();
+        assert!(!format!("{:?}", env.body_value().unwrap()).contains(toggle_ids::KEEP_SOUND_ON_PHONE));
+        let back: PhoneToggles = Envelope::from_cbor(&env.to_cbor()).unwrap().body().unwrap();
+        assert_eq!(back, unsupported);
 
         // Invalid ringer mode is rejected; out-of-range volume/brightness clamp in sanitized().
         assert!(!PhoneToggles { ringer: "loud".into(), ..state.clone() }.is_valid());
@@ -9270,6 +9296,7 @@ name"
             toggle_ids::WIFI,
             toggle_ids::BLUETOOTH,
             toggle_ids::LOCATION,
+            toggle_ids::KEEP_SOUND_ON_PHONE,
         ] {
             let set = PhoneToggleSet { id: id.into(), value: PhoneToggleValue::Bool(true) };
             assert!(set.is_valid(), "{id}");
