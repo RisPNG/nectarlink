@@ -3099,6 +3099,13 @@ Item {
                 width: parent.width
                 visible: phoneSoundOutputSheet.view === "global"
                 spacing: 4
+                Button {
+                    width: parent.width
+                    variant: "outline"
+                    iconPath: Icons.apps
+                    text: qsTr("App outputs")
+                    onClicked: phoneSoundOutputSheet.openApps()
+                }
                 Repeater {
                     model: [{ id: "", name: qsTr("System default") }].concat(phoneSoundOutputSheet.devices)
                     delegate: Button {
@@ -3115,13 +3122,6 @@ Item {
                             phoneSoundOutputSheet.close()
                         }
                     }
-                }
-                Button {
-                    width: parent.width
-                    variant: "outline"
-                    iconPath: Icons.apps
-                    text: qsTr("App outputs")
-                    onClicked: phoneSoundOutputSheet.openApps()
                 }
             }
 

@@ -9780,6 +9780,63 @@ What it needs
         <source>Close</source>
         <translation>닫기</translation>
     </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="3082"/>
+        <source>Unavailable output</source>
+        <translation>사용할 수 없는 출력 장치</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="3091"/>
+        <location filename="../qml/pages/HomePage.qml" line="3105"/>
+        <source>App outputs</source>
+        <translation>앱별 출력 장치</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="3136"/>
+        <source>Restart Phone sound on this PC after adding or removing an app output.</source>
+        <translation>앱 출력 장치를 추가하거나 삭제한 후에는 이 PC에서 휴대폰 소리 재생을 다시 시작하세요.</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="3158"/>
+        <location filename="../qml/pages/HomePage.qml" line="3163"/>
+        <source>Search apps</source>
+        <translation>앱 검색</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="3174"/>
+        <source>App outputs require an updated Android app and Elevated mode.</source>
+        <translation>앱별 출력 장치를 사용하려면 최신 Android 앱과 Elevated 모드가 필요합니다.</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="3177"/>
+        <source>No apps match.</source>
+        <translation>일치하는 앱이 없습니다.</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="3178"/>
+        <source>Getting the phone&apos;s apps…</source>
+        <translation>휴대폰의 앱을 가져오는 중…</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="3183"/>
+        <source>Try again</source>
+        <translation>다시 시도</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="3229"/>
+        <source>The selected output is unavailable. This app will use the phone sound output.</source>
+        <translation>선택한 출력 장치를 사용할 수 없습니다. 이 앱은 휴대폰 소리 출력 장치를 사용합니다.</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="3232"/>
+        <source>Use phone sound output</source>
+        <translation>휴대폰 소리 출력 장치 사용</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="3262"/>
+        <source>You can set outputs for up to %1 apps per phone. Clear one before adding another.</source>
+        <translation>휴대폰마다 최대 %1개의 앱에 출력 장치를 지정할 수 있습니다. 새로 추가하려면 먼저 하나를 지우세요.</translation>
+    </message>
 </context>
 <context>
     <name>Hotspot</name>
@@ -15463,6 +15520,21 @@ What it needs
         <location filename="rust_strings.h" line="865"/>
         <source>Update NectarLink on %1 to play its sound here.</source>
         <translation>이 PC에서 소리를 재생하려면 %1의 NectarLink를 업데이트하세요.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="859"/>
+        <source>Check your app audio outputs and try again.</source>
+        <translation>앱 오디오 출력 장치를 확인한 후 다시 시도하세요.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="860"/>
+        <source>Couldn&apos;t start app audio outputs. Check that NectarLink is Elevated on the phone, then try again.</source>
+        <translation>앱 오디오 출력을 시작하지 못했습니다. 휴대폰의 NectarLink가 Elevated 상태인지 확인한 후 다시 시도하세요.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="865"/>
+        <source>Update NectarLink on %1 and turn on Elevated mode to use app audio outputs.</source>
+        <translation>앱 오디오 출력 장치를 사용하려면 %1에서 NectarLink를 업데이트하고 Elevated 모드를 켜세요.</translation>
     </message>
 </context>
 <context>

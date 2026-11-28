@@ -10017,6 +10017,11 @@ What it needs
         <source>Webcam source</source>
         <translation>Джерело вебкамери</translation>
     </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="3178"/>
+        <source>Getting the phone&apos;s apps…</source>
+        <translation>Отримуємо застосунки телефона…</translation>
+    </message>
 </context>
 <context>
     <name>Hotspot</name>
@@ -15787,6 +15792,11 @@ What it needs
         <location filename="rust_strings.h" line="482"/>
         <source>Couldn't start app audio outputs. Check that NectarLink is Elevated on the phone, then try again.</source>
         <translation>Не вдалося запустити виходи застосунків. Перевірте, чи на телефоні в NectarLink увімкнено режим Elevated, і спробуйте ще раз.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="860"/>
+        <source>Couldn&apos;t start app audio outputs. Check that NectarLink is Elevated on the phone, then try again.</source>
+        <translation>Не вдалося запустити аудіовиходи застосунків. Переконайтеся, що NectarLink на телефоні працює в режимі Elevated, і спробуйте ще раз.</translation>
     </message>
 </context>
 <context>
