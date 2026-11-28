@@ -11212,6 +11212,16 @@ What it needs
         <source>Playing %1&apos;s sound</source>
         <translation>Играет звук %1</translation>
     </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="70"/>
+        <source>Ready to play calls</source>
+        <translation>Готово к воспроизведению звонков</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="71"/>
+        <source>Waiting for %1</source>
+        <translation>Ожидание %1</translation>
+    </message>
 </context>
 <context>
     <name>MediaTray</name>
