@@ -10900,7 +10900,7 @@ Ce qu&apos;il vous faut
     </message>
     <message>
         <location filename="../qml/components/HomeWebcamCard.qml" line="134"/>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="244"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="250"/>
         <source>Back</source>
         <translation>Arrière</translation>
     </message>
@@ -10977,7 +10977,7 @@ Ce qu&apos;il vous faut
     </message>
     <message>
         <location filename="../qml/components/HomePhoneControlsCard.qml" line="241"/>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="62"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="67"/>
         <source>Phone sound output</source>
         <translation>Sortie du son du téléphone</translation>
     </message>
@@ -11282,7 +11282,7 @@ Ce qu&apos;il vous faut
     </message>
     <message>
         <location filename="../qml/components/HomeChatCard.qml" line="96"/>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="175"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="181"/>
         <source>%1 · %2</source>
         <translation>%1 · %2</translation>
     </message>
@@ -11745,73 +11745,73 @@ Ce qu&apos;il vous faut
         <translation>Envoyer quand même</translation>
     </message>
     <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="53"/>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="74"/>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="204"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="58"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="86"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="210"/>
         <source>System default</source>
         <translation>Sortie par défaut du système</translation>
     </message>
     <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="247"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="253"/>
         <source>Close</source>
         <translation>Fermer</translation>
     </message>
     <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="54"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="59"/>
         <source>Unavailable output</source>
-        <translation type="unfinished"></translation>
+        <translation>Sortie indisponible</translation>
     </message>
     <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="63"/>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="95"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="68"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="82"/>
         <source>App outputs</source>
-        <translation type="unfinished"></translation>
+        <translation>Sorties par appli</translation>
     </message>
     <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="109"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="113"/>
         <source>Restart Phone sound on this PC after adding or removing an app output.</source>
-        <translation type="unfinished"></translation>
+        <translation>Redémarrez Son du téléphone sur ce PC après avoir ajouté ou retiré la sortie d’une appli.</translation>
     </message>
     <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="129"/>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="134"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="135"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="140"/>
         <source>Search apps</source>
-        <translation type="unfinished">Rechercher des applis</translation>
+        <translation>Rechercher des applis</translation>
     </message>
     <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="145"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="151"/>
         <source>App outputs require an updated Android app and Elevated mode.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="148"/>
-        <source>No apps match.</source>
-        <translation type="unfinished">Aucune appli ne correspond.</translation>
-    </message>
-    <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="149"/>
-        <source>Getting the phone&apos;s apps…</source>
-        <translation type="unfinished">Chargement des applis du téléphone…</translation>
+        <translation>Les sorties par appli nécessitent une appli Android à jour et le mode Elevated.</translation>
     </message>
     <message>
         <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="154"/>
+        <source>No apps match.</source>
+        <translation>Aucune appli ne correspond.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="155"/>
+        <source>Getting the phone&apos;s apps…</source>
+        <translation>Récupération des applis du téléphone…</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="160"/>
         <source>Try again</source>
-        <translation type="unfinished">Réessayer</translation>
+        <translation>Réessayer</translation>
     </message>
     <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="200"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="206"/>
         <source>The selected output is unavailable. This app will use the phone sound output.</source>
-        <translation type="unfinished"></translation>
+        <translation>La sortie choisie est indisponible. Cette appli utilisera la sortie du son du téléphone.</translation>
     </message>
     <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="203"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="209"/>
         <source>Use phone sound output</source>
-        <translation type="unfinished"></translation>
+        <translation>Utiliser la sortie du son du téléphone</translation>
     </message>
     <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="233"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="239"/>
         <source>You can set outputs for up to %1 apps per phone. Clear one before adding another.</source>
-        <translation type="unfinished"></translation>
+        <translation>Vous pouvez définir une sortie pour %1 applis au maximum par téléphone. Retirez-en une avant d’en ajouter une autre.</translation>
     </message>
 </context>
 <context>
@@ -18215,17 +18215,17 @@ Ce qu&apos;il vous faut
     <message>
         <location filename="rust_strings.h" line="953"/>
         <source>Check your app audio outputs and try again.</source>
-        <translation type="unfinished"></translation>
+        <translation>Vérifiez vos sorties audio par appli, puis réessayez.</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="954"/>
         <source>Couldn&apos;t start app audio outputs. Check that NectarLink is Elevated on the phone, then try again.</source>
-        <translation type="unfinished"></translation>
+        <translation>Impossible de démarrer les sorties audio par appli. Vérifiez que NectarLink est en mode Elevated sur le téléphone, puis réessayez.</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="959"/>
         <source>Update NectarLink on %1 and turn on Elevated mode to use app audio outputs.</source>
-        <translation type="unfinished"></translation>
+        <translation>Mettez NectarLink à jour sur %1 et activez le mode Elevated pour utiliser les sorties audio par appli.</translation>
     </message>
 </context>
 <context>

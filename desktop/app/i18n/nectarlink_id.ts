@@ -10978,7 +10978,7 @@ Kebutuhannya
     </message>
     <message>
         <location filename="../qml/components/HomeWebcamCard.qml" line="134"/>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="244"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="250"/>
         <source>Back</source>
         <translation>Belakang</translation>
     </message>
@@ -11095,7 +11095,7 @@ Kebutuhannya
     </message>
     <message>
         <location filename="../qml/components/HomePhoneControlsCard.qml" line="241"/>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="62"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="67"/>
         <source>Phone sound output</source>
         <translation>Keluaran suara ponsel</translation>
     </message>
@@ -11445,7 +11445,7 @@ Kebutuhannya
     </message>
     <message>
         <location filename="../qml/components/HomeChatCard.qml" line="96"/>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="175"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="181"/>
         <source>%1 · %2</source>
         <translation>%1 · %2</translation>
     </message>
@@ -11692,14 +11692,14 @@ Kebutuhannya
         <translation type="vanished">Pratinjau gambar</translation>
     </message>
     <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="53"/>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="74"/>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="204"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="58"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="86"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="210"/>
         <source>System default</source>
         <translation>Default sistem</translation>
     </message>
     <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="247"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="253"/>
         <source>Close</source>
         <translation>Tutup</translation>
     </message>
@@ -11923,61 +11923,61 @@ Kebutuhannya
         <translation>Tetap kirim</translation>
     </message>
     <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="54"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="59"/>
         <source>Unavailable output</source>
-        <translation type="unfinished"></translation>
+        <translation>Keluaran tidak tersedia</translation>
     </message>
     <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="63"/>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="95"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="68"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="82"/>
         <source>App outputs</source>
-        <translation type="unfinished"></translation>
+        <translation>Keluaran aplikasi</translation>
     </message>
     <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="109"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="113"/>
         <source>Restart Phone sound on this PC after adding or removing an app output.</source>
-        <translation type="unfinished"></translation>
+        <translation>Mulai ulang Suara ponsel di PC ini setelah menambah atau menghapus keluaran aplikasi.</translation>
     </message>
     <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="129"/>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="134"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="135"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="140"/>
         <source>Search apps</source>
-        <translation type="unfinished">Cari aplikasi</translation>
+        <translation>Cari aplikasi</translation>
     </message>
     <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="145"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="151"/>
         <source>App outputs require an updated Android app and Elevated mode.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="148"/>
-        <source>No apps match.</source>
-        <translation type="unfinished">Tidak ada aplikasi yang cocok.</translation>
-    </message>
-    <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="149"/>
-        <source>Getting the phone&apos;s apps…</source>
-        <translation type="unfinished">Mengambil daftar aplikasi ponsel…</translation>
+        <translation>Keluaran aplikasi memerlukan aplikasi Android terbaru dan mode Elevated.</translation>
     </message>
     <message>
         <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="154"/>
+        <source>No apps match.</source>
+        <translation>Tidak ada aplikasi yang cocok.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="155"/>
+        <source>Getting the phone&apos;s apps…</source>
+        <translation>Mengambil aplikasi ponsel…</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="160"/>
         <source>Try again</source>
-        <translation type="unfinished">Coba lagi</translation>
+        <translation>Coba lagi</translation>
     </message>
     <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="200"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="206"/>
         <source>The selected output is unavailable. This app will use the phone sound output.</source>
-        <translation type="unfinished"></translation>
+        <translation>Keluaran yang dipilih tidak tersedia. Aplikasi ini akan memakai keluaran suara ponsel.</translation>
     </message>
     <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="203"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="209"/>
         <source>Use phone sound output</source>
-        <translation type="unfinished"></translation>
+        <translation>Gunakan keluaran suara ponsel</translation>
     </message>
     <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="233"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="239"/>
         <source>You can set outputs for up to %1 apps per phone. Clear one before adding another.</source>
-        <translation type="unfinished"></translation>
+        <translation>Anda bisa mengatur keluaran untuk maksimal %1 aplikasi per ponsel. Hapus salah satu sebelum menambah yang lain.</translation>
     </message>
 </context>
 <context>
@@ -12001,6 +12001,50 @@ Kebutuhannya
         <location filename="../qml/components/HotkeyField.qml" line="45"/>
         <source>Apps already use %1 for typing or editing. Add Ctrl+Alt to it.</source>
         <translation>Aplikasi sudah memakai %1 untuk mengetik atau mengedit. Tambahkan Ctrl+Alt.</translation>
+    </message>
+    <message>
+        <source>Unavailable output</source>
+        <translation type="vanished">Keluaran tidak tersedia</translation>
+    </message>
+    <message>
+        <source>App outputs</source>
+        <translation type="vanished">Keluaran aplikasi</translation>
+    </message>
+    <message>
+        <source>Restart Phone sound on this PC after adding or removing an app output.</source>
+        <translation type="vanished">Mulai ulang Suara ponsel di PC ini setelah menambah atau menghapus keluaran aplikasi.</translation>
+    </message>
+    <message>
+        <source>Search apps</source>
+        <translation type="vanished">Cari aplikasi</translation>
+    </message>
+    <message>
+        <source>App outputs require an updated Android app and Elevated mode.</source>
+        <translation type="vanished">Keluaran aplikasi memerlukan aplikasi Android terbaru dan mode Elevated.</translation>
+    </message>
+    <message>
+        <source>No apps match.</source>
+        <translation type="vanished">Tidak ada aplikasi yang cocok.</translation>
+    </message>
+    <message>
+        <source>Getting the phone&apos;s apps…</source>
+        <translation type="vanished">Mengambil aplikasi ponsel…</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation type="vanished">Coba lagi</translation>
+    </message>
+    <message>
+        <source>The selected output is unavailable. This app will use the phone sound output.</source>
+        <translation type="vanished">Keluaran yang dipilih tidak tersedia. Aplikasi ini akan memakai keluaran suara ponsel.</translation>
+    </message>
+    <message>
+        <source>Use phone sound output</source>
+        <translation type="vanished">Gunakan keluaran suara ponsel</translation>
+    </message>
+    <message>
+        <source>You can set outputs for up to %1 apps per phone. Clear one before adding another.</source>
+        <translation type="vanished">Anda bisa mengatur keluaran untuk maksimal %1 aplikasi per ponsel. Hapus salah satu sebelum menambah yang lain.</translation>
     </message>
 </context>
 <context>
@@ -18408,17 +18452,17 @@ Kebutuhannya
     <message>
         <location filename="rust_strings.h" line="953"/>
         <source>Check your app audio outputs and try again.</source>
-        <translation type="unfinished"></translation>
+        <translation>Periksa keluaran audio aplikasi Anda lalu coba lagi.</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="954"/>
         <source>Couldn&apos;t start app audio outputs. Check that NectarLink is Elevated on the phone, then try again.</source>
-        <translation type="unfinished"></translation>
+        <translation>Tidak dapat memulai keluaran audio aplikasi. Pastikan NectarLink di ponsel dalam mode Elevated, lalu coba lagi.</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="959"/>
         <source>Update NectarLink on %1 and turn on Elevated mode to use app audio outputs.</source>
-        <translation type="unfinished"></translation>
+        <translation>Perbarui NectarLink di %1 dan aktifkan mode Elevated untuk memakai keluaran audio aplikasi.</translation>
     </message>
 </context>
 <context>

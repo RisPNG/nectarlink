@@ -11012,7 +11012,7 @@ What it needs
     </message>
     <message>
         <location filename="../qml/components/HomeWebcamCard.qml" line="134"/>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="244"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="250"/>
         <source>Back</source>
         <translation>Задня</translation>
     </message>
@@ -11129,7 +11129,7 @@ What it needs
     </message>
     <message>
         <location filename="../qml/components/HomePhoneControlsCard.qml" line="241"/>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="62"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="67"/>
         <source>Phone sound output</source>
         <translation>Виведення звуку телефона</translation>
     </message>
@@ -11479,7 +11479,7 @@ What it needs
     </message>
     <message>
         <location filename="../qml/components/HomeChatCard.qml" line="96"/>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="175"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="181"/>
         <source>%1 · %2</source>
         <translation>%1 · %2</translation>
     </message>
@@ -11728,14 +11728,14 @@ What it needs
         <translation type="vanished">Попередній перегляд зображення</translation>
     </message>
     <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="53"/>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="74"/>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="204"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="58"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="86"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="210"/>
         <source>System default</source>
         <translation>Типовий у системі</translation>
     </message>
     <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="247"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="253"/>
         <source>Close</source>
         <translation>Закрити</translation>
     </message>
@@ -11963,59 +11963,59 @@ What it needs
         <translation>Усе одно надіслати</translation>
     </message>
     <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="54"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="59"/>
         <source>Unavailable output</source>
         <translation>Вихід недоступний</translation>
     </message>
     <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="63"/>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="95"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="68"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="82"/>
         <source>App outputs</source>
         <translation>Виходи застосунків</translation>
     </message>
     <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="109"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="113"/>
         <source>Restart Phone sound on this PC after adding or removing an app output.</source>
         <translation>Після додавання або видалення виходу застосунку вимкніть і знову ввімкніть звук телефона на цьому ПК.</translation>
     </message>
     <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="129"/>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="134"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="135"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="140"/>
         <source>Search apps</source>
         <translation>Пошук застосунків</translation>
     </message>
     <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="145"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="151"/>
         <source>App outputs require an updated Android app and Elevated mode.</source>
         <translation>Для виходів застосунків потрібні оновлений застосунок Android і режим Elevated.</translation>
     </message>
     <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="148"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="154"/>
         <source>No apps match.</source>
         <translation>Немає відповідних застосунків.</translation>
     </message>
     <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="149"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="155"/>
         <source>Getting the phone&apos;s apps…</source>
-        <translation type="unfinished">Отримуємо застосунки телефона…</translation>
+        <translation>Отримуємо застосунки телефона…</translation>
     </message>
     <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="154"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="160"/>
         <source>Try again</source>
         <translation>Спробувати ще раз</translation>
     </message>
     <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="200"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="206"/>
         <source>The selected output is unavailable. This app will use the phone sound output.</source>
         <translation>Вибраний вихід недоступний. Цей застосунок використовуватиме вихід звуку телефона.</translation>
     </message>
     <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="203"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="209"/>
         <source>Use phone sound output</source>
         <translation>Використовувати вихід звуку телефона</translation>
     </message>
     <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="233"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="239"/>
         <source>You can set outputs for up to %1 apps per phone. Clear one before adding another.</source>
         <translation>Для кожного телефона можна налаштувати виходи щонайбільше для %1 застосунків. Видаліть один вихід, перш ніж додати інший.</translation>
     </message>
@@ -18529,7 +18529,7 @@ What it needs
     <message>
         <location filename="rust_strings.h" line="954"/>
         <source>Couldn&apos;t start app audio outputs. Check that NectarLink is Elevated on the phone, then try again.</source>
-        <translation type="unfinished"></translation>
+        <translation>Не вдалося запустити аудіовиходи застосунків. Переконайтеся, що NectarLink на телефоні працює в режимі Elevated, і спробуйте ще раз.</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="959"/>
