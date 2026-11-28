@@ -31,6 +31,7 @@ import androidx.core.content.IntentCompat
 import app.nectarlink.android.NectarlinkApplication
 import app.nectarlink.android.R
 import app.nectarlink.android.elevated.AppDisplay
+import app.nectarlink.android.elevated.Elevated
 import app.nectarlink.android.elevated.ElevatedDisplayStream
 import app.nectarlink.android.service.ForegroundServiceStart
 import app.nectarlink.core.MirrorEndReason
@@ -594,12 +595,13 @@ class MirrorService : Service() {
             }
             var created: SoundCapture? = null
             val quiet = noPrompt
+            val keep = keepSoundOnPhone
             val helperRun = app.nectarlink.android.elevated.Elevated.helperGeneration
             val capture = SoundCapture(
                 running,
                 stream,
                 pcPlaysOpus = opus,
-                allowElevated = !keepSoundOnPhone,
+                keepSoundOnPhone = keep,
                 onStreamLost = {
                     val lost = created
                     if (lost != null && sound === lost) {
@@ -626,7 +628,7 @@ class MirrorService : Service() {
                         run = helperRun,
                     )
                 ) {
-                    askForSound(pc)
+                    askForSound(pc, keep)
                 }
                 main.post {
                     if (sound === created) {
@@ -653,8 +655,8 @@ class MirrorService : Service() {
         }
     }
 
-    private fun askForSound(pc: String) {
-        val request = MirrorRequest(pc, 1280, 30, 4_000_000, audio = true, soundOnly = true)
+    private fun askForSound(pc: String, keepSoundOnPhone: Boolean) {
+        val request = MirrorRequest(pc, 1280, 30, 4_000_000, audio = true, soundOnly = true, keepSoundOnPhone = keepSoundOnPhone)
         MirrorRequests.show(this, request, "")
     }
 
@@ -915,8 +917,10 @@ class MirrorService : Service() {
             stops: Int = ShareStops.count(request.pcId, ScreenYes.Sight.SCREEN),
         ): Boolean {
             if (ShareStops.count(request.pcId, ScreenYes.Sight.SCREEN) != stops) return false
-            if (request.keepSoundOnPhone ||
-                !app.nectarlink.android.elevated.Elevated.hasCapability(NectarlinkServiceContract.CAP_SCREEN_MIRROR)
+            val capability = if (request.soundOnly) NectarlinkServiceContract.CAP_DEVICE_AUDIO
+                else NectarlinkServiceContract.CAP_SCREEN_MIRROR
+            if ((request.keepSoundOnPhone && !app.nectarlink.android.elevated.Elevated.canKeepAudioOnPhone()) ||
+                !app.nectarlink.android.elevated.Elevated.hasCapability(capability)
             ) {
                 return false
             }
@@ -984,6 +988,7 @@ class MirrorService : Service() {
                 .putExtra(EXTRA_SOUND_ONLY, request.soundOnly)
                 .putExtra(EXTRA_NO_PROMPT, request.noPrompt)
                 .putExtra(EXTRA_STOPS, stops)
+                .putExtra(EXTRA_KEEP_SOUND_ON_PHONE, request.keepSoundOnPhone)
             return ForegroundServiceStart.start(context, intent).onFailure {
                 Log.w(TAG, "can't start elevated mirror service", it)
             }.isSuccess
