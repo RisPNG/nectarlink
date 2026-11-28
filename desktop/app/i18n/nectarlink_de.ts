@@ -11363,6 +11363,16 @@ Voraussetzungen
         <source>Playing %1&apos;s sound</source>
         <translation>Ton von %1 wird abgespielt</translation>
     </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="70"/>
+        <source>Ready to play calls</source>
+        <translation>Bereit für Anrufe</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="71"/>
+        <source>Waiting for %1</source>
+        <translation>Warten auf %1</translation>
+    </message>
 </context>
 <context>
     <name>MediaTray</name>

@@ -11320,6 +11320,16 @@ Nó cần gì
         <source>Playing %1&apos;s sound</source>
         <translation>Đang phát âm thanh của %1</translation>
     </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="70"/>
+        <source>Ready to play calls</source>
+        <translation>Sẵn sàng phát cuộc gọi</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="71"/>
+        <source>Waiting for %1</source>
+        <translation>Đang chờ %1</translation>
+    </message>
 </context>
 <context>
     <name>MediaTray</name>
