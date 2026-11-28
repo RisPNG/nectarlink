@@ -88,6 +88,8 @@ class MirrorService : Service() {
      * any path puts the screen back on, and another mirror's never does (#1424).
      */
     private val aheadPower = "${StreamPower.SCREEN}-ahead-${System.identityHashCode(this)}"
+    /** With [soundOnly]: the phone keeps playing the sound itself while the PC does (Settings). */
+    private var keepSoundOnPhone: Boolean = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -125,6 +127,7 @@ class MirrorService : Service() {
         screenOff = intent.getBooleanExtra(EXTRA_SCREEN_OFF, false)
         soundOnly = intent.getBooleanExtra(EXTRA_SOUND_ONLY, false)
         noPrompt = soundOnly && intent.getBooleanExtra(EXTRA_NO_PROMPT, false)
+        keepSoundOnPhone = soundOnly && intent.getBooleanExtra(EXTRA_KEEP_SOUND_ON_PHONE, false)
 
         if (isElevated) {
             val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE else 0
@@ -485,7 +488,7 @@ class MirrorService : Service() {
         val activeSound = sound
         val quiet = shouldQuietPhone(
             soundOnly = soundOnly,
-            soundActive = activeSound != null,
+            soundActive = activeSound != null && !keepSoundOnPhone,
             usesPlaybackCapture = activeSound?.usesPlaybackCapture == true,
             speakerOutput = if (soundOnly) true else PhoneQuiet.isSpeakerMediaOutput(this),
         )
@@ -542,7 +545,7 @@ class MirrorService : Service() {
             var created: SoundCapture? = null
             val quiet = noPrompt
             val helperRun = app.nectarlink.android.elevated.Elevated.helperGeneration
-            val capture = SoundCapture(running, stream, pcPlaysOpus = opus) {
+            val capture = SoundCapture(running, stream, pcPlaysOpus = opus, allowElevated = !keepSoundOnPhone) {
                 // Some phones refuse the helper's capture (Android 17, #518). Screen-capture
                 // consent still works, but isn't asked for with every app window (#1061).
                 // Not when this was stopped on purpose: `sound` is gone then. A capture
@@ -580,7 +583,7 @@ class MirrorService : Service() {
             if (!soundOnly && capture.usesPlaybackCapture) startAudioOutputWatch()
             syncPhoneQuiet()
             // Its volume keys set how loud it plays there (#577).
-            if (soundOnly) PcSoundVolume.start(this, pc)
+            if (soundOnly && !keepSoundOnPhone) PcSoundVolume.start(this, pc)
         }
     }
 
@@ -625,6 +628,7 @@ class MirrorService : Service() {
         screenOff = false
         soundOnly = false
         noPrompt = false
+        keepSoundOnPhone = false
         elevatedStarting = false
         _session.value = MirrorSession()
         StreamPower.set(this, StreamPower.SCREEN, streaming = false)
@@ -678,6 +682,7 @@ class MirrorService : Service() {
         private const val EXTRA_SCREEN_OFF = "screenOff"
         private const val EXTRA_SOUND_ONLY = "soundOnly"
         private const val EXTRA_NO_PROMPT = "noPrompt"
+        private const val EXTRA_KEEP_SOUND_ON_PHONE = "keepSoundOnPhone"
 
         internal fun fallbackForegroundType(sdkInt: Int): Int =
             if (sdkInt >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE else 0
@@ -708,6 +713,7 @@ class MirrorService : Service() {
                 .putExtra(EXTRA_STAY_AWAKE, request.stayAwake)
                 .putExtra(EXTRA_SCREEN_OFF, request.screenOff)
                 .putExtra(EXTRA_SOUND_ONLY, request.soundOnly)
+                .putExtra(EXTRA_KEEP_SOUND_ON_PHONE, request.keepSoundOnPhone)
             val started = ForegroundServiceStart.start(context, intent).onFailure {
                 Log.w(TAG, "can't start mirror service", it)
             }.isSuccess
@@ -729,11 +735,13 @@ class MirrorService : Service() {
         }
 
         /**
-         * Starts full-screen sharing with `request`'s PC immediately through
+         * Starts sharing with `request`'s PC immediately through
          * the Elevated shell helper, without a `MediaProjection` consent prompt.
          */
         fun startElevated(context: Context, request: MirrorRequest): Boolean {
-            if (!app.nectarlink.android.elevated.Elevated.hasCapability(NectarlinkServiceContract.CAP_SCREEN_MIRROR)) {
+            if (request.keepSoundOnPhone ||
+                !app.nectarlink.android.elevated.Elevated.hasCapability(NectarlinkServiceContract.CAP_SCREEN_MIRROR)
+            ) {
                 return false
             }
             val running = current
