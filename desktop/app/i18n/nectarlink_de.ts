@@ -14603,6 +14603,16 @@ Voraussetzungen
         <source>Playing %1&apos;s sound</source>
         <translation>Ton von %1 wird abgespielt</translation>
     </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="101"/>
+        <source>Media only · App calls stay on phone</source>
+        <translation>Nur Medien · App-Anrufe bleiben auf dem Telefon</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="102"/>
+        <source>Playing on phone and PC</source>
+        <translation>Wiedergabe auf Telefon und PC</translation>
+    </message>
 </context>
 <context>
     <name>MediaTray</name>
