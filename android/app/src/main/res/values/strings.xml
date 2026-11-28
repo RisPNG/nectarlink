@@ -141,6 +141,9 @@
     <string name="local_network_text">Allow NectarLink to reach devices on your network, so it can find your PC.</string>
     <string name="channel_elevated">Wireless debugging setup</string>
     <string name="elevated_title">Elevated</string>
+    <string name="home_elevated_on">Elevated on</string>
+    <string name="home_elevated_off">Elevated off</string>
+    <string name="home_elevated_find_wireless">Find Wireless debugging in Android settings</string>
     <string name="elevated_not_set_up">Also mute, hold and keypad on calls from your PC.</string>
     <string name="elevated_turn_on_wireless">Turn Wireless debugging back on</string>
     <string name="elevated_turn_on_wireless_hint">Only on networks where it has worked before.</string>

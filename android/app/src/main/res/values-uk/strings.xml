@@ -133,6 +133,9 @@
     <string name="local_network_text">Дозвольте NectarLink доступ до пристроїв у вашій мережі, щоб він знайшов ПК.</string>
     <string name="channel_elevated">Налаштування бездротового налагодження</string>
     <string name="elevated_title">Elevated</string>
+    <string name="home_elevated_on">Elevated увімкнено</string>
+    <string name="home_elevated_off">Elevated вимкнено</string>
+    <string name="home_elevated_find_wireless">Знайти бездротове налагодження в налаштуваннях Android</string>
     <string name="elevated_not_set_up">А також вимкнення мікрофона, утримання й клавіатура під час дзвінків із ПК.</string>
     <string name="elevated_turn_on_wireless">Знову вмикати бездротове налагодження</string>
     <string name="elevated_turn_on_wireless_hint">Лише в мережах, де воно вже працювало.</string>

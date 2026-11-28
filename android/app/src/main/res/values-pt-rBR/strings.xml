@@ -134,6 +134,9 @@
     <string name="local_network_text">Permita que o NectarLink acesse dispositivos na sua rede para encontrar seu PC.</string>
     <string name="channel_elevated">Configuração da depuração por Wi-Fi</string>
     <string name="elevated_title">Elevated</string>
+    <string name="home_elevated_on">Elevated ativado</string>
+    <string name="home_elevated_off">Elevated desativado</string>
+    <string name="home_elevated_find_wireless">Encontrar a depuração por Wi-Fi nas configurações do Android</string>
     <string name="elevated_not_set_up">E também silenciar, colocar em espera e usar o teclado numérico nas chamadas pelo PC.</string>
     <string name="elevated_turn_on_wireless">Religar a depuração por Wi-Fi</string>
     <string name="elevated_turn_on_wireless_hint">Só em redes onde já funcionou antes.</string>

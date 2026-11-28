@@ -134,6 +134,9 @@
     <string name="local_network_text">NectarLink\'in bilgisayarınızı bulabilmesi için ağınızdaki cihazlara ulaşmasına izin verin.</string>
     <string name="channel_elevated">Kablosuz hata ayıklama kurulumu</string>
     <string name="elevated_title">Elevated</string>
+    <string name="home_elevated_on">Elevated açık</string>
+    <string name="home_elevated_off">Elevated kapalı</string>
+    <string name="home_elevated_find_wireless">Android ayarlarında kablosuz hata ayıklamayı bul</string>
     <string name="elevated_not_set_up">Ayrıca aramalarda bilgisayarınızdan sessize alma, bekletme ve tuş takımı.</string>
     <string name="elevated_turn_on_wireless">Kablosuz hata ayıklamayı yeniden aç</string>
     <string name="elevated_turn_on_wireless_hint">Yalnızca daha önce çalıştığı ağlarda.</string>

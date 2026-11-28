@@ -128,6 +128,9 @@
     <string name="local_network_text">Разрешите NectarLink доступ к устройствам в вашей сети, чтобы он нашёл ПК.</string>
     <string name="channel_elevated">Настройка отладки по Wi-Fi</string>
     <string name="elevated_title">Elevated</string>
+    <string name="home_elevated_on">Elevated включён</string>
+    <string name="home_elevated_off">Elevated выключен</string>
+    <string name="home_elevated_find_wireless">Найти отладку по Wi-Fi в настройках Android</string>
     <string name="elevated_not_set_up">А также отключение микрофона, удержание и клавиатура в вызовах с ПК.</string>
     <string name="elevated_turn_on_wireless">Снова включать отладку по Wi-Fi</string>
     <string name="elevated_turn_on_wireless_hint">Только в сетях, где она уже работала.</string>

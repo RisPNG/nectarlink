@@ -134,6 +134,9 @@
     <string name="local_network_text">Permite que NectarLink conecte con los dispositivos de tu red para encontrar tu PC.</string>
     <string name="channel_elevated">Configuración de depuración inalámbrica</string>
     <string name="elevated_title">Elevated</string>
+    <string name="home_elevated_on">Elevated activado</string>
+    <string name="home_elevated_off">Elevated desactivado</string>
+    <string name="home_elevated_find_wireless">Buscar la depuración inalámbrica en los ajustes de Android</string>
     <string name="elevated_not_set_up">También silenciar, poner en espera y usar el teclado en las llamadas desde tu PC.</string>
     <string name="elevated_turn_on_wireless">Volver a activar la depuración inalámbrica</string>
     <string name="elevated_turn_on_wireless_hint">Solo en redes donde ya ha funcionado.</string>
