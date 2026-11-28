@@ -2476,6 +2476,8 @@ impl qobject::Preferences {
             phone_mic_output: crate::phone_mic::chosen_output(),
             phone_mic_gain: crate::phone_mic::gain(),
             call_mic: crate::call_audio::chosen_mic(),
+            call_output: crate::call_audio::chosen_output(),
+            call_playback_volume: crate::call_audio::volume(),
             timeline_retention_days: p.timeline_retention_days.max(0) as u32,
             chat_retention_days: p.chat_retention_days.max(0) as u32,
             start_empty: crate::settings::normalize_start_empty(&String::from(&p.start_empty)),
