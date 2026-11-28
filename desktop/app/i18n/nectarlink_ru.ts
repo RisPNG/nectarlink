@@ -9941,8 +9941,18 @@ What it needs
         <translation>Не определить, рядом ли %1</translation>
     </message>
     <message>
-        <location filename="../qml/pages/HomePage.qml" line="784"/>
-        <location filename="../qml/pages/HomePage.qml" line="832"/>
+        <location filename="../qml/pages/HomePage.qml" line="2153"/>
+        <source>Keep sound playing on the phone</source>
+        <translation>Продолжать воспроизводить звук на телефоне</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2154"/>
+        <source>Applies to the next session</source>
+        <translation>Применится со следующего сеанса</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="849"/>
+        <location filename="../qml/pages/HomePage.qml" line="897"/>
         <source>Phone screen</source>
         <translation>Экран телефона</translation>
     </message>

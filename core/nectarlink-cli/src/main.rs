@@ -1481,6 +1481,7 @@ fn sample_toggles() -> nectarlink_core::PhoneToggles {
         wifi: true,
         bluetooth: true,
         location: Some(true),
+        keep_sound_on_phone: None,
     })
     .clone()
 }

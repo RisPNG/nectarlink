@@ -9019,8 +9019,18 @@ What it needs
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/pages/HomePage.qml" line="784"/>
-        <location filename="../../qml/pages/HomePage.qml" line="832"/>
+        <location filename="../../qml/pages/HomePage.qml" line="2153"/>
+        <source>Keep sound playing on the phone</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../qml/pages/HomePage.qml" line="2154"/>
+        <source>Applies to the next session</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../qml/pages/HomePage.qml" line="849"/>
+        <location filename="../../qml/pages/HomePage.qml" line="897"/>
         <source>Phone screen</source>
         <translation type="unfinished"></translation>
     </message>
