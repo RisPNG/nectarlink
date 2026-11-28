@@ -101,7 +101,7 @@ class PairingCodeActivity : ComponentActivity() {
                                 keyboardActions = KeyboardActions(onDone = { pair() }),
                                 modifier = Modifier.fillMaxWidth(),
                             )
-                            val shown = message ?: if (state == Elevated.State.Running) R.string.elevated_running else null
+                            val shown = message ?: if (state is Elevated.State.Running) R.string.elevated_running else null
                             shown?.let {
                                 Text(
                                     stringResource(it),

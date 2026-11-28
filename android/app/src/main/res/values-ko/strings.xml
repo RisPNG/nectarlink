@@ -2194,4 +2194,6 @@
     <plurals name="settings_limits_on">
         <item quantity="other">%1$d개 켜짐</item>
     </plurals>
+    <string name="elevated_running_wireless">켜짐(무선 디버깅으로 시작됨).</string>
+    <string name="elevated_running_usb">켜짐(USB 디버깅으로 시작됨).</string>
 </resources>

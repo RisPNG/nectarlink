@@ -78,7 +78,7 @@ internal fun PowerPageContent(env: SettingsEnv) {
     val elevatedState by Elevated.state.collectAsStateWithLifecycle()
     // While Elevated says it runs, it asks the helper now and then whether it still answers (#528).
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
-    val running = elevatedState == Elevated.State.Running
+    val running = elevatedState is Elevated.State.Running
     LaunchedEffect(running, lifecycle) {
         if (!running) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
@@ -485,7 +485,7 @@ private fun SettingsCardScope.ElevatedStep(env: SettingsEnv, state: Elevated.Sta
         )
         return
     }
-    if (env.state.harmonyNext && state != Elevated.State.Running && state != Elevated.State.Starting) {
+    if (env.state.harmonyNext && state !is Elevated.State.Running && state != Elevated.State.Starting) {
         PowerStep(
             key = SettingRow.POWER_ELEVATED.key,
             title = title,
@@ -523,7 +523,7 @@ private fun SettingsCardScope.ElevatedStep(env: SettingsEnv, state: Elevated.Sta
         Elevated.State.NotSetUp -> R.string.settings_elevated_state_none to StepMark.OFF
         Elevated.State.Waiting -> R.string.settings_elevated_state_waiting to StepMark.WARN
         Elevated.State.Starting -> R.string.settings_elevated_state_starting to StepMark.BUSY
-        Elevated.State.Running -> R.string.settings_sum_on to StepMark.ON
+        is Elevated.State.Running -> R.string.settings_sum_on to StepMark.ON
         is Elevated.State.Failed -> R.string.settings_elevated_state_stopped to StepMark.WARN
     }
     val detail = stringResource(
@@ -531,10 +531,12 @@ private fun SettingsCardScope.ElevatedStep(env: SettingsEnv, state: Elevated.Sta
             Elevated.State.NotSetUp -> R.string.elevated_not_set_up
             Elevated.State.Waiting -> if (Elevated.usesShizuku()) R.string.elevated_shizuku_waiting else R.string.elevated_waiting
             Elevated.State.Starting -> R.string.elevated_starting
-            Elevated.State.Running -> when {
-                Elevated.rootActive -> R.string.elevated_running_root
-                Elevated.shizukuActive -> R.string.elevated_running_shizuku
-                else -> R.string.elevated_running
+            is Elevated.State.Running -> when (state.backend) {
+                Elevated.Backend.WirelessDebugging -> R.string.elevated_running_wireless
+                Elevated.Backend.UsbDebugging -> R.string.elevated_running_usb
+                Elevated.Backend.Root -> R.string.elevated_running_root
+                Elevated.Backend.Shizuku -> R.string.elevated_running_shizuku
+                Elevated.Backend.SystemService -> R.string.elevated_running
             }
             is Elevated.State.Failed -> when (state.reason) {
                 Elevated.Reason.NotPaired -> R.string.elevated_not_paired
@@ -559,7 +561,7 @@ private fun SettingsCardScope.ElevatedStep(env: SettingsEnv, state: Elevated.Sta
                 // Shizuku and root show only when the phone has them, and nothing asks for
                 // either until the user picks it and taps Set up. To change the way it
                 // started, turn it off first.
-                if (methods.size > 1 && state != Elevated.State.Running && state != Elevated.State.Starting) {
+                if (methods.size > 1 && state !is Elevated.State.Running && state != Elevated.State.Starting) {
                     Text(stringResource(R.string.elevated_start_with), style = MaterialTheme.typography.labelLarge)
                     ChoiceChips(
                         options = methods.map { option ->
@@ -607,7 +609,7 @@ private fun SettingsCardScope.ElevatedStep(env: SettingsEnv, state: Elevated.Sta
                                 }
                             }
                         }) { Text(stringResource(R.string.elevated_try_again)) }
-                        Elevated.State.Running -> OutlinedButton(onClick = { scope.launch { Elevated.forget() } }) {
+                        is Elevated.State.Running -> OutlinedButton(onClick = { scope.launch { Elevated.forget() } }) {
                             Text(stringResource(R.string.elevated_turn_off))
                         }
                         Elevated.State.Starting -> Unit

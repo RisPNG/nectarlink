@@ -2104,4 +2104,6 @@
         <item quantity="many">\u200F%1$d يعمل</item>
         <item quantity="other">\u200F%1$d يعمل</item>
     </plurals>
+    <string name="elevated_running_wireless">مفعّل (تم التشغيل عبر التصحيح اللاسلكي).</string>
+    <string name="elevated_running_usb">مفعّل (تم التشغيل عبر تصحيح USB).</string>
 </resources>

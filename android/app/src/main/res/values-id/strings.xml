@@ -2113,4 +2113,6 @@
     <plurals name="settings_limits_on">
         <item quantity="other">%1$d aktif</item>
     </plurals>
+    <string name="elevated_running_wireless">Aktif (dimulai lewat Debugging nirkabel).</string>
+    <string name="elevated_running_usb">Aktif (dimulai lewat Debugging USB).</string>
 </resources>

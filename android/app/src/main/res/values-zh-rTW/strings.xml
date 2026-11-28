@@ -2065,4 +2065,6 @@
         <item quantity="one">%1$d 項開啟</item>
         <item quantity="other">%1$d 項開啟</item>
     </plurals>
+    <string name="elevated_running_wireless">已開啟（透過無線偵錯啟動）。</string>
+    <string name="elevated_running_usb">已開啟（透過 USB 偵錯啟動）。</string>
 </resources>
