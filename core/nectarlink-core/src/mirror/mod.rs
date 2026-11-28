@@ -152,6 +152,14 @@ pub trait MirrorSink: Send + Sync {
     fn packet(&self, keyframe: bool, time_us: u64, data: Vec<u8>);
     /// The stream ended (the phone stopped, or the connection dropped).
     fn ended(&self);
+    /// Whether this sink accepts the incoming sound stream kind.
+    fn accepts_audio_stream(&self, routed: bool) -> bool {
+        !routed
+    }
+    /// Whether an incoming format belongs to the current playback request.
+    fn accepts_audio_config(&self, _config: &MirrorAudioConfig) -> bool {
+        true
+    }
     /// The sound's format: first on the sound stream, and when it changes.
     fn audio_config(&self, _config: MirrorAudioConfig) {}
     /// Sound, in that format.

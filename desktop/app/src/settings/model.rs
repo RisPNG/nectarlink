@@ -607,6 +607,9 @@ pub struct Settings {
     /// The Windows playback endpoint for phone sound. `None` uses the system default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub phone_sound_output: Option<String>,
+    /// Windows output overrides for individual apps on paired phones.
+    #[serde(default)]
+    pub(crate) phone_app_outputs: PhoneAppOutputs,
     /// The battery level that counts as low, in percent (default 15).
     #[serde(default = "default_battery_low_threshold", alias = "battery_low_threshold")]
     pub battery_low_threshold: u8,
@@ -1137,6 +1140,7 @@ impl Default for Settings {
             phone_sound_buffer_ms: default_sound_buffer_ms(),
             phone_sound_volume: default_phone_sound_volume(),
             phone_sound_output: None,
+            phone_app_outputs: PhoneAppOutputs::default(),
             ui_scale: default_ui_scale(),
             text_size: default_percent(),
             font_family: String::new(),

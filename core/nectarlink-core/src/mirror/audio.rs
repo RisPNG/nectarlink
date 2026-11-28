@@ -62,6 +62,7 @@ impl SoundDecoder {
                 codec: mirror::PCM.into(),
                 rate: mirror::OPUS_RATE,
                 channels: config.channels,
+                routes: None,
             };
             let sound = OpusSound { decoder, channels, out: vec![0; OPUS_MAX_FRAMES * channels], failed: 0 };
             return Some((SoundDecoder::Opus(Box::new(sound)), plays));

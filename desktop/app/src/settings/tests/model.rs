@@ -227,6 +227,11 @@ fn round_trips_and_defaults() {
         phone_sound_buffer_ms: 200,
         phone_sound_volume: 60,
         phone_sound_output: Some("{0.0.0.00000000}.{output}".into()),
+        phone_app_outputs: PhoneAppOutputs::from([(
+            "abc".into(),
+            [("com.example.music".into(), "speaker".into()), ("com.example.notes".into(), String::new())]
+                .into(),
+        )]),
         ui_scale: 125,
         text_size: 112,
         font_family: "Microsoft YaHei UI".into(),

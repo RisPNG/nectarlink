@@ -13,8 +13,10 @@ pub(crate) struct StreamLog {
 /// A phone's video (or sound) stream to one PC.
 #[derive(Debug)]
 pub struct MirrorStream {
-    pub(super) queue: mpsc::Sender<(PacketKind, u64, Vec<u8>)>,
+    pub(super) queue: mpsc::Sender<OutgoingPacket>,
     pub(super) closed: Arc<AtomicBool>,
+    /// A final config was queued and only its write may close the stream.
+    pub(super) finishing: AtomicBool,
     /// Wakes the sending task when the stream is closed, so it finishes the
     /// stream even if no more packets come.
     pub(super) stop: Arc<tokio::sync::Notify>,
@@ -29,11 +31,18 @@ pub struct MirrorStream {
     pub(super) link_rate: Arc<AtomicU64>,
 }
 
+pub(super) struct OutgoingPacket {
+    pub(super) kind: PacketKind,
+    pub(super) time_us: u64,
+    pub(super) data: Vec<u8>,
+    pub(super) last: bool,
+}
+
 impl MirrorStream {
     /// Queues a packet without waiting. A config packet waits for room:
     /// the PC can't decode without it.
     pub fn send(&self, kind: PacketKind, time_us: u64, data: Vec<u8>) -> MirrorSend {
-        if self.closed.load(Ordering::Acquire) {
+        if self.is_closed() {
             return MirrorSend::Closed;
         }
         {
@@ -42,10 +51,11 @@ impl MirrorStream {
                 return MirrorSend::NeedKeyframe;
             }
         }
+        let packet = OutgoingPacket { kind, time_us, data, last: false };
         let sent = if kind == PacketKind::Config {
-            self.queue.blocking_send((kind, time_us, data)).map_err(|_| ())
+            self.queue.blocking_send(packet).map_err(|_| ())
         } else {
-            self.queue.try_send((kind, time_us, data)).map_err(|e| match e {
+            self.queue.try_send(packet).map_err(|e| match e {
                 mpsc::error::TrySendError::Full(_) => (),
                 mpsc::error::TrySendError::Closed(_) => self.closed.store(true, Ordering::Release),
             })
@@ -66,6 +76,17 @@ impl MirrorStream {
         }
     }
 
+    /// Queues a last config and finishes after writing it. Routed sound uses
+    /// this to report an unavailable capture without sending any frames.
+    pub fn finish_with_config(&self, data: Vec<u8>) -> bool {
+        if self.is_closed() || self.finishing.swap(true, Ordering::AcqRel) {
+            return false;
+        }
+        self.queue
+            .blocking_send(OutgoingPacket { kind: PacketKind::Config, time_us: 0, data, last: true })
+            .is_ok()
+    }
+
     /// Ends the stream (the phone stopped sharing).
     pub fn close(&self) {
         self.closed.store(true, Ordering::Release);
@@ -80,7 +101,9 @@ impl MirrorStream {
     }
 
     pub fn is_closed(&self) -> bool {
-        self.closed.load(Ordering::Acquire) || self.queue.is_closed()
+        self.closed.load(Ordering::Acquire)
+            || self.finishing.load(Ordering::Acquire)
+            || self.queue.is_closed()
     }
 
     /// What the link was last measured to carry, in bits per second, once,
@@ -177,7 +200,12 @@ impl Pacer {
 
 /// Opens a video stream to a PC that asked for the screen, or (`audio`) a
 /// sound stream to one that asked for the sound too.
-pub(crate) async fn open(shared: &Arc<Shared>, session: &Session, audio: bool) -> Result<MirrorStream> {
+pub(crate) async fn open(
+    shared: &Arc<Shared>,
+    session: &Session,
+    audio: bool,
+    routed: bool,
+) -> Result<MirrorStream> {
     let allowed = if is_local_desktop(shared) {
         pc_mirror_allowed(shared, &session.peer)
             || pc_camera_allowed(shared, &session.peer)
@@ -189,7 +217,13 @@ pub(crate) async fn open(shared: &Arc<Shared>, session: &Session, audio: bool) -
         return Err(Error::Denied);
     }
     let (mut send, recv) = session.open_bi().await?;
-    let op = if audio { mirror::OP_AUDIO } else { mirror::OP_VIDEO };
+    let op = if routed {
+        mirror::OP_AUDIO_ROUTES
+    } else if audio {
+        mirror::OP_AUDIO
+    } else {
+        mirror::OP_VIDEO
+    };
     let header = StreamHeader { svc: mirror::SERVICE.into(), op: op.into(), v: mirror::VERSION };
     write_frame(&mut send, &Envelope::new(types::STREAM, &header)?.to_cbor()).await?;
     let paced = !audio && peer_reports(shared, &session.peer);
@@ -219,12 +253,12 @@ pub(crate) async fn open(shared: &Arc<Shared>, session: &Session, audio: bool) -
 /// Removes what a keyframe in `batch` replaces: sending it would only delay the
 /// keyframe, and start another wait. A format change stays, as what follows
 /// is in that format.
-pub(super) fn skip_to_keyframe(batch: &mut Vec<(PacketKind, u64, Vec<u8>)>) {
-    let Some(key) = batch.iter().rposition(|p| p.0 == PacketKind::Keyframe) else { return };
+pub(super) fn skip_to_keyframe(batch: &mut Vec<OutgoingPacket>) {
+    let Some(key) = batch.iter().rposition(|p| p.kind == PacketKind::Keyframe) else { return };
     let mut index = 0;
     batch.retain(|p| {
         index += 1;
-        index > key || p.0 == PacketKind::Config
+        index > key || p.kind == PacketKind::Config
     });
 }
 
@@ -260,7 +294,7 @@ impl MirrorStream {
             (false, true) => PACED_QUEUE,
             (false, false) => QUEUE,
         };
-        let (queue, mut packets) = mpsc::channel::<(PacketKind, u64, Vec<u8>)>(depth);
+        let (queue, mut packets) = mpsc::channel::<OutgoingPacket>(depth);
         let closed = Arc::new(AtomicBool::new(false));
         let done = closed.clone();
         let stop = Arc::new(tokio::sync::Notify::new());
@@ -306,8 +340,13 @@ impl MirrorStream {
                     }
                     skip_to_keyframe(&mut batch);
                 }
-                for (kind, time, data) in batch {
-                    let Ok(header) = video_packet_header(kind, time, data.len()) else { continue };
+                for OutgoingPacket { kind, time_us, data, last } in batch {
+                    let Ok(header) = video_packet_header(kind, time_us, data.len()) else {
+                        if last {
+                            break 'stream SendEnd::Here;
+                        }
+                        continue;
+                    };
                     if let Some(pacer) = &mut pacer {
                         pacer.written(Instant::now(), header.len() + data.len());
                     }
@@ -322,7 +361,8 @@ impl MirrorStream {
                         res = tokio::time::timeout(WRITE_TIMEOUT, written) => res,
                     };
                     match write_res {
-                        Ok(Ok(())) => {}
+                        Ok(Ok(())) if !last => {}
+                        Ok(Ok(())) => break 'stream SendEnd::Here,
                         Ok(Err(e)) => break 'stream SendEnd::WriteFailed(e.to_string()),
                         Err(_) => break 'stream SendEnd::WriteTimeout,
                     }
@@ -347,7 +387,16 @@ impl MirrorStream {
                 shared.finish_timeline_session(row_id, started_at.elapsed().as_secs().max(1));
             }
         });
-        MirrorStream { queue, closed, stop, ended_here, resyncing: Mutex::new(false), audio, link_rate }
+        MirrorStream {
+            queue,
+            closed,
+            finishing: AtomicBool::new(false),
+            stop,
+            ended_here,
+            resyncing: Mutex::new(false),
+            audio,
+            link_rate,
+        }
     }
 }
 
