@@ -8650,6 +8650,16 @@ What it needs
         <source>Can&apos;t tell if %1 is near</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <location filename="../../qml/pages/HomePage.qml" line="2153"/>
+        <source>Keep sound playing on the phone</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../qml/pages/HomePage.qml" line="2154"/>
+        <source>Applies to the next session</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>Hotspot</name>

@@ -9118,6 +9118,16 @@ What it needs
         <source>Can&apos;t tell if %1 is near</source>
         <translation>Не визначити, чи %1 поруч</translation>
     </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2153"/>
+        <source>Keep sound playing on the phone</source>
+        <translation>Продовжувати відтворювати звук на телефоні</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2154"/>
+        <source>Applies to the next session</source>
+        <translation>Діє з наступного сеансу</translation>
+    </message>
 </context>
 <context>
     <name>Hotspot</name>

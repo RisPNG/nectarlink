@@ -1455,13 +1455,22 @@ Item {
                 ]
                 property bool confirmWifiOff: false
                 property bool hotspotActive: false
+                property bool keepSoundChangePending: false
                 property var hoveredLockedFeature: null
                 // The phone doesn't report its hotspot, so this is only ever what was asked.
                 Connections {
                     target: AppController
                     function onPhoneToggleFailed(device, id) {
-                        if (device === home.deviceId && id === "hotspot")
+                        if (device !== home.deviceId)
+                            return
+                        if (id === "hotspot")
                             phoneControls.hotspotActive = !phoneControls.hotspotActive
+                        else if (id === "keep_sound_on_phone")
+                            phoneControls.keepSoundChangePending = false
+                    }
+                    function onPhoneSoundPreferenceApplied(device) {
+                        if (device === home.deviceId)
+                            phoneControls.keepSoundChangePending = false
                     }
                 }
                 readonly property var state: {
@@ -1637,6 +1646,24 @@ Item {
                         muted: true
                         wrapMode: Text.WordWrap
                         text: mediaHandoff.prompt
+                    }
+
+                    // Whether the phone keeps playing the sound itself too, from its next session.
+                    SwitchBar {
+                        readonly property var setting: phoneControls.state ? phoneControls.state.keep_sound_on_phone : undefined
+                        readonly property bool soundOn: (MediaList.revision >= 0 ? MediaList.phoneSoundState(home.deviceId) : "off") !== "off"
+                        width: parent.width
+                        visible: sections.extrasShown && phoneControls.shows("phoneSound") && typeof setting === "boolean"
+                        enabled: !phoneControls.keepSoundChangePending
+                        iconPath: Icons.phone
+                        title: qsTr("Keep sound playing on the phone")
+                        caption: soundOn ? qsTr("Applies to the next session") : ""
+                        checked: setting === true
+                        onToggled: (on) => {
+                            if (visible && enabled)
+                                phoneControls.keepSoundChangePending =
+                                    AppController.setPhoneToggle(home.deviceId, "keep_sound_on_phone", String(on))
+                        }
                     }
 
                     // How loud it plays here, apart from the PC's own volume (#577).

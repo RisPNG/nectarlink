@@ -9182,6 +9182,16 @@ O que precisa
         <source>Can&apos;t tell if %1 is near</source>
         <translation>Não dá para saber se %1 está perto</translation>
     </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2153"/>
+        <source>Keep sound playing on the phone</source>
+        <translation>Continuar reproduzindo o som no celular</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2154"/>
+        <source>Applies to the next session</source>
+        <translation>Vale a partir da próxima sessão</translation>
+    </message>
 </context>
 <context>
     <name>Hotspot</name>

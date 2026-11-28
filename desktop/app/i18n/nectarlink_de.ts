@@ -9197,6 +9197,16 @@ Voraussetzungen
         <source>Can&apos;t tell if %1 is near</source>
         <translation>Unklar, ob %1 in der Nähe ist</translation>
     </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2153"/>
+        <source>Keep sound playing on the phone</source>
+        <translation>Ton weiterhin auf dem Handy abspielen</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2154"/>
+        <source>Applies to the next session</source>
+        <translation>Gilt ab der nächsten Sitzung</translation>
+    </message>
 </context>
 <context>
     <name>Hotspot</name>

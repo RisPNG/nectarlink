@@ -413,16 +413,13 @@ private fun SoundPage(env: SettingsEnv) {
         )
         if (env.rowContext.phonePlayback) {
             val context = LocalContext.current
-            var keepOnPhone by remember { mutableStateOf(PhoneSoundPlayback.keepOnPhone(context)) }
+            val keepOnPhone by PhoneSoundPlayback.state(context).collectAsStateWithLifecycle()
             SwitchRow(
                 key = SettingRow.KEEP_PHONE_SOUND.key,
                 title = stringResource(R.string.settings_phone_sound_keep_on_phone),
                 hint = stringResource(R.string.settings_phone_sound_keep_on_phone_hint),
                 checked = keepOnPhone,
-                onCheckedChange = {
-                    PhoneSoundPlayback.setKeepOnPhone(context, it)
-                    keepOnPhone = it
-                },
+                onCheckedChange = { PhoneSoundPlayback.setKeepOnPhone(context, it) },
             )
         }
         // #321: more buffer survives a busy Wi-Fi, less is closer to live.

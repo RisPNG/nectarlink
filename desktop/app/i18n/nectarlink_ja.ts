@@ -9168,6 +9168,16 @@ Windows のあらゆるアプリからスマートフォンのカメラを起動
         <source>Can&apos;t tell if %1 is near</source>
         <translation>%1 が近くにあるか判定できません</translation>
     </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2153"/>
+        <source>Keep sound playing on the phone</source>
+        <translation>スマホでも音を再生し続ける</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2154"/>
+        <source>Applies to the next session</source>
+        <translation>次の共有から適用</translation>
+    </message>
 </context>
 <context>
     <name>Hotspot</name>

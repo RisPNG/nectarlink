@@ -103,7 +103,7 @@ To hear what your phone plays (music, videos, app sounds) through your PC's spea
 - Use **Volume** next to **Stop** in the phone's sharing banner to change the PC playback level. The chevron folds the slider, and the banner follows the PC's **Phone sound volume** slider and Android's cast volume.
 - Opening the phone's mirror window takes over, since that brings the sound with the picture. Turn it off on the PC, or tap **Stop** on the phone.
 
-To hear eligible media on both devices on Android 10 or newer, turn on **Keep sound playing on the phone** under **Settings › Sound and media** in NectarLink on your phone. Restart **Phone sound on this PC** if it was already on. Android may ask for permission to capture playback even when Elevated is running. Some apps prevent Android from capturing their playback. The phone's media volume keys keep their usual function in this mode.
+To hear eligible media on both devices on Android 10 or newer, turn on **Keep sound playing on the phone** in **Phone controls** on the PC's Home screen. The same setting is available under **Settings › Sound and media** in NectarLink on your phone. Restart **Phone sound on this PC** if it was already on. Android may ask for permission to capture playback even when Elevated is running. Some apps prevent Android from capturing their playback. The phone's media volume keys keep their usual function in this mode.
 
 ### 4. Phone as Microphone
 
