@@ -6403,6 +6403,68 @@ Windows のあらゆるアプリからスマートフォンのカメラを起動
         <source>Bluetooth: notifications, texts and calls</source>
         <translation>Bluetooth: 通知、メッセージ、通話</translation>
     </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2865"/>
+        <source>Unavailable output</source>
+        <translation>使用できない出力先</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2874"/>
+        <location filename="../qml/pages/HomePage.qml" line="2906"/>
+        <source>App outputs</source>
+        <translation>アプリ別の出力先</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2920"/>
+        <source>Restart Phone sound on this PC after adding or removing an app output.</source>
+        <translation>アプリの出力先を追加または削除した後は、この PC でのスマートフォン音声の再生を一度オフにして、再びオンにします。</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2940"/>
+        <location filename="../qml/pages/HomePage.qml" line="2945"/>
+        <source>Search apps</source>
+        <translation>アプリを検索</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2956"/>
+        <source>App outputs require an updated Android app and Elevated mode.</source>
+        <translation>アプリ別の出力先を使うには、Android アプリを更新してElevated を有効にしてください。</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2959"/>
+        <source>No apps match.</source>
+        <translation>該当するアプリはありません。</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2960"/>
+        <source>Getting the phone's apps…</source>
+        <translation>スマートフォンのアプリを取得中…</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2965"/>
+        <source>Try again</source>
+        <translation>もう一度お試しください</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2986"/>
+        <source>%1 · %2</source>
+        <translation>%1 · %2</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="3011"/>
+        <source>The selected output is unavailable. This app will use the phone sound output.</source>
+        <translation>選択した出力先は利用できません。このアプリはスマートフォン音声の出力先を使用します。</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="3014"/>
+        <source>Use phone sound output</source>
+        <translation>スマートフォン音声の出力先を使用</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="3044"/>
+        <source>You can set outputs for up to %1 apps per phone. Clear one before adding another.</source>
+        <translation>スマートフォン 1 台につき最大 %1 個のアプリに出力先を設定できます。追加するには、既存の設定を 1 つ解除してください。</translation>
+    </message>
 </context>
 <context>
     <name>Hotspot</name>
@@ -8566,6 +8628,21 @@ Windows のあらゆるアプリからスマートフォンのカメラを起動
         <location filename="rust_strings.h" line="452"/>
         <source>Update NectarLink on %1 to play its sound here.</source>
         <translation>%1でNectarLinkを更新して、ここで音を再生してください。</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="485"/>
+        <source>Update NectarLink on %1 and turn on Elevated mode to use app audio outputs.</source>
+        <translation>アプリ別の出力先を使うには、%1 の NectarLink を更新してElevated を有効にしてください。</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="481"/>
+        <source>Check your app audio outputs and try again.</source>
+        <translation>アプリ別の出力先を確認してから、もう一度お試しください。</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="482"/>
+        <source>Couldn't start app audio outputs. Check that NectarLink is Elevated on the phone, then try again.</source>
+        <translation>アプリ別の出力先を開始できませんでした。スマートフォンの NectarLink でElevated が有効か確認してから、もう一度お試しください。</translation>
     </message>
 </context>
 <context>

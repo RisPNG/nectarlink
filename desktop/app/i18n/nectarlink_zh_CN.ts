@@ -6423,6 +6423,68 @@ What it needs
         <source>Bluetooth: notifications, texts and calls</source>
         <translation>蓝牙：通知、短信和通话</translation>
     </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2865"/>
+        <source>Unavailable output</source>
+        <translation>输出不可用</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2874"/>
+        <location filename="../qml/pages/HomePage.qml" line="2906"/>
+        <source>App outputs</source>
+        <translation>应用输出</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2920"/>
+        <source>Restart Phone sound on this PC after adding or removing an app output.</source>
+        <translation>添加或移除应用输出后，请关闭并重新开启「在此电脑上播放手机声音」。</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2940"/>
+        <location filename="../qml/pages/HomePage.qml" line="2945"/>
+        <source>Search apps</source>
+        <translation>搜索应用</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2956"/>
+        <source>App outputs require an updated Android app and Elevated mode.</source>
+        <translation>应用输出需要更新 Android 应用并启用 Elevated。</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2959"/>
+        <source>No apps match.</source>
+        <translation>没有匹配的应用。</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2960"/>
+        <source>Getting the phone's apps…</source>
+        <translation>正在获取手机应用…</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2965"/>
+        <source>Try again</source>
+        <translation>重试</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2986"/>
+        <source>%1 · %2</source>
+        <translation>%1 · %2</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="3011"/>
+        <source>The selected output is unavailable. This app will use the phone sound output.</source>
+        <translation>所选输出不可用。此应用将使用手机声音输出。</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="3014"/>
+        <source>Use phone sound output</source>
+        <translation>使用手机声音输出</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="3044"/>
+        <source>You can set outputs for up to %1 apps per phone. Clear one before adding another.</source>
+        <translation>每部手机最多可为 %1 个应用设置输出。请先清除一个，再添加新的输出。</translation>
+    </message>
 </context>
 <context>
     <name>Hotspot</name>
@@ -8610,6 +8672,21 @@ What it needs
         <location filename="rust_strings.h" line="452"/>
         <source>Update NectarLink on %1 to play its sound here.</source>
         <translation>请在 %1 上更新 NectarLink，以在此播放其声音。</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="485"/>
+        <source>Update NectarLink on %1 and turn on Elevated mode to use app audio outputs.</source>
+        <translation>请更新 %1 上的 NectarLink 并启用 Elevated，以使用应用输出。</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="481"/>
+        <source>Check your app audio outputs and try again.</source>
+        <translation>请检查应用音频输出后重试。</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="482"/>
+        <source>Couldn't start app audio outputs. Check that NectarLink is Elevated on the phone, then try again.</source>
+        <translation>无法启动应用输出。请确认手机上的 NectarLink 已启用 Elevated，然后重试。</translation>
     </message>
 </context>
 <context>

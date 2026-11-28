@@ -78,6 +78,14 @@ pub trait MirrorSink: Send + Sync {
     fn packet(&self, keyframe: bool, time_us: u64, data: Vec<u8>);
     /// The stream ended (the phone stopped, or the connection dropped).
     fn ended(&self);
+    /// Whether this sink accepts the incoming sound stream kind.
+    fn accepts_audio_stream(&self, routed: bool) -> bool {
+        !routed
+    }
+    /// Whether an incoming format belongs to the current playback request.
+    fn accepts_audio_config(&self, _config: &MirrorAudioConfig) -> bool {
+        true
+    }
     /// The sound's format: first on the sound stream, and when it changes.
     fn audio_config(&self, _config: MirrorAudioConfig) {}
     /// Sound, in that format.
@@ -115,6 +123,9 @@ pub(crate) async fn start(shared: &Shared, session: &Session, options: MirrorSta
             "not asking the phone: invalid mirroring options"
         );
         return Err(Error::Protocol("invalid mirroring options".into()));
+    }
+    if options.audio_routes.is_some() && !shared.offers(&session.peer, mirror::SOUND_ROUTES)? {
+        return Err(Error::Unsupported);
     }
     let env = Envelope::new(types::MIRROR_START, &options)?;
     session.request(env, crate::session::REQUEST_TIMEOUT).await?.expect(types::OK)?;
@@ -309,7 +320,7 @@ pub(crate) async fn pointer_leave(session: &Session) -> Result<()> {
 /// measures it.
 const POINTER_ENTER_TIMEOUT: Duration = Duration::from_secs(6);
 
-/// The apps a phone can open in windows of their own, by name.
+/// The apps a phone can open in their own windows or share audio from, by name.
 pub(crate) async fn apps(shared: &Shared, session: &Session) -> Result<Vec<PhoneApp>> {
     if !shared.toggle_on(&session.peer, TOGGLE) {
         return Err(Error::Denied);
@@ -456,6 +467,7 @@ pub(crate) async fn receive_audio(
     peer: DeviceId,
     mut send: SendStream,
     mut recv: RecvStream,
+    routed: bool,
 ) {
     // Sound comes with the screen, or on its own (`MirrorStart::sound_only`);
     // the app gives a sink for either.
@@ -465,21 +477,67 @@ pub(crate) async fn receive_audio(
     } else {
         shared.store.toggle(&peer, PC_MIRROR_TOGGLE).ok().flatten().unwrap_or(true)
     };
-    let sink = (listens && allowed).then(|| shared.platform.mirror_sink(&peer, mirror::SCREEN)).flatten();
+    let routed_allowed =
+        !routed || (is_local_desktop(&shared) && shared.offers(&peer, mirror::SOUND_ROUTES).unwrap_or(false));
+    let sink = (listens && allowed && routed_allowed)
+        .then(|| shared.platform.mirror_sink(&peer, mirror::SCREEN))
+        .flatten()
+        .filter(|sink| sink.accepts_audio_stream(routed));
     let Some(sink) = sink else {
         let _ = send.reset(VarInt::from_u32(mirror::STOPPED));
         let _ = recv.stop(VarInt::from_u32(mirror::STOPPED));
         return;
     };
+    // Inspect the config before taking over this peer's audio stream. A stale
+    // request can finish opening after a new request or after playback stopped.
+    let first = tokio::time::timeout(crate::session::REQUEST_TIMEOUT, read_video_packet(&mut recv)).await;
+    let config = match first {
+        Ok(Ok(Some(packet))) if packet.kind == PacketKind::Config => {
+            MirrorAudioConfig::from_cbor(&packet.data).ok()
+        }
+        _ => None,
+    };
+    let Some(config) = config.filter(|config| {
+        config.is_valid()
+            && config.routes.is_some() == routed
+            && sink.accepts_audio_stream(routed)
+            && sink.accepts_audio_config(config)
+    }) else {
+        tracing::debug!(routed, "ignoring an unexpected or invalid mirrored sound config");
+        let _ = send.reset(VarInt::from_u32(mirror::STOPPED));
+        let _ = recv.stop(VarInt::from_u32(mirror::STOPPED));
+        return;
+    };
     let stopped = shared.new_mirror_stop(&peer, mirror::SCREEN, mirror::OP_AUDIO);
+    let frame_bytes = config.frame_bytes();
+    let routes = config.routes.clone();
+    sink.audio_config(config);
     loop {
         let packet = tokio::select! {
+            biased;
             _ = stopped.notified() => break,
             packet = read_video_packet(&mut recv) => packet,
         };
         match packet {
+            Ok(Some(p)) if let Some(routes) = &routes => {
+                let valid = p.kind == PacketKind::Frame
+                    && p.data.split_first().is_some_and(|(slot, pcm)| {
+                        routes.slots.contains(slot)
+                            && !pcm.is_empty()
+                            && pcm.len().is_multiple_of(frame_bytes)
+                    });
+                if !valid {
+                    tracing::warn!("a phone sent an invalid routed sound packet");
+                    break;
+                }
+                sink.audio(p.time_us, p.data);
+            }
             Ok(Some(p)) if p.kind == PacketKind::Config => match MirrorAudioConfig::from_cbor(&p.data) {
-                Ok(config) if config.is_valid() => sink.audio_config(config),
+                Ok(config)
+                    if config.is_valid() && config.routes.is_none() && sink.accepts_audio_config(&config) =>
+                {
+                    sink.audio_config(config);
+                }
                 _ => {
                     tracing::warn!("a phone sent a sound format this PC can't play");
                     break;
@@ -565,7 +623,9 @@ pub(crate) async fn handle(shared: &Arc<Shared>, session: &Arc<Session>, env: &E
                     shared.emit(NodeEvent::PcMirrorRequested { device: peer, options: options.clone() });
                 }
                 Envelope::error(ErrorCode::Denied, "mirroring is off for this device")
-            } else if !shared.we_offer(needs) {
+            } else if !shared.we_offer(needs)
+                || (options.audio_routes.is_some() && !shared.we_offer(mirror::SOUND_ROUTES))
+            {
                 Envelope::error(ErrorCode::Unsupported, "this device doesn't share that")
             } else {
                 let requested_session = options.session;
@@ -758,8 +818,8 @@ pub(crate) async fn handle(shared: &Arc<Shared>, session: &Arc<Session>, env: &E
         types::MIRROR_APPS => {
             let reply = if !shared.toggle_on(&peer, TOGGLE) {
                 Envelope::error(ErrorCode::Denied, "mirroring is off for this device")
-            } else if !shared.we_offer(mirror::VIRTUAL_DISPLAY) {
-                Envelope::error(ErrorCode::Unsupported, "this device doesn't open apps in windows")
+            } else if !shared.we_offer(mirror::VIRTUAL_DISPLAY) && !shared.we_offer(mirror::SOUND_ROUTES) {
+                Envelope::error(ErrorCode::Unsupported, "this device doesn't list its apps")
             } else {
                 match tokio::task::spawn_blocking(move || platform.phone_apps())
                     .await
@@ -838,8 +898,10 @@ pub enum MirrorSend {
 /// A phone's video (or sound) stream to one PC.
 #[derive(Debug)]
 pub struct MirrorStream {
-    queue: mpsc::Sender<(PacketKind, u64, Vec<u8>)>,
+    queue: mpsc::Sender<OutgoingPacket>,
     closed: Arc<AtomicBool>,
+    /// A final config was queued and only its write may close the stream.
+    finishing: AtomicBool,
     /// Wakes the sending task when the stream is closed, so it finishes the
     /// stream even if no more packets come.
     stop: Arc<tokio::sync::Notify>,
@@ -852,11 +914,18 @@ pub struct MirrorStream {
     link_rate: Arc<AtomicU64>,
 }
 
+struct OutgoingPacket {
+    kind: PacketKind,
+    time_us: u64,
+    data: Vec<u8>,
+    last: bool,
+}
+
 impl MirrorStream {
     /// Queues a packet without waiting. A config packet waits for room:
     /// the PC can't decode without it.
     pub fn send(&self, kind: PacketKind, time_us: u64, data: Vec<u8>) -> MirrorSend {
-        if self.closed.load(Ordering::Acquire) {
+        if self.is_closed() {
             return MirrorSend::Closed;
         }
         {
@@ -865,10 +934,11 @@ impl MirrorStream {
                 return MirrorSend::NeedKeyframe;
             }
         }
+        let packet = OutgoingPacket { kind, time_us, data, last: false };
         let sent = if kind == PacketKind::Config {
-            self.queue.blocking_send((kind, time_us, data)).map_err(|_| ())
+            self.queue.blocking_send(packet).map_err(|_| ())
         } else {
-            self.queue.try_send((kind, time_us, data)).map_err(|e| match e {
+            self.queue.try_send(packet).map_err(|e| match e {
                 mpsc::error::TrySendError::Full(_) => (),
                 mpsc::error::TrySendError::Closed(_) => self.closed.store(true, Ordering::Release),
             })
@@ -889,6 +959,17 @@ impl MirrorStream {
         }
     }
 
+    /// Queues a last config and finishes after writing it. Routed sound uses
+    /// this to report an unavailable capture without sending any frames.
+    pub fn finish_with_config(&self, data: Vec<u8>) -> bool {
+        if self.is_closed() || self.finishing.swap(true, Ordering::AcqRel) {
+            return false;
+        }
+        self.queue
+            .blocking_send(OutgoingPacket { kind: PacketKind::Config, time_us: 0, data, last: true })
+            .is_ok()
+    }
+
     /// Ends the stream (the phone stopped sharing).
     pub fn close(&self) {
         self.closed.store(true, Ordering::Release);
@@ -896,7 +977,9 @@ impl MirrorStream {
     }
 
     pub fn is_closed(&self) -> bool {
-        self.closed.load(Ordering::Acquire) || self.queue.is_closed()
+        self.closed.load(Ordering::Acquire)
+            || self.finishing.load(Ordering::Acquire)
+            || self.queue.is_closed()
     }
 
     /// What the link was last measured to carry, in bits per second, once,
@@ -993,7 +1076,12 @@ impl Pacer {
 
 /// Opens a video stream to a PC that asked for the screen, or (`audio`) a
 /// sound stream to one that asked for the sound too.
-pub(crate) async fn open(shared: &Arc<Shared>, session: &Session, audio: bool) -> Result<MirrorStream> {
+pub(crate) async fn open(
+    shared: &Arc<Shared>,
+    session: &Session,
+    audio: bool,
+    routed: bool,
+) -> Result<MirrorStream> {
     let allowed = if is_local_desktop(shared) {
         pc_mirror_allowed(shared, &session.peer) || crate::media::watch_open(shared, &session.peer)
     } else {
@@ -1003,7 +1091,13 @@ pub(crate) async fn open(shared: &Arc<Shared>, session: &Session, audio: bool) -
         return Err(Error::Denied);
     }
     let (mut send, recv) = session.conn.open_bi().await.map_err(crate::error::net)?;
-    let op = if audio { mirror::OP_AUDIO } else { mirror::OP_VIDEO };
+    let op = if routed {
+        mirror::OP_AUDIO_ROUTES
+    } else if audio {
+        mirror::OP_AUDIO
+    } else {
+        mirror::OP_VIDEO
+    };
     let header = StreamHeader { svc: mirror::SERVICE.into(), op: op.into(), v: mirror::VERSION };
     write_frame(&mut send, &Envelope::new(types::STREAM, &header)?.to_cbor()).await?;
     let paced = !audio && peer_reports(shared, &session.peer);
@@ -1032,12 +1126,12 @@ pub(crate) async fn open(shared: &Arc<Shared>, session: &Session, audio: bool) -
 /// Removes what a keyframe in `batch` replaces: sending it would only delay the
 /// keyframe, and start another wait. A format change stays, as what follows
 /// is in that format.
-fn skip_to_keyframe(batch: &mut Vec<(PacketKind, u64, Vec<u8>)>) {
-    let Some(key) = batch.iter().rposition(|p| p.0 == PacketKind::Keyframe) else { return };
+fn skip_to_keyframe(batch: &mut Vec<OutgoingPacket>) {
+    let Some(key) = batch.iter().rposition(|p| p.kind == PacketKind::Keyframe) else { return };
     let mut index = 0;
     batch.retain(|p| {
         index += 1;
-        index > key || p.0 == PacketKind::Config
+        index > key || p.kind == PacketKind::Config
     });
 }
 
@@ -1067,7 +1161,7 @@ impl MirrorStream {
             (false, true) => PACED_QUEUE,
             (false, false) => QUEUE,
         };
-        let (queue, mut packets) = mpsc::channel::<(PacketKind, u64, Vec<u8>)>(depth);
+        let (queue, mut packets) = mpsc::channel::<OutgoingPacket>(depth);
         let closed = Arc::new(AtomicBool::new(false));
         let done = closed.clone();
         let stop = Arc::new(tokio::sync::Notify::new());
@@ -1109,8 +1203,13 @@ impl MirrorStream {
                     }
                     skip_to_keyframe(&mut batch);
                 }
-                for (kind, time, data) in batch {
-                    let Ok(header) = video_packet_header(kind, time, data.len()) else { continue };
+                for OutgoingPacket { kind, time_us, data, last } in batch {
+                    let Ok(header) = video_packet_header(kind, time_us, data.len()) else {
+                        if last {
+                            break 'stream;
+                        }
+                        continue;
+                    };
                     if let Some(pacer) = &mut pacer {
                         pacer.written(Instant::now(), header.len() + data.len());
                     }
@@ -1124,7 +1223,7 @@ impl MirrorStream {
                         _ = stopped.notified() => break 'stream,
                         res = tokio::time::timeout(Duration::from_secs(5), written) => res,
                     };
-                    if !matches!(write_res, Ok(Ok(()))) {
+                    if !matches!(write_res, Ok(Ok(()))) || last {
                         break 'stream;
                     }
                 }
@@ -1135,7 +1234,15 @@ impl MirrorStream {
                 shared.finish_timeline_session(row_id, started_at.elapsed().as_secs().max(1));
             }
         });
-        MirrorStream { queue, closed, stop, resyncing: Mutex::new(false), audio, link_rate }
+        MirrorStream {
+            queue,
+            closed,
+            finishing: AtomicBool::new(false),
+            stop,
+            resyncing: Mutex::new(false),
+            audio,
+            link_rate,
+        }
     }
 }
 
@@ -1277,9 +1384,12 @@ mod tests {
     #[test]
     fn a_queued_keyframe_replaces_what_is_ahead_of_it() {
         let kinds = |kinds: &[PacketKind]| -> Vec<PacketKind> {
-            let mut batch: Vec<_> = kinds.iter().map(|k| (*k, 0, Vec::new())).collect();
+            let mut batch: Vec<_> = kinds
+                .iter()
+                .map(|&kind| OutgoingPacket { kind, time_us: 0, data: Vec::new(), last: false })
+                .collect();
             skip_to_keyframe(&mut batch);
-            batch.into_iter().map(|p| p.0).collect()
+            batch.into_iter().map(|p| p.kind).collect()
         };
         use PacketKind::{Config, Frame, Keyframe};
         assert_eq!(kinds(&[Frame, Frame]), [Frame, Frame], "nothing replaces these");

@@ -39,7 +39,8 @@ import kotlin.concurrent.thread
  * (see [AppDisplay]); a `K` line asks for a keyframe; closing the
  * connection closes the window.
  *
- * A first line of `A` streams the phone's sound instead, `CALL` carries the
+ * A first line of `A` streams the phone's sound, `A ROUTES …` separates app
+ * playback into output slots, `CALL` carries the
  * call in progress both ways, and `CALLCHECK` says whether this phone lets it
  * (see [CallAudio]).
  */
@@ -488,6 +489,7 @@ object InputServer {
             client.soTimeout = 0
             if (first != null && first.startsWith("V ")) return appWindow(client, first, reader)
             if (first == "A") return streamDeviceAudio(client.getOutputStream(), injector)
+            if (first?.startsWith(RoutedAppAudio.COMMAND_PREFIX) == true) return RoutedAppAudio.stream(client, first)
             if (first == "CALL") return CallAudio.serve(client)
             if (first == "CALLCHECK") return CallAudio.check(client)
             val writer = java.io.OutputStreamWriter(client.getOutputStream(), Charsets.UTF_8)

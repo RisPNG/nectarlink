@@ -1563,8 +1563,13 @@ pub(crate) async fn accept_stream(
         Some(h) if h.svc == mirror::SERVICE && h.op == mirror::OP_VIDEO && h.v == mirror::VERSION => {
             crate::mirror::receive(shared, session.peer, send, recv).await;
         }
-        Some(h) if h.svc == mirror::SERVICE && h.op == mirror::OP_AUDIO && h.v == mirror::VERSION => {
-            crate::mirror::receive_audio(shared, session.peer, send, recv).await;
+        Some(h)
+            if h.svc == mirror::SERVICE
+                && matches!(h.op.as_str(), mirror::OP_AUDIO | mirror::OP_AUDIO_ROUTES)
+                && h.v == mirror::VERSION =>
+        {
+            crate::mirror::receive_audio(shared, session.peer, send, recv, h.op == mirror::OP_AUDIO_ROUTES)
+                .await;
         }
         Some(h)
             if h.svc == nectarlink_protocol::messages::media_watch::SERVICE
