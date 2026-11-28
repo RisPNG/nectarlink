@@ -608,7 +608,7 @@ pub struct Settings {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub phone_sound_output: Option<String>,
     /// Windows output overrides for individual apps on paired phones.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub(crate) phone_app_outputs: PhoneAppOutputs,
     /// The battery level that counts as low, in percent (default 15).
     #[serde(default = "default_battery_low_threshold", alias = "battery_low_threshold")]
