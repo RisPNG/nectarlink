@@ -14150,6 +14150,16 @@ Neler gerekir
         <source>Send anyway</source>
         <translation>Yine de gönder</translation>
     </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="251"/>
+        <source>Keep sound playing on the phone</source>
+        <translation>Sesi telefonda da çalmaya devam et</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="252"/>
+        <source>Applies to the next session</source>
+        <translation>Bir sonraki oturumda geçerli</translation>
+    </message>
 </context>
 <context>
     <name>HotkeyField</name>
