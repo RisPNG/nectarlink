@@ -905,6 +905,11 @@ Item {
         id: unencryptedSheet
     }
 
+    readonly property PhoneSoundOutputSheet phoneSoundOutput: phoneSoundOutputSheet
+    PhoneSoundOutputSheet {
+        id: phoneSoundOutputSheet
+    }
+
     // Notifications from the last day that are gone from the phone.
     AppsSheet {
         id: appsSheet
