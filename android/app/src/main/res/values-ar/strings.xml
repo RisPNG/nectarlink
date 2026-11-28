@@ -2395,6 +2395,8 @@
         <item quantity="many">الحد الأقصى للملفات التي يمكنك اختيارها دفعة واحدة: %1$d. أرسلها في مجموعات أصغر، أو أرسل مجلدًا بدلًا من ذلك.</item>
         <item quantity="other">الحد الأقصى للملفات التي يمكنك اختيارها دفعة واحدة: %1$d. أرسلها في مجموعات أصغر، أو أرسل مجلدًا بدلًا من ذلك.</item>
     </plurals>
+    <string name="settings_phone_sound_keep_on_phone">إبقاء الصوت يعمل على الهاتف</string>
+    <string name="settings_phone_sound_keep_on_phone_hint">تشغّل التطبيقات المدعومة الصوت على الجهازين في المرة التالية التي تشارك فيها صوت الهاتف مع الكمبيوتر.</string>
     <!-- Copying the settings to another phone (#1709). -->
     <string name="settings_file_title">ملف الإعدادات</string>
     <string name="settings_export">تصدير الإعدادات</string>

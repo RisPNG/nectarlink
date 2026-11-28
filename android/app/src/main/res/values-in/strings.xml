@@ -2384,6 +2384,8 @@
     <plurals name="transfer_too_many_picked">
         <item quantity="other">Anda dapat memilih hingga %1$d file sekaligus. Kirim dalam kelompok yang lebih kecil, atau kirim folder saja.</item>
     </plurals>
+    <string name="settings_phone_sound_keep_on_phone">Tetap putar suara di ponsel</string>
+    <string name="settings_phone_sound_keep_on_phone_hint">Saat berikutnya Anda membagikan suara ponsel ke PC, aplikasi yang didukung memutar suara di kedua perangkat.</string>
     <!-- Copying the settings to another phone (#1709). -->
     <string name="settings_file_title">Berkas pengaturan</string>
     <string name="settings_export">Ekspor pengaturan</string>

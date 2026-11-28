@@ -38,6 +38,7 @@ class SoundCapture(
     private val pcPlaysOpus: Boolean = false,
     /** Called right when the PC stream closes, before the Elevated submix releases the speaker. */
     private val onStreamLost: () -> Unit = {},
+    private val allowElevated: Boolean = true,
     /** Called once the sound stops (the PC stopped listening, or capture failed). */
     private val onEnded: () -> Unit = {},
 ) {
@@ -108,7 +109,7 @@ class SoundCapture(
             record?.runCatching { release() }
         }
 
-        if (Elevated.hasCapability(NectarlinkServiceContract.CAP_DEVICE_AUDIO)) {
+        if (allowElevated && Elevated.hasCapability(NectarlinkServiceContract.CAP_DEVICE_AUDIO)) {
             running = true
             val worker = Thread({ runElevated() }, "sound-capture-elevated").apply {
                 priority = Thread.MAX_PRIORITY
