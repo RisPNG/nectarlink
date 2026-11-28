@@ -218,7 +218,11 @@ means 0, so PCs and phones that predate sessions work as before.
   neither, so a phone gives up by itself after about a minute.
   `webcam_in_use` and `mic_in_use` say why the PC reset the phone's camera or
   microphone stream: another phone is its [webcam](webcam.md) or
-  [microphone](mic.md). A phone offering `mirror.screen.pickup` sends, for
+  [microphone](mic.md). When the phone's user explicitly stops standalone sound
+  sharing, the phone sends `phone_sound_stopped` for session 0. The PC turns
+  its phone-sound switch off. This is separate from the audio stream ending
+  by itself, which can leave the PC ready to play calls.
+  A phone offering `mirror.screen.pickup` sends, for
   session 0, `screen_lit_here` when its own screen, turned off for this
   mirroring (`screen_off`), lit because someone touched the phone or pressed a
   volume key, or went to sleep while dark (its power button) and so wakes lit;

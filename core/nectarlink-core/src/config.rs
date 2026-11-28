@@ -661,6 +661,8 @@ pub trait Platform: Send + Sync + 'static {
     /// with [`Node::mirror_start`](crate::Node::mirror_start), as when the PC's own user
     /// does.
     fn phone_offers_screen(&self, _peer: &nectarlink_protocol::DeviceId) {}
+    /// A paired phone's user stopped sharing its standalone sound with this PC.
+    fn phone_sound_stopped(&self, _peer: &nectarlink_protocol::DeviceId) {}
 
     /// The PC's mouse or keyboard on this phone's mirrored screen or app
     /// window (checked, and only while it offers `mirror.input`, or

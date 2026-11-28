@@ -256,6 +256,9 @@ impl Platform for DesktopPlatform {
         tracing::info!(peer = %peer.short(), "the phone asked to show its screen here");
         mirror::start_from_phone(*peer);
     }
+    fn phone_sound_stopped(&self, peer: &nectarlink_core::DeviceId) {
+        phone_sound::stop_from_phone(*peer);
+    }
     fn webcam_sink(
         &self,
         peer: &nectarlink_core::DeviceId,
