@@ -2380,4 +2380,6 @@
         <item quantity="many">الحد الأقصى للملفات التي يمكنك اختيارها دفعة واحدة: %1$d. أرسلها في مجموعات أصغر، أو أرسل مجلدًا بدلًا من ذلك.</item>
         <item quantity="other">الحد الأقصى للملفات التي يمكنك اختيارها دفعة واحدة: %1$d. أرسلها في مجموعات أصغر، أو أرسل مجلدًا بدلًا من ذلك.</item>
     </plurals>
+    <string name="elevated_running_wireless">مفعّل (تم التشغيل عبر التصحيح اللاسلكي).</string>
+    <string name="elevated_running_usb">مفعّل (تم التشغيل عبر تصحيح USB).</string>
 </resources>
