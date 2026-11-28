@@ -9920,8 +9920,18 @@ Windows のあらゆるアプリからスマートフォンのカメラを起動
         <translation>%1 が近くにあるか判定できません</translation>
     </message>
     <message>
-        <location filename="../qml/pages/HomePage.qml" line="784"/>
-        <location filename="../qml/pages/HomePage.qml" line="832"/>
+        <location filename="../qml/pages/HomePage.qml" line="2153"/>
+        <source>Keep sound playing on the phone</source>
+        <translation>スマホでも音を再生し続ける</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2154"/>
+        <source>Applies to the next session</source>
+        <translation>次の共有から適用</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="849"/>
+        <location filename="../qml/pages/HomePage.qml" line="897"/>
         <source>Phone screen</source>
         <translation>スマートフォンの画面</translation>
     </message>
