@@ -13916,6 +13916,22 @@ What it needs
         <source>Send anyway</source>
         <translation>그래도 보내기</translation>
     </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="41"/>
+        <source>Close</source>
+        <translation>닫기</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="23"/>
+        <source>System default</source>
+        <translation>시스템 기본값</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="241"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="21"/>
+        <source>Phone sound output</source>
+        <translation>휴대폰 소리 출력 장치</translation>
+    </message>
 </context>
 <context>
     <name>HotkeyField</name>

@@ -13912,6 +13912,22 @@ Ce qu&apos;il vous faut
         <source>Send anyway</source>
         <translation>Envoyer quand même</translation>
     </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="241"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="21"/>
+        <source>Phone sound output</source>
+        <translation>Sortie du son du téléphone</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="23"/>
+        <source>System default</source>
+        <translation>Sortie par défaut du système</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="41"/>
+        <source>Close</source>
+        <translation>Fermer</translation>
+    </message>
 </context>
 <context>
     <name>HotkeyField</name>

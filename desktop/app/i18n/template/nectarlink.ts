@@ -10913,6 +10913,22 @@ What it needs
         <source>Send anyway</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <location filename="../../qml/components/PhoneSoundOutputSheet.qml" line="41"/>
+        <source>Close</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../qml/components/PhoneSoundOutputSheet.qml" line="23"/>
+        <source>System default</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="241"/>
+        <location filename="../../qml/components/PhoneSoundOutputSheet.qml" line="21"/>
+        <source>Phone sound output</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>HotkeyField</name>

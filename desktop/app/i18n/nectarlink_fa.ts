@@ -12772,6 +12772,22 @@ What it needs
         <source>Sync clipboard is off in Settings, so copies only go over with Send clipboard.</source>
         <translation type="vanished">«همگام‌سازی کلیپ‌بورد» در تنظیمات خاموش است، پس کپی‌ها فقط با «ارسال کلیپ‌بورد» می‌روند.</translation>
     </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="41"/>
+        <source>Close</source>
+        <translation type="unfinished">بستن</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="241"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="21"/>
+        <source>Phone sound output</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="23"/>
+        <source>System default</source>
+        <translation type="unfinished">پیش‌فرض سیستم</translation>
+    </message>
 </context>
 <context>
     <name>HotkeyField</name>

@@ -13943,8 +13943,9 @@ What it needs
         <translation type="vanished">Просмотр изображения</translation>
     </message>
     <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="41"/>
         <source>Close</source>
-        <translation type="vanished">Закрыть</translation>
+        <translation>Закрыть</translation>
     </message>
     <message>
         <source>Open externally</source>
@@ -14187,6 +14188,17 @@ What it needs
         <location filename="../qml/components/HomeUnencryptedSheet.qml" line="39"/>
         <source>Send anyway</source>
         <translation>Всё равно отправить</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="241"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="21"/>
+        <source>Phone sound output</source>
+        <translation>Вывод звука телефона</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="23"/>
+        <source>System default</source>
+        <translation>Системный по умолчанию</translation>
     </message>
 </context>
 <context>
