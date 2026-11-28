@@ -329,6 +329,7 @@ pub(crate) async fn mic(
             codec: nectarlink_core::MIRROR_PCM.into(),
             rate: 48_000,
             channels: 1,
+            capture: None,
         };
         stream.send(nectarlink_core::PacketKind::Config, 0, config.to_cbor());
         let started = std::time::Instant::now();

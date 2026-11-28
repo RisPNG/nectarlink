@@ -108,7 +108,8 @@ pub(crate) fn write_wav(
 /// stops listening.
 pub(crate) fn stream_sound(sound: &nectarlink_core::MirrorStream, rate: u32, channels: u8, samples: &[u8]) {
     use nectarlink_core::{MirrorAudioConfig, MirrorSend, PacketKind};
-    let config = MirrorAudioConfig { codec: nectarlink_core::MIRROR_PCM.into(), rate, channels };
+    let config =
+        MirrorAudioConfig { codec: nectarlink_core::MIRROR_PCM.into(), rate, channels, capture: None };
     if sound.send(PacketKind::Config, 0, config.to_cbor()) == MirrorSend::Closed {
         return;
     }
