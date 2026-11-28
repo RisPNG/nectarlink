@@ -2193,4 +2193,6 @@
     <string name="clipboard_startup_text">Saat NectarLink mulai atau Elevated tersambung lagi, kirim teks terakhir yang Anda salin ke PC tersanding yang berbagi papan klip? Teks yang ditandai sensitif tetap di ponsel ini.</string>
     <string name="mirror_request_title_both">Bagikan layar dan suara dengan %1$s?</string>
     <string name="mirror_request_text_both">PC menerima layar Anda dan suara yang diputar di ponsel ini, bukan mikrofon Anda. Ketuk Hentikan di notifikasi untuk mengakhiri berbagi.</string>
+    <string name="settings_phone_sound_keep_on_phone">Tetap putar suara di ponsel</string>
+    <string name="settings_phone_sound_keep_on_phone_hint">Saat berikutnya Anda membagikan suara ponsel ke PC, aplikasi yang didukung memutar suara di kedua perangkat.</string>
 </resources>
