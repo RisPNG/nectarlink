@@ -13029,9 +13029,9 @@ What it needs
         <translation>添加或移除应用输出后，请关闭并重新开启「在此电脑上播放手机声音」。</translation>
     </message>
     <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="149"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="155"/>
         <source>Getting the phone&apos;s apps…</source>
-        <translation type="unfinished">正在获取手机应用…</translation>
+        <translation>正在获取手机上的应用…</translation>
     </message>
 </context>
 <context>
@@ -19779,7 +19779,7 @@ What it needs
     <message>
         <location filename="rust_strings.h" line="980"/>
         <source>Couldn&apos;t start app audio outputs. Check that NectarLink is Elevated on the phone, then try again.</source>
-        <translation type="unfinished"></translation>
+        <translation>无法启动应用音频输出。请确认手机上的 NectarLink 已处于 Elevated 模式，然后重试。</translation>
     </message>
 </context>
 <context>
