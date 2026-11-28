@@ -21,19 +21,19 @@ use crate::{
     state::Changes,
 };
 
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 use crate::win::audio_in::{MicError, Recorder};
 
-#[cfg(not(any(windows, target_os = "linux")))]
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 type Recorder = ();
 
-#[cfg(not(any(windows, target_os = "linux")))]
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 #[derive(Debug)]
 enum MicError {
     Other(String),
 }
 
-#[cfg(not(any(windows, target_os = "linux")))]
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 impl std::fmt::Display for MicError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let MicError::Other(e) = self;
@@ -117,7 +117,7 @@ pub fn playing_on_pc(device: DeviceId) -> bool {
 
 /// Whether this PC can carry calls from this phone over the paired connection.
 pub fn supported(device: DeviceId) -> bool {
-    cfg!(any(windows, target_os = "linux"))
+    cfg!(any(windows, target_os = "linux", target_os = "macos"))
         && core_host::node()
             .and_then(|n| n.capabilities(device).ok())
             .is_some_and(|matrix| matrix.state("calls.audio") == Some(FeatureState::Available))
@@ -145,6 +145,15 @@ pub fn start(device: DeviceId, automatic: bool) {
     let Some((route, reconnecting)) = route else { return };
     core_host::host().hub.changed(Changes::CALLS);
     core_host::spawn(async move {
+        // macOS can ask the user for microphone access. Keep the call on the
+        // phone until the microphone is ready.
+        if let Some(error) = microphone_refused().await {
+            tracing::info!(%error, "the PC's microphone isn't allowed");
+            if end_route(route) {
+                show_message(mic_message(&error));
+            }
+            return;
+        }
         let mut remote = REMOTE.lock().await;
         if state(|s| s.route != Some(route)) {
             return;
@@ -223,6 +232,18 @@ pub fn start(device: DeviceId, automatic: bool) {
     });
 }
 
+/// Checks microphone access before moving the call's sound.
+async fn microphone_refused() -> Option<MicError> {
+    #[cfg(any(windows, target_os = "macos"))]
+    {
+        tokio::task::spawn_blocking(crate::win::audio_in::request_access).await.ok()?.err()
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
+    {
+        None
+    }
+}
+
 /// What to tell the person when the microphone can't be recorded.
 fn mic_message(e: &MicError) -> String {
     match e {
@@ -231,7 +252,12 @@ fn mic_message(e: &MicError) -> String {
             "Calls",
             "Windows keeps NectarLink off the microphone. Turn on Settings › Privacy & security › Microphone › Let desktop apps access your microphone, then try again."
         ),
-        #[cfg(any(windows, target_os = "linux"))]
+        #[cfg(target_os = "macos")]
+        MicError::Denied => tr!(
+            "Calls",
+            "macOS keeps NectarLink off the microphone. Turn on System Settings › Privacy & Security › Microphone › NectarLink, then try again."
+        ),
+        #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
         MicError::Missing => tr!("Calls", "No microphone on this PC to talk with."),
         MicError::Other(_) => tr!(
             "Calls",
@@ -241,7 +267,7 @@ fn mic_message(e: &MicError) -> String {
 }
 
 /// Records the chosen microphone into `uplink`. Blocks until capture starts.
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 fn recorder(uplink: &Arc<MirrorStream>) -> Result<Recorder, MicError> {
     let rate = nectarlink_core::CALLS_AUDIO_RATE;
     let stream = uplink.clone();
@@ -253,7 +279,7 @@ fn recorder(uplink: &Arc<MirrorStream>) -> Result<Recorder, MicError> {
     })
 }
 
-#[cfg(not(any(windows, target_os = "linux")))]
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 fn recorder(_uplink: &Arc<MirrorStream>) -> Result<Recorder, MicError> {
     Err(MicError::Other("not on this system".into()))
 }
@@ -321,9 +347,9 @@ pub fn chosen_mic() -> Option<String> {
 /// The PC's microphones, and the one calls record: the chosen one while
 /// it's there, else the platform default.
 pub fn mics() -> (Vec<nectarlink_core::AudioOutputDevice>, Option<String>) {
-    #[cfg(any(windows, target_os = "linux"))]
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     let devices = crate::win::audio::input_devices();
-    #[cfg(not(any(windows, target_os = "linux")))]
+    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
     let devices: Vec<nectarlink_core::AudioOutputDevice> = Vec::new();
     let chosen = chosen_mic().filter(|id| devices.iter().any(|d| &d.id == id));
     let current = chosen.or_else(|| devices.iter().find(|d| d.is_default).map(|d| d.id.clone()));
@@ -345,15 +371,19 @@ pub fn set_mic(id: String) {
     if let Err(e) = crate::settings::Settings::update(dir, |settings| settings.call_mic = Some(id)) {
         tracing::warn!(error = %e, "can't save the call microphone");
     }
-    #[cfg(any(windows, target_os = "linux"))]
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     core_host::spawn(async {
+        if let Some(error) = microphone_refused().await {
+            show_message(mic_message(&error));
+            return;
+        }
         let _ = tokio::task::spawn_blocking(switch_mic).await;
     });
     core_host::host().hub.changed(Changes::CALLS);
 }
 
 /// A call sounding here moves to the microphone just chosen.
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 fn switch_mic() {
     let Some((route, old, uplink)) = state(|s| Some((s.route?, s.recorder.take()?, s.uplink.clone()?)))
     else {
@@ -434,15 +464,15 @@ struct Sink {
     route: Route,
     #[cfg(windows)]
     player: Mutex<Option<crate::win::audio_out::RoutedPlayer>>,
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     player: Mutex<Option<crate::win::audio_out::Player>>,
-    #[cfg(not(any(windows, target_os = "linux")))]
+    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
     player: Mutex<Option<()>>,
 }
 
 impl MicSink for Sink {
     fn config(&self, config: MirrorAudioConfig) {
-        #[cfg(any(windows, target_os = "linux"))]
+        #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
         if state(|s| s.route == Some(self.route)) {
             #[cfg(windows)]
             let player = crate::win::audio_out::RoutedPlayer::start(
@@ -450,7 +480,7 @@ impl MicSink for Sink {
                 config.rate,
                 u16::from(config.channels),
             );
-            #[cfg(target_os = "linux")]
+            #[cfg(any(target_os = "linux", target_os = "macos"))]
             let player = crate::win::audio_out::Player::start(config.rate, u16::from(config.channels));
             match player {
                 Ok(player) => *self.player.lock().unwrap_or_else(|e| e.into_inner()) = Some(player),
@@ -462,19 +492,19 @@ impl MicSink for Sink {
                 }
             }
         }
-        #[cfg(not(any(windows, target_os = "linux")))]
+        #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
         let _ = config;
     }
 
     fn audio(&self, _time_us: u64, mut data: Vec<u8>) {
-        #[cfg(any(windows, target_os = "linux"))]
+        #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
         if state(|s| s.route == Some(self.route))
             && let Some(player) = self.player.lock().unwrap_or_else(|e| e.into_inner()).as_mut()
         {
             crate::phone_sound::scale(&mut data, volume());
             player.push(data);
         }
-        #[cfg(not(any(windows, target_os = "linux")))]
+        #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
         let _ = &mut data;
     }
 

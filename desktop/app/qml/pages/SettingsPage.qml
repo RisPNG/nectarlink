@@ -2724,7 +2724,7 @@ Item {
 
                 // Calls through this PC (call.audio): what a phone call uses here.
                 Card {
-                    visible: Qt.platform.os === "windows" || Qt.platform.os === "linux"
+                    visible: Qt.platform.os === "windows" || Qt.platform.os === "linux" || Qt.platform.os === "osx"
                     width: parent.width
                     Column {
                         width: parent.width
@@ -2753,6 +2753,7 @@ Item {
                             }
                         }
                         ListRow {
+                            visible: Qt.platform.os !== "osx"
                             width: parent.width
                             iconPath: Icons.speaker
                             title: callOutputSheet.title

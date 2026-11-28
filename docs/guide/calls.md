@@ -83,6 +83,6 @@ On Linux, microphone capture uses the PulseAudio tools (`pactl` and `parec`) or 
 
 ## Limits
 
-- **Talking through your PC**: Needs Windows or Linux, `Elevated` on Android 13 or newer, and a phone whose audio system lets apps reach the call (Pixel phones do; others may not). There's no echo cancelling yet, so headphones work best.
+- **Talking through your PC** works on Windows, macOS and Linux. It requires `Elevated` on Android 13 or newer and a phone whose audio system supports call interception. On a Mac, allow NectarLink to use the microphone when prompted. You can also grant access under **System Settings › Privacy & Security › Microphone**. Calls play through the Mac's current sound output.
 - **In-Call Mute, Hold, Speaker, and DTMF Keypad**: Standard Android permissions allow third-party apps to answer and end calls (`TelecomManager`), but muting the microphone, toggling speakerphone, holding a call, and sending DTMF tones during a cellular call require `Elevated` on Android 12 or newer unless the app replaces your default phone dialer.
 - **Dual-SIM Selection**: When you place a call from the PC on a dual-SIM phone, Android uses the default calling SIM configured in your phone's SIM settings (or prompts on the phone if your SIM preference is set to "Ask every time").
