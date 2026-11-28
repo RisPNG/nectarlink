@@ -2162,4 +2162,7 @@
     <string name="transfer_too_many_picked">一次最多可選 %1$d 個檔案。請分成小批傳送，或改為傳送資料夾。</string>
     <string name="elevated_running_wireless">已開啟（透過無線偵錯啟動）。</string>
     <string name="elevated_running_usb">已開啟（透過 USB 偵錯啟動）。</string>
+    <string name="home_elevated_on">Elevated 已開啟</string>
+    <string name="home_elevated_off">Elevated 已關閉</string>
+    <string name="home_elevated_find_wireless">在 Android 設定中尋找無線偵錯</string>
 </resources>
