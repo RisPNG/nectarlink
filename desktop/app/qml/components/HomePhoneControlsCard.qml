@@ -42,8 +42,10 @@ HomeCardFrame {
                 return
             if (id === "hotspot")
                 phoneControls.hotspotActive = !phoneControls.hotspotActive
-            else if (id === "keep_sound_on_phone")
+            else if (id === "keep_sound_on_phone") {
+                keepSoundSwitch.requestedSetting = undefined
                 phoneControls.keepSoundChangePending = false
+            }
         }
         function onPhoneSoundPreferenceApplied(device) {
             if (device === home.deviceId)
@@ -242,19 +244,39 @@ HomeCardFrame {
 
         // Whether the phone keeps playing the sound itself too, from its next session.
         SwitchBar {
+            id: keepSoundSwitch
             readonly property var setting: phoneControls.state ? phoneControls.state.keep_sound_on_phone : undefined
-            readonly property bool soundOn: (MediaList.revision >= 0 ? MediaList.phoneSoundState(home.deviceId) : "off") !== "off"
+            // The acknowledgement can arrive before the updated phone snapshot.
+            property var requestedSetting
+            readonly property var confirmedSetting: !phoneControls.keepSoundChangePending && typeof requestedSetting === "boolean"
+                ? requestedSetting : setting
+            readonly property string sound: MediaList.revision >= 0 ? MediaList.phoneSoundState(home.deviceId) : "off"
+            readonly property bool hasSession: sound === "asking" || sound === "playing"
+            property var sessionSetting
+            onSettingChanged: requestedSetting = undefined
+            onSoundChanged: {
+                if (sound === "asking" || (sound === "playing" && sessionSetting === undefined))
+                    sessionSetting = confirmedSetting
+                else if (sound !== "playing")
+                    sessionSetting = undefined
+            }
+            onConfirmedSettingChanged: {
+                if (hasSession && sessionSetting === undefined)
+                    sessionSetting = confirmedSetting
+            }
             width: parent.width
             visible: sections.extrasShown && phoneControls.shows("phoneSound") && typeof setting === "boolean"
             enabled: !phoneControls.keepSoundChangePending
             iconPath: Icons.phone
             title: qsTranslate("HomePage", "Keep sound playing on the phone")
-            caption: soundOn ? qsTranslate("HomePage", "Applies to the next session") : ""
-            checked: setting === true
+            caption: hasSession && typeof sessionSetting === "boolean" && typeof confirmedSetting === "boolean"
+                && confirmedSetting !== sessionSetting ? qsTranslate("HomePage", "Applies to the next session") : ""
+            checked: confirmedSetting === true
             onToggled: (on) => {
-                if (visible && enabled)
-                    phoneControls.keepSoundChangePending =
-                        AppController.setPhoneToggle(home.deviceId, "keep_sound_on_phone", String(on))
+                if (visible && enabled && AppController.setPhoneToggle(home.deviceId, "keep_sound_on_phone", String(on))) {
+                    phoneControls.keepSoundChangePending = true
+                    requestedSetting = on
+                }
             }
         }
 
