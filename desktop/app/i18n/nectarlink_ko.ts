@@ -9716,6 +9716,16 @@ What it needs
         <source>Webcam source</source>
         <translation>웹캠 소스</translation>
     </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="1829"/>
+        <source>Elevated on</source>
+        <translation>Elevated 켜짐</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="1829"/>
+        <source>Elevated off</source>
+        <translation>Elevated 꺼짐</translation>
+    </message>
 </context>
 <context>
     <name>Hotspot</name>

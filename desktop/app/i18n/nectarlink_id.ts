@@ -9881,6 +9881,16 @@ Kebutuhannya
         <source>Webcam source</source>
         <translation>Sumber webcam</translation>
     </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="1829"/>
+        <source>Elevated on</source>
+        <translation>Elevated aktif</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="1829"/>
+        <source>Elevated off</source>
+        <translation>Elevated nonaktif</translation>
+    </message>
 </context>
 <context>
     <name>Hotspot</name>
