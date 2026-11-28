@@ -12870,9 +12870,9 @@ Nó cần gì
         <translation>Đầu ra theo ứng dụng cần ứng dụng Android đã cập nhật và chế độ Elevated.</translation>
     </message>
     <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="149"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="155"/>
         <source>Getting the phone&apos;s apps…</source>
-        <translation type="unfinished">Đang lấy ứng dụng của điện thoại…</translation>
+        <translation>Đang lấy ứng dụng của điện thoại…</translation>
     </message>
     <message>
         <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="148"/>
@@ -19589,7 +19589,7 @@ Nó cần gì
     <message>
         <location filename="rust_strings.h" line="980"/>
         <source>Couldn&apos;t start app audio outputs. Check that NectarLink is Elevated on the phone, then try again.</source>
-        <translation type="unfinished"></translation>
+        <translation>Không thể bắt đầu đầu ra âm thanh theo ứng dụng. Hãy kiểm tra NectarLink trên điện thoại đang ở chế độ Elevated rồi thử lại.</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="979"/>

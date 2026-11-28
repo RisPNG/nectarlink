@@ -12890,9 +12890,9 @@ What it needs
         <translation>На каждом телефоне можно задать выходы для %1 приложений. Удалите один выход перед добавлением нового.</translation>
     </message>
     <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="149"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="155"/>
         <source>Getting the phone&apos;s apps…</source>
-        <translation type="unfinished">Получение списка приложений телефона…</translation>
+        <translation>Получаем приложения телефона…</translation>
     </message>
     <message>
         <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="109"/>
@@ -19710,7 +19710,7 @@ What it needs
     <message>
         <location filename="rust_strings.h" line="980"/>
         <source>Couldn&apos;t start app audio outputs. Check that NectarLink is Elevated on the phone, then try again.</source>
-        <translation type="unfinished"></translation>
+        <translation>Не удалось запустить аудиовыходы приложений. Убедитесь, что NectarLink на телефоне работает в режиме Elevated, и повторите попытку.</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="985"/>
