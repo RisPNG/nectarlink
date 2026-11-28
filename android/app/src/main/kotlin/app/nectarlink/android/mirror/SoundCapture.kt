@@ -16,10 +16,12 @@ import android.util.Log
 import androidx.core.content.ContextCompat
 import app.nectarlink.android.elevated.Elevated
 import app.nectarlink.android.elevated.ElevatedAudioStream
+import app.nectarlink.core.MirrorAudioRoutes
 import app.nectarlink.core.MirrorSendResult
 import app.nectarlink.core.MirrorStream
 import app.nectarlink.core.VideoPacketKind
 import app.nectarlink.core.mirrorAudioConfig
+import app.nectarlink.core.mirrorRoutedSoundConfig
 import app.nectarlink.services.client.NectarlinkServiceContract
 
 /**
@@ -32,6 +34,7 @@ import app.nectarlink.services.client.NectarlinkServiceContract
 class SoundCapture(
     private val projection: MediaProjection?,
     private val stream: MirrorStream,
+    private val audioRoutes: MirrorAudioRoutes? = null,
     /** Called once the sound stops (the PC stopped listening, or capture failed). */
     private val onEnded: () -> Unit = {},
 ) {
@@ -54,6 +57,14 @@ class SoundCapture(
 
     @SuppressLint("MissingPermission")
     fun start() {
+        if (audioRoutes != null) {
+            running = true
+            thread = Thread({ runRouted(audioRoutes) }, "app-sound-capture").apply {
+                priority = Thread.MAX_PRIORITY
+                start()
+            }
+            return
+        }
         val proj = projection
         if (proj != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val record = runCatching {
@@ -132,6 +143,49 @@ class SoundCapture(
             onEnded()
         }
     }
+
+    private fun runRouted(routes: MirrorAudioRoutes) {
+        var finishedWithConfig = false
+        try {
+            val routed = Elevated.openRoutedAudio(routes.apps, keepOnPhone = false)
+            if (routed == null) {
+                if (running) {
+                    stream.finishWithConfig(routedConfig(routes.nonce, emptyList()))
+                    finishedWithConfig = true
+                }
+                return
+            }
+            routed.stream.use { socket ->
+                elevatedSocket = socket
+                if (!running || stream.send(VideoPacketKind.CONFIG, 0u, routedConfig(routes.nonce, routed.slots)) == MirrorSendResult.CLOSED) return
+                val input = socket.inputStream
+                val packet = ByteArray(PACKET_BYTES + 1)
+                val started = SystemClock.elapsedRealtimeNanos()
+                while (running) {
+                    var filled = 0
+                    while (filled < packet.size && running) {
+                        val count = input.read(packet, filled, packet.size - filled)
+                        if (count <= 0) return
+                        filled += count
+                    }
+                    if (!running || packet[0].toUByte() !in routed.slots) return
+                    sentSound = true
+                    val time = ((SystemClock.elapsedRealtimeNanos() - started) / 1000).toULong()
+                    if (stream.send(VideoPacketKind.FRAME, time, packet.copyOf()) == MirrorSendResult.CLOSED) return
+                }
+            }
+        } catch (e: Exception) {
+            if (running) Log.w(TAG, "app sound capture stopped", e)
+        } finally {
+            elevatedSocket = null
+            running = false
+            if (!finishedWithConfig) stream.end()
+            onEnded()
+        }
+    }
+
+    private fun routedConfig(nonce: ULong, slots: List<UByte>): ByteArray =
+        mirrorRoutedSoundConfig(RATE.toUInt(), CHANNELS.toUByte(), nonce, ByteArray(slots.size) { slots[it].toByte() })
 
     private fun runElevated() {
         try {

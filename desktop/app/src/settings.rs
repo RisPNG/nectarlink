@@ -1247,6 +1247,43 @@ pub fn set_clear_photo_thumbnails_on_disconnect(on: bool) {
     CLEAR_PHOTO_THUMBNAILS_ON_DISCONNECT.store(on, std::sync::atomic::Ordering::Relaxed);
 }
 
+/// App endpoint overrides, keyed by the paired phone and Android package.
+pub(crate) type PhoneAppOutputs =
+    std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>>;
+
+pub(crate) static PHONE_APP_OUTPUTS: std::sync::LazyLock<tokio::sync::watch::Sender<PhoneAppOutputs>> =
+    std::sync::LazyLock::new(|| tokio::sync::watch::channel(PhoneAppOutputs::default()).0);
+
+/// Removing an override inherits the global output. An empty endpoint
+/// explicitly uses the Windows system default.
+pub(crate) fn set_phone_app_output(device: String, package: String, endpoint: Option<String>) -> bool {
+    if !nectarlink_protocol::messages::is_package_name(&package) {
+        return false;
+    }
+    let mut accepted = true;
+    PHONE_APP_OUTPUTS.send_if_modified(|all| {
+        let Some(endpoint) = endpoint else {
+            let Some(apps) = all.get_mut(&device) else { return false };
+            let removed = apps.remove(&package).is_some();
+            if apps.is_empty() {
+                all.remove(&device);
+            }
+            return removed;
+        };
+        let apps = all.entry(device).or_default();
+        if apps.get(&package) == Some(&endpoint) {
+            return false;
+        }
+        if apps.len() >= nectarlink_core::MAX_SOUND_APPS && !apps.contains_key(&package) {
+            accepted = false;
+            return false;
+        }
+        apps.insert(package, endpoint);
+        true
+    });
+    accepted
+}
+
 /// How loud a phone's sound plays here, `0..=100` of what it sends (#577).
 pub fn phone_sound_volume() -> u8 {
     PHONE_SOUND_VOLUME.load(std::sync::atomic::Ordering::Relaxed)
@@ -1866,6 +1903,9 @@ pub struct Settings {
     /// The Windows playback endpoint for phone sound. `None` uses the system default.
     #[serde(default)]
     pub phone_sound_output: Option<String>,
+    /// Windows output overrides for individual apps on paired phones.
+    #[serde(default)]
+    pub(crate) phone_app_outputs: PhoneAppOutputs,
     /// The battery level that counts as low, in percent (default 15).
     #[serde(default = "default_battery_low_threshold", alias = "battery_low_threshold")]
     pub battery_low_threshold: u8,
@@ -2319,6 +2359,7 @@ impl Default for Settings {
             phone_sound_buffer_ms: default_sound_buffer_ms(),
             phone_sound_volume: default_phone_sound_volume(),
             phone_sound_output: None,
+            phone_app_outputs: PhoneAppOutputs::default(),
             ui_scale: default_ui_scale(),
             text_size: default_percent(),
             font_family: String::new(),
@@ -2566,6 +2607,7 @@ impl Settings {
         set_phone_sound_volume(self.phone_sound_volume);
         #[cfg(windows)]
         PHONE_SOUND_OUTPUT.send_replace(self.phone_sound_output.clone());
+        PHONE_APP_OUTPUTS.send_replace(self.phone_app_outputs.clone());
         set_keep_screen_off_phones(self.keep_screen_off.clone());
         set_own_name(self.own_name.clone());
         set_device_nicknames(self.device_nicknames.clone());
@@ -2962,6 +3004,11 @@ mod tests {
             phone_sound_buffer_ms: 200,
             phone_sound_volume: 60,
             phone_sound_output: Some("{0.0.0.00000000}.{output}".into()),
+            phone_app_outputs: PhoneAppOutputs::from([(
+                "abc".into(),
+                [("com.example.music".into(), "speaker".into()), ("com.example.notes".into(), String::new())]
+                    .into(),
+            )]),
             ui_scale: 125,
             text_size: 112,
             font_family: "Microsoft YaHei UI".into(),
@@ -3273,6 +3320,7 @@ mod tests {
         assert_eq!(loaded.theme, Theme::Graphite);
         assert_eq!(loaded.seed, "wallpaper");
         assert_eq!(loaded.phone_sound_output, None);
+        assert!(loaded.phone_app_outputs.is_empty());
 
         fs::write(dir.path().join(FILE_NAME), "{ not json").unwrap();
         assert_eq!(Settings::load(dir.path()), Settings::default());

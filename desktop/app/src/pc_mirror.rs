@@ -4882,6 +4882,7 @@ mod imp {
                 window: None,
                 no_prompt: false,
                 notification_key: None,
+                audio_routes: None,
             }
         }
 

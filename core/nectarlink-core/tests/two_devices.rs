@@ -4,7 +4,10 @@
 use std::{
     future::Future,
     net::SocketAddr,
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicU64, Ordering},
+    },
     time::Duration,
 };
 
@@ -1027,6 +1030,7 @@ impl Platform for RecordingPlatform {
 #[derive(Debug, Default)]
 struct ScreenSink {
     got: Mutex<Vec<String>>,
+    audio_nonce: AtomicU64,
 }
 
 impl nectarlink_core::MirrorSink for ScreenSink {
@@ -1043,8 +1047,18 @@ impl nectarlink_core::MirrorSink for ScreenSink {
     fn ended(&self) {
         self.got.lock().unwrap().push("ended".into());
     }
+    fn accepts_audio_stream(&self, routed: bool) -> bool {
+        routed == (self.audio_nonce.load(Ordering::Relaxed) != 0)
+    }
+    fn accepts_audio_config(&self, config: &nectarlink_core::MirrorAudioConfig) -> bool {
+        self.audio_nonce.load(Ordering::Relaxed) == config.routes.as_ref().map_or(0, |r| r.nonce)
+    }
     fn audio_config(&self, config: nectarlink_core::MirrorAudioConfig) {
-        self.got.lock().unwrap().push(format!("sound {} Hz x{}", config.rate, config.channels));
+        let description = match config.routes {
+            Some(routes) => format!("routes {} {:?}", routes.nonce, routes.slots),
+            None => format!("sound {} Hz x{}", config.rate, config.channels),
+        };
+        self.got.lock().unwrap().push(description);
     }
     fn audio(&self, time_us: u64, data: Vec<u8>) {
         self.got.lock().unwrap().push(format!("sound {time_us} {}", data.len()));
@@ -2137,6 +2151,7 @@ async fn a_video_stream_outlasts_its_reports() {
         window: None,
         no_prompt: false,
         notification_key: None,
+        audio_routes: None,
     };
     with_timeout("start", pc.node.mirror_start(phone_id, options)).await.unwrap();
     let stream = Arc::new(with_timeout("open", phone.node.mirror_open(pc_id)).await.unwrap());
@@ -3492,6 +3507,7 @@ async fn the_phone_sound_plays_on_the_pc_without_its_screen() {
         window: None,
         no_prompt: false,
         notification_key: None,
+        audio_routes: None,
     };
 
     // An older phone: no mirror.sound, so the request is refused, not
@@ -3533,6 +3549,7 @@ async fn the_phone_sound_plays_on_the_pc_without_its_screen() {
         codec: nectarlink_core::MIRROR_PCM.into(),
         rate: 48_000,
         channels: 2,
+        routes: None,
     };
     let sender = sound.clone();
     let sent = tokio::task::spawn_blocking(move || {
@@ -3574,6 +3591,91 @@ async fn the_phone_sound_plays_on_the_pc_without_its_screen() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn app_audio_accepts_only_the_current_stream_and_delivers_a_final_config() {
+    use nectarlink_core::{
+        MIRROR_LISTEN, MIRROR_PCM, MIRROR_SOUND, MIRROR_SOUND_ROUTES, MirrorAudioConfig,
+        MirrorAudioRouteConfig, MirrorAudioRoutes, MirrorSend, MirrorStart, MirrorStream, PacketKind,
+    };
+    async fn packet(stream: &Arc<MirrorStream>, kind: PacketKind, data: Vec<u8>) -> MirrorSend {
+        let stream = stream.clone();
+        tokio::task::spawn_blocking(move || stream.send(kind, 0, data)).await.unwrap()
+    }
+
+    let mut pc = device_with("Desktop", DeviceKind::Desktop, &[MIRROR_LISTEN]).await;
+    let mut phone = device_with("Phone", DeviceKind::Phone, &[MIRROR_SOUND, MIRROR_SOUND_ROUTES]).await;
+    pair_qr(&mut pc, &mut phone).await;
+    let (pc_id, phone_id) = (pc.node.device_id(), phone.node.device_id());
+    // App routes have a catalog even without support for app windows.
+    let apps = pc.node.mirror_apps(phone_id).await.unwrap();
+    assert!(apps.iter().any(|app| app.pkg == "com.example.chat"));
+
+    let screen = &pc.platform.screen;
+    screen.audio_nonce.store(7, Ordering::Relaxed);
+    let request = MirrorStart {
+        max_size: 0,
+        fps: 0,
+        bitrate: 0,
+        audio: true,
+        session: 0,
+        app: None,
+        stay_awake: false,
+        screen_off: false,
+        watch: None,
+        sound_only: true,
+        display: None,
+        app_user: None,
+        window: None,
+        no_prompt: false,
+        notification_key: None,
+        audio_routes: Some(MirrorAudioRoutes { nonce: 7, apps: vec!["com.example.chat".into()] }),
+    };
+    pc.node.mirror_start(phone_id, request).await.unwrap();
+    let plain = MirrorAudioConfig { codec: MIRROR_PCM.into(), rate: 48_000, channels: 2, routes: None };
+    let format = |nonce, slots| {
+        MirrorAudioConfig { routes: Some(MirrorAudioRouteConfig { nonce, slots }), ..plain.clone() }.to_cbor()
+    };
+    let audio = Arc::new(phone.node.mirror_open_routed_audio(pc_id).await.unwrap());
+    assert_eq!(packet(&audio, PacketKind::Config, format(7, vec![0, 1])).await, MirrorSend::Queued);
+    with_timeout("accepted app stream", async {
+        while screen.got.lock().unwrap().is_empty() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await;
+
+    let stale = Arc::new(phone.node.mirror_open_routed_audio(pc_id).await.unwrap());
+    let late_legacy = Arc::new(phone.node.mirror_open_audio(pc_id).await.unwrap());
+    packet(&stale, PacketKind::Config, format(6, vec![0, 1])).await;
+    packet(&late_legacy, PacketKind::Config, plain.to_cbor()).await;
+    with_timeout("both stale openers rejected", async {
+        while !stale.is_closed() || !late_legacy.is_closed() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await;
+    assert_eq!(packet(&audio, PacketKind::Frame, vec![1, 0, 0, 0, 0]).await, MirrorSend::Queued);
+    with_timeout("tagged frame", async {
+        while screen.got.lock().unwrap().len() < 2 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await;
+    assert_eq!(*screen.got.lock().unwrap(), ["routes 7 [0, 1]", "sound 0 5"]);
+
+    screen.audio_nonce.store(8, Ordering::Relaxed);
+    let failed = phone.node.mirror_open_routed_audio(pc_id).await.unwrap();
+    let bytes = format(8, vec![]);
+    assert!(tokio::task::spawn_blocking(move || failed.finish_with_config(bytes)).await.unwrap());
+    with_timeout("final config before end", async {
+        while screen.got.lock().unwrap().len() < 4 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await;
+    assert_eq!(*screen.got.lock().unwrap(), ["routes 7 [0, 1]", "sound 0 5", "routes 8 []", "sound ended"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn the_phone_screen_streams_to_the_pc() {
     use nectarlink_core::{MirrorSend, PacketKind};
     let mut pc = device_with(
@@ -3611,6 +3713,7 @@ async fn the_phone_screen_streams_to_the_pc() {
         window: None,
         no_prompt: false,
         notification_key: None,
+        audio_routes: None,
     };
     with_timeout("start", pc.node.mirror_start(phone_id, options)).await.unwrap();
     assert_eq!(*phone.platform.mirror_asks.lock().unwrap(), ["start 1920 with sound"]);
@@ -3649,6 +3752,7 @@ async fn the_phone_screen_streams_to_the_pc() {
         codec: nectarlink_core::MIRROR_PCM.into(),
         rate: 48_000,
         channels: 2,
+        routes: None,
     };
     let sender = sound.clone();
     let sent = tokio::task::spawn_blocking(move || {
@@ -3989,6 +4093,7 @@ async fn phone_apps_open_in_windows_of_their_own() {
         window: None,
         no_prompt: false,
         notification_key: None,
+        audio_routes: None,
     };
 
     // Not Elevated yet: no apps, no app windows.
@@ -9966,6 +10071,7 @@ async fn usb_transport_carries_features_when_wifi_unavailable() {
         window: None,
         no_prompt: false,
         notification_key: None,
+        audio_routes: None,
     };
     with_timeout("start mirror over USB", pc.node.mirror_start(phone_id, options)).await.unwrap();
     let stream = Arc::new(with_timeout("open mirror over USB", phone.node.mirror_open(pc_id)).await.unwrap());
@@ -10029,6 +10135,7 @@ async fn a_phone_can_only_list_and_view_windows_from_a_pc_that_shares_its_screen
         notification_key: None,
         app_user: None,
         no_prompt: false,
+        audio_routes: None,
     };
 
     let denied = with_timeout("list without consent", phone.node.mirror_windows(pc_id)).await;
@@ -10110,6 +10217,7 @@ async fn a_phone_picks_which_of_the_pcs_screens_it_views() {
         window: None,
         no_prompt: false,
         notification_key: None,
+        audio_routes: None,
     };
     with_timeout("view the second screen", phone.node.mirror_start(pc_id, second)).await.unwrap();
     assert_eq!(*pc.platform.mirror_asks.lock().unwrap(), ["start 1280 on screen 1"]);
@@ -10146,6 +10254,7 @@ async fn a_phone_viewing_a_pc_asks_for_its_sound_only_where_it_is_sent() {
         window: None,
         no_prompt: false,
         notification_key: None,
+        audio_routes: None,
     };
 
     let mut phone = device_with("Pixel", DeviceKind::Phone, &[nectarlink_core::MIRROR_VIEW]).await;
@@ -10208,6 +10317,7 @@ async fn pc_mirror_stop_with_concurrent_requests(ordered: bool) {
         window: None,
         no_prompt: false,
         notification_key: None,
+        audio_routes: None,
     };
     with_timeout("first screen start", phone.node.mirror_start(pc_id, options.clone())).await.unwrap();
     let (entered, waiting) = tokio::sync::oneshot::channel();
@@ -10276,6 +10386,7 @@ async fn reverse_mirror_requires_pc_consent_and_remote_input_toggle() {
         window: None,
         no_prompt: false,
         notification_key: None,
+        audio_routes: None,
     };
 
     // (a) A paired phone calling `mirror_start` against a PC is denied by default
@@ -11169,6 +11280,7 @@ async fn play_on_phone_lets_the_phone_watch_only_what_the_pc_offered() {
         window: None,
         no_prompt: false,
         notification_key: None,
+        audio_routes: None,
     };
 
     // Not offered: the phone can't watch, and the PC isn't asked to share its screen.
@@ -11268,7 +11380,12 @@ async fn a_calls_sound_moves_to_the_pc_and_back() {
     with_timeout("call_audio_start", pc.node.call_audio_start(phone_id, "c1".into())).await.unwrap();
     assert_eq!(*phone.platform.call_audio_asks.lock().unwrap(), ["start c1"]);
 
-    let config = MirrorAudioConfig { codec: nectarlink_core::MIRROR_PCM.into(), rate: 16_000, channels: 1 };
+    let config = MirrorAudioConfig {
+        codec: nectarlink_core::MIRROR_PCM.into(),
+        rate: 16_000,
+        channels: 1,
+        routes: None,
+    };
     async fn send(
         stream: nectarlink_core::MirrorStream,
         config: &MirrorAudioConfig,
@@ -11370,7 +11487,12 @@ async fn a_test_sound_goes_to_the_phone_and_comes_back_with_no_call() {
     // No call needed.
     with_timeout("test start", pc.node.call_audio_test_start(phone_id)).await.unwrap();
     let up = Arc::new(with_timeout("test uplink", pc.node.call_audio_test_open(phone_id)).await.unwrap());
-    let config = MirrorAudioConfig { codec: nectarlink_core::MIRROR_PCM.into(), rate: 16_000, channels: 1 };
+    let config = MirrorAudioConfig {
+        codec: nectarlink_core::MIRROR_PCM.into(),
+        rate: 16_000,
+        channels: 1,
+        routes: None,
+    };
     let sender = up.clone();
     let sent = tokio::task::spawn_blocking(move || {
         [
@@ -11443,7 +11565,12 @@ async fn a_call_ringing_on_the_phone_ends_a_sound_test() {
 
     with_timeout("test start", pc.node.call_audio_test_start(phone_id)).await.unwrap();
     let up = Arc::new(with_timeout("test uplink", pc.node.call_audio_test_open(phone_id)).await.unwrap());
-    let config = MirrorAudioConfig { codec: nectarlink_core::MIRROR_PCM.into(), rate: 16_000, channels: 1 };
+    let config = MirrorAudioConfig {
+        codec: nectarlink_core::MIRROR_PCM.into(),
+        rate: 16_000,
+        channels: 1,
+        routes: None,
+    };
     let sender = up.clone();
     let sent = tokio::task::spawn_blocking(move || {
         [
@@ -11561,7 +11688,12 @@ async fn a_phone_streams_its_microphone_when_its_user_agrees() {
 
     // The user agreed: the phone streams 48 kHz mono.
     let stream = Arc::new(with_timeout("mic_open", phone.node.mic_open(pc_id)).await.unwrap());
-    let config = MirrorAudioConfig { codec: nectarlink_core::MIRROR_PCM.into(), rate: 48_000, channels: 1 };
+    let config = MirrorAudioConfig {
+        codec: nectarlink_core::MIRROR_PCM.into(),
+        rate: 48_000,
+        channels: 1,
+        routes: None,
+    };
     let sender = stream.clone();
     let sent = tokio::task::spawn_blocking(move || {
         [
@@ -11611,7 +11743,12 @@ async fn a_phone_can_start_its_microphone_for_a_pc_itself() {
 
     // Started on the phone, as the webcam can be: the PC never asked.
     let stream = Arc::new(with_timeout("mic_open", phone.node.mic_open(pc_id)).await.unwrap());
-    let config = MirrorAudioConfig { codec: nectarlink_core::MIRROR_PCM.into(), rate: 48_000, channels: 1 };
+    let config = MirrorAudioConfig {
+        codec: nectarlink_core::MIRROR_PCM.into(),
+        rate: 48_000,
+        channels: 1,
+        routes: None,
+    };
     let sender = stream.clone();
     let sent = tokio::task::spawn_blocking(move || sender.send(PacketKind::Config, 0, config.to_cbor()))
         .await
@@ -11660,7 +11797,12 @@ async fn a_pc_without_mic_listen_refuses_a_phones_microphone() {
     let mut phone = device_with("Pixel", DeviceKind::Phone, &[MIC_STREAM]).await;
     pair_qr(&mut pc, &mut phone).await;
     let stream = Arc::new(with_timeout("mic_open", phone.node.mic_open(pc.node.device_id())).await.unwrap());
-    let config = MirrorAudioConfig { codec: nectarlink_core::MIRROR_PCM.into(), rate: 48_000, channels: 1 };
+    let config = MirrorAudioConfig {
+        codec: nectarlink_core::MIRROR_PCM.into(),
+        rate: 48_000,
+        channels: 1,
+        routes: None,
+    };
     let sender = stream.clone();
     tokio::task::spawn_blocking(move || sender.send(PacketKind::Config, 0, config.to_cbor())).await.unwrap();
     tokio::time::sleep(Duration::from_millis(500)).await;
@@ -12011,6 +12153,7 @@ async fn one_time_screen_consent_ends_with_the_pairing() {
         window: None,
         no_prompt: false,
         notification_key: None,
+        audio_routes: None,
     };
 
     // "Allow once" lets the phone view the PC's screen during this connection
@@ -13126,6 +13269,7 @@ async fn mirroring_needs_the_phone_near_and_stops_when_it_moves_away() {
         window: None,
         no_prompt: false,
         notification_key: None,
+        audio_routes: None,
     };
 
     let control_room = ProximitySettings { control: true, ..Default::default() };

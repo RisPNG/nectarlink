@@ -794,10 +794,13 @@ static const char *const nectarlink_rust_strings[] = {
     QT_TRANSLATE_NOOP("PhonePicker", "The phone isn't connected."), // desktop/app/src/phone_picker.rs
     QT_TRANSLATE_NOOP("PhoneSound", "%1 couldn't ask to share its sound. Restart Elevated on the phone if it's running, or check that NectarLink can show notifications there."), // desktop/app/src/phone_sound.rs
     QT_TRANSLATE_NOOP("PhoneSound", "%1 didn't start sharing its sound. Try again."), // desktop/app/src/phone_sound.rs
+    QT_TRANSLATE_NOOP("PhoneSound", "Check your app audio outputs and try again."), // desktop/app/src/phone_sound.rs
+    QT_TRANSLATE_NOOP("PhoneSound", "Couldn't start app audio outputs. Check that NectarLink is Elevated on the phone, then try again."), // desktop/app/src/phone_sound/routes.rs
     QT_TRANSLATE_NOOP("PhoneSound", "Mirroring is turned off for this phone."), // desktop/app/src/phone_sound.rs
     QT_TRANSLATE_NOOP("PhoneSound", "The phone isn't connected."), // desktop/app/src/phone_sound.rs
     QT_TRANSLATE_NOOP("PhoneSound", "The phone's sound can't play on this PC: it needs pacat, pw-play or aplay. Install pulseaudio-utils or pipewire-bin, then try again."), // desktop/app/src/phone_sound.rs
     QT_TRANSLATE_NOOP("PhoneSound", "The phone's sound can't play on this PC: its speakers couldn't be started."), // desktop/app/src/phone_sound.rs
+    QT_TRANSLATE_NOOP("PhoneSound", "Update NectarLink on %1 and turn on Elevated mode to use app audio outputs."), // desktop/app/src/phone_sound.rs
     QT_TRANSLATE_NOOP("PhoneSound", "Update NectarLink on %1 to play its sound here."), // desktop/app/src/phone_sound.rs
     QT_TRANSLATE_NOOP("PhotoBackup", "Can't write to the backup folder."), // desktop/app/src/photo_backup.rs
     QT_TRANSLATE_NOOP("PhotoBackup", "Copying, %1 left"), // desktop/app/src/bridge/photo_backup.rs

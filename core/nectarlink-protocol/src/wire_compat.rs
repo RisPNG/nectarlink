@@ -701,7 +701,7 @@ fn registry() -> Vec<(&'static str, Check, Typed)> {
         MirrorInput => mirror_inputs,
         TouchAction, PointerEdge, PointerEnter, PointerScreen, PointerMove, PointerAt, PenContact, PenTool,
         PenSample, PenReport, MirrorConfig,
-        MirrorAudioConfig, ElevatedUsbStart, ElevatedUsbReady, WebcamStart, WebcamConfig, CameraCaptureMode,
+        MirrorAudioConfig, MirrorAudioRouteConfig, MirrorAudioRoutes, ElevatedUsbStart, ElevatedUsbReady, WebcamStart, WebcamConfig, CameraCaptureMode,
         CameraCaptureRequest, CameraCaptureOk, CameraCaptureCancel, CameraCaptureResultMeta, SmsThread, SmsPart,
         SmsMessage, SmsThreadsGet, SmsThreads, SmsMessagesGet, SmsMessages, SmsAttachment, SmsSend, SmsPartGet,
         SmsPartData, SmsMarkRead, SmsMarkUnread, SmsDelete, SmsChanged, CallControls,

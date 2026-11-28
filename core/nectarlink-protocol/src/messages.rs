@@ -1678,11 +1678,16 @@ pub mod mirror {
     /// Offered by phones that share their sound on its own, without the
     /// screen (`MirrorStart::sound_only`).
     pub const SOUND: &str = "mirror.sound";
+    /// Offered by phones that can share separate app audio streams in sound-only mode.
+    pub const SOUND_ROUTES: &str = "mirroring.sound.routes";
+    /// The maximum number of app-specific routes in one sound-only request.
+    pub const MAX_SOUND_APPS: usize = 8;
     /// Offered by devices that keep the phone's sound on the PC at its own
     /// volume and share it both ways (`mirror.volume`, #577): the PC's slider,
     /// and the phone's volume keys while its sound plays on the PC.
     pub const VOLUME: &str = "mirror.volume";
     pub const OP_AUDIO: &str = "audio";
+    pub const OP_AUDIO_ROUTES: &str = "audio_routes";
     /// 16-bit little-endian PCM, channels interleaved.
     pub const PCM: &str = "pcm_s16le";
     /// Offered by phones that run an app on a display of its own, shown in
@@ -1858,6 +1863,27 @@ pub fn is_app_key(key: &str) -> bool {
     parse_app_key(key).is_some()
 }
 
+/// Request for separate playback from the named Android packages, in slot order.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MirrorAudioRoutes {
+    /// Identifies this request when the phone opens its audio stream.
+    pub nonce: u64,
+    /// Unique package names, with the first assigned slot 1.
+    pub apps: Vec<String>,
+}
+
+impl MirrorAudioRoutes {
+    pub fn is_valid(&self) -> bool {
+        self.nonce != 0
+            && (1..=mirror::MAX_SOUND_APPS).contains(&self.apps.len())
+            && self
+                .apps
+                .iter()
+                .enumerate()
+                .all(|(index, app)| is_package_name(app) && !self.apps[..index].contains(app))
+    }
+}
+
 /// Body of `mirror.start`: show me your screen.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MirrorStart {
@@ -1920,6 +1946,9 @@ pub struct MirrorStart {
     /// [`mirror::NOTIFICATION_LINK`]; others ignore it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notification_key: Option<String>,
+    /// Separate audio from selected apps in a sound-only session.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audio_routes: Option<MirrorAudioRoutes>,
 }
 
 impl MirrorStart {
@@ -1947,13 +1976,15 @@ impl MirrorStart {
                 && self.notification_key.is_none()
                 && self.watch.is_none()
                 && !self.stay_awake
-                && !self.screen_off;
+                && !self.screen_off
+                && self.audio_routes.as_ref().is_none_or(MirrorAudioRoutes::is_valid);
         }
         let watch_ok = self
             .watch
             .as_ref()
             .is_none_or(|p| self.app.is_none() && (1..=media_limits::ID_BYTES).contains(&p.len()));
-        watch_ok
+        self.audio_routes.is_none()
+            && watch_ok
             && match &self.app {
                 None => {
                     self.session == mirror::SCREEN
@@ -2532,6 +2563,30 @@ pub struct MirrorAudioConfig {
     /// Samples per second.
     pub rate: u32,
     pub channels: u8,
+    /// Present only on the routed sound stream.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub routes: Option<MirrorAudioRouteConfig>,
+}
+
+/// The result of setting up separate capture for the requested Android apps.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MirrorAudioRouteConfig {
+    /// The nonce from the matching request.
+    pub nonce: u64,
+    /// Captured slots, with slot 0 for the rest of the phone's audio. An empty
+    /// list reports that separate capture could not be started.
+    pub slots: Vec<u8>,
+}
+
+impl MirrorAudioRouteConfig {
+    pub fn is_valid(&self) -> bool {
+        self.nonce != 0
+            && self.slots.len() <= mirror::MAX_SOUND_APPS + 1
+            && (self.slots.is_empty() || self.slots.contains(&0))
+            && self.slots.iter().enumerate().all(|(index, slot)| {
+                usize::from(*slot) <= mirror::MAX_SOUND_APPS && !self.slots[..index].contains(slot)
+            })
+    }
 }
 
 impl MirrorAudioConfig {
@@ -2547,7 +2602,10 @@ impl MirrorAudioConfig {
 
     /// A format this version can play: PCM, 8-96 kHz, mono or stereo.
     pub fn is_valid(&self) -> bool {
-        self.codec == mirror::PCM && (8_000..=96_000).contains(&self.rate) && (1..=2).contains(&self.channels)
+        self.codec == mirror::PCM
+            && (8_000..=96_000).contains(&self.rate)
+            && (1..=2).contains(&self.channels)
+            && self.routes.as_ref().is_none_or(MirrorAudioRouteConfig::is_valid)
     }
 
     /// Bytes in one sample frame (a sample for each channel).
@@ -6902,6 +6960,7 @@ name"
             window: None,
             no_prompt: false,
             notification_key: None,
+            audio_routes: None,
         };
         assert!(sound.is_valid());
         assert!(!MirrorStart { audio: false, ..sound.clone() }.is_valid(), "the sound is the point");
@@ -6916,6 +6975,30 @@ name"
         // It survives the trip, and a request without it is the screen, as before.
         let env = crate::Envelope::new(types::MIRROR_START, &sound).unwrap();
         assert!(env.body::<MirrorStart>().unwrap().sound_only);
+        assert!(
+            !env.body::<std::collections::BTreeMap<String, ciborium::Value>>()
+                .unwrap()
+                .contains_key("audio_routes")
+        );
+
+        let routes =
+            MirrorAudioRoutes { nonce: 7, apps: vec!["com.example.music".into(), "com.example.chat".into()] };
+        let routed = MirrorStart { audio_routes: Some(routes.clone()), ..sound.clone() };
+        assert!(routed.is_valid());
+        assert!(!MirrorStart { sound_only: false, ..routed.clone() }.is_valid());
+        assert!(!MirrorStart { session: 1, ..routed.clone() }.is_valid());
+        let env = crate::Envelope::new(types::MIRROR_START, &routed).unwrap();
+        assert_eq!(env.body::<MirrorStart>().unwrap(), routed);
+        assert!(!MirrorAudioRoutes { nonce: 0, ..routes.clone() }.is_valid());
+        for apps in [
+            vec![],
+            vec!["inva lid".into()],
+            vec!["com.example.music".into(); 2],
+            (0..=mirror::MAX_SOUND_APPS).map(|n| format!("com.example.app{n}")).collect(),
+        ] {
+            assert!(!MirrorAudioRoutes { apps, ..routes.clone() }.is_valid());
+        }
+
         let screen =
             crate::Envelope::new(types::MIRROR_START, &MirrorStart { sound_only: false, ..sound }).unwrap();
         assert!(!screen.body::<MirrorStart>().unwrap().sound_only);
@@ -6953,6 +7036,7 @@ name"
             window: None,
             no_prompt: true,
             notification_key: None,
+            audio_routes: None,
         };
         assert!(quiet.is_valid());
         // A newer phone reads it as sent.
@@ -6971,6 +7055,38 @@ name"
         let asking = MirrorStart { no_prompt: false, ..quiet };
         let env = crate::Envelope::new(types::MIRROR_START, &asking).unwrap();
         assert!(!format!("{:?}", env.body_value().unwrap()).contains("no_prompt"));
+    }
+
+    #[test]
+    fn sound_config_preserves_the_legacy_format_and_checks_routed_slots() {
+        #[derive(Serialize)]
+        struct LegacyAudioConfig<'a> {
+            codec: &'a str,
+            rate: u32,
+            channels: u8,
+        }
+
+        let legacy = LegacyAudioConfig { codec: mirror::PCM, rate: 48_000, channels: 2 };
+        let mut bytes = Vec::new();
+        ciborium::into_writer(&legacy, &mut bytes).unwrap();
+        let plain = MirrorAudioConfig::from_cbor(&bytes).unwrap();
+        assert!(plain.is_valid());
+        assert_eq!(plain.routes, None);
+        assert_eq!(plain.to_cbor(), bytes);
+
+        for slots in [vec![], vec![0, 2, 8]] {
+            let format = MirrorAudioConfig {
+                routes: Some(MirrorAudioRouteConfig { nonce: 7, slots }),
+                ..plain.clone()
+            };
+            assert!(format.is_valid());
+            assert_eq!(MirrorAudioConfig::from_cbor(&format.to_cbor()).unwrap(), format);
+        }
+        for (nonce, slots) in [(0, vec![]), (7, vec![1]), (7, vec![0, 1, 1]), (7, vec![0, 9])] {
+            let format =
+                MirrorAudioConfig { routes: Some(MirrorAudioRouteConfig { nonce, slots }), ..plain.clone() };
+            assert!(!format.is_valid());
+        }
     }
 
     #[test]
@@ -8898,6 +9014,7 @@ name"
             window: None,
             no_prompt: false,
             notification_key: None,
+            audio_routes: None,
         };
         assert!(screen.is_valid());
         // Watching is of the PC's screen session only, never with an app.

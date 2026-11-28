@@ -578,6 +578,7 @@ async fn run_loopback(id: u64, node: nectarlink_core::Node, phone: DeviceId) {
                 codec: nectarlink_core::MIRROR_PCM.into(),
                 rate: nectarlink_core::CALLS_AUDIO_RATE,
                 channels: 1,
+                routes: None,
             };
             sending.send(nectarlink_core::PacketKind::Config, 0, config.to_cbor());
             crate::call_audio::recorder_with(move |time_us, pcm| {
