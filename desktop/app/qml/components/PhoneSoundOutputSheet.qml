@@ -75,6 +75,13 @@ Sheet {
             width: parent.width
             visible: phoneSoundOutputSheet.view === "global"
             spacing: 4
+            Button {
+                width: parent.width
+                variant: "outline"
+                iconPath: Icons.apps
+                text: qsTranslate("HomePage", "App outputs")
+                onClicked: phoneSoundOutputSheet.openApps()
+            }
             Repeater {
                 model: [{ id: "", name: qsTranslate("HomePage", "System default") }].concat(phoneSoundOutputSheet.devices)
                 delegate: Button {
@@ -91,13 +98,6 @@ Sheet {
                         phoneSoundOutputSheet.close()
                     }
                 }
-            }
-            Button {
-                width: parent.width
-                variant: "outline"
-                iconPath: Icons.apps
-                text: qsTranslate("HomePage", "App outputs")
-                onClicked: phoneSoundOutputSheet.openApps()
             }
         }
 

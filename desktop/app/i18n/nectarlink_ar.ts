@@ -11202,7 +11202,7 @@ What it needs
     </message>
     <message>
         <location filename="../qml/components/HomeWebcamCard.qml" line="134"/>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="244"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="250"/>
         <source>Back</source>
         <translation>الخلفية</translation>
     </message>
@@ -11279,7 +11279,7 @@ What it needs
     </message>
     <message>
         <location filename="../qml/components/HomePhoneControlsCard.qml" line="241"/>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="62"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="67"/>
         <source>Phone sound output</source>
         <translation>مخرج صوت الهاتف</translation>
     </message>
@@ -11584,7 +11584,7 @@ What it needs
     </message>
     <message>
         <location filename="../qml/components/HomeChatCard.qml" line="96"/>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="175"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="181"/>
         <source>%1 · %2</source>
         <translation>%1 · %2</translation>
     </message>
@@ -12066,71 +12066,71 @@ What it needs
         <translation>الإرسال على أي حال</translation>
     </message>
     <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="53"/>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="74"/>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="204"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="58"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="86"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="210"/>
         <source>System default</source>
         <translation>الإعداد الافتراضي للنظام</translation>
     </message>
     <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="54"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="59"/>
         <source>Unavailable output</source>
-        <translation type="unfinished"></translation>
+        <translation>مخرج غير متاح</translation>
     </message>
     <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="63"/>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="95"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="68"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="82"/>
         <source>App outputs</source>
-        <translation type="unfinished"></translation>
+        <translation>مخارج التطبيقات</translation>
     </message>
     <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="109"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="113"/>
         <source>Restart Phone sound on this PC after adding or removing an app output.</source>
-        <translation type="unfinished"></translation>
+        <translation>أعد تشغيل «صوت الهاتف على هذا الكمبيوتر» بعد إضافة مخرج تطبيق أو إزالته.</translation>
     </message>
     <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="129"/>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="134"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="135"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="140"/>
         <source>Search apps</source>
-        <translation type="unfinished">البحث في التطبيقات</translation>
+        <translation>البحث في التطبيقات</translation>
     </message>
     <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="145"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="151"/>
         <source>App outputs require an updated Android app and Elevated mode.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="148"/>
-        <source>No apps match.</source>
-        <translation type="unfinished">لا توجد تطبيقات متطابقة.</translation>
-    </message>
-    <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="149"/>
-        <source>Getting the phone&apos;s apps…</source>
-        <translation type="unfinished">جارٍ جلب تطبيقات الهاتف…</translation>
+        <translation>تتطلب مخارج التطبيقات تطبيق Android محدّثًا ووضع Elevated.</translation>
     </message>
     <message>
         <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="154"/>
+        <source>No apps match.</source>
+        <translation>لا توجد تطبيقات مطابقة.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="155"/>
+        <source>Getting the phone&apos;s apps…</source>
+        <translation>جارٍ جلب تطبيقات الهاتف…</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="160"/>
         <source>Try again</source>
-        <translation type="unfinished"></translation>
+        <translation>إعادة المحاولة</translation>
     </message>
     <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="200"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="206"/>
         <source>The selected output is unavailable. This app will use the phone sound output.</source>
-        <translation type="unfinished"></translation>
+        <translation>المخرج المحدد غير متاح. سيستخدم هذا التطبيق مخرج صوت الهاتف.</translation>
     </message>
     <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="203"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="209"/>
         <source>Use phone sound output</source>
-        <translation type="unfinished"></translation>
+        <translation>استخدام مخرج صوت الهاتف</translation>
     </message>
     <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="233"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="239"/>
         <source>You can set outputs for up to %1 apps per phone. Clear one before adding another.</source>
-        <translation type="unfinished"></translation>
+        <translation>يمكنك تعيين مخارج لما يصل إلى %1 من التطبيقات لكل هاتف. امسح أحدها قبل إضافة آخر.</translation>
     </message>
     <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="247"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="253"/>
         <source>Close</source>
         <translation>إغلاق</translation>
     </message>
@@ -18878,12 +18878,12 @@ What it needs
     <message>
         <location filename="rust_strings.h" line="979"/>
         <source>Check your app audio outputs and try again.</source>
-        <translation type="unfinished"></translation>
+        <translation>تحقّق من مخارج صوت التطبيقات ثم حاول مرة أخرى.</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="980"/>
         <source>Couldn&apos;t start app audio outputs. Check that NectarLink is Elevated on the phone, then try again.</source>
-        <translation type="unfinished"></translation>
+        <translation>تعذّر بدء مخارج صوت التطبيقات. تأكد من أن NectarLink على الهاتف في وضع Elevated ثم حاول مرة أخرى.</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="981"/>
@@ -18908,7 +18908,7 @@ What it needs
     <message>
         <location filename="rust_strings.h" line="985"/>
         <source>Update NectarLink on %1 and turn on Elevated mode to use app audio outputs.</source>
-        <translation type="unfinished"></translation>
+        <translation>حدّث NectarLink على %1 وشغّل وضع Elevated لاستخدام مخارج صوت التطبيقات.</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="986"/>
