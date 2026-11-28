@@ -9895,6 +9895,16 @@ Nó cần gì
         <translation>Không xác định được %1 có ở gần không</translation>
     </message>
     <message>
+        <location filename="../qml/pages/HomePage.qml" line="2029"/>
+        <source>Elevated on</source>
+        <translation>Elevated đang bật</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2029"/>
+        <source>Elevated off</source>
+        <translation>Elevated đang tắt</translation>
+    </message>
+    <message>
         <source>Phone screen</source>
         <translation>Màn hình điện thoại</translation>
     </message>
