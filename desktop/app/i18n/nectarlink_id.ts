@@ -10900,8 +10900,8 @@ Kebutuhannya
         <translation>Wi‑Fi · %1 md</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="105"/>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="111"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="114"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="120"/>
         <location filename="../qml/pages/HomePage.qml" line="505"/>
         <source>Wi‑Fi</source>
         <translation>Wi‑Fi</translation>
@@ -11090,7 +11090,7 @@ Kebutuhannya
     </message>
     <message>
         <location filename="../qml/components/HomeNicknameSheet.qml" line="68"/>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="327"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="354"/>
         <location filename="../qml/components/HomeQuickActionsCard.qml" line="109"/>
         <location filename="../qml/components/HomeUnencryptedSheet.qml" line="34"/>
         <location filename="../qml/components/PcScreenStatus.qml" line="69"/>
@@ -11227,49 +11227,49 @@ Kebutuhannya
         <translation type="vanished">Suara &amp; layar</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="105"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="114"/>
         <source>DND</source>
         <translation>DND</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="111"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="120"/>
         <source>Do Not Disturb</source>
         <translation>Jangan Ganggu</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="105"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="114"/>
         <source>Torch</source>
         <translation>Senter</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="111"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="120"/>
         <source>Flashlight</source>
         <translation>Senter</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="106"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="115"/>
         <source>BT</source>
         <translation>BT</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="106"/>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="112"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="115"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="121"/>
         <source>Location</source>
         <translation>Lokasi</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="112"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="121"/>
         <source>Bluetooth</source>
         <translation>Bluetooth</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="106"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="115"/>
         <location filename="../qml/pages/HomePage.qml" line="504"/>
         <source>Hotspot</source>
         <translation>Hotspot</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="112"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="121"/>
         <source>Instant Hotspot</source>
         <translation>Hotspot Instan</translation>
     </message>
@@ -11315,33 +11315,43 @@ Kebutuhannya
         <translation>Suara dan layar</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="267"/>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="282"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="251"/>
+        <source>Keep sound playing on the phone</source>
+        <translation>Tetap putar suara di ponsel</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="252"/>
+        <source>Applies to the next session</source>
+        <translation>Berlaku pada sesi berikutnya</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="294"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="309"/>
         <source>Phone sound volume</source>
         <translation>Volume suara ponsel</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="318"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="345"/>
         <source>Turning off Wi‑Fi may disconnect %1.</source>
         <translation>Mematikan Wi‑Fi dapat memutus %1.</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="333"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="360"/>
         <source>Turn off</source>
         <translation>Matikan</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="358"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="385"/>
         <source>Ring</source>
         <translation>Dering</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="359"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="386"/>
         <source>Vibrate</source>
         <translation>Getar</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="360"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="387"/>
         <source>Silent</source>
         <translation>Senyap</translation>
     </message>
@@ -11422,7 +11432,7 @@ Kebutuhannya
     <message>
         <location filename="../qml/components/HomeActionTile.qml" line="56"/>
         <location filename="../qml/components/HomeActionTile.qml" line="111"/>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="162"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="171"/>
         <location filename="../qml/components/HomeTypeOnPhoneCard.qml" line="52"/>
         <source>When connected</source>
         <translation>Saat terhubung</translation>
@@ -11826,8 +11836,8 @@ Kebutuhannya
         <translation>%1% · mengisi daya</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="275"/>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="283"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="302"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="310"/>
         <location filename="../qml/components/HomeToggleSlider.qml" line="69"/>
         <location filename="../qml/components/HomeToggleSlider.qml" line="81"/>
         <location filename="../qml/components/NowPlayingExpandedControls.qml" line="112"/>

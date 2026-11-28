@@ -361,6 +361,7 @@ pub(crate) fn sample_toggles() -> nectarlink_core::PhoneToggles {
         notification_volume: Some(50),
         alarm_volume: Some(90),
         auto_brightness: Some(true),
+        keep_sound_on_phone: None,
     })
     .clone()
 }
