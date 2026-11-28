@@ -1949,6 +1949,11 @@
         <source>The phone isn&apos;t connected.</source>
         <translation>Le téléphone n&apos;est pas connecté.</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="117"/>
+        <source>The PC couldn&apos;t play the call.</source>
+        <translation>Le PC n’a pas pu diffuser l’appel.</translation>
+    </message>
 </context>
 <context>
     <name>CallsPage</name>
@@ -11038,6 +11043,16 @@ Ce qu&apos;il vous faut
         <location filename="../qml/components/MediaHandoffToggles.qml" line="68"/>
         <source>Playing %1&apos;s sound</source>
         <translation>Lecture du son de %1</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="70"/>
+        <source>Ready to play calls</source>
+        <translation>Prêt à diffuser les appels</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="71"/>
+        <source>Waiting for %1</source>
+        <translation>En attente de %1</translation>
     </message>
 </context>
 <context>
