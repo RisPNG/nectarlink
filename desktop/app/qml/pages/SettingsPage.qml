@@ -1499,6 +1499,31 @@ Item {
                                 }
                             }
                         }
+                        ListRow {
+                            visible: Qt.platform.os === "windows"
+                            width: parent.width
+                            iconPath: Icons.speaker
+                            title: callOutputSheet.title
+                            description: callOutputSheet.output.name
+                            Component.onCompleted: PhoneCall.refreshCallOutputs()
+                            Button {
+                                variant: "outline"
+                                size: "sm"
+                                text: qsTr("Output")
+                                onClicked: callOutputSheet.openForCalls()
+                            }
+                        }
+                        ListRow {
+                            visible: Qt.platform.os === "windows"
+                            width: parent.width
+                            iconPath: Icons.speaker
+                            title: callVolumeSlider.label
+                            description: callVolumeSlider.valueText
+                            CallVolumeSlider {
+                                id: callVolumeSlider
+                                width: 200
+                            }
+                        }
                         Divider { width: parent.width; visible: PhoneCall.callAudioTestAvailable }
                         ListRow {
                             visible: PhoneCall.callAudioTestAvailable
@@ -7943,6 +7968,8 @@ Item {
             }
         }
     }
+
+    CallOutputSheet { id: callOutputSheet }
 
     OnDemand {
         id: callMicSheet
