@@ -15809,6 +15809,16 @@ What it needs
         <source>Playing %1&apos;s sound</source>
         <translation>正在播放 %1 的声音</translation>
     </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="102"/>
+        <source>Playing on phone and PC</source>
+        <translation>正在手机和电脑上播放</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="101"/>
+        <source>Media only · App calls stay on phone</source>
+        <translation>仅媒体 · 应用通话留在手机上</translation>
+    </message>
 </context>
 <context>
     <name>MediaTray</name>
