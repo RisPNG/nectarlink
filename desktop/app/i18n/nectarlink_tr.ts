@@ -9914,6 +9914,16 @@ Neler gerekir
         <translation>%1 cihazının yakında olup olmadığı anlaşılamıyor</translation>
     </message>
     <message>
+        <location filename="../qml/pages/HomePage.qml" line="2153"/>
+        <source>Keep sound playing on the phone</source>
+        <translation>Sesi telefonda da çalmaya devam et</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2154"/>
+        <source>Applies to the next session</source>
+        <translation>Bir sonraki oturumda geçerli</translation>
+    </message>
+    <message>
         <source>Phone screen</source>
         <translation>Telefon ekranı</translation>
     </message>

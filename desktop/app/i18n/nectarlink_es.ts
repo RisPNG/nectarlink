@@ -9905,6 +9905,16 @@ Qué necesitas
         <translation>No se puede saber si %1 está cerca</translation>
     </message>
     <message>
+        <location filename="../qml/pages/HomePage.qml" line="2153"/>
+        <source>Keep sound playing on the phone</source>
+        <translation>Seguir reproduciendo el sonido en el teléfono</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2154"/>
+        <source>Applies to the next session</source>
+        <translation>Se aplica en la próxima sesión</translation>
+    </message>
+    <message>
         <source>Phone screen</source>
         <translation>Pantalla del teléfono</translation>
     </message>
