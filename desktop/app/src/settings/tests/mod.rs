@@ -13,7 +13,7 @@ mod tray;
 /// Every key the settings file holds, as saved. Settings keys are never
 /// renamed (a file from an older or newer build must still read), so a
 /// change to this list is a change to the file format.
-const ALWAYS_SAVED_KEYS: [&str; 172] = [
+const ALWAYS_SAVED_KEYS: [&str; 173] = [
     "agentAccessEnabled",
     "agentReadOnly",
     "amoled",
@@ -34,6 +34,7 @@ const ALWAYS_SAVED_KEYS: [&str; 172] = [
     "boostPhoneSpeaker",
     "callMedia",
     "callMediaSkipQuiet",
+    "callPlaybackVolume",
     "chatRetentionDays",
     "clearCopiedOtp",
     "clearPhotoThumbnailsOnDisconnect",
@@ -187,11 +188,12 @@ const ALWAYS_SAVED_KEYS: [&str; 172] = [
     "windowMaximized",
     "windowWidth",
 ];
-const SAVED_WHEN_SET_KEYS: [&str; 33] = [
+const SAVED_WHEN_SET_KEYS: [&str; 34] = [
     "appsHideOff",
     "automationRules",
     "besideOptions",
     "callMic",
+    "callOutput",
     "clipboardExcludedApps",
     "clipboardHistoryExcludedApps",
     "deviceNicknames",

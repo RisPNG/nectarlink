@@ -109,6 +109,7 @@ pub const EXPORTED_KEYS: &[&str] = &[
     "batteryLowThreshold",
     "callMedia",
     "callMediaSkipQuiet",
+    "callPlaybackVolume",
     "disconnectAlerts",
     "holdWhenLocked",
     "keepPopupsPaused",
@@ -213,6 +214,7 @@ pub const EXCLUDED_KEYS: &[(&str, &str)] = &[
     ("webcamPhone", "devices"),
     // This PC: its name, folders, files, sound devices, network and screens.
     ("callMic", "this PC's microphone"),
+    ("callOutput", "this PC's sound output"),
     ("networkInterface", "this PC's network"),
     ("ownName", "this PC's name"),
     ("phoneMicOutput", "this PC's sound output"),
@@ -304,6 +306,7 @@ fn app_takes(key: &str, settings: &Settings) -> bool {
         "besideLeftHotkey" => hotkey_works(&s.beside_left_hotkey),
         "besideRightHotkey" => hotkey_works(&s.beside_right_hotkey),
         "besideSwitchHotkey" => hotkey_works(&s.beside_switch_hotkey),
+        "callPlaybackVolume" => s.call_playback_volume <= 100,
         "chatRetentionDays" => super::CHAT_RETENTION_DAY_CHOICES.contains(&s.chat_retention_days),
         "commandPaletteHotkey" => hotkey_works(&s.command_palette_hotkey),
         "continuityPhotoHotkey" => hotkey_works(&s.continuity_photo_hotkey),

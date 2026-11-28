@@ -64,6 +64,18 @@ QtObject {
     // The volume steps asked for (tst_callcard).
     property var volumeSteps: []
     function volume(up) { volumeSteps = volumeSteps.concat([up]) }
+    property string callOutputs: "[]"
+    property string callOutput: ""
+    property int callPlaybackVolume: 100
+    property int outputRefreshes: 0
+    property int savedCallVolume: -1
+    function refreshCallOutputs() { outputRefreshes++ }
+    function chooseCallOutput(id) { callOutput = id }
+    function setCallPlaybackVolume(level, done) {
+        callPlaybackVolume = level
+        if (done)
+            savedCallVolume = level
+    }
 
     // An app's voice chat (VoiceChatCard on CallsPage).
     property string voiceChatStatus: "off"
