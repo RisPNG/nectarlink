@@ -154,7 +154,7 @@ class MirrorService : Service() {
                 soundOnly = soundOnly,
             )
             if (soundOnly) {
-                scope.launch { startSound(core, pc, keepSoundOnPhone) }
+                scope.launch { startSound(core, pc) }
                 return START_NOT_STICKY
             }
             val fallbackRequest = MirrorRequest(pc, maxSize, fps, bitrate, audio, stayAwake, screenOff)
@@ -547,7 +547,7 @@ class MirrorService : Service() {
             val quiet = noPrompt
             val keep = keepSoundOnPhone
             val helperRun = app.nectarlink.android.elevated.Elevated.helperGeneration
-            val capture = SoundCapture(running, stream, pcPlaysOpus = opus, keepSoundOnPhone = keep) {
+            val capture = SoundCapture(running, stream, pcPlaysOpus = opus, keepSoundOnPhone = keep, reportCaptureMode = soundOnly) {
                 // Some phones refuse the helper's capture (Android 17, #518). Screen-capture
                 // consent still works, but isn't asked for with every app window (#1061).
                 // Not when this was stopped on purpose: `sound` is gone then. A capture
