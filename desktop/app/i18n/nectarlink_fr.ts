@@ -15531,6 +15531,16 @@ Ce qu&apos;il vous faut
         <source>Playing %1&apos;s sound</source>
         <translation>Lecture du son de %1</translation>
     </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="102"/>
+        <source>Playing on phone and PC</source>
+        <translation>Lecture sur le téléphone et le PC</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="101"/>
+        <source>Media only · App calls stay on phone</source>
+        <translation>Médias seulement · Les appels des applis restent sur le téléphone</translation>
+    </message>
 </context>
 <context>
     <name>MediaTray</name>
