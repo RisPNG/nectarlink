@@ -12781,6 +12781,16 @@ What it needs
         <source>Send anyway</source>
         <translation>Усе одно надіслати</translation>
     </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="159"/>
+        <source>Elevated on</source>
+        <translation>Elevated увімкнено</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="159"/>
+        <source>Elevated off</source>
+        <translation>Elevated вимкнено</translation>
+    </message>
 </context>
 <context>
     <name>HotkeyField</name>

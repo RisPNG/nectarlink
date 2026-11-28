@@ -11281,6 +11281,16 @@ What it needs
         <source>Sync clipboard is off in Settings, so copies only go over with Send clipboard.</source>
         <translation>«همگام‌سازی کلیپ‌بورد» در تنظیمات خاموش است، پس کپی‌ها فقط با «ارسال کلیپ‌بورد» می‌روند.</translation>
     </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="159"/>
+        <source>Elevated off</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="159"/>
+        <source>Elevated on</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>HotkeyField</name>
