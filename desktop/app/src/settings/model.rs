@@ -724,6 +724,11 @@ pub struct Settings {
     /// `None`: Windows' default communications microphone).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub call_mic: Option<String>,
+    /// The playback endpoint for calls routed to the PC (`None`: system default).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub call_output: Option<String>,
+    /// How loud routed calls play on the PC, in percent.
+    pub call_playback_volume: u8,
     /// Which phone camera lens to stream (`"back"` or `"front"`).
     #[serde(default = "default_webcam_camera", alias = "webcam_camera")]
     pub webcam_camera: String,
@@ -1183,6 +1188,8 @@ impl Default for Settings {
             phone_mic_output: None,
             phone_mic_gain: crate::phone_mic::DEFAULT_GAIN,
             call_mic: None,
+            call_output: None,
+            call_playback_volume: 100,
             timeline_retention_days: 90,
             chat_retention_days: 0,
             continuity_photo_hotkey: "Ctrl+Alt+C".into(),
@@ -1335,6 +1342,7 @@ impl Settings {
         self.media_player_custom_order =
             normalize_player_ids(std::mem::take(&mut self.media_player_custom_order));
         self.screen_edge_drop_side = normalize_edge_drop_side(&self.screen_edge_drop_side);
+        self.call_playback_volume = self.call_playback_volume.min(100);
         self.walkthrough_step = self.walkthrough_step.min(6);
         self.rail_devices = normalize_rail_devices(std::mem::take(&mut self.rail_devices));
         self.rail_pages = normalize_rail_pages(std::mem::take(&mut self.rail_pages));

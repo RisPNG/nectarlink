@@ -292,6 +292,8 @@ fn round_trips_and_defaults() {
         phone_mic_output: Some("{0.0.0.00000000}.{cable}".into()),
         phone_mic_gain: 250,
         call_mic: Some("{0.0.1.00000000}.{headset}".into()),
+        call_output: Some("{0.0.0.00000000}.{speakers}".into()),
+        call_playback_volume: 72,
         timeline_retention_days: 30,
         chat_retention_days: 7,
         continuity_photo_hotkey: "Ctrl+Alt+P".into(),
