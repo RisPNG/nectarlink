@@ -297,6 +297,7 @@ Item {
                             name: deviceRow.name
                             rawName: deviceRow.rawName
                             hasNickname: deviceRow.hasNickname
+                            os: deviceRow.os
                             kind: deviceRow.kind
                             osVersion: deviceRow.osVersion
                             model: deviceRow.model
@@ -418,6 +419,7 @@ Item {
         required property string rawName
         required property bool hasNickname
         required property string kind
+        required property string os
         required property string osVersion
         required property string model
         required property bool online
