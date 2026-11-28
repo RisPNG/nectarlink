@@ -136,6 +136,35 @@ async fn opus_sound_to_a_pc_that_doesnt_offer_it_ends_as_bad_format() {
     assert!(got.iter().all(|g| !g.starts_with("sound ") || g == "sound ended"), "{got:?}");
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn the_pc_applies_the_phone_sound_stop_before_a_new_listen_request() {
+    let mut pc = device_with(
+        "Desktop",
+        DeviceKind::Desktop,
+        &[nectarlink_core::MIRROR_VIEW, nectarlink_core::MIRROR_LISTEN_ASK],
+    )
+    .await;
+    let mut phone = device_with("Pixel", DeviceKind::Phone, &[nectarlink_core::MIRROR_SOUND]).await;
+    pair_qr(&mut pc, &mut phone).await;
+    let pc_id = pc.node.device_id();
+    with_timeout(
+        "phone stopped its sound",
+        phone.node.mirror_notice(
+            pc_id,
+            nectarlink_core::MIRROR_SCREEN,
+            nectarlink_core::MIRROR_NOTICE_PHONE_SOUND_STOPPED,
+        ),
+    )
+    .await
+    .unwrap();
+    with_timeout("next listen request", phone.node.ask_pc_for_phone_sound(pc_id)).await.unwrap();
+    let deadline = tokio::time::Instant::now() + WAIT;
+    while pc.platform.mirror_asks.lock().unwrap().len() < 2 && tokio::time::Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(*pc.platform.mirror_asks.lock().unwrap(), ["stop phone sound", "play phone sound"]);
+}
+
 /// Input and capture failures reach the viewer with their session and code.
 #[tokio::test(flavor = "multi_thread")]
 async fn mirror_notices_reach_the_viewer_on_both_platforms() {
@@ -415,14 +444,10 @@ async fn the_phone_sound_plays_on_the_pc_without_its_screen() {
         "sound, and no picture"
     );
 
-    // Turning it off: the phone hears it, and the sound stream ends.
+    // Turning it off: even a slow phone finishes handling the stop before the
+    // PC can send a new start. The sound stream ends too.
+    phone.platform.mirror_stop_delayed.store(true, std::sync::atomic::Ordering::Relaxed);
     pc.node.mirror_stop(phone_id, 0).await;
-    let deadline = tokio::time::Instant::now() + WAIT;
-    while !phone.platform.mirror_asks.lock().unwrap().iter().any(|a| a == "stop 0")
-        && tokio::time::Instant::now() < deadline
-    {
-        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-    }
     assert!(phone.platform.mirror_asks.lock().unwrap().iter().any(|a| a == "stop 0"));
     let deadline = tokio::time::Instant::now() + WAIT;
     while !screen.got.lock().unwrap().iter().any(|g| g == "sound ended")
