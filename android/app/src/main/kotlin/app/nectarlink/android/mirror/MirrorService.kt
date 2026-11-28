@@ -33,6 +33,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 @androidx.compose.runtime.Immutable
 data class MirrorSession(
@@ -69,7 +71,7 @@ class MirrorService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
-            stopSharing()
+            stopSharing(fromUser = true)
             return START_NOT_STICKY
         }
         val pc = intent?.getStringExtra(EXTRA_PC)
@@ -147,7 +149,9 @@ class MirrorService : Service() {
         )
         granted.registerCallback(object : MediaProjection.Callback() {
             // The user stopped it (from the status bar, or by locking).
-            override fun onStop() = main.post { stopSharing() }.let {}
+            override fun onStop() {
+                if (projection === granted) stopSharing()
+            }
         }, main)
         if (soundOnly) {
             scope.launch { startSound(core, pc) }
@@ -429,7 +433,8 @@ class MirrorService : Service() {
             .build()
     }
 
-    private fun stopSharing() {
+    private fun stopSharing(fromUser: Boolean = false) {
+        val stoppedSoundFor = if (fromUser && soundOnly) pcId else null
         releaseRotation()
         stayAwake = false
         screenOff = false
@@ -455,6 +460,9 @@ class MirrorService : Service() {
         if (current === this) current = null
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf()
+        if (stoppedSoundFor != null) {
+            (application as NectarlinkApplication).core.notifyPhoneSoundStopped(stoppedSoundFor)
+        }
     }
 
     override fun onDestroy() {
@@ -468,6 +476,7 @@ class MirrorService : Service() {
         private const val TAG = "MirrorService"
         internal const val CHANNEL = "mirroring"
         private const val NOTIFICATION_ID = 4
+        private const val STOP_WAIT_MS = 1_500L
         private const val ACTION_STOP = "app.nectarlink.android.mirror.STOP"
         private const val EXTRA_PC = "pc"
         private const val EXTRA_ELEVATED = "elevated"
@@ -536,16 +545,38 @@ class MirrorService : Service() {
             }.getOrDefault(false)
         }
 
-        /** The PC stopped watching. */
+        /** Releases the old screen or sound session before the PC starts another one. */
         fun stop(pcId: String) {
             val service = current ?: return
-            service.main.post { if (service.pcId == pcId) service.stopSharing() }
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                if (service.pcId == pcId) service.stopSharing()
+                return
+            }
+            val done = CountDownLatch(1)
+            if (!service.main.post {
+                    try {
+                        if (current === service && service.pcId == pcId) service.stopSharing()
+                    } finally {
+                        done.countDown()
+                    }
+                }) return
+            try {
+                if (!done.await(STOP_WAIT_MS, TimeUnit.MILLISECONDS)) {
+                    Log.w(TAG, "timed out waiting for screen or sound sharing to stop")
+                }
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+            }
         }
 
-        /** Stops any active screen mirroring session from the UI. */
-        fun stopCurrent() {
+        /** Stops any active screen mirroring or phone-sound session. */
+        fun stopCurrent(fromUser: Boolean = false) {
             val service = current ?: return
-            service.main.post { service.stopSharing() }
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                service.stopSharing(fromUser)
+            } else {
+                service.main.post { if (current === service) service.stopSharing(fromUser) }
+            }
         }
 
         /** The PC needs a keyframe. */
