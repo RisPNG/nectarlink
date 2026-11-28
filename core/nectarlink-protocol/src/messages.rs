@@ -1685,6 +1685,9 @@ pub mod mirror {
     pub const OP_AUDIO: &str = "audio";
     /// 16-bit little-endian PCM, channels interleaved.
     pub const PCM: &str = "pcm_s16le";
+    pub const AUDIO_CAPTURE_COPY: &str = "copy";
+    pub const AUDIO_CAPTURE_MEDIA_ONLY: &str = "media_only";
+    pub const AUDIO_CAPTURE_DEVICE: &str = "device";
     /// Offered by phones that run an app on a display of its own, shown in
     /// a window of its own (Elevated).
     pub const VIRTUAL_DISPLAY: &str = "mirror.virtual_display";
@@ -2532,6 +2535,10 @@ pub struct MirrorAudioConfig {
     /// Samples per second.
     pub rate: u32,
     pub channels: u8,
+    /// How standalone phone sound was captured, when the phone reports it.
+    /// Receivers may ignore unrecognized values and still play the PCM.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub capture: Option<String>,
 }
 
 impl MirrorAudioConfig {
@@ -9679,6 +9686,36 @@ name"
         let decoded: MirrorStop = crate::Envelope::from_cbor(&env.to_cbor()).unwrap().body().unwrap();
         assert_eq!(decoded, MirrorStop { session: 2, reason: None });
         assert!(!MirrorStop { session: 0, reason: Some("x".repeat(MirrorStop::MAX_REASON + 1)) }.is_valid());
+    }
+
+    #[test]
+    fn mirror_audio_capture_mode_is_optional_and_backward_compatible() {
+        #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+        struct LegacyAudioConfig {
+            codec: String,
+            rate: u32,
+            channels: u8,
+        }
+
+        let legacy = LegacyAudioConfig { codec: mirror::PCM.into(), rate: 48_000, channels: 2 };
+        let mut legacy_bytes = Vec::new();
+        ciborium::into_writer(&legacy, &mut legacy_bytes).unwrap();
+        let decoded = MirrorAudioConfig::from_cbor(&legacy_bytes).unwrap();
+        assert_eq!(decoded.capture, None);
+        assert_eq!(decoded.to_cbor(), legacy_bytes);
+
+        for capture in [
+            mirror::AUDIO_CAPTURE_COPY,
+            mirror::AUDIO_CAPTURE_MEDIA_ONLY,
+            mirror::AUDIO_CAPTURE_DEVICE,
+            "a_future_capture_mode",
+        ] {
+            let config = MirrorAudioConfig { capture: Some(capture.into()), ..decoded.clone() };
+            let bytes = config.to_cbor();
+            assert_eq!(MirrorAudioConfig::from_cbor(&bytes).unwrap(), config);
+            assert!(config.is_valid());
+            assert_eq!(ciborium::from_reader::<LegacyAudioConfig, _>(bytes.as_slice()).unwrap(), legacy);
+        }
     }
 
     #[test]

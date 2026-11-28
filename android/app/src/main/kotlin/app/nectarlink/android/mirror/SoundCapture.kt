@@ -20,6 +20,8 @@ import app.nectarlink.core.MirrorSendResult
 import app.nectarlink.core.MirrorStream
 import app.nectarlink.core.VideoPacketKind
 import app.nectarlink.core.mirrorAudioConfig
+import app.nectarlink.core.mirrorSoundConfig
+import app.nectarlink.core.mirrorSoundConfig
 import app.nectarlink.services.client.NectarlinkServiceContract
 
 /**
@@ -35,6 +37,9 @@ class SoundCapture(
     private val projection: MediaProjection?,
     private val stream: MirrorStream,
     private val keepSoundOnPhone: Boolean = false,
+    /** Says how the sound was captured in its format (standalone phone sound, for the PC to show). */
+    private val reportCaptureMode: Boolean = false,
+    private val reportCaptureMode: Boolean = false,
     /** Called once the sound stops (the PC stopped listening, or capture failed). */
     private val onEnded: () -> Unit = {},
 ) {
@@ -131,7 +136,7 @@ class SoundCapture(
         try {
             record.startRecording()
             sentSound = true
-            if (stream.send(VideoPacketKind.CONFIG, 0u, mirrorAudioConfig(RATE.toUInt(), CHANNELS.toUByte())) == MirrorSendResult.CLOSED) return
+            if (stream.send(VideoPacketKind.CONFIG, 0u, configPacket("media_only")) == MirrorSendResult.CLOSED) return
             val started = SystemClock.elapsedRealtimeNanos()
             val packet = ByteArray(PACKET_BYTES)
             val gate = SilenceGate()
@@ -215,7 +220,7 @@ class SoundCapture(
                     configSent = true
                     sentSound = true
                     started = SystemClock.elapsedRealtimeNanos()
-                    if (stream.send(VideoPacketKind.CONFIG, 0u, mirrorAudioConfig(RATE.toUInt(), CHANNELS.toUByte())) == MirrorSendResult.CLOSED) return false
+                    if (stream.send(VideoPacketKind.CONFIG, 0u, configPacket(if (keepOnPhone) "copy" else "device")) == MirrorSendResult.CLOSED) return false
                 }
                 // Nothing goes out while the phone is silent (see SilenceGate).
                 if (!gate.shouldSend(packet)) continue
@@ -231,6 +236,13 @@ class SoundCapture(
             runCatching { sock.close() }
         }
     }
+
+    private fun configPacket(mode: String): ByteArray =
+        if (reportCaptureMode) {
+            mirrorSoundConfig(RATE.toUInt(), CHANNELS.toUByte(), mode)
+        } else {
+            mirrorAudioConfig(RATE.toUInt(), CHANNELS.toUByte())
+        }
 
     fun stop() {
         running = false

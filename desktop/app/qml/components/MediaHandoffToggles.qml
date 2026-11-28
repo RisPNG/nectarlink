@@ -20,6 +20,8 @@ QtObject {
     readonly property var ids: ["speaker", "playOnPhone", "phoneSound"]
     readonly property string watch: MediaList.playOnPhoneState
     readonly property string sound: MediaList.revision >= 0 ? MediaList.phoneSoundState(deviceId) : "off"
+    // How the phone captured the sound it plays: "copy", "media_only", "device", or "" when it doesn't say.
+    readonly property string capture: MediaList.revision >= 0 ? MediaList.phoneSoundCapture(deviceId) : ""
     // A bool of its own, so the toggles' list is made again only when
     // Phone sound comes or goes, not as it goes from asking to playing
     // (that would drop the keyboard focus).
@@ -65,7 +67,9 @@ QtObject {
             return watch === "watching" ? qsTr("Watching on %1").arg(MediaList.playOnPhoneName)
                 : watch === "asking" ? qsTr("Tap the notification on %1").arg(MediaList.playOnPhoneName)
                 : ""
-        return sound === "playing" ? qsTr("Playing %1's sound").arg(deviceName)
+        return sound === "playing" && capture === "media_only" ? qsTr("Media only · App calls stay on phone")
+            : sound === "playing" && capture === "copy" ? qsTr("Playing on phone and PC")
+            : sound === "playing" ? qsTr("Playing %1's sound").arg(deviceName)
             : sound === "asking" ? qsTr("Allow it on %1").arg(deviceName)
             : ""
     }

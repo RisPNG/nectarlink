@@ -138,6 +138,10 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "phoneSoundState"]
         fn phone_sound_state(self: &MediaList, device: &QString) -> QString;
+        /// Capture mode reported by the phone's current audio stream.
+        #[qinvokable]
+        #[cxx_name = "phoneSoundCapture"]
+        fn phone_sound_capture(self: &MediaList, device: &QString) -> QString;
         /// How loud a phone's sound plays here, `0..=100`. Bindings also
         /// depend on `revision`.
         #[qinvokable]
@@ -374,6 +378,10 @@ impl qobject::MediaList {
 
     pub fn phone_sound_state(&self, device: &QString) -> QString {
         QString::from(super::parse_device(device).map_or("off", |id| crate::phone_sound::state(&id)))
+    }
+
+    pub fn phone_sound_capture(&self, device: &QString) -> QString {
+        QString::from(super::parse_device(device).map_or("", |id| crate::phone_sound::capture(&id)))
     }
 
     pub fn phone_sound_volume(&self) -> i32 {

@@ -1719,7 +1719,20 @@ pub enum AppManageResult {
 /// The bytes of a config packet for 16-bit PCM sound.
 #[uniffi::export]
 pub fn mirror_audio_config(rate: u32, channels: u8) -> Vec<u8> {
-    core::MirrorAudioConfig { codec: core::MIRROR_PCM.into(), rate, channels }.to_cbor()
+    core::MirrorAudioConfig { codec: core::MIRROR_PCM.into(), rate, channels, capture: None }.to_cbor()
+}
+
+/// The config packet for standalone phone sound, including the backend that started it.
+#[uniffi::export]
+pub fn mirror_sound_config(rate: u32, channels: u8, capture: String) -> Vec<u8> {
+    let capture = matches!(
+        capture.as_str(),
+        core::MIRROR_AUDIO_CAPTURE_COPY
+            | core::MIRROR_AUDIO_CAPTURE_MEDIA_ONLY
+            | core::MIRROR_AUDIO_CAPTURE_DEVICE
+    )
+    .then_some(capture);
+    core::MirrorAudioConfig { codec: core::MIRROR_PCM.into(), rate, channels, capture }.to_cbor()
 }
 
 /// The bytes of a config packet for an H.264 webcam stream
