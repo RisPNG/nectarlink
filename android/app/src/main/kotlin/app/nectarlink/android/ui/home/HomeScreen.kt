@@ -3,6 +3,9 @@ package app.nectarlink.android.ui.home
 
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
 import android.text.format.DateUtils
 import android.text.format.Formatter
 import android.util.LruCache
@@ -40,6 +43,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -93,6 +97,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -100,6 +105,7 @@ import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
 import app.nectarlink.android.NectarlinkApplication
 import app.nectarlink.android.R
+import app.nectarlink.android.elevated.Elevated
 import app.nectarlink.android.ui.icons.NectarIconSize
 import app.nectarlink.android.ui.icons.NectarIcons
 import app.nectarlink.android.calls.PhoneCalls
@@ -524,6 +530,28 @@ fun HomeScreen(
                         onEdit = ::enterEditMode,
                         onRefresh = onRefresh,
                         onPairNew = onPairNew,
+                    )
+                }
+            }
+
+            if (!editState.editing) {
+                item(key = "home_elevated_status", contentType = "shortcut") {
+                    val elevated by Elevated.state.collectAsStateWithLifecycle()
+                    val action = stringResource(
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) R.string.home_elevated_find_wireless
+                        else R.string.elevated_open_developer,
+                    )
+                    AssistChip(
+                        onClick = { openWirelessDebuggingSettings(context) },
+                        label = {
+                            Text(
+                                stringResource(
+                                    if (elevated is Elevated.State.Running) R.string.home_elevated_on else R.string.home_elevated_off,
+                                ),
+                            )
+                        },
+                        leadingIcon = { Icon(painterResource(R.drawable.ic_settings), contentDescription = null) },
+                        modifier = Modifier.semantics { onClick(label = action, action = null) },
                     )
                 }
             }
@@ -1087,13 +1115,34 @@ internal fun openAppDetailsSettings(context: android.content.Context) {
     }
 }
 
-private fun openDeveloperOptions(context: android.content.Context) {
-    val devIntent = Intent(android.provider.Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
+private fun openWirelessDebuggingSettings(context: android.content.Context) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+        openDeveloperOptions(context)
+        return
+    }
+    // Try dedicated actions before falling back to Developer options.
+    val actions = listOf("android.settings.WIRELESS_DEBUGGING_SETTINGS", "com.android.settings.WIRELESS_DEBUGGING_SETTINGS")
+    for (action in actions) {
+        val intent = Intent(action)
+            .setPackage("com.android.settings")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (runCatching { context.startActivity(intent) }.isSuccess) return
+    }
+    openDeveloperOptions(context, highlight = "toggle_adb_wireless")
+}
+
+private fun openDeveloperOptions(context: android.content.Context, highlight: String? = null) {
+    val devIntent = Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    if (highlight != null) {
+        // Android Settings can bring a specific preference into view on supported devices.
+        val arguments = Bundle().apply { putString(":settings:fragment_args_key", highlight) }
+        devIntent.putExtra(":settings:show_fragment_args", arguments)
+    }
     if (runCatching { context.startActivity(devIntent) }.isFailure) {
         runCatching {
             context.startActivity(
-                Intent(android.provider.Settings.ACTION_SETTINGS)
+                Intent(Settings.ACTION_SETTINGS)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             )
         }

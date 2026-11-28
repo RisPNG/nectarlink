@@ -2106,4 +2106,7 @@
     </plurals>
     <string name="elevated_running_wireless">مفعّل (تم التشغيل عبر التصحيح اللاسلكي).</string>
     <string name="elevated_running_usb">مفعّل (تم التشغيل عبر تصحيح USB).</string>
+    <string name="home_elevated_on">Elevated قيد التشغيل</string>
+    <string name="home_elevated_off">Elevated متوقف</string>
+    <string name="home_elevated_find_wireless">ابحث عن التصحيح اللاسلكي في إعدادات Android</string>
 </resources>
