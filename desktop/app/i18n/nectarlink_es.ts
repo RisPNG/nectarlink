@@ -12965,6 +12965,16 @@ Qué necesitas
         <source>Send anyway</source>
         <translation>Enviar de todos modos</translation>
     </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="159"/>
+        <source>Elevated on</source>
+        <translation>Elevated activado</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="159"/>
+        <source>Elevated off</source>
+        <translation>Elevated desactivado</translation>
+    </message>
 </context>
 <context>
     <name>HotkeyField</name>
