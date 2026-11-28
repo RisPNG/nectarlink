@@ -14131,6 +14131,16 @@ Nó cần gì
         <source>Send anyway</source>
         <translation>Vẫn gửi</translation>
     </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="159"/>
+        <source>Elevated on</source>
+        <translation>Elevated đang bật</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="159"/>
+        <source>Elevated off</source>
+        <translation>Elevated đang tắt</translation>
+    </message>
 </context>
 <context>
     <name>HotkeyField</name>
