@@ -145,6 +145,7 @@ const OPTIONS: MirrorStart = MirrorStart {
     watch: None,
     sound_only: false,
     display: None,
+    audio_routes: None,
 };
 /// A short burst, rather than seconds of old frames behind the user's input.
 const BACKLOG: usize = 8;

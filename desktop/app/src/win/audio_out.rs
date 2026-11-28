@@ -99,13 +99,23 @@ impl Player {
     /// (from [`super::audio::output_devices`]), or the default one when
     /// it's `None` or gone.
     pub fn start_on(device: Option<String>, rate: u32, channels: u16) -> std::io::Result<Player> {
+        Self::start_with_fallback(device, None, rate, channels)
+    }
+
+    /// Try the app endpoint, the global endpoint, and then the system default.
+    pub fn start_with_fallback(
+        device: Option<String>,
+        fallback: Option<String>,
+        rate: u32,
+        channels: u16,
+    ) -> std::io::Result<Player> {
         let (queue, packets) = sync_channel(QUEUE);
         std::thread::Builder::new().name("mirror-sound".into()).spawn(move || {
             let mut attempts = 0;
             // The output can go away (headphones unplugged): reopen it, with
             // the default as a fallback.
             while attempts < 5 {
-                match play(device.as_deref(), rate, channels, &packets) {
+                match play(device.as_deref(), fallback.as_deref(), rate, channels, &packets) {
                     Ok(()) => return,
                     Err(e) => {
                         tracing::warn!(error = %e, "the sound stopped; reopening the output");
@@ -233,6 +243,7 @@ impl Jitter {
 /// Plays until the sender is gone (`Ok`) or the device fails (`Err`).
 fn play(
     device: Option<&str>,
+    fallback: Option<&str>,
     rate: u32,
     channels: u16,
     packets: &Receiver<Vec<u8>>,
@@ -240,7 +251,7 @@ fn play(
     // SAFETY: balanced below; this thread is ours and uses only the MTA.
     unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.ok()?;
     let event = Event::new()?;
-    let result = render(device, rate, channels, packets, event.0);
+    let result = render(device, fallback, rate, channels, packets, event.0);
     drop(event);
     // SAFETY: pairs with CoInitializeEx above; every COM object is gone.
     unsafe { CoUninitialize() };
@@ -249,6 +260,7 @@ fn play(
 
 fn render(
     device: Option<&str>,
+    fallback: Option<&str>,
     rate: u32,
     channels: u16,
     packets: &Receiver<Vec<u8>>,
@@ -269,9 +281,6 @@ fn render(
     // GetBuffer and ReleaseBuffer.
     unsafe {
         let devices: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
-        let chosen = device
-            .and_then(|id| devices.GetDevice(&windows::core::HSTRING::from(id)).ok())
-            .filter(|device| device.GetState().ok() == Some(DEVICE_STATE_ACTIVE));
         let open = |device: IMMDevice| -> windows::core::Result<(IAudioClient, IAudioRenderClient, u32)> {
             let client: IAudioClient = device.Activate(CLSCTX_ALL, None)?;
             // Windows converts the rate and channels to the device's own.
@@ -291,14 +300,18 @@ fn render(
             client.Start()?;
             Ok((client, output, size))
         };
-        let (client, output, size) = match chosen.map(open).transpose() {
-            Ok(Some(stream)) => stream,
-            fallback => {
-                if let Err(e) = fallback {
-                    tracing::warn!(error = %e, "can't open the selected sound output; using the default");
-                }
-                open(devices.GetDefaultAudioEndpoint(eRender, eConsole)?)?
+        let chosen = [device, fallback].into_iter().flatten().find_map(|id| {
+            let device = devices.GetDevice(&windows::core::HSTRING::from(id)).ok()?;
+            if device.GetState().ok() != Some(DEVICE_STATE_ACTIVE) {
+                return None;
             }
+            open(device)
+                .inspect_err(|e| tracing::warn!(error = %e, "can't open the selected sound output"))
+                .ok()
+        });
+        let (client, output, size) = match chosen {
+            Some(stream) => stream,
+            None => open(devices.GetDefaultAudioEndpoint(eRender, eConsole)?)?,
         };
         let mut jitter =
             Jitter::new(rate, channels, Sizes::for_buffer(crate::settings::phone_sound_buffer_ms()));

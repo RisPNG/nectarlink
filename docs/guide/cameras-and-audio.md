@@ -93,6 +93,14 @@ On compatible Android 13 or newer phones, the Elevated helper can also copy elig
 
 The PC's **Phone sound on this PC** row shows the active playback mode. **Playing on phone and PC** means the Elevated copy is active. **Media only · App calls stay on phone** means Android is sharing eligible media. To retry an app call in that case, check that Elevated is on and restart **Phone sound on this PC**. For PC-only WhatsApp playback, turn off **Keep sound playing on the phone** before restarting sharing. If the Elevated copy is active and you hear sound only on the phone, check **Phone sound volume** and select your speakers or headphones directly under **Phone sound output**.
 
+##### Send an app to a different Windows output
+
+Open **Phone sound output** in **Phone controls** on Home and choose where your phone's sound should play by default. Open **App outputs**, choose an app, and pick its Windows output. For example, set WhatsApp to headphones while other apps use your speakers. Choose **Use phone sound output** to remove that app's override.
+
+Overrides are saved for each phone. They apply to **Phone sound on this PC** on Android 13 or later with **Elevated** active and a compatible audio implementation. Restart sound sharing after adding or removing an app override. While its stream is active, you can change an existing override's output. If Windows cannot open an app's output, NectarLink tries the phone sound output and then the Windows default.
+
+Android determines which sounds each app exposes to capture. Apps that share an Android user ID cannot have independent outputs. WhatsApp voice follows its app override when Android can capture it. The phone's native calls have their own playback controls when available.
+
 ### 4. Voice Recorder: Record on Phone, Save on PC
 
 Use your phone's microphone to record voice notes, interviews, or meeting memos that transfer straight to your PC in the audio format you prefer:

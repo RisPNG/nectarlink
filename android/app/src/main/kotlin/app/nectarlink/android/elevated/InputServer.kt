@@ -40,7 +40,8 @@ import kotlin.concurrent.thread
  * connection closes the window.
  *
  * A first line of `A` streams the phone's sound instead, and `A KEEP`
- * copies playback while it continues on the phone. `CALL` carries the
+ * copies playback while it continues on the phone. `A ROUTES …` separates
+ * app playback into output slots. `CALL` carries the
  * call in progress both ways, and `CALLCHECK` says whether this phone lets
  * it (see [CallAudio]).
  */
@@ -487,6 +488,7 @@ object InputServer {
             if (first != null && first.startsWith("V ")) return appWindow(client, first, reader)
             if (first == "A") return DeviceAudioMix.stream(client, keepOnPhone = false)
             if (first == DeviceAudioMix.COPY_COMMAND) return DeviceAudioMix.stream(client, keepOnPhone = true)
+            if (first?.startsWith(RoutedAppAudio.COMMAND_PREFIX) == true) return RoutedAppAudio.stream(client, first)
             if (first == "CALL") return CallAudio.serve(client)
             if (first == "CALLCHECK") return CallAudio.check(client)
             val writer = java.io.OutputStreamWriter(client.getOutputStream(), Charsets.UTF_8)

@@ -44,10 +44,13 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.io.DataInputStream
 import java.io.OutputStreamWriter
 import java.io.Writer
 import java.net.InetAddress
 import java.security.SecureRandom
+
+data class ElevatedRoutedAudioStream(val stream: ElevatedAudioStream, val slots: List<UByte>)
 
 /**
  * The Elevated level (docs/PLAN.md §4.6) through the phone's own wireless
@@ -1345,6 +1348,31 @@ object Elevated {
             // The helper proves it's the one this app started before the token goes out.
             SocketAudioStream(HelperProof.open(port, token, "A", PROOF_MS))
         }.onFailure { Log.w(TAG, "can't open Elevated audio stream", it) }.getOrNull()
+    }
+
+    /** The authenticated local helper can open Android per-app playback capture. */
+    fun canRouteAppAudio(): Boolean =
+        Build.VERSION.SDK_INT >= RoutedAppAudio.MIN_SDK && input != null && helper != null
+
+    /** Slot-prefixed PCM after the helper has opened all requested output mixes. */
+    fun openRoutedAudio(apps: List<String>, keepOnPhone: Boolean): ElevatedRoutedAudioStream? {
+        if (!canRouteAppAudio() || !RoutedAppAudio.validApps(apps)) return null
+        val (port, token) = helper ?: return null
+        val socket = runCatching {
+            HelperProof.open(port, token, RoutedAppAudio.command(apps, keepOnPhone), PROOF_MS)
+        }.onFailure { Log.w(TAG, "can't open Elevated app audio stream", it) }.getOrNull() ?: return null
+        return runCatching {
+            socket.soTimeout = CALL_AUDIO_ANSWER_MS
+            val expected = RoutedAppAudio.acknowledgement(apps.size).toByteArray(Charsets.US_ASCII)
+            val answer = ByteArray(expected.size)
+            DataInputStream(socket.getInputStream()).readFully(answer)
+            check(answer.contentEquals(expected)) { "the helper didn't acknowledge the requested audio routes" }
+            socket.soTimeout = 0
+            ElevatedRoutedAudioStream(SocketAudioStream(socket), (0..apps.size).map { it.toUByte() })
+        }.onFailure {
+            runCatching { socket.close() }
+            Log.w(TAG, "can't route Elevated app audio", it)
+        }.getOrNull()
     }
 
     /**

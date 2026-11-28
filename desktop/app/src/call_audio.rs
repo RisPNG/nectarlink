@@ -202,6 +202,7 @@ pub fn start(device: DeviceId, automatic: bool) {
                 rate: nectarlink_core::CALLS_AUDIO_RATE,
                 channels: 1,
                 capture: None,
+                routes: None,
             };
             recording.send(nectarlink_core::PacketKind::Config, 0, config.to_cbor());
             recorder(&recording)

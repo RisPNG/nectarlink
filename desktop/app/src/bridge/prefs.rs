@@ -111,6 +111,7 @@ pub mod qobject {
         #[qproperty(i32, phone_sound_buffer_ms)]
         /// The playback endpoint for phone sound; empty means system default.
         #[qproperty(QString, phone_sound_output, cxx_name = "phoneSoundOutput")]
+        #[qproperty(i32, phone_app_outputs_revision, cxx_name = "phoneAppOutputsRevision")]
         /// Goes up when an app is pinned or unpinned, so Apps reads the pins again.
         #[qproperty(i32, pins_revision, cxx_name = "pinsRevision")]
         /// How big the app draws, in percent. Takes effect after a restart.
@@ -238,6 +239,18 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "choosePhoneSoundOutput"]
         fn choose_phone_sound_output(self: Pin<&mut Preferences>, output: &QString);
+        #[qinvokable]
+        #[cxx_name = "phoneAppOutputs"]
+        fn phone_app_outputs(self: &Preferences, device: &QString) -> QString;
+        #[qinvokable]
+        #[cxx_name = "choosePhoneAppOutput"]
+        fn choose_phone_app_output(
+            self: Pin<&mut Preferences>,
+            device: &QString,
+            package: &QString,
+            output: &QString,
+            inherit: bool,
+        ) -> bool;
         /// Resets the setup walkthrough to step 0 and opens it again.
         #[qinvokable]
         fn restart_walkthrough(self: Pin<&mut Preferences>);
@@ -470,6 +483,7 @@ pub struct PreferencesRust {
     battery_low_threshold: i32,
     phone_sound_buffer_ms: i32,
     phone_sound_output: QString,
+    phone_app_outputs_revision: i32,
     pins_revision: i32,
     ui_scale: i32,
     recordings_folder: QString,
@@ -1156,6 +1170,30 @@ impl qobject::Preferences {
         }
     }
 
+    pub fn phone_app_outputs(&self, device: &QString) -> QString {
+        let all = crate::settings::PHONE_APP_OUTPUTS.borrow();
+        let outputs = all.get(&String::from(device));
+        QString::from(&outputs.map(|apps| serde_json::json!(apps).to_string()).unwrap_or_else(|| "{}".into()))
+    }
+
+    pub fn choose_phone_app_output(
+        mut self: Pin<&mut Self>,
+        device: &QString,
+        package: &QString,
+        output: &QString,
+        inherit: bool,
+    ) -> bool {
+        let Some(device) = super::parse_device(device) else { return false };
+        let endpoint = (!inherit).then(|| String::from(output));
+        if !crate::settings::set_phone_app_output(device.to_string(), String::from(package), endpoint) {
+            return false;
+        }
+        let revision = self.phone_app_outputs_revision().wrapping_add(1);
+        self.as_mut().set_phone_app_outputs_revision(revision);
+        self.save();
+        true
+    }
+
     pub fn restart_walkthrough(mut self: Pin<&mut Self>) {
         self.as_mut().set_walkthrough_step(0);
         self.as_mut().set_walkthrough_completed(false);
@@ -1545,6 +1583,7 @@ impl qobject::Preferences {
             phone_sound_volume: crate::settings::phone_sound_volume(),
             phone_sound_output: (!p.phone_sound_output.is_empty())
                 .then(|| String::from(&p.phone_sound_output)),
+            phone_app_outputs: crate::settings::PHONE_APP_OUTPUTS.borrow().clone(),
             ui_scale: u16::try_from(p.ui_scale).unwrap_or(100),
             keep_screen_off: crate::settings::keep_screen_off_phones(),
             device_nicknames: crate::settings::device_nicknames(),

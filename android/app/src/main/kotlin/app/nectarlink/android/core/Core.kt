@@ -1281,6 +1281,13 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
         return node.mirrorOpenAudio(pcId)
     }
 
+    /** Opens the stream for standalone sound captured into separate app mixes. */
+    suspend fun mirrorOpenRoutedAudio(pcId: String): MirrorStream {
+        startJob?.join()
+        val node = checkNotNull(node) { "the core isn't running" }
+        return node.mirrorOpenRoutedAudio(pcId)
+    }
+
     /**
      * Elevated over USB (`docs/protocol/elevated-usb.md`): asks each connected
      * PC to start this phone's helper; only one it's plugged into with USB
@@ -2587,6 +2594,7 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
             } else {
                 emptyList()
             }) +
+            (if (Elevated.canRouteAppAudio()) listOf("mirroring.sound.routes") else emptyList()) +
             (if (app.nectarlink.android.mirror.ScreenEncoder.supportsHevcDecoder()) listOf("mirror.decode.hevc") else emptyList())
 
     /**
