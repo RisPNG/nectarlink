@@ -21,6 +21,7 @@ import app.nectarlink.core.MirrorStream
 import app.nectarlink.core.VideoPacketKind
 import app.nectarlink.core.mirrorAudioConfig
 import app.nectarlink.core.mirrorOpusConfig
+import app.nectarlink.core.mirrorSoundConfig
 import app.nectarlink.services.client.NectarlinkServiceContract
 
 /**
@@ -41,6 +42,8 @@ class SoundCapture(
     /** Called right when the PC stream closes, before the Elevated submix releases the speaker. */
     private val onStreamLost: () -> Unit = {},
     private val keepSoundOnPhone: Boolean = false,
+    /** Says how the sound was captured in its format (standalone phone sound, for the PC to show). */
+    private val reportCaptureMode: Boolean = false,
     /** Called once the sound stops (the PC stopped listening, or capture failed). */
     private val onEnded: () -> Unit = {},
 ) {
@@ -155,7 +158,7 @@ class SoundCapture(
         try {
             record.startRecording()
             sentSound = true
-            if (!out.config()) {
+            if (!out.config("media_only".takeIf { reportCaptureMode })) {
                 onStreamLost()
                 return
             }
@@ -251,7 +254,7 @@ class SoundCapture(
                     configSent = true
                     sentSound = true
                     started = SystemClock.elapsedRealtimeNanos()
-                    if (!out.config()) {
+                    if (!out.config((if (keepOnPhone) "copy" else "device").takeIf { reportCaptureMode })) {
                         onStreamLost()
                         return false
                     }
@@ -291,12 +294,12 @@ class SoundCapture(
      * [encoder] as Opus when the PC plays it and the phone has an encoder.
      */
     private class SoundSender(private val stream: MirrorStream, private val encoder: OpusSoundEncoder?) {
-        /** Sends the format; false once the PC stopped listening. */
-        fun config(): Boolean {
-            val format = if (encoder != null) {
-                mirrorOpusConfig(CHANNELS.toUByte())
-            } else {
-                mirrorAudioConfig(RATE.toUInt(), CHANNELS.toUByte())
+        /** Sends the format, with how the sound was captured if [capture] says; false once the PC stopped listening. */
+        fun config(capture: String?): Boolean {
+            val format = when {
+                capture != null -> mirrorSoundConfig(RATE.toUInt(), CHANNELS.toUByte(), encoder != null, capture)
+                encoder != null -> mirrorOpusConfig(CHANNELS.toUByte())
+                else -> mirrorAudioConfig(RATE.toUInt(), CHANNELS.toUByte())
             }
             return stream.send(VideoPacketKind.CONFIG, 0u, format) != MirrorSendResult.CLOSED
         }

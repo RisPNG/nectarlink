@@ -242,6 +242,7 @@ QtObject {
     }
     signal unlockResult(string device, string result)
     signal phoneToggleFailed(string device, string id)
+    signal phoneSoundPreferenceApplied(string device)
 
     // Open a link on another PC (#731): what's copied, and "<device>|<link>"
     // for each link sent. Web and geo: links count as links here.

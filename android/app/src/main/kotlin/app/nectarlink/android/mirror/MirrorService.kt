@@ -155,7 +155,7 @@ class MirrorService : Service() {
             )
             if (!soundOnly) PcInput.sharingStarted(this, pc)
             if (soundOnly) {
-                scope.launch { startSound(core, pc, keepSoundOnPhone) }
+                scope.launch { startSound(core, pc) }
                 return START_NOT_STICKY
             }
             val fallbackRequest = MirrorRequest(pc, maxSize, fps, bitrate, audio, stayAwake, screenOff)
@@ -567,6 +567,7 @@ class MirrorService : Service() {
                 stream,
                 pcPlaysOpus = opus,
                 keepSoundOnPhone = keep,
+                reportCaptureMode = soundOnly,
                 onStreamLost = {
                     val lost = created
                     if (lost != null && sound === lost) {
