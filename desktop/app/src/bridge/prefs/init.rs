@@ -150,6 +150,9 @@ impl qobject::Preferences {
         self.as_mut().set_battery_full_threshold(i32::from(settings.battery_full_threshold));
         self.as_mut().set_battery_low_threshold(i32::from(settings.battery_low_threshold));
         self.as_mut().set_phone_sound_buffer_ms(i32::from(settings.phone_sound_buffer_ms));
+        self.as_mut().set_phone_sound_output(QString::from(
+            settings.phone_sound_output.as_deref().unwrap_or_default(),
+        ));
         self.as_mut().set_ui_scale(i32::from(settings.ui_scale));
         self.as_mut().set_text_size(i32::from(settings.text_size));
         // A face picked before the list showed families only is its family (#733).

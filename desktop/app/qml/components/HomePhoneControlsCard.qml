@@ -231,6 +231,17 @@ HomeCardFrame {
                 : home.online && phoneControls.shows("phoneMic") ? mediaHandoff.micReason : ""
         }
 
+        Button {
+            visible: Qt.platform.os === "windows" && sections.extrasShown && phoneControls.shows("phoneSound")
+                     && ((MediaList.revision >= 0 ? MediaList.phoneSoundState(home.deviceId) : "off") !== "off"
+                         || (home.online && home.feature("mirroring.sound").state === "available"))
+            size: "sm"
+            variant: "outline"
+            iconPath: Icons.speaker
+            text: qsTranslate("HomePage", "Phone sound output")
+            onClicked: page.phoneSoundOutput.choose()
+        }
+
         // How loud it plays here, apart from the PC's own volume (#577).
         // The phone's volume keys move it too.
         Column {

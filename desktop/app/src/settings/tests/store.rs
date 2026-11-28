@@ -101,6 +101,7 @@ fn every_field_set() -> Settings {
         recordings_folder: Some(PathBuf::from("recordings")),
         webcam_phone: Some("abc".to_owned()),
         phone_mic_output: Some("{0.0.0.00000000}.{cable}".into()),
+        phone_sound_output: Some("{0.0.0.00000000}.{output}".into()),
         call_mic: Some("{0.0.1.00000000}.{headset}".into()),
         webcam_file: Some("clip.mp4".into()),
         received_folder: Some(PathBuf::from("received")),
