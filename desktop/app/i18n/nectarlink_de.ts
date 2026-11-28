@@ -10047,6 +10047,11 @@ Voraussetzungen
         <source>Webcam source</source>
         <translation>Webcam-Quelle</translation>
     </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="3178"/>
+        <source>Getting the phone&apos;s apps…</source>
+        <translation>Apps des Telefons werden geladen…</translation>
+    </message>
 </context>
 <context>
     <name>Hotspot</name>
@@ -15731,6 +15736,11 @@ Voraussetzungen
         <location filename="rust_strings.h" line="482"/>
         <source>Couldn't start app audio outputs. Check that NectarLink is Elevated on the phone, then try again.</source>
         <translation>Die App-Ausgaben konnten nicht gestartet werden. Prüfen Sie, ob Elevated in NectarLink auf dem Telefon aktiv ist, und versuchen Sie es erneut.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="860"/>
+        <source>Couldn&apos;t start app audio outputs. Check that NectarLink is Elevated on the phone, then try again.</source>
+        <translation>Die App-Audioausgaben konnten nicht gestartet werden. Prüfe, ob NectarLink auf dem Telefon mit Elevated läuft, und versuche es erneut.</translation>
     </message>
 </context>
 <context>

@@ -9773,6 +9773,63 @@ What it needs
         <source>Close</source>
         <translation>إغلاق</translation>
     </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="3082"/>
+        <source>Unavailable output</source>
+        <translation>مخرج غير متاح</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="3091"/>
+        <location filename="../qml/pages/HomePage.qml" line="3105"/>
+        <source>App outputs</source>
+        <translation>مخارج التطبيقات</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="3136"/>
+        <source>Restart Phone sound on this PC after adding or removing an app output.</source>
+        <translation>أعد تشغيل «صوت الهاتف على هذا الكمبيوتر» بعد إضافة مخرج تطبيق أو إزالته.</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="3158"/>
+        <location filename="../qml/pages/HomePage.qml" line="3163"/>
+        <source>Search apps</source>
+        <translation>البحث في التطبيقات</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="3174"/>
+        <source>App outputs require an updated Android app and Elevated mode.</source>
+        <translation>تتطلب مخارج التطبيقات تطبيق Android محدّثًا ووضع Elevated.</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="3177"/>
+        <source>No apps match.</source>
+        <translation>لا توجد تطبيقات مطابقة.</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="3178"/>
+        <source>Getting the phone&apos;s apps…</source>
+        <translation>جارٍ جلب تطبيقات الهاتف…</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="3183"/>
+        <source>Try again</source>
+        <translation>إعادة المحاولة</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="3229"/>
+        <source>The selected output is unavailable. This app will use the phone sound output.</source>
+        <translation>المخرج المحدد غير متاح. سيستخدم هذا التطبيق مخرج صوت الهاتف.</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="3232"/>
+        <source>Use phone sound output</source>
+        <translation>استخدام مخرج صوت الهاتف</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="3262"/>
+        <source>You can set outputs for up to %1 apps per phone. Clear one before adding another.</source>
+        <translation>يمكنك تعيين مخارج لما يصل إلى %1 من التطبيقات لكل هاتف. امسح أحدها قبل إضافة آخر.</translation>
+    </message>
 </context>
 <context>
     <name>Hotspot</name>
@@ -15438,6 +15495,21 @@ What it needs
         <location filename="rust_strings.h" line="860"/>
         <source>Update NectarLink on %1 to play its sound here.</source>
         <translation>قم بتحديث NectarLink على %1 لتشغيل صوته هنا.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="859"/>
+        <source>Check your app audio outputs and try again.</source>
+        <translation>تحقّق من مخارج صوت التطبيقات ثم حاول مرة أخرى.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="860"/>
+        <source>Couldn&apos;t start app audio outputs. Check that NectarLink is Elevated on the phone, then try again.</source>
+        <translation>تعذّر بدء مخارج صوت التطبيقات. تأكد من أن NectarLink على الهاتف في وضع Elevated ثم حاول مرة أخرى.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="865"/>
+        <source>Update NectarLink on %1 and turn on Elevated mode to use app audio outputs.</source>
+        <translation>حدّث NectarLink على %1 وشغّل وضع Elevated لاستخدام مخارج صوت التطبيقات.</translation>
     </message>
 </context>
 <context>
