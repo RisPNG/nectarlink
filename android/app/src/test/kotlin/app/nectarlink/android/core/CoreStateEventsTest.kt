@@ -136,6 +136,7 @@ class CoreStateEventsTest {
                 notificationVolume = 40u,
                 alarmVolume = 90u,
                 autoBrightness = null,
+                keepSoundOnPhone = null,
             ),
         ),
         Event.Mirroring(PC, 1u, true),

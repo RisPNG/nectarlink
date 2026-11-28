@@ -12675,6 +12675,16 @@ Windows のあらゆるアプリからスマートフォンのカメラを起動
         <source>Send anyway</source>
         <translation>このまま送信</translation>
     </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="251"/>
+        <source>Keep sound playing on the phone</source>
+        <translation>スマホでも音を再生し続ける</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="252"/>
+        <source>Applies to the next session</source>
+        <translation>次の共有から適用</translation>
+    </message>
 </context>
 <context>
     <name>HotkeyField</name>
