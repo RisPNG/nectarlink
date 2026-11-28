@@ -3267,6 +3267,19 @@
     </message>
 </context>
 <context>
+    <name>CallVolumeSlider</name>
+    <message>
+        <location filename="../qml/components/CallVolumeSlider.qml" line="8"/>
+        <source>%1%</source>
+        <translation>%1%</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/CallVolumeSlider.qml" line="7"/>
+        <source>Call volume</source>
+        <translation>Anruflautstärke</translation>
+    </message>
+</context>
+<context>
     <name>Calls</name>
     <message>
         <location filename="rust_strings.h" line="172"/>
@@ -12844,14 +12857,14 @@ Voraussetzungen
     </message>
     <message>
         <location filename="../qml/components/HomeStandaloneTransfersCard.qml" line="22"/>
-        <location filename="../qml/pages/HomePage.qml" line="1165"/>
+        <location filename="../qml/pages/HomePage.qml" line="1171"/>
         <source>Transfers</source>
         <translation>Übertragungen</translation>
     </message>
     <message>
         <location filename="../qml/components/HomeStandaloneTransfersCard.qml" line="31"/>
         <location filename="../qml/components/HomeTransfersCard.qml" line="27"/>
-        <location filename="../qml/pages/HomePage.qml" line="1182"/>
+        <location filename="../qml/pages/HomePage.qml" line="1188"/>
         <source>Clear finished</source>
         <translation>Abgeschlossene löschen</translation>
     </message>
@@ -12885,13 +12898,13 @@ Voraussetzungen
     </message>
     <message>
         <location filename="../qml/pages/HomePage.qml" line="499"/>
-        <location filename="../qml/pages/HomePage.qml" line="1020"/>
+        <location filename="../qml/pages/HomePage.qml" line="1026"/>
         <source>Away · %1 ms</source>
         <translation>Abwesend · %1 ms</translation>
     </message>
     <message>
         <location filename="../qml/pages/HomePage.qml" line="499"/>
-        <location filename="../qml/pages/HomePage.qml" line="1020"/>
+        <location filename="../qml/pages/HomePage.qml" line="1026"/>
         <source>Away</source>
         <translation>Abwesend</translation>
     </message>
@@ -12929,19 +12942,19 @@ Voraussetzungen
     </message>
     <message>
         <location filename="../qml/pages/HomePage.qml" line="493"/>
-        <location filename="../qml/pages/HomePage.qml" line="1022"/>
+        <location filename="../qml/pages/HomePage.qml" line="1028"/>
         <source>Not reconnecting</source>
         <translation>Keine Neuverbindung</translation>
     </message>
     <message>
         <location filename="../qml/pages/HomePage.qml" line="494"/>
-        <location filename="../qml/pages/HomePage.qml" line="1024"/>
+        <location filename="../qml/pages/HomePage.qml" line="1030"/>
         <source>Offline · %1</source>
         <translation>Offline · %1</translation>
     </message>
     <message>
         <location filename="../qml/pages/HomePage.qml" line="495"/>
-        <location filename="../qml/pages/HomePage.qml" line="1025"/>
+        <location filename="../qml/pages/HomePage.qml" line="1031"/>
         <source>Offline</source>
         <translation>Offline</translation>
     </message>
@@ -13012,7 +13025,7 @@ Voraussetzungen
     </message>
     <message>
         <location filename="../qml/components/HomeDeviceCard.qml" line="29"/>
-        <location filename="../qml/pages/HomePage.qml" line="1039"/>
+        <location filename="../qml/pages/HomePage.qml" line="1045"/>
         <source>Reconnect</source>
         <translation>Neu verbinden</translation>
     </message>
@@ -13055,20 +13068,20 @@ Voraussetzungen
     <message>
         <location filename="../qml/components/HomeLocalSendPeers.qml" line="88"/>
         <location filename="../qml/components/HomeQuickActionsCard.qml" line="27"/>
-        <location filename="../qml/pages/HomePage.qml" line="1069"/>
+        <location filename="../qml/pages/HomePage.qml" line="1075"/>
         <source>Send files</source>
         <translation>Dateien senden</translation>
     </message>
     <message>
         <location filename="../qml/components/HomeQuickActionsCard.qml" line="33"/>
         <location filename="../qml/components/HomeQuickActionsCard.qml" line="108"/>
-        <location filename="../qml/pages/HomePage.qml" line="1075"/>
+        <location filename="../qml/pages/HomePage.qml" line="1081"/>
         <source>Send a folder</source>
         <translation>Ordner senden</translation>
     </message>
     <message>
         <location filename="../qml/components/HomeQuickActionsCard.qml" line="28"/>
-        <location filename="../qml/pages/HomePage.qml" line="1081"/>
+        <location filename="../qml/pages/HomePage.qml" line="1087"/>
         <source>Send clipboard</source>
         <translation>Zwischenablage senden</translation>
     </message>
@@ -13080,7 +13093,7 @@ Voraussetzungen
     </message>
     <message>
         <location filename="../qml/components/HomeQuickActionsCard.qml" line="29"/>
-        <location filename="../qml/pages/HomePage.qml" line="1100"/>
+        <location filename="../qml/pages/HomePage.qml" line="1106"/>
         <source>Stop ringing</source>
         <translation>Klingeln beenden</translation>
     </message>
@@ -13091,7 +13104,7 @@ Voraussetzungen
     </message>
     <message>
         <location filename="../qml/pages/HomePage.qml" line="540"/>
-        <location filename="../qml/pages/HomePage.qml" line="1124"/>
+        <location filename="../qml/pages/HomePage.qml" line="1130"/>
         <source>Send to %1</source>
         <translation>An %1 senden</translation>
     </message>
@@ -13101,7 +13114,7 @@ Voraussetzungen
     </message>
     <message>
         <location filename="../qml/pages/HomePage.qml" line="577"/>
-        <location filename="../qml/pages/HomePage.qml" line="1130"/>
+        <location filename="../qml/pages/HomePage.qml" line="1136"/>
         <source>Send a folder to %1</source>
         <translation>Ordner an %1 senden</translation>
     </message>
@@ -13160,7 +13173,7 @@ Voraussetzungen
     </message>
     <message>
         <location filename="../qml/components/HomeNicknameSheet.qml" line="69"/>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="328"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="378"/>
         <location filename="../qml/components/HomeQuickActionsCard.qml" line="110"/>
         <location filename="../qml/components/HomeUnencryptedSheet.qml" line="35"/>
         <location filename="../qml/components/PcScreenStatus.qml" line="99"/>
@@ -13171,7 +13184,7 @@ Voraussetzungen
     </message>
     <message>
         <location filename="../qml/components/HomeTransfersCard.qml" line="19"/>
-        <location filename="../qml/pages/HomePage.qml" line="1174"/>
+        <location filename="../qml/pages/HomePage.qml" line="1180"/>
         <source>Timeline</source>
         <translation>Timeline</translation>
     </message>
@@ -13396,27 +13409,27 @@ Voraussetzungen
         <translation>Ton und Anzeige</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="319"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="369"/>
         <source>Turning off Wi‑Fi may disconnect %1.</source>
         <translation>Das Ausschalten von WLAN kann die Verbindung zu %1 trennen.</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="334"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="384"/>
         <source>Turn off</source>
         <translation>Ausschalten</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="359"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="409"/>
         <source>Ring</source>
         <translation>Klingeln</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="360"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="410"/>
         <source>Vibrate</source>
         <translation>Vibrieren</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="361"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="411"/>
         <source>Silent</source>
         <translation>Lautlos</translation>
     </message>
@@ -13853,18 +13866,18 @@ Voraussetzungen
         <translation>Löschen</translation>
     </message>
     <message>
-        <location filename="../qml/pages/HomePage.qml" line="1021"/>
+        <location filename="../qml/pages/HomePage.qml" line="1027"/>
         <source>Connected · %1 ms</source>
         <translation>Verbunden · %1 ms</translation>
     </message>
     <message>
-        <location filename="../qml/pages/HomePage.qml" line="1021"/>
+        <location filename="../qml/pages/HomePage.qml" line="1027"/>
         <source>Connected</source>
         <translation>Verbunden</translation>
     </message>
     <message>
         <location filename="../qml/pages/HomePage.qml" line="516"/>
-        <location filename="../qml/pages/HomePage.qml" line="1027"/>
+        <location filename="../qml/pages/HomePage.qml" line="1033"/>
         <source>%1% · charging</source>
         <translation>%1% · lädt</translation>
     </message>
@@ -13875,17 +13888,17 @@ Voraussetzungen
         <location filename="../qml/components/HomeToggleSlider.qml" line="82"/>
         <location filename="../qml/components/NowPlayingExpandedControls.qml" line="113"/>
         <location filename="../qml/pages/HomePage.qml" line="514"/>
-        <location filename="../qml/pages/HomePage.qml" line="1028"/>
+        <location filename="../qml/pages/HomePage.qml" line="1034"/>
         <source>%1%</source>
         <translation>%1%</translation>
     </message>
     <message>
-        <location filename="../qml/pages/HomePage.qml" line="1091"/>
+        <location filename="../qml/pages/HomePage.qml" line="1097"/>
         <source>Open a link</source>
         <translation>Link öffnen</translation>
     </message>
     <message>
-        <location filename="../qml/pages/HomePage.qml" line="1100"/>
+        <location filename="../qml/pages/HomePage.qml" line="1106"/>
         <source>Ring PC</source>
         <translation>PC anklingeln</translation>
     </message>
@@ -13895,19 +13908,19 @@ Voraussetzungen
     </message>
     <message>
         <location filename="../qml/components/HomeLocalSendCard.qml" line="19"/>
-        <location filename="../qml/pages/HomePage.qml" line="1215"/>
+        <location filename="../qml/pages/HomePage.qml" line="1221"/>
         <source>LocalSend nearby · %1</source>
         <translation>LocalSend in der Nähe · %1</translation>
     </message>
     <message>
         <location filename="../qml/components/HomeLocalSendCard.qml" line="20"/>
-        <location filename="../qml/pages/HomePage.qml" line="1216"/>
+        <location filename="../qml/pages/HomePage.qml" line="1222"/>
         <source>LocalSend nearby</source>
         <translation>LocalSend in der Nähe</translation>
     </message>
     <message>
         <location filename="../qml/components/HomeLocalSendCard.qml" line="26"/>
-        <location filename="../qml/pages/HomePage.qml" line="1225"/>
+        <location filename="../qml/pages/HomePage.qml" line="1231"/>
         <source>Refresh</source>
         <translation>Aktualisieren</translation>
     </message>
@@ -14029,7 +14042,7 @@ Voraussetzungen
     </message>
     <message>
         <location filename="../qml/components/HomeDeviceCard.qml" line="22"/>
-        <location filename="../qml/pages/HomePage.qml" line="1023"/>
+        <location filename="../qml/pages/HomePage.qml" line="1029"/>
         <source>Removed on %1. Pair again or remove it.</source>
         <translation>Auf %1 entfernt. Kopple erneut oder entferne es.</translation>
     </message>
@@ -14138,17 +14151,17 @@ Voraussetzungen
         <translation>Alle Dateien (*)</translation>
     </message>
     <message>
-        <location filename="../qml/pages/HomePage.qml" line="1058"/>
+        <location filename="../qml/pages/HomePage.qml" line="1064"/>
         <source>See its screen</source>
         <translation>Bildschirm sehen</translation>
     </message>
     <message>
-        <location filename="../qml/pages/HomePage.qml" line="1116"/>
+        <location filename="../qml/pages/HomePage.qml" line="1122"/>
         <source>The clipboard syncs with %1.</source>
         <translation>Die Zwischenablage wird mit %1 synchronisiert.</translation>
     </message>
     <message>
-        <location filename="../qml/pages/HomePage.qml" line="1117"/>
+        <location filename="../qml/pages/HomePage.qml" line="1123"/>
         <source>Sync clipboard is off.</source>
         <translation>„Zwischenablage synchronisieren“ ist aus.</translation>
     </message>
@@ -24189,7 +24202,7 @@ Voraussetzungen
         <translation>Über diesen PC sprechen</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsCallsSection.qml" line="132"/>
+        <location filename="../qml/components/SettingsCallsSection.qml" line="143"/>
         <location filename="../qml/pages/SettingsPage.qml" line="136"/>
         <source>Contacts</source>
         <translation>Kontakte</translation>
@@ -24800,7 +24813,7 @@ Voraussetzungen
     </message>
     <message>
         <location filename="../qml/components/SettingsDevicesSection.qml" line="121"/>
-        <location filename="../qml/pages/SettingsPage.qml" line="3091"/>
+        <location filename="../qml/pages/SettingsPage.qml" line="3051"/>
         <source>Unpair</source>
         <translation>Entkoppeln</translation>
     </message>
@@ -25774,12 +25787,12 @@ Voraussetzungen
         <translation>Anrufe über diesen PC kommen aus: %1.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsCallsSection.qml" line="114"/>
+        <location filename="../qml/components/SettingsCallsSection.qml" line="125"/>
         <source>Speak here and hear it come back through your phone. Works without a call.</source>
         <translation>Sprich hier und höre dich über dein Telefon. Geht ohne Anruf.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsCallsSection.qml" line="137"/>
+        <location filename="../qml/components/SettingsCallsSection.qml" line="148"/>
         <source>Adds names and pictures that only this Mac has. Your phone&apos;s contacts are always used. macOS asks once.</source>
         <translation>Ergänzt Namen und Bilder, die nur dieser Mac hat. Die Kontakte deines Telefons werden immer genutzt. macOS fragt einmal.</translation>
     </message>
@@ -26823,11 +26836,11 @@ Voraussetzungen
         <translation type="vanished">Lokale Verbindungen wechseln nach einem Neustart. Relay-Verbindungen wechseln sofort, wenn beim Start der App eine Schnittstelle ausgewählt war.</translation>
     </message>
     <message>
+        <location filename="../qml/components/CallSpeakerSheet.qml" line="11"/>
         <location filename="../qml/components/SettingsCallsSection.qml" line="60"/>
         <location filename="../qml/components/SettingsCallsSection.qml" line="90"/>
         <location filename="../qml/components/SettingsConnectionSection.qml" line="174"/>
         <location filename="../qml/pages/SettingsPage.qml" line="2471"/>
-        <location filename="../qml/pages/SettingsPage.qml" line="2934"/>
         <source>System default</source>
         <translation>Systemstandard</translation>
     </message>
@@ -27209,6 +27222,7 @@ Voraussetzungen
         <translation>Nicht verbinden</translation>
     </message>
     <message>
+        <location filename="../qml/components/CallSpeakerSheet.qml" line="44"/>
         <location filename="../qml/components/LanguageSheet.qml" line="150"/>
         <location filename="../qml/components/MonitorsSheet.qml" line="687"/>
         <location filename="../qml/components/PcScreenCopyHint.qml" line="65"/>
@@ -27218,9 +27232,8 @@ Voraussetzungen
         <location filename="../qml/pages/SettingsPage.qml" line="2784"/>
         <location filename="../qml/pages/SettingsPage.qml" line="2922"/>
         <location filename="../qml/pages/SettingsPage.qml" line="2967"/>
-        <location filename="../qml/pages/SettingsPage.qml" line="3007"/>
-        <location filename="../qml/pages/SettingsPage.qml" line="3030"/>
-        <location filename="../qml/pages/SettingsPage.qml" line="3061"/>
+        <location filename="../qml/pages/SettingsPage.qml" line="2990"/>
+        <location filename="../qml/pages/SettingsPage.qml" line="3021"/>
         <source>Close</source>
         <translation>Schließen</translation>
     </message>
@@ -27415,17 +27428,17 @@ Voraussetzungen
         <translation>Neue Zeilen anzeigen</translation>
     </message>
     <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="3044"/>
+        <location filename="../qml/pages/SettingsPage.qml" line="3004"/>
         <source>Play the phone&apos;s microphone into</source>
         <translation>Telefonmikrofon ausgeben über</translation>
     </message>
     <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="3077"/>
+        <location filename="../qml/pages/SettingsPage.qml" line="3037"/>
         <source>Unpair %1?</source>
         <translation>%1 entkoppeln?</translation>
     </message>
     <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="3083"/>
+        <location filename="../qml/pages/SettingsPage.qml" line="3043"/>
         <source>Both devices forget each other. You can pair them again any time.</source>
         <translation>Beide Geräte vergessen einander. Du kannst sie jederzeit erneut koppeln.</translation>
     </message>
@@ -27434,8 +27447,8 @@ Voraussetzungen
         <location filename="../qml/components/MonitorsSheet.qml" line="636"/>
         <location filename="../qml/pages/SettingsPage.qml" line="1077"/>
         <location filename="../qml/pages/SettingsPage.qml" line="2422"/>
-        <location filename="../qml/pages/SettingsPage.qml" line="3088"/>
-        <location filename="../qml/pages/SettingsPage.qml" line="3132"/>
+        <location filename="../qml/pages/SettingsPage.qml" line="3048"/>
+        <location filename="../qml/pages/SettingsPage.qml" line="3092"/>
         <source>Cancel</source>
         <translation>Abbrechen</translation>
     </message>
@@ -27796,7 +27809,7 @@ Voraussetzungen
         <translation>Dateien und Ordner, die mit einem Punkt beginnen, wie .env.</translation>
     </message>
     <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="3127"/>
+        <location filename="../qml/pages/SettingsPage.qml" line="3087"/>
         <source>Deletes clipboard history with pinned clips, Timeline, chat notes, notification history, cached messages, photo thumbnails and transfer history on this PC, and copied items and links waiting to be sent. Chats from apps can&apos;t be read again. Paired devices, settings and downloaded files stay.</source>
         <translation>Löscht den Zwischenablageverlauf samt angehefteten Clips, Timeline, Chatnotizen, Benachrichtigungsverlauf, zwischengespeicherte Nachrichten, Foto-Vorschaubilder und Übertragungsverlauf auf diesem PC sowie kopierte Elemente und Links, die noch auf das Senden warten. Chats aus Apps lassen sich danach nicht mehr lesen. Gekoppelte Geräte, Einstellungen und heruntergeladene Dateien bleiben.</translation>
     </message>
@@ -27921,12 +27934,12 @@ Voraussetzungen
         <translation type="vanished">Er erscheint wieder am oberen Rand, dort, wo du den anderen Bildschirm verlassen hast.</translation>
     </message>
     <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="2948"/>
+        <location filename="../qml/components/CallSpeakerSheet.qml" line="25"/>
         <source>If the one you choose isn&apos;t there, the call stays on your phone.</source>
         <translation>Ist das gewählte Gerät nicht da, bleibt der Anruf auf deinem Telefon.</translation>
     </message>
     <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="3118"/>
+        <location filename="../qml/pages/SettingsPage.qml" line="3078"/>
         <source>Clear all local history and caches?</source>
         <translation>Gesamten lokalen Verlauf und Caches löschen?</translation>
     </message>
@@ -29870,12 +29883,12 @@ Voraussetzungen
         <translation>Es werden nur Schriftarten mit den Buchstaben für %1 angezeigt.</translation>
     </message>
     <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="2983"/>
+        <location filename="../qml/pages/SettingsPage.qml" line="2943"/>
         <source>Talk on calls through</source>
         <translation>Bei Anrufen sprechen über</translation>
     </message>
     <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="3002"/>
+        <location filename="../qml/pages/SettingsPage.qml" line="2962"/>
         <source>No microphone found on this PC.</source>
         <translation>Auf diesem PC wurde kein Mikrofon gefunden.</translation>
     </message>
@@ -29888,13 +29901,13 @@ Voraussetzungen
         <translation type="vanished">Löscht Zwischenablageverlauf, Timeline, Benachrichtigungsverlauf, zwischengespeicherte Nachrichten, Foto-Vorschaubilder und Übertragungsverlauf auf diesem PC. Gekoppelte Geräte, Einstellungen und heruntergeladene Dateien bleiben erhalten.</translation>
     </message>
     <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="3136"/>
+        <location filename="../qml/pages/SettingsPage.qml" line="3096"/>
         <source>Clear everything</source>
         <translation>Alles löschen</translation>
     </message>
     <message>
         <location filename="../qml/components/AgentsSection.qml" line="508"/>
-        <location filename="../qml/pages/SettingsPage.qml" line="3159"/>
+        <location filename="../qml/pages/SettingsPage.qml" line="3119"/>
         <source>Remove from list</source>
         <translation>Aus Liste entfernen</translation>
     </message>
@@ -30214,8 +30227,8 @@ Voraussetzungen
         <translation>Ordner für empfangene Dateien auswählen</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsCallsSection.qml" line="136"/>
-        <location filename="../qml/components/SettingsCallsSection.qml" line="139"/>
+        <location filename="../qml/components/SettingsCallsSection.qml" line="147"/>
+        <location filename="../qml/components/SettingsCallsSection.qml" line="150"/>
         <source>Also use the Mac&apos;s Contacts</source>
         <translation>Auch die Kontakte des Mac verwenden</translation>
     </message>
@@ -30224,13 +30237,14 @@ Voraussetzungen
         <translation type="vanished">Die Kontakte des Telefons werden immer so verwendet, wie sie auf dem Telefon sind. Damit kommen die Personen hinzu, die nur dieser Mac kennt, für Namen und Bilder bei Anrufen und Nachrichten und für Vorschläge bei neuen Nachrichten. macOS fragt einmal nach.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsCallsSection.qml" line="113"/>
+        <location filename="../qml/components/SettingsCallsSection.qml" line="124"/>
         <source>Test call audio</source>
         <translation>Anrufton testen</translation>
     </message>
     <message>
+        <location filename="../qml/components/CallSpeakerSheet.qml" line="20"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="303"/>
         <location filename="../qml/components/SettingsCallsSection.qml" line="84"/>
-        <location filename="../qml/pages/SettingsPage.qml" line="2943"/>
         <source>Speaker for calls</source>
         <translation>Lautsprecher für Anrufe</translation>
     </message>
@@ -30240,8 +30254,8 @@ Voraussetzungen
         <translation>Anrufe über diesen PC nutzen %1.</translation>
     </message>
     <message>
+        <location filename="../qml/components/CallSpeakerSheet.qml" line="13"/>
         <location filename="../qml/components/SettingsCallsSection.qml" line="88"/>
-        <location filename="../qml/pages/SettingsPage.qml" line="2936"/>
         <source>Windows&apos; device for calls</source>
         <translation>Windows-Gerät für Anrufe</translation>
     </message>
@@ -30259,7 +30273,7 @@ Voraussetzungen
         <translation type="vanished">Sprich in das Mikrofon dieses PCs und höre es über dein Telefon zurückkommen, mit den Pegeln und Werten, die ein Anruf nutzen würde. Funktioniert ohne Anruf.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsCallsSection.qml" line="118"/>
+        <location filename="../qml/components/SettingsCallsSection.qml" line="129"/>
         <source>Test</source>
         <translation>Testen</translation>
     </message>

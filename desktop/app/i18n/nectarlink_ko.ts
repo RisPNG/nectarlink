@@ -3180,6 +3180,19 @@
     </message>
 </context>
 <context>
+    <name>CallVolumeSlider</name>
+    <message>
+        <location filename="../qml/components/CallVolumeSlider.qml" line="8"/>
+        <source>%1%</source>
+        <translation>%1%</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/CallVolumeSlider.qml" line="7"/>
+        <source>Call volume</source>
+        <translation>통화 음량</translation>
+    </message>
+</context>
+<context>
     <name>Calls</name>
     <message>
         <location filename="rust_strings.h" line="172"/>
@@ -12678,14 +12691,14 @@ What it needs
     </message>
     <message>
         <location filename="../qml/components/HomeStandaloneTransfersCard.qml" line="22"/>
-        <location filename="../qml/pages/HomePage.qml" line="1165"/>
+        <location filename="../qml/pages/HomePage.qml" line="1171"/>
         <source>Transfers</source>
         <translation>전송</translation>
     </message>
     <message>
         <location filename="../qml/components/HomeStandaloneTransfersCard.qml" line="31"/>
         <location filename="../qml/components/HomeTransfersCard.qml" line="27"/>
-        <location filename="../qml/pages/HomePage.qml" line="1182"/>
+        <location filename="../qml/pages/HomePage.qml" line="1188"/>
         <source>Clear finished</source>
         <translation>완료된 항목 지우기</translation>
     </message>
@@ -12719,13 +12732,13 @@ What it needs
     </message>
     <message>
         <location filename="../qml/pages/HomePage.qml" line="499"/>
-        <location filename="../qml/pages/HomePage.qml" line="1020"/>
+        <location filename="../qml/pages/HomePage.qml" line="1026"/>
         <source>Away · %1 ms</source>
         <translation>외부 · %1 ms</translation>
     </message>
     <message>
         <location filename="../qml/pages/HomePage.qml" line="499"/>
-        <location filename="../qml/pages/HomePage.qml" line="1020"/>
+        <location filename="../qml/pages/HomePage.qml" line="1026"/>
         <source>Away</source>
         <translation>외부</translation>
     </message>
@@ -12763,19 +12776,19 @@ What it needs
     </message>
     <message>
         <location filename="../qml/pages/HomePage.qml" line="493"/>
-        <location filename="../qml/pages/HomePage.qml" line="1022"/>
+        <location filename="../qml/pages/HomePage.qml" line="1028"/>
         <source>Not reconnecting</source>
         <translation>다시 연결 안 함</translation>
     </message>
     <message>
         <location filename="../qml/pages/HomePage.qml" line="494"/>
-        <location filename="../qml/pages/HomePage.qml" line="1024"/>
+        <location filename="../qml/pages/HomePage.qml" line="1030"/>
         <source>Offline · %1</source>
         <translation>오프라인 · %1</translation>
     </message>
     <message>
         <location filename="../qml/pages/HomePage.qml" line="495"/>
-        <location filename="../qml/pages/HomePage.qml" line="1025"/>
+        <location filename="../qml/pages/HomePage.qml" line="1031"/>
         <source>Offline</source>
         <translation>오프라인</translation>
     </message>
@@ -12807,7 +12820,7 @@ What it needs
     </message>
     <message>
         <location filename="../qml/components/HomeDeviceCard.qml" line="29"/>
-        <location filename="../qml/pages/HomePage.qml" line="1039"/>
+        <location filename="../qml/pages/HomePage.qml" line="1045"/>
         <source>Reconnect</source>
         <translation>다시 연결</translation>
     </message>
@@ -12850,20 +12863,20 @@ What it needs
     <message>
         <location filename="../qml/components/HomeLocalSendPeers.qml" line="88"/>
         <location filename="../qml/components/HomeQuickActionsCard.qml" line="27"/>
-        <location filename="../qml/pages/HomePage.qml" line="1069"/>
+        <location filename="../qml/pages/HomePage.qml" line="1075"/>
         <source>Send files</source>
         <translation>파일 보내기</translation>
     </message>
     <message>
         <location filename="../qml/components/HomeQuickActionsCard.qml" line="33"/>
         <location filename="../qml/components/HomeQuickActionsCard.qml" line="108"/>
-        <location filename="../qml/pages/HomePage.qml" line="1075"/>
+        <location filename="../qml/pages/HomePage.qml" line="1081"/>
         <source>Send a folder</source>
         <translation>폴더 보내기</translation>
     </message>
     <message>
         <location filename="../qml/components/HomeQuickActionsCard.qml" line="28"/>
-        <location filename="../qml/pages/HomePage.qml" line="1081"/>
+        <location filename="../qml/pages/HomePage.qml" line="1087"/>
         <source>Send clipboard</source>
         <translation>클립보드 보내기</translation>
     </message>
@@ -12875,7 +12888,7 @@ What it needs
     </message>
     <message>
         <location filename="../qml/components/HomeQuickActionsCard.qml" line="29"/>
-        <location filename="../qml/pages/HomePage.qml" line="1100"/>
+        <location filename="../qml/pages/HomePage.qml" line="1106"/>
         <source>Stop ringing</source>
         <translation>벨소리 중지</translation>
     </message>
@@ -12886,7 +12899,7 @@ What it needs
     </message>
     <message>
         <location filename="../qml/pages/HomePage.qml" line="540"/>
-        <location filename="../qml/pages/HomePage.qml" line="1124"/>
+        <location filename="../qml/pages/HomePage.qml" line="1130"/>
         <source>Send to %1</source>
         <translation>%1에 보내기</translation>
     </message>
@@ -12896,7 +12909,7 @@ What it needs
     </message>
     <message>
         <location filename="../qml/pages/HomePage.qml" line="577"/>
-        <location filename="../qml/pages/HomePage.qml" line="1130"/>
+        <location filename="../qml/pages/HomePage.qml" line="1136"/>
         <source>Send a folder to %1</source>
         <translation>%1에 폴더 보내기</translation>
     </message>
@@ -12955,7 +12968,7 @@ What it needs
     </message>
     <message>
         <location filename="../qml/components/HomeNicknameSheet.qml" line="69"/>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="328"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="378"/>
         <location filename="../qml/components/HomeQuickActionsCard.qml" line="110"/>
         <location filename="../qml/components/HomeUnencryptedSheet.qml" line="35"/>
         <location filename="../qml/components/PcScreenStatus.qml" line="99"/>
@@ -12966,7 +12979,7 @@ What it needs
     </message>
     <message>
         <location filename="../qml/components/HomeTransfersCard.qml" line="19"/>
-        <location filename="../qml/pages/HomePage.qml" line="1174"/>
+        <location filename="../qml/pages/HomePage.qml" line="1180"/>
         <source>Timeline</source>
         <translation>Timeline</translation>
     </message>
@@ -13151,27 +13164,27 @@ What it needs
         <translation>휴대폰 소리 볼륨</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="319"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="369"/>
         <source>Turning off Wi‑Fi may disconnect %1.</source>
         <translation>Wi‑Fi를 끄면 %1의 연결이 끊어질 수 있습니다.</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="334"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="384"/>
         <source>Turn off</source>
         <translation>끄기</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="359"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="409"/>
         <source>Ring</source>
         <translation>벨소리</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="360"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="410"/>
         <source>Vibrate</source>
         <translation>진동</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="361"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="411"/>
         <source>Silent</source>
         <translation>무음</translation>
     </message>
@@ -13597,18 +13610,18 @@ What it needs
         <translation>삭제</translation>
     </message>
     <message>
-        <location filename="../qml/pages/HomePage.qml" line="1021"/>
+        <location filename="../qml/pages/HomePage.qml" line="1027"/>
         <source>Connected · %1 ms</source>
         <translation>연결됨 · %1 ms</translation>
     </message>
     <message>
-        <location filename="../qml/pages/HomePage.qml" line="1021"/>
+        <location filename="../qml/pages/HomePage.qml" line="1027"/>
         <source>Connected</source>
         <translation>연결됨</translation>
     </message>
     <message>
         <location filename="../qml/pages/HomePage.qml" line="516"/>
-        <location filename="../qml/pages/HomePage.qml" line="1027"/>
+        <location filename="../qml/pages/HomePage.qml" line="1033"/>
         <source>%1% · charging</source>
         <translation>%1% · 충전 중</translation>
     </message>
@@ -13619,17 +13632,17 @@ What it needs
         <location filename="../qml/components/HomeToggleSlider.qml" line="82"/>
         <location filename="../qml/components/NowPlayingExpandedControls.qml" line="113"/>
         <location filename="../qml/pages/HomePage.qml" line="514"/>
-        <location filename="../qml/pages/HomePage.qml" line="1028"/>
+        <location filename="../qml/pages/HomePage.qml" line="1034"/>
         <source>%1%</source>
         <translation>%1%</translation>
     </message>
     <message>
-        <location filename="../qml/pages/HomePage.qml" line="1091"/>
+        <location filename="../qml/pages/HomePage.qml" line="1097"/>
         <source>Open a link</source>
         <translation>링크 열기</translation>
     </message>
     <message>
-        <location filename="../qml/pages/HomePage.qml" line="1100"/>
+        <location filename="../qml/pages/HomePage.qml" line="1106"/>
         <source>Ring PC</source>
         <translation>PC 벨 울리기</translation>
     </message>
@@ -13639,19 +13652,19 @@ What it needs
     </message>
     <message>
         <location filename="../qml/components/HomeLocalSendCard.qml" line="19"/>
-        <location filename="../qml/pages/HomePage.qml" line="1215"/>
+        <location filename="../qml/pages/HomePage.qml" line="1221"/>
         <source>LocalSend nearby · %1</source>
         <translation>근처 LocalSend · %1</translation>
     </message>
     <message>
         <location filename="../qml/components/HomeLocalSendCard.qml" line="20"/>
-        <location filename="../qml/pages/HomePage.qml" line="1216"/>
+        <location filename="../qml/pages/HomePage.qml" line="1222"/>
         <source>LocalSend nearby</source>
         <translation>근처 LocalSend</translation>
     </message>
     <message>
         <location filename="../qml/components/HomeLocalSendCard.qml" line="26"/>
-        <location filename="../qml/pages/HomePage.qml" line="1225"/>
+        <location filename="../qml/pages/HomePage.qml" line="1231"/>
         <source>Refresh</source>
         <translation>새로고침</translation>
     </message>
@@ -13760,7 +13773,7 @@ What it needs
     </message>
     <message>
         <location filename="../qml/components/HomeDeviceCard.qml" line="22"/>
-        <location filename="../qml/pages/HomePage.qml" line="1023"/>
+        <location filename="../qml/pages/HomePage.qml" line="1029"/>
         <source>Removed on %1. Pair again or remove it.</source>
         <translation>%1에서 제거됨. 다시 페어링하거나 제거하세요.</translation>
     </message>
@@ -13869,17 +13882,17 @@ What it needs
         <translation>모든 파일(*)</translation>
     </message>
     <message>
-        <location filename="../qml/pages/HomePage.qml" line="1058"/>
+        <location filename="../qml/pages/HomePage.qml" line="1064"/>
         <source>See its screen</source>
         <translation>화면 보기</translation>
     </message>
     <message>
-        <location filename="../qml/pages/HomePage.qml" line="1116"/>
+        <location filename="../qml/pages/HomePage.qml" line="1122"/>
         <source>The clipboard syncs with %1.</source>
         <translation>클립보드가 %1와(과) 동기화됩니다.</translation>
     </message>
     <message>
-        <location filename="../qml/pages/HomePage.qml" line="1117"/>
+        <location filename="../qml/pages/HomePage.qml" line="1123"/>
         <source>Sync clipboard is off.</source>
         <translation>클립보드 동기화가 꺼져 있습니다.</translation>
     </message>
@@ -23775,7 +23788,7 @@ What it needs
         <translation>전화</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsCallsSection.qml" line="132"/>
+        <location filename="../qml/components/SettingsCallsSection.qml" line="143"/>
         <location filename="../qml/pages/SettingsPage.qml" line="136"/>
         <source>Contacts</source>
         <translation>연락처</translation>
@@ -24215,7 +24228,7 @@ What it needs
     </message>
     <message>
         <location filename="../qml/components/SettingsDevicesSection.qml" line="121"/>
-        <location filename="../qml/pages/SettingsPage.qml" line="3091"/>
+        <location filename="../qml/pages/SettingsPage.qml" line="3051"/>
         <source>Unpair</source>
         <translation>페어링 해제</translation>
     </message>
@@ -25230,12 +25243,12 @@ What it needs
         <translation>이 PC로 통화할 때 소리는 다음에서 재생됩니다: %1.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsCallsSection.qml" line="114"/>
+        <location filename="../qml/components/SettingsCallsSection.qml" line="125"/>
         <source>Speak here and hear it come back through your phone. Works without a call.</source>
         <translation>여기서 말하면 휴대폰을 거쳐 돌아오는 소리를 들을 수 있습니다. 통화 중이 아니어도 됩니다.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsCallsSection.qml" line="137"/>
+        <location filename="../qml/components/SettingsCallsSection.qml" line="148"/>
         <source>Adds names and pictures that only this Mac has. Your phone&apos;s contacts are always used. macOS asks once.</source>
         <translation>이 Mac에만 있는 이름과 사진을 추가합니다. 휴대폰 연락처는 항상 사용됩니다. macOS가 한 번 묻습니다.</translation>
     </message>
@@ -26136,7 +26149,7 @@ What it needs
         <translation>.env처럼 점으로 시작하는 파일과 폴더.</translation>
     </message>
     <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="3127"/>
+        <location filename="../qml/pages/SettingsPage.qml" line="3087"/>
         <source>Deletes clipboard history with pinned clips, Timeline, chat notes, notification history, cached messages, photo thumbnails and transfer history on this PC, and copied items and links waiting to be sent. Chats from apps can&apos;t be read again. Paired devices, settings and downloaded files stay.</source>
         <translation>이 PC의 고정한 클립을 포함한 클립보드 기록, Timeline, 채팅 메모, 알림 기록, 캐시된 메시지, 사진 미리보기, 전송 기록과, 전송을 기다리는 복사한 항목 및 링크를 삭제합니다. 앱의 채팅은 다시 읽을 수 없습니다. 페어링된 기기, 설정, 다운로드한 파일은 남습니다.</translation>
     </message>
@@ -26251,12 +26264,12 @@ What it needs
         <translation type="vanished">위쪽 가장자리에서, 다른 화면을 벗어난 위치에 다시 나타납니다.</translation>
     </message>
     <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="2948"/>
+        <location filename="../qml/components/CallSpeakerSheet.qml" line="25"/>
         <source>If the one you choose isn&apos;t there, the call stays on your phone.</source>
         <translation>선택한 장치가 없으면 통화는 휴대폰에 그대로 있습니다.</translation>
     </message>
     <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="3118"/>
+        <location filename="../qml/pages/SettingsPage.qml" line="3078"/>
         <source>Clear all local history and caches?</source>
         <translation>로컬 기록 및 캐시를 모두 지울까요?</translation>
     </message>
@@ -28346,16 +28359,16 @@ What it needs
     </message>
     <message>
         <location filename="../qml/components/AgentsSection.qml" line="508"/>
-        <location filename="../qml/pages/SettingsPage.qml" line="3159"/>
+        <location filename="../qml/pages/SettingsPage.qml" line="3119"/>
         <source>Remove from list</source>
         <translation>목록에서 삭제</translation>
     </message>
     <message>
+        <location filename="../qml/components/CallSpeakerSheet.qml" line="11"/>
         <location filename="../qml/components/SettingsCallsSection.qml" line="60"/>
         <location filename="../qml/components/SettingsCallsSection.qml" line="90"/>
         <location filename="../qml/components/SettingsConnectionSection.qml" line="174"/>
         <location filename="../qml/pages/SettingsPage.qml" line="2471"/>
-        <location filename="../qml/pages/SettingsPage.qml" line="2934"/>
         <source>System default</source>
         <translation>시스템 기본값</translation>
     </message>
@@ -28873,6 +28886,7 @@ What it needs
         <translation>연결 안 함</translation>
     </message>
     <message>
+        <location filename="../qml/components/CallSpeakerSheet.qml" line="44"/>
         <location filename="../qml/components/LanguageSheet.qml" line="150"/>
         <location filename="../qml/components/MonitorsSheet.qml" line="687"/>
         <location filename="../qml/components/PcScreenCopyHint.qml" line="65"/>
@@ -28882,24 +28896,23 @@ What it needs
         <location filename="../qml/pages/SettingsPage.qml" line="2784"/>
         <location filename="../qml/pages/SettingsPage.qml" line="2922"/>
         <location filename="../qml/pages/SettingsPage.qml" line="2967"/>
-        <location filename="../qml/pages/SettingsPage.qml" line="3007"/>
-        <location filename="../qml/pages/SettingsPage.qml" line="3030"/>
-        <location filename="../qml/pages/SettingsPage.qml" line="3061"/>
+        <location filename="../qml/pages/SettingsPage.qml" line="2990"/>
+        <location filename="../qml/pages/SettingsPage.qml" line="3021"/>
         <source>Close</source>
         <translation>닫기</translation>
     </message>
     <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="3044"/>
+        <location filename="../qml/pages/SettingsPage.qml" line="3004"/>
         <source>Play the phone&apos;s microphone into</source>
         <translation>휴대폰 마이크 출력 장치</translation>
     </message>
     <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="3077"/>
+        <location filename="../qml/pages/SettingsPage.qml" line="3037"/>
         <source>Unpair %1?</source>
         <translation>%1 페어링을 해제할까요?</translation>
     </message>
     <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="3083"/>
+        <location filename="../qml/pages/SettingsPage.qml" line="3043"/>
         <source>Both devices forget each other. You can pair them again any time.</source>
         <translation>두 기기에서 서로의 정보가 삭제됩니다. 언제든지 다시 페어링할 수 있습니다.</translation>
     </message>
@@ -28908,8 +28921,8 @@ What it needs
         <location filename="../qml/components/MonitorsSheet.qml" line="636"/>
         <location filename="../qml/pages/SettingsPage.qml" line="1077"/>
         <location filename="../qml/pages/SettingsPage.qml" line="2422"/>
-        <location filename="../qml/pages/SettingsPage.qml" line="3088"/>
-        <location filename="../qml/pages/SettingsPage.qml" line="3132"/>
+        <location filename="../qml/pages/SettingsPage.qml" line="3048"/>
+        <location filename="../qml/pages/SettingsPage.qml" line="3092"/>
         <source>Cancel</source>
         <translation>취소</translation>
     </message>
@@ -29257,12 +29270,12 @@ What it needs
         <translation>새 줄 표시</translation>
     </message>
     <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="2983"/>
+        <location filename="../qml/pages/SettingsPage.qml" line="2943"/>
         <source>Talk on calls through</source>
         <translation>통화에 사용할 마이크</translation>
     </message>
     <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="3002"/>
+        <location filename="../qml/pages/SettingsPage.qml" line="2962"/>
         <source>No microphone found on this PC.</source>
         <translation>이 PC에서 마이크를 찾을 수 없습니다.</translation>
     </message>
@@ -29275,7 +29288,7 @@ What it needs
         <translation type="vanished">이 PC의 클립보드 기록, Timeline, 알림 기록, 캐시된 메시지, 사진 썸네일, 전송 기록을 삭제합니다. 페어링된 기기, 설정, 다운로드한 파일은 유지됩니다.</translation>
     </message>
     <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="3136"/>
+        <location filename="../qml/pages/SettingsPage.qml" line="3096"/>
         <source>Clear everything</source>
         <translation>모두 지우기</translation>
     </message>
@@ -29563,8 +29576,8 @@ What it needs
         <translation>받은 파일을 저장할 위치 선택</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsCallsSection.qml" line="136"/>
-        <location filename="../qml/components/SettingsCallsSection.qml" line="139"/>
+        <location filename="../qml/components/SettingsCallsSection.qml" line="147"/>
+        <location filename="../qml/components/SettingsCallsSection.qml" line="150"/>
         <source>Also use the Mac&apos;s Contacts</source>
         <translation>Mac의 연락처도 사용</translation>
     </message>
@@ -29573,13 +29586,14 @@ What it needs
         <translation type="vanished">휴대폰의 연락처는 휴대폰에 있는 그대로 항상 사용됩니다. 이 옵션을 켜면 이 Mac에만 있는 연락처가 추가되어 전화와 메시지의 이름과 사진, 새 메시지 추천에 사용됩니다. macOS에서 한 번 허용을 요청합니다.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsCallsSection.qml" line="113"/>
+        <location filename="../qml/components/SettingsCallsSection.qml" line="124"/>
         <source>Test call audio</source>
         <translation>통화 오디오 테스트</translation>
     </message>
     <message>
+        <location filename="../qml/components/CallSpeakerSheet.qml" line="20"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="303"/>
         <location filename="../qml/components/SettingsCallsSection.qml" line="84"/>
-        <location filename="../qml/pages/SettingsPage.qml" line="2943"/>
         <source>Speaker for calls</source>
         <translation>통화용 스피커</translation>
     </message>
@@ -29589,8 +29603,8 @@ What it needs
         <translation>이 PC로 통화할 때 %1을(를) 사용합니다.</translation>
     </message>
     <message>
+        <location filename="../qml/components/CallSpeakerSheet.qml" line="13"/>
         <location filename="../qml/components/SettingsCallsSection.qml" line="88"/>
-        <location filename="../qml/pages/SettingsPage.qml" line="2936"/>
         <source>Windows&apos; device for calls</source>
         <translation>Windows의 통화용 장치</translation>
     </message>
@@ -29608,7 +29622,7 @@ What it needs
         <translation type="vanished">이 PC의 마이크에 말하면 통화와 같은 음량과 수치로 휴대폰을 거쳐 돌아오는 소리를 들을 수 있습니다. 통화 중이 아니어도 사용할 수 있습니다.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsCallsSection.qml" line="118"/>
+        <location filename="../qml/components/SettingsCallsSection.qml" line="129"/>
         <source>Test</source>
         <translation>테스트</translation>
     </message>

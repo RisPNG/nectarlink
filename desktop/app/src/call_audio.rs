@@ -5,7 +5,10 @@
 //! while the phone shows that its call sounds here. Windows and macOS;
 //! Linux carries calls over Bluetooth (`linux::bt_hfp`).
 
-use std::sync::{Arc, Mutex};
+use std::sync::{
+    Arc, Mutex,
+    atomic::{AtomicU8, Ordering},
+};
 
 use nectarlink_core::{DeviceId, FeatureState, MicSink, MirrorAudioConfig, features::UnsupportedReason};
 
@@ -122,6 +125,11 @@ fn state<T>(f: impl FnOnce(&mut State) -> T) -> T {
 
 pub fn phase() -> Phase {
     state(|s| s.phase)
+}
+
+/// Whether `device`'s call sounds on this PC now.
+pub fn playing_on_pc(device: DeviceId) -> bool {
+    phase() == Phase::Live(device)
 }
 
 /// Where `feature` stands with the phone; `None` where calls don't sound on the PC this way.
@@ -579,9 +587,29 @@ pub(crate) fn recorder_with(
 
 /// The microphone chosen in Settings, if any (kept when other settings save).
 static MIC: Mutex<Option<String>> = Mutex::new(None);
+static PLAYBACK_VOLUME: AtomicU8 = AtomicU8::new(100);
 
 pub fn init(settings: &crate::settings::Settings) {
     *MIC.lock().unwrap_or_else(|e| e.into_inner()) = settings.call_mic.clone();
+    PLAYBACK_VOLUME.store(settings.call_playback_volume.min(100), Ordering::Relaxed);
+}
+
+pub fn volume() -> u8 {
+    PLAYBACK_VOLUME.load(Ordering::Relaxed)
+}
+
+/// Sets the PC's call playback level and saves the final change.
+pub fn set_volume(level: u8, done: bool) {
+    let level = level.min(100);
+    PLAYBACK_VOLUME.store(level, Ordering::Relaxed);
+    if done
+        && let Err(error) = crate::settings::Settings::update(&core_host::host().data_dir, |settings| {
+            settings.call_playback_volume = level;
+        })
+    {
+        tracing::warn!(%error, "can't save the call volume");
+    }
+    core_host::host().hub.changed(Changes::CALLS);
 }
 
 pub fn chosen_mic() -> Option<String> {
@@ -749,7 +777,8 @@ impl MicSink for Sink {
         }
     }
 
-    fn audio(&self, _time_us: u64, data: Vec<u8>) {
+    fn audio(&self, _time_us: u64, mut data: Vec<u8>) {
+        crate::phone_sound::scale(&mut data, volume());
         self.speaker.push(data);
     }
 

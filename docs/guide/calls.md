@@ -55,6 +55,8 @@ With `Elevated` on Android 13 or newer, the call in progress can move to your PC
 
 Use headphones if you can: on speakers, your PC's microphone also picks up the other person.
 
+On Windows, **Call volume** in **Home › Phone controls** or **Settings › Calls** sets how loud calls play on the PC, apart from phone media and the phone's own volume. You can set it before a call or while the call plays on the PC, and the call card's volume buttons adjust this same level meanwhile. **Home › Phone controls** also has a shortcut to **Speaker for calls**.
+
 On Windows, calls use Windows' default communications microphone, and on a Mac the system's default microphone. To pick another one, go to **Settings › Calls › Microphone for calls**; a change applies to a call that's already on the PC too.
 
 To hear calls on a device of their own, such as a headset, choose it under **Settings › Calls › Speaker for calls**: the system's default, on Windows also the device Windows uses for calls, or one of the outputs on your PC. Only a call's sound (and a voice chat you move to the PC) plays there; the phone's media, mirroring and everything else on the PC stay where they are. NectarLink remembers the device while it's unplugged, and a change applies to a call that's already on the PC too.
