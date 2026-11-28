@@ -11242,7 +11242,7 @@ Nó cần gì
     </message>
     <message>
         <location filename="../qml/components/HomeWebcamCard.qml" line="134"/>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="244"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="250"/>
         <source>Back</source>
         <translation>Sau</translation>
     </message>
@@ -11359,7 +11359,7 @@ Nó cần gì
     </message>
     <message>
         <location filename="../qml/components/HomePhoneControlsCard.qml" line="241"/>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="62"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="67"/>
         <source>Phone sound output</source>
         <translation>Đầu ra âm thanh điện thoại</translation>
     </message>
@@ -11709,7 +11709,7 @@ Nó cần gì
     </message>
     <message>
         <location filename="../qml/components/HomeChatCard.qml" line="96"/>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="175"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="181"/>
         <source>%1 · %2</source>
         <translation>%1 · %2</translation>
     </message>
@@ -11956,71 +11956,71 @@ Nó cần gì
         <translation type="vanished">Xem trước hình ảnh</translation>
     </message>
     <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="53"/>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="74"/>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="204"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="58"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="86"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="210"/>
         <source>System default</source>
         <translation>Mặc định của hệ thống</translation>
     </message>
     <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="54"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="59"/>
         <source>Unavailable output</source>
         <translation>Đầu ra không khả dụng</translation>
     </message>
     <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="63"/>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="95"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="68"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="82"/>
         <source>App outputs</source>
         <translation>Đầu ra theo ứng dụng</translation>
     </message>
     <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="109"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="113"/>
         <source>Restart Phone sound on this PC after adding or removing an app output.</source>
         <translation>Hãy tắt rồi bật lại âm thanh điện thoại trên PC này sau khi thêm hoặc xóa đầu ra của ứng dụng.</translation>
     </message>
     <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="129"/>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="134"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="135"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="140"/>
         <source>Search apps</source>
         <translation>Tìm ứng dụng</translation>
     </message>
     <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="145"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="151"/>
         <source>App outputs require an updated Android app and Elevated mode.</source>
         <translation>Đầu ra theo ứng dụng cần ứng dụng Android đã cập nhật và chế độ Elevated.</translation>
     </message>
     <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="148"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="154"/>
         <source>No apps match.</source>
         <translation>Không có ứng dụng nào khớp.</translation>
     </message>
     <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="149"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="155"/>
         <source>Getting the phone&apos;s apps…</source>
-        <translation type="unfinished">Đang lấy ứng dụng của điện thoại…</translation>
+        <translation>Đang lấy ứng dụng của điện thoại…</translation>
     </message>
     <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="154"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="160"/>
         <source>Try again</source>
         <translation>Thử lại</translation>
     </message>
     <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="200"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="206"/>
         <source>The selected output is unavailable. This app will use the phone sound output.</source>
         <translation>Đầu ra đã chọn không khả dụng. Ứng dụng này sẽ dùng đầu ra âm thanh điện thoại.</translation>
     </message>
     <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="203"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="209"/>
         <source>Use phone sound output</source>
         <translation>Dùng đầu ra âm thanh điện thoại</translation>
     </message>
     <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="233"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="239"/>
         <source>You can set outputs for up to %1 apps per phone. Clear one before adding another.</source>
         <translation>Bạn có thể đặt đầu ra cho tối đa %1 ứng dụng trên mỗi điện thoại. Hãy xóa một đầu ra trước khi thêm đầu ra khác.</translation>
     </message>
     <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="247"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="253"/>
         <source>Close</source>
         <translation>Đóng</translation>
     </message>
@@ -18668,7 +18668,7 @@ Nó cần gì
     <message>
         <location filename="rust_strings.h" line="969"/>
         <source>Couldn&apos;t start app audio outputs. Check that NectarLink is Elevated on the phone, then try again.</source>
-        <translation type="unfinished"></translation>
+        <translation>Không thể bắt đầu đầu ra âm thanh theo ứng dụng. Hãy kiểm tra NectarLink trên điện thoại đang ở chế độ Elevated rồi thử lại.</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="970"/>

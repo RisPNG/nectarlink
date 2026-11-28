@@ -239,7 +239,7 @@ HomeCardFrame {
             variant: "outline"
             iconPath: Icons.speaker
             text: qsTranslate("HomePage", "Phone sound output")
-            onClicked: page.phoneSoundOutput.choose()
+            onClicked: page.phoneSoundOutput.openFor(home.deviceId)
         }
 
         // How loud it plays here, apart from the PC's own volume (#577).

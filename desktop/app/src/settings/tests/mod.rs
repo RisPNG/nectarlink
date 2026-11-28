@@ -190,7 +190,7 @@ const ALWAYS_SAVED_KEYS: [&str; 175] = [
     "windowMaximized",
     "windowWidth",
 ];
-const SAVED_WHEN_SET_KEYS: [&str; 35] = [
+const SAVED_WHEN_SET_KEYS: [&str; 36] = [
     "appsHideOff",
     "automationRules",
     "besideOptions",
@@ -211,6 +211,7 @@ const SAVED_WHEN_SET_KEYS: [&str; 35] = [
     "phoneBesideSide",
     "phoneMicOutput",
     "phoneSoundOutput",
+    "phoneAppOutputs",
     "pinnedApps",
     "railDevices",
     "railPages",
