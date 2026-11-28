@@ -2332,4 +2332,6 @@
     <plurals name="transfer_too_many_picked">
         <item quantity="other">一次最多可以選擇 %1$d 個檔案。請分成較小的批次傳送，或傳送資料夾。</item>
     </plurals>
+    <string name="elevated_running_wireless">已開啟（透過無線偵錯啟動）。</string>
+    <string name="elevated_running_usb">已開啟（透過 USB 偵錯啟動）。</string>
 </resources>

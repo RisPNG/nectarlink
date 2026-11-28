@@ -2380,4 +2380,6 @@
     <plurals name="transfer_too_many_picked">
         <item quantity="other">Anda dapat memilih hingga %1$d file sekaligus. Kirim dalam kelompok yang lebih kecil, atau kirim folder saja.</item>
     </plurals>
+    <string name="elevated_running_wireless">Aktif (dimulai lewat Debugging nirkabel).</string>
+    <string name="elevated_running_usb">Aktif (dimulai lewat Debugging USB).</string>
 </resources>
