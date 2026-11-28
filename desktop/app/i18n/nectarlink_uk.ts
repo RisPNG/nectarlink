@@ -14139,9 +14139,9 @@ What it needs
         <translation>Спробувати ще раз</translation>
     </message>
     <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="149"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="155"/>
         <source>Getting the phone&apos;s apps…</source>
-        <translation type="unfinished">Отримуємо застосунки телефона…</translation>
+        <translation>Отримуємо застосунки телефона…</translation>
     </message>
     <message>
         <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="148"/>
@@ -21311,7 +21311,7 @@ What it needs
     <message>
         <location filename="rust_strings.h" line="980"/>
         <source>Couldn&apos;t start app audio outputs. Check that NectarLink is Elevated on the phone, then try again.</source>
-        <translation type="unfinished"></translation>
+        <translation>Не вдалося запустити аудіовиходи застосунків. Переконайтеся, що NectarLink на телефоні працює в режимі Elevated, і спробуйте ще раз.</translation>
     </message>
 </context>
 <context>

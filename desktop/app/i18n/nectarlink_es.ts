@@ -14196,9 +14196,9 @@ Qué necesitas
         <translation>La salida seleccionada no está disponible. Esta aplicación usará la salida del sonido del teléfono.</translation>
     </message>
     <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="149"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="155"/>
         <source>Getting the phone&apos;s apps…</source>
-        <translation type="unfinished">Obteniendo las aplicaciones del teléfono…</translation>
+        <translation>Obteniendo las apps del teléfono…</translation>
     </message>
     <message>
         <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="54"/>
@@ -21322,7 +21322,7 @@ Qué necesitas
     <message>
         <location filename="rust_strings.h" line="980"/>
         <source>Couldn&apos;t start app audio outputs. Check that NectarLink is Elevated on the phone, then try again.</source>
-        <translation type="unfinished"></translation>
+        <translation>No se pudieron iniciar las salidas de audio por app. Comprueba que NectarLink esté en Elevated en el teléfono e inténtalo de nuevo.</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="985"/>

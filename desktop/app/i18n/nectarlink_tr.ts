@@ -14199,9 +14199,9 @@ Neler gerekir
         <translation>Eşleşen uygulama yok.</translation>
     </message>
     <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="149"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="155"/>
         <source>Getting the phone&apos;s apps…</source>
-        <translation type="unfinished">Telefonun uygulamaları alınıyor…</translation>
+        <translation>Telefondaki uygulamalar alınıyor…</translation>
     </message>
     <message>
         <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="145"/>
@@ -21304,7 +21304,7 @@ Neler gerekir
     <message>
         <location filename="rust_strings.h" line="980"/>
         <source>Couldn&apos;t start app audio outputs. Check that NectarLink is Elevated on the phone, then try again.</source>
-        <translation type="unfinished"></translation>
+        <translation>Uygulama ses çıkışları başlatılamadı. Telefonda NectarLink’in Elevated olduğunu kontrol edip yeniden deneyin.</translation>
     </message>
 </context>
 <context>
