@@ -47,6 +47,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -75,10 +76,13 @@ object Elevated {
         /** Set up, but wireless debugging is off (or the phone isn't on Wi-Fi). */
         data object Waiting : State
         data object Starting : State
-        data object Running : State
+        data class Running(val backend: Backend) : State
         /** Pairing or starting failed. */
         data class Failed(val reason: Reason) : State
     }
+
+    /** How the running helper was started. */
+    enum class Backend { WirelessDebugging, UsbDebugging, Root, Shizuku, SystemService }
 
     /**
      * Why starting failed. [RootDenied]: root didn't run NectarLink's command, or not as the
@@ -376,12 +380,13 @@ object Elevated {
                         inputRefusal.helperStarted()
                         serviceStatus = conn.status
                         callAudioSupported = conn.status.callAudioSupported || input != null
-                        _state.value = if (input != null || romServiceHasAllCapabilities()) {
-                            State.Running
-                        } else if (isSetUp()) {
-                            State.Waiting
-                        } else {
-                            State.NotSetUp
+                        _state.update { state ->
+                            when {
+                                input != null -> state
+                                romServiceHasAllCapabilities() -> State.Running(Backend.SystemService)
+                                isSetUp() -> State.Waiting
+                                else -> State.NotSetUp
+                            }
                         }
                         cancelRetry()
                         notifyChange()
@@ -405,7 +410,7 @@ object Elevated {
                     }
                     NectarlinkServiceClient.ConnectionState.Disconnected,
                     NectarlinkServiceClient.ConnectionState.Unavailable -> {
-                        val wasRunning = _state.value == State.Running
+                        val wasRunning = _state.value is State.Running
                         serviceStatus = null
                         callAudioSupported = false
                         if (input == null && (wasRunning || !isSetUp())) {
@@ -980,8 +985,7 @@ object Elevated {
             check(first.startsWith("ready ") && port != null) {
                 "root helper said ${first.ifEmpty { "nothing" }}"
             }
-            rootActive = true
-            connectSocketLocked(port, token)
+            connectSocketLocked(port, token, Backend.Root)
             keepHelper(ShizukuShellRules.KeptHelper(ShizukuShellRules.serviceVersion(context), port, token), METHOD_ROOT)
             Thread {
                 runCatching { output.lineSequence().forEach { line -> Log.d(TAG, "root-helper: $line") } }
@@ -990,7 +994,7 @@ object Elevated {
                     helper = null
                     rootActive = false
                     runCatching { socket?.close() }
-                    if (_state.value == State.Running) _state.value = State.Waiting
+                    if (_state.value is State.Running) _state.value = State.Waiting
                     notifyChange()
                     scheduleRetry()
                 }
@@ -1032,8 +1036,7 @@ object Elevated {
             return false
         }
         return runCatching {
-            shizukuActive = true
-            connectSocketLocked(port, token)
+            connectSocketLocked(port, token, Backend.Shizuku)
             keepHelper(ShizukuShellRules.KeptHelper(ShizukuShellRules.serviceVersion(context), port, token), METHOD_SHIZUKU)
             ShizukuElevated.helperReached()
             Log.i(TAG, "started through Shizuku")
@@ -1085,9 +1088,7 @@ object Elevated {
             return false
         }
         return runCatching {
-            shizukuActive = expectedMethod == METHOD_SHIZUKU
-            rootActive = expectedMethod == METHOD_ROOT
-            connectSocketLocked(kept.port, kept.token, kept = true)
+            connectSocketLocked(kept.port, kept.token, if (expectedMethod == METHOD_ROOT) Backend.Root else Backend.Shizuku, kept = true)
             Log.i(TAG, "back on the helper kept running ($expectedMethod)")
             true
         }.getOrElse {
@@ -1485,7 +1486,7 @@ object Elevated {
         shell = stream
         val port = first.removePrefix("ready ").toIntOrNull()
         check(first.startsWith("ready ") && port != null) { "the helper said ${first.ifEmpty { "nothing" }}" }
-        connectSocketLocked(port, token)
+        connectSocketLocked(port, token, Backend.WirelessDebugging)
         keepHelper(ShizukuShellRules.KeptHelper(ShizukuShellRules.serviceVersion(context), port, token), METHOD_WIRELESS)
         // This connection to adbd ends when Wireless debugging goes off, which Android does each
         // time the Wi-Fi drops or changes. That isn't the helper ending (#1791): it goes on while
@@ -1506,13 +1507,15 @@ object Elevated {
     }
 
     /**
-     * Connects to the helper listening on [port]; [overUsb] when a PC started it over USB,
+     * Connects to the helper listening on [port], started the way [backend] says (over USB: by a PC);
      * [kept] when it ran before and may be the only one to be had ([HelperProof.reach]).
      */
-    private fun connectSocketLocked(port: Int, token: String, overUsb: Boolean = false, kept: Boolean = false) {
+    private fun connectSocketLocked(port: Int, token: String, backend: Backend, kept: Boolean = false) {
         val open = { HelperProof.open(port, token, "H", PROOF_MS) }
         val local = if (kept) HelperProof.reach(open = open) else open()
-        usbHelper = overUsb
+        usbHelper = backend == Backend.UsbDebugging
+        rootActive = backend == Backend.Root
+        shizukuActive = backend == Backend.Shizuku
         usbEndedAt = null
         restarts.up(now())
         helper = port to token
@@ -1522,7 +1525,7 @@ object Elevated {
         val writer = OutputStreamWriter(local.outputStream, Charsets.UTF_8)
         input = writer
         inputRefusal.helperStarted()
-        _state.value = State.Running
+        _state.value = State.Running(backend)
         if (screenOffRequested) send(writer, "P 0")
         send(writer, "W ${if (clipboardWatchWanted) 1 else 0}")
         send(writer, "${InputServer.WATCHDOG} ${if (watchdogArmedForHelper()) 1 else 0}")
@@ -1648,7 +1651,7 @@ object Elevated {
                 clipReads.values.forEach { it.complete(ClipboardRead.Unavailable) }
                 runCatching { local.close() }
                 helperEnded()
-                if (_state.value == State.Running) _state.value = idleState()
+                if (_state.value is State.Running) _state.value = idleState()
                 notifyChange()
                 scheduleRetry()
             }
@@ -1754,7 +1757,7 @@ object Elevated {
         val (port, token) = app.core.elevatedUsbStart(context.applicationInfo.sourceDir, ::newToken, asked) ?: return false
         return runCatching {
             dropKeptHelperLocked()
-            connectSocketLocked(port, token, overUsb = true)
+            connectSocketLocked(port, token, Backend.UsbDebugging)
             Log.i(TAG, "started over USB")
             // Set up with a cable instead of a pairing code: nothing left to type.
             PairingNotification.dismiss(context)
