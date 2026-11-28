@@ -131,6 +131,7 @@ class CoreStateEventsTest {
                 wifi = true,
                 bluetooth = false,
                 location = null,
+                keepSoundOnPhone = null,
             ),
         ),
         Event.Mirroring(PC, 1u, true),
