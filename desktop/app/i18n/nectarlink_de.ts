@@ -9955,6 +9955,16 @@ Voraussetzungen
         <translation>Unklar, ob %1 in der Nähe ist</translation>
     </message>
     <message>
+        <location filename="../qml/pages/HomePage.qml" line="2141"/>
+        <source>Media only · App calls stay on phone</source>
+        <translation>Nur Medien · App-Anrufe bleiben auf dem Handy</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2142"/>
+        <source>Playing on phone and PC</source>
+        <translation>Wiedergabe auf Handy und PC</translation>
+    </message>
+    <message>
         <location filename="../qml/pages/HomePage.qml" line="2153"/>
         <source>Keep sound playing on the phone</source>
         <translation>Ton weiterhin auf dem Handy abspielen</translation>
@@ -11357,6 +11367,16 @@ Voraussetzungen
         <location filename="../qml/components/MediaHandoffToggles.qml" line="68"/>
         <source>Playing %1&apos;s sound</source>
         <translation>Ton von %1 wird abgespielt</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="70"/>
+        <source>Media only · App calls stay on phone</source>
+        <translation>Nur Medien · App-Anrufe bleiben auf dem Telefon</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="71"/>
+        <source>Playing on phone and PC</source>
+        <translation>Wiedergabe auf Telefon und PC</translation>
     </message>
 </context>
 <context>

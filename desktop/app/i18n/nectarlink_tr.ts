@@ -9945,6 +9945,16 @@ Neler gerekir
         <translation>%1 cihazının yakında olup olmadığı anlaşılamıyor</translation>
     </message>
     <message>
+        <location filename="../qml/pages/HomePage.qml" line="2141"/>
+        <source>Media only · App calls stay on phone</source>
+        <translation>Yalnızca medya · Uygulama aramaları telefonda</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2142"/>
+        <source>Playing on phone and PC</source>
+        <translation>Telefonda ve bilgisayarda oynatılıyor</translation>
+    </message>
+    <message>
         <location filename="../qml/pages/HomePage.qml" line="2153"/>
         <source>Keep sound playing on the phone</source>
         <translation>Sesi telefonda da çalmaya devam et</translation>
@@ -11341,6 +11351,16 @@ Neler gerekir
         <location filename="../qml/components/MediaHandoffToggles.qml" line="68"/>
         <source>Playing %1&apos;s sound</source>
         <translation>%1 cihazının sesi çalınıyor</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="70"/>
+        <source>Media only · App calls stay on phone</source>
+        <translation>Yalnızca medya · Uygulama aramaları telefonda kalır</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="71"/>
+        <source>Playing on phone and PC</source>
+        <translation>Telefonda ve PC’de çalıyor</translation>
     </message>
 </context>
 <context>

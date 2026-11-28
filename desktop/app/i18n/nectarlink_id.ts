@@ -9929,6 +9929,16 @@ Kebutuhannya
         <source>Webcam source</source>
         <translation>Sumber webcam</translation>
     </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="1928"/>
+        <source>Keep sound playing on the phone</source>
+        <translation>Tetap putar suara di ponsel</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="1930"/>
+        <source>Applies to the next session</source>
+        <translation>Berlaku pada sesi berikutnya</translation>
+    </message>
 </context>
 <context>
     <name>Hotspot</name>
@@ -11231,6 +11241,16 @@ Kebutuhannya
         <location filename="../qml/components/MediaHandoffToggles.qml" line="68"/>
         <source>Playing %1&apos;s sound</source>
         <translation>Memutar suara %1</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="70"/>
+        <source>Media only · App calls stay on phone</source>
+        <translation>Hanya media · Panggilan aplikasi tetap di ponsel</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="71"/>
+        <source>Playing on phone and PC</source>
+        <translation>Diputar di ponsel dan PC</translation>
     </message>
 </context>
 <context>
