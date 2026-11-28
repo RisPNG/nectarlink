@@ -10012,6 +10012,16 @@ What it needs
         <source>Webcam source</source>
         <translation>攝影機來源</translation>
     </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="1829"/>
+        <source>Elevated on</source>
+        <translation>Elevated 已開啟</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="1829"/>
+        <source>Elevated off</source>
+        <translation>Elevated 已關閉</translation>
+    </message>
 </context>
 <context>
     <name>Hotspot</name>

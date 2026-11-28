@@ -9800,6 +9800,16 @@ What it needs
         <source>Webcam source</source>
         <translation>مصدر كاميرا الويب</translation>
     </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="1829"/>
+        <source>Elevated on</source>
+        <translation>Elevated مفعّل</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="1829"/>
+        <source>Elevated off</source>
+        <translation>Elevated متوقف</translation>
+    </message>
 </context>
 <context>
     <name>Hotspot</name>
