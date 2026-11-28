@@ -10018,6 +10018,11 @@ Nó cần gì
         <source>Webcam source</source>
         <translation>Nguồn webcam</translation>
     </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="3178"/>
+        <source>Getting the phone&apos;s apps…</source>
+        <translation>Đang lấy ứng dụng của điện thoại…</translation>
+    </message>
 </context>
 <context>
     <name>Hotspot</name>
@@ -15670,6 +15675,11 @@ Nó cần gì
         <location filename="rust_strings.h" line="482"/>
         <source>Couldn't start app audio outputs. Check that NectarLink is Elevated on the phone, then try again.</source>
         <translation>Không thể khởi động đầu ra của ứng dụng. Kiểm tra xem NectarLink trên điện thoại có đang ở chế độ Elevated rồi thử lại.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="860"/>
+        <source>Couldn&apos;t start app audio outputs. Check that NectarLink is Elevated on the phone, then try again.</source>
+        <translation>Không thể bắt đầu đầu ra âm thanh theo ứng dụng. Hãy kiểm tra NectarLink trên điện thoại đang ở chế độ Elevated rồi thử lại.</translation>
     </message>
 </context>
 <context>

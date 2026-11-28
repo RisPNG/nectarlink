@@ -9717,6 +9717,63 @@ Ce qu&apos;il vous faut
         <source>Close</source>
         <translation>Fermer</translation>
     </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="3082"/>
+        <source>Unavailable output</source>
+        <translation>Sortie indisponible</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="3091"/>
+        <location filename="../qml/pages/HomePage.qml" line="3105"/>
+        <source>App outputs</source>
+        <translation>Sorties par appli</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="3136"/>
+        <source>Restart Phone sound on this PC after adding or removing an app output.</source>
+        <translation>Redémarrez Son du téléphone sur ce PC après avoir ajouté ou retiré la sortie d’une appli.</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="3158"/>
+        <location filename="../qml/pages/HomePage.qml" line="3163"/>
+        <source>Search apps</source>
+        <translation>Rechercher des applis</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="3174"/>
+        <source>App outputs require an updated Android app and Elevated mode.</source>
+        <translation>Les sorties par appli nécessitent une appli Android à jour et le mode Elevated.</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="3177"/>
+        <source>No apps match.</source>
+        <translation>Aucune appli ne correspond.</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="3178"/>
+        <source>Getting the phone&apos;s apps…</source>
+        <translation>Récupération des applis du téléphone…</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="3183"/>
+        <source>Try again</source>
+        <translation>Réessayer</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="3229"/>
+        <source>The selected output is unavailable. This app will use the phone sound output.</source>
+        <translation>La sortie choisie est indisponible. Cette appli utilisera la sortie du son du téléphone.</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="3232"/>
+        <source>Use phone sound output</source>
+        <translation>Utiliser la sortie du son du téléphone</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="3262"/>
+        <source>You can set outputs for up to %1 apps per phone. Clear one before adding another.</source>
+        <translation>Vous pouvez définir une sortie pour %1 applis au maximum par téléphone. Retirez-en une avant d’en ajouter une autre.</translation>
+    </message>
 </context>
 <context>
     <name>Hotspot</name>
@@ -15293,6 +15350,21 @@ Ce qu&apos;il vous faut
         <location filename="rust_strings.h" line="860"/>
         <source>Update NectarLink on %1 to play its sound here.</source>
         <translation>Mettez à jour NectarLink sur %1 pour lire son son ici.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="859"/>
+        <source>Check your app audio outputs and try again.</source>
+        <translation>Vérifiez vos sorties audio par appli, puis réessayez.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="860"/>
+        <source>Couldn&apos;t start app audio outputs. Check that NectarLink is Elevated on the phone, then try again.</source>
+        <translation>Impossible de démarrer les sorties audio par appli. Vérifiez que NectarLink est en mode Elevated sur le téléphone, puis réessayez.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="865"/>
+        <source>Update NectarLink on %1 and turn on Elevated mode to use app audio outputs.</source>
+        <translation>Mettez NectarLink à jour sur %1 et activez le mode Elevated pour utiliser les sorties audio par appli.</translation>
     </message>
 </context>
 <context>
