@@ -9945,6 +9945,16 @@ Neler gerekir
         <translation>%1 cihazının yakında olup olmadığı anlaşılamıyor</translation>
     </message>
     <message>
+        <location filename="../qml/pages/HomePage.qml" line="2029"/>
+        <source>Elevated on</source>
+        <translation>Elevated açık</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2029"/>
+        <source>Elevated off</source>
+        <translation>Elevated kapalı</translation>
+    </message>
+    <message>
         <location filename="../qml/pages/HomePage.qml" line="849"/>
         <location filename="../qml/pages/HomePage.qml" line="897"/>
         <source>Phone screen</source>
