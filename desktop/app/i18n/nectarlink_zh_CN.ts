@@ -9188,6 +9188,16 @@ What it needs
         <source>Can&apos;t tell if %1 is near</source>
         <translation>无法判断 %1 是否在附近</translation>
     </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2029"/>
+        <source>Elevated on</source>
+        <translation>Elevated 已开启</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2029"/>
+        <source>Elevated off</source>
+        <translation>Elevated 已关闭</translation>
+    </message>
 </context>
 <context>
     <name>Hotspot</name>

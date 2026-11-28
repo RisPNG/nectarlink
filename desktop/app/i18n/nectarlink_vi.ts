@@ -9169,6 +9169,16 @@ Nó cần gì
         <source>Can&apos;t tell if %1 is near</source>
         <translation>Không xác định được %1 có ở gần không</translation>
     </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2029"/>
+        <source>Elevated on</source>
+        <translation>Elevated đang bật</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2029"/>
+        <source>Elevated off</source>
+        <translation>Elevated đang tắt</translation>
+    </message>
 </context>
 <context>
     <name>Hotspot</name>

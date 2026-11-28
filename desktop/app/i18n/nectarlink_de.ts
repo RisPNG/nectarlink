@@ -9197,6 +9197,16 @@ Voraussetzungen
         <source>Can&apos;t tell if %1 is near</source>
         <translation>Unklar, ob %1 in der Nähe ist</translation>
     </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2029"/>
+        <source>Elevated on</source>
+        <translation>Elevated an</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2029"/>
+        <source>Elevated off</source>
+        <translation>Elevated aus</translation>
+    </message>
 </context>
 <context>
     <name>Hotspot</name>
