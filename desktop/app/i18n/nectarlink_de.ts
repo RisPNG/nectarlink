@@ -6011,6 +6011,16 @@ Voraussetzungen
         <translation>Telefonton auf diesem PC</translation>
     </message>
     <message>
+        <location filename="../qml/pages/HomePage.qml" line="2141"/>
+        <source>Media only · App calls stay on phone</source>
+        <translation>Nur Medien · App-Anrufe bleiben auf dem Handy</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2142"/>
+        <source>Playing on phone and PC</source>
+        <translation>Wiedergabe auf Handy und PC</translation>
+    </message>
+    <message>
         <location filename="../qml/pages/HomePage.qml" line="2153"/>
         <source>Keep sound playing on the phone</source>
         <translation>Ton weiterhin auf dem Handy abspielen</translation>

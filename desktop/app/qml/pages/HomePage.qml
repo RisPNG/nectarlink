@@ -2131,13 +2131,16 @@ Item {
                     SwitchBar {
                         id: phoneSoundSwitch
                         readonly property string sound: MediaList.revision >= 0 ? MediaList.phoneSoundState(home.deviceId) : "off"
+                        readonly property string capture: MediaList.revision >= 0 ? MediaList.phoneSoundCapture(home.deviceId) : ""
                         width: parent.width
                         visible: sound !== "off" || (home.online && home.feature("mirroring.sound").state === "available")
                         enabled: checked || !phoneControls.keepSoundChangePending
                         iconPath: Icons.music
                         title: qsTr("Phone sound on this PC")
                         checked: sound !== "off"
-                        caption: sound === "playing" ? qsTr("Playing %1's sound").arg(home.name)
+                        caption: sound === "playing" && capture === "media_only" ? qsTr("Media only · App calls stay on phone")
+                            : sound === "playing" && capture === "copy" ? qsTr("Playing on phone and PC")
+                            : sound === "playing" ? qsTr("Playing %1's sound").arg(home.name)
                             : sound === "asking" ? qsTr("Allow it on %1").arg(home.name)
                             : ""
                         onToggled: (on) => {

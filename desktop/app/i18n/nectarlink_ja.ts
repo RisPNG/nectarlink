@@ -5942,6 +5942,16 @@ Windows のあらゆるアプリからスマートフォンのカメラを起動
         <translation>このPCでのスマートフォンのサウンド</translation>
     </message>
     <message>
+        <location filename="../qml/pages/HomePage.qml" line="2141"/>
+        <source>Media only · App calls stay on phone</source>
+        <translation>メディアのみ · アプリ通話はスマートフォンで</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2142"/>
+        <source>Playing on phone and PC</source>
+        <translation>スマートフォンと PC で再生中</translation>
+    </message>
+    <message>
         <location filename="../qml/pages/HomePage.qml" line="2153"/>
         <source>Keep sound playing on the phone</source>
         <translation>スマホでも音を再生し続ける</translation>
