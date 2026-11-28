@@ -9894,6 +9894,16 @@ Windows のあらゆるアプリからスマートフォンのカメラを起動
         <translation>%1 が近くにあるか判定できません</translation>
     </message>
     <message>
+        <location filename="../qml/pages/HomePage.qml" line="2029"/>
+        <source>Elevated on</source>
+        <translation>Elevated オン</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2029"/>
+        <source>Elevated off</source>
+        <translation>Elevated オフ</translation>
+    </message>
+    <message>
         <source>Phone screen</source>
         <translation>スマートフォンの画面</translation>
     </message>

@@ -509,6 +509,7 @@ Item {
                             name: deviceRow.name
                             rawName: deviceRow.rawName
                             hasNickname: deviceRow.hasNickname
+                            os: deviceRow.os
                             kind: deviceRow.kind
                             osVersion: deviceRow.osVersion
                             model: deviceRow.model
@@ -663,6 +664,7 @@ Item {
         required property string rawName
         required property bool hasNickname
         required property string kind
+        required property string os
         required property string osVersion
         required property string model
         required property bool online
@@ -1816,6 +1818,19 @@ Item {
                 Column {
                     width: parent.width
                     spacing: 12
+
+                    // Whether Elevated runs on the phone; how it started shows on the phone.
+                    Txt {
+                        width: parent.width
+                        visible: home.online && home.os === "android"
+                            && (home.power === "basic" || home.power === "assist" || home.power === "elevated")
+                        role: "caption"
+                        wrapMode: Text.Wrap
+                        color: home.power === "elevated" ? Theme.primary : Theme.surfaceContentVariant
+                        text: home.power === "elevated" ? qsTr("Elevated on") : qsTr("Elevated off")
+                        Accessible.role: Accessible.StaticText
+                        Accessible.name: text
+                    }
 
                     // Offline, the phone's toggles' place says so, and nothing jumps when it connects.
                     Item {
