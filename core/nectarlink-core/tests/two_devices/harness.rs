@@ -85,6 +85,7 @@ pub(super) struct RecordingPlatform {
     pub(super) backup_people: std::sync::atomic::AtomicI64,
     pub(super) backup_cards_read: std::sync::atomic::AtomicUsize,
     pub(super) mirror_asks: Mutex<Vec<String>>,
+    pub(super) mirror_stop_delayed: std::sync::atomic::AtomicBool,
     pub(super) display_asks: Mutex<Vec<DeviceId>>,
     /// The apps whose sharper icons the core asked for, one list a request.
     pub(super) icon_asks: Mutex<Vec<Vec<nectarlink_core::AppIconKey>>>,
@@ -377,11 +378,22 @@ impl Platform for RecordingPlatform {
         self.watch_offers.lock().unwrap().push(format!("{player}: {}{file}", title.unwrap_or("")));
         Ok(())
     }
+    fn phone_sound_asked(&self, _peer: &nectarlink_core::DeviceId) {
+        self.mirror_asks.lock().unwrap().push("play phone sound".into());
+    }
+    fn phone_sound_stopped(&self, _peer: &nectarlink_core::DeviceId) {
+        // Simulate the worker taking time. The next request must wait for it.
+        std::thread::sleep(Duration::from_millis(50));
+        self.mirror_asks.lock().unwrap().push("stop phone sound".into());
+    }
     fn mirror_stop_requested(&self, _peer: &nectarlink_core::DeviceId, session: u32) {
         let pause = self.mirror_stop_pause.lock().unwrap().take();
         if let Some((started, resume)) = pause {
             started.send(()).unwrap();
             resume.recv_timeout(WAIT).expect("test did not resume the mirror stop");
+        }
+        if self.mirror_stop_delayed.load(std::sync::atomic::Ordering::Relaxed) {
+            std::thread::sleep(Duration::from_millis(50));
         }
         self.mirror_asks.lock().unwrap().push(format!("stop {session}"));
     }

@@ -49,6 +49,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 @androidx.compose.runtime.Immutable
 data class MirrorSession(
@@ -247,7 +249,9 @@ class MirrorService : Service() {
         if (!soundOnly) PcInput.sharingStarted(this, pc)
         granted.registerCallback(object : MediaProjection.Callback() {
             // The user stopped it (from the status bar, or by locking).
-            override fun onStop() = main.post { stopSharing(MirrorEndReason.CAPTURE_ENDED) }.let {}
+            override fun onStop() {
+                if (projection === granted) stopSharing(MirrorEndReason.CAPTURE_ENDED)
+            }
         }, main)
         val soundStart = if (audio || soundOnly) soundStarts.restart() else null
         if (soundOnly) {
@@ -856,6 +860,7 @@ class MirrorService : Service() {
         // The PC counts its typing as over with the screen, not with the sound alone.
         stoppedPc?.takeIf { sharesScreen(_session.value, it) }
             ?.let { (application as NectarlinkApplication).core.setKeyboardFromPc(it, false) }
+        val stoppedSoundFor = if (reason == MirrorEndReason.STOPPED_HERE && soundOnly) stoppedPc else null
         releaseRotation()
         stayAwake = false
         screenOff = false
@@ -887,6 +892,9 @@ class MirrorService : Service() {
         if (current === this) current = null
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf()
+        if (stoppedSoundFor != null) {
+            (application as NectarlinkApplication).core.notifyPhoneSoundStopped(stoppedSoundFor)
+        }
         // The same PC asked for a new session while this one was still on (#893).
         main.post { launchPendingElevated() }
     }
@@ -904,6 +912,7 @@ class MirrorService : Service() {
         private const val NOTIFICATION_ID = 4
         /** How long Android's own capture may take to go on with a mirroring. */
         private const val ANDROID_TAKES_MS = 5_000L
+        private const val STOP_WAIT_MS = 1_500L
         private const val ACTION_STOP = "app.nectarlink.android.mirror.STOP"
         private const val EXTRA_PC = "pc"
         private const val EXTRA_ELEVATED = "elevated"
@@ -1163,7 +1172,7 @@ class MirrorService : Service() {
         /** The PC that is being shown this phone's screen now, not only its sound. */
         fun sharesScreenWith(): String? = _session.value.takeIf { it.active && !it.soundOnly }?.pcId
 
-        /** The PC stopped watching. */
+        /** Releases the old screen or sound session before the PC starts another one. */
         fun stop(pcId: String) {
             val service = current ?: return
             // A 0.1.6 PC's stop for the session this one took over from can come
@@ -1173,7 +1182,25 @@ class MirrorService : Service() {
                 lastTakeover = null
                 return
             }
-            service.main.post { if (service.pcId == pcId) service.stopSharing(MirrorEndReason.STOPPED_BY_VIEWER) }
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                if (service.pcId == pcId) service.stopSharing(MirrorEndReason.STOPPED_BY_VIEWER)
+                return
+            }
+            val done = CountDownLatch(1)
+            if (!service.main.post {
+                    try {
+                        if (current === service && service.pcId == pcId) service.stopSharing(MirrorEndReason.STOPPED_BY_VIEWER)
+                    } finally {
+                        done.countDown()
+                    }
+                }) return
+            try {
+                if (!done.await(STOP_WAIT_MS, TimeUnit.MILLISECONDS)) {
+                    Log.w(TAG, "timed out waiting for screen or sound sharing to stop")
+                }
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+            }
         }
 
         /** The PC whose session was taken over, and when (elapsed realtime). */
@@ -1196,7 +1223,7 @@ class MirrorService : Service() {
             service.main.post { if (service.pcId == pcId) service.stopSharing(MirrorEndReason.STOPPED) }
         }
 
-        /** Stops any active screen mirroring session: from the UI unless [reason] says otherwise. */
+        /** Stops any active screen mirroring or phone-sound session: from the UI unless [reason] says otherwise. */
         fun stopCurrent(reason: MirrorEndReason = MirrorEndReason.STOPPED_HERE) {
             val service = current
             if (service == null) {
@@ -1204,7 +1231,11 @@ class MirrorService : Service() {
                 if (reason == MirrorEndReason.STOPPED_HERE) ShareStops.stop(ScreenYes.Sight.SCREEN)
                 return
             }
-            service.main.post { service.stopSharing(reason) }
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                service.stopSharing(reason)
+            } else {
+                service.main.post { if (current === service) service.stopSharing(reason) }
+            }
         }
 
         /**
