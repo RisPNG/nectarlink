@@ -5191,6 +5191,7 @@ mod imp {
                 no_prompt: false,
                 notification_key: None,
                 camera: false,
+                audio_routes: None,
             }
         }
 
