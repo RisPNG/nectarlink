@@ -587,6 +587,15 @@ pub struct MirrorOptions {
     /// The notification (its `StatusBarNotification.key`) whose click on the
     /// PC opened `app`: its screen opens in the window once the app is there.
     pub notification_key: Option<String>,
+    /// Separate capture of selected apps in a sound-only session.
+    pub audio_routes: Option<MirrorAudioRoutes>,
+}
+
+/// Android packages to capture separately, in their assigned order.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct MirrorAudioRoutes {
+    pub nonce: u64,
+    pub apps: Vec<String>,
 }
 
 /// What a PC asked the phone's camera to stream (`docs/protocol/webcam.md`).

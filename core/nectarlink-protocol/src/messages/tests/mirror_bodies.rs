@@ -34,6 +34,7 @@ mod tests {
             no_prompt: false,
             notification_key: None,
             camera: false,
+            audio_routes: None,
         };
         assert!(sound.is_valid());
         assert!(!MirrorStart { audio: false, ..sound.clone() }.is_valid(), "the sound is the point");
@@ -48,6 +49,30 @@ mod tests {
         // It survives the trip, and a request without it is the screen, as before.
         let env = crate::Envelope::new(types::MIRROR_START, &sound).unwrap();
         assert!(env.body::<MirrorStart>().unwrap().sound_only);
+        assert!(
+            !env.body::<std::collections::BTreeMap<String, ciborium::Value>>()
+                .unwrap()
+                .contains_key("audio_routes")
+        );
+
+        let routes =
+            MirrorAudioRoutes { nonce: 7, apps: vec!["com.example.music".into(), "com.example.chat".into()] };
+        let routed = MirrorStart { audio_routes: Some(routes.clone()), ..sound.clone() };
+        assert!(routed.is_valid());
+        assert!(!MirrorStart { sound_only: false, ..routed.clone() }.is_valid());
+        assert!(!MirrorStart { session: 1, ..routed.clone() }.is_valid());
+        let env = crate::Envelope::new(types::MIRROR_START, &routed).unwrap();
+        assert_eq!(env.body::<MirrorStart>().unwrap(), routed);
+        assert!(!MirrorAudioRoutes { nonce: 0, ..routes.clone() }.is_valid());
+        for apps in [
+            vec![],
+            vec!["inva lid".into()],
+            vec!["com.example.music".into(); 2],
+            (0..=mirror::MAX_SOUND_APPS).map(|n| format!("com.example.app{n}")).collect(),
+        ] {
+            assert!(!MirrorAudioRoutes { apps, ..routes.clone() }.is_valid());
+        }
+
         let screen =
             crate::Envelope::new(types::MIRROR_START, &MirrorStart { sound_only: false, ..sound }).unwrap();
         assert!(!screen.body::<MirrorStart>().unwrap().sound_only);
@@ -86,6 +111,7 @@ mod tests {
             no_prompt: true,
             notification_key: None,
             camera: false,
+            audio_routes: None,
         };
         assert!(quiet.is_valid());
         // A newer phone reads it as sent.
@@ -246,7 +272,12 @@ mod tests {
 
     #[test]
     fn opus_sound_is_its_own_format() {
-        let opus = MirrorAudioConfig { codec: mirror::OPUS.into(), rate: mirror::OPUS_RATE, channels: 2 };
+        let opus = MirrorAudioConfig {
+            codec: mirror::OPUS.into(),
+            rate: mirror::OPUS_RATE,
+            channels: 2,
+            routes: None,
+        };
         assert!(opus.is_opus());
         assert_eq!(MirrorAudioConfig::from_cbor(&opus.to_cbor()).unwrap(), opus);
         // The microphone and calls check `is_valid`: they never take Opus.
@@ -256,7 +287,7 @@ mod tests {
         assert!(!MirrorAudioConfig { channels: 0, ..opus.clone() }.is_opus());
         // Opus plays at 48 kHz here, whatever its source rate was.
         assert!(!MirrorAudioConfig { rate: 44_100, ..opus.clone() }.is_opus());
-        let pcm = MirrorAudioConfig { codec: mirror::PCM.into(), rate: 48_000, channels: 2 };
+        let pcm = MirrorAudioConfig { codec: mirror::PCM.into(), rate: 48_000, channels: 2, routes: None };
         assert!(pcm.is_valid());
         assert!(!pcm.is_opus());
     }
@@ -379,5 +410,37 @@ mod tests {
         assert!(without_dpi.is_valid());
         let plain_env = Envelope::new(types::MIRROR_RESIZE, &without_dpi).unwrap();
         assert_eq!(plain_env.to_cbor(), old_env.to_cbor());
+    }
+
+    #[test]
+    fn sound_config_preserves_the_legacy_format_and_checks_routed_slots() {
+        #[derive(Serialize)]
+        struct LegacyAudioConfig<'a> {
+            codec: &'a str,
+            rate: u32,
+            channels: u8,
+        }
+
+        let legacy = LegacyAudioConfig { codec: mirror::PCM, rate: 48_000, channels: 2 };
+        let mut bytes = Vec::new();
+        ciborium::into_writer(&legacy, &mut bytes).unwrap();
+        let plain = MirrorAudioConfig::from_cbor(&bytes).unwrap();
+        assert!(plain.is_valid());
+        assert_eq!(plain.routes, None);
+        assert_eq!(plain.to_cbor(), bytes);
+
+        for slots in [vec![], vec![0, 2, 8]] {
+            let format = MirrorAudioConfig {
+                routes: Some(MirrorAudioRouteConfig { nonce: 7, slots }),
+                ..plain.clone()
+            };
+            assert!(format.is_valid());
+            assert_eq!(MirrorAudioConfig::from_cbor(&format.to_cbor()).unwrap(), format);
+        }
+        for (nonce, slots) in [(0, vec![]), (7, vec![1]), (7, vec![0, 1, 1]), (7, vec![0, 9])] {
+            let format =
+                MirrorAudioConfig { routes: Some(MirrorAudioRouteConfig { nonce, slots }), ..plain.clone() };
+            assert!(!format.is_valid());
+        }
     }
 }

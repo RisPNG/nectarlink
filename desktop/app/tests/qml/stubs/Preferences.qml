@@ -609,6 +609,11 @@ QtObject {
         besideZonePreviewRequested()
     }
     property int phoneSoundBufferMs: 100
+    property string phoneSoundOutput: ""
+    property int phoneAppOutputsRevision: 0
+    function phoneAppOutputs(device) { return "{}" }
+    function choosePhoneSoundOutput(output) { phoneSoundOutput = output }
+    function choosePhoneAppOutput(device, app, output, inherit) { return true }
     function previewRingSound() {}
     property string receivedFolder: ""
     property bool receivedFolderIsDefault: true
