@@ -6519,7 +6519,7 @@ What it needs
     <message>
         <location filename="../qml/pages/HomePage.qml" line="2956"/>
         <source>App outputs require an updated Android app and Elevated mode.</source>
-        <translation>应用输出需要更新 Android 应用并启用增强模式。</translation>
+        <translation>应用输出需要更新 Android 应用并启用 Elevated。</translation>
     </message>
     <message>
         <location filename="../qml/pages/HomePage.qml" line="2959"/>
@@ -8747,7 +8747,7 @@ What it needs
     <message>
         <location filename="rust_strings.h" line="485"/>
         <source>Update NectarLink on %1 and turn on Elevated mode to use app audio outputs.</source>
-        <translation>请更新 %1 上的 NectarLink 并启用增强模式，以使用应用输出。</translation>
+        <translation>请更新 %1 上的 NectarLink 并启用 Elevated，以使用应用输出。</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="481"/>
@@ -8757,7 +8757,7 @@ What it needs
     <message>
         <location filename="rust_strings.h" line="482"/>
         <source>Couldn't start app audio outputs. Check that NectarLink is Elevated on the phone, then try again.</source>
-        <translation>无法启动应用输出。请确认手机上的 NectarLink 已启用增强模式，然后重试。</translation>
+        <translation>无法启动应用输出。请确认手机上的 NectarLink 已启用 Elevated，然后重试。</translation>
     </message>
 </context>
 <context>

@@ -6519,7 +6519,7 @@ Neler gerekir
     <message>
         <location filename="../qml/pages/HomePage.qml" line="2956"/>
         <source>App outputs require an updated Android app and Elevated mode.</source>
-        <translation>Uygulama çıkışları için güncel Android uygulaması ve Yükseltilmiş mod gerekir.</translation>
+        <translation>Uygulama çıkışları için güncel Android uygulaması ve Elevated modu gerekir.</translation>
     </message>
     <message>
         <location filename="../qml/pages/HomePage.qml" line="2959"/>
@@ -8743,7 +8743,7 @@ Neler gerekir
     <message>
         <location filename="rust_strings.h" line="485"/>
         <source>Update NectarLink on %1 and turn on Elevated mode to use app audio outputs.</source>
-        <translation>Uygulama çıkışlarını kullanmak için %1 cihazında NectarLink’i güncelleyin ve Yükseltilmiş modu açın.</translation>
+        <translation>Uygulama çıkışlarını kullanmak için %1 cihazında NectarLink’i güncelleyin ve Elevated modunu açın.</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="481"/>
@@ -8753,7 +8753,7 @@ Neler gerekir
     <message>
         <location filename="rust_strings.h" line="482"/>
         <source>Couldn't start app audio outputs. Check that NectarLink is Elevated on the phone, then try again.</source>
-        <translation>Uygulama ses çıkışları başlatılamadı. Telefonda NectarLink’in Yükseltilmiş modda olduğunu kontrol edip yeniden deneyin.</translation>
+        <translation>Uygulama ses çıkışları başlatılamadı. Telefonda NectarLink’in Elevated modunda olduğunu kontrol edip yeniden deneyin.</translation>
     </message>
 </context>
 <context>

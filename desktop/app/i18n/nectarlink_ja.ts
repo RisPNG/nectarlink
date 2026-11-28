@@ -6499,7 +6499,7 @@ Windows のあらゆるアプリからスマートフォンのカメラを起動
     <message>
         <location filename="../qml/pages/HomePage.qml" line="2956"/>
         <source>App outputs require an updated Android app and Elevated mode.</source>
-        <translation>アプリ別の出力先を使うには、Android アプリを更新して拡張モードを有効にしてください。</translation>
+        <translation>アプリ別の出力先を使うには、Android アプリを更新してElevated を有効にしてください。</translation>
     </message>
     <message>
         <location filename="../qml/pages/HomePage.qml" line="2959"/>
@@ -8703,7 +8703,7 @@ Windows のあらゆるアプリからスマートフォンのカメラを起動
     <message>
         <location filename="rust_strings.h" line="485"/>
         <source>Update NectarLink on %1 and turn on Elevated mode to use app audio outputs.</source>
-        <translation>アプリ別の出力先を使うには、%1 の NectarLink を更新して拡張モードを有効にしてください。</translation>
+        <translation>アプリ別の出力先を使うには、%1 の NectarLink を更新してElevated を有効にしてください。</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="481"/>
@@ -8713,7 +8713,7 @@ Windows のあらゆるアプリからスマートフォンのカメラを起動
     <message>
         <location filename="rust_strings.h" line="482"/>
         <source>Couldn't start app audio outputs. Check that NectarLink is Elevated on the phone, then try again.</source>
-        <translation>アプリ別の出力先を開始できませんでした。スマートフォンの NectarLink で拡張モードが有効か確認してから、もう一度お試しください。</translation>
+        <translation>アプリ別の出力先を開始できませんでした。スマートフォンの NectarLink でElevated が有効か確認してから、もう一度お試しください。</translation>
     </message>
 </context>
 <context>

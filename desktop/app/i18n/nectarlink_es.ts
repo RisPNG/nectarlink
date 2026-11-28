@@ -6502,7 +6502,7 @@ Qué necesitas
     <message>
         <location filename="../qml/pages/HomePage.qml" line="2956"/>
         <source>App outputs require an updated Android app and Elevated mode.</source>
-        <translation>Las salidas por aplicación requieren la app de Android actualizada y el modo elevado.</translation>
+        <translation>Las salidas por aplicación requieren la app de Android actualizada y el modo Elevated.</translation>
     </message>
     <message>
         <location filename="../qml/pages/HomePage.qml" line="2959"/>
@@ -8718,7 +8718,7 @@ Qué necesitas
     <message>
         <location filename="rust_strings.h" line="485"/>
         <source>Update NectarLink on %1 and turn on Elevated mode to use app audio outputs.</source>
-        <translation>Actualiza NectarLink en %1 y activa el modo elevado para usar las salidas por aplicación.</translation>
+        <translation>Actualiza NectarLink en %1 y activa el modo Elevated para usar las salidas por aplicación.</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="481"/>
@@ -8728,7 +8728,7 @@ Qué necesitas
     <message>
         <location filename="rust_strings.h" line="482"/>
         <source>Couldn't start app audio outputs. Check that NectarLink is Elevated on the phone, then try again.</source>
-        <translation>No se pudieron iniciar las salidas por aplicación. Comprueba que el modo elevado esté activo en NectarLink en el teléfono y vuelve a intentarlo.</translation>
+        <translation>No se pudieron iniciar las salidas por aplicación. Comprueba que el modo Elevated esté activo en NectarLink en el teléfono y vuelve a intentarlo.</translation>
     </message>
 </context>
 <context>

@@ -6500,7 +6500,7 @@ Nó cần gì
     <message>
         <location filename="../qml/pages/HomePage.qml" line="2956"/>
         <source>App outputs require an updated Android app and Elevated mode.</source>
-        <translation>Đầu ra theo ứng dụng cần ứng dụng Android đã cập nhật và chế độ Nâng cao.</translation>
+        <translation>Đầu ra theo ứng dụng cần ứng dụng Android đã cập nhật và chế độ Elevated.</translation>
     </message>
     <message>
         <location filename="../qml/pages/HomePage.qml" line="2959"/>
@@ -8712,7 +8712,7 @@ Nó cần gì
     <message>
         <location filename="rust_strings.h" line="485"/>
         <source>Update NectarLink on %1 and turn on Elevated mode to use app audio outputs.</source>
-        <translation>Cập nhật NectarLink trên %1 và bật chế độ Nâng cao để dùng đầu ra theo ứng dụng.</translation>
+        <translation>Cập nhật NectarLink trên %1 và bật chế độ Elevated để dùng đầu ra theo ứng dụng.</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="481"/>
@@ -8722,7 +8722,7 @@ Nó cần gì
     <message>
         <location filename="rust_strings.h" line="482"/>
         <source>Couldn't start app audio outputs. Check that NectarLink is Elevated on the phone, then try again.</source>
-        <translation>Không thể khởi động đầu ra của ứng dụng. Kiểm tra xem NectarLink trên điện thoại có đang ở chế độ Nâng cao rồi thử lại.</translation>
+        <translation>Không thể khởi động đầu ra của ứng dụng. Kiểm tra xem NectarLink trên điện thoại có đang ở chế độ Elevated rồi thử lại.</translation>
     </message>
 </context>
 <context>
