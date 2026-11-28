@@ -256,6 +256,18 @@ pub fn set_on(device: DeviceId, on: bool) {
     }
 }
 
+/// The phone's user stopped sharing. Turn its switch off without asking it to stop again.
+pub fn stop_from_phone(device: DeviceId) {
+    if let Some(session) = active().filter(|s| s.device == device)
+        && let Some(session) = clear_current(session, None, None)
+    {
+        forget_remote(session);
+        if !session.for_apps {
+            crate::call_audio::stop(device);
+        }
+    }
+}
+
 pub fn on_event(event: &NodeEvent) {
     let device = match event {
         NodeEvent::LinkChanged { device, link: LinkState::Offline { .. } } => {
@@ -289,10 +301,13 @@ pub fn for_app_windows(device: DeviceId, open: bool) {
             let Some((_, name)) = phone(device) else { return };
             start(device, name, true, None);
         }
-        Some(session) if session.device == device && !open && session.for_apps => {
-            if clear_current(session, None, None).is_some() {
-                stop_remote(session);
-            }
+        Some(session)
+            if session.device == device
+                && !open
+                && session.for_apps
+                && clear_current(session, None, None).is_some() =>
+        {
+            stop_remote(session);
         }
         _ => {}
     }
@@ -441,6 +456,13 @@ fn stop_remote(session: Session) {
     });
 }
 
+fn forget_remote(session: Session) {
+    core_host::spawn(async move {
+        let mut remote = REMOTE.lock().await;
+        let _ = remote.take_if(|s| s.request == session.request);
+    });
+}
+
 /// Stops playing `device`'s sound here and tells the phone. The PC no longer
 /// takes its calls either.
 pub fn stop_for_window(device: DeviceId) {
@@ -574,13 +596,7 @@ impl MirrorSink for Sink {
         // An empty Elevated stream can be followed by the phone's consent
         // prompt. Keep waiting for that fallback until sound plays or times out.
         if clear_current(self.session, Some(Phase::Playing), Some(Phase::Ready)).is_some() {
-            let session = self.session;
-            core_host::spawn(async move {
-                let mut remote = REMOTE.lock().await;
-                if remote.is_some_and(|s| s.request == session.request) {
-                    *remote = None;
-                }
-            });
+            forget_remote(self.session);
         }
     }
 }

@@ -11218,6 +11218,16 @@ Wymagania
         <source>Playing %1&apos;s sound</source>
         <translation>Odtwarzanie dźwięku z %1</translation>
     </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="70"/>
+        <source>Ready to play calls</source>
+        <translation>Gotowe do odtwarzania połączeń</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="71"/>
+        <source>Waiting for %1</source>
+        <translation>Oczekiwanie na %1</translation>
+    </message>
 </context>
 <context>
     <name>MediaTray</name>

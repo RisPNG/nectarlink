@@ -11114,6 +11114,16 @@ What it needs
         <source>Playing %1&apos;s sound</source>
         <translation>Грає звук %1</translation>
     </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="70"/>
+        <source>Ready to play calls</source>
+        <translation>Готово до відтворення дзвінків</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="71"/>
+        <source>Waiting for %1</source>
+        <translation>Очікування %1</translation>
+    </message>
 </context>
 <context>
     <name>MediaTray</name>

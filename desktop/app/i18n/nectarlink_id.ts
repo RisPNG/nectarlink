@@ -1955,6 +1955,11 @@
         <source>The phone isn&apos;t connected.</source>
         <translation>Ponsel tidak terhubung.</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="117"/>
+        <source>The PC couldn&apos;t play the call.</source>
+        <translation>PC tidak dapat memutar panggilan.</translation>
+    </message>
 </context>
 <context>
     <name>CallsPage</name>
@@ -11079,6 +11084,16 @@ Kebutuhannya
         <location filename="../qml/components/MediaHandoffToggles.qml" line="68"/>
         <source>Playing %1&apos;s sound</source>
         <translation>Memutar suara %1</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="70"/>
+        <source>Ready to play calls</source>
+        <translation>Siap memutar panggilan</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="71"/>
+        <source>Waiting for %1</source>
+        <translation>Menunggu %1</translation>
     </message>
 </context>
 <context>
