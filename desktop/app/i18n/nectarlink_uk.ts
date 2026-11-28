@@ -1694,7 +1694,7 @@
         <translation>Телефон</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1163"/>
+        <location filename="../qml/IslandWindow.qml" line="1166"/>
         <location filename="rust_strings.h" line="122"/>
         <source>Quit NectarLink</source>
         <translation>Вийти з NectarLink</translation>
@@ -3473,7 +3473,7 @@
     <message>
         <location filename="../qml/components/CallCard.qml" line="439"/>
         <location filename="../qml/components/VoiceChatCard.qml" line="33"/>
-        <location filename="../qml/IslandWindow.qml" line="1993"/>
+        <location filename="../qml/IslandWindow.qml" line="1996"/>
         <location filename="rust_strings.h" line="222"/>
         <source>Your headset isn&apos;t there. The sound is on the phone.</source>
         <translation>Гарнітуру не підключено. Звук іде на телефоні.</translation>
@@ -3481,7 +3481,7 @@
     <message>
         <location filename="../qml/components/CallCard.qml" line="447"/>
         <location filename="../qml/components/VoiceChatCard.qml" line="45"/>
-        <location filename="../qml/IslandWindow.qml" line="1046"/>
+        <location filename="../qml/IslandWindow.qml" line="1049"/>
         <source>Play here</source>
         <translation>Відтворити тут</translation>
     </message>
@@ -10291,14 +10291,14 @@ What it needs
     </message>
     <message>
         <location filename="../qml/components/HomeStandaloneTransfersCard.qml" line="22"/>
-        <location filename="../qml/pages/HomePage.qml" line="1284"/>
+        <location filename="../qml/pages/HomePage.qml" line="1289"/>
         <source>Transfers</source>
         <translation>Передачі</translation>
     </message>
     <message>
         <location filename="../qml/components/HomeStandaloneTransfersCard.qml" line="31"/>
         <location filename="../qml/components/HomeTransfersCard.qml" line="27"/>
-        <location filename="../qml/pages/HomePage.qml" line="1301"/>
+        <location filename="../qml/pages/HomePage.qml" line="1306"/>
         <source>Clear finished</source>
         <translation>Прибрати завершені</translation>
     </message>
@@ -10324,13 +10324,13 @@ What it needs
     </message>
     <message>
         <location filename="../qml/pages/HomePage.qml" line="606"/>
-        <location filename="../qml/pages/HomePage.qml" line="1138"/>
+        <location filename="../qml/pages/HomePage.qml" line="1143"/>
         <source>Away · %1 ms</source>
         <translation>Поза домом · %1 мс</translation>
     </message>
     <message>
         <location filename="../qml/pages/HomePage.qml" line="606"/>
-        <location filename="../qml/pages/HomePage.qml" line="1138"/>
+        <location filename="../qml/pages/HomePage.qml" line="1143"/>
         <source>Away</source>
         <translation>Поза домом</translation>
     </message>
@@ -10369,20 +10369,20 @@ What it needs
     </message>
     <message>
         <location filename="../qml/pages/HomePage.qml" line="598"/>
-        <location filename="../qml/pages/HomePage.qml" line="1140"/>
+        <location filename="../qml/pages/HomePage.qml" line="1145"/>
         <source>Not reconnecting</source>
         <translation>Не перепідключається</translation>
     </message>
     <message>
         <location filename="../qml/pages/HomePage.qml" line="600"/>
-        <location filename="../qml/pages/HomePage.qml" line="1142"/>
+        <location filename="../qml/pages/HomePage.qml" line="1147"/>
         <source>Offline · %1</source>
         <translation>Не в мережі · %1</translation>
     </message>
     <message>
         <location filename="../qml/pages/HomePage.qml" line="601"/>
         <location filename="../qml/pages/HomePage.qml" line="620"/>
-        <location filename="../qml/pages/HomePage.qml" line="1143"/>
+        <location filename="../qml/pages/HomePage.qml" line="1148"/>
         <source>Offline</source>
         <translation>Не в мережі</translation>
     </message>
@@ -10410,7 +10410,7 @@ What it needs
     </message>
     <message>
         <location filename="../qml/components/HomeDeviceCard.qml" line="36"/>
-        <location filename="../qml/pages/HomePage.qml" line="1157"/>
+        <location filename="../qml/pages/HomePage.qml" line="1162"/>
         <source>Reconnect</source>
         <translation>Перепідключити</translation>
     </message>
@@ -10453,20 +10453,20 @@ What it needs
     <message>
         <location filename="../qml/components/HomeLocalSendPeers.qml" line="96"/>
         <location filename="../qml/components/HomeQuickActionsCard.qml" line="27"/>
-        <location filename="../qml/pages/HomePage.qml" line="1187"/>
+        <location filename="../qml/pages/HomePage.qml" line="1192"/>
         <source>Send files</source>
         <translation>Надсилання файлів</translation>
     </message>
     <message>
         <location filename="../qml/components/HomeQuickActionsCard.qml" line="33"/>
         <location filename="../qml/components/HomeQuickActionsCard.qml" line="108"/>
-        <location filename="../qml/pages/HomePage.qml" line="1193"/>
+        <location filename="../qml/pages/HomePage.qml" line="1198"/>
         <source>Send a folder</source>
         <translation>Надіслати папку</translation>
     </message>
     <message>
         <location filename="../qml/components/HomeQuickActionsCard.qml" line="28"/>
-        <location filename="../qml/pages/HomePage.qml" line="1199"/>
+        <location filename="../qml/pages/HomePage.qml" line="1204"/>
         <source>Send clipboard</source>
         <translation>Надіслати буфер обміну</translation>
     </message>
@@ -10478,7 +10478,7 @@ What it needs
     </message>
     <message>
         <location filename="../qml/components/HomeQuickActionsCard.qml" line="29"/>
-        <location filename="../qml/pages/HomePage.qml" line="1218"/>
+        <location filename="../qml/pages/HomePage.qml" line="1223"/>
         <source>Stop ringing</source>
         <translation>Припинити дзвінок</translation>
     </message>
@@ -10490,13 +10490,13 @@ What it needs
     </message>
     <message>
         <location filename="../qml/pages/HomePage.qml" line="655"/>
-        <location filename="../qml/pages/HomePage.qml" line="1242"/>
+        <location filename="../qml/pages/HomePage.qml" line="1247"/>
         <source>Send to %1</source>
         <translation>Надіслати на %1</translation>
     </message>
     <message>
         <location filename="../qml/pages/HomePage.qml" line="692"/>
-        <location filename="../qml/pages/HomePage.qml" line="1248"/>
+        <location filename="../qml/pages/HomePage.qml" line="1253"/>
         <source>Send a folder to %1</source>
         <translation>Надіслати папку на %1</translation>
     </message>
@@ -10507,7 +10507,7 @@ What it needs
     </message>
     <message>
         <location filename="../qml/components/HomeNicknameSheet.qml" line="69"/>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="329"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="340"/>
         <location filename="../qml/components/HomeQuickActionsCard.qml" line="110"/>
         <location filename="../qml/components/HomeUnencryptedSheet.qml" line="35"/>
         <location filename="../qml/components/MirrorStatusOverlay.qml" line="82"/>
@@ -10519,7 +10519,7 @@ What it needs
     </message>
     <message>
         <location filename="../qml/components/HomeTransfersCard.qml" line="19"/>
-        <location filename="../qml/pages/HomePage.qml" line="1293"/>
+        <location filename="../qml/pages/HomePage.qml" line="1298"/>
         <source>Timeline</source>
         <translation>Timeline</translation>
     </message>
@@ -10702,33 +10702,33 @@ What it needs
         <translation>Звук і екран</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="269"/>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="284"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="280"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="295"/>
         <source>Phone sound volume</source>
         <translation>Гучність звуку телефона</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="320"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="331"/>
         <source>Turning off Wi‑Fi may disconnect %1.</source>
         <translation>Якщо вимкнути Wi‑Fi, %1 може від&apos;єднатися.</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="335"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="346"/>
         <source>Turn off</source>
         <translation>Вимкнути</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="360"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="371"/>
         <source>Ring</source>
         <translation>Дзвінок</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="361"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="372"/>
         <source>Vibrate</source>
         <translation>Вібрація</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="362"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="373"/>
         <source>Silent</source>
         <translation>Без звуку</translation>
     </message>
@@ -11090,57 +11090,57 @@ What it needs
         <translation>Видалити</translation>
     </message>
     <message>
-        <location filename="../qml/pages/HomePage.qml" line="1139"/>
+        <location filename="../qml/pages/HomePage.qml" line="1144"/>
         <source>Connected · %1 ms</source>
         <translation>Підключено · %1 мс</translation>
     </message>
     <message>
-        <location filename="../qml/pages/HomePage.qml" line="1139"/>
+        <location filename="../qml/pages/HomePage.qml" line="1144"/>
         <source>Connected</source>
         <translation>Підключено</translation>
     </message>
     <message>
         <location filename="../qml/pages/HomePage.qml" line="629"/>
-        <location filename="../qml/pages/HomePage.qml" line="1145"/>
+        <location filename="../qml/pages/HomePage.qml" line="1150"/>
         <source>%1% · charging</source>
         <translation>%1% · заряджається</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="277"/>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="285"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="288"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="296"/>
         <location filename="../qml/components/HomeToggleSlider.qml" line="70"/>
         <location filename="../qml/components/HomeToggleSlider.qml" line="82"/>
         <location filename="../qml/components/NowPlayingExpandedControls.qml" line="136"/>
         <location filename="../qml/pages/HomePage.qml" line="627"/>
-        <location filename="../qml/pages/HomePage.qml" line="1146"/>
+        <location filename="../qml/pages/HomePage.qml" line="1151"/>
         <source>%1%</source>
         <translation>%1%</translation>
     </message>
     <message>
-        <location filename="../qml/pages/HomePage.qml" line="1209"/>
+        <location filename="../qml/pages/HomePage.qml" line="1214"/>
         <source>Open a link</source>
         <translation>Відкрити посилання</translation>
     </message>
     <message>
-        <location filename="../qml/pages/HomePage.qml" line="1218"/>
+        <location filename="../qml/pages/HomePage.qml" line="1223"/>
         <source>Ring PC</source>
         <translation>Подзвонити на ПК</translation>
     </message>
     <message>
         <location filename="../qml/components/HomeLocalSendCard.qml" line="19"/>
-        <location filename="../qml/pages/HomePage.qml" line="1334"/>
+        <location filename="../qml/pages/HomePage.qml" line="1339"/>
         <source>LocalSend nearby · %1</source>
         <translation>LocalSend поблизу · %1</translation>
     </message>
     <message>
         <location filename="../qml/components/HomeLocalSendCard.qml" line="20"/>
-        <location filename="../qml/pages/HomePage.qml" line="1335"/>
+        <location filename="../qml/pages/HomePage.qml" line="1340"/>
         <source>LocalSend nearby</source>
         <translation>LocalSend поблизу</translation>
     </message>
     <message>
         <location filename="../qml/components/HomeLocalSendCard.qml" line="26"/>
-        <location filename="../qml/pages/HomePage.qml" line="1344"/>
+        <location filename="../qml/pages/HomePage.qml" line="1349"/>
         <source>Refresh</source>
         <translation>Оновити</translation>
     </message>
@@ -11227,7 +11227,7 @@ What it needs
     </message>
     <message>
         <location filename="../qml/components/HomeDeviceCard.qml" line="29"/>
-        <location filename="../qml/pages/HomePage.qml" line="1141"/>
+        <location filename="../qml/pages/HomePage.qml" line="1146"/>
         <source>Removed on %1. Pair again or remove it.</source>
         <translation>Вилучено на %1. Спарте знову або вилучіть.</translation>
     </message>
@@ -11304,17 +11304,17 @@ What it needs
         <translation>Усі файли (*)</translation>
     </message>
     <message>
-        <location filename="../qml/pages/HomePage.qml" line="1176"/>
+        <location filename="../qml/pages/HomePage.qml" line="1181"/>
         <source>See its screen</source>
         <translation>Бачити його екран</translation>
     </message>
     <message>
-        <location filename="../qml/pages/HomePage.qml" line="1234"/>
+        <location filename="../qml/pages/HomePage.qml" line="1239"/>
         <source>The clipboard syncs with %1.</source>
         <translation>Буфер обміну синхронізується з %1.</translation>
     </message>
     <message>
-        <location filename="../qml/pages/HomePage.qml" line="1235"/>
+        <location filename="../qml/pages/HomePage.qml" line="1240"/>
         <source>Sync clipboard is off.</source>
         <translation>Синхронізацію буфера обміну вимкнено.</translation>
     </message>
@@ -11364,6 +11364,22 @@ What it needs
         <location filename="../qml/components/HomeNotificationsCard.qml" line="169"/>
         <source>They come over Bluetooth once that&apos;s set up.</source>
         <translation>Вони надходять через Bluetooth, коли його налаштовано.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="41"/>
+        <source>Close</source>
+        <translation>Закрити</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="243"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="21"/>
+        <source>Phone sound output</source>
+        <translation>Виведення звуку телефона</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="23"/>
+        <source>System default</source>
+        <translation>Типовий у системі</translation>
     </message>
 </context>
 <context>
@@ -11966,131 +11982,131 @@ What it needs
         <translation>Nectar Island</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="784"/>
+        <location filename="../qml/IslandWindow.qml" line="787"/>
         <source>%1 KB/s</source>
         <translation>%1 КБ/с</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="785"/>
+        <location filename="../qml/IslandWindow.qml" line="788"/>
         <source>%1 MB/s</source>
         <translation>%1 МБ/с</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="833"/>
+        <location filename="../qml/IslandWindow.qml" line="836"/>
         <source>Resets: %1</source>
         <translation>Скидання: %1</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="833"/>
+        <location filename="../qml/IslandWindow.qml" line="836"/>
         <source>Ends: %1</source>
         <translation>Завершення: %1</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="968"/>
+        <location filename="../qml/IslandWindow.qml" line="971"/>
         <source>Open Now playing</source>
         <translation>Відкрити «Зараз грає»</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="975"/>
+        <location filename="../qml/IslandWindow.qml" line="978"/>
         <source>Phone as speaker</source>
         <translation>Телефон як динамік</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="988"/>
+        <location filename="../qml/IslandWindow.qml" line="991"/>
         <source>Phone sound on this PC</source>
         <translation>Звук телефона на цьому ПК</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="998"/>
+        <location filename="../qml/IslandWindow.qml" line="1001"/>
         <source>Hide until the next song</source>
         <translation>Приховати до наступної пісні</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1064"/>
+        <location filename="../qml/IslandWindow.qml" line="1067"/>
         <source>Hide during this call</source>
         <translation>Приховати під час цього дзвінка</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1074"/>
-        <location filename="../qml/IslandWindow.qml" line="1110"/>
+        <location filename="../qml/IslandWindow.qml" line="1077"/>
+        <location filename="../qml/IslandWindow.qml" line="1113"/>
         <source>Open</source>
         <translation>Відкрити</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1079"/>
+        <location filename="../qml/IslandWindow.qml" line="1082"/>
         <source>Show in folder</source>
         <translation>Показати в папці</translation>
     </message>
     <message>
         <location filename="../qml/components/IslandExpandedView.qml" line="513"/>
-        <location filename="../qml/IslandWindow.qml" line="1086"/>
-        <location filename="../qml/IslandWindow.qml" line="1100"/>
-        <location filename="../qml/IslandWindow.qml" line="1122"/>
+        <location filename="../qml/IslandWindow.qml" line="1089"/>
+        <location filename="../qml/IslandWindow.qml" line="1103"/>
+        <location filename="../qml/IslandWindow.qml" line="1125"/>
         <source>Hide</source>
         <translation>Приховати</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1093"/>
+        <location filename="../qml/IslandWindow.qml" line="1096"/>
         <source>Cancel transfer</source>
         <translation>Скасувати передавання</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1115"/>
+        <location filename="../qml/IslandWindow.qml" line="1118"/>
         <source>Dismiss</source>
         <translation>Закрити</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1127"/>
+        <location filename="../qml/IslandWindow.qml" line="1130"/>
         <source>Turn off for %1</source>
         <translation>Вимкнути для %1</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1134"/>
+        <location filename="../qml/IslandWindow.qml" line="1137"/>
         <source>Open NectarLink</source>
         <translation>Відкрити NectarLink</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1141"/>
+        <location filename="../qml/IslandWindow.qml" line="1144"/>
         <source>Resume phone notifications</source>
         <translation>Відновити сповіщення телефона</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1142"/>
+        <location filename="../qml/IslandWindow.qml" line="1145"/>
         <source>Pause phone notifications</source>
         <translation>Призупинити сповіщення телефона</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1152"/>
+        <location filename="../qml/IslandWindow.qml" line="1155"/>
         <source>Hide for 1 hour</source>
         <translation>Приховати на 1 годину</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1158"/>
+        <location filename="../qml/IslandWindow.qml" line="1161"/>
         <source>Island settings…</source>
         <translation>Налаштування Island…</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1946"/>
+        <location filename="../qml/IslandWindow.qml" line="1949"/>
         <source>Phone call</source>
         <translation>Телефонний дзвінок</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1949"/>
+        <location filename="../qml/IslandWindow.qml" line="1952"/>
         <source>Transfer complete</source>
         <translation>Передачу завершено</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1949"/>
+        <location filename="../qml/IslandWindow.qml" line="1952"/>
         <source>Transfer failed</source>
         <translation>Не вдалося передати</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1952"/>
+        <location filename="../qml/IslandWindow.qml" line="1955"/>
         <source>Transferring 1 file…</source>
         <translation>Передача 1 файлу…</translation>
     </message>
     <message numerus="yes">
-        <location filename="../qml/IslandWindow.qml" line="1953"/>
+        <location filename="../qml/IslandWindow.qml" line="1956"/>
         <source>Transferring %n files…</source>
         <translation>
             <numerusform>Передача %n файлу…</numerusform>
@@ -12099,12 +12115,12 @@ What it needs
         </translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1962"/>
+        <location filename="../qml/IslandWindow.qml" line="1965"/>
         <source>1 phone notification</source>
         <translation>1 сповіщення телефона</translation>
     </message>
     <message numerus="yes">
-        <location filename="../qml/IslandWindow.qml" line="1963"/>
+        <location filename="../qml/IslandWindow.qml" line="1966"/>
         <source>%n phone notifications</source>
         <translation>
             <numerusform>%n сповіщення телефона</numerusform>
@@ -12113,9 +12129,9 @@ What it needs
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../qml/IslandWindow.qml" line="1965"/>
-        <location filename="../qml/IslandWindow.qml" line="2010"/>
-        <location filename="../qml/IslandWindow.qml" line="2019"/>
+        <location filename="../qml/IslandWindow.qml" line="1968"/>
+        <location filename="../qml/IslandWindow.qml" line="2013"/>
+        <location filename="../qml/IslandWindow.qml" line="2022"/>
         <source>%n waiting</source>
         <translation>
             <numerusform>%n очікує</numerusform>
@@ -12124,117 +12140,117 @@ What it needs
         </translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1970"/>
+        <location filename="../qml/IslandWindow.qml" line="1973"/>
         <source>No phone paired</source>
         <translation>Немає спареного телефона</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1972"/>
+        <location filename="../qml/IslandWindow.qml" line="1975"/>
         <source>%1%</source>
         <translation>%1%</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="2037"/>
+        <location filename="../qml/IslandWindow.qml" line="2040"/>
         <source>Live calls, transfers and media</source>
         <translation>Дзвінки, передачі й медіа наживо</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1956"/>
+        <location filename="../qml/IslandWindow.qml" line="1959"/>
         <source>Now playing</source>
         <translation>Зараз грає</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1991"/>
+        <location filename="../qml/IslandWindow.qml" line="1994"/>
         <source>Incoming call</source>
         <translation>Вхідний дзвінок</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1997"/>
+        <location filename="../qml/IslandWindow.qml" line="2000"/>
         <source>On hold</source>
         <translation>На утриманні</translation>
     </message>
     <message>
         <location filename="../qml/components/IslandExpandedView.qml" line="300"/>
-        <location filename="../qml/IslandWindow.qml" line="1039"/>
-        <location filename="../qml/IslandWindow.qml" line="1999"/>
+        <location filename="../qml/IslandWindow.qml" line="1042"/>
+        <location filename="../qml/IslandWindow.qml" line="2002"/>
         <source>On PC</source>
         <translation>На ПК</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1999"/>
+        <location filename="../qml/IslandWindow.qml" line="2002"/>
         <source>On phone</source>
         <translation>На телефоні</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="2000"/>
+        <location filename="../qml/IslandWindow.qml" line="2003"/>
         <source>Mic off</source>
         <translation>Мікрофон вимкнено</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="2000"/>
+        <location filename="../qml/IslandWindow.qml" line="2003"/>
         <source>Mic on</source>
         <translation>Мікрофон увімкнено</translation>
     </message>
     <message>
         <location filename="../qml/components/IslandCompactView.qml" line="225"/>
         <location filename="../qml/components/IslandExpandedView.qml" line="398"/>
-        <location filename="../qml/IslandWindow.qml" line="955"/>
+        <location filename="../qml/IslandWindow.qml" line="958"/>
         <source>Pause</source>
         <translation>Призупинити</translation>
     </message>
     <message>
         <location filename="../qml/components/IslandCompactView.qml" line="225"/>
         <location filename="../qml/components/IslandExpandedView.qml" line="398"/>
-        <location filename="../qml/IslandWindow.qml" line="955"/>
+        <location filename="../qml/IslandWindow.qml" line="958"/>
         <source>Play</source>
         <translation>Відтворити</translation>
     </message>
     <message>
         <location filename="../qml/components/IslandCompactView.qml" line="264"/>
         <location filename="../qml/components/IslandExpandedView.qml" line="437"/>
-        <location filename="../qml/IslandWindow.qml" line="962"/>
+        <location filename="../qml/IslandWindow.qml" line="965"/>
         <source>Next track</source>
         <translation>Наступний трек</translation>
     </message>
     <message>
         <location filename="../qml/components/IslandExpandedView.qml" line="227"/>
-        <location filename="../qml/IslandWindow.qml" line="1009"/>
+        <location filename="../qml/IslandWindow.qml" line="1012"/>
         <source>Answer call</source>
         <translation>Відповісти на дзвінок</translation>
     </message>
     <message>
         <location filename="../qml/components/IslandExpandedView.qml" line="252"/>
-        <location filename="../qml/IslandWindow.qml" line="1016"/>
+        <location filename="../qml/IslandWindow.qml" line="1019"/>
         <source>Silence</source>
         <translation>Без звуку</translation>
     </message>
     <message>
         <location filename="../qml/components/IslandExpandedView.qml" line="275"/>
-        <location filename="../qml/IslandWindow.qml" line="1032"/>
+        <location filename="../qml/IslandWindow.qml" line="1035"/>
         <source>Unmute microphone</source>
         <translation>Увімкнути мікрофон</translation>
     </message>
     <message>
         <location filename="../qml/components/IslandExpandedView.qml" line="275"/>
-        <location filename="../qml/IslandWindow.qml" line="1032"/>
+        <location filename="../qml/IslandWindow.qml" line="1035"/>
         <source>Mute microphone</source>
         <translation>Вимкнути мікрофон</translation>
     </message>
     <message>
         <location filename="../qml/components/IslandExpandedView.qml" line="300"/>
-        <location filename="../qml/IslandWindow.qml" line="1039"/>
+        <location filename="../qml/IslandWindow.qml" line="1042"/>
         <source>Back to phone</source>
         <translation>Повернути на телефон</translation>
     </message>
     <message>
         <location filename="../qml/components/IslandExpandedView.qml" line="324"/>
-        <location filename="../qml/IslandWindow.qml" line="1023"/>
+        <location filename="../qml/IslandWindow.qml" line="1026"/>
         <source>Decline call</source>
         <translation>Відхилити дзвінок</translation>
     </message>
     <message>
         <location filename="../qml/components/IslandExpandedView.qml" line="324"/>
-        <location filename="../qml/IslandWindow.qml" line="1053"/>
+        <location filename="../qml/IslandWindow.qml" line="1056"/>
         <source>End call</source>
         <translation>Завершити дзвінок</translation>
     </message>
@@ -12244,22 +12260,22 @@ What it needs
         <translation>Перейти до наступного плеєра</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="2014"/>
+        <location filename="../qml/IslandWindow.qml" line="2017"/>
         <source>This PC</source>
         <translation>Цей ПК</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="2014"/>
+        <location filename="../qml/IslandWindow.qml" line="2017"/>
         <source>Phone</source>
         <translation>Телефон</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="2024"/>
+        <location filename="../qml/IslandWindow.qml" line="2027"/>
         <source>Click to view in NectarLink</source>
         <translation>Клацніть, щоб переглянути в NectarLink</translation>
     </message>
     <message numerus="yes">
-        <location filename="../qml/IslandWindow.qml" line="2026"/>
+        <location filename="../qml/IslandWindow.qml" line="2029"/>
         <source>%1 · %n notifications</source>
         <translation>
             <numerusform>%1 · %n сповіщення</numerusform>
@@ -12268,12 +12284,12 @@ What it needs
         </translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="2032"/>
+        <location filename="../qml/IslandWindow.qml" line="2035"/>
         <source>Will send when %1 is back</source>
         <translation>Надішлеться, коли %1 повернеться</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="2033"/>
+        <location filename="../qml/IslandWindow.qml" line="2036"/>
         <source>Will send when connected</source>
         <translation>Надішлеться після підключення</translation>
     </message>
@@ -21655,7 +21671,7 @@ What it needs
     <message>
         <location filename="../qml/components/HomeLayoutController.qml" line="329"/>
         <location filename="../qml/components/MediaHandoffToggles.qml" line="74"/>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="242"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="240"/>
         <location filename="../qml/pages/SettingsPage.qml" line="205"/>
         <source>Phone as microphone</source>
         <translation>Телефон як мікрофон</translation>
@@ -21946,55 +21962,55 @@ What it needs
         <translation>Плавніше</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="250"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="248"/>
         <source>Live from %1, playing into %2.</source>
         <translation>Наживо з %1, грає в %2.</translation>
     </message>
     <message>
         <location filename="../qml/components/MediaHandoffToggles.qml" line="35"/>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="245"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="243"/>
         <source>VB-CABLE isn&apos;t available, so apps can&apos;t hear the phone.</source>
         <translation>VB-CABLE недоступний, тому програми не чують телефон.</translation>
     </message>
     <message>
         <location filename="../qml/components/MediaHandoffToggles.qml" line="54"/>
         <location filename="../qml/components/MediaHandoffToggles.qml" line="102"/>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="253"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="251"/>
         <source>Tap Start on %1.</source>
         <translation>Натисніть «Почати» на %1.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="255"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="253"/>
         <source>Plays into %1, so apps can pick its other end as a microphone.</source>
         <translation>Грає в %1, тож застосунки можуть вибрати його інший кінець як мікрофон.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="263"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="261"/>
         <source>Output</source>
         <translation>Вихід</translation>
     </message>
     <message>
         <location filename="../qml/components/SettingsHelpSection.qml" line="34"/>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="273"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="271"/>
         <source>Start</source>
         <translation>Почати</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="273"/>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="460"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="271"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="458"/>
         <source>Stop</source>
         <translation>Зупинити</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="427"/>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="435"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="425"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="433"/>
         <source>Microphone volume</source>
         <translation>Гучність мікрофона</translation>
     </message>
     <message>
         <location filename="../qml/components/SettingsClipboardSection.qml" line="394"/>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="428"/>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="436"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="426"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="434"/>
         <location filename="../qml/pages/SettingsPage.qml" line="1765"/>
         <source>%1%</source>
         <translation>%1%</translation>
@@ -22023,7 +22039,7 @@ What it needs
         <location filename="../qml/components/SettingsCameraSection.qml" line="74"/>
         <location filename="../qml/components/SettingsCameraSection.qml" line="158"/>
         <location filename="../qml/components/SettingsDevicesSection.qml" line="229"/>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="362"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="360"/>
         <location filename="../qml/components/UnlockExtra.qml" line="229"/>
         <source>Set up</source>
         <translation>Налаштувати</translation>
@@ -22459,28 +22475,28 @@ What it needs
         <translation>Спрацює, коли ви наступного разу почнете показ.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="222"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="220"/>
         <source>Phone sound buffer</source>
         <translation>Буфер звуку телефона</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="226"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="224"/>
         <source>Low</source>
         <translation>Низький</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="227"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="225"/>
         <source>Medium</source>
         <translation>Середній</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="228"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="226"/>
         <source>High</source>
         <translation>Високий</translation>
     </message>
     <message>
         <location filename="../qml/components/SettingsCameraSection.qml" line="194"/>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="286"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="284"/>
         <source>Phone</source>
         <translation>Телефон</translation>
     </message>
@@ -24649,7 +24665,7 @@ What it needs
     </message>
     <message>
         <location filename="../qml/components/SettingsSoundSection.qml" line="207"/>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="212"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="210"/>
         <source>Mute this PC while a phone plays its sound</source>
         <translation>Вимикати звук цього ПК, поки телефон відтворює його звук</translation>
     </message>
@@ -25473,7 +25489,7 @@ What it needs
     </message>
     <message>
         <location filename="../qml/components/SettingsConnectionSection.qml" line="200"/>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="362"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="360"/>
         <source>Manage</source>
         <translation>Керувати</translation>
     </message>
@@ -26240,7 +26256,7 @@ What it needs
         <translation>Звуки (%1)</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="446"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="444"/>
         <source>Ring sound</source>
         <translation>Звук дзвінка</translation>
     </message>
@@ -26285,173 +26301,172 @@ What it needs
         <translation>панель завдань</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="209"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="208"/>
         <source>The speakers come back when it stops.</source>
         <translation>Потім динаміки знову вмикаються.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="210"/>
         <source>For Play on phone and Sound on phone.</source>
-        <translation>Для «Відтворити на телефоні» і «Звук на телефоні».</translation>
+        <translation type="vanished">Для «Відтворити на телефоні» і «Звук на телефоні».</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="223"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="221"/>
         <source>Raise it if the phone&apos;s sound skips. Adds a little delay.</source>
         <translation>Збільште, якщо звук телефона переривається. Додає невелику затримку.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="247"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="245"/>
         <source>Listen on %1 or set up a microphone for other apps.</source>
         <translation>Слухайте через %1 або налаштуйте мікрофон для інших програм.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="251"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="249"/>
         <source>Live from %1, playing into %2. For other apps, install a virtual audio cable such as VB-CABLE.</source>
         <translation>Наживо з %1, грає в %2. Для інших застосунків встановіть віртуальний аудіокабель, наприклад VB-CABLE.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="256"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="254"/>
         <source>Plays into %1. For other apps, install a virtual audio cable such as VB-CABLE.</source>
         <translation>Грає в %1. Для інших застосунків встановіть віртуальний аудіокабель, наприклад VB-CABLE.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="313"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="311"/>
         <location filename="../qml/pages/SettingsPage.qml" line="3167"/>
         <source>Microphone for other apps</source>
         <translation>Мікрофон для інших програм</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="319"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="317"/>
         <source>Still going. Windows may be waiting for your answer.</source>
         <translation>Ще триває. Можливо, Windows чекає на вашу відповідь.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="320"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="318"/>
         <source>Removing VB-CABLE…</source>
         <translation>Видалення VB-CABLE…</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="321"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="319"/>
         <source>Setting up…</source>
         <translation>Налаштування…</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="322"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="320"/>
         <location filename="../qml/pages/SettingsPage.qml" line="3181"/>
         <source>Select %1 as the microphone in your app.</source>
         <translation>Виберіть %1 як мікрофон у програмі.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="323"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="321"/>
         <location filename="../qml/pages/SettingsPage.qml" line="3182"/>
         <source>Use %1</source>
         <translation>Використовувати %1</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="324"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="322"/>
         <location filename="../qml/pages/SettingsPage.qml" line="3180"/>
         <source>Check VB-CABLE in Windows sound settings.</source>
         <translation>Перевірте VB-CABLE у параметрах звуку Windows.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="325"/>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="343"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="323"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="341"/>
         <location filename="../qml/pages/SettingsPage.qml" line="3179"/>
         <source>Restart Windows to finish setup.</source>
         <translation>Перезапустіть Windows, щоб завершити налаштування.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="326"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="324"/>
         <source>Install VB-CABLE from VB-Audio&apos;s website, then restart Windows.</source>
         <translation>Установіть VB-CABLE із сайту VB-Audio, а потім перезавантажте Windows.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="327"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="325"/>
         <source>One-time setup for Zoom, Teams and Meet. Windows asks you to approve it.</source>
         <translation>Одноразове налаштування для Zoom, Teams і Meet. Windows попросить підтвердження.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="329"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="327"/>
         <source>Restart Windows to finish removing VB-CABLE.</source>
         <translation>Перезавантажте Windows, щоб завершити видалення VB-CABLE.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="331"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="329"/>
         <source>Couldn&apos;t confirm removal. Check VB-CABLE in Windows&apos; installed apps.</source>
         <translation>Не вдалося підтвердити видалення. Перевірте наявність VB-CABLE у списку інстальованих програм Windows.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="333"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="331"/>
         <source>VB-CABLE&apos;s setup didn&apos;t work. Try again, or install it yourself from VB-Audio&apos;s website.</source>
         <translation>Не вдалося налаштувати VB-CABLE. Спробуйте ще раз або встановіть його самостійно із сайту VB-Audio.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="335"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="333"/>
         <source>Couldn&apos;t download VB-CABLE. Check your internet connection, or install it yourself from VB-Audio&apos;s website.</source>
         <translation>Не вдалося завантажити VB-CABLE. Перевірте з&apos;єднання з інтернетом або встановіть його самостійно із сайту VB-Audio.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="337"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="335"/>
         <source>VB-Audio changed the VB-CABLE package, so NectarLink didn&apos;t install it. Install it yourself from VB-Audio&apos;s website.</source>
         <translation>VB-Audio змінила пакет VB-CABLE, тому NectarLink його не встановив. Установіть його самостійно із сайту VB-Audio.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="339"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="337"/>
         <source>VB-CABLE&apos;s setup is still open. Answer Windows if it asks something, then restart it.</source>
         <translation>Установлення VB-CABLE ще відкрите. Дайте відповідь Windows, якщо вона щось запитує, а потім перезавантажте її.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="341"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="339"/>
         <source>Windows kept the current name. You can change it in Sound settings.</source>
         <translation>Windows зберегла поточну назву. Її можна змінити в параметрах звуку.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="353"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="351"/>
         <source>VB-Audio&apos;s website</source>
         <translation>Сайт VB-Audio</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="378"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="376"/>
         <source>Input level</source>
         <translation>Рівень вхідного сигналу</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="449"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="447"/>
         <source>Plays when a phone rings this PC.</source>
         <translation>Лунає, коли телефон дзвонить на цей ПК.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="451"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="449"/>
         <source>Can&apos;t find %1, so the default sound plays.</source>
         <translation>Не вдається знайти %1, тому грає звук за замовчуванням.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="452"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="450"/>
         <source>Plays %1 when a phone rings this PC.</source>
         <translation>Коли телефон дзвонить на цей ПК, грає %1.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="460"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="458"/>
         <source>Play</source>
         <translation>Відтворити</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="461"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="459"/>
         <source>Stop the ring sound</source>
         <translation>Зупинити звук дзвінка</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="461"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="459"/>
         <source>Play the ring sound</source>
         <translation>Відтворити звук дзвінка</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="476"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="474"/>
         <source>Use default</source>
         <translation>За замовчуванням</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="486"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="484"/>
         <source>Choose file</source>
         <translation>Вибрати файл</translation>
     </message>
@@ -26944,18 +26959,18 @@ What it needs
         <translation>Вимикати додатковий монітор, коли він не використовується</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="408"/>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="417"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="406"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="415"/>
         <source>Start when an app opens the microphone</source>
         <translation>Вмикати, коли програма відкриває мікрофон</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="409"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="407"/>
         <source>Stops when the last app closes it. The phone asks first, unless you let this PC start its microphone without asking.</source>
         <translation>Вимикається, коли його закриває остання програма. Телефон спершу запитає, якщо ви не дозволили цьому комп&apos;ютеру вмикати його мікрофон без запиту.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="413"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="411"/>
         <source>Choose a virtual audio cable or microphone under Output first.</source>
         <translation>Спершу виберіть віртуальний аудіокабель або мікрофон у розділі «Вивід».</translation>
     </message>

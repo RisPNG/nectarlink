@@ -208,7 +208,7 @@ const ALWAYS_SAVED_KEYS: [&str; 192] = [
     "windowMaximized",
     "windowWidth",
 ];
-const SAVED_WHEN_SET_KEYS: [&str; 45] = [
+const SAVED_WHEN_SET_KEYS: [&str; 46] = [
     "adbCommands",
     "adbSavedCommands",
     "appGroups",
@@ -237,6 +237,7 @@ const SAVED_WHEN_SET_KEYS: [&str; 45] = [
     "phoneBesideSide",
     "phoneMicOutput",
     "phoneMicPhone",
+    "phoneSoundOutput",
     "phonesFolder",
     "pinnedApps",
     "railDevices",

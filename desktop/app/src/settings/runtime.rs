@@ -594,6 +594,10 @@ pub fn iphone_photos_as_jpeg() -> bool {
 pub fn set_iphone_photos_as_jpeg(on: bool) {
     change_runtime(|s| s.iphone_photos_as_jpeg = on);
 }
+/// The output a phone's sound plays on, told to what's playing when it changes.
+#[cfg(windows)]
+pub(crate) static PHONE_SOUND_OUTPUT: std::sync::LazyLock<tokio::sync::watch::Sender<Option<String>>> =
+    std::sync::LazyLock::new(|| tokio::sync::watch::channel(None).0);
 
 /// How loud a phone's sound plays here, `0..=100` of what it sends (#577).
 pub fn phone_sound_volume() -> u8 {
@@ -1427,6 +1431,8 @@ impl Settings {
         set_battery_low_threshold(self.battery_low_threshold);
         set_phone_sound_buffer_ms(self.phone_sound_buffer_ms);
         set_phone_sound_volume(self.phone_sound_volume);
+        #[cfg(windows)]
+        PHONE_SOUND_OUTPUT.send_replace(self.phone_sound_output.clone());
         set_keep_screen_off_phones(self.keep_screen_off.clone());
         set_own_name(self.own_name.clone());
         set_device_nicknames(self.device_nicknames.clone());

@@ -555,6 +555,7 @@ fn a_saved_file_keeps_every_key() {
         webcam_phone: Some("abc".to_owned()),
         phone_mic_output: Some("{0.0.0.00000000}.{cable}".into()),
         phone_mic_phone: Some("abc".to_owned()),
+        phone_sound_output: Some("{0.0.0.00000000}.{output}".into()),
         call_mic: Some("{0.0.1.00000000}.{headset}".into()),
         call_speaker: Some("{0.0.0.00000000}.{headset}".into()),
         webcam_file: Some("clip.mp4".into()),
