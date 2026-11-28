@@ -2195,4 +2195,7 @@
     <string name="mirror_request_text_both">PC menerima layar Anda dan suara yang diputar di ponsel ini, bukan mikrofon Anda. Ketuk Hentikan di notifikasi untuk mengakhiri berbagi.</string>
     <string name="elevated_running_wireless">Aktif (dimulai lewat Debugging nirkabel).</string>
     <string name="elevated_running_usb">Aktif (dimulai lewat Debugging USB).</string>
+    <string name="home_elevated_on">Elevated aktif</string>
+    <string name="home_elevated_off">Elevated nonaktif</string>
+    <string name="home_elevated_find_wireless">Cari Debugging nirkabel di setelan Android</string>
 </resources>

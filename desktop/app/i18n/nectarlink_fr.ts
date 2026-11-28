@@ -9749,6 +9749,16 @@ Ce qu&apos;il vous faut
         <source>Webcam source</source>
         <translation>Source de la webcam</translation>
     </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="1829"/>
+        <source>Elevated on</source>
+        <translation>Elevated activé</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="1829"/>
+        <source>Elevated off</source>
+        <translation>Elevated désactivé</translation>
+    </message>
 </context>
 <context>
     <name>Hotspot</name>
