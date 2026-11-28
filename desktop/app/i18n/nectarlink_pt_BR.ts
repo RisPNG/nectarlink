@@ -12718,9 +12718,9 @@ O que precisa
         <translation>Desative e reative o som do telefone neste PC após adicionar ou remover uma saída de aplicativo.</translation>
     </message>
     <message>
-        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="149"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="155"/>
         <source>Getting the phone&apos;s apps…</source>
-        <translation type="unfinished">Carregando os apps do celular…</translation>
+        <translation>Obtendo os apps do celular…</translation>
     </message>
     <message>
         <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="200"/>
@@ -19464,7 +19464,7 @@ O que precisa
     <message>
         <location filename="rust_strings.h" line="980"/>
         <source>Couldn&apos;t start app audio outputs. Check that NectarLink is Elevated on the phone, then try again.</source>
-        <translation type="unfinished"></translation>
+        <translation>Não foi possível iniciar as saídas de áudio por app. Verifique se o NectarLink está Elevated no celular e tente de novo.</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="985"/>
