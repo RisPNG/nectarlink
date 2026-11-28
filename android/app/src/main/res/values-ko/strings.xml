@@ -2288,4 +2288,6 @@
     <string name="mirror_request_title_both">%1$s와(과) 화면과 소리를 공유할까요?</string>
     <string name="mirror_request_text_both">PC는 이 휴대폰의 화면과 재생 중인 소리를 받으며, 마이크는 사용하지 않습니다. 공유를 끝내려면 알림에서 중지를 탭하세요.</string>
     <string name="transfer_too_many_picked">한 번에 최대 %1$d개 파일을 고를 수 있어요. 더 작은 묶음으로 보내거나 폴더를 보내세요.</string>
+    <string name="elevated_running_wireless">켜짐(무선 디버깅으로 시작됨).</string>
+    <string name="elevated_running_usb">켜짐(USB 디버깅으로 시작됨).</string>
 </resources>

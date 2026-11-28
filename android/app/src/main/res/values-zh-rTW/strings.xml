@@ -2160,4 +2160,6 @@
     <string name="mirror_request_title_both">與 %1$s 分享螢幕和聲音？</string>
     <string name="mirror_request_text_both">電腦會收到你的螢幕和這支手機正在播放的聲音，不包括麥克風。輕觸通知中的「停止」即可結束分享。</string>
     <string name="transfer_too_many_picked">一次最多可選 %1$d 個檔案。請分成小批傳送，或改為傳送資料夾。</string>
+    <string name="elevated_running_wireless">已開啟（透過無線偵錯啟動）。</string>
+    <string name="elevated_running_usb">已開啟（透過 USB 偵錯啟動）。</string>
 </resources>
