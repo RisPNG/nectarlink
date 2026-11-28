@@ -2104,4 +2104,6 @@
         <item quantity="many">\u200F%1$d يعمل</item>
         <item quantity="other">\u200F%1$d يعمل</item>
     </plurals>
+    <string name="settings_phone_sound_keep_on_phone">إبقاء الصوت يعمل على الهاتف</string>
+    <string name="settings_phone_sound_keep_on_phone_hint">تشغّل التطبيقات المدعومة الصوت على الجهازين في المرة التالية التي تشارك فيها صوت الهاتف مع الكمبيوتر.</string>
 </resources>

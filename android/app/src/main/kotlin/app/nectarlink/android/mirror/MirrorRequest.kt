@@ -36,6 +36,8 @@ data class MirrorRequest(
      * asking its user for it (its app windows, #1061). Never shown, so not in the intent.
      */
     val noPrompt: Boolean = false,
+    /** Use Android playback capture so a sound-only session leaves local audio playing. */
+    val keepSoundOnPhone: Boolean = false,
 ) {
     fun toIntent(intent: Intent): Intent = intent
         .putExtra("pc", pcId)
@@ -46,6 +48,7 @@ data class MirrorRequest(
         .putExtra("stayAwake", stayAwake)
         .putExtra("screenOff", screenOff)
         .putExtra("soundOnly", soundOnly)
+        .putExtra("keepSoundOnPhone", keepSoundOnPhone)
 
     companion object {
         fun of(intent: Intent): MirrorRequest? = intent.getStringExtra("pc")?.let {
@@ -58,6 +61,7 @@ data class MirrorRequest(
                 intent.getBooleanExtra("stayAwake", false),
                 intent.getBooleanExtra("screenOff", false),
                 intent.getBooleanExtra("soundOnly", false),
+                keepSoundOnPhone = intent.getBooleanExtra("keepSoundOnPhone", false),
             )
         }
     }

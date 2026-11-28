@@ -2065,4 +2065,6 @@
         <item quantity="one">%1$d 項開啟</item>
         <item quantity="other">%1$d 項開啟</item>
     </plurals>
+    <string name="settings_phone_sound_keep_on_phone">繼續在手機上播放聲音</string>
+    <string name="settings_phone_sound_keep_on_phone_hint">下次將手機聲音分享到電腦時，支援的應用程式會在兩台裝置上播放聲音。</string>
 </resources>

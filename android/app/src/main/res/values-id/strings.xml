@@ -2113,4 +2113,6 @@
     <plurals name="settings_limits_on">
         <item quantity="other">%1$d aktif</item>
     </plurals>
+    <string name="settings_phone_sound_keep_on_phone">Tetap putar suara di ponsel</string>
+    <string name="settings_phone_sound_keep_on_phone_hint">Saat berikutnya Anda membagikan suara ponsel ke PC, aplikasi yang didukung memutar suara di kedua perangkat.</string>
 </resources>
