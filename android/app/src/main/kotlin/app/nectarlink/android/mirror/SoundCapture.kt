@@ -28,8 +28,10 @@ import app.nectarlink.services.client.NectarlinkServiceContract
  * and apps that don't say), captured via Android 10+
  * [AudioPlaybackCaptureConfiguration] or via the Elevated `shell` helper's
  * internal submix (`"A"` stream) as 48 kHz stereo PCM in 10 ms packets,
- * none while it's silent ([SilenceGate]). To a PC that plays Opus, it goes
- * compressed ([OpusSoundEncoder], #1043).
+ * none while it's silent ([SilenceGate]). With [keepSoundOnPhone], the helper
+ * copies playback while the original Android output keeps running (`"A KEEP"`),
+ * and Android's own playback capture is the fallback. To a PC that plays Opus,
+ * it goes compressed ([OpusSoundEncoder], #1043).
  */
 class SoundCapture(
     private val projection: MediaProjection?,
@@ -38,7 +40,7 @@ class SoundCapture(
     private val pcPlaysOpus: Boolean = false,
     /** Called right when the PC stream closes, before the Elevated submix releases the speaker. */
     private val onStreamLost: () -> Unit = {},
-    private val allowElevated: Boolean = true,
+    private val keepSoundOnPhone: Boolean = false,
     /** Called once the sound stops (the PC stopped listening, or capture failed). */
     private val onEnded: () -> Unit = {},
 ) {
@@ -66,52 +68,35 @@ class SoundCapture(
 
     private val endPauseGate = PhoneSoundPause.EndPauseGate()
 
-    /** Whether restoring speaker volume after stopping this capture should wait for media pause (#1445). */
-    internal val shouldDelayUnmute: Boolean
-        get() = endPauseGate.shouldDelayUnmute
-
     /** Runs the one-shot pause-on-stop check for this capture session. */
     internal fun runEndPauseOnce(pause: () -> Boolean): Boolean = endPauseGate.runOnce(pause)
 
-    @SuppressLint("MissingPermission")
     fun start() {
-        val proj = projection
-        if (proj != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val record = runCatching {
-                val config = AudioPlaybackCaptureConfiguration.Builder(proj)
-                    .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
-                    .addMatchingUsage(AudioAttributes.USAGE_GAME)
-                    .addMatchingUsage(AudioAttributes.USAGE_UNKNOWN)
-                    .build()
-                val format = AudioFormat.Builder()
-                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                    .setSampleRate(RATE)
-                    .setChannelMask(AudioFormat.CHANNEL_IN_STEREO)
-                    .build()
-                val minimum = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_STEREO, AudioFormat.ENCODING_PCM_16BIT)
-                AudioRecord.Builder()
-                    .setAudioFormat(format)
-                    .setBufferSizeInBytes(maxOf(minimum, PACKET_BYTES * 8))
-                    .setAudioPlaybackCaptureConfig(config)
-                    .build()
-            }.getOrNull()
-
-            if (record != null && record.state == AudioRecord.STATE_INITIALIZED) {
-                running = true
-                usesPlaybackCapture = true
-                val worker = Thread({ runRecord(record) }, "sound-capture").apply {
-                    priority = Thread.MAX_PRIORITY
-                }
-                thread = worker
-                worker.start()
-                return
+        if (keepSoundOnPhone && Elevated.canKeepAudioOnPhone()) {
+            running = true
+            val worker = Thread({ runElevated(keepOnPhone = true) }, "sound-capture-elevated").apply {
+                priority = Thread.MAX_PRIORITY
             }
-            record?.runCatching { release() }
+            thread = worker
+            worker.start()
+            return
         }
 
-        if (allowElevated && Elevated.hasCapability(NectarlinkServiceContract.CAP_DEVICE_AUDIO)) {
+        val record = openPlaybackCapture()
+        if (record != null) {
             running = true
-            val worker = Thread({ runElevated() }, "sound-capture-elevated").apply {
+            usesPlaybackCapture = true
+            val worker = Thread({ runRecord(record) }, "sound-capture").apply {
+                priority = Thread.MAX_PRIORITY
+            }
+            thread = worker
+            worker.start()
+            return
+        }
+
+        if (!keepSoundOnPhone && Elevated.hasCapability(NectarlinkServiceContract.CAP_DEVICE_AUDIO)) {
+            running = true
+            val worker = Thread({ runElevated(keepOnPhone = false) }, "sound-capture-elevated").apply {
                 priority = Thread.MAX_PRIORITY
             }
             thread = worker
@@ -124,13 +109,52 @@ class SoundCapture(
         onEnded()
     }
 
+    @SuppressLint("MissingPermission")
+    private fun openPlaybackCapture(): AudioRecord? {
+        val proj = projection ?: return null
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
+        val record = runCatching {
+            val config = AudioPlaybackCaptureConfiguration.Builder(proj)
+                .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
+                .addMatchingUsage(AudioAttributes.USAGE_GAME)
+                .addMatchingUsage(AudioAttributes.USAGE_UNKNOWN)
+                .build()
+            val format = AudioFormat.Builder()
+                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                .setSampleRate(RATE)
+                .setChannelMask(AudioFormat.CHANNEL_IN_STEREO)
+                .build()
+            val minimum = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_STEREO, AudioFormat.ENCODING_PCM_16BIT)
+            AudioRecord.Builder()
+                .setAudioFormat(format)
+                .setBufferSizeInBytes(maxOf(minimum, PACKET_BYTES * 8))
+                .setAudioPlaybackCaptureConfig(config)
+                .build()
+        }.getOrNull() ?: return null
+        if (record.state == AudioRecord.STATE_INITIALIZED) return record
+        runCatching { record.release() }
+        return null
+    }
+
     private fun runRecord(record: AudioRecord) {
         var sender: SoundSender? = null
         try {
-            record.startRecording()
-            sentSound = true
             val out = SoundSender.open(stream, pcPlaysOpus)
             sender = out
+            captureRecord(record, out)
+        } finally {
+            sender?.release()
+            running = false
+            if (thread === Thread.currentThread()) thread = null
+            stream.end()
+            onEnded()
+        }
+    }
+
+    private fun captureRecord(record: AudioRecord, out: SoundSender) {
+        try {
+            record.startRecording()
+            sentSound = true
             if (!out.config()) {
                 onStreamLost()
                 return
@@ -158,28 +182,30 @@ class SoundCapture(
         } catch (e: Exception) {
             Log.w(TAG, "sound capture stopped", e)
         } finally {
-            sender?.release()
-            running = false
-            if (thread === Thread.currentThread()) thread = null
             runCatching { record.stop() }
             record.release()
-            stream.end()
-            onEnded()
         }
     }
 
-    private fun runElevated() {
+    private fun runElevated(keepOnPhone: Boolean) {
         val out = SoundSender.open(stream, pcPlaysOpus)
         try {
             var attempt = 0
             while (running) {
-                val helperEnded = captureElevatedOnce(out)
-                if (!retryHelper(attempt, sentSound, helperEnded && running)) return
+                val helperEnded = captureElevatedOnce(out, keepOnPhone)
+                if (!retryHelper(attempt, sentSound, helperEnded && running)) break
                 // The helper gave nothing: most likely the last session's capture
                 // still holds the phone's sound (#1327). One more try, after it lets go.
                 Log.i(TAG, "the helper sent no sound; trying once more")
                 attempt++
                 Thread.sleep(HELPER_RETRY_MS)
+            }
+            // The copy didn't come: Android's own playback capture still leaves the sound on the phone.
+            if (keepOnPhone && running && !sentSound) {
+                openPlaybackCapture()?.let {
+                    usesPlaybackCapture = true
+                    captureRecord(it, out)
+                }
             }
         } catch (_: InterruptedException) {
             // Stopped while waiting to try again.
@@ -199,8 +225,8 @@ class SoundCapture(
      * One capture through the helper. True when the helper ended it (no stream,
      * or its stream closed), false when this side or the PC did.
      */
-    private fun captureElevatedOnce(out: SoundSender): Boolean {
-        val sock = Elevated.openAudioStream() ?: return true
+    private fun captureElevatedOnce(out: SoundSender, keepOnPhone: Boolean): Boolean {
+        val sock = Elevated.openAudioStream(keepOnPhone) ?: return true
         elevatedSocket = sock
         // Stopped while it opened: `stop` couldn't close it yet.
         if (!running) {
