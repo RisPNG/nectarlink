@@ -475,6 +475,8 @@
     <string name="settings_volume_keys_control_pc_hint">Während auf dem PC Musik oder ein Video läuft, ändern die Lautstärketasten des Telefons die Lautstärke des PCs.</string>
     <string name="settings_pause_media_on_pc_sound_stop">Pausieren, wenn der Ton auf dem PC stoppt</string>
     <string name="settings_pause_media_on_pc_sound_stop_hint">Pausiert laufende Medien auf diesem Telefon, wenn der Ton nicht mehr auf dem PC wiedergegeben wird oder die Verbindung abbricht, damit nichts plötzlich über den Lautsprecher läuft.</string>
+    <string name="settings_phone_sound_keep_on_phone">Ton weiterhin auf dem Handy abspielen</string>
+    <string name="settings_phone_sound_keep_on_phone_hint">Wenn du das nächste Mal den Ton deines Handys mit dem PC teilst, ist der Ton unterstützter Apps auf beiden Geräten zu hören.</string>
     <string name="settings_pc_sound_buffer">PC-Ton-Puffer</string>
     <string name="settings_pc_sound_buffer_hint">Wenn der Ton vom PC bei vollem WLAN stockt, glättet ein größerer Puffer ihn, mit etwas mehr Verzögerung.</string>
     <string name="settings_buffer_low">Niedrig</string>
