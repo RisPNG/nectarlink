@@ -2778,6 +2778,37 @@
     </message>
 </context>
 <context>
+    <name>CallOutputSheet</name>
+    <message>
+        <location filename="../qml/components/CallOutputSheet.qml" line="43"/>
+        <source>Close</source>
+        <translation>닫기</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/CallOutputSheet.qml" line="10"/>
+        <source>System default</source>
+        <translation>시스템 기본값</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/CallOutputSheet.qml" line="8"/>
+        <source>Output for calls</source>
+        <translation>통화 출력 장치</translation>
+    </message>
+</context>
+<context>
+    <name>CallVolumeSlider</name>
+    <message>
+        <location filename="../qml/components/CallVolumeSlider.qml" line="7"/>
+        <source>Call volume</source>
+        <translation>통화 음량</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/CallVolumeSlider.qml" line="8"/>
+        <source>%1%</source>
+        <translation>%1%</translation>
+    </message>
+</context>
+<context>
     <name>Calls</name>
     <message>
         <location filename="rust_strings.h" line="158"/>
