@@ -12461,8 +12461,9 @@ Qué necesitas
         <translation type="vanished">Vista previa de la imagen</translation>
     </message>
     <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="41"/>
         <source>Close</source>
-        <translation type="vanished">Cerrar</translation>
+        <translation>Cerrar</translation>
     </message>
     <message>
         <source>Open externally</source>
@@ -12689,6 +12690,17 @@ Qué necesitas
         <location filename="../qml/components/HomeUnencryptedSheet.qml" line="39"/>
         <source>Send anyway</source>
         <translation>Enviar de todos modos</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="241"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="21"/>
+        <source>Phone sound output</source>
+        <translation>Salida de sonido del teléfono</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="23"/>
+        <source>System default</source>
+        <translation>Predeterminada del sistema</translation>
     </message>
 </context>
 <context>

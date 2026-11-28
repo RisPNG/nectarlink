@@ -12442,8 +12442,9 @@ Windows のあらゆるアプリからスマートフォンのカメラを起動
         <translation type="vanished">画像プレビュー</translation>
     </message>
     <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="41"/>
         <source>Close</source>
-        <translation type="vanished">閉じる</translation>
+        <translation>閉じる</translation>
     </message>
     <message>
         <source>Open externally</source>
@@ -12668,6 +12669,17 @@ Windows のあらゆるアプリからスマートフォンのカメラを起動
         <location filename="../qml/components/HomeUnencryptedSheet.qml" line="39"/>
         <source>Send anyway</source>
         <translation>このまま送信</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="241"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="21"/>
+        <source>Phone sound output</source>
+        <translation>スマートフォンの音声出力</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="23"/>
+        <source>System default</source>
+        <translation>システムデフォルト</translation>
     </message>
 </context>
 <context>

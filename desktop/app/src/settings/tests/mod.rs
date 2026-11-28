@@ -213,6 +213,7 @@ const SAVED_WHEN_SET_KEYS: [&str; 37] = [
     "phoneBesideLast",
     "phoneBesideSide",
     "phoneMicOutput",
+    "phoneSoundOutput",
     "pinnedApps",
     "railDevices",
     "railPages",
