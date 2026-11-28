@@ -101,12 +101,16 @@ means 0, so PCs and phones that predate sessions work as before.
 - `mirror.listen.ask` (phone → PC): play my sound. Only to a PC offering
   `mirror.listen.ask`, with the phone's `mirroring` switch on there. The PC
   answers `ok` and starts a sound-only `mirror.start` as if its own user had,
-  so the phone's consent works as usual; the phone ends it with `mirror.stop`.
+  so the phone's consent works as usual.
 - `mirror.notice` reports a mirroring status to the viewer. A phone sends
   `input_blocked` when it refuses the PC's taps and keys (Xiaomi, Redmi and
   POCO phones do until **USB debugging (Security settings)** is on). A PC
   sends `pc_capture_failed` for session 0 if it cannot start or continue
-  sharing its screen. Viewers ignore unknown codes and send no reply.
+  sharing its screen. When the phone's user explicitly stops standalone sound
+  sharing, the phone sends `phone_sound_stopped` for session 0. The PC turns
+  its phone-sound switch off. This is separate from the audio stream ending
+  by itself, which can leave the PC ready to play calls. Viewers ignore unknown
+  codes and send no reply.
 - `mirror.displays` (phone → PC): the PC's screens, its main one first, at
   most 16. Only to a PC offering `mirror.displays` that shares its screen
   with this phone. The phone names one in `mirror.start`'s `display` for a

@@ -5012,6 +5012,18 @@ impl NectarlinkNode {
         .await
     }
 
+    /// Tells the PC the phone's user stopped standalone sound sharing.
+    pub async fn phone_sound_stopped(&self, pc_id: String) -> Result<()> {
+        let id = parse_id(&pc_id)?;
+        let node = self.node.clone();
+        self.run(async move {
+            node.mirror_notice(id, core::MIRROR_SCREEN, core::MIRROR_NOTICE_PHONE_SOUND_STOPPED)
+                .await
+                .map_err(Into::into)
+        })
+        .await
+    }
+
     /// Tells a paired PC how loud to play this phone's sound (`0..=100`, #577):
     /// the phone's volume keys while its sound plays there.
     pub async fn mirror_volume(&self, pc_id: String, level: u8) -> Result<()> {

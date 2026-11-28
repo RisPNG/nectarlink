@@ -1121,7 +1121,7 @@ private fun App(
                                         )
                                     },
                                     onStopMic = { app.nectarlink.android.mic.MicService.stopFromUser(context) },
-                                    onStopMirror = { MirrorService.stopCurrent() },
+                                    onStopMirror = { MirrorService.stopCurrent(fromUser = true) },
                                     onOpenWebcam = { pcId ->
                                         webcamAutoStart = false
                                         webcamPcId = pcId

@@ -356,6 +356,9 @@ pub trait Platform: Send + Sync + 'static {
     /// A paired phone asked this PC to play its sound (`mirror.listen.ask`, #398).
     fn phone_sound_asked(&self, _peer: &nectarlink_protocol::DeviceId) {}
 
+    /// A paired phone's user stopped sharing its standalone sound with this PC.
+    fn phone_sound_stopped(&self, _peer: &nectarlink_protocol::DeviceId) {}
+
     /// The PC's mouse or keyboard on this phone's mirrored screen or app
     /// window (checked, and only while it offers `mirror.input`, or
     /// `mirror.virtual_display` for app windows). Must return quickly.
