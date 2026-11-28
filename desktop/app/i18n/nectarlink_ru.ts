@@ -14173,6 +14173,16 @@ What it needs
         <source>Send anyway</source>
         <translation>Всё равно отправить</translation>
     </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="251"/>
+        <source>Keep sound playing on the phone</source>
+        <translation>Продолжать воспроизводить звук на телефоне</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="252"/>
+        <source>Applies to the next session</source>
+        <translation>Применится со следующего сеанса</translation>
+    </message>
 </context>
 <context>
     <name>HotkeyField</name>

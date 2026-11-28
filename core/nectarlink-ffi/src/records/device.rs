@@ -387,6 +387,8 @@ pub struct PhoneToggles {
     pub bluetooth: bool,
     /// Location is on (#746); `None` when it can't be read.
     pub location: Option<bool>,
+    /// `None` when keeping local playback is unsupported.
+    pub keep_sound_on_phone: Option<bool>,
     /// Ring volume, `0..=100` (#1447); `None` when it can't be read, like the ones below.
     pub ring_volume: Option<u8>,
     /// Notification volume, `0..=100`.
@@ -408,6 +410,7 @@ impl From<core::PhoneToggles> for PhoneToggles {
             wifi: t.wifi,
             bluetooth: t.bluetooth,
             location: t.location,
+            keep_sound_on_phone: t.keep_sound_on_phone,
             ring_volume: t.ring_volume,
             notification_volume: t.notification_volume,
             alarm_volume: t.alarm_volume,
@@ -427,6 +430,7 @@ impl From<PhoneToggles> for core::PhoneToggles {
             wifi: t.wifi,
             bluetooth: t.bluetooth,
             location: t.location,
+            keep_sound_on_phone: t.keep_sound_on_phone,
             ring_volume: t.ring_volume,
             notification_volume: t.notification_volume,
             alarm_volume: t.alarm_volume,
