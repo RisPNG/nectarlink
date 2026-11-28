@@ -9940,6 +9940,16 @@ What it needs
         <translation>无法判断 %1 是否在附近</translation>
     </message>
     <message>
+        <location filename="../qml/pages/HomePage.qml" line="2141"/>
+        <source>Media only · App calls stay on phone</source>
+        <translation>仅媒体 · 应用通话仍在手机上</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2142"/>
+        <source>Playing on phone and PC</source>
+        <translation>正在手机和电脑上播放</translation>
+    </message>
+    <message>
         <location filename="../qml/pages/HomePage.qml" line="2153"/>
         <source>Keep sound playing on the phone</source>
         <translation>继续在手机上播放声音</translation>
@@ -11350,6 +11360,16 @@ What it needs
         <location filename="../qml/components/MediaHandoffToggles.qml" line="68"/>
         <source>Playing %1&apos;s sound</source>
         <translation>正在播放 %1 的声音</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="70"/>
+        <source>Media only · App calls stay on phone</source>
+        <translation>仅媒体 · 应用通话留在手机上</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="71"/>
+        <source>Playing on phone and PC</source>
+        <translation>正在手机和电脑上播放</translation>
     </message>
 </context>
 <context>

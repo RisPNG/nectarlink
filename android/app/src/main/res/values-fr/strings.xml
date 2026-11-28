@@ -2163,4 +2163,6 @@
     <string name="mirror_request_title_both">Partager votre écran et le son avec %1$s ?</string>
     <string name="mirror_request_text_both">Le PC reçoit votre écran et le son qui joue sur ce téléphone, pas votre micro. Touchez Arrêter dans la notification pour mettre fin au partage.</string>
     <string name="transfer_too_many_picked">Vous pouvez choisir jusqu\'à %1$d fichiers à la fois. Envoyez-les en plus petits groupes, ou envoyez plutôt un dossier.</string>
+    <string name="settings_phone_sound_keep_on_phone">Garder le son sur le téléphone</string>
+    <string name="settings_phone_sound_keep_on_phone_hint">Au prochain partage du son du téléphone avec votre PC, le son des applis compatibles sera diffusé sur les deux appareils.</string>
 </resources>
