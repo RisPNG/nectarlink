@@ -10080,6 +10080,11 @@ Neler gerekir
         <source>Webcam source</source>
         <translation>Web kamerası kaynağı</translation>
     </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="3178"/>
+        <source>Getting the phone&apos;s apps…</source>
+        <translation>Telefondaki uygulamalar alınıyor…</translation>
+    </message>
 </context>
 <context>
     <name>Hotspot</name>
@@ -15977,6 +15982,11 @@ Neler gerekir
         <location filename="rust_strings.h" line="482"/>
         <source>Couldn't start app audio outputs. Check that NectarLink is Elevated on the phone, then try again.</source>
         <translation>Uygulama ses çıkışları başlatılamadı. Telefonda NectarLink’in Elevated modunda olduğunu kontrol edip yeniden deneyin.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="860"/>
+        <source>Couldn&apos;t start app audio outputs. Check that NectarLink is Elevated on the phone, then try again.</source>
+        <translation>Uygulama ses çıkışları başlatılamadı. Telefonda NectarLink’in Elevated olduğunu kontrol edip yeniden deneyin.</translation>
     </message>
 </context>
 <context>
