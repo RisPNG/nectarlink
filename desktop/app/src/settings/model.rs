@@ -611,10 +611,10 @@ pub struct Settings {
     /// the slider under Phone sound on this PC, or the phone's volume keys.
     #[serde(default = "default_phone_sound_volume")]
     pub phone_sound_volume: u8,
-    /// The Windows playback endpoint for phone sound. `None` uses the system default.
+    /// The playback endpoint for phone sound. `None` uses the system default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub phone_sound_output: Option<String>,
-    /// Windows output overrides for individual apps on paired phones.
+    /// Output overrides for individual apps on paired phones.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub(crate) phone_app_outputs: PhoneAppOutputs,
     /// The battery level that counts as low, in percent (default 15).
