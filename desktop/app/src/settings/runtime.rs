@@ -417,7 +417,7 @@ pub fn set_clear_photo_thumbnails_on_disconnect(on: bool) {
 }
 
 /// The output a phone's sound plays on, told to what's playing when it changes.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 pub(crate) static PHONE_SOUND_OUTPUT: std::sync::LazyLock<tokio::sync::watch::Sender<Option<String>>> =
     std::sync::LazyLock::new(|| tokio::sync::watch::channel(None).0);
 
@@ -429,7 +429,7 @@ pub(crate) static PHONE_APP_OUTPUTS: std::sync::LazyLock<tokio::sync::watch::Sen
     std::sync::LazyLock::new(|| tokio::sync::watch::channel(PhoneAppOutputs::default()).0);
 
 /// Removing an override inherits the global output. An empty endpoint
-/// explicitly uses the Windows system default.
+/// explicitly uses the system default.
 pub(crate) fn set_phone_app_output(device: String, package: String, endpoint: Option<String>) -> bool {
     if !nectarlink_protocol::messages::is_package_name(&package) {
         return false;
@@ -1119,7 +1119,7 @@ impl Settings {
         set_battery_low_threshold(self.battery_low_threshold);
         set_phone_sound_buffer_ms(self.phone_sound_buffer_ms);
         set_phone_sound_volume(self.phone_sound_volume);
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux"))]
         PHONE_SOUND_OUTPUT.send_replace(self.phone_sound_output.clone());
         PHONE_APP_OUTPUTS.send_replace(self.phone_app_outputs.clone());
         set_keep_screen_off_phones(self.keep_screen_off.clone());
