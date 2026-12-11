@@ -1638,7 +1638,8 @@ Item {
                     }
 
                     Button {
-                        visible: Qt.platform.os === "windows" && sections.extrasShown && phoneControls.shows("phoneSound")
+                        visible: (Qt.platform.os === "windows" || Qt.platform.os === "linux")
+                                 && sections.extrasShown && phoneControls.shows("phoneSound")
                                  && ((MediaList.revision >= 0 ? MediaList.phoneSoundState(home.deviceId) : "off") !== "off"
                                      || (home.online && home.feature("mirroring.sound").state === "available"))
                         size: "sm"
