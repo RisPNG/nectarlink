@@ -380,8 +380,12 @@ When the PC asked for it, the phone opens a second stream with the header
 `{ svc: "mirror", op: "audio", v: 1 }`, with packets as in §3:
 
 - **config**: the sound's format, CBOR `{ codec: "pcm_s16le", rate: uint,
-  channels: uint }`: 16-bit little-endian PCM, channels interleaved, 8 to
-  96 kHz, mono or stereo. First, and again if it changes.
+  channels: uint, capture?: text }`: 16-bit little-endian PCM, channels
+  interleaved, 8 to 96 kHz, mono or stereo. First, and again if it changes.
+  The optional `capture` field reports the backend for standalone phone sound.
+  `copy` means Elevated playback copy, `media_only` means standard Android
+  playback capture, and `device` means Elevated device capture. A receiver
+  plays the PCM even if the capture mode is unknown or omitted.
 - **frame**: a few milliseconds of sound (Android sends 10 ms of 48 kHz
   stereo, 1,920 bytes), whole sample frames only.
 
@@ -390,11 +394,10 @@ with the video: when either side stops mirroring, or the connection drops.
 With `sound_only` there's no video: the sound stream is all there is, and
 it ends when either side stops or the connection drops.
 
-On Android, the sound is what apps play (media, games, and apps that don't
-say otherwise), captured with the screen share's consent and the
-permission to record audio, which the phone asks for the first time a PC
-wants the sound. Apps that don't allow playback capture, and calls, aren't
-heard. Sharing all sound (`mirror.audio`) is planned for Elevated.
+Standard Android playback capture shares eligible media and game audio with
+screen-share consent and the permission to record audio. Elevated device
+capture and Elevated playback copy can also share eligible voice communication
+playback on compatible phones.
 
 While mirroring, the phone's own speaker keeps playing with playback
 capture, and the PC can mute its copy. Through Elevated the sound comes

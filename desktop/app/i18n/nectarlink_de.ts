@@ -9265,6 +9265,26 @@ Voraussetzungen
         <source>You can set outputs for up to %1 apps per phone. Clear one before adding another.</source>
         <translation>Sie können pro Telefon Ausgaben für bis zu %1 Apps festlegen. Entfernen Sie eine, bevor Sie eine weitere hinzufügen.</translation>
     </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2141"/>
+        <source>Media only · App calls stay on phone</source>
+        <translation>Nur Medien · App-Anrufe bleiben auf dem Handy</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2142"/>
+        <source>Playing on phone and PC</source>
+        <translation>Wiedergabe auf Handy und PC</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2153"/>
+        <source>Keep sound playing on the phone</source>
+        <translation>Ton weiterhin auf dem Handy abspielen</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2154"/>
+        <source>Applies to the next session</source>
+        <translation>Gilt ab der nächsten Sitzung</translation>
+    </message>
 </context>
 <context>
     <name>Hotspot</name>

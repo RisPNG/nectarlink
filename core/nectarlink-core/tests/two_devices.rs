@@ -1390,6 +1390,7 @@ async fn state_sent_on_connect_comes_after_the_peer_is_online() {
         wifi: true,
         bluetooth: true,
         location: None,
+        keep_sound_on_phone: None,
     };
     phone.node.toggles_changed(toggles).await.unwrap();
 
@@ -3550,6 +3551,7 @@ async fn the_phone_sound_plays_on_the_pc_without_its_screen() {
         rate: 48_000,
         channels: 2,
         routes: None,
+        capture: None,
     };
     let sender = sound.clone();
     let sent = tokio::task::spawn_blocking(move || {
@@ -3630,7 +3632,13 @@ async fn app_audio_accepts_only_the_current_stream_and_delivers_a_final_config()
         audio_routes: Some(MirrorAudioRoutes { nonce: 7, apps: vec!["com.example.chat".into()] }),
     };
     pc.node.mirror_start(phone_id, request).await.unwrap();
-    let plain = MirrorAudioConfig { codec: MIRROR_PCM.into(), rate: 48_000, channels: 2, routes: None };
+    let plain = MirrorAudioConfig {
+        codec: MIRROR_PCM.into(),
+        rate: 48_000,
+        channels: 2,
+        routes: None,
+        capture: None,
+    };
     let format = |nonce, slots| {
         MirrorAudioConfig { routes: Some(MirrorAudioRouteConfig { nonce, slots }), ..plain.clone() }.to_cbor()
     };
@@ -3753,6 +3761,7 @@ async fn the_phone_screen_streams_to_the_pc() {
         rate: 48_000,
         channels: 2,
         routes: None,
+        capture: None,
     };
     let sender = sound.clone();
     let sent = tokio::task::spawn_blocking(move || {
@@ -6395,8 +6404,8 @@ async fn voice_recordings_arrive_with_markers_and_respect_capability_and_toggle(
 async fn phone_toggles_arrive_on_connect_change_and_respect_capabilities_and_toggle() {
     use nectarlink_core::{
         PhoneToggleValue, PhoneToggles, TOGGLES_BLUETOOTH, TOGGLES_BRIGHTNESS, TOGGLES_DND,
-        TOGGLES_FLASHLIGHT, TOGGLES_READ, TOGGLES_RINGER, TOGGLES_SHOW, TOGGLES_VOLUME, TOGGLES_WIFI,
-        ringer_modes, toggle_ids,
+        TOGGLES_FLASHLIGHT, TOGGLES_KEEP_SOUND_ON_PHONE, TOGGLES_READ, TOGGLES_RINGER, TOGGLES_SHOW,
+        TOGGLES_VOLUME, TOGGLES_WIFI, ringer_modes, toggle_ids,
     };
 
     let mut pc = device_with("Desktop", DeviceKind::Desktop, &[TOGGLES_SHOW]).await;
@@ -6416,6 +6425,7 @@ async fn phone_toggles_arrive_on_connect_change_and_respect_capabilities_and_tog
         wifi: true,
         bluetooth: true,
         location: None,
+        keep_sound_on_phone: None,
     };
     phone.node.toggles_changed(initial.clone()).await.unwrap();
 
@@ -6478,6 +6488,12 @@ async fn phone_toggles_arrive_on_connect_change_and_respect_capabilities_and_tog
         pc.node.set_phone_toggle(phone_id, toggle_ids::WIFI.into(), PhoneToggleValue::Bool(false)).await,
         Err(Error::Unsupported)
     ));
+    assert!(matches!(
+        pc.node
+            .set_phone_toggle(phone_id, toggle_ids::KEEP_SOUND_ON_PHONE.into(), PhoneToggleValue::Bool(true))
+            .await,
+        Err(Error::Unsupported)
+    ));
 
     // Invalid IDs or out-of-range values are rejected as protocol errors.
     assert!(matches!(
@@ -6504,6 +6520,7 @@ async fn phone_toggles_arrive_on_connect_change_and_respect_capabilities_and_tog
                 TOGGLES_BRIGHTNESS.into(),
                 TOGGLES_WIFI.into(),
                 TOGGLES_BLUETOOTH.into(),
+                TOGGLES_KEEP_SOUND_ON_PHONE.into(),
             ],
         )
         .await;
@@ -6545,6 +6562,16 @@ async fn phone_toggles_arrive_on_connect_change_and_respect_capabilities_and_tog
     )
     .await
     .unwrap();
+    with_timeout(
+        "keep phone sound playing",
+        pc.node.set_phone_toggle(
+            phone_id,
+            toggle_ids::KEEP_SOUND_ON_PHONE.into(),
+            PhoneToggleValue::Bool(true),
+        ),
+    )
+    .await
+    .unwrap();
 
     let recorded = phone.platform.phone_toggles.lock().unwrap().clone();
     assert_eq!(
@@ -6557,6 +6584,7 @@ async fn phone_toggles_arrive_on_connect_change_and_respect_capabilities_and_tog
             (toggle_ids::DND.into(), PhoneToggleValue::Bool(true)),
             (toggle_ids::BRIGHTNESS.into(), PhoneToggleValue::Level(90)),
             (toggle_ids::WIFI.into(), PhoneToggleValue::Bool(false)),
+            (toggle_ids::KEEP_SOUND_ON_PHONE.into(), PhoneToggleValue::Bool(true)),
         ]
     );
 
@@ -6571,6 +6599,7 @@ async fn phone_toggles_arrive_on_connect_change_and_respect_capabilities_and_tog
         bluetooth: true,
         // Location travels too (#746).
         location: Some(true),
+        keep_sound_on_phone: Some(true),
     };
     phone.node.toggles_changed(updated.clone()).await.unwrap();
     let got_updated = wait_for(&mut pc, "updated toggles", |e| match e {
@@ -6586,6 +6615,12 @@ async fn phone_toggles_arrive_on_connect_change_and_respect_capabilities_and_tog
     phone.node.set_device_toggle(pc_id, "toggles", false).unwrap();
     assert!(matches!(
         pc.node.set_phone_toggle(phone_id, toggle_ids::VOLUME.into(), PhoneToggleValue::Level(50)).await,
+        Err(Error::Denied)
+    ));
+    assert!(matches!(
+        pc.node
+            .set_phone_toggle(phone_id, toggle_ids::KEEP_SOUND_ON_PHONE.into(), PhoneToggleValue::Bool(false))
+            .await,
         Err(Error::Denied)
     ));
 }
@@ -11385,6 +11420,7 @@ async fn a_calls_sound_moves_to_the_pc_and_back() {
         rate: 16_000,
         channels: 1,
         routes: None,
+        capture: None,
     };
     async fn send(
         stream: nectarlink_core::MirrorStream,
@@ -11492,6 +11528,7 @@ async fn a_test_sound_goes_to_the_phone_and_comes_back_with_no_call() {
         rate: 16_000,
         channels: 1,
         routes: None,
+        capture: None,
     };
     let sender = up.clone();
     let sent = tokio::task::spawn_blocking(move || {
@@ -11570,6 +11607,7 @@ async fn a_call_ringing_on_the_phone_ends_a_sound_test() {
         rate: 16_000,
         channels: 1,
         routes: None,
+        capture: None,
     };
     let sender = up.clone();
     let sent = tokio::task::spawn_blocking(move || {
@@ -11693,6 +11731,7 @@ async fn a_phone_streams_its_microphone_when_its_user_agrees() {
         rate: 48_000,
         channels: 1,
         routes: None,
+        capture: None,
     };
     let sender = stream.clone();
     let sent = tokio::task::spawn_blocking(move || {
@@ -11748,6 +11787,7 @@ async fn a_phone_can_start_its_microphone_for_a_pc_itself() {
         rate: 48_000,
         channels: 1,
         routes: None,
+        capture: None,
     };
     let sender = stream.clone();
     let sent = tokio::task::spawn_blocking(move || sender.send(PacketKind::Config, 0, config.to_cbor()))
@@ -11802,6 +11842,7 @@ async fn a_pc_without_mic_listen_refuses_a_phones_microphone() {
         rate: 48_000,
         channels: 1,
         routes: None,
+        capture: None,
     };
     let sender = stream.clone();
     tokio::task::spawn_blocking(move || sender.send(PacketKind::Config, 0, config.to_cbor())).await.unwrap();
@@ -12766,6 +12807,7 @@ async fn quick_settings_work_over_bluetooth_and_a_network_change_keeps_the_link(
         wifi: false,
         bluetooth: true,
         location: None,
+        keep_sound_on_phone: None,
     };
     let phone_offers = [TOGGLES_READ, TOGGLES_FLASHLIGHT];
     let mut pc = start_usb_device("Desktop BT", DeviceKind::Desktop, None, &[TOGGLES_SHOW]).await;
@@ -13390,6 +13432,7 @@ async fn three_devices_at_rest_send_next_to_nothing() {
             wifi: true,
             bluetooth: true,
             location: None,
+            keep_sound_on_phone: None,
         })
         .await
         .unwrap();
@@ -13435,6 +13478,7 @@ async fn the_same_state_sent_over_and_over_is_held_to_a_few_copies() {
         wifi: true,
         bluetooth: true,
         location: None,
+        keep_sound_on_phone: None,
     };
     for _ in 0..40 {
         phone.node.toggles_changed(state(50)).await.unwrap();

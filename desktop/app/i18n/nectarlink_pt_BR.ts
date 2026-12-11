@@ -9250,6 +9250,26 @@ O que precisa
         <source>You can set outputs for up to %1 apps per phone. Clear one before adding another.</source>
         <translation>Você pode configurar saídas para até %1 aplicativos por telefone. Remova uma antes de adicionar outra.</translation>
     </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2141"/>
+        <source>Media only · App calls stay on phone</source>
+        <translation>Só mídia · Chamadas de apps ficam no celular</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2142"/>
+        <source>Playing on phone and PC</source>
+        <translation>Reproduzindo no celular e no PC</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2153"/>
+        <source>Keep sound playing on the phone</source>
+        <translation>Continuar reproduzindo o som no celular</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2154"/>
+        <source>Applies to the next session</source>
+        <translation>Vale a partir da próxima sessão</translation>
+    </message>
 </context>
 <context>
     <name>Hotspot</name>

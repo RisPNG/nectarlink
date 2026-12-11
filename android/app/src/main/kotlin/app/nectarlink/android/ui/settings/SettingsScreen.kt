@@ -531,6 +531,7 @@ private fun rememberRowContext(state: CoreState): RowContext {
             privacyPage = app.nectarlink.android.ui.Link.PRIVACY.url.isNotEmpty(),
             otherServices = app.nectarlink.android.banking.BankingServiceChoices.available,
             stylus = stylus,
+            phonePlayback = app.nectarlink.android.mirror.PhoneSoundPlayback.supported,
         )
     }
 }

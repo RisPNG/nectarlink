@@ -1455,13 +1455,24 @@ Item {
                 ]
                 property bool confirmWifiOff: false
                 property bool hotspotActive: false
+                property bool keepSoundChangePending: false
                 property var hoveredLockedFeature: null
                 // The phone doesn't report its hotspot, so this is only ever what was asked.
                 Connections {
                     target: AppController
                     function onPhoneToggleFailed(device, id) {
-                        if (device === home.deviceId && id === "hotspot")
+                        if (device !== home.deviceId)
+                            return
+                        if (id === "hotspot")
                             phoneControls.hotspotActive = !phoneControls.hotspotActive
+                        else if (id === "keep_sound_on_phone") {
+                            keepSoundSwitch.requestedSetting = undefined
+                            phoneControls.keepSoundChangePending = false
+                        }
+                    }
+                    function onPhoneSoundPreferenceApplied(device) {
+                        if (device === home.deviceId)
+                            phoneControls.keepSoundChangePending = false
                     }
                 }
                 readonly property var state: {
@@ -1648,6 +1659,44 @@ Item {
                         iconPath: Icons.speaker
                         text: qsTr("Phone sound output")
                         onClicked: phoneSoundOutputSheet.openFor(home.deviceId)
+                    }
+
+                    // Whether the phone keeps playing the sound itself too, from its next session.
+                    SwitchBar {
+                        id: keepSoundSwitch
+                        readonly property var setting: phoneControls.state ? phoneControls.state.keep_sound_on_phone : undefined
+                        // The acknowledgement can arrive before the updated phone snapshot.
+                        property var requestedSetting
+                        readonly property var confirmedSetting: !phoneControls.keepSoundChangePending && typeof requestedSetting === "boolean"
+                            ? requestedSetting : setting
+                        readonly property string sound: MediaList.revision >= 0 ? MediaList.phoneSoundState(home.deviceId) : "off"
+                        readonly property bool hasSession: sound === "asking" || sound === "playing"
+                        property var sessionSetting
+                        onSettingChanged: requestedSetting = undefined
+                        onSoundChanged: {
+                            if (sound === "asking" || (sound === "playing" && sessionSetting === undefined))
+                                sessionSetting = confirmedSetting
+                            else if (sound !== "playing")
+                                sessionSetting = undefined
+                        }
+                        onConfirmedSettingChanged: {
+                            if (hasSession && sessionSetting === undefined)
+                                sessionSetting = confirmedSetting
+                        }
+                        width: parent.width
+                        visible: sections.extrasShown && phoneControls.shows("phoneSound") && typeof setting === "boolean"
+                        enabled: !phoneControls.keepSoundChangePending
+                        iconPath: Icons.phone
+                        title: qsTr("Keep sound playing on the phone")
+                        caption: hasSession && typeof sessionSetting === "boolean" && typeof confirmedSetting === "boolean"
+                            && confirmedSetting !== sessionSetting ? qsTr("Applies to the next session") : ""
+                        checked: confirmedSetting === true
+                        onToggled: (on) => {
+                            if (visible && enabled && AppController.setPhoneToggle(home.deviceId, "keep_sound_on_phone", String(on))) {
+                                phoneControls.keepSoundChangePending = true
+                                requestedSetting = on
+                            }
+                        }
                     }
 
                     // How loud it plays here, apart from the PC's own volume (#577).

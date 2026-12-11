@@ -1690,6 +1690,9 @@ pub mod mirror {
     pub const OP_AUDIO_ROUTES: &str = "audio_routes";
     /// 16-bit little-endian PCM, channels interleaved.
     pub const PCM: &str = "pcm_s16le";
+    pub const AUDIO_CAPTURE_COPY: &str = "copy";
+    pub const AUDIO_CAPTURE_MEDIA_ONLY: &str = "media_only";
+    pub const AUDIO_CAPTURE_DEVICE: &str = "device";
     /// Offered by phones that run an app on a display of its own, shown in
     /// a window of its own (Elevated).
     pub const VIRTUAL_DISPLAY: &str = "mirror.virtual_display";
@@ -2566,6 +2569,10 @@ pub struct MirrorAudioConfig {
     /// Present only on the routed sound stream.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub routes: Option<MirrorAudioRouteConfig>,
+    /// How standalone phone sound was captured, when the phone reports it.
+    /// Receivers may ignore unrecognized values and still play the PCM.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub capture: Option<String>,
 }
 
 /// The result of setting up separate capture for the requested Android apps.
@@ -4752,6 +4759,7 @@ pub mod toggles {
     pub const PC_ACTIVE_OPT_IN: &str = "toggles.pc_active.opt_in";
     /// Phone wants `pc_active` updates right now ("Quiet while you use the PC" is on).
     pub const PC_ACTIVE_WANT: &str = "toggles.pc_active.want";
+    pub const KEEP_SOUND_ON_PHONE: &str = "toggles.keep_sound_on_phone";
     pub const SHOW: &str = "toggles.show";
 }
 
@@ -4767,8 +4775,20 @@ pub mod toggle_ids {
     pub const LOCATION: &str = "location";
     pub const HOTSPOT: &str = "hotspot";
     pub const PC_ACTIVE: &str = "pc_active";
-    pub const ALL: &[&str] =
-        &[DND, RINGER, FLASHLIGHT, VOLUME, BRIGHTNESS, WIFI, BLUETOOTH, LOCATION, HOTSPOT, PC_ACTIVE];
+    pub const KEEP_SOUND_ON_PHONE: &str = "keep_sound_on_phone";
+    pub const ALL: &[&str] = &[
+        DND,
+        RINGER,
+        FLASHLIGHT,
+        VOLUME,
+        BRIGHTNESS,
+        WIFI,
+        BLUETOOTH,
+        LOCATION,
+        HOTSPOT,
+        PC_ACTIVE,
+        KEEP_SOUND_ON_PHONE,
+    ];
 }
 
 /// Ringer modes for [`PhoneToggles::ringer`] and `phone.toggle.set` (`id = "ringer"`).
@@ -4798,6 +4818,9 @@ pub struct PhoneToggles {
     /// left out on the wire then, so older apps on either side are unaffected.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub location: Option<bool>,
+    /// Whether the next standalone phone sound session keeps local playback.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keep_sound_on_phone: Option<bool>,
 }
 
 impl PhoneToggles {
@@ -4847,7 +4870,8 @@ impl PhoneToggleSet {
                 | toggle_ids::BLUETOOTH
                 | toggle_ids::LOCATION
                 | toggle_ids::HOTSPOT
-                | toggle_ids::PC_ACTIVE,
+                | toggle_ids::PC_ACTIVE
+                | toggle_ids::KEEP_SOUND_ON_PHONE,
                 PhoneToggleValue::Bool(_),
             ) => true,
             (toggle_ids::VOLUME | toggle_ids::BRIGHTNESS, PhoneToggleValue::Level(n)) => *n <= 100,
@@ -8520,6 +8544,7 @@ name"
             wifi: false,
             bluetooth: true,
             location: Some(true),
+            keep_sound_on_phone: None,
         };
         // An older PC reads a newer phone's state, location left aside.
         let env = Envelope::new(types::PHONE_TOGGLES, &newer).unwrap();
@@ -8560,6 +8585,7 @@ name"
             wifi: true,
             bluetooth: true,
             location: Some(false),
+            keep_sound_on_phone: Some(false),
         };
         assert!(state.is_valid());
         let env = Envelope::new(types::PHONE_TOGGLES, &state).unwrap();
@@ -8572,6 +8598,13 @@ name"
         assert!(!format!("{:?}", env.body_value().unwrap()).contains("flashlight"));
         let back: PhoneToggles = Envelope::from_cbor(&env.to_cbor()).unwrap().body().unwrap();
         assert_eq!(back, no_flash);
+
+        // Older or unsupported phones omit the playback preference.
+        let unsupported = PhoneToggles { keep_sound_on_phone: None, ..state.clone() };
+        let env = Envelope::new(types::PHONE_TOGGLES, &unsupported).unwrap();
+        assert!(!format!("{:?}", env.body_value().unwrap()).contains(toggle_ids::KEEP_SOUND_ON_PHONE));
+        let back: PhoneToggles = Envelope::from_cbor(&env.to_cbor()).unwrap().body().unwrap();
+        assert_eq!(back, unsupported);
 
         // Invalid ringer mode is rejected; out-of-range volume/brightness clamp in sanitized().
         assert!(!PhoneToggles { ringer: "loud".into(), ..state.clone() }.is_valid());
@@ -8586,6 +8619,7 @@ name"
             toggle_ids::WIFI,
             toggle_ids::BLUETOOTH,
             toggle_ids::LOCATION,
+            toggle_ids::KEEP_SOUND_ON_PHONE,
         ] {
             let set = PhoneToggleSet { id: id.into(), value: PhoneToggleValue::Bool(true) };
             assert!(set.is_valid(), "{id}");
@@ -9769,6 +9803,36 @@ name"
         let decoded: MirrorStop = crate::Envelope::from_cbor(&env.to_cbor()).unwrap().body().unwrap();
         assert_eq!(decoded, MirrorStop { session: 2, reason: None });
         assert!(!MirrorStop { session: 0, reason: Some("x".repeat(MirrorStop::MAX_REASON + 1)) }.is_valid());
+    }
+
+    #[test]
+    fn mirror_audio_capture_mode_is_optional_and_backward_compatible() {
+        #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+        struct LegacyAudioConfig {
+            codec: String,
+            rate: u32,
+            channels: u8,
+        }
+
+        let legacy = LegacyAudioConfig { codec: mirror::PCM.into(), rate: 48_000, channels: 2 };
+        let mut legacy_bytes = Vec::new();
+        ciborium::into_writer(&legacy, &mut legacy_bytes).unwrap();
+        let decoded = MirrorAudioConfig::from_cbor(&legacy_bytes).unwrap();
+        assert_eq!(decoded.capture, None);
+        assert_eq!(decoded.to_cbor(), legacy_bytes);
+
+        for capture in [
+            mirror::AUDIO_CAPTURE_COPY,
+            mirror::AUDIO_CAPTURE_MEDIA_ONLY,
+            mirror::AUDIO_CAPTURE_DEVICE,
+            "a_future_capture_mode",
+        ] {
+            let config = MirrorAudioConfig { capture: Some(capture.into()), ..decoded.clone() };
+            let bytes = config.to_cbor();
+            assert_eq!(MirrorAudioConfig::from_cbor(&bytes).unwrap(), config);
+            assert!(config.is_valid());
+            assert_eq!(ciborium::from_reader::<LegacyAudioConfig, _>(bytes.as_slice()).unwrap(), legacy);
+        }
     }
 
     #[test]

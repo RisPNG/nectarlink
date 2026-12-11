@@ -46,6 +46,8 @@ struct Session {
     /// For app windows (`no_prompt`): the phone doesn't ask its user, so
     /// while it's asked, nothing waits on anyone (#1061).
     quiet: bool,
+    /// Capture mode reported by the phone, or empty for older phones.
+    capture: &'static str,
 }
 
 impl Session {
@@ -267,6 +269,15 @@ pub fn target() -> Option<DeviceId> {
     active().filter(|s| !s.waiting_quietly()).map(|session| session.device)
 }
 
+fn capture_for(session: Option<Session>, device: &DeviceId) -> &'static str {
+    session.filter(|s| s.device == *device && s.phase == Phase::Playing).map_or("", |s| s.capture)
+}
+
+/// The capture mode reported by this phone's current audio stream.
+pub fn capture(device: &DeviceId) -> &'static str {
+    capture_for(active(), device)
+}
+
 /// Starts or stops playing the selected phone's sound here.
 pub fn set_on(device: DeviceId, on: bool) {
     if !on {
@@ -330,7 +341,7 @@ fn start(device: DeviceId, name: String, quiet: bool) {
             }
         }
         FOR_APPS.store(quiet, Ordering::Relaxed);
-        let session = Session { device, request, phase: Phase::Asking, quiet };
+        let session = Session { device, request, phase: Phase::Asking, quiet, capture: "" };
         *ACTIVE_ROUTES.lock().unwrap_or_else(|e| e.into_inner()) = routes.clone();
         *active = Some(session);
         (session, routes)
@@ -535,6 +546,12 @@ impl MirrorSink for Sink {
         if !is_current(self.session) {
             return;
         }
+        let capture = match config.capture.as_deref() {
+            Some("copy") => "copy",
+            Some("media_only") => "media_only",
+            Some("device") => "device",
+            _ => "",
+        };
         // A new format: a new player (the old one ends when dropped).
         let player = match &self.audio_routes {
             #[cfg(windows)]
@@ -559,7 +576,7 @@ impl MirrorSink for Sink {
         let playing = player.is_some();
         *self.player.lock().unwrap_or_else(|e| e.into_inner()) = player;
         if playing {
-            update_current(self.session, Some(Session { phase: Phase::Playing, ..self.session }));
+            update_current(self.session, Some(Session { phase: Phase::Playing, capture, ..self.session }));
             tell_phone(self.session.device);
         } else {
             // Nothing here can play it: stop and say why, rather than show
@@ -608,7 +625,7 @@ mod tests {
 
     #[test]
     fn ended_stream_clears_only_its_own_playing_request() {
-        let request = Session { device: SECOND, request: 1, phase: Phase::Asking, quiet: false };
+        let request = Session { device: SECOND, request: 1, phase: Phase::Asking, quiet: false, capture: "" };
         let playing = Session { phase: Phase::Playing, ..request };
         let mut active = Some(playing);
         assert_eq!(take_current(&mut active, request, None), Some(playing));
@@ -619,7 +636,7 @@ mod tests {
 
     #[test]
     fn timeouts_and_old_streams_cannot_end_playing_or_newer_requests() {
-        let old = Session { device: SECOND, request: 1, phase: Phase::Asking, quiet: false };
+        let old = Session { device: SECOND, request: 1, phase: Phase::Asking, quiet: false, capture: "" };
         let playing = Session { phase: Phase::Playing, ..old };
         let mut active = Some(playing);
         assert_eq!(take_current(&mut active, old, Some(Phase::Asking)), None);
@@ -633,7 +650,7 @@ mod tests {
 
     #[test]
     fn empty_elevated_stream_keeps_waiting_for_phone_consent() {
-        let request = Session { device: SECOND, request: 1, phase: Phase::Asking, quiet: false };
+        let request = Session { device: SECOND, request: 1, phase: Phase::Asking, quiet: false, capture: "" };
         let mut active = Some(request);
         assert_eq!(take_current(&mut active, request, Some(Phase::Playing)), None);
         assert_eq!(active, Some(request));
@@ -706,7 +723,7 @@ mod tests {
     #[test]
     fn each_phone_shows_only_its_own_sound_state() {
         for phase in [Phase::Asking, Phase::Playing] {
-            let first = Session { device: FIRST, request: 0, phase, quiet: false };
+            let first = Session { device: FIRST, request: 0, phase, quiet: false, capture: "" };
             let second = Session { device: SECOND, request: 1, phase, quiet: false };
             assert_eq!(state_for(Some(first), &SECOND), "off");
             assert_eq!(state_for(Some(second), &FIRST), "off");
@@ -734,7 +751,7 @@ mod tests {
 
     #[test]
     fn old_phone_callbacks_and_stop_do_not_clear_the_selected_phone() {
-        let first = Session { device: FIRST, request: 0, phase: Phase::Playing, quiet: false };
+        let first = Session { device: FIRST, request: 0, phase: Phase::Playing, quiet: false, capture: "" };
         let second = Session { device: SECOND, request: 1, phase: Phase::Asking, quiet: false };
         let mut active = Some(second);
         assert!(!replace_current(&mut active, first, None));
@@ -749,13 +766,14 @@ mod tests {
 
     #[test]
     fn switching_back_does_not_accept_callbacks_from_the_old_request() {
-        let old = Session { device: FIRST, request: 0, phase: Phase::Asking, quiet: false };
+        let old = Session { device: FIRST, request: 0, phase: Phase::Asking, quiet: false, capture: "" };
         let new = Session { request: 2, ..old };
         let mut active = Some(new);
         // A late error, end-of-stream, or timeout from the earlier request.
         assert!(!replace_current(&mut active, old, None));
         // A late audio format must not mark the new request as playing.
-        assert!(!replace_current(&mut active, old, Some(Session { phase: Phase::Playing, ..old })));
+        let late_config = Session { phase: Phase::Playing, capture: "media_only", ..old };
+        assert!(!replace_current(&mut active, old, Some(late_config)));
         assert_eq!(active, Some(new));
     }
 
@@ -778,5 +796,16 @@ mod tests {
         assert!(start_problem(&Error::Denied, "GT Pro").contains("turned off"));
         assert!(start_problem(&Error::Unsupported, "GT Pro").contains("Update NectarLink on GT Pro"));
         assert!(start_problem(&Error::Offline, "GT Pro").contains("isn't connected"));
+    }
+
+    #[test]
+    fn capture_status_is_only_visible_for_the_playing_phone() {
+        let request = Session { device: FIRST, request: 0, phase: Phase::Asking, capture: "" };
+        let playing = Session { phase: Phase::Playing, capture: "copy", ..request };
+        assert_eq!(capture_for(None, &FIRST), "");
+        assert_eq!(capture_for(Some(request), &FIRST), "");
+        assert_eq!(capture_for(Some(playing), &SECOND), "");
+        assert_eq!(capture_for(Some(playing), &FIRST), "copy");
+        assert_eq!(capture_for(Some(Session { capture: "", ..playing }), &FIRST), "");
     }
 }

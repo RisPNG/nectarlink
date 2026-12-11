@@ -1220,6 +1220,8 @@ pub struct PhoneToggles {
     pub bluetooth: bool,
     /// Location is on (#746); `None` when it can't be read.
     pub location: Option<bool>,
+    /// `None` when keeping local playback is unsupported.
+    pub keep_sound_on_phone: Option<bool>,
 }
 
 impl From<core::PhoneToggles> for PhoneToggles {
@@ -1233,6 +1235,7 @@ impl From<core::PhoneToggles> for PhoneToggles {
             wifi: t.wifi,
             bluetooth: t.bluetooth,
             location: t.location,
+            keep_sound_on_phone: t.keep_sound_on_phone,
         }
     }
 }
@@ -1248,6 +1251,7 @@ impl From<PhoneToggles> for core::PhoneToggles {
             wifi: t.wifi,
             bluetooth: t.bluetooth,
             location: t.location,
+            keep_sound_on_phone: t.keep_sound_on_phone,
         }
     }
 }
@@ -1730,7 +1734,8 @@ pub enum AppManageResult {
 /// The bytes of a config packet for 16-bit PCM sound.
 #[uniffi::export]
 pub fn mirror_audio_config(rate: u32, channels: u8) -> Vec<u8> {
-    core::MirrorAudioConfig { codec: core::MIRROR_PCM.into(), rate, channels, routes: None }.to_cbor()
+    core::MirrorAudioConfig { codec: core::MIRROR_PCM.into(), rate, channels, routes: None, capture: None }
+        .to_cbor()
 }
 
 /// The bytes of a config packet for separate sound-only capture.
@@ -1741,8 +1746,23 @@ pub fn mirror_routed_sound_config(rate: u32, channels: u8, nonce: u64, slots: Ve
         rate,
         channels,
         routes: Some(core::MirrorAudioRouteConfig { nonce, slots }),
+        capture: None,
     }
     .to_cbor()
+}
+
+/// The config packet for standalone phone sound, including the backend that started it.
+#[uniffi::export]
+pub fn mirror_sound_config(rate: u32, channels: u8, capture: String) -> Vec<u8> {
+    let capture = matches!(
+        capture.as_str(),
+        core::MIRROR_AUDIO_CAPTURE_COPY
+            | core::MIRROR_AUDIO_CAPTURE_MEDIA_ONLY
+            | core::MIRROR_AUDIO_CAPTURE_DEVICE
+    )
+    .then_some(capture);
+    core::MirrorAudioConfig { codec: core::MIRROR_PCM.into(), rate, channels, routes: None, capture }
+        .to_cbor()
 }
 
 /// The bytes of a config packet for an H.264 webcam stream

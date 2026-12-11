@@ -9256,6 +9256,26 @@ What it needs
         <source>You can set outputs for up to %1 apps per phone. Clear one before adding another.</source>
         <translation>每部手机最多可为 %1 个应用设置输出。请先清除一个，再添加新的输出。</translation>
     </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2141"/>
+        <source>Media only · App calls stay on phone</source>
+        <translation>仅媒体 · 应用通话仍在手机上</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2142"/>
+        <source>Playing on phone and PC</source>
+        <translation>正在手机和电脑上播放</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2153"/>
+        <source>Keep sound playing on the phone</source>
+        <translation>继续在手机上播放声音</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2154"/>
+        <source>Applies to the next session</source>
+        <translation>在下次共享时生效</translation>
+    </message>
 </context>
 <context>
     <name>Hotspot</name>

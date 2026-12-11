@@ -1066,8 +1066,13 @@ fn write_wav(path: &std::path::Path, rate: u32, channels: u8, samples: &[u8]) ->
 /// stops listening.
 fn stream_sound(sound: &nectarlink_core::MirrorStream, rate: u32, channels: u8, samples: &[u8]) {
     use nectarlink_core::{MirrorAudioConfig, MirrorSend, PacketKind};
-    let config =
-        MirrorAudioConfig { codec: nectarlink_core::MIRROR_PCM.into(), rate, channels, routes: None };
+    let config = MirrorAudioConfig {
+        codec: nectarlink_core::MIRROR_PCM.into(),
+        rate,
+        channels,
+        routes: None,
+        capture: None,
+    };
     if sound.send(PacketKind::Config, 0, config.to_cbor()) == MirrorSend::Closed {
         return;
     }
@@ -1464,6 +1469,7 @@ fn sample_toggles() -> nectarlink_core::PhoneToggles {
         wifi: true,
         bluetooth: true,
         location: Some(true),
+        keep_sound_on_phone: None,
     })
     .clone()
 }
@@ -3539,6 +3545,7 @@ async fn run(cli: &Cli, node: &Node) -> Result<()> {
                     rate: 48_000,
                     channels: 1,
                     routes: None,
+                    capture: None,
                 };
                 stream.send(nectarlink_core::PacketKind::Config, 0, config.to_cbor());
                 let started = std::time::Instant::now();

@@ -247,6 +247,7 @@ async fn photos_storage_and_quick_settings_through_the_gateway() {
             wifi: true,
             bluetooth: false,
             location: None,
+            keep_sound_on_phone: None,
         })
         .await
         .unwrap();

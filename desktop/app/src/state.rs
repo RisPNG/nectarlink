@@ -1947,6 +1947,7 @@ mod tests {
             wifi: true,
             bluetooth: true,
             location: Some(false),
+            keep_sound_on_phone: Some(false),
         };
         assert_eq!(
             s.apply(&NodeEvent::PhoneToggles { device: phone, toggles: toggles.clone() }),

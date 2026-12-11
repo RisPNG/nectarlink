@@ -9255,6 +9255,26 @@ What it needs
         <source>You can set outputs for up to %1 apps per phone. Clear one before adding another.</source>
         <translation>На каждом телефоне можно задать выходы для %1 приложений. Удалите один выход перед добавлением нового.</translation>
     </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2141"/>
+        <source>Media only · App calls stay on phone</source>
+        <translation>Только медиа · Звонки в приложениях на телефоне</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2142"/>
+        <source>Playing on phone and PC</source>
+        <translation>Воспроизведение на телефоне и ПК</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2153"/>
+        <source>Keep sound playing on the phone</source>
+        <translation>Продолжать воспроизводить звук на телефоне</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2154"/>
+        <source>Applies to the next session</source>
+        <translation>Применится со следующего сеанса</translation>
+    </message>
 </context>
 <context>
     <name>Hotspot</name>

@@ -22,6 +22,7 @@ import app.nectarlink.core.VideoPacketKind
 import app.nectarlink.core.MirrorAudioRoutes
 import app.nectarlink.core.mirrorAudioConfig
 import app.nectarlink.core.mirrorRoutedSoundConfig
+import app.nectarlink.core.mirrorSoundConfig
 import app.nectarlink.services.client.NectarlinkServiceContract
 
 /**
@@ -29,12 +30,17 @@ import app.nectarlink.services.client.NectarlinkServiceContract
  * as 48 kHz stereo PCM in 10 ms packets, none while it's silent
  * ([SilenceGate]). Taken through the Elevated helper's fixed-gain mix when
  * available, and through Android 10+ [AudioPlaybackCaptureConfiguration] when
- * sharing through MediaProjection.
+ * sharing through MediaProjection. With [keepSoundOnPhone], the helper
+ * copies playback while the original Android output keeps running (`"A KEEP"`),
+ * and Android's own playback capture is the fallback.
  */
 class SoundCapture(
     private val projection: MediaProjection?,
     private val stream: MirrorStream,
     private val audioRoutes: MirrorAudioRoutes? = null,
+    private val keepSoundOnPhone: Boolean = false,
+    /** Says how the sound was captured in its format (standalone phone sound, for the PC to show). */
+    private val reportCaptureMode: Boolean = false,
     /** Called once the sound stops (the PC stopped listening, or capture failed). */
     private val onEnded: () -> Unit = {},
 ) {
@@ -58,7 +64,11 @@ class SoundCapture(
         running = true
         Thread({
             try {
-                if (running && Elevated.hasCapability(NectarlinkServiceContract.CAP_DEVICE_AUDIO)) captureElevated()
+                if (running && keepSoundOnPhone && Elevated.canKeepAudioOnPhone()) {
+                    captureElevated(keepOnPhone = true)
+                } else if (running && !keepSoundOnPhone && Elevated.hasCapability(NectarlinkServiceContract.CAP_DEVICE_AUDIO)) {
+                    captureElevated(keepOnPhone = false)
+                }
                 if (running && !sentSound && projection != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     captureProjection(projection)
                 }
@@ -78,10 +88,10 @@ class SoundCapture(
         }
     }
 
-    private fun captureElevated() {
+    private fun captureElevated(keepOnPhone: Boolean) {
         var attempt = 0
         while (running) {
-            val helperEnded = captureElevatedOnce()
+            val helperEnded = captureElevatedOnce(keepOnPhone)
             if (!retryHelper(attempt, sentSound, helperEnded && running)) return
             // The helper gave nothing: most likely the last session's capture
             // still holds the phone's sound (#1327). One more try, after it lets go.
@@ -95,8 +105,8 @@ class SoundCapture(
      * One capture through the helper. True when the helper ended it (no stream,
      * or its stream closed), false when this side or the PC did.
      */
-    private fun captureElevatedOnce(): Boolean {
-        val sock = Elevated.openAudioStream() ?: return true
+    private fun captureElevatedOnce(keepOnPhone: Boolean): Boolean {
+        val sock = Elevated.openAudioStream(keepOnPhone) ?: return true
         elevatedSocket = sock
         // Stopped while it opened: `stop` couldn't close it yet.
         if (!running) {
@@ -104,7 +114,7 @@ class SoundCapture(
             return false
         }
         try {
-            return capture(sock.inputStream::read)
+            return capture(sock.inputStream::read, if (keepOnPhone) "copy" else "device")
         } catch (e: Exception) {
             if (running) Log.w(TAG, "elevated sound capture stopped", e)
             return true
@@ -136,7 +146,7 @@ class SoundCapture(
         try {
             if (!running || record.state != AudioRecord.STATE_INITIALIZED) return
             record.startRecording()
-            capture(record::read)
+            capture(record::read, "media_only")
         } finally {
             runCatching { record.stop() }
             record.release()
@@ -148,7 +158,7 @@ class SoundCapture(
      * silent (see [SilenceGate]). True when the source ended it, false when
      * this side or the PC did.
      */
-    private fun capture(read: (ByteArray, Int, Int) -> Int): Boolean {
+    private fun capture(read: (ByteArray, Int, Int) -> Int, mode: String): Boolean {
         val packet = ByteArray(PACKET_BYTES)
         val gate = SilenceGate()
         var started = 0L
@@ -163,7 +173,7 @@ class SoundCapture(
             if (!sentSound) {
                 sentSound = true
                 started = SystemClock.elapsedRealtimeNanos()
-                if (stream.send(VideoPacketKind.CONFIG, 0u, mirrorAudioConfig(RATE.toUInt(), CHANNELS.toUByte())) == MirrorSendResult.CLOSED) return false
+                if (stream.send(VideoPacketKind.CONFIG, 0u, configPacket(mode)) == MirrorSendResult.CLOSED) return false
             }
             if (!gate.shouldSend(packet)) continue
             val time = ((SystemClock.elapsedRealtimeNanos() - started) / 1000).toULong()
@@ -212,77 +222,15 @@ class SoundCapture(
         }
     }
 
+    private fun configPacket(mode: String): ByteArray =
+        if (reportCaptureMode) {
+            mirrorSoundConfig(RATE.toUInt(), CHANNELS.toUByte(), mode)
+        } else {
+            mirrorAudioConfig(RATE.toUInt(), CHANNELS.toUByte())
+        }
+
     private fun routedConfig(nonce: ULong, slots: List<UByte>): ByteArray =
         mirrorRoutedSoundConfig(RATE.toUInt(), CHANNELS.toUByte(), nonce, ByteArray(slots.size) { slots[it].toByte() })
-
-    private fun runElevated() {
-        try {
-            var attempt = 0
-            while (running) {
-                val helperEnded = captureElevatedOnce()
-                if (!retryHelper(attempt, sentSound, helperEnded && running)) return
-                // The helper gave nothing: most likely the last session's capture
-                // still holds the phone's sound (#1327). One more try, after it lets go.
-                Log.i(TAG, "the helper sent no sound; trying once more")
-                attempt++
-                Thread.sleep(HELPER_RETRY_MS)
-            }
-        } catch (_: InterruptedException) {
-            // Stopped while waiting to try again.
-        } finally {
-            running = false
-            elevatedSocket = null
-            stream.end()
-            onEnded()
-        }
-    }
-
-    /**
-     * One capture through the helper. True when the helper ended it (no stream,
-     * or its stream closed), false when this side or the PC did.
-     */
-    private fun captureElevatedOnce(): Boolean {
-        val sock = Elevated.openAudioStream() ?: return true
-        elevatedSocket = sock
-        // Stopped while it opened: `stop` couldn't close it yet.
-        if (!running) {
-            runCatching { sock.close() }
-            return false
-        }
-        try {
-            val input = sock.inputStream
-            val packet = ByteArray(PACKET_BYTES)
-            val gate = SilenceGate()
-            var configSent = false
-            var started = 0L
-            while (running) {
-                var filled = 0
-                while (filled < packet.size && running) {
-                    val read = input.read(packet, filled, packet.size - filled)
-                    if (read <= 0) return true
-                    filled += read
-                }
-                if (!running) return false
-                if (!configSent) {
-                    configSent = true
-                    sentSound = true
-                    started = SystemClock.elapsedRealtimeNanos()
-                    if (stream.send(VideoPacketKind.CONFIG, 0u, mirrorAudioConfig(RATE.toUInt(), CHANNELS.toUByte())) == MirrorSendResult.CLOSED) return false
-                }
-                // Nothing goes out while the phone is silent (see SilenceGate).
-                if (!gate.shouldSend(packet)) continue
-                val time = ((SystemClock.elapsedRealtimeNanos() - started) / 1000).toULong()
-                if (stream.send(VideoPacketKind.FRAME, time, packet.copyOf()) == MirrorSendResult.CLOSED) return false
-            }
-            return false
-        } catch (e: Exception) {
-            if (running) Log.w(TAG, "elevated sound capture stopped", e)
-            return true
-        } finally {
-            if (elevatedSocket === sock) elevatedSocket = null
-            runCatching { sock.close() }
-        }
-    }
 
     fun stop() {
         running = false

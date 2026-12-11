@@ -9236,6 +9236,26 @@ Windows のあらゆるアプリからスマートフォンのカメラを起動
         <source>You can set outputs for up to %1 apps per phone. Clear one before adding another.</source>
         <translation>スマートフォン 1 台につき最大 %1 個のアプリに出力先を設定できます。追加するには、既存の設定を 1 つ解除してください。</translation>
     </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2141"/>
+        <source>Media only · App calls stay on phone</source>
+        <translation>メディアのみ · アプリ通話はスマートフォンで</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2142"/>
+        <source>Playing on phone and PC</source>
+        <translation>スマートフォンと PC で再生中</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2153"/>
+        <source>Keep sound playing on the phone</source>
+        <translation>スマホでも音を再生し続ける</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2154"/>
+        <source>Applies to the next session</source>
+        <translation>次の共有から適用</translation>
+    </message>
 </context>
 <context>
     <name>Hotspot</name>
