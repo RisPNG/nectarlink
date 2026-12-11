@@ -1837,6 +1837,11 @@
         <source>The phone isn&apos;t connected.</source>
         <translation>Ponsel tidak terhubung.</translation>
     </message>
+    <message>
+        <location filename="../qml/Calls.qml" line="1"/>
+        <source>The PC couldn&apos;t play the call.</source>
+        <translation>PC tidak dapat memutar panggilan.</translation>
+    </message>
 </context>
 <context>
     <name>CallsPage</name>
@@ -9100,6 +9105,101 @@ Kebutuhannya
         <source>Can&apos;t tell if %1 is near</source>
         <translation>Tidak dapat diketahui apakah %1 dekat</translation>
     </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>Phone sound output</source>
+        <translation>Output suara ponsel</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>System default</source>
+        <translation>Default sistem</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>Unavailable output</source>
+        <translation>Output tidak tersedia</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>App outputs</source>
+        <translation>Output aplikasi</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>Restart Phone sound on this PC after adding or removing an app output.</source>
+        <translation>Mulai ulang Suara ponsel di PC ini setelah menambah atau menghapus output aplikasi.</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>Search apps</source>
+        <translation>Cari aplikasi</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>App outputs require an updated Android app and Elevated mode.</source>
+        <translation>Output aplikasi memerlukan aplikasi Android yang diperbarui dan mode Elevated.</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>No apps match.</source>
+        <translation>Tidak ada aplikasi yang cocok.</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>Getting the phone&apos;s apps…</source>
+        <translation>Mengambil aplikasi ponsel…</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>Try again</source>
+        <translation>Coba lagi</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>The selected output is unavailable. This app will use the phone sound output.</source>
+        <translation>Output yang dipilih tidak tersedia. Aplikasi ini akan memakai output suara ponsel.</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>Use phone sound output</source>
+        <translation>Gunakan output suara ponsel</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>You can set outputs for up to %1 apps per phone. Clear one before adding another.</source>
+        <translation>Anda dapat mengatur output hingga %1 aplikasi per ponsel. Hapus satu sebelum menambah yang lain.</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>Media only · App calls stay on phone</source>
+        <translation>Hanya media · Panggilan aplikasi tetap di ponsel</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>Playing on phone and PC</source>
+        <translation>Diputar di ponsel dan PC</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>Keep sound playing on the phone</source>
+        <translation>Tetap putar suara di ponsel</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>Applies to the next session</source>
+        <translation>Berlaku untuk sesi berikutnya</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>Elevated on</source>
+        <translation>Elevated aktif</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>Elevated off</source>
+        <translation>Elevated nonaktif</translation>
+    </message>
 </context>
 <context>
     <name>Hotspot</name>
@@ -10240,6 +10340,26 @@ Kebutuhannya
         <location filename="../qml/components/MediaHandoffToggles.qml" line="68"/>
         <source>Playing %1&apos;s sound</source>
         <translation>Memutar suara %1</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="1"/>
+        <source>Media only · App calls stay on phone</source>
+        <translation>Hanya media · Panggilan aplikasi tetap di ponsel</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="1"/>
+        <source>Playing on phone and PC</source>
+        <translation>Diputar di ponsel dan PC</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="1"/>
+        <source>Ready to play calls</source>
+        <translation>Siap memutar panggilan</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="1"/>
+        <source>Waiting for %1</source>
+        <translation>Menunggu %1</translation>
     </message>
 </context>
 <context>
@@ -14403,6 +14523,21 @@ Kebutuhannya
         <location filename="rust_strings.h" line="801"/>
         <source>Update NectarLink on %1 to play its sound here.</source>
         <translation>Perbarui NectarLink di %1 untuk memutar suaranya di sini.</translation>
+    </message>
+    <message>
+        <location filename="../qml/PhoneSound.qml" line="1"/>
+        <source>Update NectarLink on %1 and turn on Elevated mode to use app audio outputs.</source>
+        <translation>Perbarui NectarLink di %1 dan aktifkan mode Elevated untuk memakai output audio aplikasi.</translation>
+    </message>
+    <message>
+        <location filename="../qml/PhoneSound.qml" line="1"/>
+        <source>Check your app audio outputs and try again.</source>
+        <translation>Periksa output audio aplikasi lalu coba lagi.</translation>
+    </message>
+    <message>
+        <location filename="../qml/PhoneSound.qml" line="1"/>
+        <source>Couldn&apos;t start app audio outputs. Check that NectarLink is Elevated on the phone, then try again.</source>
+        <translation>Tidak dapat memulai output audio aplikasi. Pastikan NectarLink berstatus Elevated di ponsel, lalu coba lagi.</translation>
     </message>
 </context>
 <context>
@@ -22896,6 +23031,37 @@ Kebutuhannya
         <location filename="../qml/components/YourReportsSheet.qml" line="298"/>
         <source>Close</source>
         <translation>Tutup</translation>
+    </message>
+</context>
+<context>
+    <name>CallOutputSheet</name>
+    <message>
+        <location filename="../qml/CallOutputSheet.qml" line="1"/>
+        <source>Output for calls</source>
+        <translation>Output untuk panggilan</translation>
+    </message>
+    <message>
+        <location filename="../qml/CallOutputSheet.qml" line="1"/>
+        <source>System default</source>
+        <translation>Default sistem</translation>
+    </message>
+    <message>
+        <location filename="../qml/CallOutputSheet.qml" line="1"/>
+        <source>Close</source>
+        <translation>Tutup</translation>
+    </message>
+</context>
+<context>
+    <name>CallVolumeSlider</name>
+    <message>
+        <location filename="../qml/CallVolumeSlider.qml" line="1"/>
+        <source>Call volume</source>
+        <translation>Volume panggilan</translation>
+    </message>
+    <message>
+        <location filename="../qml/CallVolumeSlider.qml" line="1"/>
+        <source>%1%</source>
+        <translation>%1%</translation>
     </message>
 </context>
 </TS>

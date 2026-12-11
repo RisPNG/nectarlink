@@ -2065,4 +2065,11 @@
         <item quantity="one">%1$d 項開啟</item>
         <item quantity="other">%1$d 項開啟</item>
     </plurals>
+    <string name="elevated_running_wireless">已開啟（透過無線偵錯啟動）。</string>
+    <string name="elevated_running_usb">已開啟（透過 USB 偵錯啟動）。</string>
+    <string name="home_elevated_on">Elevated 已開啟</string>
+    <string name="home_elevated_off">Elevated 已關閉</string>
+    <string name="home_elevated_find_wireless">在 Android 設定中尋找無線偵錯</string>
+    <string name="settings_phone_sound_keep_on_phone">繼續在手機上播放聲音</string>
+    <string name="settings_phone_sound_keep_on_phone_hint">下次將手機聲音分享到電腦時，支援的應用程式會在兩台裝置上播放聲音。</string>
 </resources>

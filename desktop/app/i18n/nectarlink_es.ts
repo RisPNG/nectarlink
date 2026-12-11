@@ -10434,6 +10434,26 @@ Qué necesitas
         <source>Playing %1&apos;s sound</source>
         <translation>Reproduciendo el sonido de %1</translation>
     </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="1"/>
+        <source>Media only · App calls stay on phone</source>
+        <translation>Solo multimedia · Llamadas de apps en el teléfono</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="1"/>
+        <source>Playing on phone and PC</source>
+        <translation>Reproduciendo en el teléfono y el PC</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="1"/>
+        <source>Ready to play calls</source>
+        <translation>Listo para reproducir el audio de las llamadas</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="1"/>
+        <source>Waiting for %1</source>
+        <translation>Esperando a %1</translation>
+    </message>
 </context>
 <context>
     <name>MediaTray</name>

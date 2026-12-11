@@ -10450,6 +10450,26 @@ Neler gerekir
         <source>Playing %1&apos;s sound</source>
         <translation>%1 cihazının sesi çalınıyor</translation>
     </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="1"/>
+        <source>Media only · App calls stay on phone</source>
+        <translation>Yalnızca medya · Uygulama aramaları telefonda</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="1"/>
+        <source>Playing on phone and PC</source>
+        <translation>Telefonda ve bilgisayarda oynatılıyor</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="1"/>
+        <source>Ready to play calls</source>
+        <translation>Arama sesi çalmaya hazır</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="1"/>
+        <source>Waiting for %1</source>
+        <translation>%1 bekleniyor</translation>
+    </message>
 </context>
 <context>
     <name>MediaTray</name>

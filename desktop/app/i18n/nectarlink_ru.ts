@@ -10445,6 +10445,26 @@ What it needs
         <source>Playing %1&apos;s sound</source>
         <translation>Играет звук %1</translation>
     </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="1"/>
+        <source>Media only · App calls stay on phone</source>
+        <translation>Только медиа · Звонки в приложениях на телефоне</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="1"/>
+        <source>Playing on phone and PC</source>
+        <translation>Воспроизведение на телефоне и ПК</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="1"/>
+        <source>Ready to play calls</source>
+        <translation>Готово к воспроизведению звука звонков</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="1"/>
+        <source>Waiting for %1</source>
+        <translation>Ожидание %1</translation>
+    </message>
 </context>
 <context>
     <name>MediaTray</name>

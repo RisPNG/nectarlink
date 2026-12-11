@@ -8758,6 +8758,16 @@ What it needs
 >>>>>>> feature/phone-audio-routing
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <location filename="../../qml/HomePage.qml" line="1"/>
+        <source>Getting the phone&apos;s apps…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../qml/HomePage.qml" line="1"/>
+        <source>Close</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>Hotspot</name>
@@ -9877,6 +9887,26 @@ What it needs
     <message>
         <location filename="../../qml/components/MediaHandoffToggles.qml" line="68"/>
         <source>Playing %1&apos;s sound</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../qml/components/MediaHandoffToggles.qml" line="1"/>
+        <source>Media only · App calls stay on phone</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../qml/components/MediaHandoffToggles.qml" line="1"/>
+        <source>Playing on phone and PC</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../qml/components/MediaHandoffToggles.qml" line="1"/>
+        <source>Ready to play calls</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../qml/components/MediaHandoffToggles.qml" line="1"/>
+        <source>Waiting for %1</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -14010,6 +14040,11 @@ What it needs
     <message>
         <location filename="../rust_strings.h" line="482"/>
         <source>Couldn't start app audio outputs. Check that NectarLink is Elevated on the phone, then try again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../qml/PhoneSound.qml" line="1"/>
+        <source>Couldn&apos;t start app audio outputs. Check that NectarLink is Elevated on the phone, then try again.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

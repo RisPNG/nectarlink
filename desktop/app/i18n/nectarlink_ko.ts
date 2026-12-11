@@ -1830,6 +1830,11 @@
         <source>The phone isn&apos;t connected.</source>
         <translation>휴대폰이 연결되어 있지 않습니다.</translation>
     </message>
+    <message>
+        <location filename="../qml/Calls.qml" line="1"/>
+        <source>The PC couldn&apos;t play the call.</source>
+        <translation>PC에서 통화를 재생하지 못했습니다.</translation>
+    </message>
 </context>
 <context>
     <name>CallsPage</name>
@@ -8935,6 +8940,106 @@ What it needs
         <source>Can&apos;t tell if %1 is near</source>
         <translation>%1이(가) 근처에 있는지 알 수 없음</translation>
     </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>Phone sound output</source>
+        <translation>휴대전화 소리 출력</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>System default</source>
+        <translation>시스템 기본값</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>Unavailable output</source>
+        <translation>사용할 수 없는 출력</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>App outputs</source>
+        <translation>앱 출력</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>Restart Phone sound on this PC after adding or removing an app output.</source>
+        <translation>앱 출력을 추가하거나 제거한 후에는 이 PC의 휴대전화 소리를 다시 시작하세요.</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>Search apps</source>
+        <translation>앱 검색</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>App outputs require an updated Android app and Elevated mode.</source>
+        <translation>앱 출력을 사용하려면 업데이트된 Android 앱과 Elevated 모드가 필요합니다.</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>No apps match.</source>
+        <translation>일치하는 앱이 없습니다.</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>Getting the phone&apos;s apps…</source>
+        <translation>휴대전화의 앱을 가져오는 중…</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>Try again</source>
+        <translation>다시 시도</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>The selected output is unavailable. This app will use the phone sound output.</source>
+        <translation>선택한 출력을 사용할 수 없습니다. 이 앱은 휴대전화 소리 출력을 사용합니다.</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>Use phone sound output</source>
+        <translation>휴대전화 소리 출력 사용</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>You can set outputs for up to %1 apps per phone. Clear one before adding another.</source>
+        <translation>휴대전화당 최대 %1개 앱의 출력을 설정할 수 있습니다. 다른 앱을 추가하려면 먼저 하나를 지우세요.</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>Media only · App calls stay on phone</source>
+        <translation>미디어만 · 앱 통화는 휴대전화에 유지</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>Playing on phone and PC</source>
+        <translation>휴대전화와 PC에서 재생 중</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>Keep sound playing on the phone</source>
+        <translation>휴대전화에서도 소리 계속 재생</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>Applies to the next session</source>
+        <translation>다음 세션부터 적용</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>Elevated on</source>
+        <translation>Elevated 켜짐</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>Elevated off</source>
+        <translation>Elevated 꺼짐</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>Close</source>
+        <translation>닫기</translation>
+    </message>
 </context>
 <context>
     <name>Hotspot</name>
@@ -10063,6 +10168,26 @@ What it needs
         <location filename="../qml/components/MediaHandoffToggles.qml" line="68"/>
         <source>Playing %1&apos;s sound</source>
         <translation>%1의 소리 재생 중</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="1"/>
+        <source>Media only · App calls stay on phone</source>
+        <translation>미디어만 · 앱 통화는 휴대전화에 유지</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="1"/>
+        <source>Playing on phone and PC</source>
+        <translation>휴대전화와 PC에서 재생 중</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="1"/>
+        <source>Ready to play calls</source>
+        <translation>통화 재생 준비됨</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="1"/>
+        <source>Waiting for %1</source>
+        <translation>%1 기다리는 중</translation>
     </message>
 </context>
 <context>
@@ -14198,6 +14323,21 @@ What it needs
         <location filename="rust_strings.h" line="801"/>
         <source>Update NectarLink on %1 to play its sound here.</source>
         <translation>이 PC에서 소리를 재생하려면 %1의 NectarLink를 업데이트하세요.</translation>
+    </message>
+    <message>
+        <location filename="../qml/PhoneSound.qml" line="1"/>
+        <source>Update NectarLink on %1 and turn on Elevated mode to use app audio outputs.</source>
+        <translation>앱 오디오 출력을 사용하려면 %1의 NectarLink를 업데이트하고 Elevated 모드를 켜세요.</translation>
+    </message>
+    <message>
+        <location filename="../qml/PhoneSound.qml" line="1"/>
+        <source>Check your app audio outputs and try again.</source>
+        <translation>앱 오디오 출력을 확인한 후 다시 시도하세요.</translation>
+    </message>
+    <message>
+        <location filename="../qml/PhoneSound.qml" line="1"/>
+        <source>Couldn&apos;t start app audio outputs. Check that NectarLink is Elevated on the phone, then try again.</source>
+        <translation>앱 오디오 출력을 시작하지 못했습니다. 휴대전화에서 NectarLink가 Elevated 상태인지 확인한 후 다시 시도하세요.</translation>
     </message>
 </context>
 <context>
@@ -22466,6 +22606,37 @@ What it needs
         <location filename="../qml/components/YourReportsSheet.qml" line="298"/>
         <source>Close</source>
         <translation>닫기</translation>
+    </message>
+</context>
+<context>
+    <name>CallOutputSheet</name>
+    <message>
+        <location filename="../qml/CallOutputSheet.qml" line="1"/>
+        <source>Output for calls</source>
+        <translation>통화 출력</translation>
+    </message>
+    <message>
+        <location filename="../qml/CallOutputSheet.qml" line="1"/>
+        <source>System default</source>
+        <translation>시스템 기본값</translation>
+    </message>
+    <message>
+        <location filename="../qml/CallOutputSheet.qml" line="1"/>
+        <source>Close</source>
+        <translation>닫기</translation>
+    </message>
+</context>
+<context>
+    <name>CallVolumeSlider</name>
+    <message>
+        <location filename="../qml/CallVolumeSlider.qml" line="1"/>
+        <source>Call volume</source>
+        <translation>통화 볼륨</translation>
+    </message>
+    <message>
+        <location filename="../qml/CallVolumeSlider.qml" line="1"/>
+        <source>%1%</source>
+        <translation>%1%</translation>
     </message>
 </context>
 </TS>

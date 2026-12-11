@@ -1920,6 +1920,11 @@
         <source>The phone isn&apos;t connected.</source>
         <translation>手機未連線。</translation>
     </message>
+    <message>
+        <location filename="../qml/Calls.qml" line="1"/>
+        <source>The PC couldn&apos;t play the call.</source>
+        <translation>電腦無法播放通話。</translation>
+    </message>
 </context>
 <context>
     <name>CallsPage</name>
@@ -9188,6 +9193,101 @@ What it needs
         <source>Can&apos;t tell if %1 is near</source>
         <translation>無法判斷 %1 是否在附近</translation>
     </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>Phone sound output</source>
+        <translation>手機聲音輸出</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>System default</source>
+        <translation>系統預設</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>Unavailable output</source>
+        <translation>無法使用的輸出</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>App outputs</source>
+        <translation>應用程式輸出</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>Restart Phone sound on this PC after adding or removing an app output.</source>
+        <translation>新增或移除應用程式輸出後，請重新啟動這台電腦上的手機聲音。</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>Search apps</source>
+        <translation>搜尋應用程式</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>App outputs require an updated Android app and Elevated mode.</source>
+        <translation>應用程式輸出需要更新後的 Android 應用程式和 Elevated 模式。</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>No apps match.</source>
+        <translation>沒有符合的應用程式。</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>Getting the phone&apos;s apps…</source>
+        <translation>正在取得手機的應用程式…</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>Try again</source>
+        <translation>重試</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>The selected output is unavailable. This app will use the phone sound output.</source>
+        <translation>所選輸出無法使用。此應用程式將使用手機聲音輸出。</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>Use phone sound output</source>
+        <translation>使用手機聲音輸出</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>You can set outputs for up to %1 apps per phone. Clear one before adding another.</source>
+        <translation>每支手機最多可設定 %1 個應用程式的輸出。請先清除一個再新增其他。</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>Media only · App calls stay on phone</source>
+        <translation>僅媒體 · 應用程式通話留在手機上</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>Playing on phone and PC</source>
+        <translation>正在手機與電腦上播放</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>Keep sound playing on the phone</source>
+        <translation>繼續在手機上播放聲音</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>Applies to the next session</source>
+        <translation>適用於下一個工作階段</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>Elevated on</source>
+        <translation>Elevated 已開啟</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>Elevated off</source>
+        <translation>Elevated 已關閉</translation>
+    </message>
 </context>
 <context>
     <name>Hotspot</name>
@@ -10344,6 +10444,26 @@ What it needs
         <location filename="../qml/components/MediaHandoffToggles.qml" line="68"/>
         <source>Playing %1&apos;s sound</source>
         <translation>正在播放 %1 的聲音</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="1"/>
+        <source>Media only · App calls stay on phone</source>
+        <translation>僅媒體 · 應用程式通話留在手機上</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="1"/>
+        <source>Playing on phone and PC</source>
+        <translation>正在手機與電腦上播放</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="1"/>
+        <source>Ready to play calls</source>
+        <translation>已準備好播放通話</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="1"/>
+        <source>Waiting for %1</source>
+        <translation>等待 %1</translation>
     </message>
 </context>
 <context>
@@ -14519,6 +14639,21 @@ What it needs
         <location filename="rust_strings.h" line="801"/>
         <source>Update NectarLink on %1 to play its sound here.</source>
         <translation>請在 %1 上更新 NectarLink，以在此播放其聲音。</translation>
+    </message>
+    <message>
+        <location filename="../qml/PhoneSound.qml" line="1"/>
+        <source>Update NectarLink on %1 and turn on Elevated mode to use app audio outputs.</source>
+        <translation>請更新 %1 上的 NectarLink 並開啟 Elevated 模式，才能使用應用程式音訊輸出。</translation>
+    </message>
+    <message>
+        <location filename="../qml/PhoneSound.qml" line="1"/>
+        <source>Check your app audio outputs and try again.</source>
+        <translation>請檢查應用程式音訊輸出後再試一次。</translation>
+    </message>
+    <message>
+        <location filename="../qml/PhoneSound.qml" line="1"/>
+        <source>Couldn&apos;t start app audio outputs. Check that NectarLink is Elevated on the phone, then try again.</source>
+        <translation>無法啟動應用程式音訊輸出。請確認手機上的 NectarLink 已啟用 Elevated，然後再試一次。</translation>
     </message>
 </context>
 <context>
@@ -23079,6 +23214,37 @@ What it needs
         <location filename="../qml/components/YourReportsSheet.qml" line="298"/>
         <source>Close</source>
         <translation>關閉</translation>
+    </message>
+</context>
+<context>
+    <name>CallOutputSheet</name>
+    <message>
+        <location filename="../qml/CallOutputSheet.qml" line="1"/>
+        <source>Output for calls</source>
+        <translation>通話輸出</translation>
+    </message>
+    <message>
+        <location filename="../qml/CallOutputSheet.qml" line="1"/>
+        <source>System default</source>
+        <translation>系統預設</translation>
+    </message>
+    <message>
+        <location filename="../qml/CallOutputSheet.qml" line="1"/>
+        <source>Close</source>
+        <translation>關閉</translation>
+    </message>
+</context>
+<context>
+    <name>CallVolumeSlider</name>
+    <message>
+        <location filename="../qml/CallVolumeSlider.qml" line="1"/>
+        <source>Call volume</source>
+        <translation>通話音量</translation>
+    </message>
+    <message>
+        <location filename="../qml/CallVolumeSlider.qml" line="1"/>
+        <source>%1%</source>
+        <translation>%1%</translation>
     </message>
 </context>
 </TS>

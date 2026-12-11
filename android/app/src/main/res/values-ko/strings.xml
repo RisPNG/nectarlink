@@ -2194,4 +2194,11 @@
     <plurals name="settings_limits_on">
         <item quantity="other">%1$d개 켜짐</item>
     </plurals>
+    <string name="elevated_running_wireless">켜짐(무선 디버깅으로 시작됨).</string>
+    <string name="elevated_running_usb">켜짐(USB 디버깅으로 시작됨).</string>
+    <string name="home_elevated_on">Elevated 켜짐</string>
+    <string name="home_elevated_off">Elevated 꺼짐</string>
+    <string name="home_elevated_find_wireless">Android 설정에서 무선 디버깅 찾기</string>
+    <string name="settings_phone_sound_keep_on_phone">휴대전화에서도 소리 계속 재생</string>
+    <string name="settings_phone_sound_keep_on_phone_hint">다음에 휴대전화 소리를 PC와 공유할 때 지원되는 앱의 소리가 두 기기에서 모두 재생됩니다.</string>
 </resources>

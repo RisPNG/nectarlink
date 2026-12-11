@@ -2113,4 +2113,11 @@
     <plurals name="settings_limits_on">
         <item quantity="other">%1$d aktif</item>
     </plurals>
+    <string name="elevated_running_wireless">Aktif (dimulai lewat Debugging nirkabel).</string>
+    <string name="elevated_running_usb">Aktif (dimulai lewat Debugging USB).</string>
+    <string name="home_elevated_on">Elevated aktif</string>
+    <string name="home_elevated_off">Elevated nonaktif</string>
+    <string name="home_elevated_find_wireless">Cari Debugging nirkabel di setelan Android</string>
+    <string name="settings_phone_sound_keep_on_phone">Tetap putar suara di ponsel</string>
+    <string name="settings_phone_sound_keep_on_phone_hint">Saat berikutnya Anda membagikan suara ponsel ke PC, aplikasi yang didukung memutar suara di kedua perangkat.</string>
 </resources>

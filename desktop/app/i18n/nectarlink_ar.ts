@@ -1830,6 +1830,11 @@
         <source>The phone isn&apos;t connected.</source>
         <translation>الهاتف غير متصل.</translation>
     </message>
+    <message>
+        <location filename="../qml/Calls.qml" line="1"/>
+        <source>The PC couldn&apos;t play the call.</source>
+        <translation>تعذّر على الكمبيوتر تشغيل المكالمة.</translation>
+    </message>
 </context>
 <context>
     <name>CallsPage</name>
@@ -8971,6 +8976,106 @@ What it needs
         <source>Can&apos;t tell if %1 is near</source>
         <translation>تعذّر تحديد ما إذا كان %1 قريبًا</translation>
     </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>Phone sound output</source>
+        <translation>مخرج صوت الهاتف</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>System default</source>
+        <translation>الافتراضي للنظام</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>Unavailable output</source>
+        <translation>مخرج غير متاح</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>App outputs</source>
+        <translation>مخارج التطبيقات</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>Restart Phone sound on this PC after adding or removing an app output.</source>
+        <translation>أعد تشغيل صوت الهاتف على هذا الكمبيوتر بعد إضافة مخرج تطبيق أو إزالته.</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>Search apps</source>
+        <translation>البحث في التطبيقات</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>App outputs require an updated Android app and Elevated mode.</source>
+        <translation>تتطلب مخارج التطبيقات تحديث تطبيق Android ووضع Elevated.</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>No apps match.</source>
+        <translation>لا توجد تطبيقات متطابقة.</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>Getting the phone&apos;s apps…</source>
+        <translation>جارٍ جلب تطبيقات الهاتف…</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>Try again</source>
+        <translation>حاول مرة أخرى</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>The selected output is unavailable. This app will use the phone sound output.</source>
+        <translation>المخرج المحدد غير متاح. سيستخدم هذا التطبيق مخرج صوت الهاتف.</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>Use phone sound output</source>
+        <translation>استخدام مخرج صوت الهاتف</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>You can set outputs for up to %1 apps per phone. Clear one before adding another.</source>
+        <translation>يمكنك ضبط مخارج لما يصل إلى %1 من التطبيقات لكل هاتف. امسح واحدًا قبل إضافة آخر.</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>Media only · App calls stay on phone</source>
+        <translation>الوسائط فقط · مكالمات التطبيقات تبقى على الهاتف</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>Playing on phone and PC</source>
+        <translation>يعمل على الهاتف والكمبيوتر</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>Keep sound playing on the phone</source>
+        <translation>إبقاء الصوت يعمل على الهاتف</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>Applies to the next session</source>
+        <translation>يُطبَّق في الجلسة التالية</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>Elevated on</source>
+        <translation>Elevated قيد التشغيل</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>Elevated off</source>
+        <translation>Elevated متوقف</translation>
+    </message>
+    <message>
+        <location filename="../qml/HomePage.qml" line="1"/>
+        <source>Close</source>
+        <translation>إغلاق</translation>
+    </message>
 </context>
 <context>
     <name>Hotspot</name>
@@ -10109,6 +10214,26 @@ What it needs
         <location filename="../qml/components/MediaHandoffToggles.qml" line="68"/>
         <source>Playing %1&apos;s sound</source>
         <translation>جارٍ تشغيل صوت %1</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="1"/>
+        <source>Media only · App calls stay on phone</source>
+        <translation>الوسائط فقط · مكالمات التطبيقات تبقى على الهاتف</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="1"/>
+        <source>Playing on phone and PC</source>
+        <translation>يعمل على الهاتف والكمبيوتر</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="1"/>
+        <source>Ready to play calls</source>
+        <translation>جاهز لتشغيل المكالمات</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="1"/>
+        <source>Waiting for %1</source>
+        <translation>في انتظار %1</translation>
     </message>
 </context>
 <context>
@@ -14314,6 +14439,21 @@ What it needs
         <location filename="rust_strings.h" line="801"/>
         <source>Update NectarLink on %1 to play its sound here.</source>
         <translation>قم بتحديث NectarLink على %1 لتشغيل صوته هنا.</translation>
+    </message>
+    <message>
+        <location filename="../qml/PhoneSound.qml" line="1"/>
+        <source>Update NectarLink on %1 and turn on Elevated mode to use app audio outputs.</source>
+        <translation>حدّث NectarLink على %1 وفعّل وضع Elevated لاستخدام مخارج صوت التطبيقات.</translation>
+    </message>
+    <message>
+        <location filename="../qml/PhoneSound.qml" line="1"/>
+        <source>Check your app audio outputs and try again.</source>
+        <translation>تحقق من مخارج صوت التطبيقات وحاول مرة أخرى.</translation>
+    </message>
+    <message>
+        <location filename="../qml/PhoneSound.qml" line="1"/>
+        <source>Couldn&apos;t start app audio outputs. Check that NectarLink is Elevated on the phone, then try again.</source>
+        <translation>تعذّر بدء مخارج صوت التطبيقات. تأكد من أن NectarLink في وضع Elevated على الهاتف ثم حاول مرة أخرى.</translation>
     </message>
 </context>
 <context>
@@ -22598,6 +22738,37 @@ What it needs
         <location filename="../qml/components/YourReportsSheet.qml" line="298"/>
         <source>Close</source>
         <translation>إغلاق</translation>
+    </message>
+</context>
+<context>
+    <name>CallOutputSheet</name>
+    <message>
+        <location filename="../qml/CallOutputSheet.qml" line="1"/>
+        <source>Output for calls</source>
+        <translation>مخرج المكالمات</translation>
+    </message>
+    <message>
+        <location filename="../qml/CallOutputSheet.qml" line="1"/>
+        <source>System default</source>
+        <translation>الافتراضي للنظام</translation>
+    </message>
+    <message>
+        <location filename="../qml/CallOutputSheet.qml" line="1"/>
+        <source>Close</source>
+        <translation>إغلاق</translation>
+    </message>
+</context>
+<context>
+    <name>CallVolumeSlider</name>
+    <message>
+        <location filename="../qml/CallVolumeSlider.qml" line="1"/>
+        <source>Call volume</source>
+        <translation>مستوى صوت المكالمة</translation>
+    </message>
+    <message>
+        <location filename="../qml/CallVolumeSlider.qml" line="1"/>
+        <source>%1%</source>
+        <translation>%1%</translation>
     </message>
 </context>
 </TS>
