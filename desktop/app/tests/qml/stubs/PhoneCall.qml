@@ -53,4 +53,16 @@ QtObject {
     function setSpeakerOn(on) {}
     property bool speaker: false
     function volume(up) {}
+    property string callOutputs: "[]"
+    property string callOutput: ""
+    property int callPlaybackVolume: 100
+    property int outputRefreshes: 0
+    property int savedCallVolume: -1
+    function refreshCallOutputs() { outputRefreshes++ }
+    function chooseCallOutput(id) { callOutput = id }
+    function setCallPlaybackVolume(level, done) {
+        callPlaybackVolume = level
+        if (done)
+            savedCallVolume = level
+    }
 }
