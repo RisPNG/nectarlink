@@ -4,15 +4,18 @@
 //! adaptive jitter buffer with smooth sample interpolation.
 
 use std::collections::VecDeque;
-use std::io::{Result, Write};
+use std::io::{ErrorKind, Result, Write};
+use std::os::fd::AsRawFd;
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{self, SyncSender, TrySendError};
 use std::sync::{
-    Arc,
+    Arc, OnceLock,
     atomic::{AtomicBool, Ordering},
 };
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
+
+use nectarlink_core::AudioOutputDevice;
 
 const BYTES_PER_SAMPLE: usize = 2;
 const JITTER_START_MS: usize = 40;
@@ -44,6 +47,7 @@ struct Jitter {
     high_bytes: usize,
     max_bytes: usize,
     primed: bool,
+    waiting_bytes: usize,
     last_frame: Vec<u8>,
 }
 
@@ -73,6 +77,7 @@ impl Jitter {
             high_bytes: align(scale(JITTER_HIGH_MS)),
             max_bytes: align(scale(JITTER_MAX_MS)),
             primed: false,
+            waiting_bytes: 0,
             last_frame: vec![0u8; frame_bytes],
         }
     }
@@ -94,10 +99,16 @@ impl Jitter {
 
     fn pull(&mut self, dst: &mut [u8], frames: usize) -> bool {
         let total_bytes = (frames * self.frame_bytes).min(dst.len());
+        // Routed apps send no packets while silent. Play even a short sound once its startup buffer time has elapsed.
+        if !self.primed && !self.pcm.is_empty() {
+            self.waiting_bytes += total_bytes;
+            self.primed = self.waiting_bytes >= self.start_bytes;
+        }
         if !self.primed {
             dst[..total_bytes].fill(0);
             return false;
         }
+        self.waiting_bytes = 0;
 
         if self.pcm.len() > self.high_bytes && frames >= 8 {
             for _ in 0..self.frame_bytes {
@@ -153,28 +164,81 @@ impl Jitter {
     }
 }
 
-/// The players tried in order: PulseAudio's `pacat`, PipeWire's `pw-play`,
-/// then ALSA's `aplay`.
-const BACKENDS: [&str; 3] = ["pacat", "pw-play", "aplay"];
-
-/// A player that ends sooner than this after it started didn't work here
-/// (`pacat` with no PulseAudio server to talk to, say): the next one is
-/// tried instead of starting the same one again (#1263).
-const QUICK_EXIT: Duration = Duration::from_secs(2);
-
-/// Which player to start after the one at `current` ended, `ran_for` after
-/// it started: the same one again if it had been playing a while, else the
-/// next one, and none once every player ended at once.
-fn next_backend(current: usize, ran_for: Duration) -> Option<usize> {
-    if ran_for >= QUICK_EXIT { Some(current) } else { (current + 1 < BACKENDS.len()).then_some(current + 1) }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Backend {
+    PulseAudio,
+    PipeWire,
+    Alsa,
 }
 
-fn pcm_sink_command(backend: usize, rate: u32, channels: u16, device: Option<&str>) -> Command {
+const BACKENDS: [Backend; 3] = [Backend::PulseAudio, Backend::PipeWire, Backend::Alsa];
+const PULSE_PREFIX: &str = "pulse:";
+const PIPEWIRE_PREFIX: &str = "pipewire:";
+const QUICK_EXIT: Duration = Duration::from_secs(2);
+
+/// Available PulseAudio or PipeWire output sinks with persistent identifiers.
+pub(crate) fn outputs() -> Vec<AudioOutputDevice> {
+    let mut devices = super::audio::pulse_sinks();
+    let prefix = if devices.is_empty() {
+        devices = super::audio::pipewire_sinks();
+        PIPEWIRE_PREFIX
+    } else {
+        PULSE_PREFIX
+    };
+    for device in &mut devices {
+        device.id.insert_str(0, prefix);
+    }
+    devices
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct PlaybackTarget {
+    backend: Backend,
+    name: Option<String>,
+}
+
+/// Explicit app and global sinks get their own attempts before the system default.
+fn playback_targets(device: Option<String>, fallback: Option<String>) -> Vec<PlaybackTarget> {
+    let mut targets = Vec::new();
+    for id in [device, fallback].into_iter().flatten() {
+        let id = id.trim();
+        let (name, backends): (&str, &[Backend]) = if let Some(name) = id.strip_prefix(PULSE_PREFIX) {
+            (name, &[Backend::PulseAudio])
+        } else if let Some(name) = id.strip_prefix(PIPEWIRE_PREFIX) {
+            (name, &[Backend::PipeWire])
+        } else if id != "default" {
+            (id, &BACKENDS[..2])
+        } else {
+            continue;
+        };
+        if name.is_empty() || name.starts_with('-') || name.chars().any(char::is_control) {
+            continue;
+        }
+        for &backend in backends {
+            if targets.iter().any(|target: &PlaybackTarget| {
+                target.backend == backend && target.name.as_deref() == Some(name)
+            }) {
+                continue;
+            }
+            targets.push(PlaybackTarget { backend, name: Some(name.to_owned()) });
+        }
+    }
+    targets.extend(BACKENDS.into_iter().map(|backend| PlaybackTarget { backend, name: None }));
+    targets
+}
+
+/// Retry a player that had been working. A quick exit means trying the next destination or backend.
+fn next_target(current: usize, total: usize, ran_for: Duration) -> Option<usize> {
+    if ran_for >= QUICK_EXIT { Some(current) } else { (current + 1 < total).then_some(current + 1) }
+}
+
+fn pcm_sink_command(target: &PlaybackTarget, rate: u32, channels: u16) -> Command {
     let rate_s = rate.to_string();
     let ch_s = channels.to_string();
-    let mut cmd = Command::new(BACKENDS[backend]);
-    match backend {
-        0 => {
+    let mut cmd = match target.backend {
+        Backend::PulseAudio => {
+            let mut cmd = Command::new("pacat");
+            let device = target.name.as_deref().unwrap_or("@DEFAULT_SINK@");
             cmd.args([
                 "--playback",
                 "--raw",
@@ -182,19 +246,33 @@ fn pcm_sink_command(backend: usize, rate: u32, channels: u16, device: Option<&st
                 &format!("--rate={rate_s}"),
                 &format!("--channels={ch_s}"),
                 "--latency-msec=20",
+                &format!("--device={device}"),
             ]);
-            if let Some(d) = device {
-                cmd.arg(format!("--device={d}"));
-            }
+            cmd
         }
-        1 => {
-            cmd.args(["--raw", "--format=s16", &format!("--rate={rate_s}"), &format!("--channels={ch_s}")]);
-            if let Some(d) = device {
-                cmd.arg(format!("--target={d}"));
+        Backend::PipeWire => {
+            static RAW_OPTION: OnceLock<bool> = OnceLock::new();
+            let mut cmd = Command::new("pw-play");
+            // PipeWire 1.0 treats "-" as raw PCM. Newer releases require --raw.
+            if *RAW_OPTION.get_or_init(|| {
+                super::run_cmd_timeout("pw-play", &["--help"], Duration::from_secs(1))
+                    .is_some_and(|out| String::from_utf8_lossy(&out.stdout).contains("--raw"))
+            }) {
+                cmd.arg("--raw");
+            }
+            cmd.args(["--format=s16", &format!("--rate={rate_s}"), &format!("--channels={ch_s}")]);
+            if let Some(device) = &target.name {
+                cmd.arg(format!("--target={device}")).arg(
+                    r#"--properties={"node.dont-fallback":true,"node.dont-reconnect":true,"node.follow-default-target":false}"#,
+                );
+            } else {
+                cmd.arg(r#"--properties={"state.restore-target":false}"#);
             }
             cmd.arg("-");
+            cmd
         }
-        _ => {
+        Backend::Alsa => {
+            let mut cmd = Command::new("aplay");
             cmd.args([
                 "-q",
                 "-t",
@@ -208,20 +286,41 @@ fn pcm_sink_command(backend: usize, rate: u32, channels: u16, device: Option<&st
                 "--buffer-size=1920",
                 "-",
             ]);
+            cmd
         }
-    }
+    };
     cmd.stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null());
     cmd
 }
 
-/// Starts the first player from `from` on that can be started, and says
-/// which one it is.
-fn spawn_pcm_sink(rate: u32, channels: u16, device_id: Option<&str>, from: usize) -> Option<(Child, usize)> {
-    let dev = device_id.map(str::trim).filter(|s| {
-        !s.is_empty() && *s != "default" && !s.starts_with('-') && !s.chars().any(char::is_control)
-    });
-    (from..BACKENDS.len())
-        .find_map(|backend| pcm_sink_command(backend, rate, channels, dev).spawn().ok().map(|c| (c, backend)))
+/// Opens the next usable destination in playback order.
+#[allow(unsafe_code)]
+fn spawn_pcm_sink(
+    rate: u32,
+    channels: u16,
+    targets: &[PlaybackTarget],
+    from: usize,
+) -> Option<(Child, usize)> {
+    targets.iter().enumerate().skip(from).find_map(|(index, target)| {
+        // WirePlumber 0.4 can silently send a missing named sink to its default.
+        if target.backend == Backend::PipeWire
+            && let Some(name) = target.name.as_deref()
+            && !name.bytes().all(|byte| byte.is_ascii_digit())
+            && super::audio::pipewire_sink_names()
+                .is_some_and(|sinks| !sinks.iter().any(|sink| sink.name == name))
+        {
+            return None;
+        }
+        let mut child = pcm_sink_command(target, rate, channels).spawn().ok()?;
+        let stdin = child.stdin.as_ref().expect("player stdin is piped");
+        // SAFETY: the pipe descriptor is live and exclusively written by this player. Nonblocking writes let Drop stop a stalled sink.
+        if unsafe { libc::fcntl(stdin.as_raw_fd(), libc::F_SETFL, libc::O_NONBLOCK) } < 0 {
+            let _ = child.kill();
+            let _ = child.wait();
+            return None;
+        }
+        Some((child, index))
+    })
 }
 
 #[derive(Debug)]
@@ -237,16 +336,26 @@ impl Player {
     }
 
     pub fn start_on(device: Option<String>, rate: u32, channels: u16) -> Result<Player> {
-        Self::start_for_device(rate, channels, device.as_deref())
+        Self::start_with_fallback(device, None, rate, channels)
     }
 
     pub fn start_for_device(rate: u32, channels: u16, device_id: Option<&str>) -> Result<Player> {
+        Self::start_on(device_id.map(str::to_owned), rate, channels)
+    }
+
+    pub fn start_with_fallback(
+        device: Option<String>,
+        fallback: Option<String>,
+        rate: u32,
+        channels: u16,
+    ) -> Result<Player> {
         let clean_rate = rate.max(8_000);
         let clean_channels = channels.max(1);
-        let (initial_child, initial_backend) = spawn_pcm_sink(clean_rate, clean_channels, device_id, 0)
+        let targets = playback_targets(device, fallback);
+        let (initial_child, initial_target) = spawn_pcm_sink(clean_rate, clean_channels, &targets, 0)
             .ok_or_else(|| {
                 std::io::Error::new(
-                    std::io::ErrorKind::NotFound,
+                    ErrorKind::NotFound,
                     "no audio playback backend (pacat, pw-play, or aplay) available",
                 )
             })?;
@@ -254,8 +363,6 @@ impl Player {
         let (tx, rx) = mpsc::sync_channel::<Vec<u8>>(64);
         let stop = Arc::new(AtomicBool::new(false));
         let thread_stop = Arc::clone(&stop);
-        let dev_owned = device_id.map(str::to_owned);
-        let mut child_cell = Some(initial_child);
 
         let handle = thread::Builder::new().name("nectarlink-audio-out".into()).spawn(move || {
             let mut jitter = Jitter::with_buffer(
@@ -266,8 +373,9 @@ impl Player {
             let frame_bytes = jitter.frame_bytes;
             let frames_per_tick = ((clean_rate as usize) / 100).max(1);
             let mut scratch = vec![0u8; frames_per_tick * frame_bytes];
-            let mut child = child_cell.take();
-            let mut backend = initial_backend;
+            let mut written = scratch.len();
+            let mut child = initial_child;
+            let mut target = initial_target;
             let mut started = Instant::now();
             let tick = Duration::from_millis(10);
             let mut next_tick = Instant::now() + tick;
@@ -276,31 +384,43 @@ impl Player {
                 while let Ok(chunk) = rx.try_recv() {
                     jitter.push(&chunk);
                 }
-                let has_audio = jitter.pull(&mut scratch, frames_per_tick);
-                if has_audio
-                    && let Some(proc) = child.as_mut()
-                    && let Some(stdin) = proc.stdin.as_mut()
-                    && stdin.write_all(&scratch).is_err()
-                {
-                    let _ = proc.kill();
-                    let _ = proc.wait();
-                    let next = next_backend(backend, started.elapsed());
-                    if next != Some(backend) {
-                        tracing::info!(player = BACKENDS[backend], "the audio player ended at once");
+                if written == scratch.len() && jitter.pull(&mut scratch, frames_per_tick) {
+                    written = 0;
+                }
+                let exited = child.try_wait().is_ok_and(|status| status.is_some());
+                let write_failed = if !exited && written < scratch.len() {
+                    let stdin = child.stdin.as_mut().expect("player stdin is piped");
+                    match stdin.write(&scratch[written..]) {
+                        Ok(count) => {
+                            written += count;
+                            false
+                        }
+                        Err(error) => !matches!(error.kind(), ErrorKind::WouldBlock | ErrorKind::Interrupted),
                     }
-                    child = next
-                        .and_then(|from| {
-                            spawn_pcm_sink(clean_rate, clean_channels, dev_owned.as_deref(), from)
-                        })
-                        .map(|(proc, at)| {
-                            backend = at;
-                            started = Instant::now();
-                            proc
-                        });
-                    if child.is_none() {
+                } else {
+                    false
+                };
+                if exited || write_failed {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    let next = next_target(target, targets.len(), started.elapsed());
+                    if next != Some(target) {
+                        tracing::info!(player = ?targets[target].backend, "the audio player ended at once");
+                    }
+                    let Some((replacement, index)) =
+                        next.and_then(|from| spawn_pcm_sink(clean_rate, clean_channels, &targets, from))
+                    else {
                         tracing::warn!(
                             "no audio player keeps running here (pacat, pw-play, aplay); the sound is dropped"
                         );
+                        return;
+                    };
+                    child = replacement;
+                    target = index;
+                    started = Instant::now();
+                    if written < scratch.len() {
+                        // A new sink needs the entire interleaved frame.
+                        written = 0;
                     }
                 }
                 let now = Instant::now();
@@ -312,11 +432,9 @@ impl Player {
                 next_tick += tick;
             }
 
-            if let Some(mut proc) = child {
-                drop(proc.stdin.take());
-                let _ = proc.kill();
-                let _ = proc.wait();
-            }
+            drop(child.stdin.take());
+            let _ = child.kill();
+            let _ = child.wait();
         })?;
 
         Ok(Player { tx, stop, handle: Some(handle) })
@@ -367,6 +485,20 @@ mod tests {
     }
 
     #[test]
+    fn a_short_routed_sound_plays_after_the_startup_buffer_time() {
+        let mut jitter = Jitter::new(48_000, 2);
+        let mut out = vec![0u8; 480 * 4];
+        jitter.push(&vec![0x11u8; out.len()]);
+        for _ in 0..3 {
+            assert!(!jitter.pull(&mut out, 480));
+        }
+        assert!(jitter.pull(&mut out, 480));
+        assert!(out.iter().any(|&byte| byte != 0));
+        jitter.pull(&mut out, 480);
+        assert!(!jitter.pull(&mut out, 480));
+    }
+
+    #[test]
     fn interpolate_frame_s16le_averages_per_channel_samples() {
         let mut a = Vec::new();
         a.extend_from_slice(&1000i16.to_le_bytes());
@@ -385,17 +517,32 @@ mod tests {
     #[test]
     fn a_player_that_ends_at_once_hands_over_to_the_next() {
         let at_once = Duration::from_millis(50);
-        assert_eq!(next_backend(0, at_once), Some(1));
-        assert_eq!(next_backend(1, at_once), Some(2));
-        assert_eq!(next_backend(BACKENDS.len() - 1, at_once), None);
+        assert_eq!(next_target(0, 5, at_once), Some(1));
+        assert_eq!(next_target(3, 5, at_once), Some(4));
+        assert_eq!(next_target(4, 5, at_once), None);
     }
 
     #[test]
     fn a_player_that_played_a_while_starts_again() {
         for backend in 0..BACKENDS.len() {
-            assert_eq!(next_backend(backend, QUICK_EXIT), Some(backend));
-            assert_eq!(next_backend(backend, Duration::from_secs(600)), Some(backend));
+            assert_eq!(next_target(backend, BACKENDS.len(), QUICK_EXIT), Some(backend));
+            assert_eq!(next_target(backend, BACKENDS.len(), Duration::from_secs(600)), Some(backend));
         }
+    }
+
+    #[test]
+    fn app_and_global_outputs_are_tried_before_the_system_default() {
+        let targets = playback_targets(Some("pipewire:headset".into()), Some("pulse:speakers".into()));
+        assert_eq!(
+            targets.iter().map(|target| (target.backend, target.name.as_deref())).collect::<Vec<_>>(),
+            [
+                (Backend::PipeWire, Some("headset")),
+                (Backend::PulseAudio, Some("speakers")),
+                (Backend::PulseAudio, None),
+                (Backend::PipeWire, None),
+                (Backend::Alsa, None),
+            ],
+        );
     }
 
     #[test]

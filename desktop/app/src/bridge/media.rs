@@ -403,14 +403,17 @@ impl qobject::MediaList {
     }
 
     pub fn phone_sound_outputs(&self) -> QString {
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux"))]
         {
-            let devices = crate::win::audio::output_devices();
+            #[cfg(windows)]
+            let devices = crate::platform::audio::output_devices();
+            #[cfg(target_os = "linux")]
+            let devices = crate::platform::audio_out::outputs();
             let list: Vec<_> =
                 devices.iter().map(|d| serde_json::json!({ "id": d.id, "name": d.name })).collect();
             QString::from(&serde_json::Value::Array(list).to_string())
         }
-        #[cfg(not(windows))]
+        #[cfg(not(any(windows, target_os = "linux")))]
         QString::from("[]")
     }
 

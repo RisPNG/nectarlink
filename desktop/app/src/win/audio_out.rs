@@ -126,7 +126,6 @@ impl Player {
     ) -> std::io::Result<Player> {
         let (queue, packets) = sync_channel(QUEUE);
         std::thread::Builder::new().name("mirror-sound".into()).spawn(move || {
-            let mut endpoint = device.as_deref();
             let mut attempts = 0;
             // The output can go away (headphones unplugged): reopen it, with
             // the default as a fallback.

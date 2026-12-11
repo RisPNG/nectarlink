@@ -95,7 +95,7 @@ If your desktop PC lacks speakers, or you want to walk around the room while lis
 
 To hear what your phone plays (music, videos, app sounds) through your PC's speakers or headphones without opening a mirror window, turn on **Phone sound** in **Phone controls** on the PC's Home screen.
 
-- On Windows, **Phone sound output** lets you pick an output such as headphones or **CABLE-C Input** before or during playback. NectarLink remembers the choice and uses it for mirroring too. Choose **System default** to use the Windows default. NectarLink also uses the default if it cannot open your chosen device.
+- On Windows and Linux, **Phone sound output** lets you pick an output such as speakers or headphones before or during playback. NectarLink remembers the choice and uses it for mirroring too. Choose **System default** to follow your desktop's default. NectarLink also uses the default if it cannot open your chosen device.
 - If several phones are connected, select the phone’s tab on Home first. The toggle shows and controls that phone’s sound. Turning it on for another phone stops the previous phone’s sound.
 - With `Elevated` and the default playback setting, sharing usually starts right away. Otherwise your phone asks first, as it does for mirroring: tap the notification, then allow it. Android's prompt talks about sharing your screen, but only the sound goes to the PC.
 - It's the same sound mirroring sends: on Android 10 and newer, apps that allow their audio to be captured (most media and games). Calls aren't included.
@@ -111,11 +111,13 @@ On compatible Android 13 or newer phones, the Elevated helper can also copy elig
 
 The PC's **Phone sound on this PC** row shows the active playback mode. **Playing on phone and PC** means the Elevated copy is active. **Media only · App calls stay on phone** means Android is sharing eligible media. To retry an app call in that case, check that Elevated is on and restart **Phone sound on this PC**. For PC-only WhatsApp playback, turn off **Keep sound playing on the phone** before restarting sharing. If the Elevated copy is active and you hear sound only on the phone, check **Phone sound volume** and select your speakers or headphones directly under **Phone sound output**.
 
-##### Send an app to a different Windows output
+##### Send an app to a different output
 
-Open **Phone sound output** in **Phone controls** on Home and choose where your phone's sound should play by default. Open **App outputs**, choose an app, and pick its Windows output. For example, set WhatsApp to headphones while other apps use your speakers. Choose **Use phone sound output** to remove that app's override.
+Open **Phone sound output** in **Phone controls** on Home and choose where your phone's sound should play by default. Open **App outputs**, choose an app, and pick its output. For example, set WhatsApp to headphones while other apps use your speakers. Choose **Use phone sound output** to remove that app's override.
 
-Overrides are saved for each phone. They apply to **Phone sound on this PC** on Android 13 or later with **Elevated** active and a compatible audio implementation. Restart sound sharing after adding or removing an app override. While its stream is active, you can change an existing override's output. If Windows cannot open an app's output, NectarLink tries the phone sound output and then the Windows default.
+Overrides are saved for each phone. They apply to sound sharing on Android 13 or later with **Elevated** active and a compatible audio implementation. Restart sound sharing after adding or removing an app override. While its stream is active, you can change an existing override's output. If the PC cannot open an app's output, NectarLink tries the phone sound output and then the system default.
+
+On Linux, named outputs need PulseAudio with `pactl` and `pacat`, or PipeWire with `wpctl` and `pw-play`. Linux systems with only ALSA can use **System default**.
 
 Android determines which sounds each app exposes to capture. Apps that share an Android user ID cannot have independent outputs. WhatsApp voice follows its app override when Android can capture it. The phone's native calls have their own playback controls when available.
 

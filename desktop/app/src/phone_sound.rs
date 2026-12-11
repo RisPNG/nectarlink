@@ -155,25 +155,25 @@ fn gain(level: u8) -> f32 {
 
 pub(crate) struct Playback {
     player: Player,
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     format: MirrorAudioConfig,
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     output: tokio::sync::watch::Receiver<Option<String>>,
 }
 
 impl Playback {
     pub(crate) fn start(format: MirrorAudioConfig) -> Option<Self> {
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux"))]
         let mut output = crate::settings::PHONE_SOUND_OUTPUT.subscribe();
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux"))]
         let device = output.borrow_and_update().clone();
-        #[cfg(not(windows))]
+        #[cfg(not(any(windows, target_os = "linux")))]
         let device = None;
         Some(Self {
             player: Self::open(&format, device)?,
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "linux"))]
             format,
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "linux"))]
             output,
         })
     }
@@ -189,7 +189,7 @@ impl Playback {
     }
 
     pub(crate) fn push(&mut self, mut data: Vec<u8>) {
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux"))]
         if self.output.has_changed().unwrap_or_default() {
             let device = self.output.borrow_and_update().clone();
             if let Some(player) = Self::open(&self.format, device) {
@@ -620,7 +620,7 @@ struct Sink {
 
 enum SoundPlayback {
     Mixed(Playback),
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     Split(Box<routes::SplitPlayback>),
 }
 
@@ -651,7 +651,7 @@ impl MirrorSink for Sink {
         };
         // A new format: a new player (the old one ends when dropped).
         let player = match &self.audio_routes {
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "linux"))]
             Some(request) => {
                 if config.routes.as_ref().is_some_and(|routes| routes.slots.is_empty()) {
                     if clear_current(self.session, None, None).is_some() {
@@ -666,7 +666,7 @@ impl MirrorSink for Sink {
                     config,
                 ))))
             }
-            #[cfg(not(windows))]
+            #[cfg(not(any(windows, target_os = "linux")))]
             Some(_) => return,
             None => Playback::start(config).map(SoundPlayback::Mixed),
         };
@@ -711,7 +711,7 @@ impl MirrorSink for Sink {
         }
         match self.player.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
             Some(SoundPlayback::Mixed(player)) => player.push(data),
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "linux"))]
             Some(SoundPlayback::Split(player)) => player.push(data),
             None => {}
         }

@@ -319,22 +319,43 @@ pub fn output_devices() -> Vec<AudioOutputDevice> {
         }
     }
 
-    let default_sink = super::run_cmd_timeout("pactl", &["get-default-sink"], CMD_TIMEOUT)
-        .filter(|o| o.status.success())
-        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
-        .filter(|s| !s.is_empty());
+    pulse_sinks()
+}
 
-    if let Some(list_out) = super::run_cmd_timeout("pactl", &["list", "sinks"], CMD_TIMEOUT)
-        && list_out.status.success()
-    {
-        let parsed =
-            parse_pactl_devices(&String::from_utf8_lossy(&list_out.stdout), default_sink.as_deref(), false);
-        if !parsed.is_empty() {
-            return parsed;
+pub(super) fn pulse_sinks() -> Vec<AudioOutputDevice> {
+    let Some(list) =
+        super::run_cmd_timeout("pactl", &["list", "sinks"], CMD_TIMEOUT).filter(|out| out.status.success())
+    else {
+        return Vec::new();
+    };
+    let default = super::run_cmd_timeout("pactl", &["get-default-sink"], CMD_TIMEOUT)
+        .filter(|out| out.status.success())
+        .map(|out| String::from_utf8_lossy(&out.stdout).into_owned());
+    parse_pactl_devices(&String::from_utf8_lossy(&list.stdout), default.as_deref(), false)
+}
+
+/// Lists the current PipeWire sinks with node names instead of their display descriptions.
+pub(super) fn pipewire_sink_names() -> Option<Vec<AudioOutputDevice>> {
+    let names = super::run_cmd_timeout("wpctl", &["status", "--name"], CMD_TIMEOUT)
+        .filter(|out| out.status.success())?;
+    Some(parse_wpctl_devices(&String::from_utf8_lossy(&names.stdout), "Sinks:"))
+}
+
+pub(super) fn pipewire_sinks() -> Vec<AudioOutputDevice> {
+    let Some(mut sinks) = pipewire_sink_names() else { return Vec::new() };
+    let descriptions = super::run_cmd_timeout("wpctl", &["status"], CMD_TIMEOUT)
+        .filter(|out| out.status.success())
+        .map(|out| parse_wpctl_devices(&String::from_utf8_lossy(&out.stdout), "Sinks:"))
+        .unwrap_or_default();
+    for sink in &mut sinks {
+        let description = descriptions.iter().find(|entry| entry.id == sink.id);
+        sink.id = sink.name.clone();
+        if let Some(description) = description {
+            sink.name.clone_from(&description.name);
         }
     }
-
-    Vec::new()
+    sinks.sort_by(|a, b| b.is_default.cmp(&a.is_default).then_with(|| a.name.cmp(&b.name)));
+    sinks
 }
 
 /// Lists microphones by source name, excluding speaker monitors.
