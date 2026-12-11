@@ -6,18 +6,19 @@
 //! answered.
 
 use crate::i18n::tr;
+use crate::local_contacts;
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     path::{Path, PathBuf},
     sync::{
         Mutex,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU8, Ordering},
     },
 };
 
 use nectarlink_core::{
     CallCommand, CallLogEntry, CallSims, CallState, Contact, DeviceId, Error, FeatureState, LinkState,
-    NodeEvent,
+    NodeEvent, ringer_modes,
 };
 use serde_json::{Value, json};
 
@@ -25,40 +26,107 @@ use crate::{
     bridge::app::{describe, show_message},
     core_host,
     messages::{Status, digits},
-    state::Changes,
-    win::{
+    platform::{
         bt_hfp,
         toast::{self, CALL_ANSWER, CALL_DECLINE, CALL_END, Toast},
     },
+    settings::CallMedia,
+    state::Changes,
 };
 
-/// Whether PC media playback is automatically paused during phone calls.
-static PAUSE_MEDIA_ON_CALL: AtomicBool = AtomicBool::new(true);
+/// What PC media does during phone calls (#1090): a [`CallMedia`], by its
+/// place in `CallMedia::ALL`.
+static CALL_MEDIA: AtomicU8 = AtomicU8::new(CallMedia::Pause as u8);
+/// PC media is left alone while a call rings that the phone keeps quiet.
+static CALL_MEDIA_SKIP_QUIET: AtomicBool = AtomicBool::new(true);
 
-pub fn set_pause_media_on_call(on: bool) {
-    PAUSE_MEDIA_ON_CALL.store(on, Ordering::Relaxed);
+/// The settings changed: they count from the next call. One going on keeps
+/// what was done for it, and gets it undone when it ends.
+pub fn set_call_media(media: &str, skip_quiet: bool) {
+    CALL_MEDIA.store(CallMedia::parse(media) as u8, Ordering::Relaxed);
+    CALL_MEDIA_SKIP_QUIET.store(skip_quiet, Ordering::Relaxed);
 }
 
-/// Phones that currently have a ringing or active call, for media auto-pause/resume.
-static ONGOING_CALLS: Mutex<Option<HashSet<DeviceId>>> = Mutex::new(None);
+fn call_media() -> CallMedia {
+    CallMedia::ALL.get(usize::from(CALL_MEDIA.load(Ordering::Relaxed))).copied().unwrap_or(CallMedia::Pause)
+}
 
-fn ongoing_calls<T>(f: impl FnOnce(&mut HashSet<DeviceId>) -> T) -> T {
+/// Phones that currently have a ringing or active call, for media
+/// auto-pause/resume, and whether PC media was seen to for that call.
+static ONGOING_CALLS: Mutex<Option<HashMap<DeviceId, bool>>> = Mutex::new(None);
+
+fn ongoing_calls<T>(f: impl FnOnce(&mut HashMap<DeviceId, bool>) -> T) -> T {
     f(ONGOING_CALLS.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_default())
 }
 
-fn note_call_ongoing(device: DeviceId) {
-    // Only when the call starts: a later update (answered, muted) mustn't
-    // pause music the user started again during the call.
-    let started = ongoing_calls(|c| c.insert(device));
-    if started && PAUSE_MEDIA_ON_CALL.load(Ordering::Relaxed) {
-        crate::win::media_sessions::pause_for_call();
+fn note_call_ongoing(device: DeviceId, call: &CallState) {
+    let media = call_media();
+    let skip_quiet = CALL_MEDIA_SKIP_QUIET.load(Ordering::Relaxed);
+    let quiet_ringing = media != CallMedia::Nothing
+        && skip_quiet
+        && call.state == "ringing"
+        && call.incoming
+        && phone_keeps_quiet(device, call);
+    ongoing_calls(|c| {
+        let handled = c.entry(device).or_insert(false);
+        let (now, handled_after) = media_for_call(*handled, media, skip_quiet, quiet_ringing);
+        *handled = handled_after;
+        crate::media_interruptions::call_ongoing(now);
+    });
+}
+
+/// What a call's update does to this PC's media (#1090): what to do now, if
+/// anything, and whether the call counts as seen to from then on. A call is
+/// seen to once: a later update (answered, muted) mustn't pause music the
+/// user started again during the call. A call the phone keeps quiet
+/// (`quiet_ringing`) leaves the media alone while it rings, unless asked
+/// otherwise, and is seen to once it's answered.
+fn media_for_call(
+    handled: bool,
+    media: CallMedia,
+    skip_quiet: bool,
+    quiet_ringing: bool,
+) -> (Option<CallMedia>, bool) {
+    if handled || media == CallMedia::Nothing {
+        return (None, true);
     }
+    if skip_quiet && quiet_ringing {
+        return (None, false);
+    }
+    (Some(media), true)
+}
+
+/// Whether the phone keeps this ringing call quiet: its Do Not Disturb holds
+/// it back (the phone says so per call; one that doesn't is taken as quiet
+/// while it's on Do Not Disturb, #1058), or its ringer is on vibrate or
+/// silent, when this PC knows it.
+fn phone_keeps_quiet(device: DeviceId, call: &CallState) -> bool {
+    let (dnd, ringer) =
+        core_host::host().hub.read(|s| s.toggles.get(&device).map(|t| (t.dnd, t.ringer.clone())).unzip());
+    rings_quietly(call.quiet, dnd.unwrap_or(false), ringer.as_deref())
+}
+
+fn rings_quietly(quiet: Option<bool>, phone_dnd: bool, ringer: Option<&str>) -> bool {
+    quiet_for_dnd(true, phone_dnd, quiet)
+        || matches!(ringer, Some(ringer_modes::VIBRATE | ringer_modes::SILENT))
+}
+
+/// The call's sound moved to this PC (Windows and macOS), or its Bluetooth
+/// audio did (Linux): the call has to be heard, so a volume lowered for it
+/// comes back, and the media pauses instead of playing over the call.
+pub fn call_sound_here() {
+    crate::media_interruptions::call_sound_here();
 }
 
 fn note_call_ended(device: DeviceId) {
-    let all_done = ongoing_calls(|c| c.remove(&device) && c.is_empty());
+    let all_done = ongoing_calls(|c| {
+        let all_done = c.remove(&device).is_some() && c.is_empty();
+        if all_done {
+            crate::media_interruptions::calls_ended();
+        }
+        all_done
+    });
     if all_done {
-        crate::win::media_sessions::resume_after_call();
         let _ = std::thread::Builder::new().name("hfp-disconnect".into()).spawn(|| {
             bt_hfp::disconnect_audio();
             refresh_hfp_cache(None);
@@ -163,6 +231,10 @@ pub fn on_event(event: &NodeEvent) {
     let page_device = page_state(|s| s.device);
     match event {
         NodeEvent::Call { device, call } => {
+            if call.state != "ended" {
+                // A real call comes first: a sound test going on ends.
+                crate::call_audio_test::stop();
+            }
             changed(*device, call);
             if Some(*device) == page_device && call.state == "ended" {
                 core_host::spawn(async move {
@@ -176,6 +248,8 @@ pub fn on_event(event: &NodeEvent) {
         }
         NodeEvent::ContactsChanged { device } if Some(*device) == page_device => {
             load_contacts();
+            // The call log's names come from the phone's contacts too.
+            load_call_log(None);
         }
         NodeEvent::LinkChanged { device, link: LinkState::Online { .. } } if Some(*device) == page_device => {
             if page_state(|s| !matches!(s.log_status, Status::Ready | Status::Loading)) {
@@ -247,7 +321,7 @@ pub fn on_event(event: &NodeEvent) {
 
 fn changed(device: DeviceId, call: &CallState) {
     if matches!(call.state.as_str(), "ringing" | "active") {
-        note_call_ongoing(device);
+        note_call_ongoing(device, call);
     }
     if call.state == "active" {
         let mut call = call.clone();
@@ -294,13 +368,18 @@ fn changed(device: DeviceId, call: &CallState) {
             {
                 toast::remove(TOAST_GROUP, &key(device, &previous.id));
             }
-            show_ringing(device, call, false);
+            // Quiet on the phone, quiet here: Home still shows it ringing.
+            if !dnd_keeps_quiet(device, call) {
+                show_ringing(device, call, false);
+            }
             core_host::host().hub.changed(Changes::CALLS);
         }
         "ended" => {
             stop_ringing(device, Some(&call.id));
             if call.missed {
-                show_missed(device, call);
+                if !dnd_keeps_quiet(device, call) {
+                    show_missed(device, call);
+                }
                 crate::badges::missed_call(device);
             }
             if !in_progress(|c| c.contains_key(&device)) && !ringing(|r| r.contains_key(&device)) {
@@ -311,6 +390,22 @@ fn changed(device: DeviceId, call: &CallState) {
         "active" => stop_ringing(device, Some(&call.id)),
         _ => {}
     }
+}
+
+/// Whether a call's pop-up stays off this PC because the phone's Do Not
+/// Disturb keeps it quiet there and the user asked this PC to follow it
+/// (#1058). The phone says so for each call, as Android decides it (a starred
+/// contact or a repeat caller may ring through); a phone that doesn't say
+/// (0.1.6) keeps every call quiet while it's on Do Not Disturb.
+fn dnd_keeps_quiet(device: DeviceId, call: &CallState) -> bool {
+    crate::notifications::follows_phone_dnd() && {
+        let phone_dnd = core_host::host().hub.read(|s| s.toggles.get(&device).is_some_and(|t| t.dnd));
+        quiet_for_dnd(true, phone_dnd, call.quiet)
+    }
+}
+
+fn quiet_for_dnd(follow_dnd: bool, phone_dnd: bool, quiet: Option<bool>) -> bool {
+    follow_dnd && quiet.unwrap_or(phone_dnd)
 }
 
 /// How far apart the phone's clock and this PC's may be for a call that has
@@ -361,35 +456,63 @@ pub fn is_app_call(id: &str) -> bool {
     id.starts_with("app:")
 }
 
-/// Who's calling, as well as the phone knows.
+/// Who's calling: the name the phone knows, else the one in this computer's contacts.
+pub fn caller_name(call: &CallState) -> Option<String> {
+    call.name.clone().filter(|n| !n.trim().is_empty()).or_else(|| {
+        call.number.as_deref().filter(|n| !n.trim().is_empty()).and_then(local_contacts::find).map(|f| f.name)
+    })
+}
+
+/// Who's calling, as well as the phone and this computer know.
 fn caller(call: &CallState) -> String {
-    call.name
-        .clone()
-        .filter(|n| !n.trim().is_empty())
+    caller_name(call)
         .or_else(|| call.number.clone().filter(|n| !n.trim().is_empty()))
         .unwrap_or_else(|| tr!("Calls", "Unknown caller"))
 }
 
 fn phone_name(device: DeviceId) -> String {
-    core_host::host().hub.read(|s| s.name_of(&device)).unwrap_or_else(|| "your phone".into())
+    core_host::host().hub.read(|s| s.name_of(&device)).unwrap_or_else(|| tr!("App", "your phone"))
+}
+
+/// Whether Nectar Island shows the call where it can be seen, so its
+/// notification is left out: one surface per call. Only on a Mac, where the
+/// Island's card or pill has Answer and Hang up and the notification's
+/// buttons would only repeat them; elsewhere both show, as they always have.
+fn island_shows_call() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        use crate::{menu_bar_island, settings};
+        let style =
+            menu_bar_island::Style::from_settings(settings::nectar_island(), settings::menu_bar_status());
+        menu_bar_island::island_shows_call(
+            style,
+            settings::nectar_island_calls(),
+            crate::platform::tray::item_in_sight(),
+        )
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        false
+    }
 }
 
 fn show_ringing(device: DeviceId, call: &CallState, silenced: bool) {
+    if island_shows_call() {
+        return;
+    }
     let mut actions = Vec::new();
     if can_control_call(device, call) {
-        actions.push((CALL_ANSWER.to_owned(), "Answer".to_owned()));
-        actions.push((CALL_DECLINE.to_owned(), "Decline".to_owned()));
+        actions.push((CALL_ANSWER.to_owned(), tr!("Calls", "Answer")));
+        actions.push((CALL_DECLINE.to_owned(), tr!("Calls", "Decline")));
         // An app plays its own ringtone: there's nothing for the phone to silence.
         if !silenced && call.app.is_none() {
-            actions.push((ACTION_SILENCE.to_owned(), "Silence".to_owned()));
+            actions.push((ACTION_SILENCE.to_owned(), tr!("Calls", "Silence")));
         }
     }
     // The number under the name, when there's a name; or the app a call is in.
-    let body = match (&call.app, &call.name, &call.number) {
+    let body = match (&call.app, caller_name(call), &call.number) {
         (Some(app), _, _) => tr!("Calls", "%1 call on %2", app, phone_name(device)),
-        (None, Some(name), Some(number)) if !name.trim().is_empty() => {
-            format!("{number} · on {}", phone_name(device))
-        }
+        (None, Some(_), Some(number)) => tr!("Calls", "%1 · on %2", number, phone_name(device)),
         _ => tr!("Calls", "Calling %1", phone_name(device)),
     };
     toast::show(Toast {
@@ -414,27 +537,30 @@ fn show_ringing(device: DeviceId, call: &CallState, silenced: bool) {
 /// (for a phone whose calls the PC controls).
 fn show_in_progress(device: DeviceId, call: &CallState) {
     notified(|n| n.insert(device, call.id.clone()));
+    if island_shows_call() {
+        return;
+    }
     let mut actions = Vec::new();
     if let Some(controls) = &call.controls {
         actions.push(if controls.muted {
-            (ACTION_UNMUTE.to_owned(), "Unmute".to_owned())
+            (ACTION_UNMUTE.to_owned(), tr!("Calls", "Unmute"))
         } else {
-            (ACTION_MUTE.to_owned(), "Mute".to_owned())
+            (ACTION_MUTE.to_owned(), tr!("Calls", "Mute"))
         });
         actions.push(if controls.speaker {
-            (ACTION_EARPIECE.to_owned(), "Earpiece".to_owned())
+            (ACTION_EARPIECE.to_owned(), tr!("Calls", "Earpiece"))
         } else {
-            (ACTION_SPEAKER.to_owned(), "Speaker".to_owned())
+            (ACTION_SPEAKER.to_owned(), tr!("Calls", "Speaker"))
         });
     }
-    actions.push((CALL_END.to_owned(), "End".to_owned()));
+    actions.push((CALL_END.to_owned(), tr!("Calls", "End")));
     toast::show(Toast {
         device: TOAST_GROUP.into(),
         key: format!("{ACTIVE}{}", key(device, &call.id)),
         title: tr!("Calls", "On a call with %1", caller(call)),
         body: match &call.app {
             Some(app) => tr!("Calls", "%1 call on %2", app, phone_name(device)),
-            None => format!("On {}", phone_name(device)),
+            None => tr!("Calls", "On %1", phone_name(device)),
         },
         attribution: "NectarLink".into(),
         icon: caller_photo(device, call),
@@ -486,7 +612,7 @@ fn show_missed(device: DeviceId, call: &CallState) {
         device: TOAST_GROUP.into(),
         key: format!("missed {}", key(device, &call.id)),
         title: tr!("Calls", "Missed call from %1", caller(call)),
-        body: format!("On {}", phone_name(device)),
+        body: tr!("Calls", "On %1", phone_name(device)),
         attribution: "NectarLink".into(),
         icon: caller_photo(device, call),
         image: None,
@@ -500,9 +626,10 @@ fn show_missed(device: DeviceId, call: &CallState) {
 
 /// The caller's photo for a call's notification. The phone sends it while
 /// the call rings (and with an outgoing call); the answered or missed call
-/// reuses the one kept then.
-fn caller_photo(device: DeviceId, call: &CallState) -> Option<PathBuf> {
+/// reuses the one kept then. Without the phone's, this computer's contact's.
+pub fn caller_photo(device: DeviceId, call: &CallState) -> Option<PathBuf> {
     caller_photo_in(&crate::notifications::images_dir(), device, call)
+        .or_else(|| call.number.as_deref().and_then(local_contacts::find).and_then(|f| f.photo))
 }
 
 fn caller_photo_in(dir: &Path, device: DeviceId, call: &CallState) -> Option<PathBuf> {
@@ -671,14 +798,15 @@ pub struct View {
 
 pub fn view() -> View {
     page_state(|s| {
+        // The phone's contacts and this computer's as one list.
+        let merged = local_contacts::merge(&s.contacts, &s.contact_photos, &local_contacts::entries());
         // Match call log numbers to contacts for photos and fallback names.
         let mut by_digits: HashMap<String, (&str, Option<&PathBuf>)> = HashMap::new();
-        for c in &s.contacts {
-            let photo = s.contact_photos.get(&c.id);
-            for n in &c.numbers {
+        for m in &merged {
+            for n in &m.contact.numbers {
                 let d = digits(&n.number);
                 if !d.is_empty() {
-                    by_digits.entry(d).or_insert((c.name.as_str(), photo));
+                    by_digits.entry(d).or_insert((m.contact.name.as_str(), m.photo.as_ref()));
                 }
             }
         }
@@ -710,9 +838,10 @@ pub fn view() -> View {
             ),
             more_log: s.more_log,
             loading_older: s.loading_older,
-            contacts_status: s.contacts_status,
+            // This computer's contacts are there whether the phone is or not.
+            contacts_status: if merged.is_empty() { s.contacts_status } else { Status::Ready },
             contacts: Value::Array(
-                s.contacts.iter().map(|c| contact_json(c, s.contact_photos.get(&c.id))).collect(),
+                merged.iter().map(|m| contact_json(&m.contact, m.photo.as_ref(), m.source)).collect(),
             ),
             dialing: s.dialing,
             sims: if s.sims.sims.len() > 1 {
@@ -815,7 +944,7 @@ fn log_entry_json(e: &CallLogEntry, name: &str, photo: String) -> Value {
     })
 }
 
-fn contact_json(c: &Contact, photo: Option<&PathBuf>) -> Value {
+fn contact_json(c: &Contact, photo: Option<&PathBuf>, source: &str) -> Value {
     let numbers: Vec<Value> = c
         .numbers
         .iter()
@@ -832,6 +961,8 @@ fn contact_json(c: &Contact, photo: Option<&PathBuf>) -> Value {
         "numbers": numbers,
         "starred": c.starred,
         "photo": photo.map(|p| crate::icons::file_url(p)).unwrap_or_default(),
+        // "phone", "computer" (only in this PC's address book) or "both".
+        "source": source,
     })
 }
 
@@ -864,6 +995,7 @@ pub fn ensure_contacts(device: DeviceId) {
             s.contacts.is_empty() && s.contacts_status != Status::Loading
         }
     });
+    local_contacts::refresh_if_stale();
     if should_load {
         load_contacts();
     }
@@ -1045,14 +1177,15 @@ fn save_contact_photos(device: DeviceId, contacts: &[Contact]) -> HashMap<String
 }
 
 /// Why a call couldn't be placed, for the user.
-pub fn dial_problem(error: &Error) -> &'static str {
+pub fn dial_problem(error: &Error) -> String {
     match error {
-        Error::Denied => "Calls are turned off for this phone.",
-        Error::Unsupported => {
+        Error::Denied => tr!("Calls", "Calls are turned off for this phone."),
+        Error::Unsupported => tr!(
+            "Calls",
             "The phone doesn't place calls for this PC. Allow it in the NectarLink app on the phone."
-        }
-        Error::Offline | Error::NotPaired | Error::Timeout => "The phone isn't connected.",
-        _ => "The phone couldn't place that call.",
+        ),
+        Error::Offline | Error::NotPaired | Error::Timeout => tr!("Calls", "The phone isn't connected."),
+        _ => tr!("Calls", "The phone couldn't place that call."),
     }
 }
 
@@ -1197,6 +1330,9 @@ pub fn connect_pc_audio(device: Option<DeviceId>) {
         std::thread::Builder::new().name("hfp-connect".into()).spawn(move || {
             match bt_hfp::connect_audio(name.as_deref()) {
                 Ok(status) => {
+                    if status.connected {
+                        call_sound_here();
+                    }
                     if let Ok(mut guard) = HFP_CACHE.lock() {
                         *guard = Some((target, status));
                     }
@@ -1244,6 +1380,7 @@ mod tests {
             since: None,
             controls: None,
             app: None,
+            quiet: None,
         }
     }
 
@@ -1269,6 +1406,78 @@ mod tests {
     }
 
     #[test]
+    fn calls_follow_the_phones_do_not_disturb_only_when_asked() {
+        for phone_dnd in [false, true] {
+            for quiet in [None, Some(false), Some(true)] {
+                assert!(!quiet_for_dnd(false, phone_dnd, quiet), "setting off: always pops up");
+            }
+        }
+        // The phone says what its Do Not Disturb does with this call.
+        assert!(quiet_for_dnd(true, true, Some(true)));
+        assert!(!quiet_for_dnd(true, true, Some(false)), "a caller DND lets through still rings");
+        assert!(quiet_for_dnd(true, false, Some(true)), "the phone's word wins over a late toggle");
+        assert!(!quiet_for_dnd(true, false, Some(false)));
+        // A phone that doesn't say (0.1.6): quiet whenever it's on DND.
+        assert!(quiet_for_dnd(true, true, None));
+        assert!(!quiet_for_dnd(true, false, None));
+    }
+
+    #[test]
+    fn a_call_rings_quietly_when_dnd_or_the_ringer_keeps_it_quiet() {
+        // Do Not Disturb, as the phone says for this call or, from 0.1.6, its toggle.
+        assert!(rings_quietly(Some(true), false, Some("ring")));
+        assert!(!rings_quietly(Some(false), true, Some("ring")), "a caller DND lets through");
+        assert!(rings_quietly(None, true, None));
+        assert!(!rings_quietly(None, false, None), "nothing known: it rings");
+        // The ringer on vibrate or silent: no ringtone, whatever DND does.
+        assert!(rings_quietly(Some(false), false, Some("vibrate")));
+        assert!(rings_quietly(None, false, Some("silent")));
+        assert!(!rings_quietly(Some(false), false, Some("ring")));
+        assert!(!rings_quietly(None, false, Some("bogus")));
+    }
+
+    #[test]
+    fn media_is_seen_to_once_per_call() {
+        use CallMedia::{Lower, Nothing, Pause};
+        // A call that rings out loud pauses or lowers at once, as chosen.
+        assert_eq!(media_for_call(false, Pause, true, false), (Some(Pause), true));
+        assert_eq!(media_for_call(false, Lower, true, false), (Some(Lower), true));
+        // Then later updates (answered, muted) leave it: music played again stays on.
+        assert_eq!(media_for_call(true, Pause, true, false), (None, true));
+        assert_eq!(media_for_call(true, Lower, false, true), (None, true));
+        // Nothing does nothing, and the call is seen to.
+        assert_eq!(media_for_call(false, Nothing, true, false), (None, true));
+        assert_eq!(media_for_call(false, Nothing, false, true), (None, true));
+    }
+
+    #[test]
+    fn a_call_the_phone_keeps_quiet_leaves_media_until_its_answered() {
+        use CallMedia::{Lower, Pause};
+        // Ringing quietly: nothing yet, and not seen to.
+        let (now, handled) = media_for_call(false, Pause, true, true);
+        assert_eq!(now, None);
+        assert!(!handled);
+        // Answered: it isn't ringing anymore, so the media pauses now.
+        assert_eq!(media_for_call(handled, Pause, true, false), (Some(Pause), true));
+        assert_eq!(media_for_call(false, Lower, true, true), (None, false));
+        // Asked to act on quiet calls too: at once.
+        assert_eq!(media_for_call(false, Pause, false, true), (Some(Pause), true));
+        assert_eq!(media_for_call(false, Lower, false, true), (Some(Lower), true));
+    }
+
+    #[test]
+    fn the_call_media_setting_reads_back() {
+        for media in CallMedia::ALL {
+            set_call_media(media.key(), false);
+            assert_eq!(call_media(), *media);
+            assert!(!CALL_MEDIA_SKIP_QUIET.load(Ordering::Relaxed));
+        }
+        set_call_media("bogus", true);
+        assert_eq!(call_media(), CallMedia::Pause);
+        assert!(CALL_MEDIA_SKIP_QUIET.load(Ordering::Relaxed));
+    }
+
+    #[test]
     fn callers_are_named_as_well_as_known() {
         assert_eq!(caller(&call(Some("Sam"), Some("+1555"))), "Sam");
         assert_eq!(caller(&call(Some(" "), Some("+1555"))), "+1555");
@@ -1283,13 +1492,13 @@ mod tests {
         let ended_call = CallState { id: "old".into(), state: "ended".into(), ..call(None, None) };
         in_progress(|calls| calls.insert(device, active_call.clone()));
         ringing(|calls| calls.insert(device, ringing_call.clone()));
-        ongoing_calls(|phones| phones.insert(device));
+        ongoing_calls(|phones| phones.insert(device, false));
 
         changed(device, &ended_call);
 
         assert_eq!(in_progress(|calls| calls.remove(&device)), Some(active_call));
         assert_eq!(ringing(|calls| calls.remove(&device)), Some(ringing_call));
-        assert!(ongoing_calls(|phones| phones.remove(&device)));
+        assert!(ongoing_calls(|phones| phones.remove(&device)).is_some());
     }
 
     #[test]

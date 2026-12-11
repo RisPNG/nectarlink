@@ -26,7 +26,9 @@ Invalid requests, unsupported capabilities, missing keys, and a denied
 biometric return an error. The phone compares both device IDs to the session's
 authenticated PC and its own identity before opening a prompt. The signing
 request carries no display labels. The phone keeps one Linux biometric prompt
-active at a time and backs off after repeated refusals or timeouts. Both sides
+active at a time and backs off after repeated refusals or timeouts, but not
+after prompts its system closed before the owner answered, which it answers
+with `DENIED` uncounted. Both sides
 recheck consent, pairing, capabilities, and path after a successful response.
 They discard a pending attempt if the connection leaves the selected local
 path for a nonlocal route or loses its path event history. The PC also cancels
@@ -35,7 +37,10 @@ its biometric prompt and discards the staged key, leaving any previous
 enrollment intact. A cancel cannot affect requests on a different session or
 remove an existing key.
 Turning the feature off or unpairing clears the phone's keys when the phone
-receives the change. Administrator removal revokes the local PAM enrollment
+receives the change. A PC that turns it off, or removes an account's key,
+while the phone isn't connected sends `unlock.linux.v1.forget` at their next
+connection, unless that account enrolls again first or the feature is turned
+back on for that phone. Administrator removal revokes the local PAM enrollment
 even when the phone is offline.
 
 ## Signed transcript

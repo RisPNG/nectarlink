@@ -6,9 +6,9 @@ This guide walks you through installing NectarLink on Windows, Linux, macOS and 
 
 | Platform | Minimum Version | Notes |
 | :--- | :--- | :--- |
-| **Windows PC** | Windows 10 (version 2004 or newer) or Windows 11, 64-bit | The phone as webcam (`MFCreateVirtualCamera`) and the Mica backdrop need Windows 11 (build 22000 or newer). The phone's storage in File Explorer has only been tested on Windows 11. |
+| **Windows PC** | Windows 10 (version 2004 or newer) or Windows 11, 64-bit | On Windows 10 the phone as webcam shows in 64-bit apps that use DirectShow, at 720p or 1080p. The Mica backdrop needs Windows 11 (build 22000 or newer). The phone's storage in File Explorer has only been tested on Windows 11. |
 | **Linux PC** | Ubuntu 24.04 or newer, Debian 13, Fedora 40 or newer, or another distribution from 2024 on (glibc 2.39 or newer), 64-bit Intel or AMD | X11 or Wayland. The phone as a webcam needs the `v4l2loopback` driver, which the install command sets up. |
-| **Mac (preview)** | macOS 14 or newer, Apple silicon | A preview: mirroring, recording, the phone's sound and microphone, the menu bar icon, the Mac's sound on the phone (macOS asks for Screen Recording permission the first time) the phone's storage in Finder and the rest of the shared features work; the phone as a webcam doesn't yet. |
+| **Mac (preview)** | macOS 14.4 or newer, Apple silicon or Intel | A preview: mirroring, recording, the phone's sound and microphone, the menu bar icon, the Mac's sound on the phone (macOS asks for Screen Recording permission the first time) the phone's storage in Finder and the rest of the shared features work. The phone as a webcam needs NectarLink signed with an Apple Developer ID, which the preview isn't yet. |
 | **Android Phone or Tablet** | Android 8.0 (API 26) or newer | Android 10+ required for internal audio capture during mirroring; Android 11+ required for on-device Wireless Debugging (`Elevated`) and `app window` streaming; Android 12+ required for `Elevated` in-call mute/hold/speaker controls. |
 | **Network** | Shared Wi-Fi / LAN, USB cable, or **Connect over mobile data** | By default, all device-to-device traffic travels directly over your local network or a USB data cable without leaving your LAN (installed copies also check GitHub Releases over HTTPS for app updates and send an anonymous daily count you can turn off; see [Privacy and Security](privacy-and-security.md)). |
 
@@ -18,7 +18,7 @@ This guide walks you through installing NectarLink on Windows, Linux, macOS and 
 
 1. Download the latest Windows installer (`Nectarlink-<version>-x64-setup.exe` for Intel/AMD PCs or `Nectarlink-<version>-arm64-setup.exe` for Snapdragon/ARM64 PCs) from the project's GitHub Releases page.
 2. Run the installer. The installer isn't code-signed yet, so Windows SmartScreen may show **Windows protected your PC**: choose **More info**, then **Run anyway**.
-3. Click **Install** and allow the administrator prompt. Setup installs NectarLink in Program Files; to put it somewhere else, such as another drive, click **Change** next to **Installs in** first. It goes into a new `Nectarlink` folder inside the one you pick, on a drive inside the PC (not USB or network). Updates install without asking in Program Files or at the top of a drive. In a folder that people without administrator rights can change, such as one you made yourself, updates ask for your permission instead, so nothing else can slip in its own files to run with full rights. Setup also registers the required Windows Firewall rule for local QUIC discovery and connections, adds a Start Menu shortcut (and a desktop one, unless you untick **Add a desktop shortcut**), and sets NectarLink to start in the system tray when you sign in (turn this off with **Start with Windows** in **Settings › General**). **What this installs** on the first screen lists everything it adds.
+3. Click **Install** and allow the administrator prompt. Setup installs NectarLink in Program Files; to put it somewhere else, such as another drive, click **Change** next to **Installs in** first (Unlock with phone then can't be turned on: Windows loads its sign-in part only from Program Files). It goes into a new `Nectarlink` folder inside the one you pick, on a drive inside the PC (not USB or network). Updates install without asking in Program Files or at the top of a drive. In a folder that people without administrator rights can change, such as one you made yourself, updates ask for your permission instead, so nothing else can slip in its own files to run with full rights. Setup also registers the required Windows Firewall rule for local QUIC discovery and connections, adds a Start Menu shortcut (and a desktop one, unless you untick **Add a desktop shortcut**), and sets NectarLink to start in the system tray when you sign in (turn this off with **Start with Windows** in **Settings › General**). **What this installs** on the first screen lists everything it adds.
 4. The last screen shows a QR code for the Android app's download page. Scan it with your phone's camera, then click **Open NectarLink**.
 
 ### On Linux
@@ -40,13 +40,13 @@ It shows each step as it runs, and `sudo` asks for your password once. It:
 
 To install only the app, end the command with `sh -s -- --no-extras` instead of `sh`. Without `sudo` or `doas`, it installs the tarball in your home folder and skips steps 4 to 6.
 
-You can also download a package from the GitHub Releases page yourself: `nectarlink_<version>_amd64.deb`, `nectarlink-<version>-1.x86_64.rpm`, `Nectarlink-<version>-x86_64.AppImage`, or `Nectarlink-<version>-linux-x86_64.tar.gz` (run its `install.sh`). The AppImage adds itself to your app menu the first time it runs. **Connection Doctor** in NectarLink's **Settings › Connection & About** finds anything still missing for the webcam, input or firewall and says how to fix it.
+You can also download a package from the GitHub Releases page yourself: `nectarlink_<version>_amd64.deb`, `nectarlink-<version>-1.x86_64.rpm`, `Nectarlink-<version>-x86_64.AppImage`, or `Nectarlink-<version>-linux-x86_64.tar.gz` (run its `install.sh`). The AppImage adds itself to your app menu the first time it runs. **Connection Doctor** in NectarLink's **Settings › Connection** finds anything still missing for the webcam, input or firewall and says how to fix it.
 
 Each kind of install updates itself the same way it was installed.
 
 ### On macOS (preview)
 
-1. Download `Nectarlink-<version>-macos-arm64.dmg` from the project's GitHub Releases page (Nightlies for now) and open it.
+1. Download `Nectarlink-<version>-macos-universal.dmg` from the project's GitHub Releases page and open it. One file runs on both Apple silicon and Intel Macs. Up to 0.1.6 it was `Nectarlink-<version>-macos-arm64.dmg`, for Apple silicon only.
 2. Drag **NectarLink** onto **Applications**.
 3. Open NectarLink from Applications. It isn't signed with an Apple Developer ID yet, so macOS stops it the first time: open **System Settings › Privacy & Security**, scroll down to the message about NectarLink and click **Open Anyway**.
 
@@ -76,7 +76,7 @@ On the PC, open **Settings › Install on a phone**. It checks three things, liv
 
 ## First-Run Setup Walkthrough
 
-When you open NectarLink for the first time on a new installation, a guided walkthrough sets up your device in a few short steps. You can go back or skip any optional step, and if you close the app midway, it resumes where you left off. You can also reopen the walkthrough at any time from **Settings › Connection & About** on Windows or **Settings › Features & Data › About** on Android.
+When you open NectarLink for the first time on a new installation, a guided walkthrough sets up your device in a few short steps. You can go back or skip any optional step, and if you close the app midway, it resumes where you left off. You can also reopen the walkthrough at any time from **Settings › Help and about** on Windows or **Settings › Help and about** on Android.
 
 ### PC Walkthrough Steps
 
@@ -153,7 +153,15 @@ If you have USB debugging (`adb`) enabled on your phone, NectarLink detects the 
 3. Confirm that the 6-digit code matches on both screens and accept on both devices.
 4. Once paired, NectarLink uses the high-speed USB connection (`On USB`) whenever the cable is plugged in and switches to Wi-Fi automatically when you unplug it.
 
+If you turn on **USB tethering** on the phone, NectarLink connects through that network as well, and picks between it and `adb` as it connects. When the connection goes over the tethering, Home says **USB network**. Android's USB tethering also shares the phone's mobile data with the PC, so leave it off unless you want that. **Connection Doctor › Test the connection** shows the round trip and speed of the way you're connected, to compare the two.
+
 The phone pairs this way, without its pairing screen open, only with a PC that reached it through `adb`: the PC first hands it a one-time key over `adb`, which other apps on the phone can't do. If you decline or the pairing fails, the phone pairs over USB only with its pairing screen open for the next few minutes: open **Pair with your PC** on the phone and plug the cable in again, or pair by QR code. A PC on NectarLink 0.1.5 or older sends no key, so the phone pairs with it over USB only with its pairing screen open; update the PC, or pair by QR code or the 6-digit code.
+
+### Several Devices
+
+The device at the bottom of the sidebar, above the **+** button, is the one the pages show; click it to pick another. To keep the ones you use most a click away, pin them: open that list and click the pin next to a device, or turn on **Pin to the sidebar** in **Settings › Devices**. Pinned devices stand in the sidebar in your order, each with a dot that shows whether it's connected and a count of what's new on it. A long name takes two lines when there's room, and the whole name is in its tooltip. Drag one to change the order, or focus it and press `Ctrl+Shift+Up` or `Ctrl+Shift+Down` (`Cmd` on a Mac). Right-click one, or press `Shift+F10`, to move or unpin it. Devices that aren't pinned are under **More**, which stands for the device the pages show when that one isn't pinned.
+
+In a shorter window the pinned devices drop their names (hover one to see its name and whether it's connected), and when even that doesn't fit, the last ones move to the top of the **More** list. Up to 8 devices can be pinned. Unpairing a device unpins it.
 
 ## Choosing an Android Power Level
 
@@ -163,7 +171,7 @@ Android groups app capabilities into tiers of system access. NectarLink is desig
 
 | Feature or Capability | `Standard` (Default) | `Assist` (Accessibility) | `Elevated` (Wireless Debugging / ADB) |
 | :--- | :--- | :--- | :--- |
-| **Setup required** | Ordinary Android permissions | Turn on NectarLink in Android Accessibility | One-time Wireless Debugging pairing on phone (or USB `adb`) |
+| **Setup required** | Ordinary Android permissions | Turn on from NectarLink, which opens Android Accessibility | One-time Wireless Debugging pairing on phone (or USB `adb`) |
 | **Notifications, inline reply, actions, dismiss sync** | Yes | Yes | Yes |
 | **Sensitive notification text & OTPs on Android 15+** | Hidden by Android OS | Hidden by Android OS | **Enabled** (`RECEIVE_SENSITIVE_NOTIFICATIONS`) |
 | **SMS, MMS, Unified Conversations, Calls, Contacts, Photos** | Yes | Yes | Yes |
@@ -180,7 +188,7 @@ Android groups app capabilities into tiers of system access. NectarLink is desig
 ### Trade-Offs to Know
 
 - **`Standard`** requires the least setup and grants NectarLink zero input-injection or shell capabilities. Its only limits come from Android OS rules: background apps cannot read the clipboard automatically, Android shows a confirmation dialog each time screen mirroring starts, and mirroring is view-only.
-- **`Assist`** takes about 30 seconds to turn on in **Android Settings › Accessibility › NectarLink: control from your PC**. It lets your PC mouse and keyboard tap, swipe, and type on the mirrored screen. Because Android's Accessibility gesture API dispatches completed strokes rather than live pointer streams, dragging (such as long-press drag-and-drop) is discrete rather than continuous.
+- **`Assist`** takes about 30 seconds to turn on: tap **Allow** under **Assist** in NectarLink's **Settings › Power and permissions**, then turn on **NectarLink: control from your PC** in the Accessibility settings that open. Start from NectarLink: while `Assist` is off, NectarLink hides it from Android so other apps (banking apps, for one) don't see it, and Android's Accessibility settings list it only after NectarLink opens them. It lets your PC mouse and keyboard tap, swipe, and type on the mirrored screen. Because Android's Accessibility gesture API dispatches completed strokes rather than live pointer streams, dragging (such as long-press drag-and-drop) is discrete rather than continuous.
 - **`Elevated`** runs a small, open-source companion process (`app.nectarlink.android.elevated.InputServer`) inside Android's `shell` user (`UID 2000`) via Android's built-in Wireless Debugging. It gives NectarLink the same capabilities as desktop `scrcpy`, plus background clipboard sync and `app window` streaming, without needing a PC cable or root. Only NectarLink's own app process (presenting the one-time 192-bit session token over loopback) can talk to the helper.
 
 ### How to Enable `Elevated` on Your Phone (Wireless Debugging)
@@ -191,12 +199,13 @@ You can set up `Elevated` directly on your phone in about two minutes on Android
   <img src="images/wireless-debugging.png" alt="Setting up Elevated mode via Wireless Debugging in NectarLink for Android" width="760">
 </p>
 
-1. Open **NectarLink** on your phone and go to **Settings › Permissions › Control from your PC**.
-2. On the **Elevated** card, tap **Set up**.
+1. Open **NectarLink** on your phone and go to **Settings › Power and permissions**.
+2. Under **Elevated**, tap **Set up**.
 3. If **Developer options** is not enabled on your phone yet, open Android's **Settings › About phone** and tap **Build number** 7 times until Android confirms you are a developer.
 4. Tap **Open Developer options** in NectarLink. Scroll down to **Wireless debugging**, turn the switch **On**, and tap the words **Wireless debugging** to open its sub-screen.
 5. Tap **Pair device with pairing code**. A dialog appears showing a 6-digit Wi-Fi pairing code.
 6. Do not close that dialog. Pull down the notification shade at the top of your screen, find NectarLink's **Pair NectarLink with Wireless debugging** notification, tap **Enter code**, type the 6-digit code, and send it.
+   If the notification shows no field to type in (some Xiaomi tablets on MIUI 13 do this), tap **Type in app** instead. Settings drops the code when another window covers it, so on a tablet put Settings and NectarLink side by side in split screen first, or tap **Open Settings beside this** in NectarLink's code box, then open the pairing code again and type it there.
 7. NectarLink pairs with Wireless Debugging and starts the `Elevated` helper immediately. After this one-time pairing, NectarLink automatically restarts `Elevated` in the background whenever you reconnect to Wi-Fi or reboot your phone.
 
 **On Xiaomi, Redmi and POCO phones**, also turn on **USB debugging (Security settings)** in **Developer options**. Without it, the phone ignores taps and typing from your PC, even though mirroring works.
@@ -206,3 +215,5 @@ You can set up `Elevated` directly on your phone in about two minutes on Android
 This needs `adb` running on the PC, as in [Method 3](#method-3-plug-in-a-usb-cable-auto-pair).
 
 If you connect your phone to your PC with a USB cable and have **USB debugging** enabled in Developer options, NectarLink on your PC can start the `Elevated` helper on your phone over `adb` automatically without needing the Wi-Fi pairing code step.
+
+While the cable is in, the phone keeps to it: it asks the PC before Wireless debugging, even when it's also set up for Wireless debugging, and Wi-Fi coming on or going off doesn't move `Elevated` off the cable. The helper runs until you unplug the phone, turn `Elevated` off or quit NectarLink on the PC.

@@ -23,12 +23,13 @@ use std::time::{Duration, Instant};
 
 use iroh::endpoint::{RecvStream, SendStream, VarInt};
 use nectarlink_protocol::{
-    DeviceId, Envelope, ErrorCode, PacketKind,
+    DeviceId, Envelope, ErrorCode, MAX_FRAME_LEN, PacketKind,
     messages::{
-        MirrorAudioConfig, MirrorConfig, MirrorDisplay, MirrorDisplays, MirrorInput, MirrorNotice,
-        MirrorPower, MirrorResize, MirrorRotate, MirrorSession, MirrorSound, MirrorStart, MirrorVolume,
-        PhoneApp, PhoneApps, PointerAt, PointerEdge, PointerEnter, PointerMove, PointerScreen, StreamHeader,
-        mirror, types,
+        AppManage, AppsQuery, MirrorAudioConfig, MirrorConfig, MirrorDisplay, MirrorDisplays, MirrorInput,
+        MirrorNotice, MirrorOpenNotification, MirrorPower, MirrorResize, MirrorRotate, MirrorSession,
+        MirrorSound, MirrorStart, MirrorStop, MirrorVolume, MirrorWindow, MirrorWindows, PhoneApp, PhoneApps,
+        PointerAt, PointerEdge, PointerEnter, PointerMove, PointerScreen, StreamHeader, app_manage, mirror,
+        types,
     },
     read_video_packet, video_packet_header, write_frame,
 };
@@ -46,7 +47,7 @@ fn is_local_desktop(shared: &Shared) -> bool {
     matches!(crate::features::role_of(&local.device), Some(crate::features::Role::Desktop))
 }
 
-fn pc_mirror_allowed(shared: &Shared, peer: &DeviceId) -> bool {
+pub(crate) fn pc_mirror_allowed(shared: &Shared, peer: &DeviceId) -> bool {
     shared.toggle_on(peer, PC_MIRROR_TOGGLE)
         || shared.pc_mirror_sessions.lock().unwrap_or_else(|e| e.into_inner()).contains(peer)
 }
@@ -68,6 +69,66 @@ const TRIP_MEMORY: Duration = Duration::from_secs(10);
 /// Icons in a `mirror.apps` answer, at most, in bytes: the rest go without
 /// (the answer stays well inside a frame).
 const ICONS_BUDGET: usize = 768 * 1024;
+/// Room a `mirror.apps` answer leaves in its frame, for the envelope around
+/// it: [`fit_apps`] drops icons, then apps, until the rest fits.
+const APPS_FRAME_MARGIN: usize = 16 * 1024;
+/// How long a PC waits for a phone to do something to one of its apps: it
+/// checks the result before it answers.
+pub(crate) const APP_MANAGE_TIMEOUT: Duration = Duration::from_secs(20);
+
+/// Why a phone didn't do what a PC asked of one of its apps
+/// (`mirror.apps.manage`, #762), as its platform says.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum AppManageRefusal {
+    /// The phone's "Manage apps from this PC" switch is off for that PC.
+    #[error("Manage apps from this PC is off on the phone")]
+    SwitchOff,
+    /// The phone never does that to this app.
+    #[error("the phone doesn't do this to that app")]
+    Protected,
+    /// Not on this phone, or not on its Android.
+    #[error("the phone can't do this")]
+    Unsupported,
+    /// It tried and it didn't work. The reason is for logs and never names
+    /// the app.
+    #[error("it didn't work: {0}")]
+    Failed(String),
+}
+
+/// Why a PC's `mirror.apps.manage` didn't happen: the phone's own reasons,
+/// which the PC tells its user, or any other error.
+#[derive(Debug, thiserror::Error)]
+pub enum AppManageError {
+    /// "Manage apps from this PC" is off on the phone.
+    #[error("Manage apps from this PC is off on the phone")]
+    SwitchOff,
+    /// The phone never does that to this app.
+    #[error("the phone doesn't do this to that app")]
+    Protected,
+    #[error(transparent)]
+    Other(#[from] Error),
+}
+
+impl AppManageError {
+    /// The phone's answer, read: its own refusals by code, anything else as
+    /// any other request's would be.
+    pub(crate) fn from_reply(reply: &Envelope) -> std::result::Result<(), Self> {
+        match reply.expect(types::OK) {
+            Ok(()) => Ok(()),
+            Err(nectarlink_protocol::ProtocolError::Remote { code: ErrorCode::Other(code), .. })
+                if code == app_manage::SWITCH_OFF =>
+            {
+                Err(Self::SwitchOff)
+            }
+            Err(nectarlink_protocol::ProtocolError::Remote { code: ErrorCode::Other(code), .. })
+                if code == app_manage::PROTECTED =>
+            {
+                Err(Self::Protected)
+            }
+            Err(e) => Err(Self::Other(e.into())),
+        }
+    }
+}
 
 /// What the PC's app gets of a mirroring stream. Called from the core's
 /// threads; must return quickly (hand the work to a thread of its own).
@@ -102,8 +163,45 @@ impl std::fmt::Debug for dyn MirrorSink {
 
 // ---- The PC ----
 
+/// Whether `options` asks for a PC's screen itself: not an app window, a
+/// player (Play on phone) or a phone's sound on its own.
+fn is_screen_view(options: &MirrorStart) -> bool {
+    options.session == mirror::SCREEN
+        && options.app.is_none()
+        && options.watch.is_none()
+        && !options.sound_only
+}
+
+/// A phone's view of a PC's screen asks for the PC's sound only from a PC
+/// that sends it ([`mirror::CAPTURE_SOUND`]): any other gets the screen alone.
+fn pc_sound_if_offered(mut options: MirrorStart, offered: bool) -> MirrorStart {
+    if options.audio && is_screen_view(&options) && !offered {
+        options.audio = false;
+    }
+    options
+}
+
+/// The notification that opened an app window goes only to a phone that
+/// opens its screen there ([`mirror::NOTIFICATION_LINK`], #879); without it
+/// the app opens as it would from its icon.
+fn without_unoffered_notification(options: MirrorStart, offered: bool) -> MirrorStart {
+    if offered { options } else { MirrorStart { notification_key: None, ..options } }
+}
+
 pub(crate) async fn start(shared: &Shared, session: &Session, options: MirrorStart) -> Result<()> {
-    let allowed = if is_local_desktop(shared) {
+    let desktop = is_local_desktop(shared);
+    // A phone asking a PC for its screen: with its sound only if the PC sends it.
+    let options = if desktop {
+        options
+    } else {
+        pc_sound_if_offered(options, peer_offers(shared, &session.peer, mirror::CAPTURE_SOUND))
+    };
+    // The app opens all the same on a phone that can't open the notification's screen.
+    let options = without_unoffered_notification(
+        options,
+        peer_offers(shared, &session.peer, mirror::NOTIFICATION_LINK),
+    );
+    let allowed = if desktop {
         shared.toggle_on(&session.peer, TOGGLE)
     } else {
         shared.store.toggle(&session.peer, PC_MIRROR_TOGGLE)?.unwrap_or(true)
@@ -124,7 +222,13 @@ pub(crate) async fn start(shared: &Shared, session: &Session, options: MirrorSta
         );
         return Err(Error::Protocol("invalid mirroring options".into()));
     }
-    if options.audio_routes.is_some() && !shared.offers(&session.peer, mirror::SOUND_ROUTES)? {
+    if options.window.is_some() && !peer_offers(shared, &session.peer, mirror::WINDOWS) {
+        return Err(Error::Unsupported);
+    }
+    if options.app_user.is_some() && !peer_offers(shared, &session.peer, mirror::APP_PROFILES) {
+        return Err(Error::Unsupported);
+    }
+    if options.audio_routes.is_some() && !peer_offers(shared, &session.peer, mirror::SOUND_ROUTES) {
         return Err(Error::Unsupported);
     }
     let env = Envelope::new(types::MIRROR_START, &options)?;
@@ -141,8 +245,23 @@ pub(crate) async fn notice(session: &Session, mirroring: u32, code: &str) -> Res
     session.send(Envelope::new(types::MIRROR_NOTICE, &body)?).await
 }
 
-pub(crate) async fn stop(session: &Session, mirroring: u32) -> Result<()> {
-    let env = Envelope::new(types::MIRROR_STOP, &MirrorSession { session: mirroring })?;
+/// `reason` trimmed and cut to what `mirror.stop` carries, whole characters only.
+pub(crate) fn cap_reason(reason: &str) -> String {
+    let reason = reason.trim();
+    let mut end = reason.len().min(MirrorStop::MAX_REASON);
+    while !reason.is_char_boundary(end) {
+        end -= 1;
+    }
+    reason[..end].trim_end().to_owned()
+}
+
+/// Ends a mirroring (`mirror.stop`); a phone may say why (`reason`).
+pub(crate) async fn stop(session: &Session, mirroring: u32, reason: Option<String>) -> Result<()> {
+    let body = MirrorStop { session: mirroring, reason };
+    if !body.is_valid() {
+        return Err(Error::Protocol("invalid mirror stop".into()));
+    }
+    let env = Envelope::new(types::MIRROR_STOP, &body)?;
     session.request(env, crate::session::REQUEST_TIMEOUT).await?.expect(types::OK)?;
     Ok(())
 }
@@ -168,6 +287,13 @@ pub(crate) async fn input(
     if !input.is_valid() {
         return Err(Error::Protocol("invalid input".into()));
     }
+    // A phone before #739 reads every finger as the first one, so it never
+    // hears of a second.
+    if let MirrorInput::Touch { pointer: 1.., .. } = input
+        && !shared.offers(&session.peer, mirror::TOUCH_MULTI)?
+    {
+        return Err(Error::Unsupported);
+    }
     session.send(input_envelope(&input, mirroring)?).await
 }
 
@@ -179,6 +305,28 @@ pub(crate) async fn request_keyframe(session: &Session, mirroring: u32) {
     if let Ok(env) = Envelope::new(types::MIRROR_KEYFRAME, &MirrorSession { session: mirroring }) {
         let _ = session.send(env).await;
     }
+}
+
+/// Opens a notification's screen (`key`) in the phone's app window
+/// `mirroring`, which is already open (#879). Not answered.
+pub(crate) async fn open_notification(
+    shared: &Shared,
+    session: &Session,
+    mirroring: u32,
+    key: String,
+) -> Result<()> {
+    if !shared.toggle_on(&session.peer, TOGGLE) {
+        return Err(Error::Denied);
+    }
+    let msg = MirrorOpenNotification { session: mirroring, key };
+    if !msg.is_valid() {
+        return Err(Error::Protocol("invalid notification to open".into()));
+    }
+    // A phone from before it would only answer that it doesn't know it.
+    if !peer_offers(shared, &session.peer, mirror::NOTIFICATION_LINK) {
+        return Err(Error::Unsupported);
+    }
+    session.send(Envelope::new(types::MIRROR_OPEN_NOTIFICATION, &msg)?).await
 }
 
 /// Resize an app window's display (`mirroring` != 0) on a phone.
@@ -255,13 +403,7 @@ fn pointer_allowed(shared: &Shared, session: &Session) -> Result<()> {
     if !shared.is_desktop(&session.peer) && !shared.toggle_on(&session.peer, TOGGLE) {
         return Err(Error::Denied);
     }
-    let offers = shared
-        .store
-        .get_peer(&session.peer)
-        .ok()
-        .flatten()
-        .is_some_and(|record| record.caps.contains(mirror::POINTER));
-    if !offers {
+    if !shared.store.peer_has_cap(&session.peer, mirror::POINTER).unwrap_or(false) {
         return Err(Error::Unsupported);
     }
     Ok(())
@@ -320,15 +462,29 @@ pub(crate) async fn pointer_leave(session: &Session) -> Result<()> {
 /// measures it.
 const POINTER_ENTER_TIMEOUT: Duration = Duration::from_secs(6);
 
-/// The apps a phone can open in their own windows or share audio from, by name.
-pub(crate) async fn apps(shared: &Shared, session: &Session) -> Result<Vec<PhoneApp>> {
+/// The apps a phone can open in windows of their own or share audio from, by
+/// name. With `with_off`, from a phone that looks after its apps for a PC,
+/// also the ones turned off on it (`off`), which only turn on again (#762).
+pub(crate) async fn apps(shared: &Shared, session: &Session, with_off: bool) -> Result<Vec<PhoneApp>> {
     if !shared.toggle_on(&session.peer, TOGGLE) {
         return Err(Error::Denied);
     }
-    let env = Envelope::empty(types::MIRROR_APPS);
+    let with_off = with_off && peer_offers(shared, &session.peer, mirror::APP_MANAGE);
+    // Phones before 0.1.7 ignore the body; the same goes without one.
+    let env = if with_off {
+        Envelope::new(types::MIRROR_APPS, &AppsQuery { off: true })?
+    } else {
+        Envelope::empty(types::MIRROR_APPS)
+    };
     let PhoneApps { mut apps } =
         session.request(env, crate::session::REQUEST_TIMEOUT).await?.expect_body(types::MIRROR_APPS)?;
-    apps.retain(|a| nectarlink_protocol::messages::is_package_name(&a.pkg));
+    sanitize_apps(&mut apps);
+    if !with_off {
+        apps.retain(|a| !a.off);
+    }
+    if !peer_offers(shared, &session.peer, mirror::APP_PROFILES) {
+        apps.retain(|a| a.user_id.is_none());
+    }
     apps.truncate(mirror::MAX_APPS);
     for app in &mut apps {
         app.label = app.label.chars().take(100).collect();
@@ -336,17 +492,27 @@ pub(crate) async fn apps(shared: &Shared, session: &Session) -> Result<Vec<Phone
             app.icon = None;
         }
     }
-    apps.sort_by_cached_key(|a| a.label.to_lowercase());
+    apps.sort_by_cached_key(|a| (a.label.to_lowercase(), a.user_id.unwrap_or(0)));
     Ok(apps)
 }
 
-/// A PC's screens, for picking the one to view; none from a PC that
-/// doesn't offer `mirror.displays` (it shares its main screen).
-pub(crate) async fn displays(shared: &Shared, session: &Session) -> Result<Vec<MirrorDisplay>> {
+/// The screens a PC offers this viewer; none from a PC that doesn't offer
+/// `mirror.displays` (it shares its main screen). A portal may only list them
+/// after sharing starts.
+pub(crate) async fn displays(
+    shared: &Shared,
+    session: &Session,
+    want_previews: bool,
+) -> Result<Vec<MirrorDisplay>> {
     if !shared.offers(&session.peer, mirror::DISPLAYS)? {
         return Ok(Vec::new());
     }
-    let env = Envelope::new(types::MIRROR_DISPLAYS, &MirrorDisplays::default())?;
+    // An empty body asks for the list without previews (#1024).
+    let env = if want_previews {
+        Envelope::new(types::MIRROR_DISPLAYS, &MirrorDisplays { want_previews, ..Default::default() })?
+    } else {
+        Envelope::empty(types::MIRROR_DISPLAYS)
+    };
     let answer: MirrorDisplays =
         session.request(env, crate::session::REQUEST_TIMEOUT).await?.expect_body(types::MIRROR_DISPLAYS)?;
     if !answer.is_valid() {
@@ -355,9 +521,23 @@ pub(crate) async fn displays(shared: &Shared, session: &Session) -> Result<Vec<M
     Ok(answer.displays)
 }
 
+pub(crate) async fn windows(shared: &Shared, session: &Session) -> Result<Vec<MirrorWindow>> {
+    if !shared.offers(&session.peer, mirror::WINDOWS)? {
+        return Ok(Vec::new());
+    }
+    let env =
+        Envelope::new(types::MIRROR_WINDOWS, &MirrorWindows { want_previews: true, ..Default::default() })?;
+    let answer: MirrorWindows =
+        session.request(env, crate::session::REQUEST_TIMEOUT).await?.expect_body(types::MIRROR_WINDOWS)?;
+    if !answer.is_valid() {
+        return Err(Error::Protocol("invalid window list".into()));
+    }
+    Ok(answer.windows)
+}
+
 /// A phone opened a video stream (its header already read). Its first
 /// packet says which mirroring it is.
-pub(crate) async fn receive(shared: Arc<Shared>, peer: DeviceId, mut send: SendStream, mut recv: RecvStream) {
+pub(crate) async fn receive(shared: Arc<Shared>, peer: DeviceId, mut send: SendStream, recv: RecvStream) {
     let refuse = |mut send: SendStream, mut recv: RecvStream| {
         let _ = send.reset(VarInt::from_u32(mirror::STOPPED));
         let _ = recv.stop(VarInt::from_u32(mirror::STOPPED));
@@ -371,6 +551,7 @@ pub(crate) async fn receive(shared: Arc<Shared>, peer: DeviceId, mut send: SendS
     if !shows || !allowed {
         return refuse(send, recv);
     }
+    let mut recv = tokio::io::BufReader::with_capacity(64 * 1024, recv);
     let first = match read_video_packet(&mut recv).await {
         Ok(Some(p)) if p.kind == PacketKind::Config => {
             let config = MirrorConfig::from_cbor(&p.data).ok().filter(|c| c.is_valid());
@@ -389,11 +570,11 @@ pub(crate) async fn receive(shared: Arc<Shared>, peer: DeviceId, mut send: SendS
         }
     };
     let Some(config) = first else {
-        return refuse(send, recv);
+        return refuse(send, recv.into_inner());
     };
     let mirroring = config.session;
     let Some(sink) = shared.platform.mirror_sink(&peer, mirroring) else {
-        return refuse(send, recv);
+        return refuse(send, recv.into_inner());
     };
     // Ready to be stopped before anyone hears it's showing: a stop sent the
     // moment it appears must not be lost.
@@ -426,9 +607,9 @@ pub(crate) async fn receive(shared: Arc<Shared>, peer: DeviceId, mut send: SendS
     if reports {
         let _ = send.write_all(&[1]).await;
     }
-    loop {
+    let end = loop {
         let packet = tokio::select! {
-            _ = stopped.notified() => break,
+            _ = stopped.notified() => break ShowEnd::Here,
             packet = read_video_packet(&mut recv) => packet,
         };
         match packet {
@@ -436,21 +617,20 @@ pub(crate) async fn receive(shared: Arc<Shared>, peer: DeviceId, mut send: SendS
                 Ok(config) if config.is_valid() && config.session == mirroring => sink.config(config),
                 _ => {
                     tracing::warn!("a phone sent a video format this PC can't show");
-                    break;
+                    break ShowEnd::BadFormat;
                 }
             },
             Ok(Some(p)) => sink.packet(p.kind == PacketKind::Keyframe, p.time_us, p.data),
-            Ok(None) => break,
-            Err(e) => {
-                tracing::debug!(error = %e, "mirroring stream ended");
-                break;
-            }
+            Ok(None) => break ShowEnd::SenderEnded,
+            Err(e) => break ShowEnd::Failed(e.to_string()),
         }
         if reports && send.write_all(&[1]).await.is_err() {
-            break;
+            break ShowEnd::ReportFailed;
         }
-    }
-    let _ = recv.stop(VarInt::from_u32(mirror::STOPPED));
+    };
+    // Which side ended it and why (#1113).
+    end.log(&peer, mirroring, "video", started_at);
+    let _ = recv.into_inner().stop(VarInt::from_u32(mirror::STOPPED));
     let _ = send.finish();
     if let Some(row_id) = tl_row {
         shared.finish_timeline_session(row_id, started_at.elapsed().as_secs().max(1));
@@ -488,6 +668,7 @@ pub(crate) async fn receive_audio(
         let _ = recv.stop(VarInt::from_u32(mirror::STOPPED));
         return;
     };
+    let mut recv = tokio::io::BufReader::with_capacity(16 * 1024, recv);
     // Inspect the config before taking over this peer's audio stream. A stale
     // request can finish opening after a new request or after playback stopped.
     let first = tokio::time::timeout(crate::session::REQUEST_TIMEOUT, read_video_packet(&mut recv)).await;
@@ -505,17 +686,18 @@ pub(crate) async fn receive_audio(
     }) else {
         tracing::debug!(routed, "ignoring an unexpected or invalid mirrored sound config");
         let _ = send.reset(VarInt::from_u32(mirror::STOPPED));
-        let _ = recv.stop(VarInt::from_u32(mirror::STOPPED));
+        let _ = recv.into_inner().stop(VarInt::from_u32(mirror::STOPPED));
         return;
     };
     let stopped = shared.new_mirror_stop(&peer, mirror::SCREEN, mirror::OP_AUDIO);
+    let started_at = std::time::Instant::now();
     let frame_bytes = config.frame_bytes();
     let routes = config.routes.clone();
     sink.audio_config(config);
-    loop {
+    let end = loop {
         let packet = tokio::select! {
             biased;
-            _ = stopped.notified() => break,
+            _ = stopped.notified() => break ShowEnd::Here,
             packet = read_video_packet(&mut recv) => packet,
         };
         match packet {
@@ -528,7 +710,7 @@ pub(crate) async fn receive_audio(
                     });
                 if !valid {
                     tracing::warn!("a phone sent an invalid routed sound packet");
-                    break;
+                    break ShowEnd::BadFormat;
                 }
                 sink.audio(p.time_us, p.data);
             }
@@ -540,18 +722,16 @@ pub(crate) async fn receive_audio(
                 }
                 _ => {
                     tracing::warn!("a phone sent a sound format this PC can't play");
-                    break;
+                    break ShowEnd::BadFormat;
                 }
             },
             Ok(Some(p)) => sink.audio(p.time_us, p.data),
-            Ok(None) => break,
-            Err(e) => {
-                tracing::debug!(error = %e, "mirrored sound ended");
-                break;
-            }
+            Ok(None) => break ShowEnd::SenderEnded,
+            Err(e) => break ShowEnd::Failed(e.to_string()),
         }
-    }
-    let _ = recv.stop(VarInt::from_u32(mirror::STOPPED));
+    };
+    end.log(&peer, mirror::SCREEN, "sound", started_at);
+    let _ = recv.into_inner().stop(VarInt::from_u32(mirror::STOPPED));
     let _ = send.finish();
     if shared.clear_mirror_stop(&peer, mirror::SCREEN, mirror::OP_AUDIO, &stopped) {
         sink.audio_ended();
@@ -576,6 +756,27 @@ pub(crate) async fn handle(shared: &Arc<Shared>, session: &Arc<Session>, env: &E
             };
             session.send(reply.reply_to(env.id)).await?;
         }
+        types::MIRROR_WINDOWS => {
+            let reply = if !is_local_desktop(shared) || !shared.we_offer(mirror::WINDOWS) {
+                Envelope::error(ErrorCode::Unsupported, "this device doesn't list windows")
+            } else if !pc_mirror_allowed(shared, &peer) {
+                Envelope::error(ErrorCode::Denied, "this PC doesn't share its screen with this device")
+            } else {
+                let request: MirrorWindows = env.body()?;
+                let mut windows =
+                    tokio::task::spawn_blocking(move || platform.mirror_windows(request.want_previews))
+                        .await
+                        .unwrap_or_default();
+                windows.truncate(mirror::MAX_WINDOWS);
+                let body = MirrorWindows { windows, ..Default::default() };
+                if body.is_valid() {
+                    Envelope::new(types::MIRROR_WINDOWS, &body)?
+                } else {
+                    Envelope::error(ErrorCode::Internal, "invalid window list")
+                }
+            };
+            session.send(reply.reply_to(env.id)).await?;
+        }
         types::MIRROR_DISPLAYS => {
             // Only to a phone this PC shares its screen with.
             let reply = if !is_local_desktop(shared) || !shared.we_offer(mirror::DISPLAYS) {
@@ -583,10 +784,14 @@ pub(crate) async fn handle(shared: &Arc<Shared>, session: &Arc<Session>, env: &E
             } else if !pc_mirror_allowed(shared, &peer) {
                 Envelope::error(ErrorCode::Denied, "this PC doesn't share its screen with this device")
             } else {
-                let mut displays =
-                    tokio::task::spawn_blocking(move || platform.mirror_displays()).await.unwrap_or_default();
+                let request: MirrorDisplays = env.body()?;
+                let mut displays = tokio::task::spawn_blocking(move || {
+                    platform.mirror_displays(&peer, request.want_previews)
+                })
+                .await
+                .unwrap_or_default();
                 displays.truncate(mirror::MAX_DISPLAYS);
-                let body = MirrorDisplays { displays };
+                let body = MirrorDisplays { displays, ..Default::default() };
                 if body.is_valid() {
                     Envelope::new(types::MIRROR_DISPLAYS, &body)?
                 } else {
@@ -598,7 +803,16 @@ pub(crate) async fn handle(shared: &Arc<Shared>, session: &Arc<Session>, env: &E
         types::MIRROR_START => {
             let options: MirrorStart = env.body()?;
             let desktop = is_local_desktop(shared);
-            let needs = if options.sound_only {
+            // The PC's sound with its screen, while this PC sends it.
+            let options = if desktop {
+                pc_sound_if_offered(options, shared.we_offer(mirror::CAPTURE_SOUND))
+            } else {
+                options
+            };
+            let options = without_unoffered_notification(options, shared.we_offer(mirror::NOTIFICATION_LINK));
+            let needs = if desktop && options.window.is_some() {
+                mirror::WINDOWS
+            } else if options.sound_only {
                 mirror::SOUND
             } else if options.app.is_some() {
                 mirror::VIRTUAL_DISPLAY
@@ -616,7 +830,7 @@ pub(crate) async fn handle(shared: &Arc<Shared>, session: &Arc<Session>, env: &E
                 None if desktop => pc_mirror_allowed(shared, &peer),
                 None => shared.toggle_on(&peer, TOGGLE),
             };
-            let reply = if !options.is_valid() {
+            let reply = if !options.is_valid() || (!desktop && options.window.is_some()) {
                 Envelope::error(ErrorCode::BadMessage, "invalid mirroring options")
             } else if !allowed {
                 if desktop && options.app.is_none() && options.watch.is_none() {
@@ -627,6 +841,21 @@ pub(crate) async fn handle(shared: &Arc<Shared>, session: &Arc<Session>, env: &E
                 || (options.audio_routes.is_some() && !shared.we_offer(mirror::SOUND_ROUTES))
             {
                 Envelope::error(ErrorCode::Unsupported, "this device doesn't share that")
+            } else if options.app_user.is_some() && !shared.we_offer(mirror::APP_PROFILES) {
+                Envelope::error(ErrorCode::Unsupported, "this device doesn't support app profiles")
+            } else if let Some(Err(refusal)) = if desktop {
+                None
+            } else {
+                let what = if options.sound_only {
+                    crate::proximity::Trusted::Sound
+                } else if options.app.is_some() {
+                    crate::proximity::Trusted::AppWindow
+                } else {
+                    crate::proximity::Trusted::Mirror
+                };
+                Some(crate::proximity::check(shared, session, what).await)
+            } {
+                refusal
             } else {
                 let requested_session = options.session;
                 match tokio::task::spawn_blocking(move || platform.mirror_requested(&peer, &options))
@@ -650,7 +879,23 @@ pub(crate) async fn handle(shared: &Arc<Shared>, session: &Arc<Session>, env: &E
             session.send(reply.reply_to(env.id)).await?;
         }
         types::MIRROR_STOP => {
-            let MirrorSession { session: mirroring } = env.body()?;
+            let MirrorStop { session: mirroring, reason } = env.body()?;
+            // Why it ended, for the viewer's user; an overlong one is dropped,
+            // the stop still counts.
+            let reason = reason
+                .filter(|r| r.len() <= MirrorStop::MAX_REASON && !r.trim().is_empty())
+                .filter(|_| shared.we_offer(mirror::VIEW));
+            // The other side ended it (#1113): on a phone, the PC stopped
+            // watching; on a PC, the phone stopped sharing.
+            tracing::info!(
+                peer = %peer.short(),
+                session = mirroring,
+                with_reason = reason.is_some(),
+                "the other device stopped a mirroring"
+            );
+            if let Some(reason) = reason {
+                shared.emit(NodeEvent::MirrorEnded { device: peer, session: mirroring, reason });
+            }
             // The PC's side: stop showing; the phone's: stop sharing.
             shared.stop_showing(&peer, mirroring);
             shared.remove_outgoing_mirror_session(&peer, mirroring);
@@ -663,8 +908,11 @@ pub(crate) async fn handle(shared: &Arc<Shared>, session: &Arc<Session>, env: &E
             shared.emit(NodeEvent::Mirroring { device: peer, session: mirroring, on: false });
             // A stop followed immediately by a start must release the phone's old session
             // before the PC sends the next request.
+            let ordered = mirroring == mirror::SCREEN
+                && (platform.ordered_pc_mirror_control() || !is_local_desktop(shared));
             let stop = tokio::task::spawn_blocking(move || platform.mirror_stop_requested(&peer, mirroring));
-            if mirroring == mirror::SCREEN && !is_local_desktop(shared) {
+            if ordered {
+                // The next start must not be overtaken by this stop.
                 let _ = stop.await;
             }
             session.send(Envelope::empty(types::OK).reply_to(env.id)).await?;
@@ -690,6 +938,18 @@ pub(crate) async fn handle(shared: &Arc<Shared>, session: &Arc<Session>, env: &E
         types::MIRROR_KEYFRAME => {
             let MirrorSession { session: mirroring } = env.body()?;
             tokio::task::spawn_blocking(move || platform.mirror_keyframe_requested(&peer, mirroring));
+        }
+        types::MIRROR_OPEN_NOTIFICATION => {
+            let request: MirrorOpenNotification = env.body()?;
+            if request.is_valid()
+                && shared.toggle_on(&peer, TOGGLE)
+                && shared.we_offer(mirror::NOTIFICATION_LINK)
+            {
+                let MirrorOpenNotification { session: mirroring, key } = request;
+                tokio::task::spawn_blocking(move || {
+                    platform.mirror_open_notification(&peer, mirroring, &key)
+                });
+            }
         }
         types::MIRROR_RESIZE => {
             let resize: MirrorResize = env.body()?;
@@ -741,7 +1001,12 @@ pub(crate) async fn handle(shared: &Arc<Shared>, session: &Arc<Session>, env: &E
             let desktop = is_local_desktop(shared);
             let mirror_on =
                 if desktop { pc_mirror_allowed(shared, &peer) } else { shared.toggle_on(&peer, TOGGLE) };
-            let remote_input_on = !desktop || shared.toggle_on(&peer, crate::remote::TOGGLE);
+            // A phone takes the PC's taps and keys only while it's near (#862).
+            let remote_input_on = if desktop {
+                shared.toggle_on(&peer, crate::remote::TOGGLE)
+            } else {
+                shared.proximity_allows_now(&peer)
+            };
             let has_cap = shared.we_offer(needs);
             let allowed = mirror_on && remote_input_on && has_cap;
             if allowed && input.is_valid() {
@@ -779,6 +1044,44 @@ pub(crate) async fn handle(shared: &Arc<Shared>, session: &Arc<Session>, env: &E
                     Err(reason) => {
                         tracing::info!(reason, "an app wasn't uninstalled");
                         Envelope::error(ErrorCode::Internal, "the phone couldn't uninstall it")
+                    }
+                }
+            };
+            session.send(reply.reply_to(env.id)).await?;
+        }
+        types::MIRROR_APP_MANAGE => {
+            let request: AppManage = env.body()?;
+            let reply = if !shared.toggle_on(&peer, TOGGLE) {
+                Envelope::error(ErrorCode::Denied, "mirroring is off for this device")
+            } else if !shared.we_offer(mirror::APP_MANAGE) {
+                Envelope::error(ErrorCode::Unsupported, "this phone doesn't look after its apps for a PC")
+            } else if !request.is_valid() {
+                Envelope::error(ErrorCode::BadMessage, "not an app")
+            } else if !app_manage::is_action(&request.action) {
+                Envelope::error(ErrorCode::Unsupported, "this phone doesn't do that to its apps")
+            } else {
+                let AppManage { pkg, action } = request;
+                // The action goes in logs; the app never does.
+                let logged = action.clone();
+                match tokio::task::spawn_blocking(move || platform.app_manage_requested(&peer, &pkg, &action))
+                    .await
+                    .unwrap_or_else(|e| Err(AppManageRefusal::Failed(e.to_string())))
+                {
+                    Ok(()) => Envelope::empty(types::OK),
+                    Err(AppManageRefusal::SwitchOff) => Envelope::error(
+                        ErrorCode::Other(app_manage::SWITCH_OFF.into()),
+                        "Manage apps from this PC is off on the phone",
+                    ),
+                    Err(AppManageRefusal::Protected) => Envelope::error(
+                        ErrorCode::Other(app_manage::PROTECTED.into()),
+                        "the phone doesn't do this to that app",
+                    ),
+                    Err(AppManageRefusal::Unsupported) => {
+                        Envelope::error(ErrorCode::Unsupported, "the phone can't do this")
+                    }
+                    Err(AppManageRefusal::Failed(reason)) => {
+                        tracing::info!(action = %logged, reason, "a PC's request for an app didn't work");
+                        Envelope::error(ErrorCode::Internal, "the phone couldn't do it")
                     }
                 }
             };
@@ -829,16 +1132,33 @@ pub(crate) async fn handle(shared: &Arc<Shared>, session: &Arc<Session>, env: &E
             tokio::task::spawn_blocking(move || platform.pointer_leave(&peer));
         }
         types::MIRROR_APPS => {
+            // A phone that looks after its apps lists them for a PC even
+            // where it can't open them in windows (Android Go, #762).
+            let manages = shared.we_offer(mirror::APP_MANAGE);
             let reply = if !shared.toggle_on(&peer, TOGGLE) {
                 Envelope::error(ErrorCode::Denied, "mirroring is off for this device")
-            } else if !shared.we_offer(mirror::VIRTUAL_DISPLAY) && !shared.we_offer(mirror::SOUND_ROUTES) {
+            } else if !shared.we_offer(mirror::VIRTUAL_DISPLAY)
+                && !shared.we_offer(mirror::SOUND_ROUTES)
+                && !manages
+            {
                 Envelope::error(ErrorCode::Unsupported, "this device doesn't list its apps")
             } else {
-                match tokio::task::spawn_blocking(move || platform.phone_apps())
+                let peer_profiles = peer_offers(shared, &peer, mirror::APP_PROFILES);
+                // Turned-off apps only for a PC that asked: older ones would offer to open them.
+                let with_off = manages && env.body::<AppsQuery>().unwrap_or_default().off;
+                match tokio::task::spawn_blocking(move || platform.phone_apps(with_off))
                     .await
                     .unwrap_or_else(|e| Err(e.to_string()))
                 {
-                    Ok(apps) => Envelope::new(types::MIRROR_APPS, &PhoneApps { apps: fit_apps(apps) })?,
+                    Ok(mut apps) => {
+                        if !peer_profiles {
+                            apps.retain(|a| a.user_id.is_none() || a.user_id == Some(0));
+                        }
+                        if !with_off {
+                            apps.retain(|a| !a.off);
+                        }
+                        Envelope::new(types::MIRROR_APPS, &PhoneApps { apps: fit_apps(apps) })?
+                    }
                     Err(reason) => {
                         tracing::warn!(reason, "can't list the apps");
                         Envelope::error(ErrorCode::Internal, "the phone couldn't list its apps")
@@ -863,7 +1183,10 @@ fn pointer_taken(
     if !shared.we_offer(mirror::POINTER) {
         return Err((ErrorCode::Unsupported, "this device doesn't take the PC's mouse"));
     }
-    if shared.is_desktop(peer) && shared.we_offer(crate::remote::INPUT_INJECT) {
+    // Only a PC taking another PC's mouse. A phone with Elevated offers
+    // `input.inject` too, for another phone's touchpad (#651), but a PC's mouse
+    // beside it goes by its mirroring switch, as before (#895).
+    if we_are_desktop(shared) && shared.is_desktop(peer) && shared.we_offer(crate::remote::INPUT_INJECT) {
         if ask {
             return crate::remote::check_allowed(shared, peer);
         }
@@ -873,16 +1196,49 @@ fn pointer_taken(
             Err((ErrorCode::Denied, "remote input is turned off for this device"))
         };
     }
+    if !we_are_desktop(shared) && !shared.proximity_allows_now(peer) {
+        // The pointer crossing over is control from the PC (#862).
+        return Err((
+            ErrorCode::Other(crate::proximity::PHONE_AWAY.into()),
+            "this phone is away from the PC",
+        ));
+    }
     if !shared.toggle_on(peer, TOGGLE) {
         return Err((ErrorCode::Denied, "mirroring is off for this device"));
     }
     Ok(())
 }
 
+/// Whether this device is a PC (desktop or laptop), not a phone or tablet.
+fn we_are_desktop(shared: &Shared) -> bool {
+    let local = shared.local.read().unwrap_or_else(|e| e.into_inner());
+    crate::features::role_of(&local.device) == Some(crate::features::Role::Desktop)
+}
+
+/// Normalizes main user `0` -> `None`, drops invalid packages/users, clears
+/// unknown profile kinds, and keeps at most one entry per `(pkg, user_id)`.
+fn sanitize_apps(apps: &mut Vec<PhoneApp>) {
+    let mut seen = std::collections::HashSet::new();
+    apps.retain_mut(|a| {
+        if a.user_id == Some(0) {
+            a.user_id = None;
+        }
+        if a.user_id.is_none() || !a.profile_kind.as_deref().is_some_and(mirror::is_profile_kind) {
+            a.profile_kind = None;
+        }
+        // Turned off is for the main user's apps only (#762).
+        nectarlink_protocol::messages::is_package_name(&a.pkg)
+            && a.user_id.is_none_or(|u| (1..=mirror::MAX_APP_USER).contains(&u))
+            && !(a.off && a.user_id.is_some())
+            && seen.insert((a.pkg.clone(), a.user_id))
+    });
+}
+
 /// Apps within the limits: at most [`mirror::MAX_APPS`], icons small and
-/// within [`ICONS_BUDGET`] all together.
+/// within [`ICONS_BUDGET`] all together, and the whole answer inside one
+/// frame ([`MAX_FRAME_LEN`]): icons go first, last ones first, then apps.
 fn fit_apps(mut apps: Vec<PhoneApp>) -> Vec<PhoneApp> {
-    apps.retain(|a| nectarlink_protocol::messages::is_package_name(&a.pkg));
+    sanitize_apps(&mut apps);
     apps.truncate(mirror::MAX_APPS);
     let mut budget = ICONS_BUDGET;
     for app in &mut apps {
@@ -892,7 +1248,39 @@ fn fit_apps(mut apps: Vec<PhoneApp>) -> Vec<PhoneApp> {
             _ => app.icon = None,
         }
     }
-    apps
+    let limit = MAX_FRAME_LEN - APPS_FRAME_MARGIN;
+    loop {
+        let size = answer_size(&apps);
+        if size <= limit || apps.is_empty() {
+            return apps;
+        }
+        let mut over = size - limit;
+        let mut dropped = false;
+        for app in apps.iter_mut().rev() {
+            if over == 0 {
+                break;
+            }
+            if let Some(icon) = app.icon.take() {
+                over = over.saturating_sub(icon.len());
+                dropped = true;
+            }
+        }
+        if !dropped {
+            // No icons left: names alone, fewer of them. Can't happen
+            // within MAX_APPS, but the frame's limit holds regardless.
+            let keep = apps.len().saturating_mul(limit) / size.max(1);
+            apps.truncate(keep.min(apps.len().saturating_sub(1)));
+        }
+    }
+}
+
+/// The bytes a `mirror.apps` answer with `apps` takes on the wire.
+fn answer_size(apps: &[PhoneApp]) -> usize {
+    #[derive(serde::Serialize)]
+    struct Answer<'a> {
+        apps: &'a [PhoneApp],
+    }
+    Envelope::new(types::MIRROR_APPS, &Answer { apps }).map_or(usize::MAX, |env| env.to_cbor().len())
 }
 
 /// What became of a packet handed to [`MirrorStream::send`].
@@ -908,6 +1296,127 @@ pub enum MirrorSend {
     Closed,
 }
 
+/// Why this side ended a stream ([`MirrorStream::close_because`]), for the
+/// log: a fixed code, never a value (#1113).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MirrorEndReason {
+    /// Nothing more is known.
+    Stopped,
+    /// This device's user stopped it.
+    StoppedHere,
+    /// The viewer asked to stop (`mirror.stop`).
+    StoppedByViewer,
+    /// Paused for a banking app.
+    BankingPause,
+    /// What fed the stream (the screen capture, the Elevated helper) ended
+    /// by itself.
+    CaptureEnded,
+    /// What fed the stream failed.
+    CaptureFailed,
+    /// What fed the stream sent something that can't be right.
+    BadPacket,
+    /// A new session for the same viewer took its place.
+    Replaced,
+}
+
+impl MirrorEndReason {
+    /// The code the log writes.
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Stopped => "stopped",
+            Self::StoppedHere => "stopped_here",
+            Self::StoppedByViewer => "stopped_by_viewer",
+            Self::BankingPause => "banking_pause",
+            Self::CaptureEnded => "capture_ended",
+            Self::CaptureFailed => "capture_failed",
+            Self::BadPacket => "bad_packet",
+            Self::Replaced => "replaced",
+        }
+    }
+}
+
+/// How a stream's sending task ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum SendEnd {
+    /// This side closed it.
+    Here,
+    /// The viewer finished its side: it stopped watching.
+    ViewerStopped,
+    /// The viewer's side failed (the connection went, or it reset).
+    ViewerLost(String),
+    /// A write didn't finish in time.
+    WriteTimeout,
+    /// A write failed.
+    WriteFailed(String),
+    /// The stream was dropped without being closed.
+    Dropped,
+}
+
+impl SendEnd {
+    /// The log's reason code and the error, if any; `here` is what this side
+    /// said when it closed the stream.
+    fn describe(&self, here: Option<MirrorEndReason>) -> (&'static str, Option<&str>) {
+        match self {
+            Self::Here => (here.unwrap_or(MirrorEndReason::Stopped).code(), None),
+            Self::ViewerStopped => ("viewer_stopped", None),
+            Self::ViewerLost(error) => ("viewer_lost", Some(error.as_str())),
+            Self::WriteTimeout => ("write_timeout", None),
+            Self::WriteFailed(error) => ("write_failed", Some(error.as_str())),
+            Self::Dropped => ("dropped", None),
+        }
+    }
+}
+
+/// How this side stopped showing (or playing) a mirroring it received.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum ShowEnd {
+    /// Stopped here: closed on this device, stopped by the sender's
+    /// `mirror.stop`, or replaced by a newer stream.
+    Here,
+    /// The sender finished its stream.
+    SenderEnded,
+    /// The stream failed (the connection went, or it reset).
+    Failed(String),
+    /// The sender changed to a format this side can't use.
+    BadFormat,
+    /// What arrived couldn't be reported back.
+    ReportFailed,
+}
+
+impl ShowEnd {
+    /// The log's reason code and the error, if any.
+    fn describe(&self) -> (&'static str, Option<&str>) {
+        match self {
+            Self::Here => ("stopped_here", None),
+            Self::SenderEnded => ("sender_ended", None),
+            Self::Failed(error) => ("stream_failed", Some(error.as_str())),
+            Self::BadFormat => ("bad_format", None),
+            Self::ReportFailed => ("report_failed", None),
+        }
+    }
+
+    fn log(&self, peer: &DeviceId, mirroring: u32, kind: &'static str, started: std::time::Instant) {
+        let (reason, error) = self.describe();
+        tracing::info!(
+            peer = %peer.short(),
+            session = mirroring,
+            kind,
+            reason,
+            error,
+            secs = started.elapsed().as_secs(),
+            "a mirroring shown here ended"
+        );
+    }
+}
+
+/// What a stream's end is logged as: the device it went to and what it
+/// carried. Streams without one end without a line.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct StreamLog {
+    pub(crate) peer: DeviceId,
+    pub(crate) kind: &'static str,
+}
+
 /// A phone's video (or sound) stream to one PC.
 #[derive(Debug)]
 pub struct MirrorStream {
@@ -918,6 +1427,8 @@ pub struct MirrorStream {
     /// Wakes the sending task when the stream is closed, so it finishes the
     /// stream even if no more packets come.
     stop: Arc<tokio::sync::Notify>,
+    /// Why this side closed it, the first reason given.
+    ended_here: Arc<Mutex<Option<MirrorEndReason>>>,
     /// Frames are being dropped until a keyframe.
     resyncing: Mutex<bool>,
     /// Sound: each packet stands alone, so a dropped one needs no keyframe.
@@ -987,6 +1498,13 @@ impl MirrorStream {
     pub fn close(&self) {
         self.closed.store(true, Ordering::Release);
         self.stop.notify_one();
+    }
+
+    /// Ends the stream, saying why for the log. The first reason stays: a
+    /// later one is only the stop that followed it.
+    pub fn close_because(&self, why: MirrorEndReason) {
+        self.ended_here.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert(why);
+        self.close();
     }
 
     pub fn is_closed(&self) -> bool {
@@ -1103,7 +1621,7 @@ pub(crate) async fn open(
     if !allowed {
         return Err(Error::Denied);
     }
-    let (mut send, recv) = session.conn.open_bi().await.map_err(crate::error::net)?;
+    let (mut send, recv) = session.open_bi().await?;
     let op = if routed {
         mirror::OP_AUDIO_ROUTES
     } else if audio {
@@ -1133,7 +1651,8 @@ pub(crate) async fn open(
     } else {
         None
     };
-    Ok(MirrorStream::spawn_stream(send, recv, audio, paced, on_end))
+    let log = StreamLog { peer: session.peer, kind: if audio { "sound" } else { "screen" } };
+    Ok(MirrorStream::spawn_stream(send, recv, audio, paced, on_end, Some(log)))
 }
 
 /// Removes what a keyframe in `batch` replaces: sending it would only delay the
@@ -1148,10 +1667,15 @@ fn skip_to_keyframe(batch: &mut Vec<OutgoingPacket>) {
     });
 }
 
+/// Whether this device advertises capability `cap`.
+fn peer_offers(shared: &Shared, peer: &DeviceId, cap: &str) -> bool {
+    shared.store.peer_has_cap(peer, cap).unwrap_or(false)
+}
+
 /// Whether this device reports video packets as they arrive. Anything else
 /// mustn't be sent reports: it would take them for the end of the stream.
 fn peer_reports(shared: &Shared, peer: &DeviceId) -> bool {
-    shared.store.get_peer(peer).ok().flatten().is_some_and(|record| record.caps.contains(mirror::PACE))
+    peer_offers(shared, peer, mirror::PACE)
 }
 
 /// Send priorities: sound before video, as a gap in it is the more
@@ -1166,6 +1690,7 @@ impl MirrorStream {
         audio: bool,
         paced: bool,
         on_end: Option<(Arc<Shared>, i64, std::time::Instant)>,
+        log: Option<StreamLog>,
     ) -> MirrorStream {
         // Sound and video go out as soon as they're written; sound first.
         let _ = send.set_priority(if audio { AUDIO_PRIORITY } else { VIDEO_PRIORITY });
@@ -1181,15 +1706,18 @@ impl MirrorStream {
         let stopped = stop.clone();
         let link_rate = Arc::new(AtomicU64::new(0));
         let measured = link_rate.clone();
+        let ended_here = Arc::new(Mutex::new(None));
+        let said_here = ended_here.clone();
         tokio::spawn(async move {
+            let started = Instant::now();
             let mut pacer = paced.then(Pacer::default);
             let mut reports = [0u8; 256];
-            'stream: loop {
+            let end = 'stream: loop {
                 let now = Instant::now();
                 let hold = pacer.as_mut().is_some_and(|p| p.hold(now));
                 let check = pacer.as_ref().and_then(Pacer::next_check);
                 let next = tokio::select! {
-                    _ = stopped.notified() => break,
+                    _ = stopped.notified() => break 'stream SendEnd::Here,
                     // Each byte is a packet received. The other side stops
                     // reading (STOP_SENDING) when it's done watching.
                     read = recv.read(&mut reports) => match read {
@@ -1200,14 +1728,15 @@ impl MirrorStream {
                             }
                             continue;
                         }
-                        Ok(None) | Err(_) => break,
+                        Ok(None) => break 'stream SendEnd::ViewerStopped,
+                        Err(e) => break 'stream SendEnd::ViewerLost(e.to_string()),
                     },
                     () = tokio::time::sleep_until(check.unwrap_or(now).into()), if check.is_some() => continue,
                     next = packets.recv(), if !hold => next,
                 };
-                let Some(first) = next else { break };
+                let Some(first) = next else { break SendEnd::Dropped };
                 if done.load(Ordering::Acquire) {
-                    break;
+                    break SendEnd::Here;
                 }
                 let mut batch = vec![first];
                 if pacer.is_some() {
@@ -1219,7 +1748,7 @@ impl MirrorStream {
                 for OutgoingPacket { kind, time_us, data, last } in batch {
                     let Ok(header) = video_packet_header(kind, time_us, data.len()) else {
                         if last {
-                            break 'stream;
+                            break 'stream SendEnd::Here;
                         }
                         continue;
                     };
@@ -1233,16 +1762,32 @@ impl MirrorStream {
                     // A write that can't finish means megabytes are already waiting: the
                     // viewer is gone or the link is hopeless, and a stop mustn't wait on it.
                     let write_res = tokio::select! {
-                        _ = stopped.notified() => break 'stream,
-                        res = tokio::time::timeout(Duration::from_secs(5), written) => res,
+                        _ = stopped.notified() => break 'stream SendEnd::Here,
+                        res = tokio::time::timeout(WRITE_TIMEOUT, written) => res,
                     };
-                    if !matches!(write_res, Ok(Ok(()))) || last {
-                        break 'stream;
+                    match write_res {
+                        Ok(Ok(())) if !last => {}
+                        Ok(Ok(())) => break 'stream SendEnd::Here,
+                        Ok(Err(e)) => break 'stream SendEnd::WriteFailed(e.to_string()),
+                        Err(_) => break 'stream SendEnd::WriteTimeout,
                     }
                 }
-            }
+            };
             done.store(true, Ordering::Release);
             let _ = send.finish();
+            // Which side ended it and why (#1113): nothing said so before.
+            if let Some(log) = log {
+                let here = *said_here.lock().unwrap_or_else(|e| e.into_inner());
+                let (reason, error) = end.describe(here);
+                tracing::info!(
+                    peer = %log.peer.short(),
+                    kind = log.kind,
+                    reason,
+                    error,
+                    secs = started.elapsed().as_secs(),
+                    "a mirroring stream from here ended"
+                );
+            }
             if let Some((shared, row_id, started_at)) = on_end {
                 shared.finish_timeline_session(row_id, started_at.elapsed().as_secs().max(1));
             }
@@ -1252,12 +1797,17 @@ impl MirrorStream {
             closed,
             finishing: AtomicBool::new(false),
             stop,
+            ended_here,
             resyncing: Mutex::new(false),
             audio,
             link_rate,
         }
     }
 }
+
+/// How long a write may take before the stream ends: one that can't finish
+/// means megabytes are already waiting.
+const WRITE_TIMEOUT: Duration = Duration::from_secs(5);
 
 impl Shared {
     /// A new stop signal for the PC's reader of `peer`'s video or sound
@@ -1345,6 +1895,72 @@ mod tests {
         Duration::from_millis(n)
     }
 
+    fn screen_view(audio: bool) -> MirrorStart {
+        MirrorStart {
+            max_size: 1280,
+            fps: 30,
+            bitrate: 4_000_000,
+            audio,
+            session: mirror::SCREEN,
+            app: None,
+            stay_awake: false,
+            screen_off: false,
+            watch: None,
+            sound_only: false,
+            display: None,
+            app_user: None,
+            window: None,
+            no_prompt: false,
+            notification_key: None,
+            audio_routes: None,
+        }
+    }
+
+    #[test]
+    fn a_pcs_sound_comes_with_its_screen_only_where_it_is_sent() {
+        assert!(pc_sound_if_offered(screen_view(true), true).audio);
+        assert!(!pc_sound_if_offered(screen_view(true), false).audio, "a PC from before it");
+        assert!(!pc_sound_if_offered(screen_view(false), true).audio, "not asked for");
+        // Play on phone always has its sound; a phone's own sound isn't the PC's.
+        let watch = MirrorStart { watch: Some("chrome".into()), ..screen_view(true) };
+        assert!(pc_sound_if_offered(watch, false).audio);
+        let sound_only = MirrorStart { sound_only: true, ..screen_view(true) };
+        assert!(pc_sound_if_offered(sound_only, false).audio);
+        let app = MirrorStart { app: Some("com.example".into()), session: 3, ..screen_view(true) };
+        assert!(pc_sound_if_offered(app, false).audio);
+    }
+
+    #[test]
+    fn a_notification_goes_with_its_app_only_to_a_phone_that_opens_it() {
+        let app = MirrorStart {
+            app: Some("com.example.chat".into()),
+            session: 3,
+            notification_key: Some("0|com.example.chat|42|null|10123".into()),
+            ..screen_view(false)
+        };
+        assert_eq!(without_unoffered_notification(app.clone(), true), app);
+        // A phone from before it opens the app as from its icon.
+        let older = without_unoffered_notification(app.clone(), false);
+        assert_eq!(older.notification_key, None);
+        assert_eq!(MirrorStart { notification_key: app.notification_key.clone(), ..older }, app);
+    }
+
+    #[test]
+    fn stop_reasons_are_trimmed_and_cut_at_a_character() {
+        assert_eq!(
+            cap_reason(
+                "  Error: no such activity 
+"
+            ),
+            "Error: no such activity"
+        );
+        let long = "é".repeat(MirrorStop::MAX_REASON);
+        let cut = cap_reason(&long);
+        assert!(cut.len() <= MirrorStop::MAX_REASON && cut.len() >= MirrorStop::MAX_REASON - 1);
+        assert!(cut.chars().all(|c| c == 'é'));
+        assert_eq!(cap_reason("   "), "");
+    }
+
     #[test]
     fn video_is_held_only_once_it_is_too_far_ahead() {
         let t = Instant::now();
@@ -1428,6 +2044,8 @@ mod tests {
             queue,
             closed: Arc::default(),
             stop: Arc::default(),
+            ended_here: Arc::default(),
+            finishing: AtomicBool::new(false),
             resyncing: Mutex::new(false),
             audio: false,
             link_rate: Arc::default(),
@@ -1453,6 +2071,8 @@ mod tests {
             queue,
             closed: Arc::default(),
             stop: Arc::default(),
+            ended_here: Arc::default(),
+            finishing: AtomicBool::new(false),
             resyncing: Mutex::new(false),
             audio: true,
             link_rate: Arc::default(),
@@ -1472,6 +2092,8 @@ mod tests {
             queue,
             closed: Arc::default(),
             stop: Arc::default(),
+            ended_here: Arc::default(),
+            finishing: AtomicBool::new(false),
             resyncing: Mutex::new(false),
             audio: false,
             link_rate: Arc::default(),
@@ -1499,5 +2121,139 @@ mod tests {
         // Drain the queue so the Config send finishes.
         packets.recv().await;
         assert_eq!(config_send.await.unwrap(), MirrorSend::Queued);
+    }
+
+    #[test]
+    fn the_first_reason_given_for_closing_is_the_one_kept() {
+        let (queue, _packets) = mpsc::channel(1);
+        let stream = MirrorStream {
+            queue,
+            closed: Arc::default(),
+            stop: Arc::default(),
+            ended_here: Arc::default(),
+            finishing: AtomicBool::new(false),
+            resyncing: Mutex::new(false),
+            audio: false,
+            link_rate: Arc::default(),
+        };
+        stream.close_because(MirrorEndReason::CaptureEnded);
+        // The stop that follows the helper's end mustn't hide it (#1113).
+        stream.close_because(MirrorEndReason::StoppedHere);
+        stream.close();
+        assert!(stream.is_closed());
+        assert_eq!(*stream.ended_here.lock().unwrap(), Some(MirrorEndReason::CaptureEnded));
+        assert_eq!(stream.send(PacketKind::Frame, 0, vec![1]), MirrorSend::Closed);
+    }
+
+    #[test]
+    fn a_streams_end_says_which_side_ended_it() {
+        // Closed here: what this side said, or a plain stop.
+        assert_eq!(SendEnd::Here.describe(Some(MirrorEndReason::CaptureFailed)), ("capture_failed", None));
+        assert_eq!(SendEnd::Here.describe(None), ("stopped", None));
+        // Ended by the viewer or the link, whatever this side said after.
+        assert_eq!(
+            SendEnd::ViewerStopped.describe(Some(MirrorEndReason::StoppedHere)),
+            ("viewer_stopped", None)
+        );
+        assert_eq!(
+            SendEnd::ViewerLost("timed out".into()).describe(None),
+            ("viewer_lost", Some("timed out"))
+        );
+        assert_eq!(SendEnd::WriteTimeout.describe(None), ("write_timeout", None));
+        assert_eq!(SendEnd::WriteFailed("reset".into()).describe(None), ("write_failed", Some("reset")));
+        assert_eq!(SendEnd::Dropped.describe(None), ("dropped", None));
+        // And on the side that showed it.
+        assert_eq!(ShowEnd::Here.describe(), ("stopped_here", None));
+        assert_eq!(ShowEnd::SenderEnded.describe(), ("sender_ended", None));
+        assert_eq!(ShowEnd::Failed("closed".into()).describe(), ("stream_failed", Some("closed")));
+        assert_eq!(ShowEnd::BadFormat.describe(), ("bad_format", None));
+        assert_eq!(ShowEnd::ReportFailed.describe(), ("report_failed", None));
+    }
+
+    #[test]
+    fn end_reasons_are_distinct_codes_the_log_keeps() {
+        let codes: Vec<&str> = [
+            MirrorEndReason::Stopped,
+            MirrorEndReason::StoppedHere,
+            MirrorEndReason::StoppedByViewer,
+            MirrorEndReason::BankingPause,
+            MirrorEndReason::CaptureEnded,
+            MirrorEndReason::CaptureFailed,
+            MirrorEndReason::BadPacket,
+            MirrorEndReason::Replaced,
+        ]
+        .iter()
+        .map(|r| r.code())
+        .collect();
+        let unique: std::collections::HashSet<&&str> = codes.iter().collect();
+        assert_eq!(unique.len(), codes.len());
+        // Plain words: the private log writes them as they are.
+        assert!(codes.iter().all(|c| c.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')));
+        // The fields these lines use are ones the private log writes out.
+        for field in ["peer", "kind", "reason", "error", "session"] {
+            assert!(crate::diag::layer::SAFE_FIELDS.contains(&field), "{field}");
+        }
+    }
+
+    fn app(pkg: &str, label: &str, icon: usize) -> PhoneApp {
+        PhoneApp {
+            pkg: pkg.into(),
+            label: label.into(),
+            icon: (icon > 0).then(|| vec![7; icon]),
+            user_id: None,
+            profile_kind: None,
+            off: false,
+        }
+    }
+
+    #[test]
+    fn the_apps_answer_always_fits_in_a_frame() {
+        // As big as an answer gets: every app at the most it may say.
+        let label = "\u{1F600}".repeat(100);
+        let apps: Vec<PhoneApp> = (0..mirror::MAX_APPS)
+            .map(|i| app(&format!("com.{}.a{i}", "x".repeat(240)), &label, mirror::MAX_ICON_BYTES))
+            .collect();
+        let fitted = fit_apps(apps);
+        assert_eq!(fitted.len(), mirror::MAX_APPS, "names stay; icons go");
+        let env = Envelope::new(types::MIRROR_APPS, &PhoneApps { apps: fitted.clone() }).unwrap();
+        assert!(env.to_cbor().len() <= MAX_FRAME_LEN - APPS_FRAME_MARGIN, "{}", env.to_cbor().len());
+        assert!(fitted.iter().any(|a| a.icon.is_some()), "as many icons as fit");
+        // The first apps keep theirs; the last ones lose them first.
+        let first_without = fitted.iter().position(|a| a.icon.is_none()).unwrap();
+        assert!(fitted[first_without..].iter().all(|a| a.icon.is_none()));
+
+        // A usual phone's list goes as it is.
+        let usual: Vec<PhoneApp> = (0..120).map(|i| app(&format!("com.example.a{i}"), "App", 4096)).collect();
+        assert_eq!(fit_apps(usual.clone()), usual);
+    }
+
+    #[test]
+    fn only_main_user_apps_can_be_off() {
+        let work = |a: PhoneApp| PhoneApp { user_id: Some(10), profile_kind: Some("work".into()), ..a };
+        let mut apps = vec![
+            PhoneApp { off: true, ..app("com.example.chat", "Chat", 0) },
+            work(PhoneApp { off: true, ..app("com.example.chat", "Chat", 0) }),
+            work(app("com.example.mail", "Mail", 0)),
+        ];
+        sanitize_apps(&mut apps);
+        let kept: Vec<_> = apps.iter().map(|a| (a.pkg.as_str(), a.user_id, a.off)).collect();
+        assert_eq!(kept, [("com.example.chat", None, true), ("com.example.mail", Some(10), false)]);
+    }
+
+    #[test]
+    fn a_phones_refusals_reach_the_pc_as_themselves() {
+        let ok = Envelope::empty(types::OK);
+        assert!(AppManageError::from_reply(&ok).is_ok());
+        let off = Envelope::error(ErrorCode::Other(app_manage::SWITCH_OFF.into()), "off");
+        assert!(matches!(AppManageError::from_reply(&off), Err(AppManageError::SwitchOff)));
+        let protected = Envelope::error(ErrorCode::Other(app_manage::PROTECTED.into()), "no");
+        assert!(matches!(AppManageError::from_reply(&protected), Err(AppManageError::Protected)));
+        let denied = Envelope::error(ErrorCode::Denied, "mirroring is off");
+        assert!(matches!(AppManageError::from_reply(&denied), Err(AppManageError::Other(Error::Denied))));
+        let unsupported = Envelope::error(ErrorCode::Unsupported, "no");
+        assert!(matches!(
+            AppManageError::from_reply(&unsupported),
+            Err(AppManageError::Other(Error::Unsupported))
+        ));
     }
 }

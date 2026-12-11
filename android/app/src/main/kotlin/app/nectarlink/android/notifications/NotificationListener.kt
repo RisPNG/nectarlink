@@ -12,6 +12,8 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationManagerCompat
 import app.nectarlink.android.NectarlinkApplication
+import app.nectarlink.android.calls.CallDnd
+import app.nectarlink.android.ui.Preferences
 
 /**
  * Hands this phone's notifications to the core, which mirrors them to the
@@ -25,15 +27,21 @@ class NotificationListener : NotificationListenerService() {
     private val core get() = (application as NectarlinkApplication).core
     private val reader by lazy { NotificationReader(this) }
     private val limiter = LiveRateLimiter { notification -> core.notificationPosted(notification) }
-    private val worker = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+    private val worker = java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r ->
         Thread(r, "nectarlink-notif-reader").apply { isDaemon = true }
     }
 
     /** Keys already sent, so an update that shouldn't alert again doesn't. */
     private val sent = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+    @Volatile private var lastAppliedHint: Int? = null
 
     override fun onListenerConnected() {
+        if (Preferences.isAppQuit(this)) {
+            requestUnbind()
+            return
+        }
         instance = this
+        lastAppliedHint = null
         if (isPcActive()) applyHostHints(true)
         work {
             val snapshot = runCatching { activeNotifications?.toList().orEmpty() }.getOrDefault(emptyList())
@@ -41,7 +49,7 @@ class NotificationListener : NotificationListenerService() {
             limiter.clear()
             sent.clear()
             val (calls, others) = snapshot.partition { core.appCalls.isAppCall(it) }
-            calls.forEach(::reportCall)
+            calls.forEach { reportCall(it, ranking) }
             val items = others.mapNotNull { reader.read(it, ranking, update = false) }
             sent.addAll(items.map { it.key })
             core.notificationAccessChanged(true, items)
@@ -50,6 +58,7 @@ class NotificationListener : NotificationListenerService() {
 
     override fun onListenerDisconnected() {
         if (instance === this) instance = null
+        lastAppliedHint = null
         work {
             limiter.clear()
             sent.clear()
@@ -68,13 +77,13 @@ class NotificationListener : NotificationListenerService() {
         work {
             // A call in another app goes to PCs as a call, not a notification (#434).
             if (core.appCalls.isAppCall(sbn)) {
-                reportCall(sbn)
+                reportCall(sbn, rankingMap)
                 if (sent.remove(key)) core.notificationRemoved(key)
                 return@work
             }
             // A call's notification that stopped being one ("Call ended") ends it.
             core.appCalls.removed(sbn)
-            val notification = reader.read(sbn, rankingMap, update = key in sent)
+            val notification = reader.read(sbn, rankingMap, update = key in sent, livePost = true)
             if (notification == null) {
                 // Something we mirrored may have turned into something we don't
                 // (e.g. it became ongoing); take it away on the PC.
@@ -96,8 +105,15 @@ class NotificationListener : NotificationListenerService() {
         }
     }
 
-    private fun reportCall(sbn: StatusBarNotification) {
-        core.appCalls.posted(sbn, reader.callerName(sbn), { reader.callerPhoto(sbn) }, reader.appName(sbn.packageName))
+    private fun reportCall(sbn: StatusBarNotification, rankingMap: RankingMap?) {
+        // Do Not Disturb's own answer for this notification (#1058).
+        val matches = rankingMap?.let { map ->
+            val ranking = Ranking()
+            ranking.takeIf { map.getRanking(sbn.key, it) }?.matchesInterruptionFilter()
+        }
+        val quiet = CallDnd.quietByRanking(currentInterruptionFilter, matches)
+        val app = reader.appName(sbn.packageName)
+        core.appCalls.posted(sbn, reader.callerName(sbn), { reader.callerPhoto(sbn) }, app, quiet)
     }
 
     override fun onDestroy() {
@@ -115,15 +131,18 @@ class NotificationListener : NotificationListenerService() {
      */
     private fun work(task: () -> Unit) {
         try {
-            worker.execute(task)
+            worker.execute { if (!Preferences.isAppQuit(this)) task() }
         } catch (_: java.util.concurrent.RejectedExecutionException) {
         }
     }
 
     internal fun applyHostHints(pcActive: Boolean) {
         val quiet = pcActive && app.nectarlink.android.ui.Preferences.isQuietWhileUsingPc(this)
+        val hint = desiredHostHint(quiet)
+        if (!shouldApplyHostHint(hint, lastAppliedHint)) return
         runCatching {
-            requestListenerHints(if (quiet) HINT_HOST_DISABLE_NOTIFICATION_EFFECTS else 0)
+            requestListenerHints(hint)
+            lastAppliedHint = hint
         }
     }
 
@@ -146,6 +165,18 @@ class NotificationListener : NotificationListenerService() {
     internal fun active(): List<StatusBarNotification> =
         runCatching { activeNotifications?.toList().orEmpty() }.getOrDefault(emptyList())
 
+    /** Runs [task] on the worker after [delayMs], unless the listener has shut down or the app quit. */
+    internal fun scheduleAfter(delayMs: Long, task: () -> Unit) {
+        try {
+            worker.schedule(
+                { if (!Preferences.isAppQuit(this)) task() },
+                delayMs,
+                java.util.concurrent.TimeUnit.MILLISECONDS,
+            )
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+        }
+    }
+
     internal fun find(key: String): StatusBarNotification? =
         runCatching { getActiveNotifications(arrayOf(key)) }.getOrNull()?.firstOrNull()
 
@@ -156,34 +187,26 @@ class NotificationListener : NotificationListenerService() {
             private set
 
         @Volatile
-        private var pcActiveUntilMs: Long = 0L
-        private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
-        private val expirePcActive = Runnable {
-            if (!isPcActive()) {
-                instance?.applyHostHints(false)
-            }
-        }
+        private var pcActive: Boolean = false
 
-        fun isPcActive(): Boolean =
-            android.os.SystemClock.elapsedRealtime() < pcActiveUntilMs
+        fun isPcActive(): Boolean = pcActive
+
+        internal fun desiredHostHint(quiet: Boolean): Int =
+            if (quiet) HINT_HOST_DISABLE_NOTIFICATION_EFFECTS else 0
+
+        internal fun shouldApplyHostHint(desired: Int, lastApplied: Int?): Boolean =
+            desired != lastApplied
 
         /**
          * Updates whether the user is actively using a paired PC (`pc_active`
          * toggle). When active and the user turned on "Quiet while you use the
          * PC", Android's `HINT_HOST_DISABLE_NOTIFICATION_EFFECTS` silences the
          * phone's own notification sound and vibration; notifications still
-         * reach the PC either way.
+         * reach the PC either way. Cleared automatically when all PCs disconnect.
          */
         fun setPcActive(active: Boolean) {
-            mainHandler.removeCallbacks(expirePcActive)
-            if (active) {
-                pcActiveUntilMs = android.os.SystemClock.elapsedRealtime() + 65_000L
-                instance?.applyHostHints(true)
-                mainHandler.postDelayed(expirePcActive, 66_000L)
-            } else {
-                pcActiveUntilMs = 0L
-                instance?.applyHostHints(false)
-            }
+            pcActive = active
+            instance?.applyHostHints(active)
         }
 
         /** Applies the quiet setting again after it changed. */
@@ -210,8 +233,6 @@ class NotificationListener : NotificationListenerService() {
             }.getOrDefault(false)
         }
 
-        /** The app-op's name for `appops set`. */
-        const val OP_SENSITIVE_NAME = "RECEIVE_SENSITIVE_NOTIFICATIONS"
         private const val OP_SENSITIVE = "android:receive_sensitive_notifications"
 
         fun component(context: Context) = ComponentName(context, NotificationListener::class.java)

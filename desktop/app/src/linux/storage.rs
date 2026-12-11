@@ -4,6 +4,8 @@
 //! (`~/.config/gtk-3.0/bookmarks`) and KDE/freedesktop (`~/.local/share/user-places.xbel`)
 //! file manager sidebar bookmarks.
 
+#![allow(unsafe_code)]
+
 use std::{
     collections::{HashMap, HashSet},
     fs,
@@ -11,7 +13,7 @@ use std::{
         fd::{AsRawFd, FromRawFd, OwnedFd},
         unix::fs::{FileExt, OpenOptionsExt},
     },
-    path::{Component, Path, PathBuf},
+    path::{Path, PathBuf},
     process::{Command, Stdio},
     sync::{
         Arc, Mutex, MutexGuard, OnceLock,
@@ -24,7 +26,7 @@ use nectarlink_core::{DeviceId, LinkState, NodeEvent, StorageEntry};
 
 use crate::core_host;
 use crate::state::{Changes, CoreStatus};
-use crate::storage::{base_sync_dir, folder_names, relative_path_under_root, sanitize_folder_name};
+use crate::storage::{base_sync_dir, folder_names, sanitize_folder_name};
 
 const FUSE_KERNEL_VERSION: u32 = 7;
 const FUSE_KERNEL_MINOR_VERSION: u32 = 27;
@@ -64,6 +66,8 @@ const FUSE_CREATE: u32 = 35;
 const FUSE_DESTROY: u32 = 38;
 const FUSE_BATCH_FORGET: u32 = 42;
 const FUSE_RENAME2: u32 = 45;
+/// renameat2(2)'s flag: fail with EEXIST rather than replace.
+const RENAME_NOREPLACE: u32 = 1;
 
 const DT_DIR: u32 = 4;
 const DT_REG: u32 = 8;
@@ -551,29 +555,6 @@ fn remove_xbel_blocks_matching(existing: &str, predicate: impl Fn(&str) -> bool)
     out
 }
 
-/// Converts a local path inside `mount_root` into a normalized forward-slash relative remote path
-/// (`""` for `mount_root` itself). Returns `None` if `local_path` is outside `mount_root` or
-/// contains parent/current directory traversal components.
-pub fn to_remote_rel_path(mount_root: &Path, local_path: &Path) -> Option<String> {
-    if let Ok(stripped) = local_path.strip_prefix(mount_root) {
-        let mut parts: Vec<String> = Vec::new();
-        for comp in stripped.components() {
-            match comp {
-                Component::Normal(os) => {
-                    let s = os.to_string_lossy();
-                    if !s.is_empty() {
-                        parts.push(s.into_owned());
-                    }
-                }
-                Component::CurDir => {}
-                Component::ParentDir | Component::RootDir | Component::Prefix(_) => return None,
-            }
-        }
-        return Some(parts.join("/"));
-    }
-    relative_path_under_root(mount_root, local_path)
-}
-
 #[derive(Debug, Clone)]
 struct InodeMeta {
     is_dir: bool,
@@ -800,11 +781,13 @@ fn parent_and_name(rel_path: &str) -> (&str, &str) {
 }
 
 struct MountedDevice {
-    device: DeviceId,
     device_name: String,
     mount_path: PathBuf,
     stop: Arc<AtomicBool>,
     fuse_state: Arc<Mutex<FuseState>>,
+    /// The phone said a folder changed. Only the mount's thread touches its
+    /// state: it clears the cached listings before its next request.
+    cache_stale: AtomicBool,
     worker: Mutex<Option<std::thread::JoinHandle<()>>>,
     /// When the mount stopped working on its own: it failed to start, or
     /// something else unmounted it.
@@ -820,8 +803,11 @@ impl MountedDevice {
         lock(&self.died_at).is_some()
     }
 
+    /// Called with each core event: taking the state's lock here would wait
+    /// for whatever request the mount is busy with, and that request may be
+    /// waiting on the phone's answer, which this event holds up (#948).
     fn invalidate_cache(&self) {
-        lock(&self.fuse_state).invalidate_all();
+        self.cache_stale.store(true, Ordering::Release);
     }
 
     fn stop_and_join(&self) {
@@ -858,17 +844,6 @@ fn get_mounted_device(device: &DeviceId) -> Option<Arc<MountedDevice>> {
 
 pub fn mounted_path_for(device: &DeviceId) -> Option<PathBuf> {
     get_mounted_device(device).filter(|m| !m.is_dead()).map(|m| m.mount_path.clone())
-}
-
-pub fn sync_root_path_for(device: &DeviceId) -> Option<PathBuf> {
-    mounted_path_for(device)
-}
-
-pub fn open_in_explorer(device: &DeviceId) -> bool {
-    let Some(path) = mounted_path_for(device) else {
-        return false;
-    };
-    super::shell::open_folder(&path).is_ok()
 }
 
 fn gtk_bookmarks_path() -> Option<PathBuf> {
@@ -1226,7 +1201,7 @@ fn storage_errno(error: &nectarlink_core::Error) -> i32 {
     use nectarlink_core::Error;
     let (errno, kind) = match error {
         Error::Offline | Error::NotPaired => (libc::ENOTCONN, "offline"),
-        Error::Denied | Error::Declined => (libc::EACCES, "denied"),
+        Error::Denied | Error::Declined | Error::PhoneAway => (libc::EACCES, "denied"),
         Error::NotFound => (libc::ENOENT, "not found"),
         Error::Timeout => (libc::ETIMEDOUT, "timed out"),
         Error::Unsupported => (libc::EOPNOTSUPP, "unsupported"),
@@ -1280,7 +1255,7 @@ fn download_to_spool(device: DeviceId, rel_path: &str) -> Result<Spool, i32> {
 /// Gives an open file its spool, starting from the phone's copy, before the first
 /// change that keeps what's already there.
 fn load_for_writing(state_arc: &Arc<Mutex<FuseState>>, fh: u64) -> Result<(), i32> {
-    let (device, rel_path, size) = {
+    let (device, rel_path) = {
         let state = lock(state_arc);
         let Some(h) = state.handles.get(&fh) else {
             return Err(-libc::EBADF);
@@ -1288,10 +1263,11 @@ fn load_for_writing(state_arc: &Arc<Mutex<FuseState>>, fh: u64) -> Result<(), i3
         if h.spool.is_some() {
             return Ok(());
         }
-        let size = state.meta_by_ino.get(&h.nodeid).map_or(0, |m| m.size);
-        (state.device, h.rel_path.clone(), size)
+        (state.device, h.rel_path.clone())
     };
-    let spool = if size > 0 { download_to_spool(device, &rel_path)? } else { new_spool()? };
+    // Never trust the cached size here: the phone can fill an empty file after
+    // the listing was taken. Starting empty then would save over those bytes.
+    let spool = download_to_spool(device, &rel_path)?;
     let mut state = lock(state_arc);
     let Some(h) = state.handles.get_mut(&fh) else {
         return Err(-libc::EBADF);
@@ -1723,10 +1699,13 @@ fn handle_fuse_request(
             };
             let mut state = lock(state_arc);
             let dev = state.device;
+            let live = state.handles.get(&fh).is_some_and(|h| state.ino_to_path.contains_key(&h.nodeid));
             let pending = state.handles.get_mut(&fh).and_then(|h| {
                 let path = h.spool.as_ref().filter(|_| h.dirty)?.path.clone();
                 h.dirty = false;
-                Some((dev, h.rel_path.clone(), path))
+                // A file deleted, or replaced by a rename, while open: its
+                // writes must not bring it back or save over its replacement.
+                live.then(|| (dev, h.rel_path.clone(), path))
             });
             drop(state);
             // Requests are handled one at a time, so nothing writes to the spool
@@ -1753,9 +1732,12 @@ fn handle_fuse_request(
             let mut state = lock(state_arc);
             let removed = state.handles.remove(&rel_in.fh);
             let dev = state.device;
+            // As for a flush: a file that's gone keeps its unsaved writes to itself.
+            let live = removed.as_ref().is_some_and(|h| state.ino_to_path.contains_key(&h.nodeid));
             drop(state);
             if let Some(h) = removed
                 && h.dirty
+                && live
                 && let Some(spool) = &h.spool
             {
                 // Nothing can receive an error by now: the file has been closed.
@@ -1825,6 +1807,27 @@ fn handle_fuse_request(
                 send_fuse_reply(fuse_fd, hdr.unique, -libc::ENOTCONN, &[]);
                 return true;
             };
+            if hdr.opcode == FUSE_RMDIR {
+                // rmdir(2) may remove only an empty directory. `storage_delete`
+                // recursively removes a folder and everything in it, so a plain
+                // rmdir of a populated phone folder must stop here, not empty it.
+                let list_node = node.clone();
+                let list_path = child_rel.clone();
+                let listed = core_host::host()
+                    .runtime
+                    .block_on(async move { list_node.storage_list(dev, &list_path).await });
+                match listed {
+                    Ok(entries) if !entries.is_empty() => {
+                        send_fuse_reply(fuse_fd, hdr.unique, -libc::ENOTEMPTY, &[]);
+                        return true;
+                    }
+                    Ok(_) => {}
+                    Err(e) => {
+                        send_fuse_reply(fuse_fd, hdr.unique, storage_errno(&e), &[]);
+                        return true;
+                    }
+                }
+            }
             let child_clone = child_rel.clone();
             let res = core_host::host()
                 .runtime
@@ -1842,19 +1845,28 @@ fn handle_fuse_request(
             send_fuse_reply(fuse_fd, hdr.unique, 0, &[]);
         }
         FUSE_RENAME | FUSE_RENAME2 => {
-            let (newdir, names_offset) = if hdr.opcode == FUSE_RENAME {
+            let (newdir, names_offset, flags) = if hdr.opcode == FUSE_RENAME {
                 let Some(r) = read_struct::<FuseRenameIn>(body) else {
                     send_fuse_reply(fuse_fd, hdr.unique, -libc::EINVAL, &[]);
                     return true;
                 };
-                (r.newdir, std::mem::size_of::<FuseRenameIn>())
+                (r.newdir, std::mem::size_of::<FuseRenameIn>(), 0)
             } else {
                 let Some(r) = read_struct::<FuseRename2In>(body) else {
                     send_fuse_reply(fuse_fd, hdr.unique, -libc::EINVAL, &[]);
                     return true;
                 };
-                (r.newdir, std::mem::size_of::<FuseRename2In>())
+                (r.newdir, std::mem::size_of::<FuseRename2In>(), r.flags)
             };
+            // Swapping two names (RENAME_EXCHANGE) or leaving a whiteout isn't
+            // something the phone can do.
+            if flags & !RENAME_NOREPLACE != 0 {
+                send_fuse_reply(fuse_fd, hdr.unique, -libc::EINVAL, &[]);
+                return true;
+            }
+            // A plain rename replaces a file at the new name, as on a disk: a
+            // safe save (QSaveFile, KeePassXC) ends with one (#948).
+            let replace = flags & RENAME_NOREPLACE == 0;
             if body.len() <= names_offset {
                 send_fuse_reply(fuse_fd, hdr.unique, -libc::EINVAL, &[]);
                 return true;
@@ -1864,7 +1876,7 @@ fn handle_fuse_request(
                 return true;
             };
             let (dev, old_parent, new_parent, old_rel, new_rel) = {
-                let state = lock(state_arc);
+                let mut state = lock(state_arc);
                 let Some(old_parent) = state.ino_to_path.get(&hdr.nodeid).cloned() else {
                     send_fuse_reply(fuse_fd, hdr.unique, -libc::ENOENT, &[]);
                     return true;
@@ -1875,6 +1887,21 @@ fn handle_fuse_request(
                 };
                 let old_rel = join_rel_path(&old_parent, old_name);
                 let new_rel = join_rel_path(&new_parent, new_name);
+                if !replace && old_rel != new_rel {
+                    // The phone refuses either way; this says why (EEXIST).
+                    state.invalidate_dir(&new_parent);
+                    match fetch_dir_entries(&mut state, &new_parent) {
+                        Ok(entries) if entries.iter().any(|e| e.name.trim_matches('/') == new_name) => {
+                            send_fuse_reply(fuse_fd, hdr.unique, -libc::EEXIST, &[]);
+                            return true;
+                        }
+                        Ok(_) => {}
+                        Err(err) => {
+                            send_fuse_reply(fuse_fd, hdr.unique, err, &[]);
+                            return true;
+                        }
+                    }
+                }
                 (state.device, old_parent, new_parent, old_rel, new_rel)
             };
             let Some(node) = core_host::node() else {
@@ -1885,9 +1912,9 @@ fn handle_fuse_request(
             let new_clone = new_rel.clone();
             let res = core_host::host()
                 .runtime
-                .block_on(async move { node.storage_rename(dev, &old_clone, &new_clone).await });
-            if res.is_err() {
-                send_fuse_reply(fuse_fd, hdr.unique, -libc::EIO, &[]);
+                .block_on(async move { node.storage_rename(dev, &old_clone, &new_clone, replace).await });
+            if let Err(e) = res {
+                send_fuse_reply(fuse_fd, hdr.unique, storage_errno(&e), &[]);
                 return true;
             }
             let mut state = lock(state_arc);
@@ -1962,6 +1989,9 @@ fn mount_worker(mounted: &Arc<MountedDevice>) {
             continue;
         };
         let body = &buf[hdr_size..n];
+        if mounted.cache_stale.swap(false, Ordering::AcqRel) {
+            lock(&mounted.fuse_state).invalidate_all();
+        }
         if !handle_fuse_request(raw_fd, &mounted.fuse_state, hdr, body) {
             break;
         }
@@ -2077,11 +2107,11 @@ fn reconcile(desired: &[DesiredMount], disabled: &[(DeviceId, String)]) {
         let stop = Arc::new(AtomicBool::new(false));
         let fuse_state = Arc::new(Mutex::new(FuseState::new(*device)));
         let mounted = Arc::new(MountedDevice {
-            device: *device,
             device_name: name.clone(),
             mount_path,
             stop,
             fuse_state,
+            cache_stale: AtomicBool::new(false),
             worker: Mutex::new(None),
             died_at: Mutex::new(None),
         });
@@ -2260,17 +2290,6 @@ mod tests {
     }
 
     #[test]
-    fn to_remote_rel_path_converts_linux_mount_paths_to_slash_relative_paths() {
-        let root = Path::new("/home/alice/Nectarlink/Pixel 9");
-        assert_eq!(to_remote_rel_path(root, root), Some(String::new()));
-        assert_eq!(
-            to_remote_rel_path(root, Path::new("/home/alice/Nectarlink/Pixel 9/DCIM/Camera/IMG_001.jpg")),
-            Some("DCIM/Camera/IMG_001.jpg".to_owned())
-        );
-        assert_eq!(to_remote_rel_path(root, Path::new("/home/alice/Nectarlink/OtherPhone/DCIM")), None);
-    }
-
-    #[test]
     fn finds_a_mount_left_by_an_earlier_run() {
         let mounts = "sysfs /sys sysfs rw 0 0\n\
                       nectarlink /home/bee/Nectarlink/Pixel\\0409 fuse.nectarlink rw,nosuid,nodev 0 0\n\
@@ -2393,9 +2412,7 @@ mod tests {
     }
 
     #[test]
-    fn normalize_rel_path_rejects_parent_traversal() {
-        let root = Path::new("/home/alice/Nectarlink/Pixel 9");
-        assert_eq!(to_remote_rel_path(root, Path::new("/home/alice/Nectarlink/Pixel 9/../secret")), None);
+    fn parse_cstr_rejects_dot_names_and_paths() {
         assert_eq!(parse_cstr(b"..\0"), None);
         assert_eq!(parse_cstr(b".\0"), None);
         assert_eq!(parse_cstr(b"sub/dir\0"), None);

@@ -22,6 +22,16 @@ pub enum ConnectionPath {
     /// Over Bluetooth, when nothing else reaches the device: only light
     /// messages go over it (see [`crate::bluetooth::allows`]).
     Bluetooth,
+    /// A direct path over the phone's USB tethering (RNDIS or NCM): a USB
+    /// cable like [`ConnectionPath::Usb`], carried as a network (#726).
+    UsbNetwork,
+}
+
+impl ConnectionPath {
+    /// Over a USB cable, through adb's tunnel or the phone's USB tethering.
+    pub fn is_cable(self) -> bool {
+        matches!(self, ConnectionPath::Usb | ConnectionPath::UsbNetwork)
+    }
 }
 
 /// Connection state of a paired device.
@@ -33,7 +43,7 @@ pub enum LinkState {
 }
 
 /// A device this device is paired with.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct PairedDevice {
     pub id: DeviceId,
     pub info: DeviceInfo,
@@ -75,7 +85,7 @@ pub enum PairingFailure {
 }
 
 /// Progress of a pairing ceremony.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 #[allow(clippy::large_enum_variant, reason = "a few events per pairing; boxing would only add an allocation")]
 pub enum PairingEvent {
     /// Show this 6-digit code and ask the user to confirm it matches.
@@ -88,7 +98,7 @@ pub enum PairingEvent {
 }
 
 /// Everything the UI needs to know about.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum NodeEvent {
     DeviceAdded(PairedDevice),
     DeviceRemoved(DeviceId),
@@ -106,6 +116,13 @@ pub enum NodeEvent {
     },
     /// What works with a device changed (see `docs/architecture/capabilities.md`).
     Capabilities(CapabilityMatrix),
+    /// A paired device asks the user to allow something here (`perm.ask`,
+    /// docs/protocol/v0.md §7.5): `"power"`, `"permission:<id>"` or
+    /// `"allow:<toggle>"`. The app shows where to allow it.
+    PermissionAsked {
+        device: DeviceId,
+        what: String,
+    },
     Battery {
         device: DeviceId,
         battery: Battery,
@@ -208,6 +225,14 @@ pub enum NodeEvent {
         session: u32,
         code: String,
     },
+    /// A phone ended a mirroring shown here and said why (`mirror.stop`'s
+    /// `reason`): an app window's app couldn't start. `Mirroring` with `on:
+    /// false` follows.
+    MirrorEnded {
+        device: DeviceId,
+        session: u32,
+        reason: String,
+    },
     /// A phone's messages changed: in `thread`, or anywhere when `None`.
     SmsChanged {
         device: DeviceId,
@@ -225,10 +250,36 @@ pub enum NodeEvent {
         device: DeviceId,
         options: crate::MirrorStart,
     },
+    /// A phone's home-screen wallpaper arrived (after
+    /// [`Node::watch_wallpaper`](crate::Node::watch_wallpaper), and again
+    /// when it changes): a checked JPEG, or no picture and why.
+    Wallpaper {
+        device: DeviceId,
+        wallpaper: crate::Wallpaper,
+    },
     /// A paired phone's quick settings state (on connect and on change).
     PhoneToggles {
         device: DeviceId,
         toggles: crate::PhoneToggles,
+    },
+    /// Proximity awareness (#862). On a phone: its verdict for PC `device`
+    /// changed (or what it listens for). On a PC: what phone `device` said,
+    /// `None` once it disconnects.
+    Proximity {
+        device: DeviceId,
+        view: Option<crate::proximity::View>,
+    },
+    /// On a PC: phone `device` confirmed it moved away from this PC (`away`)
+    /// or came back, for the "When phone moves away" and "When phone comes
+    /// back" rules. Never from "can't tell" or the override.
+    PhoneWalked {
+        device: DeviceId,
+        away: bool,
+    },
+    /// On a phone: PC `pc` asked to change this phone's limits for it
+    /// ("Ask on phone"), so the app offers those settings.
+    ProximityAsked {
+        pc: DeviceId,
     },
     /// A paired PC's stored Wake-on-LAN info arrived, changed, or was cleared.
     WakeInfoChanged {
@@ -276,6 +327,16 @@ pub enum NodeEvent {
     CallAudioUplink {
         device: DeviceId,
         pcm: Vec<u8>,
+    },
+    /// A paired PC's test sound (`call.audio.test`): 16 kHz mono 16-bit PCM
+    /// for this phone's speaker. The core sends it back to the PC itself.
+    CallAudioTestUplink {
+        device: DeviceId,
+        pcm: Vec<u8>,
+    },
+    /// The test with a paired PC ended: the phone's speaker goes quiet.
+    CallAudioTestEnded {
+        device: DeviceId,
     },
     /// A paired PC requested a Continuity Camera capture on this phone.
     CameraCaptureRequested {

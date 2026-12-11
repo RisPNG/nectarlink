@@ -20,15 +20,16 @@ Item {
 
     readonly property var callLog: { try { return JSON.parse(PhoneCall.callLog) } catch (e) { return [] } }
     readonly property var contacts: { try { return JSON.parse(PhoneCall.contacts) } catch (e) { return [] } }
-    readonly property string query: search.text.trim().toLocaleLowerCase()
+    // Chinese names also match their pinyin (search.rs).
+    readonly property string query: search.text.trim()
 
     readonly property var shownCalls: query.length === 0 ? callLog
-        : callLog.filter(c => ((c.name || "") + " " + c.number).toLocaleLowerCase().indexOf(query) >= 0)
+        : callLog.filter(c => AppController.textMatches(query, (c.name || "") + " " + c.number, c.name || ""))
 
     readonly property var shownContacts: query.length === 0 ? contacts
         : contacts.filter(c => {
             const nums = (c.numbers || []).map(n => n.number + " " + (n.label || "")).join(" ")
-            return (c.name + " " + nums).toLocaleLowerCase().indexOf(query) >= 0
+            return AppController.textMatches(query, c.name + " " + nums, c.name)
         })
 
     // Digits for matching a typed number to a contact.
@@ -174,9 +175,9 @@ Item {
         visible: page.phoneOffline
         Icon {
             anchors.horizontalCenter: parent.horizontalCenter
-            width: 40; height: 40
+            size: 40
+            name: Icons.call
             stroke: 1.5
-            path: Icons.call
             color: Theme.surfaceContentVariant
         }
         Txt {
@@ -200,6 +201,7 @@ Item {
     // ---- Left pane: Recent calls and Contacts ----
     Item {
         id: list
+        anchors.left: parent.left
         visible: !page.phoneOffline
         width: Math.min(370, Math.max(280, page.width * 0.36))
         height: parent.height
@@ -248,8 +250,8 @@ Item {
                 anchors.left: parent.left
                 anchors.leftMargin: 12
                 anchors.verticalCenter: parent.verticalCenter
-                width: 16; height: 16
-                path: Icons.search
+                size: 18
+                name: Icons.search
                 color: Theme.surfaceContentVariant
             }
             TextInput {
@@ -259,7 +261,9 @@ Item {
                 anchors.right: clearSearch.left
                 anchors.verticalCenter: parent.verticalCenter
                 font.family: Theme.fontUi
-                font.pixelSize: 14
+                font.variableAxes: Theme.fieldAxes
+                font.pixelSize: Theme.textPx(14)
+                renderType: Theme.textRenderType
                 color: Theme.surfaceContent
                 selectionColor: Theme.primaryContainer
                 selectedTextColor: Theme.primaryContainerContent
@@ -271,7 +275,7 @@ Item {
                 }
                 Txt {
                     anchors.verticalCenter: parent.verticalCenter
-                    visible: search.text.length === 0
+                    visible: Theme.hintShown(search)
                     role: "body"
                     muted: true
                     text: page.tab === "recent" ? qsTr("Search calls") : qsTr("Search contacts")
@@ -311,9 +315,9 @@ Item {
                 visible: page.callLog.length === 0 && PhoneCall.logStatus !== "loading" && PhoneCall.logStatus !== "ready"
                 Icon {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    width: 32; height: 32
+                    size: 40
+                    name: Icons.call
                     stroke: 1.5
-                    path: Icons.call
                     color: Theme.surfaceContentVariant
                 }
                 Txt {
@@ -355,6 +359,8 @@ Item {
                 visible: page.callLog.length > 0 || PhoneCall.logStatus === "ready"
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
+                reuseItems: true
+                cacheBuffer: 480
                 model: page.shownCalls
                 onAtYEndChanged: if (atYEnd && PhoneCall.moreLog && count > 0) PhoneCall.loadOlder()
                 delegate: CallRow {
@@ -398,9 +404,9 @@ Item {
                 visible: page.contacts.length === 0 && PhoneCall.contactsStatus !== "loading" && PhoneCall.contactsStatus !== "ready"
                 Icon {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    width: 32; height: 32
+                    size: 40
+                    name: Icons.person
                     stroke: 1.5
-                    path: Icons.person
                     color: Theme.surfaceContentVariant
                 }
                 Txt {
@@ -441,6 +447,8 @@ Item {
                 visible: page.contacts.length > 0 || PhoneCall.contactsStatus === "ready"
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
+                reuseItems: true
+                cacheBuffer: 480
                 model: page.shownContacts
                 delegate: ContactRow {
                     width: contactList.width
@@ -455,6 +463,7 @@ Item {
                     text: page.query.length > 0 ? qsTr("No contacts match.") : qsTr("No contacts on this phone.")
                 }
             }
+            ScrollRail { flick: contactList }
         }
 
         Divider { anchors.right: parent.right; width: 1; height: parent.height }
@@ -498,6 +507,7 @@ Item {
                         height: 44
                         Item {
                             id: detailAvatar
+                            anchors.left: parent.left
                             width: 40; height: 40
                             anchors.verticalCenter: parent.verticalCenter
                             RoundedImage {
@@ -532,8 +542,8 @@ Item {
                                 Icon {
                                     anchors.verticalCenter: parent.verticalCenter
                                     visible: !!(page.selectedContact && page.selectedContact.starred)
-                                    width: 14; height: 14
-                                    path: Icons.star
+                                    size: 16
+                                    name: Icons.star
                                     color: Theme.primary
                                 }
                             }
@@ -644,7 +654,8 @@ Item {
                                 width: parent.width
                                 horizontalAlignment: TextInput.AlignHCenter
                                 font.family: Theme.fontMono
-                                font.pixelSize: 20
+                                font.pixelSize: Theme.textPx(20)
+                                renderType: Theme.textRenderType
                                 font.weight: 600
                                 color: Theme.surfaceContent
                                 selectionColor: Theme.primaryContainer
@@ -656,7 +667,7 @@ Item {
                                 Keys.onEnterPressed: page.placeCall(dialInput.text)
                                 Txt {
                                     anchors.centerIn: parent
-                                    visible: dialInput.text.length === 0
+                                    visible: Theme.hintShown(dialInput)
                                     role: "body"
                                     muted: true
                                     text: qsTr("Enter a number")
@@ -816,22 +827,51 @@ Item {
 
                     // Which SIM calls go out on, when the phone has more than one
                     // (otherwise Android asks on the phone, where nobody sees it).
-                    Row {
+                    // Stays on one row when the label and options fit inside the card;
+                    // otherwise puts the label above and wraps the options to fit.
+                    Item {
                         id: simChoice
                         readonly property var sims: { try { return JSON.parse(PhoneCall.sims || "[]") } catch (e) { return [] } }
+                        readonly property int inlineGap: Theme.space(5)
+                        readonly property int stackGap: Theme.space(4)
+                        readonly property bool fitsInline:
+                            Math.ceil(callWithLabel.implicitWidth) + inlineGap + simSegmented.unwrappedWidth <= width
                         visible: sims.length > 1 && PhoneCall.canDial
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        spacing: 10
+                        width: parent.width
+                        implicitHeight: fitsInline
+                            ? Math.max(callWithLabel.implicitHeight, simSegmented.implicitHeight)
+                            : callWithLabel.implicitHeight + stackGap + simSegmented.implicitHeight
+
                         Txt {
-                            anchors.verticalCenter: parent.verticalCenter
+                            id: callWithLabel
                             text: qsTr("Call with")
                             role: "body"
                             muted: true
+                            width: Math.min(Math.ceil(implicitWidth), simChoice.width)
+                            horizontalAlignment: simChoice.fitsInline ? Text.AlignLeft : Text.AlignHCenter
+                            // Inline, the label comes first: on the right in a
+                            // right-to-left language.
+                            readonly property real lead: Math.floor((simChoice.width - (width + simChoice.inlineGap + simSegmented.width)) / 2)
+                            x: simChoice.fitsInline
+                                ? (LayoutMirroring.enabled ? simChoice.width - lead - width : lead)
+                                : Math.floor((simChoice.width - width) / 2)
+                            y: simChoice.fitsInline
+                                ? Math.round((simChoice.height - height) / 2)
+                                : 0
                         }
                         Segmented {
+                            id: simSegmented
+                            maxWidth: simChoice.width
                             options: simChoice.sims.map(s => ({ value: s.id, label: s.label }))
                             value: PhoneCall.sim
                             onPicked: (v) => PhoneCall.chooseSim(v)
+                            x: simChoice.fitsInline
+                                ? (LayoutMirroring.enabled ? callWithLabel.x - simChoice.inlineGap - width
+                                    : callWithLabel.x + callWithLabel.width + simChoice.inlineGap)
+                                : Math.floor((simChoice.width - width) / 2)
+                            y: simChoice.fitsInline
+                                ? Math.round((simChoice.height - height) / 2)
+                                : callWithLabel.implicitHeight + simChoice.stackGap
                         }
                     }
 
@@ -856,8 +896,8 @@ Item {
                         spacing: 8
                         Icon {
                             anchors.verticalCenter: parent.verticalCenter
-                            width: 16; height: 16
-                            path: Icons.speaker
+                            size: 18
+                            name: Icons.speaker
                             color: PhoneCall.hfpConnected ? Theme.primary : Theme.surfaceContentVariant
                         }
                         Txt {
@@ -899,7 +939,9 @@ Item {
         property var previous: null
         readonly property bool newDay: !previous || new Date(previous.date).toDateString() !== new Date(entry.date).toDateString()
         readonly property bool missed: entry.direction === "missed"
-        readonly property string displayName: (entry.name && entry.name.length > 0) ? entry.name : entry.number
+        // A withheld number comes with no number at all.
+        readonly property string displayName: (entry.name && entry.name.length > 0) ? entry.name
+            : entry.number.length > 0 ? entry.number : qsTr("Unknown caller")
         readonly property bool named: !!(entry.name && entry.name.length > 0 && !/^[\d+(#*]/.test(entry.name))
         readonly property string durText: page.formatDuration(entry.duration)
         readonly property string dirLabel: entry.direction === "missed" ? qsTr("Missed")
@@ -956,7 +998,8 @@ Item {
 
             Item {
                 id: callFace
-                x: 20
+                anchors.left: parent.left
+                anchors.leftMargin: 20
                 anchors.verticalCenter: parent.verticalCenter
                 width: 40; height: 40
                 RoundedImage {
@@ -999,15 +1042,15 @@ Item {
                     spacing: 5
                     Icon {
                         anchors.verticalCenter: parent.verticalCenter
-                        width: 13; height: 13
-                        stroke: 2
-                        path: row.missed ? Icons.callMissed
+                        size: 16
+                        name: row.missed ? Icons.callMissed
                             : row.entry.direction === "outgoing" ? Icons.callOutgoing
                             : Icons.callIncoming
+                        stroke: 2
                         color: row.missed ? Theme.error : Theme.surfaceContentVariant
                     }
                     Txt {
-                        width: parent.width - 18
+                        width: parent.width - 21
                         role: "bodySmall"
                         color: row.missed ? Theme.error : Theme.surfaceContentVariant
                         elide: Text.ElideRight
@@ -1031,6 +1074,7 @@ Item {
                 IconButton {
                     width: 34; height: 34
                     iconPath: Icons.messages
+                    enabled: row.entry.number.length > 0
                     label: qsTr("Text %1").arg(row.displayName)
                     onClicked: page.startText(row.entry.number, row.entry.name || "")
                 }
@@ -1086,15 +1130,16 @@ Item {
 
         Row {
             id: sectionLabel
-            x: 20
+            anchors.left: parent.left
+            anchors.leftMargin: 20
             height: crow.showSection ? 28 : 0
             visible: crow.showSection
             spacing: 6
             Icon {
                 anchors.verticalCenter: parent.verticalCenter
                 visible: !!crow.contact.starred
-                width: 13; height: 13
-                path: Icons.star
+                size: 16
+                name: Icons.star
                 color: Theme.primary
             }
             Txt {
@@ -1124,7 +1169,8 @@ Item {
 
             Item {
                 id: contactFace
-                x: 20
+                anchors.left: parent.left
+                anchors.leftMargin: 20
                 anchors.verticalCenter: parent.verticalCenter
                 width: 40; height: 40
                 RoundedImage {
@@ -1165,8 +1211,8 @@ Item {
                     Icon {
                         anchors.verticalCenter: parent.verticalCenter
                         visible: !!crow.contact.starred
-                        width: 13; height: 13
-                        path: Icons.star
+                        size: 16
+                        name: Icons.star
                         color: Theme.primary
                     }
                 }

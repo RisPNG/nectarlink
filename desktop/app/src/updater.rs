@@ -10,8 +10,15 @@
 //! Any signed-in user may start it, so updates need no prompt. With
 //! automatic updates on, the app starts it at a quiet moment (nobody at the
 //! PC, nothing being mirrored, sent or called); "Update" starts it right
-//! away. Without the task (a copy installed before it existed), "Update"
-//! runs the installer with the usual administrator prompt.
+//! away. An account that turns them off says so with a registry key of its
+//! own, which only it or an administrator can remove (`win/update_off.rs`);
+//! while any account's is there the task installs nothing, and "Update"
+//! asks for an administrator, as it does without the task (a copy installed
+//! before it existed).
+//!
+//! Whatever starts the task, it installs only an official build for the
+//! PC's channel that is newer than the installed one and matches its
+//! published SHA-256 ([`service_accepts`]).
 //!
 //! The app downloads the installer first, as the user, showing progress and
 //! resuming after a dropped connection ([`stage`]), into a shared folder.
@@ -37,18 +44,16 @@ use std::{
     time::{Duration, Instant},
 };
 
-use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
 use crate::{
     core_host,
     feed::{self, RELEASE_DOWNLOADS},
+    platform::{autostart, http, toast},
     state::Changes,
     version::{self, Channel},
-    win::{autostart, http, toast},
 };
 
-const LATEST: &str = "https://api.github.com/repos/thtbee/nectarlink/releases/latest";
 const FIRST_CHECK: Duration = Duration::from_secs(30);
 /// How often a nightly install checks: nightlies are built at most every two
 /// hours. A check is a conditional GET, a few hundred bytes when unchanged.
@@ -57,7 +62,15 @@ const STABLE_EVERY: Duration = Duration::from_secs(12 * 3600);
 /// A check asked for early (a phone heard of a new build, the channel
 /// changed) waits at least this long after the last one.
 const MIN_BETWEEN: Duration = Duration::from_secs(5 * 60);
+/// The most an installer may be, downloaded or copied. The biggest file a
+/// release ships is under 100 MB (Windows' installers are about 45 MB).
 const MAX_INSTALLER: u64 = 400 * 1024 * 1024;
+/// How the folders the update service downloads into start.
+const SERVICE_DIR_PREFIX: &str = "nectarlink-update-";
+/// How long the app waits to hear how the elevated update went: the time to
+/// read the feed and copy and check the installer, or download it again.
+#[cfg(windows)]
+const ELEVATED_WAIT: Duration = Duration::from_secs(10 * 60);
 /// The toast "device" for update notices.
 pub const TOAST_GROUP: &str = "update";
 pub const ACTION_UPDATE: &str = "update";
@@ -71,10 +84,10 @@ pub struct Update {
     pub notes_url: String,
     installer_url: String,
     installer_name: String,
-    /// Where the build's SHA-256 sums are, for a release found through
-    /// GitHub's API; a feed lists the installer's own hash instead.
-    sums_url: Option<String>,
-    sha256: Option<String>,
+    /// The installer's SHA-256, from the signed feed.
+    sha256: String,
+    /// The installer's size in bytes, from the signed feed; 0 when it doesn't say.
+    size: u64,
 }
 
 impl Update {
@@ -183,13 +196,124 @@ fn write_service_channel(_channel: Channel) {}
 
 /// The channel for the update task: any user may set it, and it only picks
 /// between this repository's own builds, which the task checks as always.
+/// Anything but `stable` or `nightly` is ignored.
 #[cfg(windows)]
 fn read_service_channel() -> Option<Channel> {
-    let path = service_channel_file();
-    if !is_regular_file(&path) {
+    Channel::parse(&read_small_file(&service_channel_file())?)
+}
+
+/// The file where versions before per-account choices kept whether updates
+/// install by themselves: `on` or `off`, the last choice anyone made. Its
+/// `off` still counts; nothing writes it any more, and a choice clears it.
+#[cfg(windows)]
+fn legacy_auto_file() -> PathBuf {
+    staging_dir().with_file_name("update-auto")
+}
+
+/// Whether updates may install by themselves on this PC, as the update task
+/// finds it. The app reads it the same way, and asks for an administrator
+/// when the task wouldn't install.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct MachineAuto {
+    /// The place for each account's "off" is there, and set up so that
+    /// only that account or an administrator can lift it.
+    trusted: bool,
+    /// Some account turned automatic installs off.
+    someone_off: bool,
+    /// The shared file from earlier versions: `Some(false)` is an "off" from then.
+    legacy: Option<bool>,
+}
+
+impl MachineAuto {
+    /// Why the task installs nothing, for its log; `None` when it may install.
+    /// Without a trusted place for them, an account's "off" could have been
+    /// lifted by another account, so nothing installs by itself.
+    fn refusal(self) -> Option<&'static str> {
+        if !self.trusted {
+            Some("the place for each account's choice isn't set up; not installing by itself")
+        } else if self.someone_off || self.legacy == Some(false) {
+            Some("automatic updates are off on this PC")
+        } else {
+            None
+        }
+    }
+
+    fn task_installs(self) -> bool {
+        self.refusal().is_none()
+    }
+}
+
+#[cfg(windows)]
+fn machine_auto() -> MachineAuto {
+    let marked = crate::platform::update_off::state();
+    MachineAuto {
+        trusted: marked.trusted,
+        someone_off: marked.anyone_off,
+        legacy: read_small_file(&legacy_auto_file()).and_then(|v| parse_service_auto(&v)),
+    }
+}
+
+/// No update task elsewhere: the service only runs when an administrator
+/// starts it.
+#[cfg(not(windows))]
+fn machine_auto() -> MachineAuto {
+    MachineAuto { trusted: true, someone_off: false, legacy: None }
+}
+
+/// Whether the update task would install now.
+fn task_may_install() -> bool {
+    machine_auto().task_installs()
+}
+
+/// Records this account's choice for the update task: its own "off" marker,
+/// added or removed (`win/update_off.rs`). A choice the user just
+/// made (`chosen`) also clears the shared file earlier versions kept.
+#[cfg(windows)]
+fn write_machine_auto(on: bool, chosen: bool) {
+    if chosen {
+        let legacy = legacy_auto_file();
+        if is_regular_file(&legacy)
+            && let Err(e) = std::fs::remove_file(&legacy)
+        {
+            tracing::warn!(error = %e, "couldn't clear the earlier shared update switch");
+        }
+    }
+    if !crate::platform::update_off::is_set_up() {
+        // Set up by the installer where the update task is; not there for
+        // a copy run from its folder.
+        tracing::debug!("no place for this account's update choice");
+        return;
+    }
+    if let Err(e) = crate::platform::update_off::set_mine(!on) {
+        tracing::warn!(error = %e, "the update task won't know whether updates install by themselves");
+    }
+}
+
+#[cfg(not(windows))]
+fn write_machine_auto(_on: bool, _chosen: bool) {}
+
+/// `on` or `off`; anything else is no choice at all.
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+fn parse_service_auto(value: &str) -> Option<bool> {
+    match value.trim() {
+        "on" => Some(true),
+        "off" => Some(false),
+        _ => None,
+    }
+}
+
+/// A short regular file's text: never through a link, and never more than a
+/// few bytes, since any user may write in the shared folder.
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+fn read_small_file(path: &Path) -> Option<String> {
+    use std::io::Read;
+    if !is_regular_file(path) {
         return None;
     }
-    Channel::parse(&std::fs::read_to_string(path).ok()?)
+    const MOST: u64 = 16;
+    let mut text = String::new();
+    std::fs::File::open(path).ok()?.take(MOST + 1).read_to_string(&mut text).ok()?;
+    (text.len() as u64 <= MOST).then_some(text)
 }
 
 fn is_regular_file(path: &Path) -> bool {
@@ -224,7 +348,7 @@ fn check_every() -> Duration {
         Channel::Nightly => NIGHTLY_EVERY,
         Channel::Stable => STABLE_EVERY,
     };
-    if crate::win::on_battery() { every * 2 } else { every }
+    if crate::platform::on_battery() { every * 2 } else { every }
 }
 
 pub fn set_auto(on: bool) {
@@ -236,12 +360,54 @@ pub fn set_auto_install(on: bool) {
     AUTO_INSTALL.store(on, Ordering::Relaxed);
 }
 
+/// Tells the update task whether this account lets updates install by
+/// themselves (`on`: automatic checks and installs are both on). Each
+/// account's "off" is its own, holds for the whole PC, and only that account
+/// or an administrator can lift it, so it's passed on at every start as well
+/// as when the user changes it (`chosen`).
+pub fn set_machine_auto(on: bool, chosen: bool) {
+    write_machine_auto(on, chosen);
+}
+
 /// Whether this copy updates itself (an installed one, not a build run
-/// from its folder). Not on macOS yet: nothing there picks a Mac build or
-/// installs one, so a check would always say it's up to date.
+/// from its folder or managed by an external Linux package manager). Not on
+/// macOS yet: nothing there picks a Mac build or installs one, so a check
+/// would always say it's up to date.
+///
+/// On Linux the first call finds out how this copy was installed, which asks
+/// `pacman` and `rpm` and waits for them: keep it off the GUI thread, which
+/// reads [`can_update_known`] instead.
 pub fn can_update() -> bool {
+    #[cfg(target_os = "linux")]
+    if linux_install_kind() == LinuxInstallKind::ExternallyManaged {
+        return false;
+    }
+    installed_copy()
+}
+
+/// [`can_update`] without waiting: `None` while this Linux copy's install kind
+/// hasn't been found yet (it's found once, by the first [`can_update`] call).
+pub fn can_update_known() -> Option<bool> {
+    #[cfg(target_os = "linux")]
+    LINUX_INSTALL_KIND.known()?;
+    Some(can_update())
+}
+
+/// An installed copy, not a build run from its folder.
+fn installed_copy() -> bool {
     cfg!(any(windows, target_os = "linux"))
         && std::env::current_exe().is_ok_and(|exe| autostart::is_installed(&exe))
+}
+
+/// Explanation shown in Settings when this Linux copy is owned by a package
+/// manager NectarLink doesn't update itself (such as AUR/pacman, Nix or Flatpak).
+/// Like [`can_update`], the first call on Linux waits for the package managers.
+pub fn external_update_note() -> Option<String> {
+    #[cfg(target_os = "linux")]
+    if linux_install_kind() == LinuxInstallKind::ExternallyManaged {
+        return Some(tr!("Updater", "Updates for this copy come from your package manager."));
+    }
+    None
 }
 
 /// Whether an update can also install by itself at a quiet moment, with no
@@ -253,20 +419,18 @@ pub fn can_install_unattended() -> bool {
 
 /// Checks soon after startup, then on the channel's schedule ([`check_every`])
 /// or sooner when asked ([`check_soon`]), while automatic checks are on.
+/// Whether this copy updates itself is found on that thread, never the caller's.
 pub fn start() {
-    if !can_update() {
-        // No update checks here, but the daily count and a report that
-        // couldn't be sent still go.
-        let _ = std::thread::Builder::new().name("reports".into()).spawn(|| {
+    let spawned = std::thread::Builder::new().name("updates".into()).spawn(|| {
+        if !can_update() {
+            // No update checks here, but the daily count and a report that
+            // couldn't be sent still go.
             std::thread::sleep(FIRST_CHECK);
             loop {
                 crate::bridge::report::follow_up();
                 std::thread::sleep(Duration::from_secs(6 * 3600));
             }
-        });
-        return;
-    }
-    let spawned = std::thread::Builder::new().name("updates".into()).spawn(|| {
+        }
         std::thread::sleep(FIRST_CHECK);
         loop {
             let checked = Instant::now();
@@ -282,6 +446,7 @@ pub fn start() {
                     && available().is_some()
                     && quiet()
                     && task_registered()
+                    && task_may_install()
                 {
                     tracing::info!("installing the update at a quiet moment");
                     let staged = available().map(|update| stage(&update, |_, _| {}));
@@ -373,29 +538,12 @@ fn announce(update: &Update) {
         attribution: "NectarLink".into(),
         icon: None,
         image: None,
-        actions: vec![(ACTION_UPDATE.into(), "Update".into())],
+        actions: vec![(ACTION_UPDATE.into(), tr!("Updater", "Update"))],
         reply: None,
         silent: true,
         progress: None,
         call: false,
     });
-}
-
-#[derive(Deserialize)]
-struct Release {
-    tag_name: String,
-    html_url: String,
-    #[serde(default)]
-    draft: bool,
-    #[serde(default)]
-    prerelease: bool,
-    assets: Vec<Asset>,
-}
-
-#[derive(Deserialize)]
-struct Asset {
-    name: String,
-    browser_download_url: String,
 }
 
 /// The newest build for this install's channel, if it's newer than this one.
@@ -404,20 +552,19 @@ fn latest() -> Result<Option<Update>, String> {
 }
 
 /// From the channel feeds: Stable reads the stable feed, Nightly both (a
-/// release newer than the last nightly is for nightly installs too). Until
-/// a feed is published, from GitHub's latest release, as before feeds.
+/// release newer than the last nightly is for nightly installs too). Only
+/// signed feeds count (feed.rs), so there's no other way to learn of a build:
+/// one would let whoever can change the releases get around the signature.
 fn latest_for(channel: Channel, current: &str) -> Result<Option<Update>, String> {
     let feeds: &[Channel] = match channel {
         Channel::Stable => &[Channel::Stable],
         Channel::Nightly => &[Channel::Stable, Channel::Nightly],
     };
-    let mut published = false;
     let mut newest: Option<Update> = None;
     let mut failed = None;
     for &feed_channel in feeds {
         match feed::fetch(feed_channel) {
             Ok(Some(found)) => {
-                published = true;
                 crate::update_relay::seen(feed_channel, &found.version);
                 if let Some(update) = feed_update(&found, current)
                     && newest.as_ref().is_none_or(|n| is_newer(&update.version, &n.version))
@@ -432,20 +579,12 @@ fn latest_for(channel: Channel, current: &str) -> Result<Option<Update>, String>
             }
         }
     }
-    if published {
-        return Ok(newest);
+    // A feed that failed is said unless the other found an update anyway:
+    // "up to date" would hide a feed that's broken or tampered with.
+    match failed {
+        Some(e) if newest.is_none() => Err(e),
+        _ => Ok(newest),
     }
-    if let Some(e) = failed {
-        return Err(e);
-    }
-    let body = match http::get(LATEST, 1024 * 1024) {
-        Ok(body) => body,
-        // GitHub answers 404 until the first release is published: nothing newer.
-        Err(e) if e == "HTTP 404" => return Ok(None),
-        Err(e) => return Err(e),
-    };
-    let release: Release = serde_json::from_slice(&body).map_err(|e| e.to_string())?;
-    Ok(newer_release(release, current))
 }
 
 /// Where an update's notes are: the project's page on GitHub, and nowhere
@@ -461,20 +600,24 @@ fn notes_url(given: &str) -> String {
 /// The feed's build as an update for this install, if it's newer and has
 /// a file for this kind of install.
 fn feed_update(found: &feed::Feed, current: &str) -> Option<Update> {
+    feed_update_for(found, current, install_suffixes())
+}
+
+/// [`feed_update`], for an install that takes `suffixes`, best first.
+fn feed_update_for(found: &feed::Feed, current: &str, suffixes: &[&str]) -> Option<Update> {
     if !is_newer(&found.version, current) {
         return None;
     }
-    let file = install_suffixes()
-        .iter()
-        .find_map(|suffix| found.files.iter().find(|f| is_installer_name(&f.name, suffix)))?;
+    let file =
+        suffixes.iter().find_map(|suffix| found.files.iter().find(|f| is_installer_name(&f.name, suffix)))?;
     Some(Update {
         version: found.version.clone(),
         name: found.name.clone(),
         notes_url: notes_url(&found.notes),
         installer_url: file.url.clone(),
         installer_name: file.name.clone(),
-        sums_url: None,
-        sha256: Some(file.sha256.clone()),
+        sha256: file.sha256.clone(),
+        size: file.size,
     })
 }
 
@@ -510,7 +653,7 @@ fn install_suffixes() -> &'static [&'static str] {
 
 #[cfg(target_os = "linux")]
 fn install_suffixes() -> &'static [&'static str] {
-    linux_suffixes(detect_linux_install_kind())
+    linux_suffixes(linux_install_kind())
 }
 
 #[cfg(not(any(windows, target_os = "linux")))]
@@ -541,36 +684,123 @@ const TARBALL_SUFFIXES: &[&str] =
 const RPM_SUFFIXES: &[&str] =
     if cfg!(target_arch = "aarch64") { &[".aarch64.rpm"] } else { &[".x86_64.rpm"] };
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", test))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum LinuxInstallKind {
     AppImage,
     Deb,
     Rpm,
     Tarball,
+    /// Owned by a package manager we don't build packages for (AUR/pacman,
+    /// Nix, Flatpak, or another distro package under `/usr`). Installing a
+    /// tarball beside it would drop a second copy in `/opt/nectarlink` and
+    /// relaunch the old binary.
+    ExternallyManaged,
 }
 
-#[cfg(target_os = "linux")]
-fn detect_linux_install_kind() -> LinuxInstallKind {
-    if std::env::var_os("APPIMAGE").is_some() {
+#[cfg(any(target_os = "linux", test))]
+fn classify_linux_install(
+    has_appimage: bool,
+    resolved_exe: Option<&str>,
+    has_dpkg: bool,
+    has_rpm: bool,
+    pacman_owned: bool,
+    is_flatpak: bool,
+) -> LinuxInstallKind {
+    if has_appimage {
         return LinuxInstallKind::AppImage;
     }
-    if let Ok(exe) = std::env::current_exe() {
-        let resolved = std::fs::canonicalize(&exe).unwrap_or(exe);
-        if resolved.starts_with("/opt/nectarlink")
-            || resolved.parent().and_then(|p| p.file_name()).is_some_and(|n| n == "nectarlink-app")
+    if is_flatpak || pacman_owned {
+        return LinuxInstallKind::ExternallyManaged;
+    }
+    if let Some(path) = resolved_exe {
+        if path.starts_with("/nix/store/") {
+            return LinuxInstallKind::ExternallyManaged;
+        }
+        if path.starts_with("/opt/nectarlink")
+            || Path::new(path).parent().and_then(|p| p.file_name()).is_some_and(|n| n == "nectarlink-app")
         {
             return LinuxInstallKind::Tarball;
         }
     }
-    if Path::new("/var/lib/dpkg/info/nectarlink.list").is_file() {
+    if has_dpkg {
         return LinuxInstallKind::Deb;
     }
-    if rpm_installed() {
+    if has_rpm {
         return LinuxInstallKind::Rpm;
+    }
+    if let Some(path) = resolved_exe
+        && path.starts_with("/usr/")
+        && !path.starts_with("/usr/local/")
+    {
+        return LinuxInstallKind::ExternallyManaged;
     }
     // No package owns this copy: it came from the tarball, wherever it was unpacked.
     LinuxInstallKind::Tarball
+}
+
+/// A value found once, the first time it's asked for, and read without
+/// waiting from then on.
+#[cfg(any(target_os = "linux", test))]
+struct FoundOnce<T> {
+    cell: std::sync::OnceLock<T>,
+}
+
+#[cfg(any(target_os = "linux", test))]
+impl<T: Copy> FoundOnce<T> {
+    const fn new() -> Self {
+        Self { cell: std::sync::OnceLock::new() }
+    }
+
+    /// The value, found with `find` on the first call. Calls made while it's
+    /// being found wait for that one search instead of starting their own.
+    fn get_or_find(&self, find: impl FnOnce() -> T) -> T {
+        *self.cell.get_or_init(find)
+    }
+
+    /// The value if it has been found, without waiting.
+    fn known(&self) -> Option<T> {
+        self.cell.get().copied()
+    }
+}
+
+/// How this copy was installed, found once: the package manager queries
+/// behind it don't change while the app runs.
+#[cfg(target_os = "linux")]
+static LINUX_INSTALL_KIND: FoundOnce<LinuxInstallKind> = FoundOnce::new();
+
+#[cfg(target_os = "linux")]
+fn linux_install_kind() -> LinuxInstallKind {
+    LINUX_INSTALL_KIND.get_or_find(detect_linux_install_kind)
+}
+
+#[cfg(target_os = "linux")]
+fn detect_linux_install_kind() -> LinuxInstallKind {
+    let resolved = std::env::current_exe().ok().map(|exe| std::fs::canonicalize(&exe).unwrap_or(exe));
+    let resolved_str = resolved.as_ref().map(|p| p.to_string_lossy());
+    let pacman_owned = resolved.as_deref().is_some_and(pacman_owns);
+    classify_linux_install(
+        std::env::var_os("APPIMAGE").is_some(),
+        resolved_str.as_deref(),
+        Path::new("/var/lib/dpkg/info/nectarlink.list").is_file(),
+        rpm_installed(),
+        pacman_owned,
+        Path::new("/.flatpak-info").is_file(),
+    )
+}
+
+/// Whether `pacman` owns `path` (e.g. an Arch / CachyOS AUR install like `nectarlink-bin`).
+#[cfg(target_os = "linux")]
+fn pacman_owns(path: &Path) -> bool {
+    Path::new("/var/lib/pacman").is_dir()
+        && std::process::Command::new("pacman")
+            .args(["-Qoq"])
+            .arg(path)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success())
 }
 
 /// Whether the `nectarlink` RPM package is installed.
@@ -585,30 +815,6 @@ fn rpm_installed() -> bool {
         .is_ok_and(|s| s.success())
 }
 
-/// The release as an update, if it's a newer published one with an
-/// installer for this architecture and its sums.
-#[cfg(windows)]
-fn newer_release(release: Release, current: &str) -> Option<Update> {
-    newer_release_for(release, current, INSTALLER_SUFFIX)
-}
-
-#[cfg(target_os = "linux")]
-fn newer_release(release: Release, current: &str) -> Option<Update> {
-    newer_release_linux_kind(release, current, detect_linux_install_kind())
-}
-
-#[cfg(not(any(windows, target_os = "linux")))]
-fn newer_release(_release: Release, _current: &str) -> Option<Update> {
-    None
-}
-
-#[cfg(target_os = "linux")]
-#[cfg_attr(not(test), allow(dead_code))]
-fn newer_release_linux(release: Release, current: &str, is_appimage: bool) -> Option<Update> {
-    let kind = if is_appimage { LinuxInstallKind::AppImage } else { LinuxInstallKind::Deb };
-    newer_release_linux_kind(release, current, kind)
-}
-
 #[cfg(target_os = "linux")]
 fn linux_suffixes(kind: LinuxInstallKind) -> &'static [&'static str] {
     match kind {
@@ -616,56 +822,17 @@ fn linux_suffixes(kind: LinuxInstallKind) -> &'static [&'static str] {
         LinuxInstallKind::Deb => DEB_SUFFIXES,
         LinuxInstallKind::Rpm => RPM_SUFFIXES,
         LinuxInstallKind::Tarball => TARBALL_SUFFIXES,
+        LinuxInstallKind::ExternallyManaged => &[],
     }
-}
-
-#[cfg(target_os = "linux")]
-fn newer_release_linux_kind(release: Release, current: &str, kind: LinuxInstallKind) -> Option<Update> {
-    linux_suffixes(kind).iter().find_map(|suffix| newer_release_for(release.clone(), current, suffix))
-}
-
-#[cfg_attr(not(any(windows, target_os = "linux", test)), allow(dead_code))]
-fn newer_release_for(release: Release, current: &str, suffix: &str) -> Option<Update> {
-    if release.draft || release.prerelease {
-        return None;
-    }
-    let version = release.tag_name.trim_start_matches('v').to_owned();
-    if !is_newer(&version, current) {
-        return None;
-    }
-    let installer = release.assets.iter().find(|a| {
-        is_installer_name(&a.name, suffix) && a.browser_download_url.starts_with(RELEASE_DOWNLOADS)
-    })?;
-    let sums = release
-        .assets
-        .iter()
-        .find(|a| a.name == "SHA256SUMS.txt" && a.browser_download_url.starts_with(RELEASE_DOWNLOADS))?;
-    Some(Update {
-        version,
-        name: None,
-        notes_url: notes_url(&release.html_url),
-        installer_url: installer.browser_download_url.clone(),
-        installer_name: installer.name.clone(),
-        sums_url: Some(sums.browser_download_url.clone()),
-        sha256: None,
-    })
 }
 
 pub(crate) use crate::version::is_newer;
-
-/// The SHA-256 a sums file lists for `name` (`<hex>  <name>` lines).
-fn listed_hash(sums: &str, name: &str) -> Option<String> {
-    sums.lines().find_map(|line| {
-        let (hash, file) = line.split_once(char::is_whitespace)?;
-        (file.trim().trim_start_matches('*') == name && hash.len() == 64).then(|| hash.to_ascii_lowercase())
-    })
-}
 
 /// Nobody has used the PC for a while, and nothing is going on that an update
 /// would cut off: mirroring, an app window, a transfer, a call, screen sharing
 /// or the webcam.
 fn quiet() -> bool {
-    if crate::win::input::is_user_active_within_ms(QUIET_FOR.as_millis() as u32) {
+    if crate::platform::input::is_user_active_within_ms(QUIET_FOR.as_millis() as u32) {
         return false;
     }
     let mirroring = crate::mirror::windows().iter().any(|(_, shown)| {
@@ -707,12 +874,14 @@ fn task_registered() -> bool {
 /// Blocking. Returns what went wrong, in words for the user. On success the
 /// app is about to quit for the installer.
 pub fn install(progress: impl FnMut(u64, u64)) -> Result<(), String> {
-    let update = available().ok_or("There's no update to install.")?;
+    let update = available().ok_or_else(|| tr!("Updater", "There's no update to install."))?;
     let staged = stage(&update, progress).map_err(|e| {
         tracing::warn!(error = %e, "update download failed");
         e.for_user()
     })?;
-    if task_registered() {
+    // With automatic updates off on this PC (any account's choice) the task
+    // installs nothing, so the installer asks for an administrator instead.
+    if task_registered() && task_may_install() {
         match install_with_task(true) {
             Ok(()) => return Ok(()),
             Err(e) => {
@@ -790,23 +959,15 @@ fn staging_dir() -> PathBuf {
     }
 }
 
-/// The build's SHA-256 for its installer: from its feed, or its release's sums.
-fn expected_hash(update: &Update) -> Result<String, StageError> {
-    if let Some(hash) = &update.sha256 {
-        return Ok(hash.clone());
-    }
-    let sums_url = update.sums_url.as_deref().ok_or(StageError::Damaged)?;
-    let sums = http::get_retrying(sums_url, 64 * 1024).map_err(StageError::Network)?;
-    listed_hash(&String::from_utf8_lossy(&sums), &update.installer_name).ok_or(StageError::Damaged)
+fn sha256_file(path: &Path) -> std::io::Result<String> {
+    sha256_read(std::fs::File::open(path)?)
 }
 
-fn sha256_file(path: &Path) -> std::io::Result<String> {
-    use std::io::Read;
-    let mut file = std::fs::File::open(path)?;
+fn sha256_read(mut reader: impl std::io::Read) -> std::io::Result<String> {
     let mut hasher = Sha256::new();
     let mut buffer = vec![0u8; 256 * 1024];
     loop {
-        let read = file.read(&mut buffer)?;
+        let read = reader.read(&mut buffer)?;
         if read == 0 {
             break;
         }
@@ -819,7 +980,7 @@ fn sha256_file(path: &Path) -> std::io::Result<String> {
 /// cut short before), checks it, and returns its path. Reuses one already
 /// downloaded and checked.
 pub fn stage(update: &Update, progress: impl FnMut(u64, u64)) -> Result<PathBuf, StageError> {
-    let expected = expected_hash(update)?;
+    let expected = update.sha256.clone();
     let dir = staging_dir();
     #[cfg(target_os = "linux")]
     {
@@ -995,6 +1156,10 @@ pub fn run_service() -> ExitCode {
                 .and_then(|mut f| std::io::Write::write_all(&mut f, line.as_bytes()));
         }
     };
+    if let Some(why) = machine_auto().refusal() {
+        log(why);
+        return ExitCode::SUCCESS;
+    }
     if let Some(channel) = read_service_channel() {
         *CHANNEL.lock().unwrap_or_else(|e| e.into_inner()) = Some(channel);
     }
@@ -1014,6 +1179,54 @@ pub fn run_elevated(channel: Option<&str>) -> ExitCode {
     install_latest(&log, true)
 }
 
+/// Where the update service or the elevated update stopped, as its exit
+/// code: the app reads it after the administrator prompt, and Task Scheduler
+/// shows it as the task's last result.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ServiceExit {
+    /// The feed couldn't be read.
+    Check = 2,
+    /// The update found isn't one the service installs ([`service_accepts`]).
+    Refused = 3,
+    /// No folder only administrators can change for the download.
+    NoFolder = 4,
+    /// The installer couldn't be copied or downloaded, or didn't match.
+    Download = 5,
+    /// The installer didn't start.
+    Start = 6,
+}
+
+impl ServiceExit {
+    const ALL: [ServiceExit; 5] = [
+        ServiceExit::Check,
+        ServiceExit::Refused,
+        ServiceExit::NoFolder,
+        ServiceExit::Download,
+        ServiceExit::Start,
+    ];
+
+    fn code(self) -> ExitCode {
+        ExitCode::from(self as u8)
+    }
+
+    #[cfg_attr(not(windows), allow(dead_code))]
+    fn from_code(code: u32) -> Option<Self> {
+        Self::ALL.into_iter().find(|exit| *exit as u32 == code)
+    }
+
+    /// For the app's log.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    fn reason(self) -> &'static str {
+        match self {
+            ServiceExit::Check => "couldn't read the update feed",
+            ServiceExit::Refused => "the update isn't one to install",
+            ServiceExit::NoFolder => "no folder only administrators can change for the download",
+            ServiceExit::Download => "the installer couldn't be fetched, or didn't match",
+            ServiceExit::Start => "the installer didn't start",
+        }
+    }
+}
+
 /// Installs the latest release if it's newer than this copy, from a copy in
 /// [`service_dir`] checked there; with `open_after`, the installer opens the
 /// new version (`/RUN`).
@@ -1026,27 +1239,33 @@ fn install_latest(log: &dyn Fn(&str), open_after: bool) -> ExitCode {
         }
         Err(e) => {
             log(&format!("couldn't check: {e}"));
-            return ExitCode::FAILURE;
+            return ServiceExit::Check.code();
         }
     };
+    if let Err(why) = service_accepts(&update, channel(), env!("CARGO_PKG_VERSION")) {
+        log(&format!("{} not installed: {why}", update.version));
+        return ServiceExit::Refused.code();
+    }
     let dir = match service_dir() {
         Ok(dir) => dir,
         Err(e) => {
             log(&format!("no folder for the download: {e}"));
-            return ExitCode::FAILURE;
+            return ServiceExit::NoFolder.code();
         }
     };
-    let path = match download_verified(&update, &dir) {
-        Ok(path) => path,
+    let verified = match download_verified(&update, &dir) {
+        Ok(verified) => verified,
         Err(e) => {
+            let _ = std::fs::remove_dir_all(&dir);
             log(&format!("{} not installed: {e}", update.version));
-            return ExitCode::FAILURE;
+            return ServiceExit::Download.code();
         }
     };
+    let path = &verified.path;
     // Not waited for: the installer replaces this program, which must not be running.
     #[cfg(windows)]
     let spawned = {
-        let mut cmd = std::process::Command::new(&path);
+        let mut cmd = std::process::Command::new(path);
         cmd.arg("/S");
         if open_after {
             cmd.arg("/RUN");
@@ -1061,7 +1280,7 @@ fn install_latest(log: &dyn Fn(&str), open_after: bool) -> ExitCode {
         if name.ends_with(".deb") {
             std::process::Command::new("sh")
                 .args(["-c", "apt-get install -y -- \"$1\" || dpkg -i -- \"$1\"", "sh"])
-                .arg(&path)
+                .arg(path)
                 .stdin(std::process::Stdio::null())
                 .stdout(std::process::Stdio::null())
                 .stderr(std::process::Stdio::null())
@@ -1069,7 +1288,7 @@ fn install_latest(log: &dyn Fn(&str), open_after: bool) -> ExitCode {
         } else if name.ends_with(".rpm") {
             std::process::Command::new("sh")
                 .args(["-c", RPM_INSTALL_COMMAND, "sh"])
-                .arg(&path)
+                .arg(path)
                 .stdin(std::process::Stdio::null())
                 .stdout(std::process::Stdio::null())
                 .stderr(std::process::Stdio::null())
@@ -1082,7 +1301,7 @@ fn install_latest(log: &dyn Fn(&str), open_after: bool) -> ExitCode {
                     "tar -C \"$2\" -xzf \"$1\" && set -- \"$2\"/Nectarlink-*/install.sh && [ -x \"$1\" ] && \"$1\"",
                     "sh",
                 ])
-                .arg(&path)
+                .arg(path)
                 .arg(&dir)
                 .stdin(std::process::Stdio::null())
                 .stdout(std::process::Stdio::null())
@@ -1093,16 +1312,53 @@ fn install_latest(log: &dyn Fn(&str), open_after: bool) -> ExitCode {
             Err(std::io::Error::other(format!("{name} isn't installed by the update service")))
         }
     };
-    match spawned {
+    let exit = match spawned {
         Ok(_) => {
             log(&format!("installing {}", update.version));
             ExitCode::SUCCESS
         }
         Err(e) => {
             log(&format!("couldn't start the installer: {e}"));
-            ExitCode::FAILURE
+            ServiceExit::Start.code()
         }
+    };
+    // Held until the installer has started (see `Verified`).
+    drop(verified);
+    exit
+}
+
+/// What the update service installs, checked again however the update was
+/// found: a build strictly newer than `current`, a release when `channel` is
+/// Stable, an installer for this kind of install from this repository's
+/// releases, and a SHA-256 to check it by.
+fn service_accepts(update: &Update, channel: Channel, current: &str) -> Result<(), &'static str> {
+    service_accepts_for(update, channel, current, install_suffixes())
+}
+
+fn service_accepts_for(
+    update: &Update,
+    channel: Channel,
+    current: &str,
+    suffixes: &[&str],
+) -> Result<(), &'static str> {
+    let official =
+        |url: &str| url.starts_with(RELEASE_DOWNLOADS) && !url[RELEASE_DOWNLOADS.len()..].contains("..");
+    if version::compare(&update.version, current).is_none() || !is_newer(&update.version, current) {
+        return Err("not newer than the installed version");
     }
+    if channel == Channel::Stable && version::channel_of(&update.version) != Channel::Stable {
+        return Err("not a release, and this PC follows Stable");
+    }
+    if !suffixes.iter().any(|suffix| is_installer_name(&update.installer_name, suffix)) {
+        return Err("not an installer for this PC");
+    }
+    if !official(&update.installer_url) {
+        return Err("not from this project's releases");
+    }
+    if update.sha256.len() != 64 || !update.sha256.chars().all(|c| c.is_ascii_hexdigit()) {
+        return Err("no checksum to check it by");
+    }
+    Ok(())
 }
 
 /// Seconds since 1970, for the log (no calendar needed).
@@ -1111,39 +1367,78 @@ fn unix_seconds_now() -> String {
     format!("[{secs}]")
 }
 
-/// A new, empty folder for the download that only SYSTEM and administrators
-/// can change: Windows' `SystemTemp` (older Windows: the SYSTEM account's
-/// temp folder, whose new subfolders users can't write to). Earlier ones are
-/// removed first (in `SystemTemp` only, where nobody else can create them).
-/// Removes the folders earlier runs downloaded into. Links are left alone;
-/// only SYSTEM (or root) can create entries where these live.
+/// Removes the folders earlier runs downloaded into: only ours, never through
+/// a link. On Windows only folders that only administrators can change, the
+/// way [`service_dir`] makes them: users may add folders to Windows' `Temp`,
+/// and theirs are left alone.
 fn remove_old_service_dirs(parent: &Path) {
     let Ok(entries) = std::fs::read_dir(parent) else { return };
     for entry in entries.flatten() {
         let is_dir = entry.file_type().is_ok_and(|t| t.is_dir() && !t.is_symlink());
-        if is_dir && entry.file_name().to_string_lossy().starts_with("nectarlink-update-") {
+        if is_dir
+            && entry.file_name().to_string_lossy().starts_with(SERVICE_DIR_PREFIX)
+            && made_by_service(&entry.path())
+        {
             let _ = std::fs::remove_dir_all(entry.path());
         }
     }
 }
 
+/// Made by [`service_dir`]: only administrators can change it.
 #[cfg(windows)]
-fn service_dir() -> std::io::Result<PathBuf> {
-    let windows =
-        std::env::var_os("SystemRoot").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
-    let system_temp = windows.join("SystemTemp");
-    // Older Windows: the SYSTEM account's temp folder, whose subfolders users
-    // can't change either.
-    let parent = if system_temp.is_dir() { system_temp } else { std::env::temp_dir() };
-    remove_old_service_dirs(&parent);
+fn made_by_service(dir: &Path) -> bool {
+    crate::platform::admin_folder::is_admin_only(dir)
+}
+
+/// Only root can make folders in `/var/cache`.
+#[cfg(not(windows))]
+fn made_by_service(_dir: &Path) -> bool {
+    true
+}
+
+/// A name for a new download folder nobody can guess.
+fn new_service_dir_name() -> std::io::Result<String> {
     let mut random = [0u8; 8];
-    if !crate::win::secure_random(&mut random) {
+    if !crate::platform::secure_random(&mut random) {
         return Err(std::io::Error::other("no secure random source"));
     }
-    let name = format!("nectarlink-update-{}", random.iter().map(|b| format!("{b:02x}")).collect::<String>());
-    let dir = parent.join(name);
-    std::fs::create_dir(&dir)?;
-    Ok(dir)
+    Ok(format!("{SERVICE_DIR_PREFIX}{}", random.iter().map(|b| format!("{b:02x}")).collect::<String>()))
+}
+
+/// Where [`service_dir`] may make its folder, best first: Windows' own
+/// `SystemTemp` (Windows 11, and Windows 10 updated since 2023), then
+/// Windows' `Temp`, where users may add things but can't change or remove
+/// what others made there. Both under the Windows folder as Windows reports
+/// it. Never the user's temp folder, which they can change, nor anywhere the
+/// environment points.
+#[cfg(windows)]
+fn service_parents(windows: &Path) -> [PathBuf; 2] {
+    [windows.join("SystemTemp"), windows.join("Temp")]
+}
+
+/// A new, empty folder for the download that only SYSTEM and administrators
+/// can change, in the first of [`service_parents`] that only they can
+/// change too. None at all: the update isn't installed. Earlier runs' folders
+/// there are removed first.
+#[cfg(windows)]
+fn service_dir() -> std::io::Result<PathBuf> {
+    use crate::platform::admin_folder;
+    let windows =
+        admin_folder::windows_dir().ok_or_else(|| std::io::Error::other("Windows didn't say where it is"))?;
+    let name = new_service_dir_name()?;
+    let mut tried = Vec::new();
+    for parent in service_parents(&windows) {
+        if !admin_folder::is_admin_only(&parent) {
+            tried.push(format!("{}: missing, or others can change it", parent.display()));
+            continue;
+        }
+        remove_old_service_dirs(&parent);
+        match admin_folder::create(&parent, &name) {
+            Ok(dir) => return Ok(dir),
+            Err(e) => tried.push(e.to_string()),
+        }
+    }
+    Err(std::io::Error::other(tried.join("; ")))
 }
 
 #[cfg(not(windows))]
@@ -1151,36 +1446,147 @@ fn service_dir() -> std::io::Result<PathBuf> {
     use std::os::unix::fs::DirBuilderExt;
     let parent = PathBuf::from("/var/cache");
     remove_old_service_dirs(&parent);
-    let mut random = [0u8; 8];
-    if !crate::win::secure_random(&mut random) {
-        return Err(std::io::Error::other("no secure random source"));
-    }
-    let name = format!("nectarlink-update-{}", random.iter().map(|b| format!("{b:02x}")).collect::<String>());
-    let dir = parent.join(name);
+    let dir = parent.join(new_service_dir_name()?);
     std::fs::DirBuilder::new().mode(0o700).create(&dir)?;
     Ok(dir)
 }
 
-/// The installer in `dir` (only SYSTEM can write there), checked against
-/// the release's sums: copied from the app's download when that matches,
-/// downloaded otherwise. Errors are for the log.
-fn download_verified(update: &Update, dir: &Path) -> Result<PathBuf, String> {
-    let expected = expected_hash(update).map_err(|e| e.to_string())?;
+/// A checked installer in the service's folder, held open from the check
+/// until it has started. On Windows nobody can change, rename or delete it
+/// while it's held, so what was checked is what runs.
+struct Verified {
+    path: PathBuf,
+    _held: std::fs::File,
+}
+
+/// `path` opened for reading the way [`Verified`] holds it: on Windows
+/// others may only read it while it's open (Windows starts a program that
+/// way too), and a link is opened as itself, not followed.
+#[cfg(windows)]
+fn open_held(path: &Path) -> std::io::Result<std::fs::File> {
+    use std::os::windows::fs::OpenOptionsExt;
+    use windows::Win32::Storage::FileSystem::{FILE_FLAG_OPEN_REPARSE_POINT, FILE_SHARE_READ};
+    std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(FILE_SHARE_READ.0)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT.0)
+        .open(path)
+}
+
+#[cfg(not(windows))]
+fn open_held(path: &Path) -> std::io::Result<std::fs::File> {
+    use std::os::unix::fs::OpenOptionsExt;
+    std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW).open(path)
+}
+
+/// The app's download, opened as SYSTEM or an administrator from the shared
+/// folder any user may write to: a link is opened as itself (and then
+/// refused), and a pipe server put in its place can't act as this process.
+#[cfg(windows)]
+fn open_staged(path: &Path) -> std::io::Result<std::fs::File> {
+    use std::os::windows::fs::OpenOptionsExt;
+    use windows::Win32::Storage::FileSystem::{FILE_FLAG_OPEN_REPARSE_POINT, SECURITY_IDENTIFICATION};
+    std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT.0)
+        .security_qos_flags(SECURITY_IDENTIFICATION.0)
+        .open(path)
+}
+
+#[cfg(not(windows))]
+fn open_staged(path: &Path) -> std::io::Result<std::fs::File> {
+    open_held(path)
+}
+
+/// Whether an open file is a plain file, not a link, a folder or a device.
+fn is_plain_file(file: &std::fs::File) -> std::io::Result<bool> {
+    let meta = file.metadata()?;
+    Ok(meta.is_file() && !meta.file_type().is_symlink())
+}
+
+/// How many bytes the installer may have: the size the signed feed gives,
+/// when it gives one, and never more than [`MAX_INSTALLER`].
+fn installer_limit(feed_size: u64) -> u64 {
+    if feed_size > 0 { feed_size.min(MAX_INSTALLER) } else { MAX_INSTALLER }
+}
+
+/// Whether a file of `len` bytes may be the installer: exactly the size the
+/// signed feed gives, when it gives one, and never more than [`MAX_INSTALLER`].
+fn installer_size_fits(len: u64, feed_size: u64) -> bool {
+    len <= MAX_INSTALLER && (feed_size == 0 || len == feed_size)
+}
+
+/// Copies the app's download at `from` into a new file at `to`, for the
+/// update service: only when its size fits the installer's
+/// ([`installer_size_fits`]), and never more bytes than that, in case it
+/// grows meanwhile. On failure nothing is left at `to`.
+fn copy_installer(from: &Path, to: &Path, feed_size: u64) -> std::io::Result<()> {
+    use std::io::Read;
+    let source = open_staged(from)?;
+    if !is_plain_file(&source)? {
+        return Err(std::io::Error::other("not a regular file"));
+    }
+    let len = source.metadata()?.len();
+    if !installer_size_fits(len, feed_size) {
+        return Err(std::io::Error::other(format!("{len} bytes isn't the installer's size")));
+    }
+    let limit = installer_limit(feed_size);
+    let mut out = std::fs::OpenOptions::new().write(true).create_new(true).open(to)?;
+    let copied = std::io::copy(&mut source.take(limit + 1), &mut out).and_then(|copied| {
+        if copied > limit {
+            return Err(std::io::Error::other("it grew while being copied"));
+        }
+        out.sync_all()
+    });
+    drop(out);
+    if copied.is_err() {
+        let _ = std::fs::remove_file(to);
+    }
+    copied
+}
+
+/// `path`, held open ([`open_held`]), if it's a plain file whose SHA-256 is
+/// `expected`; the check reads it through the handle that's then held.
+fn open_checked(path: &Path, expected: &str) -> Result<std::fs::File, String> {
+    let file = open_held(path).map_err(|e| e.to_string())?;
+    if !is_plain_file(&file).map_err(|e| e.to_string())? {
+        return Err("not a regular file".into());
+    }
+    if sha256_read(&file).map_err(|e| e.to_string())? != expected {
+        return Err("checksum mismatch".into());
+    }
+    Ok(file)
+}
+
+/// The installer in `dir` (only SYSTEM and administrators can write there),
+/// checked against the release's sums: copied from the app's download when
+/// that matches, downloaded otherwise. Errors are for the log.
+fn download_verified(update: &Update, dir: &Path) -> Result<Verified, String> {
     let path = dir.join(&update.installer_name);
     // Copied first and checked after, so what's checked is what runs.
     let staged = staging_dir().join(&update.installer_name);
-    if is_regular_file(&staged) && std::fs::copy(&staged, &path).is_ok() {
-        if sha256_file(&path).is_ok_and(|h| h == expected) {
-            return Ok(path);
+    if is_regular_file(&staged) {
+        match copy_installer(&staged, &path, update.size) {
+            Ok(()) => match open_checked(&path, &update.sha256) {
+                Ok(held) => return Ok(Verified { path, _held: held }),
+                Err(_) => {
+                    let _ = std::fs::remove_file(&path);
+                }
+            },
+            Err(e) => tracing::info!(error = %e, "the app's download wasn't copied; downloading again"),
         }
-        let _ = std::fs::remove_file(&path);
     }
-    http::download(&update.installer_url, &path, MAX_INSTALLER, |_, _| {})?;
-    if sha256_file(&path).map_err(|e| e.to_string())? != expected {
+    if let Err(e) = http::download(&update.installer_url, &path, installer_limit(update.size), |_, _| {}) {
         let _ = std::fs::remove_file(&path);
-        return Err("checksum mismatch".into());
+        return Err(e);
     }
-    Ok(path)
+    match open_checked(&path, &update.sha256) {
+        Ok(held) => Ok(Verified { path, _held: held }),
+        Err(e) => {
+            let _ = std::fs::remove_file(&path);
+            Err(e)
+        }
+    }
 }
 
 /// The installer with Windows' administrator prompt (no update task). The
@@ -1188,7 +1594,8 @@ fn download_verified(update: &Update, dir: &Path) -> Result<PathBuf, String> {
 /// in a folder this account can change could be swapped between being
 /// checked and being run, so it's checked and run only once elevated, from
 /// a copy only administrators can change. The download staged here is
-/// reused when it matches.
+/// reused when it matches. Waits to hear how that went, so a failure there
+/// is said here.
 #[cfg(windows)]
 fn install_with_prompt(_update: &Update, _staged: &Path) -> Result<(), String> {
     let failed = |e: String| {
@@ -1197,12 +1604,19 @@ fn install_with_prompt(_update: &Update, _staged: &Path) -> Result<(), String> {
     };
     let exe = std::env::current_exe().map_err(|e| failed(e.to_string()))?;
     // The installer closes this copy itself, then opens the new version.
-    match crate::win::elevated::start(&exe, &format!("{ELEVATED_ARG} {}", channel().as_str())) {
-        Ok(_) => Ok(()),
-        Err(crate::win::elevated::Error::Declined) => {
+    match crate::platform::elevated::start(&exe, &format!("{ELEVATED_ARG} {}", channel().as_str())) {
+        Ok(process) => match process.wait(ELEVATED_WAIT) {
+            // Still going after all that time: it may yet install.
+            Some(0) | None => Ok(()),
+            Some(code) => {
+                let reason = ServiceExit::from_code(code).map_or("it stopped", ServiceExit::reason);
+                Err(failed(format!("the elevated update didn't install (exit code {code}): {reason}")))
+            }
+        },
+        Err(crate::platform::elevated::Error::Declined) => {
             Err(failed("the administrator prompt was declined".into()))
         }
-        Err(crate::win::elevated::Error::Other(e)) => Err(failed(e)),
+        Err(crate::platform::elevated::Error::Other(e)) => Err(failed(e)),
     }
 }
 
@@ -1295,7 +1709,7 @@ fn install_with_prompt(update: &Update, staged: &Path) -> Result<(), String> {
         tracing::warn!(error = e, "update failed");
         tr!("Updater", "The update couldn't be started. Try again.")
     };
-    let expected = expected_hash(update).map_err(|e| e.for_user())?;
+    let expected = update.sha256.clone();
     if expected.len() != 64 || !expected.chars().all(|c| c.is_ascii_hexdigit()) {
         return Err(StageError::Damaged.for_user());
     }
@@ -1324,7 +1738,7 @@ fn install_with_prompt(update: &Update, staged: &Path) -> Result<(), String> {
         // Before installing: once the package replaces the binary, Linux names
         // the running one "<path> (deleted)", which can't be started.
         let exe = installed_exe();
-        let code = crate::win::elevated::run_elevated(
+        let code = crate::platform::elevated::run_elevated(
             Path::new("sh"),
             &["-e", "-c", PRIVILEGED_DEB_INSTALL_SCRIPT, "sh", &staged_str, &expected],
         )
@@ -1344,7 +1758,7 @@ fn install_with_prompt(update: &Update, staged: &Path) -> Result<(), String> {
         // Before installing: once the package replaces the binary, Linux names
         // the running one "<path> (deleted)", which can't be started.
         let exe = installed_exe();
-        let code = crate::win::elevated::run_elevated(
+        let code = crate::platform::elevated::run_elevated(
             Path::new("sh"),
             &["-e", "-c", PRIVILEGED_RPM_INSTALL_SCRIPT, "sh", &staged_str, &expected],
         )
@@ -1367,7 +1781,7 @@ fn install_with_prompt(update: &Update, staged: &Path) -> Result<(), String> {
 
         if needs_root {
             let staged_str = staged.to_string_lossy();
-            let code = crate::win::elevated::run_elevated(
+            let code = crate::platform::elevated::run_elevated(
                 Path::new("sh"),
                 &["-e", "-c", PRIVILEGED_TAR_INSTALL_SCRIPT, "sh", &staged_str, &expected],
             )
@@ -1407,7 +1821,7 @@ fn install_with_prompt(update: &Update, staged: &Path) -> Result<(), String> {
         return Ok(());
     }
 
-    if crate::win::shell::open_url(&update.notes_url).is_err() {
+    if crate::platform::shell::open_url(&update.notes_url).is_err() {
         return Err(tr!("Updater", "The update couldn't be started. Try again."));
     }
     Ok(())
@@ -1437,6 +1851,18 @@ pub fn note_running_version(data_dir: &Path) -> Option<String> {
         tracing::warn!(error = %e, "can't note the running version");
     }
     previous.filter(|p| is_newer(current, p))
+}
+
+/// A version's release line, its major and minor numbers: `0.1.6-nightly.14`
+/// is `(0, 1)`. Every nightly and patch of a line shares it.
+pub fn release_line(version: &str) -> Option<(u64, u64)> {
+    let mut parts = version.trim().split(['.', '-', '+']);
+    Some((parts.next()?.parse().ok()?, parts.next()?.parse().ok()?))
+}
+
+/// Whether an update from `previous` to `current` reached a new release line.
+pub fn new_release_line(previous: &str, current: &str) -> bool {
+    release_line(previous) != release_line(current)
 }
 
 /// Just updated: says so, and when the window was asked for, brings it to
@@ -1487,25 +1913,18 @@ fn after_start(shown: bool, title: String, body: String) {
     });
 }
 
-impl Clone for Asset {
-    fn clone(&self) -> Self {
-        Self { name: self.name.clone(), browser_download_url: self.browser_download_url.clone() }
-    }
-}
-impl Clone for Release {
-    fn clone(&self) -> Self {
-        Self {
-            tag_name: self.tag_name.clone(),
-            html_url: self.html_url.clone(),
-            draft: self.draft,
-            prerelease: self.prerelease,
-            assets: self.assets.clone(),
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_release_line_is_major_and_minor() {
+        assert_eq!(super::release_line("0.1.6-nightly.14"), Some((0, 1)));
+        assert_eq!(super::release_line("0.2.0"), Some((0, 2)));
+        assert_eq!(super::release_line("1.0.0-nightly.3+canary.abc"), Some((1, 0)));
+        assert_eq!(super::release_line("junk"), None);
+        assert!(!super::new_release_line("0.1.6-nightly.13", "0.1.6-nightly.14"));
+        assert!(!super::new_release_line("0.1.5", "0.1.6"));
+        assert!(super::new_release_line("0.1.9", "0.2.0-nightly.1"));
+    }
 
     #[test]
     fn notes_only_open_on_the_projects_page() {
@@ -1538,69 +1957,36 @@ mod tests {
         );
     }
 
-    fn release(tag: &str) -> Release {
-        Release {
-            tag_name: tag.into(),
-            html_url: "https://github.com/thtbee/nectarlink/releases/tag/v9".into(),
-            draft: false,
-            prerelease: false,
-            assets: vec![
-                Asset {
-                    name: "Nectarlink-9.0.0-x64-setup.exe".into(),
-                    browser_download_url: "https://github.com/thtbee/nectarlink/releases/download/v9/setup"
-                        .into(),
-                },
-                Asset {
-                    name: "Nectarlink-9.0.0-arm64-setup.exe".into(),
-                    browser_download_url:
-                        "https://github.com/thtbee/nectarlink/releases/download/v9/setup-arm64".into(),
-                },
-                Asset {
-                    name: "Nectarlink-9.0.0-x86_64.AppImage".into(),
-                    browser_download_url:
-                        "https://github.com/thtbee/nectarlink/releases/download/v9/appimage-x64".into(),
-                },
-                Asset {
-                    name: "nectarlink_9.0.0_amd64.deb".into(),
-                    browser_download_url:
-                        "https://github.com/thtbee/nectarlink/releases/download/v9/deb-amd64".into(),
-                },
-                Asset {
-                    name: "nectarlink-9.0.0-1.x86_64.rpm".into(),
-                    browser_download_url:
-                        "https://github.com/thtbee/nectarlink/releases/download/v9/rpm-x86_64".into(),
-                },
-                Asset {
-                    name: "Nectarlink-9.0.0-aarch64.AppImage".into(),
-                    browser_download_url:
-                        "https://github.com/thtbee/nectarlink/releases/download/v9/appimage-arm64".into(),
-                },
-                Asset {
-                    name: "nectarlink_9.0.0_arm64.deb".into(),
-                    browser_download_url:
-                        "https://github.com/thtbee/nectarlink/releases/download/v9/deb-arm64".into(),
-                },
-                Asset {
-                    name: "nectarlink-9.0.0-1.aarch64.rpm".into(),
-                    browser_download_url:
-                        "https://github.com/thtbee/nectarlink/releases/download/v9/rpm-aarch64".into(),
-                },
-                Asset {
-                    name: "Nectarlink-9.0.0-linux-x86_64.tar.gz".into(),
-                    browser_download_url:
-                        "https://github.com/thtbee/nectarlink/releases/download/v9/tarball-x64".into(),
-                },
-                Asset {
-                    name: "Nectarlink-9.0.0-linux-aarch64.tar.gz".into(),
-                    browser_download_url:
-                        "https://github.com/thtbee/nectarlink/releases/download/v9/tarball-arm64".into(),
-                },
-                Asset {
-                    name: "SHA256SUMS.txt".into(),
-                    browser_download_url: "https://github.com/thtbee/nectarlink/releases/download/v9/sums"
-                        .into(),
-                },
-            ],
+    /// A feed for 9.0.0 with every kind of file, as feed.rs leaves it.
+    fn feed9() -> feed::Feed {
+        let files = [
+            ("Nectarlink-9.0.0-x64-setup.exe", "setup"),
+            ("Nectarlink-9.0.0-arm64-setup.exe", "setup-arm64"),
+            ("Nectarlink-9.0.0-x86_64.AppImage", "appimage-x64"),
+            ("nectarlink_9.0.0_amd64.deb", "deb-amd64"),
+            ("nectarlink-9.0.0-1.x86_64.rpm", "rpm-x86_64"),
+            ("Nectarlink-9.0.0-aarch64.AppImage", "appimage-arm64"),
+            ("nectarlink_9.0.0_arm64.deb", "deb-arm64"),
+            ("nectarlink-9.0.0-1.aarch64.rpm", "rpm-aarch64"),
+            ("Nectarlink-9.0.0-linux-x86_64.tar.gz", "tarball-x64"),
+            ("Nectarlink-9.0.0-linux-aarch64.tar.gz", "tarball-arm64"),
+        ];
+        feed::Feed {
+            schema: 1,
+            channel: "stable".into(),
+            version: "9.0.0".into(),
+            name: None,
+            published: None,
+            notes: "https://github.com/thtbee/nectarlink/releases/tag/v9".into(),
+            files: files
+                .iter()
+                .map(|(name, path)| feed::FeedFile {
+                    name: (*name).into(),
+                    url: format!("{RELEASE_DOWNLOADS}v9/{path}"),
+                    sha256: "a".repeat(64),
+                    size: 1,
+                })
+                .collect(),
         }
     }
 
@@ -1661,20 +2047,24 @@ mod tests {
     #[test]
     fn installer_names_that_are_not_plain_file_names_are_refused() {
         for name in [r"..\..\evil-x64-setup.exe", "Nectarlink-9/../x-x64-setup.exe", "evil-x64-setup.exe"] {
-            let mut r = release("v9.0.0");
-            r.assets[0].name = name.into();
-            assert!(newer_release_for(r, "0.0.1", "-x64-setup.exe").is_none(), "{name}");
+            let mut found = feed9();
+            found.files[0].name = name.into();
+            assert!(feed_update_for(&found, "0.0.1", &["-x64-setup.exe"]).is_none(), "{name}");
         }
     }
 
     #[test]
-    fn releases_become_updates_when_newer_and_complete() {
-        let x64 = newer_release_for(release("v9.0.0"), "0.0.1", "-x64-setup.exe").unwrap();
+    fn a_feed_becomes_an_update_when_newer_with_a_file_for_this_install() {
+        let x64 = feed_update_for(&feed9(), "0.0.1", &["-x64-setup.exe"]).unwrap();
         assert_eq!(
-            (x64.version.as_str(), x64.installer_url.as_str()),
-            ("9.0.0", "https://github.com/thtbee/nectarlink/releases/download/v9/setup")
+            (x64.version.as_str(), x64.installer_url.as_str(), x64.sha256.as_str()),
+            (
+                "9.0.0",
+                "https://github.com/thtbee/nectarlink/releases/download/v9/setup",
+                "a".repeat(64).as_str()
+            )
         );
-        let arm64 = newer_release_for(release("v9.0.0"), "0.0.1", "-arm64-setup.exe").unwrap();
+        let arm64 = feed_update_for(&feed9(), "0.0.1", &["-arm64-setup.exe"]).unwrap();
         assert_eq!(
             (arm64.installer_name.as_str(), arm64.installer_url.as_str()),
             (
@@ -1682,29 +2072,13 @@ mod tests {
                 "https://github.com/thtbee/nectarlink/releases/download/v9/setup-arm64"
             )
         );
-        assert!(newer_release(release("v0.0.1"), "0.0.1").is_none());
-        let mut draft = release("v9.0.0");
-        draft.prerelease = true;
-        assert!(newer_release(draft, "0.0.1").is_none());
-        let mut no_sums = release("v9.0.0");
-        no_sums.assets.pop();
-        assert!(newer_release(no_sums, "0.0.1").is_none());
-        // Files anywhere but our own releases are never downloaded.
-        for elsewhere in
-            ["https://example.com/setup", "https://github.com/someone/nectarlink/releases/download/v9/setup"]
-        {
-            let mut moved = release("v9.0.0");
-            moved.assets[0].browser_download_url = elsewhere.into();
-            assert!(newer_release_for(moved, "0.0.1", "-x64-setup.exe").is_none(), "{elsewhere}");
-            let mut moved_sums = release("v9.0.0");
-            moved_sums.assets.last_mut().unwrap().browser_download_url = elsewhere.into();
-            assert!(newer_release_for(moved_sums, "0.0.1", "-x64-setup.exe").is_none(), "{elsewhere}");
-        }
+        assert!(feed_update_for(&feed9(), "9.0.0", &["-x64-setup.exe"]).is_none(), "not newer");
+        assert!(feed_update_for(&feed9(), "0.0.1", &[".dmg"]).is_none(), "no file for this install");
     }
 
     #[test]
-    fn matches_linux_appimage_and_deb_assets() {
-        let appimage = newer_release_for(release("v9.0.0"), "0.0.1", "-x86_64.AppImage").unwrap();
+    fn matches_linux_appimage_and_deb_files() {
+        let appimage = feed_update_for(&feed9(), "0.0.1", &["-x86_64.AppImage"]).unwrap();
         assert_eq!(
             (appimage.installer_name.as_str(), appimage.installer_url.as_str()),
             (
@@ -1712,7 +2086,7 @@ mod tests {
                 "https://github.com/thtbee/nectarlink/releases/download/v9/appimage-x64"
             )
         );
-        let deb = newer_release_for(release("v9.0.0"), "0.0.1", "_amd64.deb").unwrap();
+        let deb = feed_update_for(&feed9(), "0.0.1", &["_amd64.deb"]).unwrap();
         assert_eq!(
             (deb.installer_name.as_str(), deb.installer_url.as_str()),
             (
@@ -1737,29 +2111,184 @@ mod tests {
                     "Nectarlink-9.0.0-linux-x86_64.tar.gz",
                 )
             };
-            let picked_appimage = newer_release_linux(release("v9.0.0"), "0.0.1", true).unwrap();
-            assert_eq!(picked_appimage.installer_name, appimage_name);
-            let picked_deb = newer_release_linux(release("v9.0.0"), "0.0.1", false).unwrap();
-            assert_eq!(picked_deb.installer_name, deb_name);
+            let pick = |found: &feed::Feed, kind| feed_update_for(found, "0.0.1", linux_suffixes(kind));
+            assert_eq!(pick(&feed9(), LinuxInstallKind::AppImage).unwrap().installer_name, appimage_name);
+            assert_eq!(pick(&feed9(), LinuxInstallKind::Deb).unwrap().installer_name, deb_name);
             assert!(PRIVILEGED_DEB_INSTALL_SCRIPT.contains("install -d -m 0700 -o 0 -g 0"));
             assert!(PRIVILEGED_DEB_INSTALL_SCRIPT.contains("sha256sum -c --status -"));
             assert!(PRIVILEGED_DEB_INSTALL_SCRIPT.contains("dpkg -i -- \"$dst\""));
-            let rpm = newer_release_linux_kind(release("v9.0.0"), "0.0.1", LinuxInstallKind::Rpm).unwrap();
-            assert_eq!(rpm.installer_name, rpm_name);
-            let tarball =
-                newer_release_linux_kind(release("v9.0.0"), "0.0.1", LinuxInstallKind::Tarball).unwrap();
-            assert_eq!(tarball.installer_name, tarball_name);
+            assert_eq!(pick(&feed9(), LinuxInstallKind::Rpm).unwrap().installer_name, rpm_name);
+            assert_eq!(pick(&feed9(), LinuxInstallKind::Tarball).unwrap().installer_name, tarball_name);
             assert!(PRIVILEGED_RPM_INSTALL_SCRIPT.contains("sha256sum -c --status -"));
             assert!(PRIVILEGED_RPM_INSTALL_SCRIPT.contains("dnf install -y --nogpgcheck -- \"$1\""));
             // An RPM install never falls back to a tarball, a second copy in /opt.
-            let mut no_rpm = release("v9.0.0");
-            no_rpm.assets.retain(|a| !a.name.ends_with(".rpm"));
-            assert!(newer_release_linux_kind(no_rpm, "0.0.1", LinuxInstallKind::Rpm).is_none());
+            let mut no_rpm = feed9();
+            no_rpm.files.retain(|f| !f.name.ends_with(".rpm"));
+            assert!(pick(&no_rpm, LinuxInstallKind::Rpm).is_none());
             // Nor does an AppImage take a .deb: it would stay as old as it was.
-            let mut no_appimage = release("v9.0.0");
-            no_appimage.assets.retain(|a| !a.name.ends_with(".AppImage"));
-            assert!(newer_release_linux_kind(no_appimage, "0.0.1", LinuxInstallKind::AppImage).is_none());
+            let mut no_appimage = feed9();
+            no_appimage.files.retain(|f| !f.name.ends_with(".AppImage"));
+            assert!(pick(&no_appimage, LinuxInstallKind::AppImage).is_none());
+            // Externally managed packages (AUR/pacman, Nix, Flatpak) never pull a tarball.
+            assert!(pick(&feed9(), LinuxInstallKind::ExternallyManaged).is_none());
         }
+    }
+
+    #[test]
+    fn linux_install_kind_treats_aur_and_system_packages_as_externally_managed() {
+        // AUR nectarlink-bin unpacks the .deb into /usr/lib/nectarlink without dpkg.
+        assert_eq!(
+            classify_linux_install(
+                false,
+                Some("/usr/lib/nectarlink/nectarlink-desktop"),
+                false,
+                false,
+                true,
+                false
+            ),
+            LinuxInstallKind::ExternallyManaged
+        );
+        // Even without pacman, a /usr copy not owned by dpkg or rpm isn't a tarball.
+        assert_eq!(
+            classify_linux_install(
+                false,
+                Some("/usr/lib/nectarlink/nectarlink-desktop"),
+                false,
+                false,
+                false,
+                false
+            ),
+            LinuxInstallKind::ExternallyManaged
+        );
+        // A pacman-owned package placed in /opt/nectarlink still belongs to pacman.
+        assert_eq!(
+            classify_linux_install(
+                false,
+                Some("/opt/nectarlink/nectarlink-desktop"),
+                false,
+                false,
+                true,
+                false
+            ),
+            LinuxInstallKind::ExternallyManaged
+        );
+        assert_eq!(
+            classify_linux_install(
+                false,
+                Some("/nix/store/abc-nectarlink/bin/nectarlink-desktop"),
+                false,
+                false,
+                false,
+                false
+            ),
+            LinuxInstallKind::ExternallyManaged
+        );
+        assert_eq!(
+            classify_linux_install(false, Some("/app/bin/nectarlink-desktop"), false, false, false, true),
+            LinuxInstallKind::ExternallyManaged
+        );
+        // Official installs still pick their matching updater.
+        assert_eq!(
+            classify_linux_install(
+                true,
+                Some("/tmp/.mount_Nectar/usr/bin/nectarlink-desktop"),
+                false,
+                false,
+                false,
+                false
+            ),
+            LinuxInstallKind::AppImage
+        );
+        assert_eq!(
+            classify_linux_install(
+                false,
+                Some("/usr/lib/nectarlink/nectarlink-desktop"),
+                true,
+                false,
+                false,
+                false
+            ),
+            LinuxInstallKind::Deb
+        );
+        assert_eq!(
+            classify_linux_install(
+                false,
+                Some("/usr/lib/nectarlink/nectarlink-desktop"),
+                false,
+                true,
+                false,
+                false
+            ),
+            LinuxInstallKind::Rpm
+        );
+        assert_eq!(
+            classify_linux_install(
+                false,
+                Some("/opt/nectarlink/nectarlink-desktop"),
+                false,
+                false,
+                false,
+                false
+            ),
+            LinuxInstallKind::Tarball
+        );
+        assert_eq!(
+            classify_linux_install(
+                false,
+                Some("/home/user/.local/share/nectarlink-app/nectarlink-desktop"),
+                false,
+                false,
+                false,
+                false
+            ),
+            LinuxInstallKind::Tarball
+        );
+    }
+
+    #[test]
+    fn the_install_kind_is_found_once_and_then_read_without_waiting() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let found = FoundOnce::new();
+        let searches = AtomicUsize::new(0);
+        let find = || {
+            searches.fetch_add(1, Ordering::SeqCst);
+            LinuxInstallKind::ExternallyManaged
+        };
+        assert_eq!(found.known(), None, "nothing known before the first search");
+        assert_eq!(found.get_or_find(find), LinuxInstallKind::ExternallyManaged);
+        assert_eq!(found.get_or_find(|| LinuxInstallKind::Deb), LinuxInstallKind::ExternallyManaged);
+        assert_eq!(found.known(), Some(LinuxInstallKind::ExternallyManaged));
+        assert_eq!(searches.load(Ordering::SeqCst), 1, "the package managers are asked once");
+    }
+
+    #[test]
+    fn callers_at_the_same_moment_share_one_search() {
+        use std::sync::{
+            Barrier,
+            atomic::{AtomicUsize, Ordering},
+        };
+        let found = FoundOnce::new();
+        let searches = AtomicUsize::new(0);
+        let start = Barrier::new(4);
+        std::thread::scope(|scope| {
+            let kinds: Vec<_> = (0..4)
+                .map(|_| {
+                    scope.spawn(|| {
+                        start.wait();
+                        found.get_or_find(|| {
+                            searches.fetch_add(1, Ordering::SeqCst);
+                            std::thread::sleep(std::time::Duration::from_millis(50));
+                            LinuxInstallKind::Tarball
+                        })
+                    })
+                })
+                .collect();
+            for kind in kinds {
+                assert_eq!(kind.join().unwrap(), LinuxInstallKind::Tarball);
+            }
+        });
+        assert_eq!(searches.load(Ordering::SeqCst), 1);
+        assert_eq!(found.known(), Some(LinuxInstallKind::Tarball));
     }
 
     #[test]
@@ -1782,15 +2311,6 @@ mod tests {
     }
 
     #[test]
-    fn finds_the_installer_hash() {
-        let hash = "a".repeat(64);
-        let sums = format!("{hash}  Nectarlink-9.0.0-x64-setup.exe\n{}  other.txt\n", "b".repeat(64));
-        assert_eq!(listed_hash(&sums, "Nectarlink-9.0.0-x64-setup.exe"), Some(hash));
-        assert_eq!(listed_hash(&sums, "missing.exe"), None);
-        assert_eq!(listed_hash(&format!("{}  *x.exe", "C".repeat(64)), "x.exe"), Some("c".repeat(64)));
-    }
-
-    #[test]
     fn only_regular_files_are_read_from_the_shared_folder() {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("update-channel");
@@ -1798,5 +2318,241 @@ mod tests {
         assert!(!is_regular_file(dir.path()));
         std::fs::write(&file, "nightly").unwrap();
         assert!(is_regular_file(&file));
+    }
+
+    fn service_update(version: &str) -> Update {
+        Update {
+            version: version.into(),
+            name: None,
+            notes_url: String::new(),
+            installer_url: format!("{RELEASE_DOWNLOADS}v{version}/Nectarlink-{version}-x64-setup.exe"),
+            installer_name: format!("Nectarlink-{version}-x64-setup.exe"),
+            sha256: "a".repeat(64),
+            size: 0,
+        }
+    }
+
+    const SETUP: &[&str] = &["-x64-setup.exe"];
+
+    #[test]
+    fn the_service_installs_only_a_newer_official_build_for_its_channel() {
+        let ok = |u: &Update, channel| service_accepts_for(u, channel, "0.1.5", SETUP);
+        assert_eq!(ok(&service_update("0.1.6"), Channel::Stable), Ok(()));
+        assert_eq!(ok(&service_update("0.1.6-nightly.3"), Channel::Nightly), Ok(()));
+        // A release is for nightly installs too, a nightly never for stable ones.
+        assert_eq!(ok(&service_update("0.1.6"), Channel::Nightly), Ok(()));
+        assert!(ok(&service_update("0.1.6-nightly.3"), Channel::Stable).is_err());
+        // Never the same version again, an older one, or something that isn't a version.
+        for version in ["0.1.5", "0.1.4", "0.1.5-nightly.9", "latest", ""] {
+            assert!(ok(&service_update(version), Channel::Nightly).is_err(), "{version}");
+        }
+    }
+
+    #[test]
+    fn the_service_needs_our_download_and_a_checksum() {
+        let ok = |u: &Update| service_accepts_for(u, Channel::Stable, "0.1.5", SETUP);
+        for url in [
+            "https://example.com/Nectarlink-0.1.6-x64-setup.exe".to_owned(),
+            "https://github.com/someone/nectarlink/releases/download/v0.1.6/Nectarlink-0.1.6-x64-setup.exe"
+                .to_owned(),
+            format!(
+                "{RELEASE_DOWNLOADS}../../../someone/x/releases/download/v1/Nectarlink-0.1.6-x64-setup.exe"
+            ),
+        ] {
+            let mut moved = service_update("0.1.6");
+            moved.installer_url = url.clone();
+            assert!(ok(&moved).is_err(), "{url}");
+        }
+        for name in ["setup.exe", "Nectarlink-0.1.6.msi", r"..\Nectarlink-0.1.6-x64-setup.exe"] {
+            let mut renamed = service_update("0.1.6");
+            renamed.installer_name = name.into();
+            assert!(ok(&renamed).is_err(), "{name}");
+        }
+        let mut unchecked = service_update("0.1.6");
+        unchecked.sha256 = String::new();
+        assert!(ok(&unchecked).is_err(), "nothing to check it by");
+        let mut short = service_update("0.1.6");
+        short.sha256 = "abc".into();
+        assert!(ok(&short).is_err());
+        let mut odd = service_update("0.1.6");
+        odd.sha256 = "g".repeat(64);
+        assert!(ok(&odd).is_err());
+    }
+
+    #[test]
+    fn the_shared_switch_reads_on_off_or_nothing() {
+        assert_eq!(parse_service_auto("off"), Some(false));
+        assert_eq!(parse_service_auto("on\r\n"), Some(true));
+        for other in ["", "no", "0", "false", "offf"] {
+            assert_eq!(parse_service_auto(other), None, "{other}");
+        }
+    }
+
+    #[test]
+    fn the_task_installs_only_when_no_account_turned_it_off() {
+        let auto = |trusted, someone_off, legacy| MachineAuto { trusted, someone_off, legacy };
+        assert!(auto(true, false, None).task_installs());
+        assert!(auto(true, false, Some(true)).task_installs());
+        // Any account's "off", or one from the shared file of earlier versions.
+        assert!(!auto(true, true, None).task_installs());
+        assert!(!auto(true, true, Some(true)).task_installs(), "another account's \"on\" doesn't lift it");
+        assert!(!auto(true, false, Some(false)).task_installs());
+        // A folder anyone could remove a marker from can't say nobody turned it off.
+        assert!(!auto(false, false, None).task_installs());
+        assert!(!auto(false, false, Some(true)).task_installs());
+        assert_eq!(auto(true, true, None).refusal(), Some("automatic updates are off on this PC"));
+        assert_ne!(auto(false, false, None).refusal(), auto(true, true, None).refusal());
+    }
+
+    #[test]
+    fn files_in_the_shared_folder_are_read_only_a_little_way() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("update-channel");
+        assert_eq!(read_small_file(&file), None);
+        std::fs::write(&file, "nightly").unwrap();
+        assert_eq!(read_small_file(&file).as_deref(), Some("nightly"));
+        assert_eq!(Channel::parse(&read_small_file(&file).unwrap()), Some(Channel::Nightly));
+        // A long file isn't read at all.
+        std::fs::write(&file, format!("nightly{}", " ".repeat(100_000))).unwrap();
+        assert_eq!(read_small_file(&file), None);
+        for other in ["beta", "Nightly", "stable\0", "../stable"] {
+            std::fs::write(&file, other).unwrap();
+            assert_eq!(Channel::parse(&read_small_file(&file).unwrap()), None, "{other}");
+        }
+        assert_eq!(read_small_file(dir.path()), None, "a folder isn't read");
+    }
+
+    /// SHA-256 of `hello`.
+    const HELLO_SHA256: &str = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
+
+    #[cfg(windows)]
+    #[test]
+    fn the_service_folder_is_under_the_windows_folder_and_never_the_users_temp() {
+        let parents = service_parents(Path::new(r"C:\Windows"));
+        assert_eq!(parents, [PathBuf::from(r"C:\Windows\SystemTemp"), PathBuf::from(r"C:\Windows\Temp")]);
+        let windows = crate::platform::admin_folder::windows_dir().unwrap();
+        let user_temp = std::env::temp_dir();
+        for parent in service_parents(&windows) {
+            assert!(parent.starts_with(&windows), "{}", parent.display());
+            assert!(!parent.starts_with(&user_temp), "{}", parent.display());
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn download_folders_someone_else_made_are_left_alone() {
+        let parent = tempfile::tempdir().unwrap();
+        let theirs = parent.path().join(format!("{SERVICE_DIR_PREFIX}0011223344556677"));
+        std::fs::create_dir(&theirs).unwrap();
+        std::fs::write(theirs.join("keep.txt"), "mine").unwrap();
+        remove_old_service_dirs(parent.path());
+        assert!(theirs.join("keep.txt").is_file());
+    }
+
+    #[test]
+    fn download_folder_names_are_new_each_time() {
+        let a = new_service_dir_name().unwrap();
+        let b = new_service_dir_name().unwrap();
+        assert!(a.starts_with(SERVICE_DIR_PREFIX) && a.len() == SERVICE_DIR_PREFIX.len() + 16, "{a}");
+        assert_ne!(a, b);
+    }
+
+    #[test]
+    fn only_a_file_with_the_releases_checksum_is_held_for_running() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("Nectarlink-0.1.6-x64-setup.exe");
+        std::fs::write(&path, "hello").unwrap();
+        assert!(open_checked(&path, HELLO_SHA256).is_ok());
+        assert_eq!(open_checked(&path, &"0".repeat(64)).unwrap_err(), "checksum mismatch");
+        assert!(open_checked(dir.path(), HELLO_SHA256).is_err(), "a folder isn't an installer");
+        assert!(open_checked(&dir.path().join("missing.exe"), HELLO_SHA256).is_err());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_held_installer_cannot_be_changed_renamed_or_deleted() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("Nectarlink-0.1.6-x64-setup.exe");
+        std::fs::write(&path, "hello").unwrap();
+        let held = open_checked(&path, HELLO_SHA256).unwrap();
+        assert!(std::fs::OpenOptions::new().write(true).open(&path).is_err());
+        assert!(std::fs::rename(&path, dir.path().join("other.exe")).is_err());
+        assert!(std::fs::remove_file(&path).is_err());
+        // Reading, the way Windows opens a program to start it, still works.
+        assert_eq!(std::fs::read(&path).unwrap(), b"hello");
+        drop(held);
+        std::fs::write(&path, "changed").unwrap();
+    }
+
+    #[test]
+    fn the_apps_download_is_copied_into_a_new_file_only() {
+        let dir = tempfile::tempdir().unwrap();
+        let staged = dir.path().join("staged.exe");
+        std::fs::write(&staged, "hello").unwrap();
+        let copy = dir.path().join("copy.exe");
+        copy_installer(&staged, &copy, 5).unwrap();
+        assert_eq!(std::fs::read(&copy).unwrap(), b"hello");
+        // Something already there is neither used nor replaced.
+        std::fs::write(&copy, "already here").unwrap();
+        assert!(copy_installer(&staged, &copy, 5).is_err());
+        assert_eq!(std::fs::read(&copy).unwrap(), b"already here");
+        // A folder isn't copied.
+        let other = dir.path().join("other.exe");
+        assert!(copy_installer(dir.path(), &other, 0).is_err());
+        assert!(!other.exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_apps_download_is_never_read_through_a_link() {
+        let dir = tempfile::tempdir().unwrap();
+        let real = dir.path().join("real.exe");
+        std::fs::write(&real, "hello").unwrap();
+        let link = dir.path().join("link.exe");
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        let copy = dir.path().join("copy.exe");
+        assert!(copy_installer(&link, &copy, 5).is_err());
+        assert!(!copy.exists());
+        assert!(open_checked(&link, HELLO_SHA256).is_err());
+    }
+
+    #[test]
+    fn the_installer_may_only_be_the_size_the_feed_gives() {
+        const MB: u64 = 1024 * 1024;
+        assert!(installer_size_fits(45 * MB, 45 * MB));
+        assert!(!installer_size_fits(45 * MB + 1, 45 * MB));
+        assert!(!installer_size_fits(45 * MB - 1, 45 * MB));
+        // A feed without sizes: anything up to the most an installer may be.
+        assert!(installer_size_fits(45 * MB, 0));
+        assert!(installer_size_fits(MAX_INSTALLER, 0));
+        assert!(!installer_size_fits(MAX_INSTALLER + 1, 0));
+        // Never more than that, whatever the feed says.
+        assert!(!installer_size_fits(MAX_INSTALLER + 1, MAX_INSTALLER + 1));
+        assert_eq!(installer_limit(45 * MB), 45 * MB);
+        assert_eq!(installer_limit(0), MAX_INSTALLER);
+        assert_eq!(installer_limit(u64::MAX), MAX_INSTALLER);
+    }
+
+    #[test]
+    fn a_download_of_the_wrong_size_is_not_copied() {
+        let dir = tempfile::tempdir().unwrap();
+        let staged = dir.path().join("staged.exe");
+        std::fs::write(&staged, "hello, and then some").unwrap();
+        let copy = dir.path().join("copy.exe");
+        assert!(copy_installer(&staged, &copy, 5).is_err());
+        assert!(!copy.exists(), "nothing is left behind");
+        // Sparse: large on paper, nothing written.
+        let sparse = dir.path().join("sparse.exe");
+        std::fs::File::create(&sparse).unwrap().set_len(MAX_INSTALLER + 1).unwrap();
+        assert!(copy_installer(&sparse, &copy, 0).is_err());
+        assert!(!copy.exists());
+    }
+
+    #[test]
+    fn the_feeds_size_reaches_the_update() {
+        let mut found = feed9();
+        found.files[0].size = 47_240_305;
+        let update = feed_update_for(&found, "0.0.1", &["-x64-setup.exe"]).unwrap();
+        assert_eq!(update.size, 47_240_305);
     }
 }

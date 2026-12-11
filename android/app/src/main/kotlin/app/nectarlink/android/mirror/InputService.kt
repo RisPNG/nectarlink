@@ -3,8 +3,11 @@ package app.nectarlink.android.mirror
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Path
 import android.os.Build
 import android.os.Bundle
@@ -16,6 +19,7 @@ import android.util.Log
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import androidx.core.content.ContextCompat
 import app.nectarlink.android.NectarlinkApplication
 import app.nectarlink.core.MirrorInputEvent
 import app.nectarlink.core.TouchPhase
@@ -57,15 +61,27 @@ class InputService : AccessibilityService() {
     private val flushScroll = Runnable { flushScroll() }
     private val clearGestureInFlight = Runnable { onGestureFinished() }
 
+    /** Drops what was typed into a password field once the screen goes off. */
+    private var screenOff: BroadcastReceiver? = null
+
+    /** True while this service instance has set [SHOW_MODE_HIDDEN] (main thread only). */
+    private var keyboardHidden = false
+
     override fun onServiceConnected() {
         instance = this
+        listenForScreenOff()
+        SoftKeyboardHider.onServiceConnected()
         (application as NectarlinkApplication).core.refreshNotificationAccess()
     }
 
     override fun onUnbind(intent: android.content.Intent?): Boolean {
         main.removeCallbacksAndMessages(null)
         gestureInFlight = false
-        instance = null
+        stopListeningForScreenOff()
+        forgetFields()
+        restoreSoftKeyboard()
+        if (instance === this) instance = null
+        SoftKeyboardHider.onServiceDisconnected()
         (application as NectarlinkApplication).core.refreshNotificationAccess()
         return super.onUnbind(intent)
     }
@@ -73,13 +89,79 @@ class InputService : AccessibilityService() {
     override fun onDestroy() {
         main.removeCallbacksAndMessages(null)
         gestureInFlight = false
-        if (instance === this) instance = null
+        stopListeningForScreenOff()
+        forgetFields()
+        restoreSoftKeyboard()
+        if (instance === this) {
+            instance = null
+            SoftKeyboardHider.onServiceDisconnected()
+        }
         super.onDestroy()
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
+    private fun listenForScreenOff() {
+        if (screenOff != null) return
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                if (intent.action == Intent.ACTION_SCREEN_OFF) {
+                    forgetFields()
+                    SoftKeyboardHider.onReset()
+                }
+            }
+        }
+        runCatching {
+            ContextCompat.registerReceiver(this, receiver, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED)
+        }.onSuccess { screenOff = receiver }.onFailure { Log.w(TAG, "screen off receiver failed", it) }
+    }
 
+    private fun stopListeningForScreenOff() {
+        val receiver = screenOff ?: return
+        screenOff = null
+        runCatching { unregisterReceiver(receiver) }
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || !secret.holding) return
+        // Another window or screen came up: a password field it left keeps
+        // nothing (the keyboard coming up keeps the focus where it was).
+        val focus = runCatching { findFocus(AccessibilityNodeInfo.FOCUS_INPUT) }.getOrNull()
+        if (focus == null || !secret.isFor(focus)) forgetSecret()
+    }
+
+    /**
+     * Android asks to stop spoken feedback, which this service gives none of.
+     * Any app can ask (`AccessibilityManager.interrupt()`), so it isn't the PC's
+     * typing ending: the keyboard stays hidden until typing ends, the idle
+     * timeout passes, or this service stops (#892). Bringing it back here
+     * would show it again mid-typing whenever something asks.
+     */
     override fun onInterrupt() {}
+
+    /** Applies [hidden] to Android's soft keyboard controller (main thread only). */
+    private fun setSoftKeyboardHidden(hidden: Boolean) {
+        if (hidden) {
+            if (keyboardHidden) return
+            val ok = runCatching {
+                softKeyboardController.setShowMode(SHOW_MODE_HIDDEN)
+            }.onFailure {
+                Log.w(TAG, "couldn't hide the soft keyboard", it)
+            }.getOrDefault(false)
+            if (ok) keyboardHidden = true
+        } else {
+            restoreSoftKeyboard()
+        }
+    }
+
+    /** Restores `SHOW_MODE_AUTO` if this service hid the soft keyboard (main thread only). */
+    private fun restoreSoftKeyboard() {
+        if (!keyboardHidden) return
+        keyboardHidden = false
+        runCatching {
+            softKeyboardController.setShowMode(SHOW_MODE_AUTO)
+        }.onFailure {
+            Log.w(TAG, "couldn't restore the soft keyboard", it)
+        }
+    }
 
     private fun handle(input: MirrorInputEvent) {
         when (input) {
@@ -106,6 +188,8 @@ class InputService : AccessibilityService() {
     private fun touch(action: TouchPhase, x: Float, y: Float) {
         when (action) {
             TouchPhase.DOWN -> {
+                // A tap can move the cursor or the focus.
+                forgetFields()
                 main.removeCallbacks(longPressRunnable)
                 stroke.clear()
                 stroke.add(x to y)
@@ -235,6 +319,9 @@ class InputService : AccessibilityService() {
     // ---- Keys and text ----
 
     private fun key(key: String) {
+        // Anything but moving and deleting in the field (Tab, Enter, Back...)
+        // can change the focus or the field's text, so the next edit reads it.
+        if (key !in FIELD_KEYS && key != "select_all") forgetFields()
         when (key) {
             "back" -> performGlobalAction(GLOBAL_ACTION_BACK)
             "home" -> performGlobalAction(GLOBAL_ACTION_HOME)
@@ -274,14 +361,25 @@ class InputService : AccessibilityService() {
             }
             "tab" -> focused()?.focusSearch(android.view.View.FOCUS_FORWARD)?.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
             "copy" -> focused()?.performAction(AccessibilityNodeInfo.ACTION_COPY)
-            "cut" -> focused()?.let { node ->
-                pendingText = null
-                node.performAction(AccessibilityNodeInfo.ACTION_CUT)
-            }
-            "select_all" -> focused()?.takeIf { isNodeEditable(it) }?.let { node ->
+            "cut" -> focused()?.performAction(AccessibilityNodeInfo.ACTION_CUT)
+            "select_all" -> {
+                typing.clear()
+                val node = focused()?.takeIf { isNodeEditable(it) }
+                if (node == null) {
+                    forgetSecret()
+                    return
+                }
                 runCatching { node.refresh() }
-                val length = if (node.isShowingHintText) 0 else node.text?.length ?: 0
-                pendingText = null
+                val shown = if (node.isShowingHintText) 0 else node.text?.length ?: 0
+                // A password field may show no length: select what Assist typed there.
+                val known = if (node.isPassword) secret.selectAll(node, SystemClock.uptimeMillis()) else null
+                if (known == null) {
+                    forgetSecret()
+                } else {
+                    main.removeCallbacks(secretIdle)
+                    main.postDelayed(secretIdle, SecretField.IDLE_MS)
+                }
+                val length = known ?: shown
                 node.performAction(
                     AccessibilityNodeInfo.ACTION_SET_SELECTION,
                     android.os.Bundle().apply {
@@ -297,40 +395,97 @@ class InputService : AccessibilityService() {
 
     private data class Edit(val text: String, val cursor: Int)
 
-    private var pendingText: String? = null
-    private var pendingCursor: Int = 0
-    private var pendingAt: Long = 0L
+    /** What was just typed, while the field may still show its old text (main thread only). */
+    private val typing = TypingCache()
 
-    /** Changes the focused text field: its text and selection in, the new text and cursor out. */
-    private fun edit(change: (String, Int, Int) -> Edit?) {
-        val node = focused() ?: return
-        if (!isNodeEditable(node)) return
+    /** What was typed into a password field, which never shows it (main thread only). */
+    private val secret = SecretField()
+
+    /** Forgets what Assist typed: the next edit reads the field again. */
+    private fun forgetFields() {
+        typing.clear()
+        forgetSecret()
+    }
+
+    private fun forgetSecret() {
+        main.removeCallbacks(secretIdle)
+        secret.clear()
+    }
+
+    /** Drops a password typed from the PC once nothing was typed for a while. */
+    private val secretIdle = Runnable { secret.expire(SystemClock.uptimeMillis()) }
+
+    /**
+     * Changes the focused text field: its text and selection in, the new text and cursor out.
+     * False when there's no field Assist can see, or the field didn't take the new text.
+     */
+    private fun edit(change: (String, Int, Int) -> Edit?): Boolean {
+        val node = focused()?.takeIf { isNodeEditable(it) }
+        if (node == null) {
+            // No field to type into: a password field left behind keeps nothing.
+            forgetSecret()
+            return false
+        }
         runCatching { node.refresh() }
         val showingHint = node.isShowingHintText
+        if (node.isPassword) return editSecret(node, showingHint, change)
+        // Focus left the password field.
+        forgetSecret()
         val rawText = if (showingHint) "" else node.text?.toString().orEmpty()
         val now = SystemClock.uptimeMillis()
-        val cachedPending = pendingText
-        val usePending = cachedPending != null && (now - pendingAt) < 350L && rawText != cachedPending
-        val text = if (usePending) cachedPending.orEmpty() else rawText
-        val start = if (usePending || (rawText == cachedPending && node.textSelectionStart <= 0 && pendingCursor > 0)) {
-            pendingCursor.coerceIn(0, text.length)
+        val lagging = typing.lagging(node, rawText, now)
+        val usePending = lagging != null
+        val text = lagging?.text ?: rawText
+        val cachedCursor = lagging?.cursor ?: typing.cursorFor(node, rawText)
+        val start = if (usePending || (cachedCursor != null && node.textSelectionStart <= 0)) {
+            (cachedCursor ?: text.length).coerceIn(0, text.length)
         } else {
             node.textSelectionStart.takeIf { it in 0..text.length } ?: text.length
         }
-        val end = if (usePending || (rawText == cachedPending && node.textSelectionEnd <= 0 && pendingCursor > 0)) {
+        val end = if (usePending || (cachedCursor != null && node.textSelectionEnd <= 0)) {
             start
         } else {
             node.textSelectionEnd.takeIf { it in start..text.length } ?: start
         }
-        val result = change(text, start, end) ?: return
-        pendingText = result.text
-        pendingCursor = result.cursor
-        pendingAt = now
-        if (result.text != text || usePending) {
-            node.performAction(
+        val result = change(text, start, end) ?: return true
+        if (!write(node, result, setText = result.text != text || usePending)) {
+            typing.clear()
+            return false
+        }
+        typing.remember(node, text, result.text, result.cursor, now)
+        return true
+    }
+
+    /**
+     * [edit] for a password field: its text is dots or nothing, so the edit
+     * runs on what Assist typed there itself ([SecretField]). Never writes the
+     * field's shown text back, and logs nothing of what's typed.
+     */
+    private fun editSecret(node: AccessibilityNodeInfo, showingHint: Boolean, change: (String, Int, Int) -> Edit?): Boolean {
+        typing.clear()
+        val shown = if (showingHint) 0 else node.text?.length ?: 0
+        val decided = secret.edit(node, shown, node.textSelectionStart, node.textSelectionEnd, SystemClock.uptimeMillis()) { text, start, end ->
+            change(text, start, end)?.let { SecretField.Typed(it.text, it.cursor) }
+        }
+        when (decided) {
+            is SecretField.Edit.Write -> write(node, Edit(decided.typed.text, decided.typed.cursor), decided.setText)
+            SecretField.Edit.Unchanged -> {}
+            SecretField.Edit.Skipped -> Log.i(TAG, "password field changed outside typing; key skipped")
+        }
+        main.removeCallbacks(secretIdle)
+        if (secret.holding) main.postDelayed(secretIdle, SecretField.IDLE_MS)
+        // [SecretField] already counts the edit as made: nothing else types it again.
+        return true
+    }
+
+    /** Puts [result] in [node]: its text when [setText], then the cursor. False if the text didn't go in. */
+    private fun write(node: AccessibilityNodeInfo, result: Edit, setText: Boolean): Boolean {
+        if (setText) {
+            val took = node.performAction(
                 AccessibilityNodeInfo.ACTION_SET_TEXT,
                 Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, result.text) },
             )
+            if (!took) return false
         }
         node.performAction(
             AccessibilityNodeInfo.ACTION_SET_SELECTION,
@@ -339,6 +494,7 @@ class InputService : AccessibilityService() {
                 putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, result.cursor)
             },
         )
+        return true
     }
 
     private fun isNodeEditable(node: AccessibilityNodeInfo): Boolean =
@@ -352,6 +508,8 @@ class InputService : AccessibilityService() {
      * found, never what's typed, so a report can say where it stopped (#220).
      */
     private fun pressAction(display: Int?): Boolean {
+        // A sent box is emptied by its app: the next letter starts afresh.
+        main.post { forgetFields() }
         val field = (if (display == null) focused() else focusedOn(display))
         if (field == null) {
             Log.i(TAG, "send: no text box on display ${display ?: 0}")
@@ -421,6 +579,9 @@ class InputService : AccessibilityService() {
         internal const val SCROLL_MS = 75L
         internal const val SCROLL_GATHER_MS = 24L
 
+        /** Keys that only move or delete in the focused field, which the typing cache follows. */
+        private val FIELD_KEYS = setOf("backspace", "delete", "left", "right", "up", "down", "copy")
+
         @Volatile private var instance: InputService? = null
 
         /** Whether the user turned it on (and Android has it running). */
@@ -436,6 +597,37 @@ class InputService : AccessibilityService() {
             service.main.post { service.handle(input) }
         }
 
+        /**
+         * Types [text] into the focused field, or runs [otherwise] (on the main thread) when
+         * there's no field Assist can see or it didn't take the text: some apps' text boxes
+         * don't show to accessibility services, or don't take text from them (#1249). Queued
+         * behind earlier input. Logs nothing of what's typed.
+         */
+        fun typeOr(text: String, otherwise: () -> Unit) {
+            val service = instance ?: return otherwise()
+            service.main.post {
+                PcTyping.writeOr({ service.type(text) }) {
+                    Log.i(TAG, "no field took the text; handing it on")
+                    otherwise()
+                }
+            }
+        }
+
+        /**
+         * Another path (the Elevated helper) typed, pressed a key or tapped,
+         * so the field may have changed under Assist's typing cache: the next
+         * edit here reads the field afresh. Queued behind earlier input.
+         */
+        fun forgetTyping() {
+            val service = instance ?: return
+            service.main.post { service.forgetFields() }
+        }
+
+        /** Applies [hidden] on the running service (must be called on the main thread). */
+        internal fun setSoftKeyboardHidden(hidden: Boolean) {
+            instance?.setSoftKeyboardHidden(hidden)
+        }
+
         /** Whether it's turned on in Settings (it may not be running yet). */
         fun enabled(context: Context): Boolean {
             val enabled = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
@@ -446,6 +638,22 @@ class InputService : AccessibilityService() {
         /** Android's accessibility settings, where the user turns it on. */
         fun settingsIntent(): android.content.Intent =
             android.content.Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+
+        /**
+         * Opens [settingsIntent]. NectarLink keeps the service hidden from
+         * Android while it's off (#931), so it's listed first: Android's
+         * settings only show a listed one. On HarmonyOS the visit is noted, so
+         * coming back with it still off counts towards "the system won't run
+         * it" (#541).
+         */
+        fun openSettings(context: Context) {
+            val appContext = context.applicationContext
+            app.nectarlink.android.core.HarmonyOs.noteSettingsOpened(appContext)
+            AssistListing.beforeSetupThen(appContext) {
+                runCatching { context.startActivity(settingsIntent()) }
+                    .onFailure { runCatching { appContext.startActivity(settingsIntent()) } }
+            }
+        }
     }
 }
 

@@ -49,11 +49,14 @@ import app.nectarlink.core.DeviceKind
 import app.nectarlink.core.ScreenCorners
 import app.nectarlink.core.ScreenRect
 import app.nectarlink.core.ScreenShape
+import java.net.Inet4Address
+import java.net.NetworkInterface
 import java.util.Locale
 
 internal fun normalizeArgbSeed(argb: Int): UInt = (argb.toUInt() or 0xFF00_0000u)
 
 private val PRESET_SEEDS = mapOf(
+    "black" to 0xFF18_181Cu,
     "honey" to 0xFFB7_791Fu,
     "lavender" to 0xFF7E_6AA8u,
     "ocean" to 0xFF3D_7DA8u,
@@ -180,8 +183,9 @@ fun deviceInfo(context: Context, activeMediaColor: UInt? = null): DeviceInfo {
 
 /**
  * Identifies this phone across app reinstalls, so a PC replaces the old pairing instead of
- * listing the phone twice. ANDROID_ID is stable for this app's signing key on this phone;
- * only a salted hash of it leaves the phone (see `install_id_from` in the core).
+ * listing the phone twice. ANDROID_ID is stable for this app's signing key on this phone.
+ * This salted hash of it is a secret the core keeps: each PC gets its own install ID made
+ * from it, and only once a pairing is confirmed (see `install_id_from` in the core).
  */
 private fun installId(context: Context): String? = runCatching {
     Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID)
@@ -395,44 +399,52 @@ internal fun buildNormalizedSvgPath(
     return out.takeIf { it.isNotEmpty() && it.length <= 512 }
 }
 
+/**
+ * The battery as an [Intent.ACTION_BATTERY_CHANGED] broadcast tells it, with
+ * Android's estimate of the time to full while charging; null if it's unreadable.
+ */
+fun batteryFrom(context: Context, intent: Intent): Battery? {
+    val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+    val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
+    if (level < 0 || scale <= 0) return null
+    val plugged = when (intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0)) {
+        BatteryManager.BATTERY_PLUGGED_AC -> "ac"
+        BatteryManager.BATTERY_PLUGGED_USB -> "usb"
+        BatteryManager.BATTERY_PLUGGED_WIRELESS -> "wireless"
+        else -> null
+    }
+    val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+    val charging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
+        status == BatteryManager.BATTERY_STATUS_FULL
+    val fullIn: UShort? = if (charging && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        val bm = context.getSystemService(BatteryManager::class.java)
+        val remainingMs = runCatching { bm?.computeChargeTimeRemaining() ?: -1L }.getOrDefault(-1L)
+        if (remainingMs > 0L) {
+            ((remainingMs + 59_999L) / 60_000L).coerceIn(1L, 1440L).toUShort()
+        } else {
+            null
+        }
+    } else {
+        null
+    }
+    return Battery(
+        level = (level * 100 / scale).coerceIn(0, 100).toUByte(),
+        charging = charging,
+        plugged = plugged,
+        fullIn = fullIn,
+        cellBars = null,
+        cellType = null,
+        wifiBars = null,
+    )
+}
+
 /** Reports the battery whenever it changes meaningfully. */
 class BatteryMonitor(private val context: Context, private val onChange: (Battery) -> Unit) {
     private var last: Battery? = null
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
-            val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
-            if (level < 0 || scale <= 0) return
-            val plugged = when (intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0)) {
-                BatteryManager.BATTERY_PLUGGED_AC -> "ac"
-                BatteryManager.BATTERY_PLUGGED_USB -> "usb"
-                BatteryManager.BATTERY_PLUGGED_WIRELESS -> "wireless"
-                else -> null
-            }
-            val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
-            val charging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
-                status == BatteryManager.BATTERY_STATUS_FULL
-            val fullIn: UShort? = if (charging && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                val bm = context.getSystemService(BatteryManager::class.java)
-                val remainingMs = runCatching { bm?.computeChargeTimeRemaining() ?: -1L }.getOrDefault(-1L)
-                if (remainingMs > 0L) {
-                    ((remainingMs + 59_999L) / 60_000L).coerceIn(1L, 1440L).toUShort()
-                } else {
-                    null
-                }
-            } else {
-                null
-            }
-            val battery = Battery(
-                level = (level * 100 / scale).coerceIn(0, 100).toUByte(),
-                charging = charging,
-                plugged = plugged,
-                fullIn = fullIn,
-                cellBars = null,
-                cellType = null,
-                wifiBars = null,
-            )
+            val battery = batteryFrom(context, intent) ?: return
             if (battery != last) {
                 last = battery
                 onChange(battery)
@@ -725,62 +737,178 @@ class SignalMonitor(private val context: Context, private val onChange: (SignalS
 }
 
 /**
+ * The parts of a network's link properties that matter to reaching a PC:
+ * which network and interface, its addresses (without the lifetimes Android
+ * renews on every IPv6 router advertisement), its DNS servers and whether it
+ * has a default route. Order doesn't matter.
+ */
+internal data class LinkShape(
+    val network: String,
+    val iface: String?,
+    val addresses: Set<String>,
+    val dns: Set<String>,
+    val defaultRoute: Boolean,
+) {
+    companion object {
+        fun of(network: String, iface: String?, addresses: List<String>, dns: List<String>, defaultRoute: Boolean) =
+            LinkShape(network, iface, addresses.toSet(), dns.toSet(), defaultRoute)
+
+        fun of(network: Network, link: LinkProperties) = of(
+            network = network.toString(),
+            iface = link.interfaceName,
+            addresses = link.linkAddresses.map { "${it.address.hostAddress}/${it.prefixLength}" },
+            dns = link.dnsServers.map { it.hostAddress.orEmpty() },
+            defaultRoute = link.routes.any { it.isDefaultRoute },
+        )
+    }
+}
+
+/**
  * Tells the core when connectivity changes. Android doesn't let native code
  * watch the network, so iroh needs this to re-check paths quickly.
+ *
+ * Also watches the phone's own hotspot and tethering, which serve other
+ * devices rather than acting as the phone's default network: turning them
+ * on or off changes no default network, only a system broadcast says so.
  */
-class NetworkMonitor(context: Context, private val onChange: () -> Unit) {
+class NetworkMonitor(private val context: Context, private val onChange: (defaultNetwork: Boolean) -> Unit) {
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
+    private val main = Handler(Looper.getMainLooper())
+
+    /** The interfaces the system last reported as tethered. */
+    @Volatile private var tethered: Set<String> = emptySet()
+
+    private val recheck = Runnable { onChange(false) }
+
     private val callback = object : ConnectivityManager.NetworkCallback() {
         /** Whether the default network was confirmed working, last we heard. */
         private var validated = false
 
-        override fun onAvailable(network: Network) = onChange()
+        /** The default network's link properties as last reported, in the parts that matter. */
+        private var shape: LinkShape? = null
+
+        override fun onAvailable(network: Network) = onChange(true)
         override fun onLost(network: Network) {
             validated = false
-            onChange()
+            shape = null
+            onChange(true)
         }
 
         // Right after boot a network is "available" before it has its
         // addresses and routes, and before it's known to work: both come
-        // later, and the core has to hear of them too.
-        override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) = onChange()
+        // later, and the core has to hear of them too. Android also calls this
+        // each time an IPv6 router renews an address's lifetime, every few
+        // minutes on many home networks, and each call re-checked every path
+        // and woke Elevated all night: only a change that matters counts.
+        override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
+            val now = LinkShape.of(network, linkProperties)
+            if (now == shape) return
+            shape = now
+            onChange(true)
+        }
         override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
             val now = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
             if (now != validated) {
                 validated = now
-                onChange()
+                onChange(true)
             }
+        }
+    }
+
+    private val tetherReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == ACTION_TETHER_STATE_CHANGED) {
+                tethered = buildSet {
+                    for (extra in TETHERED_EXTRAS) intent.getStringArrayListExtra(extra)?.let(::addAll)
+                }
+            }
+            onChange(false)
+            // A tethering interface can get its address a moment after the broadcast.
+            main.removeCallbacks(recheck)
+            main.postDelayed(recheck, RECHECK_MS)
         }
     }
 
     fun start() {
         connectivity?.registerDefaultNetworkCallback(callback)
+        // Only the system sends these (protected broadcasts), and it sends
+        // them from the network stack rather than as the system itself, so the
+        // receiver has to be exported to hear them. Both are sticky: the
+        // current state arrives right away.
+        runCatching {
+            val filter = IntentFilter().apply {
+                addAction(ACTION_TETHER_STATE_CHANGED)
+                addAction(ACTION_WIFI_AP_STATE_CHANGED)
+            }
+            ContextCompat.registerReceiver(context, tetherReceiver, filter, ContextCompat.RECEIVER_EXPORTED)
+        }
     }
 
     fun stop() {
         runCatching { connectivity?.unregisterNetworkCallback(callback) }
+        runCatching { context.unregisterReceiver(tetherReceiver) }
+        main.removeCallbacks(recheck)
     }
 
     /**
-     * Whether the phone is on a network a PC could share with it: Wi-Fi,
-     * Ethernet, a USB link or a VPN such as Tailscale (#397). Mobile data
-     * alone isn't, unless Connect over mobile data is on.
+     * The links a PC could share with the phone: Wi-Fi, Ethernet, a USB link,
+     * a VPN such as Tailscale (#397), or the phone's own hotspot or
+     * tethering. Mobile data alone isn't one, unless Connect over mobile
+     * data is on.
      */
     @Suppress("DEPRECATION")
-    fun hasLocalNetwork(): Boolean {
-        val manager = connectivity ?: return true
-        val transports = buildList {
+    internal fun links(): LocalLinks {
+        val manager = connectivity ?: return LocalLinks.UNKNOWN
+        return runCatching {
+            val networks = manager.allNetworks.map { network ->
+                val link = manager.getLinkProperties(network)
+                val caps = manager.getNetworkCapabilities(network)
+                LocalLinks.SystemNetwork(
+                    iface = link?.interfaceName,
+                    localOnly = caps != null && isLocalNetwork(caps),
+                    wifi = caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true,
+                    local = caps != null && LOCAL_TRANSPORTS.any(caps::hasTransport),
+                    lan = caps != null && LAN_TRANSPORTS.any(caps::hasTransport),
+                    ipv4 = link?.linkAddresses.orEmpty().mapNotNull {
+                        (it.address as? Inet4Address)?.hostAddress
+                    },
+                )
+            }
+            LocalLinks.classify(networks, interfaces(), tethered)
+        }.getOrDefault(LocalLinks.UNKNOWN)
+    }
+
+    private fun isLocalNetwork(caps: NetworkCapabilities): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM &&
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_LOCAL_NETWORK)
+
+    private fun interfaces(): List<LocalLinks.Interface> = runCatching {
+        NetworkInterface.getNetworkInterfaces()?.toList().orEmpty().map { nic ->
+            LocalLinks.Interface(
+                name = nic.name,
+                up = runCatching { nic.isUp }.getOrDefault(false),
+                loopback = runCatching { nic.isLoopback }.getOrDefault(false),
+                ipv4 = nic.inetAddresses.toList().filterIsInstance<Inet4Address>().mapNotNull { it.hostAddress },
+            )
+        }
+    }.getOrDefault(emptyList())
+
+    private companion object {
+        // Not in the SDK, but sent by every Android version since tethering came in.
+        const val ACTION_TETHER_STATE_CHANGED = "android.net.conn.TETHER_STATE_CHANGED"
+        const val ACTION_WIFI_AP_STATE_CHANGED = "android.net.wifi.WIFI_AP_STATE_CHANGED"
+
+        /** Tethered interfaces, and those of a hotspot an app started for itself (two names over the years). */
+        val TETHERED_EXTRAS = listOf("tetherArray", "android.net.extra.ACTIVE_LOCAL_ONLY", "localOnlyArray")
+
+        const val RECHECK_MS = 3_000L
+
+        val LAN_TRANSPORTS = buildList {
             add(NetworkCapabilities.TRANSPORT_WIFI)
             add(NetworkCapabilities.TRANSPORT_ETHERNET)
-            add(NetworkCapabilities.TRANSPORT_VPN)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) add(NetworkCapabilities.TRANSPORT_USB)
         }
-        return runCatching {
-            manager.allNetworks.any { network ->
-                val caps = manager.getNetworkCapabilities(network) ?: return@any false
-                transports.any(caps::hasTransport)
-            }
-        }.getOrDefault(true)
+        val LOCAL_TRANSPORTS = LAN_TRANSPORTS + NetworkCapabilities.TRANSPORT_VPN
     }
 }
 

@@ -47,6 +47,8 @@ pub enum Clip {
     #[allow(dead_code)]
     Image(Image),
     Private,
+    #[allow(dead_code)]
+    Excluded,
     Empty,
 }
 
@@ -65,7 +67,12 @@ pub fn start(on_copy: impl Fn(Clip) + Send + Sync + 'static) {
         .name("mac-clipboard-watcher".into())
         .spawn(|| {
             loop {
-                std::thread::sleep(std::time::Duration::from_millis(500));
+                let poll = if crate::core_host::has_online_device() {
+                    std::time::Duration::from_millis(500)
+                } else {
+                    std::time::Duration::from_millis(2000)
+                };
+                std::thread::sleep(poll);
                 let count = crate::bridge::native::ffi::mac_clipboard_change_count();
                 let last = LAST_COUNT.load(Ordering::Relaxed);
                 if count != last {
@@ -105,6 +112,26 @@ pub fn clear_private(text: &str) {
         && let Err(reason) = write_private("")
     {
         tracing::warn!(reason, "can't clear a password from the clipboard");
+    }
+}
+
+/// Puts a one-time code on the clipboard as [`write_private`] does, and gives
+/// the pasteboard's change count for this copy, for [`clear_secret`].
+pub fn write_secret(text: &str) -> Result<Option<u64>, String> {
+    write_private(text)?;
+    Ok(u64::try_from(LAST_COUNT.load(Ordering::Relaxed)).ok())
+}
+
+/// Empties the clipboard if it's still our copy of `text` that `mark`
+/// ([`write_secret`]) stands for: nothing was copied since, by anyone, not
+/// even the same text again.
+pub fn clear_secret(text: &str, mark: u64) {
+    let ours = LAST_TEXT.lock().unwrap_or_else(|e| e.into_inner()).as_deref() == Some(text);
+    if ours
+        && u64::try_from(crate::bridge::native::ffi::mac_clipboard_change_count()) == Ok(mark)
+        && let Err(reason) = write_private("")
+    {
+        tracing::warn!(reason, "can't clear a code from the clipboard");
     }
 }
 

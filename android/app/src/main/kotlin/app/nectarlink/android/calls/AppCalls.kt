@@ -39,6 +39,8 @@ internal class AppCalls(private val context: Context, private val onChange: (Cal
         val app: String,
         var answered: Boolean = false,
         var declinedHere: Boolean = false,
+        /** Whether Do Not Disturb keeps it from ringing, as it rang (#1058). */
+        var quiet: Boolean? = null,
     )
 
     private val byPkg = HashMap<String, Tracked>()
@@ -68,22 +70,45 @@ internal class AppCalls(private val context: Context, private val onChange: (Cal
             sbn.packageName,
             n.category,
             callType(n),
-            ongoing || n.fullScreenIntent != null,
-            context.packageName,
-            dialers(),
+            fullScreen = fullScreen(n),
+            ongoing = ongoing,
+            actionCount = n.actions?.size ?: 0,
+            showsTimer = showsTimer(n),
+            own = context.packageName,
+            dialers = dialers(),
         )
     }
 
     /**
+     * Whether [n] asked to ring over the lock screen. Android 14+ takes the
+     * full-screen intent away from an app without the permission and marks it
+     * with `Notification.FLAG_FSI_REQUESTED_BUT_DENIED` instead, read by value
+     * because the SDK hides it.
+     */
+    private fun fullScreen(n: Notification): Boolean =
+        n.fullScreenIntent != null || n.flags and FLAG_FSI_REQUESTED_BUT_DENIED != 0
+
+    private fun showsTimer(n: Notification): Boolean =
+        n.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false) && n.`when` > 0L
+
+    /**
      * A call notification was posted or updated. [caller] and [photo] are read
-     * by the notification reader; [app] is the app's name.
+     * by the notification reader; [app] is the app's name; [quiet] is whether
+     * Do Not Disturb keeps it from ringing ([CallDnd.quietByRanking]).
      */
     @Synchronized
-    fun posted(sbn: StatusBarNotification, caller: String?, photo: () -> ByteArray?, app: String) {
+    fun posted(
+        sbn: StatusBarNotification,
+        caller: String?,
+        photo: () -> ByteArray?,
+        app: String,
+        quiet: Boolean? = null,
+    ) {
         lastSeen[sbn.packageName] = android.os.SystemClock.elapsedRealtime()
         val n = sbn.notification
-        val showsTimer = n.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false) && n.`when` > 0L
-        val phase = AppCallRules.phase(callType(n), showsTimer)
+        val callType = callType(n)
+        val titles = n.actions.orEmpty().map { it.title?.toString().orEmpty() }
+        val phase = AppCallRules.phase(callType, showsTimer(n), AppCallRules.ringing(callType, fullScreen(n), titles))
         endings.remove(sbn.packageName)?.let(main::removeCallbacks)
         val known = byPkg[sbn.packageName]
         if (known == null) {
@@ -97,6 +122,7 @@ internal class AppCalls(private val context: Context, private val onChange: (Cal
                 name = caller,
                 app = app,
                 answered = phase == CallPhase.ACTIVE,
+                quiet = quiet,
             )
             byPkg[sbn.packageName] = call
             report(call, if (phase == CallPhase.RINGING) photo() else null)
@@ -104,6 +130,7 @@ internal class AppCalls(private val context: Context, private val onChange: (Cal
         }
         known.key = sbn.key
         if (caller != null) known.name = caller
+        if (phase == CallPhase.RINGING && quiet != null) known.quiet = quiet
         if (phase != known.phase) {
             known.phase = phase
             if (phase == CallPhase.ACTIVE) {
@@ -134,6 +161,7 @@ internal class AppCalls(private val context: Context, private val onChange: (Cal
         if (n.`when` in 1..System.currentTimeMillis()) n.`when` else System.currentTimeMillis()
 
     private fun report(call: Tracked, photo: ByteArray?, ended: Boolean = false) {
+        val missed = ended && call.incoming && !call.answered && !call.declinedHere
         onChange(
             Call(
                 id = call.id,
@@ -142,10 +170,11 @@ internal class AppCalls(private val context: Context, private val onChange: (Cal
                 number = null,
                 name = call.name?.let { PhoneCalls.truncateUtf8(it, MAX_TEXT_BYTES) }?.takeIf { it.isNotEmpty() },
                 photo = photo,
-                missed = ended && call.incoming && !call.answered && !call.declinedHere,
+                missed = missed,
                 since = call.since.takeIf { !ended && call.phase == CallPhase.ACTIVE },
                 controls = null,
                 app = PhoneCalls.truncateUtf8(call.app, MAX_TEXT_BYTES),
+                quiet = call.quiet.takeIf { if (ended) missed else call.phase == CallPhase.RINGING },
             ),
         )
     }
@@ -208,6 +237,8 @@ internal class AppCalls(private val context: Context, private val onChange: (Cal
 
         private const val TAG = "AppCalls"
         private const val END_AFTER_MS = 1_500L
+        /** `Notification.FLAG_FSI_REQUESTED_BUT_DENIED` (Android 14), hidden in the SDK. */
+        private const val FLAG_FSI_REQUESTED_BUT_DENIED = 0x00004000
         /** `calls::MAX_TEXT_BYTES` in the protocol. */
         private const val MAX_TEXT_BYTES = 256
 

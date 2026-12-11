@@ -12,6 +12,20 @@ import java.nio.file.Files
 
 class PhoneStorageTest {
     @Test
+    fun namesMatchWhateverTheirCaseAndAccentEncoding() {
+        assertEquals(PhoneStorage.nameKey("rock"), PhoneStorage.nameKey("Rock"))
+        assertEquals(PhoneStorage.nameKey("Canción.mp3"), PhoneStorage.nameKey("canción.MP3"))
+        assertFalse(PhoneStorage.nameKey("Cancion.mp3") == PhoneStorage.nameKey("Canción.mp3"))
+    }
+
+    @Test
+    fun safPathsCompareLikeSharedStorage() {
+        assertTrue(PhoneStorage.safPathWithin(listOf("DCIM", "Camera"), listOf("dcim")))
+        assertFalse(PhoneStorage.safPathWithin(listOf("DCIM"), listOf("dcim")))
+        assertFalse(PhoneStorage.safPathWithin(listOf("DCIM2", "Camera"), listOf("DCIM")))
+    }
+
+    @Test
     fun validatesRelativeNamesAndPaths() {
         assertTrue(PhoneStorage.isValidName("notes.txt"))
         assertTrue(PhoneStorage.isValidName(".hidden"))
@@ -30,6 +44,10 @@ class PhoneStorageTest {
         assertFalse(PhoneStorage.isValidPath("DCIM/../secret"))
         assertFalse(PhoneStorage.isValidPath("DCIM/Camera/"))
         assertFalse(PhoneStorage.isValidPath("DCIM//Camera"))
+        assertTrue(PhoneStorage.isValidName("é".repeat(127)))
+        assertFalse(PhoneStorage.isValidName("é".repeat(128)))
+        assertFalse(PhoneStorage.isValidPath((1..33).joinToString("/") { "a" }))
+        assertTrue(PhoneStorage.isValidPath((1..32).joinToString("/") { "a" }))
     }
 
     @Test

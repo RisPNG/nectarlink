@@ -3,6 +3,8 @@
 //! phone acting as a touchpad, keyboard or presentation remote
 //! (`docs/protocol/remote.md`).
 
+#![allow(unsafe_code)]
+
 use std::{
     sync::Mutex,
     time::{Duration, Instant},
@@ -15,17 +17,17 @@ use windows::Win32::{
         Input::{
             Ime::ImmGetDefaultIMEWnd,
             KeyboardAndMouse::{
-                GetKeyState, GetKeyboardLayout, HKL, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE,
-                KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE,
-                MAPVK_VK_TO_VSC, MOUSE_EVENT_FLAGS, MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_HWHEEL,
-                MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP,
-                MOUSEEVENTF_MOVE, MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP, MOUSEEVENTF_VIRTUALDESK,
-                MOUSEEVENTF_WHEEL, MOUSEINPUT, MapVirtualKeyExW, SendInput, ToUnicodeEx, VIRTUAL_KEY, VK_A,
-                VK_B, VK_BACK, VK_C, VK_CAPITAL, VK_CONTROL, VK_DELETE, VK_DOWN, VK_END, VK_ESCAPE, VK_F1,
-                VK_F5, VK_HOME, VK_INSERT, VK_LEFT, VK_LWIN, VK_MEDIA_NEXT_TRACK, VK_MEDIA_PLAY_PAUSE,
-                VK_MEDIA_PREV_TRACK, VK_MENU, VK_NEXT, VK_PRIOR, VK_RETURN, VK_RIGHT, VK_SHIFT, VK_SPACE,
-                VK_TAB, VK_UP, VK_V, VK_VOLUME_DOWN, VK_VOLUME_MUTE, VK_VOLUME_UP, VK_X, VK_Y, VK_Z,
-                VkKeyScanExW,
+                GetAsyncKeyState, GetKeyState, GetKeyboardLayout, HKL, INPUT, INPUT_0, INPUT_KEYBOARD,
+                INPUT_MOUSE, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP,
+                KEYEVENTF_UNICODE, MAPVK_VK_TO_VSC, MOUSE_EVENT_FLAGS, MOUSEEVENTF_ABSOLUTE,
+                MOUSEEVENTF_HWHEEL, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MIDDLEDOWN,
+                MOUSEEVENTF_MIDDLEUP, MOUSEEVENTF_MOVE, MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP,
+                MOUSEEVENTF_VIRTUALDESK, MOUSEEVENTF_WHEEL, MOUSEINPUT, MapVirtualKeyExW, SendInput,
+                ToUnicodeEx, VIRTUAL_KEY, VK_A, VK_B, VK_BACK, VK_C, VK_CAPITAL, VK_CONTROL, VK_DELETE,
+                VK_DOWN, VK_END, VK_ESCAPE, VK_F1, VK_F5, VK_HOME, VK_INSERT, VK_LEFT, VK_LWIN,
+                VK_MEDIA_NEXT_TRACK, VK_MEDIA_PLAY_PAUSE, VK_MEDIA_PREV_TRACK, VK_MENU, VK_NEXT, VK_PRIOR,
+                VK_RETURN, VK_RIGHT, VK_RWIN, VK_SHIFT, VK_SPACE, VK_TAB, VK_UP, VK_V, VK_VOLUME_DOWN,
+                VK_VOLUME_MUTE, VK_VOLUME_UP, VK_X, VK_Y, VK_Z, VkKeyScanExW,
             },
         },
         WindowsAndMessaging::{
@@ -67,6 +69,19 @@ static AREA: Mutex<Option<RECT>> = Mutex::new(None);
 /// on the main screen with `None`.
 pub fn set_absolute_area(area: Option<RECT>) {
     *AREA.lock().unwrap_or_else(|e| e.into_inner()) = area;
+}
+
+/// The screen a phone viewing this PC shows, in pixels of the virtual
+/// desktop: the one [`set_absolute_area`] set, or the main one. Physical
+/// pixels, as screen captures have them, on a thread that sees them
+/// (`browser::use_physical_pixels`).
+pub fn shown_screen() -> RECT {
+    if let Some(area) = *AREA.lock().unwrap_or_else(|e| e.into_inner()) {
+        return area;
+    }
+    // SAFETY: plain system metrics.
+    let (width, height) = unsafe { (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)) };
+    RECT { left: 0, top: 0, right: width, bottom: height }
 }
 
 /// `(x, y)` (`0.0..=1.0` of the shown screen) as `SendInput` absolute
@@ -261,6 +276,41 @@ pub fn mouse_button(button: MouseButton, action: ButtonAction) {
     }
 }
 
+/// Whether the secure desktop was up at the last look from [`desktop_ready`].
+static DESKTOP: Mutex<crate::platform::secure_desktop::Watch> =
+    Mutex::new(crate::platform::secure_desktop::Watch::new());
+
+/// That look, reused for [`crate::win::secure_desktop::LOOK_FRESH_FOR`].
+static LAST_LOOK: crate::platform::secure_desktop::LastLook =
+    crate::platform::secure_desktop::LastLook::new();
+
+/// Whether the phone's input can reach the PC now: not while Windows shows
+/// its secure desktop (a UAC prompt, Ctrl+Alt+Del, the lock screen, #1110),
+/// which takes no input from this app. A button press or the app switcher's
+/// Alt sent before it came up never got its release there, so on the way
+/// back to the user's own desktop they're let go first, and the next tap
+/// lands as a tap. Asked before every remote input event, so a look stays
+/// good for a moment ([`LOOK_FRESH_FOR`](crate::win::secure_desktop::LOOK_FRESH_FOR)).
+pub fn desktop_ready() -> bool {
+    use crate::platform::secure_desktop::{Change, InputDesktop, LOOK_FRESH_FOR, LastLook, input_desktop};
+    if let Some(shown) = LAST_LOOK.fresh(LastLook::now(), LOOK_FRESH_FOR) {
+        return !shown;
+    }
+    // Held while looking and letting go, so a press that comes in right then
+    // waits and isn't let go too, and callers waiting on it share one look.
+    let mut desktop = DESKTOP.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(shown) = LAST_LOOK.fresh(LastLook::now(), LOOK_FRESH_FOR) {
+        return !shown;
+    }
+    let shown = input_desktop() == InputDesktop::Secure;
+    if desktop.observe(shown) == Some(Change::Gone) {
+        release_held_buttons();
+        close_switcher();
+    }
+    LAST_LOOK.record(LastLook::now(), shown);
+    !shown
+}
+
 /// Releases any mouse buttons still held down by remote input.
 pub fn release_held_buttons() {
     let (left, right, middle) = {
@@ -327,6 +377,28 @@ pub fn type_text(text: &str) {
         wait_for_last_keystroke(BETWEEN_CHARACTERS);
         send_inputs(&keystroke);
     }
+}
+
+/// Waits, at most `limit`, until no Ctrl, Alt, Shift or Windows key is held
+/// down: the keys of a shortcut that typing follows. Typed while Ctrl or Alt
+/// is still down, characters would be shortcuts of their own. False if they
+/// are still down at the end.
+pub fn wait_for_modifiers_released(limit: Duration) -> bool {
+    let held = || {
+        [VK_CONTROL, VK_MENU, VK_SHIFT, VK_LWIN, VK_RWIN].iter().any(|key| {
+            // SAFETY: a plain query of the keyboard's state; the high bit is "down now".
+            let state = unsafe { GetAsyncKeyState(i32::from(key.0)) };
+            state < 0
+        })
+    };
+    let until = Instant::now() + limit;
+    while held() {
+        if Instant::now() >= until {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    true
 }
 
 /// The keyboard layout of the window being typed into, and whether Caps Lock is on;
@@ -567,6 +639,30 @@ pub fn press_key(key: &str, mods: &[KeyMod]) {
     send_inputs(&inputs);
 }
 
+/// Presses the PC's volume keys, as its own keyboard would, so Windows
+/// changes the volume and shows its pop-up (#643). False when Windows took
+/// none of them.
+pub fn press_volume_keys(keys: &[crate::volume_keys::VolumeKey]) -> bool {
+    use crate::volume_keys::VolumeKey;
+    let inputs: Vec<INPUT> = keys
+        .iter()
+        .flat_map(|key| {
+            let vk = match key {
+                VolumeKey::Up => VK_VOLUME_UP,
+                VolumeKey::Down => VK_VOLUME_DOWN,
+                VolumeKey::Mute => VK_VOLUME_MUTE,
+            };
+            [vk_input(vk, true, false), vk_input(vk, true, true)]
+        })
+        .collect();
+    if inputs.is_empty() {
+        return false;
+    }
+    // SAFETY: `inputs` is a valid slice of `INPUT` structs.
+    let sent = unsafe { SendInput(&inputs, std::mem::size_of::<INPUT>() as i32) };
+    sent as usize == inputs.len()
+}
+
 /// Executes a presentation slide action.
 pub fn slide(action: SlideAction) {
     let (vk, extended) = match action {
@@ -650,7 +746,7 @@ pub fn gesture(gesture: nectarlink_core::TouchGesture) {
             }
             send_inputs(&inputs);
             if opening {
-                std::thread::spawn(|| {
+                let watching = nectarlink_core::threads::spawn("switcher-idle", || {
                     loop {
                         std::thread::sleep(Duration::from_millis(500));
                         let idle = SWITCHER
@@ -667,6 +763,10 @@ pub fn gesture(gesture: nectarlink_core::TouchGesture) {
                         }
                     }
                 });
+                if watching.is_none() {
+                    // Nothing would let go of Alt once the swipe goes quiet.
+                    close_switcher();
+                }
             }
         }
         G::SwitcherDone => close_switcher(),

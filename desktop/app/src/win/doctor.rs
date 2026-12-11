@@ -3,14 +3,17 @@
 //! this app, the network's profile (Public networks hide the PC), whether
 //! there's a network at all, and VPNs, which often keep phones out.
 
-use std::path::Path;
+#![allow(unsafe_code)]
+
+use std::{collections::HashSet, path::Path};
 
 use windows::{
     Win32::{
         Foundation::{CloseHandle, WAIT_OBJECT_0},
         NetworkManagement::{
             IpHelper::{
-                GAA_FLAG_SKIP_ANYCAST, GAA_FLAG_SKIP_MULTICAST, GetAdaptersAddresses, IP_ADAPTER_ADDRESSES_LH,
+                FreeMibTable, GAA_FLAG_SKIP_ANYCAST, GAA_FLAG_SKIP_MULTICAST, GetAdaptersAddresses,
+                GetIpForwardTable2, IP_ADAPTER_ADDRESSES_LH, MIB_IPFORWARD_TABLE2,
             },
             WindowsFirewall::{
                 INetFwPolicy2, INetFwRule, NET_FW_ACTION_ALLOW, NET_FW_ACTION_BLOCK, NET_FW_RULE_DIR_IN,
@@ -98,7 +101,7 @@ pub fn firewall(exe: &Path) -> windows::core::Result<Firewall> {
                 let applies = rule.Enabled().is_ok_and(|e| e.as_bool())
                     && rule.Direction().is_ok_and(|d| d == NET_FW_RULE_DIR_IN)
                     && rule.Profiles().is_ok_and(|p| p & profiles != 0)
-                    && rule.ApplicationName().is_ok_and(|a| a.to_string().to_lowercase() == exe);
+                    && rule.ApplicationName().is_ok_and(|a| a.display().to_string().to_lowercase() == exe);
                 if !applies {
                     continue;
                 }
@@ -136,7 +139,7 @@ pub fn networks() -> windows::core::Result<Vec<Network>> {
                 let Some(network) = item[0].take() else { break };
                 let category = network.GetCategory()?;
                 networks.push(Network {
-                    name: network.GetName().map(|n| n.to_string()).unwrap_or_default(),
+                    name: network.GetName().map(|n| n.display().to_string()).unwrap_or_default(),
                     trusted: category == NLM_NETWORK_CATEGORY_PRIVATE
                         || category == NLM_NETWORK_CATEGORY_DOMAIN_AUTHENTICATED,
                 });
@@ -147,7 +150,7 @@ pub fn networks() -> windows::core::Result<Vec<Network>> {
 }
 
 /// What the network adapters say: whether one has a local address, and the
-/// name of a VPN that's up.
+/// name of a VPN that's up and carries the internet.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Adapters {
     pub local_address: bool,
@@ -169,9 +172,40 @@ fn is_vpn(kind: u32, description: &str) -> bool {
     named || (!builtin && (kind == IF_TYPE_PPP || kind == IF_TYPE_TUNNEL))
 }
 
+/// The interfaces that carry the internet: a default route (`0.0.0.0/0`,
+/// `::/0`) or OpenVPN's two halves of one (`0.0.0.0/1`, `128.0.0.0/1`).
+/// `None` when the route table can't be read.
+fn internet_interfaces() -> Option<HashSet<u32>> {
+    let mut table: *mut MIB_IPFORWARD_TABLE2 = std::ptr::null_mut();
+    // SAFETY: GetIpForwardTable2 allocates the table, which is read only as
+    // NumEntries rows and freed with FreeMibTable.
+    unsafe {
+        if GetIpForwardTable2(AF_UNSPEC, &mut table).is_err() || table.is_null() {
+            return None;
+        }
+        let rows = std::slice::from_raw_parts((*table).Table.as_ptr(), (*table).NumEntries as usize);
+        let found = rows
+            .iter()
+            .filter(|row| row.DestinationPrefix.PrefixLength <= 1)
+            .map(|row| row.InterfaceIndex)
+            .collect();
+        FreeMibTable(table.cast());
+        Some(found)
+    }
+}
+
+/// Whether a VPN adapter with these interface indexes (IPv4, IPv6; 0 when it
+/// has none) can keep phones out. One that only carries its own network, like
+/// Tailscale without an exit node, leaves the local network alone (#774).
+/// When the routes are unknown, it's assumed it can.
+fn vpn_takes_the_internet(indexes: [u32; 2], internet: Option<&HashSet<u32>>) -> bool {
+    internet.is_none_or(|set| indexes.iter().any(|index| *index != 0 && set.contains(index)))
+}
+
 pub fn adapters() -> Adapters {
     const IF_TYPE_SOFTWARE_LOOPBACK: u32 = 24;
     let mut found = Adapters::default();
+    let internet = internet_interfaces();
     let mut size: u32 = 32 * 1024;
     let mut buffer = vec![0u8; size as usize];
     // SAFETY: the buffer is sized as GetAdaptersAddresses asks (retried
@@ -206,7 +240,8 @@ pub fn adapters() -> Adapters {
             let kind = a.IfType;
             if up && kind != IF_TYPE_SOFTWARE_LOOPBACK {
                 if is_vpn(kind, &description.to_lowercase()) {
-                    if found.vpn.is_none() {
+                    let indexes = [a.Anonymous1.Anonymous.IfIndex, a.Ipv6IfIndex];
+                    if found.vpn.is_none() && vpn_takes_the_internet(indexes, internet.as_ref()) {
                         let name = a.FriendlyName.to_string().unwrap_or_default();
                         found.vpn = Some(if name.trim().is_empty() { description } else { name });
                     }
@@ -233,6 +268,11 @@ pub fn adapters() -> Adapters {
     found
 }
 
+/// NectarLink's own firewall rule, named as setup names it
+/// (desktop/installer/nectarlink.nsi). Never NectarLink itself: that's what
+/// Windows names the rules it makes from its "allow access" prompt.
+const FIREWALL_RULE: &str = "NectarLink phone connections";
+
 /// Lets `exe` through the firewall on all network profiles, removing any
 /// rules that block it. Asks for administrator rights (the UAC prompt) and
 /// waits until it's done; `Ok(false)` if the user said no.
@@ -241,8 +281,8 @@ pub fn fix_firewall(exe: &Path) -> windows::core::Result<bool> {
     let clean_exe = raw_exe.strip_prefix(r"\\?\").unwrap_or(&raw_exe);
     let script = format!(
         "/c netsh advfirewall firewall delete rule name=all dir=in program=\"{clean_exe}\" & \
-         netsh advfirewall firewall delete rule name=\"Nectarlink\" dir=in & \
-         netsh advfirewall firewall add rule name=\"Nectarlink\" dir=in action=allow program=\"{clean_exe}\" \
+         netsh advfirewall firewall delete rule name=\"{FIREWALL_RULE}\" dir=in & \
+         netsh advfirewall firewall add rule name=\"{FIREWALL_RULE}\" dir=in action=allow program=\"{clean_exe}\" \
          enable=yes profile=any"
     );
     let parameters = HSTRING::from(script);
@@ -290,8 +330,8 @@ pub fn open_firewall_settings() -> bool {
     if unsafe { ShellExecuteExW(&mut info) }.is_ok() {
         return true;
     }
-    crate::win::shell::open_url("firewall.cpl")
-        .or_else(|_| crate::win::shell::open_url("ms-settings:windowsdefender"))
+    crate::platform::shell::open_url("firewall.cpl")
+        .or_else(|_| crate::platform::shell::open_url("ms-settings:windowsdefender"))
         .is_ok()
 }
 
@@ -306,6 +346,18 @@ mod tests {
         firewall(&exe).expect("firewall rules");
         networks().expect("networks");
         let _ = adapters();
+        internet_interfaces().expect("route table");
+    }
+
+    #[test]
+    fn only_a_vpn_that_takes_the_internet_counts() {
+        let internet: HashSet<u32> = [12, 40].into();
+        // #774: Tailscale without an exit node carries only the tailnet.
+        assert!(!vpn_takes_the_internet([25, 25], Some(&internet)));
+        assert!(vpn_takes_the_internet([40, 0], Some(&internet)), "a full tunnel over IPv4");
+        assert!(vpn_takes_the_internet([0, 12], Some(&internet)), "a full tunnel over IPv6");
+        assert!(!vpn_takes_the_internet([0, 0], Some(&HashSet::from([0]))), "0 is no interface");
+        assert!(vpn_takes_the_internet([25, 25], None), "unknown routes keep the warning");
     }
 
     #[test]

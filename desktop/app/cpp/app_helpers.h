@@ -15,9 +15,11 @@ std::unique_ptr<QGuiApplication> create_qt_app();
 // Qt setup that must happen before QGuiApplication is created.
 void prepare_qt(rust::Str log_dir);
 void prepare_qt_without_log();
+void register_qt_main_thread();
 void prepare_qt_for_ui_check();
 void set_ui_scale(int32_t percent);
-void use_native_text_rendering();
+void set_text_render_type(bool native);
+double app_pixel_ratio();
 int32_t qml_problem_count();
 
 // Adds one size of the app icon (straight-alpha RGBA, size x size).
@@ -27,6 +29,19 @@ void apply_app_icon();
 
 // Keeps the app running with no windows open (it lives in the tray).
 void keep_running_without_windows();
+// The Shelf's screen: the work area of the screen a rectangle overlaps most
+// (the primary one when it overlaps none), in logical pixels.
+rust::Vec<int32_t> shelf_work_area(int32_t x, int32_t y, int32_t width, int32_t height);
+// The hover trigger's primary-screen edge area and the pointer, in logical pixels.
+rust::Vec<int32_t> shelf_edge_sample();
+
+// Whether LayerShellQt is compiled in, Qt is on Wayland, and its shell
+// integration plugin is available to load (Linux).
+bool linux_layer_shell_ready();
+
+// Promotes Wayland overlay windows (Island, Shelf, Laser) to wlr-layer-shell
+// and keeps the Island's layer anchors in sync with its edge and position.
+void linux_attach_layer_shell_overlays();
 
 // Asks the session manager not to restart the app at the next login (Linux).
 void stay_out_of_session_restore();
@@ -35,8 +50,28 @@ void stay_out_of_session_restore();
 // loaded. Call after QGuiApplication is created.
 int32_t load_bundled_fonts();
 
+// The family of the system's UI font (Segoe UI, Cantarell, .AppleSystemUIFont).
+rust::String system_ui_font();
+// The installed families with the letters for `language` (a locale name),
+// sorted for that language, without vertical CJK aliases, private, symbol
+// and icon fonts, or the bundled Space Mono and Instrument Serif.
+rust::Vec<rust::String> ui_font_families(rust::Str language);
+// Whether a font family of that name is installed.
+bool font_family_installed(rust::Str family);
+
 class QQmlEngine;
 class QQmlApplicationEngine;
+class QWindow;
+
+// Returns the real Windows OS build number (0 outside Windows).
+uint32_t windows_build_number();
+
+// Whether this OS build supports excluding NectarLink windows from screen capture.
+bool hide_from_screen_capture_supported();
+// Excludes (or restores) all top-level NectarLink windows from screen sharing and screenshots.
+void set_hide_from_screen_capture(bool hide);
+// Applies the current screen-capture exclusion policy to a single top-level window.
+void apply_capture_exclusion(QWindow *window);
 
 // Clears Qt pixmap/QML caches, compacts heaps, and asks Windows to trim unused
 // pages from the process working set after windows are destroyed (tray mode).
@@ -68,6 +103,20 @@ rust::String translate(rust::Str context, rust::Str text);
 // Decodes image bytes (PNG, JPEG, WebP, BMP, etc.) into width, height and ARGB32 bytes.
 rust::Vec<uint8_t> decode_image(rust::Slice<const uint8_t> bytes);
 
+// Re-encodes an image as a JPEG no more than `max_side` pixels on a side, at
+// `quality` (0 to 100), upright and on white where it was transparent. Empty
+// when it can't be read or written.
+rust::Vec<uint8_t> shrink_image_jpeg(rust::Slice<const uint8_t> bytes, int32_t max_side, int32_t quality);
+
+// Re-encodes an image as a `width` x `height` JPEG at `quality`: scaled to
+// cover that frame, its middle kept, upright and on black where it was
+// transparent. Empty when it can't be read or written, or is too big to.
+rust::Vec<uint8_t> cover_image_jpeg(rust::Slice<const uint8_t> bytes, int32_t width, int32_t height, int32_t quality);
+
+// The image formats Qt can read here, as lowercase file extensions (`jpg`,
+// `png`). Run after the QGuiApplication exists, so the plugins are found.
+rust::Vec<rust::String> readable_image_formats();
+
 // Native macOS clipboard support: changeCount, privacy detection, and direct reading/writing.
 int64_t mac_clipboard_change_count();
 rust::String mac_clipboard_read_text(bool &is_private);
@@ -82,6 +131,7 @@ void linux_tray_setup(
     rust::Str icon_path,
     rust::Str tooltip,
     rust::Str open_label,
+    rust::Str now_playing_label,
     rust::Str command_palette_label,
     rust::Str shelf_label,
     rust::Str take_photo_label,
@@ -96,7 +146,23 @@ void linux_tray_set_pause_label(rust::Str label);
 void linux_tray_set_find_phone_enabled(bool enabled);
 void linux_tray_teardown();
 rust::String linux_tray_wait_action(uint32_t timeout_ms);
+uint32_t linux_tray_double_click_ms();
 bool linux_tray_is_available();
+rust::Vec<int32_t> linux_tray_anchor();
+// The media tray icon (#911), a second QSystemTrayIcon on Linux; nothing elsewhere.
+void linux_media_tray_show(
+    rust::Str icon_name,
+    rust::Str icon_path,
+    rust::Str tooltip,
+    rust::Str previous_label,
+    bool previous_enabled,
+    rust::Str play_pause_label,
+    bool play_pause_enabled,
+    rust::Str next_label,
+    bool next_enabled,
+    rust::Str open_label);
+void linux_media_tray_hide();
+rust::String linux_media_tray_wait_action(uint32_t timeout_ms);
 
 bool linux_work_area(int32_t &x, int32_t &y, int32_t &w, int32_t &h);
 bool linux_screen_geometry(int32_t &x, int32_t &y, int32_t &w, int32_t &h);
@@ -117,3 +183,18 @@ rust::Vec<rust::String> linux_clipboard_read_files();
 bool linux_clipboard_write_text(rust::Str text, rust::Str html, rust::Str rtf, bool is_private);
 bool linux_clipboard_write_image_png(rust::Slice<const uint8_t> png);
 bool linux_clipboard_write_files(rust::Slice<const rust::String> paths);
+
+// Quitting (#814). Watches for Qt starting to end the app, and for the
+// session ending, so no window holds its close back then.
+void watch_app_quit();
+// Qt has started to end the app (QEvent::Quit or aboutToQuit).
+bool app_quit_in_progress();
+// The app is ending or the session is: NativeWindow ignores closeGuard.
+bool close_guard_suspended();
+// A native menu (an empty item is a separator) at (x, y) in the visible
+// top-level window named `owner`, or at the pointer without one. Returns the
+// index of the item picked, or -1. Blocks until it closes (Linux, macOS).
+int32_t popup_menu_at(rust::Str owner, int32_t x, int32_t y, rust::Slice<const rust::String> items);
+// macOS: the app menu's Quit (and Cmd+Q) goes through the app's own quit,
+// which asks first when something live would stop.
+void mac_install_app_menu(rust::Str quit_label);

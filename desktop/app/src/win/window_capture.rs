@@ -3,6 +3,10 @@
 //! shows even with other windows in front of it, and never theirs. Play on
 //! phone streams a player's window this way, cropped to its video.
 
+#![allow(unsafe_code)]
+
+use std::sync::OnceLock;
+
 use windows::{
     Graphics::{
         Capture::{
@@ -12,6 +16,7 @@ use windows::{
         DirectX::{Direct3D11::IDirect3DDevice, DirectXPixelFormat},
         SizeInt32,
     },
+    Security::Authorization::AppCapabilityAccess::AppCapabilityAccessStatus,
     Win32::{
         Foundation::{HWND, RECT},
         Graphics::{
@@ -28,7 +33,7 @@ use windows::{
             },
         },
         System::{
-            Com::{COINIT_MULTITHREADED, CoInitializeEx},
+            Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize},
             WinRT::{
                 Direct3D11::{CreateDirect3D11DeviceFromDXGIDevice, IDirect3DDxgiInterfaceAccess},
                 Graphics::Capture::IGraphicsCaptureItemInterop,
@@ -40,6 +45,17 @@ use windows::{
 
 /// Frames the pool holds: one being read, one arriving.
 const BUFFERS: i32 = 2;
+
+struct CaptureApartment(bool);
+
+impl Drop for CaptureApartment {
+    fn drop(&mut self) {
+        if self.0 {
+            // SAFETY: balances initialization on the capture thread after its surfaces are released.
+            unsafe { CoUninitialize() };
+        }
+    }
+}
 
 /// A running capture of one window.
 pub struct WindowCapture {
@@ -56,6 +72,7 @@ pub struct WindowCapture {
     last: Vec<u8>,
     last_size: (u32, u32),
     columns: Vec<(usize, u32)>,
+    _apartment: CaptureApartment,
 }
 
 /// Latest cropped frame surface and bounds returned by `WindowCapture::next_cropped_frame`.
@@ -71,10 +88,34 @@ impl WindowCapture {
     /// Starts capturing `hwnd`, without the pointer and, where Windows
     /// allows it, without the yellow capture border.
     pub fn new(hwnd: HWND) -> windows::core::Result<WindowCapture> {
-        // SAFETY: COM for this thread (WinRT needs it; a second call is harmless).
-        let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+        Self::open(hwnd, false)
+    }
+
+    pub(super) fn for_thumbnail(hwnd: HWND) -> windows::core::Result<WindowCapture> {
+        Self::open(hwnd, true)
+    }
+
+    /// Reuse the Windows consent decision for the lifetime of this process.
+    pub(super) fn borderless_allowed() -> bool {
+        static ALLOWED: OnceLock<bool> = OnceLock::new();
+        *ALLOWED.get_or_init(|| {
+            // SAFETY: balances COM initialization on this thread if it succeeds.
+            let _apartment = CaptureApartment(unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.is_ok());
+            GraphicsCaptureAccess::RequestAccessAsync(GraphicsCaptureAccessKind::Borderless)
+                .and_then(|asked| asked.join())
+                .is_ok_and(|status| status == AppCapabilityAccessStatus::Allowed)
+        })
+    }
+
+    fn open(hwnd: HWND, require_borderless: bool) -> windows::core::Result<WindowCapture> {
+        // SAFETY: owns one COM initialization when the call succeeds.
+        let apartment = CaptureApartment(unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.is_ok());
         if !GraphicsCaptureSession::IsSupported()? {
             return Err(windows::core::Error::from(windows::Win32::Foundation::E_NOTIMPL));
+        }
+        let borderless = Self::borderless_allowed();
+        if require_borderless && !borderless {
+            return Err(windows::core::Error::from(windows::Win32::Foundation::E_ACCESSDENIED));
         }
         let mut device = None;
         let mut context = None;
@@ -134,12 +175,14 @@ impl WindowCapture {
         )?;
         let session = pool.CreateCaptureSession(&item)?;
         let _ = session.SetIsCursorCaptureEnabled(false);
-        // Windows 11 can leave the border off; earlier versions always draw it.
-        if GraphicsCaptureAccess::RequestAccessAsync(GraphicsCaptureAccessKind::Borderless)
-            .and_then(|asked| asked.join())
-            .is_ok()
-        {
-            let _ = session.SetIsBorderRequired(false);
+        if borderless {
+            let result = session.SetIsBorderRequired(false);
+            if require_borderless {
+                result?;
+                if session.IsBorderRequired()? {
+                    return Err(windows::core::Error::from(windows::Win32::Foundation::E_ACCESSDENIED));
+                }
+            }
         }
         session.StartCapture()?;
         Ok(WindowCapture {
@@ -155,6 +198,7 @@ impl WindowCapture {
             last: Vec::new(),
             last_size: (0, 0),
             columns: Vec::new(),
+            _apartment: apartment,
         })
     }
 
@@ -432,7 +476,7 @@ mod tests {
     #[test]
     #[ignore = "needs a browser tab titled NECTARLINK_TEST_TAB"]
     fn captures_a_window_behind_others() {
-        use crate::win::browser::{Automation, frame_of, use_physical_pixels, window_for};
+        use crate::platform::browser::{Automation, frame_of, use_physical_pixels, window_for};
         let wanted = std::env::var("NECTARLINK_TEST_TAB").expect("NECTARLINK_TEST_TAB");
         // SAFETY: COM for this test's thread.
         let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };

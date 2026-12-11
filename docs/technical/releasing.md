@@ -5,38 +5,73 @@ apps update themselves afterwards.
 
 ## What a release is
 
-A GitHub release with four files:
+A GitHub release with these files, all built by `build.yml` and attached
+by the `Release` workflow's draft job:
 
 | File | Built by |
 |---|---|
-| `Nectarlink-<version>-x64-setup.exe` | The `windows` job: `scripts/package.ps1`, then `scripts/smoke-installer.ps1` installs and uninstalls it |
+| `Nectarlink-<version>-x64-setup.exe` | The `windows` job: `scripts/package.ps1`, then checks that it updates the last release and installs and uninstalls |
 | `Nectarlink-<version>-arm64-setup.exe` | The `windows-arm64` job: cross-compiled and packaged via `scripts/package.ps1 -Arch arm64` |
+| `Nectarlink-<version>-macos-universal.dmg` | The `macos` job: `desktop/packaging/macos/build-dmg.sh`, for Apple silicon and Intel in one app, signed and notarized when the Apple secrets are set (see Signing), then checks that it launches |
+| `nectarlink_<version>_amd64.deb`, `nectarlink-<version>-1.x86_64.rpm`, `Nectarlink-<version>-x86_64.AppImage`, its `.AppImage.zsync`, `Nectarlink-<version>-linux-x86_64.tar.gz` | The `linux` job, which checks that each package starts and that `install.sh` installs and removes it |
+| `Nectarlink-<version>-linux-aarch64-cli.tar.xz` | The `linux-arm64-cli` job runs `desktop/packaging/linux/build-cli-tarball.sh` on Ubuntu 24.04 ARM, checks the extracted binary, and includes its GPL-3.0-or-later license |
+| `install.sh` | The one-line Linux install, from `desktop/packaging/linux/install.sh` |
 | `Nectarlink-<version>-android.apk` | The `android` job: a release build for 64-bit and 32-bit ARM, signed with the release key and checked with `apksigner verify` |
-| `SHA256SUMS.txt` | The `publish` job, over all installers and APKs |
+| `SHA256SUMS.txt` | The draft job, over every file above |
+
+The Windows and Android jobs also make `Nectarlink-<version>-windows-x64-symbols.zip`,
+`-windows-arm64-symbols.zip` and `-android-symbols.zip`: debug symbols and the R8 mapping, so crash
+dumps and stack traces from that build can be read. They aren't on the release: they stay in
+the run's `windows`, `windows-arm64` and `android` artifacts for 90 days, so keep a copy of a
+stable release's before then.
+
+A Windows crash outside Rust shows in a problem report as `native at <module>+0x<offset>`, with
+`frames:` (each `<module>+0x<offset>`, innermost first) when the app could note them as it
+crashed. `scripts/resolve-crash.ps1 -Run <run id> -Frames "<those lines>"` downloads that
+run's symbols and names the function and line of each place in NectarLink's own modules
+(`-Symbols <zip or folder>` for symbols already at hand, `-Arm64` for the Arm build). The
+report's version says which run: the Nightly or release run that published it.
 
 Each app's updater needs its own file and `SHA256SUMS.txt`: it only
 accepts an installer that `SHA256SUMS.txt` lists with a matching hash.
-Each Windows updater picks the installer for its own architecture.
+Each Windows updater picks the installer for its own architecture, and each
+Linux install takes its own kind of package.
 
 ## Steps
 
-1. **Version.** `Cargo.toml` (`[workspace.package] version`) is the only
-   place it's set: the Windows app, the installer and the Android app
+1. **Version.** `Cargo.toml` (`[workspace.package] version`) is where
+   it's set: the Windows app, the installer and the Android app
    (`versionName`, and `versionCode` derived from it) all read it. Use
    `MAJOR.MINOR.PATCH`; a pre-release such as `0.2.0-beta.1` is allowed, and
-   `[workspace.metadata.release] name` gives the release a name. The
-   README's download table links straight to the files, so change the
-   version in its two links too.
-2. **Checks.** `./scripts/check.ps1 -Android` locally, and a green CI run on
+   `[workspace.metadata.release] name` gives the release a name. Also
+   change the `version` of the path dependencies in
+   `[workspace.dependencies]`, and add a `<release>` line for it to
+   `desktop/packaging/linux/org.nectarlink.desktop.metainfo.xml`.
+   `.github/scripts/set-version.sh <version>` does the Cargo.toml part and also
+   writes `android/app/version.properties`, the copy F-Droid's update checker
+   reads; the Android build stops if a release's two don't match.
+2. **Changelog.** Give the version's heading in CHANGELOG.md its date, a
+   summary paragraph before the first `###`, and a `### Downloads` table
+   like the last release's.
+3. **Checks.** `./scripts/check.ps1 -Android` locally, and a green CI run on
    the commit to release.
-3. **Tag and push.** `git tag v<version>` on that commit and push the tag.
+4. **Tag and push.** `git tag v<version>` on that commit and push the tag.
    The `Release` workflow refuses a tag that doesn't match `Cargo.toml`. It
    builds with `build.yml`, the same workflow nightlies use.
-4. **Review the draft.** The workflow creates a draft release with generated
-   notes. Edit the notes (what's new, anything users must do), check the
-   files are there, then **Publish**. Publishing runs `channels.yml`, which
+5. **Review the draft.** The workflow creates a draft release whose notes
+   start with a short summary paragraph, then this version's CHANGELOG.md
+   section in a part that opens on a click (`release-notes.py`). The summary
+   is the paragraph under the version's heading in CHANGELOG.md, before its
+   first `###`; without one it's written from the section. Edit the notes if
+   anything users must do is missing, check the files are there, then
+   **Publish**. Publishing runs `channels.yml`, which
    points the stable feed at the release; installed copies on Stable see it
    within half a day, sooner when a paired PC tells its phone.
+6. **README.** Once the release is out, point its download table at the
+   new files. It links straight to each one: the two Windows installers,
+   the four Linux desktop packages, the ARM64 CLI archive, the APK, and the
+   Mac DMG on a row of its own.
+   Change the version in every link.
 
 ## Channels and nightlies
 
@@ -51,7 +86,8 @@ back to GitHub's latest release. A Nightly install reads both feeds, so it
 takes a release that's newer than its nightly.
 
 `nightly.yml` runs only when started by hand (Actions, or
-`gh workflow run Nightly`). When `main` changed (more than docs) since
+`gh workflow run Nightly`, with `-f summary="..."` for the paragraph that
+opens its notes; without one it's written from the commits). When `main` changed (more than docs) since
 the last nightly and CI passed on it, it builds `<next>-nightly.N` with
 `build.yml`, publishes it as a pre-release named for a flower
 (`nightly-name.py`, "Golden Lavender"), points the nightly feed at it and keeps
@@ -98,10 +134,45 @@ update signed with the same key as the installed app, so:
 - Keep an offline backup of the keystore and its password. If the key is
   lost, no existing install can ever be updated again; everyone would have to
   uninstall and reinstall.
-- Builds signed with the debug key (local `assembleRelease` without
+- Builds signed with the debug key (local `assembleGithubRelease` without
   `NECTARLINK_KEYSTORE`) can't update to or from official releases.
 - To sign locally: set `NECTARLINK_KEYSTORE` to the `.jks` path and
-  `NECTARLINK_KEYSTORE_PASSWORD`, then `./gradlew assembleRelease`.
+  `NECTARLINK_KEYSTORE_PASSWORD`, then `./gradlew assembleGithubRelease`.
+
+**macOS.** `desktop/packaging/macos/build-dmg.sh` builds a universal app
+(`aarch64-apple-darwin` and `x86_64-apple-darwin`, joined with `lipo`), signs
+every library, framework and executable inside out with a Developer ID
+certificate, the hardened runtime and `NectarLink.entitlements` (Qt Quick's
+JIT needs two of them), notarizes the app and the DMG with `notarytool` and
+staples the tickets. `build.yml` does it when these repository secrets are
+set, and falls back to an ad-hoc signature (the user must click "Open Anyway")
+when they aren't, as on forks:
+
+| Secret | What |
+|---|---|
+| `APPLE_CERT_P12` | Base64 of the **Developer ID Application** certificate with its private key, exported from Keychain Access as a `.p12` |
+| `APPLE_CERT_PASSWORD` | The password the `.p12` was exported with |
+| `APPLE_API_KEY` | Base64 of an App Store Connect API key (`.p8`) with the Developer role, which `notarytool` signs in with |
+| `APPLE_API_KEY_ID` | That key's ID |
+| `APPLE_API_ISSUER` | The issuer ID shown on App Store Connect's Keys page |
+| `APPLE_HOST_PROFILE` | Optional. Base64 of the **Developer ID** provisioning profile for `app.nectarlink.desktop` with the **System Extension** capability, made for the certificate above. Without it the camera extension is in the app but macOS won't install it |
+| `APPLE_VCAM_PROFILE` | Optional. Base64 of a provisioning profile for `app.nectarlink.desktop.camera-extension`; the extension works without one |
+
+`desktop/vcam/macos/README.md` says how to make the profiles. With
+`APPLE_HOST_PROFILE` set, the build fails rather than ship a camera
+extension the app can't install.
+
+The five signing secrets go together: the `macos` job stops when only some
+of them are set, or a profile is set without them. With all five, the script
+runs with `REQUIRE_SIGNING=1`, so a rejected notarization fails the build
+instead of shipping an unsigned app. To sign on your own Mac, set
+`SIGN_IDENTITY` (a `Developer ID Application: ...` name from `security
+find-identity -v -p codesigning`) and either `NOTARY_PROFILE` (made once with
+`xcrun notarytool store-credentials`) or the three `APPLE_API_*` variables,
+then run `bash desktop/packaging/macos/build-dmg.sh`. `ARCH=arm64` builds for
+the Mac's own chip only, which is what Homebrew's Qt supports; a universal
+build needs the universal Qt from the Qt installer. The Mac updater doesn't
+exist yet, so the DMG isn't in the update feed.
 
 **Windows.** The installer and the app aren't Authenticode-signed yet, so
 SmartScreen warns on first download until the files build reputation. Options

@@ -18,6 +18,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import app.nectarlink.android.R
+import app.nectarlink.android.ui.finishOverlay
 import app.nectarlink.core.MirrorAudioRoutes
 
 /** A PC asking for the screen (and its sound), or only the sound, with what it wants. */
@@ -31,9 +32,14 @@ data class MirrorRequest(
     val screenOff: Boolean = false,
     /** Only the sound: the PC plays it without a window. */
     val soundOnly: Boolean = false,
+    /**
+     * With [soundOnly]: the PC goes without the sound rather than this phone
+     * asking its user for it (its app windows, #1061). Never shown, so not in the intent.
+     */
+    val noPrompt: Boolean = false,
+    val audioRoutes: MirrorAudioRoutes? = null,
     /** Leave local playback running during a sound-only session. */
     val keepSoundOnPhone: Boolean = false,
-    val audioRoutes: MirrorAudioRoutes? = null,
 ) {
     fun toIntent(intent: Intent): Intent = intent
         .putExtra("pc", pcId)
@@ -44,13 +50,13 @@ data class MirrorRequest(
         .putExtra("stayAwake", stayAwake)
         .putExtra("screenOff", screenOff)
         .putExtra("soundOnly", soundOnly)
-        .putExtra("keepSoundOnPhone", keepSoundOnPhone)
         .apply {
             audioRoutes?.let {
                 putExtra(EXTRA_ROUTE_NONCE, it.nonce.toLong())
                 putStringArrayListExtra(EXTRA_ROUTE_APPS, ArrayList(it.apps))
             }
         }
+        .putExtra("keepSoundOnPhone", keepSoundOnPhone)
 
     companion object {
         private const val EXTRA_ROUTE_NONCE = "routeNonce"
@@ -72,8 +78,8 @@ data class MirrorRequest(
                 intent.getBooleanExtra("stayAwake", false),
                 intent.getBooleanExtra("screenOff", false),
                 intent.getBooleanExtra("soundOnly", false),
-                intent.getBooleanExtra("keepSoundOnPhone", false),
-                audioRoutesOf(intent),
+                audioRoutes = audioRoutesOf(intent),
+                keepSoundOnPhone = intent.getBooleanExtra("keepSoundOnPhone", false),
             )
         }
     }
@@ -101,7 +107,7 @@ object MirrorRequests {
         }
         createChannel(context)
         val activityIntent = request.toIntent(Intent(context, MirrorConsentActivity::class.java))
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            .addFlags(CONSENT_INTENT_FLAGS)
         val open = PendingIntent.getActivity(
             context,
             request.pcId.hashCode(),
@@ -122,7 +128,8 @@ object MirrorRequests {
             .setContentIntent(open)
             .setAutoCancel(true)
             .setTimeoutAfter(REQUEST_TIMEOUT_MS)
-            .setCategory(NotificationCompat.CATEGORY_CALL)
+            // Not a call: a request the user answers (calls are the only CATEGORY_CALL).
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .build()
         val posted = runCatching { NotificationManagerCompat.from(context).notify(TAG, request.pcId.hashCode(), notification) }.isSuccess
@@ -143,6 +150,9 @@ object MirrorRequests {
 
     /** A request nobody answered goes away after a while. */
     private const val REQUEST_TIMEOUT_MS = 2 * 60 * 1000L
+
+    internal const val CONSENT_INTENT_FLAGS =
+        Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS
 }
 
 /**
@@ -155,7 +165,7 @@ class MirrorConsentActivity : ComponentActivity() {
 
     private val sound = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         // Only the sound was asked for, and it can't be captured without this.
-        if (!granted && request?.soundOnly == true) finish() else askForScreen()
+        if (!granted && request?.soundOnly == true) finishOverlay() else askForScreen()
     }
 
     private val prompt = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -164,13 +174,13 @@ class MirrorConsentActivity : ComponentActivity() {
         if (result.resultCode == Activity.RESULT_OK && data != null && asked != null) {
             MirrorService.start(this, asked, result.resultCode, data)
         }
-        finish()
+        finishOverlay()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         request = MirrorRequest.of(intent)
-        val asked = request ?: return finish()
+        val asked = request ?: return finishOverlay()
         MirrorRequests.dismiss(this, asked.pcId)
         if (savedInstanceState != null) return
         val wantsSound = asked.audio && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&

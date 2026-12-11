@@ -3,6 +3,7 @@ package app.nectarlink.android.calls
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.NotificationManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -11,7 +12,6 @@ import android.content.pm.PackageManager
 import android.database.ContentObserver
 import android.database.Cursor
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
@@ -34,7 +34,20 @@ import app.nectarlink.core.CallLogEntry
 import app.nectarlink.core.CallPhase
 import app.nectarlink.core.CallSim
 import java.io.ByteArrayOutputStream
+import java.security.MessageDigest
 import java.util.concurrent.Executors
+
+/**
+ * A stable SIM/calling-account ID within the protocol's 64-byte limit. Long
+ * Android account IDs, and any with control characters (which a PC refuses),
+ * are hashed, not truncated, so two accounts cannot collapse into one choice.
+ */
+internal fun simProtocolId(rawId: String): String {
+    val bytes = rawId.toByteArray(Charsets.UTF_8)
+    if (bytes.size <= PhoneCalls.MAX_ID_BYTES && rawId.none(Char::isISOControl)) return rawId
+    val hex = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+    return "h" + hex.take(PhoneCalls.MAX_ID_BYTES - 1)
+}
 
 /**
  * The phone's calls, for PCs (docs/protocol/calls.md): follows the call
@@ -61,6 +74,12 @@ internal class PhoneCalls(
 
     /** Contacts found for the call in progress, by number (only touched on [worker]). */
     private val contacts = HashMap<String, Pair<String?, ByteArray?>>()
+
+    /**
+     * Whether Do Not Disturb kept the ringing call quiet, by its ID: a missed
+     * call says the same as it rang (only touched on [worker]).
+     */
+    private var rangQuiet: Pair<String, Boolean?>? = null
 
     /** Number dialed from a PC, used when Android's OFFHOOK broadcast omits the number. */
     @Volatile
@@ -227,6 +246,13 @@ internal class PhoneCalls(
         val safeName = rawName?.let { truncateUtf8(it, MAX_TEXT_BYTES) }?.takeIf { it.isNotEmpty() }
         if (phase == CallPhase.ENDED) contacts.clear()
         val missed = missedCheck && wasMissed(id, number)
+        val quiet = when {
+            !incoming -> null
+            phase == CallPhase.RINGING -> dndQuiet(number).also { rangQuiet = id to it }
+            phase == CallPhase.ENDED && missed -> rangQuiet?.takeIf { it.first == id }?.second ?: dndQuiet(number)
+            else -> null
+        }
+        if (phase == CallPhase.ENDED) rangQuiet = null
         onChange(
             Call(
                 id = truncateUtf8(id, MAX_ID_BYTES),
@@ -238,9 +264,74 @@ internal class PhoneCalls(
                 missed = missed,
                 since = since.takeIf { phase == CallPhase.ACTIVE },
                 controls = if (phase == CallPhase.ACTIVE) CallCompanion.controls() else null,
+                quiet = quiet,
             ),
         )
     }
+
+    /**
+     * Whether Do Not Disturb keeps a call from [number] from ringing, as
+     * Android decides it (#1058); null when it can't be told. Off the main
+     * thread: Android looks the number up in the contacts.
+     */
+    @SuppressLint("MissingPermission")
+    private fun dndQuiet(number: String?): Boolean? = runCatching<Boolean?> {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return@runCatching null
+        val filter = manager.currentInterruptionFilter
+        if (filter == NotificationManager.INTERRUPTION_FILTER_ALL) return@runCatching false
+        // Android 13+ answers for the number itself, with every rule the
+        // user set; it needs notification access or the contacts.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && number != null &&
+            (hasNotificationAccess() || granted(context, Manifest.permission.READ_CONTACTS))
+        ) {
+            return@runCatching !manager.matchesCallFilter(Uri.fromParts(PhoneAccount.SCHEME_TEL, number, null))
+        }
+        val policy = manager.notificationPolicy
+        val (contact, starred) = number?.let(::contactKind) ?: (false to false)
+        CallDnd.quietByPolicy(
+            filter,
+            policy.priorityCategories,
+            policy.priorityCallSenders,
+            contact = contact,
+            starred = starred,
+            repeatCaller = number != null && calledRecently(number),
+        )
+    }.getOrElse {
+        Log.i(TAG, "can't tell what Do Not Disturb does with a call", it)
+        null
+    }
+
+    /** Whether [number] is a contact, and a starred one. */
+    private fun contactKind(number: String): Pair<Boolean, Boolean> {
+        if (!granted(context, Manifest.permission.READ_CONTACTS)) return false to false
+        val uri = Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(number))
+        return context.contentResolver.query(uri, arrayOf(ContactsContract.PhoneLookup.STARRED), null, null, null)
+            ?.use { cursor -> if (cursor.moveToFirst()) true to (cursor.getInt(0) == 1) else false to false }
+            ?: (false to false)
+    }
+
+    /** Whether [number] called in the last 15 minutes: a repeat caller to Do Not Disturb. */
+    @SuppressLint("MissingPermission")
+    private fun calledRecently(number: String): Boolean {
+        if (!granted(context, Manifest.permission.READ_CALL_LOG)) return false
+        val since = System.currentTimeMillis() - CallDnd.REPEAT_CALLER_MS
+        return context.contentResolver.query(
+            CallLog.Calls.CONTENT_URI,
+            arrayOf(CallLog.Calls.NUMBER),
+            "${CallLog.Calls.DATE} > ? AND ${CallLog.Calls.TYPE} != ?",
+            arrayOf(since.toString(), CallLog.Calls.OUTGOING_TYPE.toString()),
+            "${CallLog.Calls.DATE} DESC",
+        )?.use { cursor ->
+            var found = false
+            while (!found && cursor.moveToNext()) {
+                found = cursor.getString(0)?.takeIf { it.isNotBlank() }?.let { sameNumber(number, it) } == true
+            }
+            found
+        } ?: false
+    }
+
+    private fun hasNotificationAccess(): Boolean =
+        androidx.core.app.NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
 
     /** The companion's mute, speaker or hold changed: PCs hear of it. */
     private fun resendActive() {
@@ -332,7 +423,11 @@ internal class PhoneCalls(
 
     /** A JPEG of at most 64 KB. */
     private fun photoBytes(uri: Uri): ByteArray? {
-        val bitmap = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) } ?: return null
+        val bitmap = app.nectarlink.android.contacts.ContactPhotoDecode.decode(
+            context.contentResolver,
+            uri,
+            CALL_PHOTO_EDGE,
+        ) ?: return null
         return try {
             generateSequence(90) { it - 15 }.takeWhile { it >= 45 }
                 .map { quality -> ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, quality, it) }.toByteArray() }
@@ -463,8 +558,9 @@ internal class PhoneCalls(
             resolver.query(CallLog.Calls.CONTENT_URI, columns, selection, args, "${CallLog.Calls.DATE} DESC")?.use { c ->
                 buildList {
                     while (size < max && c.moveToNext()) {
+                        // Withheld numbers come through empty, and the protocol carries them
+                        // that way: they're still calls in the log.
                         val number = c.getString(1)?.trim().orEmpty()
-                        if (number.isEmpty()) continue
                         val direction = when (c.getInt(3)) {
                             CallLog.Calls.OUTGOING_TYPE -> "outgoing"
                             CallLog.Calls.MISSED_TYPE -> "missed"
@@ -514,8 +610,7 @@ internal class PhoneCalls(
             tm.callCapablePhoneAccounts.mapNotNull { handle ->
                 val rawId = handle.id?.trim().orEmpty()
                 if (rawId.isEmpty()) return@mapNotNull null
-                val id = truncateUtf8(rawId, MAX_ID_BYTES)
-                CallSim(id = id, label = simLabel(tm, handle), isDefault = handle == default)
+                CallSim(id = simProtocolId(rawId), label = simLabel(tm, handle), isDefault = handle == default)
             }.let { sims ->
                 // The calling apps fit within what a PC takes, after the SIMs.
                 val apps = AppDial.choices(context)
@@ -539,7 +634,7 @@ internal class PhoneCalls(
             runCatching {
                 context.getSystemService(TelecomManager::class.java)?.callCapablePhoneAccounts?.firstOrNull {
                     val rawId = it.id?.trim().orEmpty()
-                    rawId == sim || truncateUtf8(rawId, MAX_ID_BYTES) == sim
+                    rawId == sim || simProtocolId(rawId) == sim
                 }
             }.getOrNull()
         } else {
@@ -671,10 +766,10 @@ internal class PhoneCalls(
         private const val TAG = "PhoneCalls"
         /** The protocol's limit for a label (`calls::MAX_TEXT_BYTES`), in characters to be safe. */
         private const val MAX_SIM_LABEL = 64
-        internal const val MAX_ID_BYTES = 128
+        internal const val MAX_ID_BYTES = 64
         /** SIMs and calling apps a PC takes in `call.sims`, at most (protocol `calls::MAX_SIMS`). */
         internal const val MAX_SIMS = 8
-        internal const val MAX_NUMBER_BYTES = 64
+        internal const val MAX_NUMBER_BYTES = 256
         internal const val MAX_TEXT_BYTES = 256
 
         @Volatile private var instance: PhoneCalls? = null
@@ -709,6 +804,8 @@ internal class PhoneCalls(
             return text.substring(0, i)
         }
         private const val MAX_PHOTO_BYTES = 64 * 1024
+        /** A caller photo is decoded near this many pixels, plenty for a call banner. */
+        private const val CALL_PHOTO_EDGE = 512
         private const val MAX_LOG_PAGE = 100
         /** How long the call log takes to have the call that just ended. */
         private const val LOG_DELAY_MS = 1500L

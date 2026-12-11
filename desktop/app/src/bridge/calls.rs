@@ -5,6 +5,7 @@
 
 use crate::i18n::tr;
 use std::pin::Pin;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::QString;
@@ -33,6 +34,8 @@ pub mod qobject {
         #[qproperty(QString, caller)]
         /// The number, when there's a name to show above it.
         #[qproperty(QString, number)]
+        /// The caller's picture (a file URL), or empty.
+        #[qproperty(QString, caller_photo, cxx_name = "callerPhoto")]
         /// The app the call is in (WhatsApp...), empty for a phone call (#434).
         #[qproperty(QString, app)]
         /// When it was answered (Unix ms), or 0 when the phone didn't say.
@@ -78,6 +81,10 @@ pub mod qobject {
         #[qproperty(QString, call_mics, cxx_name = "callMics")]
         /// The microphone calls record on this PC (an id from `callMics`), or `""`.
         #[qproperty(QString, call_mic, cxx_name = "callMic")]
+        /// This PC can test the sound of a call (Windows and macOS).
+        #[qproperty(bool, call_audio_test_available, cxx_name = "callAudioTestAvailable")]
+        /// What the call audio test shows now (JSON, after `pollCallAudioTest`).
+        #[qproperty(QString, call_audio_test, cxx_name = "callAudioTest")]
         /// The PC's playback devices, as JSON `[{ id, name }]` (after `refreshCallOutputs`).
         #[qproperty(QString, call_outputs, cxx_name = "callOutputs")]
         /// The saved call playback endpoint, or `""` for the system default.
@@ -157,6 +164,18 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "chooseCallMic"]
         fn choose_call_mic(self: Pin<&mut PhoneCall>, id: &QString);
+        /// Starts the call audio test: through the phone when it offers one, else on this PC alone.
+        #[qinvokable]
+        #[cxx_name = "startCallAudioTest"]
+        fn start_call_audio_test(self: &PhoneCall);
+        /// Ends the call audio test.
+        #[qinvokable]
+        #[cxx_name = "stopCallAudioTest"]
+        fn stop_call_audio_test(self: &PhoneCall);
+        /// Reads the test's levels and counters again (into `callAudioTest`).
+        #[qinvokable]
+        #[cxx_name = "pollCallAudioTest"]
+        fn poll_call_audio_test(self: Pin<&mut PhoneCall>);
         /// Lists the PC's call playback devices again.
         #[qinvokable]
         #[cxx_name = "refreshCallOutputs"]
@@ -172,6 +191,16 @@ pub mod qobject {
     }
 }
 
+/// Bumped by each microphone listing, so a slower, older one never lands
+/// over a newer one.
+static MIC_LISTING: AtomicU64 = AtomicU64::new(0);
+
+/// The microphones as QML reads them: `[{ id, name }]`.
+fn mics_json(devices: &[nectarlink_core::AudioOutputDevice]) -> String {
+    let list: Vec<_> = devices.iter().map(|d| serde_json::json!({ "id": d.id, "name": d.name })).collect();
+    serde_json::Value::from(list).to_string()
+}
+
 #[derive(Default)]
 pub struct PhoneCallRust {
     device: QString,
@@ -179,6 +208,7 @@ pub struct PhoneCallRust {
     ringing: bool,
     caller: QString,
     number: QString,
+    caller_photo: QString,
     app: QString,
     since: f64,
     can_end: bool,
@@ -204,6 +234,8 @@ pub struct PhoneCallRust {
     call_audio: bool,
     call_mics: QString,
     call_mic: QString,
+    call_audio_test_available: bool,
+    call_audio_test: QString,
     call_outputs: QString,
     call_output: QString,
     call_playback_volume: i32,
@@ -221,6 +253,8 @@ impl cxx_qt::Initialize for qobject::PhoneCall {
         self.as_mut().set_contacts(QString::from("[]"));
         self.as_mut().set_sims(QString::from("[]"));
         self.as_mut().set_call_mics(QString::from("[]"));
+        self.as_mut().set_call_audio_test(QString::from("{}"));
+        self.as_mut().set_call_audio_test_available(crate::call_audio_test::supported());
         self.as_mut().set_call_outputs(QString::from("[]"));
         self.as_mut().set_call_output(QString::from(&crate::call_audio::chosen_output().unwrap_or_default()));
         self.as_mut().refresh_call_playback_volume();
@@ -276,7 +310,7 @@ impl qobject::PhoneCall {
     }
 
     pub fn copy(&self, text: &QString) {
-        match crate::win::clipboard::write(&String::from(text)) {
+        match crate::platform::clipboard::write(&String::from(text)) {
             Ok(()) => crate::bridge::app::show_message(crate::i18n::tr!("App", "Copied to clipboard.")),
             Err(reason) => {
                 tracing::warn!(reason, "can't copy");
@@ -306,7 +340,7 @@ impl qobject::PhoneCall {
         self.as_mut().rust_mut().call = call_device.zip(call.as_ref().map(|c| c.id.clone()));
         let (caller, number) = match &call {
             Some(call) => {
-                let name = call.name.clone().filter(|n| !n.trim().is_empty());
+                let name = calls::caller_name(call);
                 let number = call.number.clone().filter(|n| !n.trim().is_empty());
                 match name {
                     Some(name) => (name, number.unwrap_or_default()),
@@ -317,6 +351,12 @@ impl qobject::PhoneCall {
         };
         self.as_mut().set_caller(QString::from(&caller));
         self.as_mut().set_number(QString::from(&number));
+        let photo = call_device
+            .zip(call.as_ref())
+            .and_then(|(d, c)| calls::caller_photo(d, c))
+            .map(|p| crate::icons::file_url(&p))
+            .unwrap_or_default();
+        self.as_mut().set_caller_photo(QString::from(&photo));
         let app = call.as_ref().and_then(|c| c.app.clone()).unwrap_or_default();
         self.as_mut().set_app(QString::from(&app));
         self.as_mut().set_since(call.as_ref().and_then(|c| c.since).unwrap_or(0) as f64);
@@ -332,17 +372,22 @@ impl qobject::PhoneCall {
         self.as_mut().set_ringing(is_ringing);
         self.as_mut().set_active(call.is_some());
 
-        let lan_audio = call_device.is_some_and(crate::call_audio::supported);
-        let hfp = if lan_audio { Default::default() } else { calls::hfp_status(call_device) };
+        let here = call_device.is_some_and(|d| crate::call_audio::device() == Some(d));
+        let link_audio = app.is_empty() && call_device.is_some_and(crate::call_audio::supported);
+        let hfp = if cfg!(target_os = "linux") && (here || link_audio) {
+            Default::default()
+        } else {
+            calls::hfp_status(call_device)
+        };
         self.as_mut().set_hfp_available(hfp.available);
         self.as_mut().set_hfp_connected(hfp.connected);
         self.as_mut().set_hfp_detail(QString::from(&hfp.detail));
 
-        let here = call_device.is_some_and(|d| crate::call_audio::device() == Some(d));
         self.as_mut().set_call_audio(here);
         // An app call's sound stays on the phone (#434).
-        self.as_mut()
-            .set_call_audio_available(!is_ringing && call.is_some() && app.is_empty() && (here || lan_audio));
+        self.as_mut().set_call_audio_available(
+            !is_ringing && call.is_some() && app.is_empty() && (here || link_audio),
+        );
 
         let view = calls::view();
         if self.rust().last_view.as_ref() != Some(&view) {
@@ -412,17 +457,47 @@ impl qobject::PhoneCall {
         }
     }
 
-    pub fn refresh_call_mics(mut self: Pin<&mut Self>) {
-        let (devices, current) = crate::call_audio::mics();
-        let list: Vec<_> =
-            devices.iter().map(|d| serde_json::json!({ "id": d.id, "name": d.name })).collect();
-        self.as_mut().set_call_mics(QString::from(&serde_json::Value::from(list).to_string()));
-        self.as_mut().set_call_mic(QString::from(&current.unwrap_or_default()));
+    /// Lists the microphones on a worker: asking Windows (WASAPI) or macOS
+    /// for its endpoints can take tens of milliseconds, too long for the GUI
+    /// thread while Settings opens. The newest listing wins.
+    pub fn refresh_call_mics(self: Pin<&mut Self>) {
+        let generation = MIC_LISTING.fetch_add(1, Ordering::SeqCst) + 1;
+        let qt = self.qt_thread();
+        let spawned = std::thread::Builder::new().name("call-mics".into()).spawn(move || {
+            let (devices, current) = crate::call_audio::mics();
+            let list = mics_json(&devices);
+            let _ = qt.queue(move |mut object| {
+                if MIC_LISTING.load(Ordering::SeqCst) == generation {
+                    object.as_mut().set_call_mics(QString::from(&list));
+                    object.as_mut().set_call_mic(QString::from(&current.unwrap_or_default()));
+                }
+            });
+        });
+        if let Err(e) = spawned {
+            tracing::warn!(error = %e, "can't start listing the call microphones");
+        }
     }
 
-    pub fn choose_call_mic(self: Pin<&mut Self>, id: &QString) {
+    pub fn choose_call_mic(mut self: Pin<&mut Self>, id: &QString) {
         crate::call_audio::set_mic(String::from(id));
+        // Marked at once; the listing that follows confirms it.
+        self.as_mut().set_call_mic(id.clone());
         self.refresh_call_mics();
+    }
+
+    pub fn start_call_audio_test(&self) {
+        crate::call_audio_test::start();
+    }
+
+    pub fn stop_call_audio_test(&self) {
+        crate::call_audio_test::stop();
+    }
+
+    pub fn poll_call_audio_test(mut self: Pin<&mut Self>) {
+        let view = QString::from(&crate::call_audio_test::view());
+        if *self.call_audio_test() != view {
+            self.as_mut().set_call_audio_test(view);
+        }
     }
 
     pub fn refresh_call_outputs(mut self: Pin<&mut Self>) {

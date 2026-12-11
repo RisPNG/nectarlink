@@ -10,17 +10,54 @@ QtObject {
     property bool muted: false
     property bool canEnd: false
     property bool controls: false
+    property bool callAudio: false
+    property bool callAudioAvailable: false
+    property real since: 0
+    property string app: ""
     property string caller: ""
     property string number: ""
+    // The call audio test: what the PC last described, and what was asked of it.
+    property string callAudioTest: "{}"
+    property int testStarts: 0
+    property int testStops: 0
+    property int testPolls: 0
+    function startCallAudioTest() { testStarts++ }
+    function stopCallAudioTest() { testStops++ }
+    function pollCallAudioTest() { testPolls++ }
+    property string contacts: "[]"
+    property bool canDial: false
+    property bool dialing: false
+    function ensureContacts(device) {}
+    function dial(number) {}
+    function answer() {}
+    function end() {}
+    function setMute(on) {}
+
+    // What SettingsPage and HomePage read (tst_settingspage, tst_homepage).
+    property bool callAudioTestAvailable: false
+    property string callMic: ""
+    property string callMics: "[]"
+    property string callerPhoto: ""
+    property bool canHold: false
+    function chooseCallMic(id) {}
+    function connectPcAudio() {}
+    property string device: ""
+    property bool hfpAvailable: false
+    property bool hfpConnected: false
+    property string hfpDetail: ""
+    function moveCallAudio(here) {}
+    function openBluetoothSettings() {}
+    function press(key) {}
+    function refreshCallMics() {}
+    function setHold(on) {}
+    function setSpeakerOn(on) {}
+    property bool speaker: false
+    function volume(up) {}
     property string callOutputs: "[]"
     property string callOutput: ""
     property int callPlaybackVolume: 100
     property int outputRefreshes: 0
     property int savedCallVolume: -1
-
-    function answer() {}
-    function end() {}
-    function setMute(on) {}
     function refreshCallOutputs() { outputRefreshes++ }
     function chooseCallOutput(id) { callOutput = id }
     function setCallPlaybackVolume(level, done) {

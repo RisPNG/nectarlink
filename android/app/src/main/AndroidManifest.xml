@@ -74,10 +74,9 @@
     <uses-permission
         android:name="android.permission.BLUETOOTH_SCAN"
         android:usesPermissionFlags="neverForLocation" />
-    <!-- Installing its own updates from GitHub releases (the user allows it once). -->
+    <!-- Installing its own updates from GitHub releases (the user allows it once),
+         and an app sent from a PC's Apps page when it's tapped. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
-    <!-- Updates of NectarLink itself without a prompt (Android 12+), when turned on in Settings. -->
-    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
     <!-- Calls, shown on paired PCs, with the caller's number and contact
          (asked for in the app). The call itself stays on the phone. -->
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
@@ -122,10 +121,6 @@
          phone's speech recognizer for voice typing: Android hides other apps
          unless they're declared here. -->
     <queries>
-        <package android:name="sn.nectarlink.services" />
-        <intent>
-            <action android:name="sn.nectarlink.services.ACTION_BIND" />
-        </intent>
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
@@ -136,18 +131,51 @@
         <intent>
             <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
         </intent>
+        <!-- File managers that show a folder, for received files (#1162,
+             files/ReceivedFolder.kt). -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:mimeType="vnd.android.document/directory" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="content" android:mimeType="vnd.android.document/directory" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:mimeType="resource/folder" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="content" android:mimeType="resource/folder" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:mimeType="inode/directory" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="content" android:mimeType="inode/directory" />
+        </intent>
+        <!-- Samsung's Air command, which takes a stylus's side button: the
+             first-use pen hint says how to free it, only when it's there
+             (ui/remote/PcPen.kt). -->
+        <package android:name="com.samsung.android.service.aircommand" />
     </queries>
 
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
     <uses-feature android:name="android.hardware.sensor.gyroscope" android:required="false" />
 
+    <!-- The name is written out, not a string resource: Play Protect and some
+         installers show an APK's label without loading its resources, and then
+         fell back to the class name below. -->
     <application
         android:name=".NectarlinkApplication"
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"
-        android:label="@string/app_name"
+        android:label="NectarLink"
         android:localeConfig="@xml/locales_config"
         android:supportsRtl="true"
         android:theme="@style/Theme.Nectarlink">
@@ -169,6 +197,10 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="nectarlink" android:host="pair" />
             </intent-filter>
+            <!-- Long-pressing a Quick Settings tile (Send clipboard) opens the app. -->
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE_PREFERENCES" />
+            </intent-filter>
         </activity>
 
         <activity
@@ -180,9 +212,12 @@
 
         <!-- Sending text to the PC: shared from other apps, or the clipboard
              (from the tile and the connection notification). No screen of
-             its own. -->
+             its own. It stays while shared files open, so turning the phone
+             or resizing split screen then mustn't start it again: that
+             would send the files twice. -->
         <activity
             android:name=".clipboard.SendActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden"
             android:exported="true"
             android:excludeFromRecents="true"
             android:label="@string/clip_share_label"
@@ -211,6 +246,23 @@
                 android:resource="@xml/shortcuts" />
         </activity>
 
+        <!-- "Send to PC" in any app's text selection menu (#1237). Sends the
+             selected text and closes at once; it never returns text. -->
+        <activity
+            android:name=".clipboard.SendSelectionActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:label="@string/process_text_send"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
         <receiver
             android:name=".ui.StarNotification$Receiver"
             android:exported="false" />
@@ -223,9 +275,9 @@
             android:name=".notifications.PcNotificationPoster$DismissReceiver"
             android:exported="false" />
 
-        <!-- Android's answers while installing an update. -->
+        <!-- Snooze 15 min and Dismiss on the phone's own charging limit alerts (#1219). -->
         <receiver
-            android:name=".update.AppUpdater$InstallResult"
+            android:name=".notifications.PhoneBatteryAlerts$ActionReceiver"
             android:exported="false" />
 
         <!-- Reconnects after the phone restarts or NectarLink updates. -->
@@ -269,7 +321,7 @@
         <service
             android:name=".clipboard.ClipboardTileService"
             android:exported="true"
-            android:icon="@drawable/ic_clipboard"
+            android:icon="@drawable/ic_qs_clipboard"
             android:label="@string/clip_tile_label"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
@@ -280,7 +332,7 @@
         <service
             android:name=".service.UsbOnlyTileService"
             android:exported="true"
-            android:icon="@drawable/ic_usb"
+            android:icon="@drawable/ic_qs_usb"
             android:label="@string/usb_only_tile_label"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
@@ -322,7 +374,10 @@
             android:exported="false" />
 
         <!-- The PC's mouse and keyboard on the mirrored screen (Assist); the
-             user turns it on in Android's accessibility settings. -->
+             user turns it on in Android's accessibility settings. Enabled here
+             so an update keeps it on for those who had it; while it's off,
+             mirror.AssistListing disables it so other apps don't see it (#931),
+             except in the Play build, which never hides it. -->
         <service
             android:name=".mirror.InputService"
             android:exported="true"
@@ -345,6 +400,16 @@
         <receiver
             android:name=".elevated.PairingNotification$Receiver"
             android:exported="false" />
+        <!-- Or typed in the app, beside Settings, where the notification has no
+             field for it (#669). -->
+        <activity
+            android:name=".elevated.PairingCodeActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:resizeableActivity="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:windowSoftInputMode="adjustResize" />
 
         <!-- A reply to a problem report, typed into its notification. -->
         <receiver
@@ -416,6 +481,11 @@
             android:name=".mic.MicDeclineReceiver"
             android:exported="false" />
 
+        <!-- Allow once or Not now when a PC asks while the phone can't tell if it's near (#862). -->
+        <receiver
+            android:name=".proximity.ProximityAnswerReceiver"
+            android:exported="false" />
+
         <receiver
             android:name=".diag.LogAnswerReceiver"
             android:exported="false" />
@@ -442,7 +512,9 @@
             android:theme="@style/Theme.Nectarlink" />
 
         <!-- Exported for a PC's adb to start it while the phone is plugged in with USB only on
-             (usb.rs); the DUMP permission is the shell's, so no other app can. -->
+             (usb.rs). DUMP keeps ordinary apps out, but a user can grant it to any app that
+             asks for it, so these two only start things; nothing that decides pairing relies
+             on them. -->
         <service
             android:name=".service.ConnectionService"
             android:exported="true"
@@ -453,6 +525,14 @@
             android:name=".service.UsbWakeReceiver"
             android:exported="true"
             android:permission="android.permission.DUMP" />
+
+        <!-- A PC's adb asks it before a USB tunnel to a phone it isn't paired with (usb.rs).
+             Exported with no permission so the shell's `content` command reaches it; it
+             answers only the shell or root, by the caller's UID (AdbProbe). -->
+        <provider
+            android:name=".usb.AdbProbeProvider"
+            android:authorities="${applicationId}.adbprobe"
+            android:exported="true" />
 
         <!-- A call's sound carried to a PC (docs/protocol/calls.md §2.6). -->
         <service

@@ -16,8 +16,9 @@ pub use nectarlink_protocol::messages::{
     toggles::{
         BLUETOOTH as TOGGLES_BLUETOOTH, BRIGHTNESS as TOGGLES_BRIGHTNESS, DND as TOGGLES_DND,
         FLASHLIGHT as TOGGLES_FLASHLIGHT, KEEP_SOUND_ON_PHONE as TOGGLES_KEEP_SOUND_ON_PHONE,
-        READ as TOGGLES_READ, RINGER as TOGGLES_RINGER, SHOW as TOGGLES_SHOW, VOLUME as TOGGLES_VOLUME,
-        WIFI as TOGGLES_WIFI,
+        LOCATION as TOGGLES_LOCATION, PC_ACTIVE_OPT_IN as TOGGLES_PC_ACTIVE_OPT_IN,
+        PC_ACTIVE_WANT as TOGGLES_PC_ACTIVE_WANT, READ as TOGGLES_READ, RINGER as TOGGLES_RINGER,
+        SHOW as TOGGLES_SHOW, VOLUME as TOGGLES_VOLUME, WIFI as TOGGLES_WIFI,
     },
 };
 use nectarlink_protocol::{DeviceId, Envelope, ErrorCode, messages::types};
@@ -72,6 +73,7 @@ pub fn required_capability(id: &str) -> Option<&'static str> {
         toggle_ids::BRIGHTNESS => TOGGLES_BRIGHTNESS,
         toggle_ids::WIFI | toggle_ids::HOTSPOT => TOGGLES_WIFI,
         toggle_ids::BLUETOOTH => TOGGLES_BLUETOOTH,
+        toggle_ids::LOCATION => TOGGLES_LOCATION,
         toggle_ids::PC_ACTIVE => TOGGLES_READ,
         toggle_ids::KEEP_SOUND_ON_PHONE => TOGGLES_KEEP_SOUND_ON_PHONE,
         _ => return None,
@@ -184,7 +186,18 @@ pub(crate) async fn handle(shared: &Arc<Shared>, session: &Arc<Session>, env: &E
         }
         types::PHONE_TOGGLE_SET => {
             let req: PhoneToggleSet = env.body()?;
-            let reply = run_set(shared, &peer, req).await;
+            // `pc_active` only quiets this phone; anything else changes its
+            // settings, which "only while I'm near" covers (#862).
+            let near = if req.id != toggle_ids::PC_ACTIVE && req.is_valid() && shared.toggle_on(&peer, TOGGLE)
+            {
+                crate::proximity::check(shared, session, crate::proximity::Trusted::PhoneToggle).await
+            } else {
+                Ok(())
+            };
+            let reply = match near {
+                Ok(()) => run_set(shared, &peer, req).await,
+                Err(refusal) => refusal,
+            };
             session.send(reply.reply_to(env.id)).await?;
         }
         _ => return Ok(false),

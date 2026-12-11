@@ -41,8 +41,13 @@ use crate::{
 /// The RFCOMM service both sides use (an SDP record on the phone).
 pub const SERVICE_UUID: &str = "a3f6b0e2-5c1d-4b7e-9e2a-7d4c1f8b6e53";
 
+/// How often what waits for more than Bluetooth carries (files, a copied
+/// picture) looks again: the session moving to a network path starts no new
+/// session, so nothing else wakes it.
+pub(crate) const LOOK_FOR_A_NETWORK_EVERY: std::time::Duration = std::time::Duration::from_secs(5);
+
 /// Message families that move bulk data or need a stream: screen and camera
-/// video, photos, phone storage, files, sound, the pointer.
+/// video, photos, phone storage, files, sound, the pointer, the wallpaper.
 const HEAVY_FAMILIES: &[&str] = &[
     "mirror.",
     "photos.",
@@ -55,6 +60,7 @@ const HEAVY_FAMILIES: &[&str] = &[
     "files.",
     "audio.",
     "elevated.",
+    "wallpaper.",
 ];
 
 /// Whether a message of type `t` may go over Bluetooth. Replies always may.
@@ -67,6 +73,9 @@ pub fn allows(t: &str) -> bool {
                 | types::MEDIA_FILE_META
                 | types::CALL_AUDIO_START
                 | types::CALL_AUDIO_STOP
+                // The call sound check plays sound both ways on streams.
+                | types::CALL_AUDIO_TEST_START
+                | types::CALL_AUDIO_TEST_STOP
                 // Picture messages: their parts.
                 | types::SMS_PART
         ))
@@ -207,7 +216,17 @@ pub(crate) async fn connect(shared: &Arc<Shared>, forwarded_tcp: SocketAddr) -> 
         node.bt_bridge_ports.lock().unwrap_or_else(|e| e.into_inner()).remove(&bridge_port);
         tracing::info!(peer = %phone_id.short(), "Bluetooth link down");
     });
-    shared.on_usb_tunnel_connected(phone_id, phone_name, bridge_addr, tunnel_cancel, false, None, None);
+    // A Bluetooth link never counts as a cable, let alone one adb opened.
+    shared.on_usb_tunnel_connected(
+        phone_id,
+        phone_name,
+        bridge_addr,
+        tunnel_cancel,
+        false,
+        false,
+        None,
+        None,
+    );
     tracing::info!(peer = %phone_id.short(), "Bluetooth link up");
     Ok(phone_id)
 }
@@ -242,9 +261,12 @@ mod tests {
             types::MEDIA_WATCH,
             types::MEDIA_FILE_META,
             types::CALL_AUDIO_START,
+            types::CALL_AUDIO_TEST_START,
             types::SMS_PART,
             types::FILES_RESUME,
             types::AUDIO_PCM,
+            types::WALLPAPER_WATCH,
+            types::WALLPAPER_IMAGE,
         ] {
             assert!(!allows(t), "{t} shouldn't pass");
         }

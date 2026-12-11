@@ -15,6 +15,7 @@ pub const LANGUAGES: &[(&str, &str)] = &[
     ("de", "Deutsch"),
     ("ja", "日本語"),
     ("zh_CN", "简体中文"),
+    ("zh_TW", "繁體中文"),
     ("tr", "Türkçe"),
     ("pt_BR", "Português (Brasil)"),
     ("vi", "Tiếng Việt"),
@@ -22,6 +23,9 @@ pub const LANGUAGES: &[(&str, &str)] = &[
     ("ru", "Русский"),
     ("pl", "Polski"),
     ("uk", "Українська"),
+    ("id", "Bahasa Indonesia"),
+    ("ko", "한국어"),
+    ("ar", "العربية"),
 ];
 
 /// [`LANGUAGES`] without the system's, as JSON for Settings: `[{ code, name }]`.
@@ -75,28 +79,31 @@ fn select_translation_dir(exe_dir: &Path) -> PathBuf {
     exe_dir.to_path_buf()
 }
 
-/// Uses `language` ("" for the system's) from now on, retranslating the
-/// open windows. Call on the Qt thread, after the `QGuiApplication` exists.
-pub fn install(language: &str) {
-    let chosen = if is_known(language) { language } else { "" };
+/// The language the app shows for the setting `language` ("" for the
+/// system's): the setting itself when the app speaks it, else the first of
+/// the system's languages the app speaks.
+pub fn effective(language: &str) -> String {
+    if is_known(language) && !language.is_empty() {
+        return language.to_owned();
+    }
     // Qt goes down the whole list for a file, and English has none, so with English
     // first and German second it took German (#280). This stops at English.
-    let system = if chosen.is_empty() {
-        system_language(&crate::bridge::native::ffi::system_ui_languages())
-    } else {
-        ""
-    };
-    let language = if chosen.is_empty() { system } else { chosen };
+    system_language(&crate::bridge::native::ffi::system_ui_languages()).to_owned()
+}
+
+/// Uses `language` ("" for the system's) from now on, retranslating the
+/// open windows, and returns the language that is (see `effective`). Call
+/// on the Qt thread, after the `QGuiApplication` exists.
+pub fn install(chosen: &str) -> String {
+    let language = effective(chosen);
+    let language = language.as_str();
     tracing::info!(chosen, language, "app language");
-    // Qt's own text drawing doesn't snap to pixels the way Windows does,
-    // which shows most on small Chinese and Japanese characters (#460).
-    if cfg!(windows) && uses_native_text(language) {
-        crate::bridge::native::ffi::use_native_text_rendering();
+    if let Some(exe) = exe_dir() {
+        let dir = select_translation_dir(&exe);
+        let installed = crate::bridge::native::ffi::install_translator(&dir.to_string_lossy(), language);
+        tracing::debug!(language, dir = %dir.display(), installed, "translator");
     }
-    let Some(exe) = exe_dir() else { return };
-    let dir = select_translation_dir(&exe);
-    let installed = crate::bridge::native::ffi::install_translator(&dir.to_string_lossy(), language);
-    tracing::debug!(language, dir = %dir.display(), installed, "translator");
+    language.to_owned()
 }
 
 /// The language to use when following the system: the first of the user's
@@ -117,8 +124,14 @@ fn system_language(preferred: &[String]) -> &'static str {
             "ru" => "ru",
             "tr" => "tr",
             "vi" => "vi",
+            "ko" => "ko",
+            "ar" => "ar",
+            // "in" is the old code for Indonesian, which Java and Android still report.
+            "id" | "in" => "id",
             "pt" if rest.contains(&"br") => "pt_BR",
             "zh" if rest.contains(&"hans") || rest.contains(&"cn") || rest.contains(&"sg") => "zh_CN",
+            // Traditional: Taiwan, Hong Kong, Macau, or written as Hant.
+            "zh" if rest.iter().any(|r| matches!(*r, "hant" | "tw" | "hk" | "mo")) => "zh_TW",
             "zh" if rest.is_empty() => "zh_CN",
             _ => continue,
         };
@@ -197,6 +210,55 @@ fn uses_native_text(language: &str) -> bool {
     language.starts_with("zh") || language.starts_with("ja")
 }
 
+/// The screen scale (device pixel ratio, App size included) from which
+/// Automatic draws Chinese and Japanese with Qt's renderer on Windows (#1163).
+///
+/// At any ratio other than 1, Qt's DirectWrite engine stops hinting glyphs to
+/// whole pixels (it keeps only vertical hinting, or none above 16 px), so
+/// Sharp loses most of what made it crisp, while Qt Quick still draws its
+/// glyphs with ClearType's colour fringes and without the gamma Windows
+/// blends them with: on a dark theme at 150% the characters come out rough.
+/// From 150% the screen has the pixels for Qt's greyscale outlines to look
+/// clean; below it (100%, 125%) hinting still sharpens small characters (#460).
+pub const SMOOTH_FROM_PIXEL_RATIO: f64 = 1.5;
+
+/// Whether text is drawn by the system's renderer (hinted to whole pixels)
+/// rather than Qt's, for the Text setting `choice` (#785) with the app in
+/// `language` on `os` (`std::env::consts::OS`), on screens drawn at
+/// `pixel_ratio` (1 at 100%, 1.5 at 150%). Automatic picks the system's for
+/// Chinese and Japanese on Windows below [`SMOOTH_FROM_PIXEL_RATIO`]: Qt's
+/// own drawing doesn't snap to pixels the way Windows does, which shows most
+/// on small characters at 100% and 125% (#460), and above that the system's
+/// drawing looks rough (#1163). macOS has no choice: Qt's drawing there
+/// already is the system's look.
+pub fn native_text(choice: &str, language: &str, os: &str, pixel_ratio: f64) -> bool {
+    match choice {
+        "sharp" => os != "macos",
+        "smooth" => false,
+        _ => os == "windows" && uses_native_text(language) && !smooth_at(pixel_ratio),
+    }
+}
+
+/// Whether `pixel_ratio` is at or above [`SMOOTH_FROM_PIXEL_RATIO`], allowing
+/// for a screen that reports a hair under 150%. A ratio Qt couldn't read (NaN,
+/// 0) counts as 100%.
+fn smooth_at(pixel_ratio: f64) -> bool {
+    pixel_ratio >= SMOOTH_FROM_PIXEL_RATIO - 0.01
+}
+
+/// [`native_text`] on this OS and these screens. Call on the Qt thread, after
+/// the app object is made (before it, the ratio reads as 1).
+pub fn native_text_here(choice: &str, language: &str) -> bool {
+    native_text(choice, language, std::env::consts::OS, crate::bridge::native::ffi::app_pixel_ratio())
+}
+
+/// Makes `choice` (see [`native_text`]) the text drawing for windows and
+/// items made from now on. Items that bind `Theme.textRenderType` follow at
+/// once; this covers the rest. Call on the Qt thread.
+pub fn apply_text_rendering(choice: &str, language: &str) {
+    crate::bridge::native::ffi::set_text_render_type(native_text_here(choice, language));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -208,6 +270,64 @@ mod tests {
         }
         for language in ["", "en", "de", "ru", "vi", "pt_BR"] {
             assert!(!uses_native_text(language), "{language}");
+        }
+    }
+
+    #[test]
+    fn automatic_text_drawing_is_sharp_only_for_chinese_and_japanese_on_windows() {
+        assert!(native_text("auto", "zh_CN", "windows", 1.0));
+        assert!(native_text("auto", "zh_TW", "windows", 1.0));
+        assert!(native_text("auto", "ja", "windows", 1.0));
+        assert!(!native_text("auto", "de", "windows", 1.0));
+        assert!(!native_text("auto", "en", "windows", 1.0));
+        assert!(!native_text("auto", "zh_CN", "linux", 1.0));
+        assert!(!native_text("auto", "ja", "macos", 1.0));
+        // A value from a newer build reads as Automatic.
+        assert!(native_text("bogus", "zh_CN", "windows", 1.0));
+        assert!(!native_text("bogus", "en", "windows", 1.0));
+    }
+
+    #[test]
+    fn automatic_text_drawing_turns_smooth_from_150_percent() {
+        // 100%, 125% and 140%: hinting still sharpens small characters (#460).
+        for ratio in [1.0, 1.25, 1.4] {
+            for language in ["zh_CN", "zh_TW", "ja"] {
+                assert!(native_text("auto", language, "windows", ratio), "{language} at {ratio}");
+            }
+        }
+        // 150% (#1163), 175%, 200% and more, and App size on top of 100%
+        // (1.0 x 1.5): Qt's clean outlines.
+        for ratio in [1.5, 1.75, 2.0, 2.5, 3.0] {
+            for language in ["zh_CN", "zh_TW", "ja"] {
+                assert!(!native_text("auto", language, "windows", ratio), "{language} at {ratio}");
+            }
+        }
+        // A screen reported a hair under 150% (1.4999) is still 150%.
+        assert!(!native_text("auto", "zh_CN", "windows", 1.4999));
+        // A ratio Qt couldn't read counts as 100%.
+        for ratio in [f64::NAN, 0.0, -1.0] {
+            assert!(native_text("auto", "zh_CN", "windows", ratio), "{ratio}");
+        }
+        assert!(!native_text("auto", "zh_CN", "windows", f64::INFINITY));
+        // Other languages and systems never pick it, at any scale.
+        for ratio in [1.0, 1.5, 2.0] {
+            assert!(!native_text("auto", "en", "windows", ratio), "{ratio}");
+            assert!(!native_text("auto", "zh_CN", "linux", ratio), "{ratio}");
+            assert!(!native_text("auto", "ja", "macos", ratio), "{ratio}");
+        }
+    }
+
+    #[test]
+    fn sharp_and_smooth_override_the_language() {
+        for language in ["en", "zh_CN", "ja", "ru"] {
+            for ratio in [1.0, 1.5, 2.0] {
+                assert!(native_text("sharp", language, "windows", ratio), "{language} at {ratio}");
+                assert!(native_text("sharp", language, "linux", ratio), "{language} at {ratio}");
+                assert!(!native_text("sharp", language, "macos", ratio), "{language} at {ratio}");
+                for os in ["windows", "linux", "macos"] {
+                    assert!(!native_text("smooth", language, os, ratio), "{language} on {os} at {ratio}");
+                }
+            }
         }
     }
 
@@ -246,8 +366,18 @@ mod tests {
         assert_eq!(system_language(&list(&["pl-PL"])), "pl");
         assert_eq!(system_language(&list(&["pl"])), "pl");
         assert_eq!(system_language(&list(&["uk-UA", "en-US"])), "uk");
+        assert_eq!(system_language(&list(&["id-ID"])), "id");
+        assert_eq!(system_language(&list(&["in-ID", "en-US"])), "id");
+        assert_eq!(system_language(&list(&["ko-KR", "en-US"])), "ko");
+        assert_eq!(system_language(&list(&["ko"])), "ko");
+        assert_eq!(system_language(&list(&["ar-SA", "en-US"])), "ar");
+        assert_eq!(system_language(&list(&["ar-EG"])), "ar");
+        assert_eq!(system_language(&list(&["ar"])), "ar");
         assert_eq!(system_language(&list(&["zh-Hans-CN"])), "zh_CN");
-        assert_eq!(system_language(&list(&["zh-Hant-TW", "en"])), "en");
+        assert_eq!(system_language(&list(&["zh-Hant-TW", "en"])), "zh_TW");
+        assert_eq!(system_language(&list(&["zh-HK"])), "zh_TW");
+        assert_eq!(system_language(&list(&["zh-TW"])), "zh_TW");
+        assert_eq!(system_language(&list(&["zh-Hans-HK"])), "zh_CN", "written Simplified wins");
         assert_eq!(system_language(&list(&["pt-BR"])), "pt_BR");
         assert_eq!(system_language(&list(&["pt-PT", "en-GB"])), "en");
         assert_eq!(system_language(&list(&["fr-FR"])), "en");
@@ -259,6 +389,7 @@ mod tests {
         assert!(
             is_known("")
                 && is_known("zh_CN")
+                && is_known("zh_TW")
                 && is_known("de")
                 && is_known("en")
                 && is_known("ja")

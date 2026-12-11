@@ -33,6 +33,9 @@ pub(crate) struct LatestState {
     rings: HashMap<DeviceId, bool>,
     remote_rings: HashMap<DeviceId, bool>,
     pairing: Option<(PairingEvent, Instant)>,
+    /// Each device's proximity, so a PC that fell behind still says its
+    /// notifications are held (#862).
+    proximity: HashMap<DeviceId, crate::proximity::View>,
 }
 
 impl LatestState {
@@ -57,12 +60,29 @@ impl LatestState {
                 self.remote_rings.insert(*device, *on);
             }
             NodeEvent::Pairing(p) => self.pairing = Some((p.clone(), Instant::now())),
+            NodeEvent::Proximity { device, view } => match view {
+                Some(view) => {
+                    self.proximity.insert(*device, view.clone());
+                }
+                None => {
+                    self.proximity.remove(device);
+                }
+            },
             NodeEvent::DeviceRemoved(device) => {
                 self.rings.remove(device);
                 self.remote_rings.remove(device);
+                self.proximity.remove(device);
             }
             _ => {}
         }
+    }
+
+    /// How an incoming transfer that hasn't finished was last shown, if one was.
+    pub(crate) fn unfinished_incoming(&self, id: &str) -> Option<Transfer> {
+        self.transfers
+            .get(id)
+            .filter(|t| t.direction == crate::transfer::Direction::Incoming && !t.state.is_finished())
+            .cloned()
     }
 
     /// The latest of each, as events.
@@ -71,6 +91,11 @@ impl LatestState {
         out.extend(self.rings.iter().map(|(device, on)| NodeEvent::Ring { device: *device, on: *on }));
         out.extend(
             self.remote_rings.iter().map(|(device, on)| NodeEvent::RemoteRing { device: *device, on: *on }),
+        );
+        out.extend(
+            self.proximity
+                .iter()
+                .map(|(device, view)| NodeEvent::Proximity { device: *device, view: Some(view.clone()) }),
         );
         if let Some((p, at)) = &self.pairing
             && (!matches!(p, PairingEvent::SasCode { .. }) || at.elapsed() < SAS_FRESH)
@@ -87,6 +112,7 @@ enum Key {
     Ring(DeviceId),
     RemoteRing(DeviceId),
     Pairing,
+    Proximity(DeviceId),
 }
 
 fn key(event: &NodeEvent) -> Option<Key> {
@@ -95,6 +121,7 @@ fn key(event: &NodeEvent) -> Option<Key> {
         NodeEvent::Ring { device, .. } => Key::Ring(*device),
         NodeEvent::RemoteRing { device, .. } => Key::RemoteRing(*device),
         NodeEvent::Pairing(_) => Key::Pairing,
+        NodeEvent::Proximity { device, .. } => Key::Proximity(*device),
         _ => return None,
     })
 }
@@ -113,13 +140,20 @@ impl Resync {
 
     /// Notes an event the app got.
     pub fn note(&mut self, event: &NodeEvent) {
+        if let NodeEvent::DeviceRemoved(device) = event {
+            self.given.remove(&Key::Ring(*device));
+            self.given.remove(&Key::RemoteRing(*device));
+            self.given.remove(&Key::Proximity(*device));
+            return;
+        }
         if let Some(k) = key(event) {
             self.given.insert(k, event.clone());
         }
     }
 
     /// Of `latest` (from [`crate::Node::latest_state`]), the events the app
-    /// didn't get, noted as given now. What `latest` no longer has is forgotten.
+    /// didn't get, noted as given now. What `latest` no longer has is forgotten,
+    /// except a proximity state that cleared to `None`, which is emitted once.
     pub fn missed(&mut self, latest: Vec<NodeEvent>) -> Vec<NodeEvent> {
         let mut missed = Vec::new();
         let mut kept = HashMap::with_capacity(latest.len());
@@ -129,6 +163,14 @@ impl Resync {
                 missed.push(event.clone());
             }
             kept.insert(k, event);
+        }
+        for (k, prev) in &self.given {
+            if let Key::Proximity(device) = k
+                && !kept.contains_key(k)
+                && matches!(prev, NodeEvent::Proximity { view: Some(_), .. })
+            {
+                missed.push(NodeEvent::Proximity { device: *device, view: None });
+            }
         }
         self.given = kept;
         missed
@@ -153,6 +195,7 @@ mod tests {
             recording: false,
             markers: Vec::new(),
             open_on_arrival: false,
+            share_on_arrival: false,
         })
     }
 
@@ -214,5 +257,33 @@ mod tests {
             *at = at.checked_sub(SAS_FRESH).expect("the clock goes back far enough");
         }
         assert!(latest.snapshot().is_empty());
+    }
+
+    #[test]
+    fn cleared_proximity_is_emitted_once_after_lag() {
+        let mut latest = LatestState::default();
+        let mut app = Resync::new();
+        let device = DeviceId([4; 32]);
+        let away = NodeEvent::Proximity {
+            device,
+            view: Some(crate::proximity::View {
+                state: crate::proximity::State::Away,
+                reason: None,
+                level: crate::proximity::Level::Room,
+                gates: crate::proximity::Gates { notify: true, control: false, clipboard: true },
+                override_until_ms: None,
+                rssi_dbm: None,
+                pc_beacon: None,
+                scanning: false,
+            }),
+        };
+        latest.note(&away);
+        app.note(&away);
+
+        // Lost while the app was behind: proximity turned off.
+        latest.note(&NodeEvent::Proximity { device, view: None });
+        let missed = app.missed(latest.snapshot());
+        assert_eq!(missed, vec![NodeEvent::Proximity { device, view: None }]);
+        assert!(app.missed(latest.snapshot()).is_empty(), "cleared proximity is emitted once");
     }
 }

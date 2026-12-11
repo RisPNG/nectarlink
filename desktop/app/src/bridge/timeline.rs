@@ -365,30 +365,13 @@ impl qobject::TimelineModel {
             }
             TimelineKind::Link => {
                 let url = if row.entry.target.is_empty() { &row.entry.title } else { &row.entry.target };
-                match crate::win::clipboard::write(url) {
+                match crate::platform::clipboard::write(url) {
                     Ok(()) => show_message(tr!("Timeline", "Copied link to clipboard.")),
                     Err(e) => show_message(e),
                 }
             }
-            TimelineKind::Photo | TimelineKind::File => {
-                let path = Path::new(&row.primary_path);
-                if !path.exists() {
-                    return show_message(tr!("Timeline", "That photo was moved or deleted."));
-                }
-                let mime =
-                    match path.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).as_deref() {
-                        Some("png") => "image/png",
-                        _ => "image/jpeg",
-                    };
-                match std::fs::read(path)
-                    .map_err(|e| e.to_string())
-                    .and_then(|bytes| crate::win::clipboard::write_image(mime, &bytes))
-                {
-                    Ok(()) => show_message(tr!("Timeline", "Copied to clipboard.")),
-                    Err(_) => show_message(tr!("Timeline", "The photo couldn't be copied to the clipboard.")),
-                }
-            }
-            TimelineKind::Message => match crate::win::clipboard::write(&row.entry.detail) {
+            TimelineKind::Photo | TimelineKind::File => copy_image(Path::new(&row.primary_path)),
+            TimelineKind::Message => match crate::platform::clipboard::write(&row.entry.detail) {
                 Ok(()) => show_message(tr!("Timeline", "Copied to clipboard.")),
                 Err(e) => show_message(e),
             },
@@ -403,7 +386,7 @@ impl qobject::TimelineModel {
             return show_message(tr!("Timeline", "No phone is paired yet."));
         };
         let (device_name, is_online) = core_host::host().hub.read(|s| {
-            let name = s.name_of(&target_device).unwrap_or_else(|| "your phone".into());
+            let name = s.name_of(&target_device).unwrap_or_else(|| tr!("App", "your phone"));
             let online = s.device(&target_device).is_some_and(|d| matches!(d.link, LinkState::Online { .. }));
             (name, online)
         });
@@ -528,6 +511,41 @@ pub(super) fn open(entry: &TimelineEntry, primary_path: &str) {
     }
 }
 
+/// Copies the picture at `path` to the clipboard. The Timeline and the chat share it.
+pub(super) fn copy_image(path: &Path) {
+    if !path.exists() {
+        return show_message(tr!("Timeline", "That photo was moved or deleted."));
+    }
+    let mime = match path.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).as_deref() {
+        Some("png") => "image/png",
+        _ => "image/jpeg",
+    };
+    match std::fs::read(path)
+        .map_err(|e| e.to_string())
+        .and_then(|bytes| crate::platform::clipboard::write_image(mime, &bytes))
+    {
+        Ok(()) => show_message(tr!("Timeline", "Copied to clipboard.")),
+        Err(_) => show_message(tr!("Timeline", "The photo couldn't be copied to the clipboard.")),
+    }
+}
+
+/// Whether the picture at `path` can go to the clipboard (GIFs and SVGs can't).
+pub(super) fn can_copy_image(path: &str) -> bool {
+    let ext = Path::new(path).extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase);
+    matches!(ext.as_deref(), Some("jpg" | "jpeg" | "png" | "webp" | "bmp"))
+}
+
+/// What the chat can show of a file in place (#766): "image" for a picture
+/// it can draw, "video" for a video, or "" for anything else.
+pub(super) fn media_kind(path: &str) -> &'static str {
+    let ext = Path::new(path).extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase);
+    match ext.as_deref() {
+        Some("jpg" | "jpeg" | "png" | "webp" | "gif" | "bmp") => "image",
+        Some("mp4" | "m4v" | "mov" | "mkv" | "webm" | "avi" | "3gp") => "video",
+        _ => "",
+    }
+}
+
 /// Shows an entry's saved file, folder, photo or recording in File Explorer.
 pub(super) fn reveal(primary_path: &str) {
     if !primary_path.is_empty() {
@@ -560,11 +578,19 @@ pub(super) struct Attachment {
     pub item_count: u32,
     pub can_open: bool,
     pub can_show_in_folder: bool,
+    /// "image" or "video" when it's one file the chat shows in place (#766), else "".
+    pub media: &'static str,
+    /// The file's own `file:` URL when it's shown in place ("" otherwise).
+    pub media_url: String,
 }
 
 pub(super) fn attachment(entry: &TimelineEntry) -> Attachment {
     let (title, _, thumb_url, primary_path, item_count, can_open, can_show_in_folder, _, _) =
         describe_entry(entry, &entry.device_name);
+    // One file that's on this PC: several open as a set, as before.
+    let media = if can_open && item_count == 1 { media_kind(&primary_path) } else { "" };
+    let media_url =
+        if media.is_empty() { String::new() } else { crate::icons::file_url(Path::new(&primary_path)) };
     Attachment {
         title,
         size: if entry.size_bytes > 0 { format_bytes(entry.size_bytes) } else { String::new() },
@@ -573,6 +599,8 @@ pub(super) fn attachment(entry: &TimelineEntry) -> Attachment {
         item_count,
         can_open,
         can_show_in_folder,
+        media,
+        media_url,
     }
 }
 
@@ -752,7 +780,7 @@ fn describe_entry(
             } else if !url.is_empty() && url != title {
                 parts.push(url.clone());
             }
-            let lower = url.get(..8).map(str::to_ascii_lowercase).unwrap_or_default();
+            let lower = url.chars().take(8).collect::<String>().to_ascii_lowercase();
             let valid =
                 lower.starts_with("http://") || lower.starts_with("https://") || lower.starts_with("geo:");
             (title, parts.join(" · "), String::new(), String::new(), 1, valid, false, !url.is_empty(), valid)
@@ -817,26 +845,27 @@ pub fn preview_json() -> String {
     let Some(node) = core_host::node() else {
         return "[]".into();
     };
-    let Ok(page) = node.timeline_page(&TimelineQuery { limit: 4, ..TimelineQuery::default() }) else {
+    // Home's Timeline card shows up to 8 (#476).
+    let Ok(page) = node.timeline_page(&TimelineQuery { limit: 8, ..TimelineQuery::default() }) else {
         return "[]".into();
     };
     let rows = build_rows(&page.entries, None);
-    let items: Vec<serde_json::Value> = rows
-        .into_iter()
-        .map(|r| {
-            json!({
-                "id": r.entry.id.to_string(),
-                "kind": r.entry.kind.as_str(),
-                "incoming": r.entry.incoming,
-                "deviceName": r.device_name,
-                "timestamp": r.entry.timestamp,
-                "title": r.title,
-                "subtitle": r.subtitle,
-                "thumbUrl": r.thumb_url,
-            })
-        })
-        .collect();
+    let items: Vec<serde_json::Value> = rows.into_iter().map(preview_item_json).collect();
     serde_json::Value::Array(items).to_string()
+}
+
+/// One row of Home's Timeline card, as QML reads it.
+fn preview_item_json(r: Row) -> serde_json::Value {
+    json!({
+        "id": r.entry.id.to_string(),
+        "kind": r.entry.kind.as_str(),
+        "incoming": r.entry.incoming,
+        "deviceName": r.device_name,
+        "timestamp": r.entry.timestamp,
+        "title": r.title,
+        "subtitle": r.subtitle,
+        "thumbUrl": r.thumb_url,
+    })
 }
 
 /// The most of a clip's text the Timeline shows when a row is opened up.
@@ -998,5 +1027,55 @@ mod tests {
         );
         assert!(pdf_thumb.is_empty());
         assert!(!can_copy_pdf);
+    }
+
+    // What Home's Timeline card reads from AppController.timelinePreview:
+    // field names, types and kind names stay put.
+    #[test]
+    fn preview_rows_keep_the_shape_qml_reads() {
+        let row = Row {
+            entry: TimelineEntry { id: 42, ..sample_entry(TimelineKind::File, String::new()) },
+            prev_timestamp: 0,
+            device_name: "Pixel 9".into(),
+            title: "holiday.jpg".into(),
+            subtitle: "From Pixel 9".into(),
+            full_text: String::new(),
+            thumb_url: "file:///C:/holiday.jpg".into(),
+            primary_path: String::new(),
+            item_count: 1,
+            can_open: true,
+            can_show_in_folder: true,
+            can_copy: true,
+            can_send_again: true,
+        };
+        assert_eq!(
+            preview_item_json(row),
+            json!({
+                "id": "42",
+                "kind": "file",
+                "incoming": true,
+                "deviceName": "Pixel 9",
+                "timestamp": 1_700_000_000,
+                "title": "holiday.jpg",
+                "subtitle": "From Pixel 9",
+                "thumbUrl": "file:///C:/holiday.jpg",
+            })
+        );
+        let kinds = [
+            TimelineKind::File,
+            TimelineKind::Clip,
+            TimelineKind::Link,
+            TimelineKind::Photo,
+            TimelineKind::Recording,
+            TimelineKind::Session,
+            TimelineKind::Message,
+        ]
+        .map(TimelineKind::as_str);
+        assert_eq!(kinds, ["file", "clip", "link", "photo", "recording", "session", "message"]);
+    }
+
+    #[test]
+    fn preview_is_an_empty_list_without_a_node() {
+        assert_eq!(preview_json(), "[]");
     }
 }

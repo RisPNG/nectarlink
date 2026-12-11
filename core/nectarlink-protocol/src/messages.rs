@@ -5,6 +5,57 @@ use serde::{Deserialize, Serialize};
 
 use crate::{DeviceId, ErrorCode};
 
+/// Width and height from a JPEG's first start-of-frame header, without decoding
+/// its pixels. Compressed size alone does not bound what a decoder allocates.
+fn jpeg_dimensions(jpeg: &[u8]) -> Option<(u32, u32)> {
+    if !jpeg.starts_with(&[0xFF, 0xD8]) {
+        return None;
+    }
+    let mut at = 2usize;
+    while at + 2 <= jpeg.len() {
+        if jpeg[at] != 0xFF {
+            return None;
+        }
+        while at < jpeg.len() && jpeg[at] == 0xFF {
+            at += 1;
+        }
+        if at >= jpeg.len() {
+            return None;
+        }
+        let marker = jpeg[at];
+        at += 1;
+        // Standalone markers carry no length.
+        if marker == 0x01 || (0xD0..=0xD8).contains(&marker) {
+            continue;
+        }
+        if marker == 0xDA || marker == 0xD9 || at + 2 > jpeg.len() {
+            return None;
+        }
+        let len = usize::from(u16::from_be_bytes([jpeg[at], jpeg[at + 1]]));
+        let end = at.checked_add(len)?;
+        if len < 2 || end > jpeg.len() {
+            return None;
+        }
+        // Start-of-frame markers, apart from DHT (C4), JPG (C8) and DAC (CC).
+        if matches!(marker, 0xC0..=0xCF) && !matches!(marker, 0xC4 | 0xC8 | 0xCC) {
+            let components = usize::from(*jpeg.get(at + 7)?);
+            if len != 8 + 3 * components || components == 0 {
+                return None;
+            }
+            let height = u32::from(u16::from_be_bytes([jpeg[at + 3], jpeg[at + 4]]));
+            let width = u32::from(u16::from_be_bytes([jpeg[at + 5], jpeg[at + 6]]));
+            return (width > 0 && height > 0).then_some((width, height));
+        }
+        at = end;
+    }
+    None
+}
+
+fn valid_jpeg_within(jpeg: &[u8], max_bytes: usize, max_side: u32) -> bool {
+    jpeg.len() <= max_bytes
+        && jpeg_dimensions(jpeg).is_some_and(|(width, height)| width <= max_side && height <= max_side)
+}
+
 /// Message type names (the envelope's `t` field).
 pub mod types {
     pub const HELLO: &str = "hello";
@@ -19,6 +70,9 @@ pub mod types {
     pub const EVENT_UPDATE: &str = "event.update";
     pub const DEVICE_RING: &str = "device.ring";
     pub const DEVICE_RING_STOPPED: &str = "device.ring_stopped";
+    /// Asks the other device to show where the user allows something there
+    /// (docs/protocol/v0.md §7.5). Sent only to a device offering `perm.ask`.
+    pub const PERM_ASK: &str = "perm.ask";
     pub const UNLOCK_ENROLL: &str = "unlock.enroll";
     pub const UNLOCK_WRAPPED: &str = "unlock.wrapped";
     pub const UNLOCK_REQUEST: &str = "unlock.request";
@@ -43,6 +97,10 @@ pub mod types {
 
     pub const NOTIFY_SNAPSHOT: &str = "notify.snapshot";
     pub const NOTIFY_POSTED: &str = "notify.posted";
+    /// A `notify.posted` without its picture and avatars, the same as last
+    /// sent for that key on this session: the receiver keeps the ones it has.
+    /// Only to a peer that offers this as a capability.
+    pub const NOTIFY_POSTED_SAME_PICTURES: &str = "notify.posted.same_pictures";
     pub const NOTIFY_REMOVED: &str = "notify.removed";
     pub const NOTIFY_SYNC: &str = "notify.sync";
     /// PC to phone: send nothing until told otherwise, or carry on.
@@ -90,6 +148,8 @@ pub mod types {
     pub const CALL_SIMS: &str = "call.sims";
     pub const CALL_AUDIO_START: &str = "call.audio.start";
     pub const CALL_AUDIO_STOP: &str = "call.audio.stop";
+    pub const CALL_AUDIO_TEST_START: &str = "call.audio.test.start";
+    pub const CALL_AUDIO_TEST_STOP: &str = "call.audio.test.stop";
     pub const CONTACTS_LIST: &str = "contacts.list";
     pub const CONTACTS_CHANGED: &str = "contacts.changed";
     pub const SMS_THREADS: &str = "sms.threads";
@@ -99,6 +159,8 @@ pub mod types {
     pub const SMS_CHANGED: &str = "sms.changed";
     pub const SMS_SIMS: &str = "sms.sims";
     pub const SMS_MARK_READ: &str = "sms.mark_read";
+    pub const SMS_MARK_UNREAD: &str = "sms.mark_unread";
+    pub const SMS_DELETE: &str = "sms.delete";
     pub const MIRROR_START: &str = "mirror.start";
     pub const MIRROR_STOP: &str = "mirror.stop";
     pub const MIRROR_POWER: &str = "mirror.power";
@@ -109,14 +171,21 @@ pub mod types {
     /// if its user had turned it on; answered `ok`.
     pub const MIRROR_LISTEN_ASK: &str = "mirror.listen.ask";
     pub const MIRROR_KEYFRAME: &str = "mirror.keyframe";
+    /// PC → phone: open a notification's screen in an app window that's
+    /// already open (`mirror::NOTIFICATION_LINK`); not answered.
+    pub const MIRROR_OPEN_NOTIFICATION: &str = "mirror.open_notification";
     pub const MIRROR_RESIZE: &str = "mirror.resize";
     pub const MIRROR_INPUT: &str = "mirror.input";
     pub const MIRROR_APPS: &str = "mirror.apps";
     /// PC → phone: uninstall this app (`AppUninstall`); answered `ok` once it's gone.
     pub const MIRROR_APP_UNINSTALL: &str = "mirror.apps.uninstall";
+    /// PC → phone: do one thing to one of its apps (`AppManage`, #762);
+    /// answered `ok` once the phone checked it's done.
+    pub const MIRROR_APP_MANAGE: &str = "mirror.apps.manage";
     pub const MIRROR_NOTICE: &str = "mirror.notice";
     /// Phone → PC: its screens (an empty `MirrorDisplays` asks; answered with one).
     pub const MIRROR_DISPLAYS: &str = "mirror.displays";
+    pub const MIRROR_WINDOWS: &str = "mirror.windows";
     pub const POINTER_ENTER: &str = "pointer.enter";
     pub const POINTER_MOVE: &str = "pointer.move";
     pub const POINTER_WHERE: &str = "pointer.where";
@@ -151,6 +220,8 @@ pub mod types {
     pub const DIAG_ASK: &str = "diag.ask";
     pub const DIAG_PART: &str = "diag.part";
     pub const DIAG_LOG: &str = "diag.log";
+    pub const DIAG_LINK_ASK: &str = "diag.link.ask";
+    pub const DIAG_LINK_DONE: &str = "diag.link.done";
     pub const WEBCAM_START: &str = "webcam.start";
     pub const WEBCAM_STOP: &str = "webcam.stop";
     pub const WEBCAM_KEYFRAME: &str = "webcam.keyframe";
@@ -162,6 +233,12 @@ pub mod types {
     pub const FILES_CANCEL: &str = "files.cancel";
     pub const WAKE_RELAY: &str = "wake.relay";
     pub const AUDIO_PCM: &str = "audio.pcm";
+    /// Asks a phone to send its home-screen wallpaper now and again whenever
+    /// it changes, or to stop (`docs/protocol/wallpaper.md`). Sent only to a
+    /// phone offering [`super::wallpaper::SEND`].
+    pub const WALLPAPER_WATCH: &str = "wallpaper.watch";
+    /// A phone's home-screen wallpaper, or why it doesn't send it.
+    pub const WALLPAPER_IMAGE: &str = "wallpaper.image";
 }
 
 /// What kind of device this is.
@@ -235,7 +312,6 @@ impl PartialEq for ScreenRect {
             && approx_eq_f32(self.h, other.h)
     }
 }
-impl Eq for ScreenRect {}
 
 impl ScreenRect {
     pub fn sanitized(self) -> Option<Self> {
@@ -273,7 +349,6 @@ impl PartialEq for ScreenCorners {
             && approx_eq_f32(self.bl, other.bl)
     }
 }
-impl Eq for ScreenCorners {}
 
 impl ScreenCorners {
     pub fn sanitized(self) -> Option<Self> {
@@ -316,7 +391,6 @@ impl PartialEq for ScreenShape {
             && self.cutout_path == other.cutout_path
     }
 }
-impl Eq for ScreenShape {}
 
 impl ScreenShape {
     pub fn sanitized(self) -> Option<Self> {
@@ -379,7 +453,7 @@ impl ScreenShape {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DeviceInfo {
     pub name: String,
     pub kind: DeviceKind,
@@ -395,7 +469,11 @@ pub struct DeviceInfo {
     pub screen: Option<ScreenShape>,
     /// Identifies the physical device across app reinstalls (a new identity key each
     /// time), so a re-paired device replaces its old entry instead of appearing twice.
-    /// A salted hash, never the raw platform ID; see `install_id_from`.
+    /// From 0.1.7 a device gives each peer its own one, and only in [`PairConfirmed`]
+    /// (or a QR host's `pair.accept`), once the pairing is confirmed; it sends none
+    /// here otherwise. 0.1.6 and older send one value to every peer here, which is
+    /// still read. In the app's own description it's the install's secret, which the
+    /// core never sends (`install_id_from`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub install_id: Option<String>,
 }
@@ -437,7 +515,7 @@ pub fn is_valid_install_id(id: &str) -> bool {
     id.len() == INSTALL_ID_LEN && id.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Hello {
     pub proto: u32,
     pub min: u32,
@@ -463,7 +541,7 @@ impl Hello {
     }
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct HelloUpdate {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub caps: Option<Vec<String>>,
@@ -471,6 +549,11 @@ pub struct HelloUpdate {
     pub power: Option<PowerLevel>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub device: Option<DeviceInfo>,
+    /// The per-device switches the sender has on for the receiver (the names
+    /// in `DEVICE_TOGGLES`), so the receiver can show what's waiting on the
+    /// sender. Absent from apps before 0.1.7: the receiver then can't tell.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub allows: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -501,9 +584,23 @@ pub struct Battery {
     /// Wi-Fi signal strength in bars (`0..=4`), if connected to Wi-Fi and known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wifi_bars: Option<u8>,
+    /// The phone's own charging limits (#1219), when it has them on and wants
+    /// its PCs to alert at the same levels: say "unplug" at or above this
+    /// percent while plugged in. Absent from apps before 0.1.7, and when the
+    /// phone has no upper limit: the receiver then uses its own level.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unplug_at: Option<u8>,
+    /// The lower limit: say "plug in" at or below this percent while unplugged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plug_in_at: Option<u8>,
 }
 
 impl Battery {
+    /// What an upper limit can be: below half it isn't a charging limit.
+    pub const UNPLUG_AT: std::ops::RangeInclusive<u8> = 50..=100;
+    /// What a lower limit can be.
+    pub const PLUG_IN_AT: std::ops::RangeInclusive<u8> = 5..=50;
+
     pub fn sanitized(mut self) -> Self {
         self.level = self.level.min(100);
         if !self.charging {
@@ -518,6 +615,8 @@ impl Battery {
             clean_text(self.cell_type.map(|s| s.chars().filter(|c| !c.is_control()).collect()), 8);
         self.wifi_bars = self.wifi_bars.map(|b| b.min(4));
         self.plugged = self.plugged.filter(|p| matches!(p.as_str(), "ac" | "usb" | "wireless"));
+        self.unplug_at = self.unplug_at.filter(|l| Self::UNPLUG_AT.contains(l));
+        self.plug_in_at = self.plug_in_at.filter(|l| Self::PLUG_IN_AT.contains(l));
         self
     }
 }
@@ -533,6 +632,34 @@ pub struct Ring {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RingStopped {
     pub token: u64,
+}
+
+/// `perm.ask`: open the place on the receiving device where the user allows
+/// `what` (docs/protocol/v0.md §7.5).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PermAsk {
+    /// `"power"`, `"permission:<id>"` (an Android permission, e.g.
+    /// `permission:contacts`) or `"allow:<toggle>"` (a per-device switch the
+    /// receiver has off for the sender, e.g. `allow:storage`).
+    pub what: String,
+}
+
+impl PermAsk {
+    /// The capability a device offers when it handles `perm.ask`.
+    pub const CAP: &'static str = "perm.ask";
+    const MAX_LEN: usize = 64;
+
+    /// Whether `what` is well formed: one of the three shapes, with a
+    /// lowercase `[a-z0-9_]` name. Receivers ignore anything else.
+    pub fn is_valid(&self) -> bool {
+        let name = |n: &str| {
+            !n.is_empty() && n.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+        };
+        self.what.len() <= Self::MAX_LEN
+            && (self.what == "power"
+                || self.what.strip_prefix("permission:").is_some_and(name)
+                || self.what.strip_prefix("allow:").is_some_and(name))
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -556,26 +683,26 @@ pub struct Empty {}
 
 // ---- Pairing (protocol §9) ----
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PairRequest {
     pub device: DeviceInfo,
     #[serde(with = "serde_bytes")]
     pub proof: Vec<u8>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PairAccept {
     pub device: DeviceInfo,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PairCommit {
     pub device: DeviceInfo,
     #[serde(with = "serde_bytes")]
     pub c: Vec<u8>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PairNonce {
     pub device: DeviceInfo,
     #[serde(rename = "nB", with = "serde_bytes")]
@@ -586,6 +713,26 @@ pub struct PairNonce {
 pub struct PairReveal {
     #[serde(rename = "nA", with = "serde_bytes")]
     pub n_a: Vec<u8>,
+}
+
+/// The body of `pair.done` and of the host's last `pair.confirm` (protocol §9.6):
+/// what a device tells the other only once the pairing is confirmed. 0.1.6 and
+/// older send both empty and ignore what's in them.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PairConfirmed {
+    /// The sender's install ID as this receiver sees it (see [`DeviceInfo::install_id`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub install_id: Option<String>,
+}
+
+impl PairConfirmed {
+    /// What a peer said once confirmed, read leniently: a body that isn't one (or
+    /// none, from 0.1.6 and older) says nothing, and a malformed ID is dropped.
+    pub fn from_envelope(env: &crate::Envelope) -> Self {
+        let mut confirmed: Self = env.body().unwrap_or_default();
+        confirmed.install_id = confirmed.install_id.filter(|id| is_valid_install_id(id));
+        confirmed
+    }
 }
 
 // ---- Notifications (docs/protocol/notifications.md) ----
@@ -601,6 +748,8 @@ pub mod notify_limits {
     pub const ACTIONS: usize = 5;
     pub const ICON_BYTES: usize = 64 * 1024;
     pub const IMAGE_BYTES: usize = 160 * 1024;
+    /// A notification picture's longest side, in pixels.
+    pub const IMAGE_SIDE: u32 = 512;
     pub const SNAPSHOT_ITEMS: usize = 100;
     pub const LIVE_VERSION: u32 = 1;
     pub const CHIP_CHARS: usize = 32;
@@ -887,6 +1036,9 @@ pub struct Notification {
     /// Arrived without sound or pop-up on the phone.
     #[serde(default)]
     pub silent: bool,
+    /// The sender detected a sound for this post. Absent on older senders.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub sounded: bool,
     /// The phone won't let it be dismissed (ongoing, or marked no-clear):
     /// Clear all leaves it, and it has no dismiss of its own. Phones before
     /// this field say nothing, which reads as dismissable.
@@ -971,7 +1123,7 @@ impl Notification {
         if self.icon.as_ref().is_some_and(|i| i.is_empty() || i.len() > ICON_BYTES) {
             self.icon = None;
         }
-        if self.image.as_ref().is_some_and(|i| i.is_empty() || i.len() > IMAGE_BYTES) {
+        if self.image.as_ref().is_some_and(|i| !valid_jpeg_within(i, IMAGE_BYTES, IMAGE_SIDE)) {
             self.image = None;
         }
         Some(self)
@@ -1280,7 +1432,8 @@ impl MediaWatch {
 
 /// Body of `pc.power`: `lock`, `sleep`, `hibernate` (only to a PC that
 /// offers [`pc_power::HIBERNATE`]) or `shutdown` (only to one offering
-/// [`pc_power::SHUTDOWN`]) or `restart` (only to one offering [`pc_power::RESTART`]).
+/// [`pc_power::SHUTDOWN`]) or `restart` (only to one offering [`pc_power::RESTART`])
+/// or `screen_off` (only to one offering [`pc_power::SCREEN_OFF`]).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PcPower {
     pub action: String,
@@ -1294,6 +1447,9 @@ pub mod pc_power {
     pub const SHUTDOWN: &str = "pc.power.shutdown";
     /// Offered by PCs a phone may restart.
     pub const RESTART: &str = "pc.power.restart";
+    /// Offered by PCs that can turn their screens off and leave everything
+    /// else running; the mouse or keyboard turns them back on.
+    pub const SCREEN_OFF: &str = "pc.power.screen-off";
 }
 
 /// The longest link sent, in bytes.
@@ -1540,8 +1696,43 @@ pub mod mirror {
     /// Offered by phones that run an app on a display of its own, shown in
     /// a window of its own (Elevated).
     pub const VIRTUAL_DISPLAY: &str = "mirror.virtual_display";
+    /// Offered with [`VIRTUAL_DISPLAY`] by phones that open a notification's
+    /// own screen in an app window: `notification_key` on `mirror.start` and
+    /// `mirror.open_notification` (#879). A PC sends neither to a phone
+    /// without it.
+    pub const NOTIFICATION_LINK: &str = "mirror.notification_link";
+    /// Offered by both devices that distinguish secondary Android app profiles
+    /// (`user_id` and `profile_kind` on `mirror.apps`, `app_user` on `mirror.start`).
+    pub const APP_PROFILES: &str = "mirror.app_profiles";
+    /// Android work profile (`profile_kind` on `PhoneApp`).
+    pub const PROFILE_WORK: &str = "work";
+    /// Cloned or OEM twin profile (`profile_kind` on `PhoneApp`).
+    pub const PROFILE_CLONE: &str = "clone";
+
+    /// Whether `kind` is a known secondary app profile kind.
+    pub fn is_profile_kind(kind: &str) -> bool {
+        matches!(kind, PROFILE_WORK | PROFILE_CLONE)
+    }
     /// Offered by phones that uninstall an app a PC asks for (Elevated, D349).
     pub const APP_UNINSTALL: &str = "mirror.apps.uninstall";
+    /// Offered with [`APP_UNINSTALL`] by phones that ask the user first, in
+    /// Android's own dialog (the Google Play build): the PC says to confirm
+    /// on the phone, and the answer may come only after the user did.
+    pub const APP_UNINSTALL_ASKS: &str = "mirror.apps.uninstall.ask";
+    /// Offered by phones that look after their apps for a PC (Elevated,
+    /// #762): `mirror.apps.manage`, and turned-off apps in `mirror.apps`
+    /// when a PC asks for them (`AppsQuery::off`).
+    pub const APP_MANAGE: &str = "mirror.apps.manage";
+    /// Offered by phones that hold several of the PC's fingers down at once
+    /// (`pointer` on a `mirror.input` touch, #739): only with the Elevated
+    /// shell helper, which injects them as one multi-touch gesture.
+    pub const TOUCH_MULTI: &str = "mirror.touch.multi";
+    /// The highest finger a `mirror.input` touch may name (ten in all).
+    pub const MAX_POINTER: u8 = 9;
+    /// Offered by PCs that take the stylus of a phone viewing their screen
+    /// as a pen tablet: pressure, tilt, hover, side buttons and eraser, in
+    /// pen datagrams (`crate::pen`, docs/protocol/mirror.md §4.2).
+    pub const PEN: &str = "mirror.pen";
     /// The session of the phone's own screen; app windows have others.
     pub const SCREEN: u32 = 0;
     /// Apps in a `mirror.apps` answer, at most.
@@ -1556,13 +1747,81 @@ pub mod mirror {
     pub const NOTICE_INPUT_BLOCKED: &str = "input_blocked";
     /// `mirror.notice`: the PC could not start or continue sharing its screen.
     pub const NOTICE_PC_CAPTURE_FAILED: &str = "pc_capture_failed";
+    /// `mirror.notice`: Windows shows its secure desktop on the PC (a UAC
+    /// prompt or Ctrl+Alt+Del), which no app running as the user can share or
+    /// control. The picture holds and input waits until it's answered on the
+    /// PC; `pc_desktop_back` follows (#1110).
+    pub const NOTICE_PC_SECURE_SCREEN: &str = "pc_secure_screen";
+    /// `mirror.notice`: as `pc_secure_screen`, for the PC's lock screen.
+    pub const NOTICE_PC_LOCKED: &str = "pc_locked";
+    /// `mirror.notice`: the PC's own desktop is back after `pc_secure_screen`
+    /// or `pc_locked`: the picture and input carry on.
+    pub const NOTICE_PC_DESKTOP_BACK: &str = "pc_desktop_back";
     /// `mirror.notice`: the phone's user stopped standalone sound sharing.
     pub const NOTICE_PHONE_SOUND_STOPPED: &str = "phone_sound_stopped";
     /// Offered by PCs that list their screens (`mirror.displays`) and share
     /// the one a phone picks (`MirrorStart::display`).
     pub const DISPLAYS: &str = "mirror.displays";
+    /// Offered by PCs that send their sound with their screen to a phone that
+    /// asks for it (`MirrorStart::audio` on a view of the PC's screen), as
+    /// Play on phone and Phone speaker send it.
+    pub const CAPTURE_SOUND: &str = "mirror.capture.sound";
     /// Screens in a `mirror.displays` answer, at most.
     pub const MAX_DISPLAYS: usize = 16;
+    /// Highest secondary Android user profile id (`user_id` / `app_user`).
+    pub const MAX_APP_USER: u32 = 100_000;
+    pub const WINDOWS: &str = "mirror.windows";
+    pub const MAX_WINDOWS: usize = 64;
+    pub const MAX_PREVIEW_BYTES: usize = 48 * 1024;
+}
+
+/// What a phone says about the system it runs on, as capabilities
+/// (docs/protocol/capabilities.md). Older peers ignore them.
+pub mod platform {
+    /// Offered by phones that run on Huawei's HarmonyOS (#541): the
+    /// Android-based versions (4 and older) and the Android app layer of
+    /// HarmonyOS 5 and later.
+    pub const HARMONY: &str = "os.harmony";
+    /// Offered by phones where the system doesn't let NectarLink's
+    /// accessibility service (Assist) run, so `mirror.input` can't come
+    /// from Assist: HarmonyOS 5 and later (#541).
+    pub const ASSIST_BLOCKED: &str = "input.assist_blocked";
+}
+
+/// What a PC may ask a phone to do to one of its apps (`mirror.apps.manage`,
+/// #762), and the phone's reasons for saying no.
+pub mod app_manage {
+    /// Opens the app's App info screen on the phone.
+    pub const INFO: &str = "info";
+    /// Stops the app, as App info's Force stop does.
+    pub const FORCE_STOP: &str = "force_stop";
+    /// Clears all the app's data on the phone, as Clear storage does.
+    pub const CLEAR_DATA: &str = "clear_data";
+    /// Turns the app off (Android's Disable): it stays on the phone, but
+    /// doesn't run or show up.
+    pub const OFF: &str = "off";
+    /// Turns a turned-off app on again.
+    pub const ON: &str = "on";
+    /// Every action this version knows. A phone answers others `UNSUPPORTED`.
+    pub const ACTIONS: [&str; 5] = [INFO, FORCE_STOP, CLEAR_DATA, OFF, ON];
+
+    /// Error code: the phone's "Manage apps from this PC" switch is off for
+    /// that PC (it's needed for every action but [`INFO`] and [`FORCE_STOP`]).
+    pub const SWITCH_OFF: &str = "APP_MANAGE_OFF";
+    /// Error code: the phone never does that to this app (NectarLink, the
+    /// home screen, the keyboard, parts of Android itself).
+    pub const PROTECTED: &str = "APP_PROTECTED";
+
+    /// Whether this version knows `action`.
+    pub fn is_action(action: &str) -> bool {
+        ACTIONS.contains(&action)
+    }
+
+    /// Whether `action` needs the phone's "Manage apps from this PC" switch:
+    /// all but opening App info and stopping the app, which lose nothing.
+    pub fn needs_switch(action: &str) -> bool {
+        !matches!(action, INFO | FORCE_STOP)
+    }
 }
 
 /// Whether `name` looks like an Android package name.
@@ -1574,6 +1833,39 @@ pub fn is_package_name(name: &str) -> bool {
             part.chars().next().is_some_and(|c| c.is_ascii_alphabetic())
                 && part.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
         })
+}
+
+/// Canonical identifier for a phone app on this PC: `"pkg"` for the main
+/// user (`0`), or `"pkg.<user_id>"` for a cloned/secondary Android profile
+/// (`1..=mirror::MAX_APP_USER`). Disjoint from [`is_package_name`] because Java
+/// package segments cannot start with a digit.
+pub fn app_key(pkg: &str, user_id: Option<u32>) -> String {
+    match user_id.filter(|&u| (1..=mirror::MAX_APP_USER).contains(&u)) {
+        Some(u) => format!("{pkg}.{u}"),
+        None => pkg.to_owned(),
+    }
+}
+
+/// Splits an app key (`"pkg"` or `"pkg.<user_id>"`) into `(pkg, user_id)`.
+pub fn parse_app_key(key: &str) -> Option<(&str, Option<u32>)> {
+    if is_package_name(key) {
+        return Some((key, None));
+    }
+    let (pkg, uid_str) = key.rsplit_once('.')?;
+    if !is_package_name(pkg)
+        || uid_str.is_empty()
+        || uid_str.starts_with('0')
+        || !uid_str.bytes().all(|b| b.is_ascii_digit())
+    {
+        return None;
+    }
+    let uid: u32 = uid_str.parse().ok()?;
+    (1..=mirror::MAX_APP_USER).contains(&uid).then_some((pkg, Some(uid)))
+}
+
+/// Whether `key` is a valid phone app key (`"pkg"` or `"pkg.<user_id>"`).
+pub fn is_app_key(key: &str) -> bool {
+    parse_app_key(key).is_some()
 }
 
 /// Request for separate playback from the named Android packages, in slot order.
@@ -1606,7 +1898,9 @@ pub struct MirrorStart {
     pub fps: u32,
     /// Bits per second to aim for.
     pub bitrate: u32,
-    /// Also stream the phone's sound, when it can.
+    /// Also stream the phone's sound, when it can. From a phone viewing a
+    /// PC's screen: the PC's sound too, sent only to a PC that offers
+    /// [`mirror::CAPTURE_SOUND`].
     #[serde(default)]
     pub audio: bool,
     /// The PC's number for this mirroring: [`mirror::SCREEN`] for the
@@ -1633,9 +1927,30 @@ pub struct MirrorStart {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub sound_only: bool,
     /// Which of the PC's screens to share (an id from `mirror.displays`), sent
-    /// to a PC that offers [`mirror::DISPLAYS`]; its main one when `None`.
+    /// to a PC that offers [`mirror::DISPLAYS`]; its default source when `None`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub display: Option<u32>,
+    /// Secondary Android user profile that runs [`MirrorStart::app`]
+    /// (`1..=mirror::MAX_APP_USER` for cloned/twin/work profiles; main user `0`
+    /// when `None`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app_user: Option<u32>,
+    /// An opaque PC window id from `mirror.windows`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window: Option<String>,
+    /// With [`MirrorStart::sound_only`]: the sound is only nice to have (the
+    /// PC's app windows work without it), so a phone that can't share it
+    /// without asking (Android's screen-capture prompt) goes without it
+    /// instead (#1061). Phones from before it ignore it and may still ask.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub no_prompt: bool,
+    /// The notification (its Android `StatusBarNotification.key`) whose
+    /// click opened [`MirrorStart::app`]: the phone opens its screen in the
+    /// window once the app is there, or leaves the app as it starts (#879).
+    /// Only with `app`, and only to a phone offering
+    /// [`mirror::NOTIFICATION_LINK`]; others ignore it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notification_key: Option<String>,
     /// Separate audio from selected apps in a sound-only session.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub audio_routes: Option<MirrorAudioRoutes>,
@@ -1644,11 +1959,26 @@ pub struct MirrorStart {
 impl MirrorStart {
     /// The screen without an app, or an app with a session of its own.
     pub fn is_valid(&self) -> bool {
+        if let Some(window) = &self.window {
+            return valid_mirror_window_id(window)
+                && self.session == mirror::SCREEN
+                && self.app.is_none()
+                && self.app_user.is_none()
+                && self.notification_key.is_none()
+                && self.watch.is_none()
+                && self.display.is_none()
+                && !self.audio
+                && !self.sound_only
+                && !self.stay_awake
+                && !self.screen_off;
+        }
         if self.sound_only {
             // The phone's own sound: no app, no player, nothing about the screen.
             return self.session == mirror::SCREEN
                 && self.audio
                 && self.app.is_none()
+                && self.app_user.is_none()
+                && self.notification_key.is_none()
                 && self.watch.is_none()
                 && !self.stay_awake
                 && !self.screen_off
@@ -1661,10 +1991,19 @@ impl MirrorStart {
         self.audio_routes.is_none()
             && watch_ok
             && match &self.app {
-                None => self.session == mirror::SCREEN,
+                None => {
+                    self.session == mirror::SCREEN
+                        && self.app_user.is_none()
+                        && self.notification_key.is_none()
+                }
                 Some(app) => {
                     self.session != mirror::SCREEN
                         && is_package_name(app)
+                        && self.app_user.is_none_or(|u| (1..=mirror::MAX_APP_USER).contains(&u))
+                        && self
+                            .notification_key
+                            .as_ref()
+                            .is_none_or(|k| (1..=notify_limits::KEY_BYTES).contains(&k.len()))
                         && !self.stay_awake
                         && !self.screen_off
                 }
@@ -1721,6 +2060,26 @@ pub struct MirrorSession {
     pub session: u32,
 }
 
+/// Body of `mirror.stop`: which mirroring, and from the phone, why it ended
+/// when that's worth telling the viewer's user (an app window's app
+/// couldn't start). Older devices ignore `reason`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MirrorStop {
+    #[serde(default)]
+    pub session: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
+impl MirrorStop {
+    /// The longest `reason`, in bytes.
+    pub const MAX_REASON: usize = 300;
+
+    pub fn is_valid(&self) -> bool {
+        self.reason.as_ref().is_none_or(|r| r.len() <= Self::MAX_REASON)
+    }
+}
+
 /// Body of `mirror.notice`: something the viewer should tell its user
 /// about a mirroring, by a code it knows (`mirror::NOTICE_*`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1739,20 +2098,26 @@ impl MirrorNotice {
 /// One of a PC's screens (`mirror.displays`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MirrorDisplay {
-    /// What `MirrorStart::display` names it by; stable while the PC's screens stay as they are.
+    /// What `MirrorStart::display` names it by; may expire when the sharing session ends.
     pub id: u32,
-    /// Its size in pixels.
+    /// Source width in pixels, or in logical units when reported by a screen-sharing portal.
     pub width: u32,
+    /// Source height in the same units. The encoded frame size comes from `MirrorConfig`.
     pub height: u32,
-    /// The PC's main screen.
+    /// The PC's main screen, when known.
     #[serde(default)]
     pub primary: bool,
+    /// A small monitor snapshot when the requester asks for previews.
+    #[serde(default, with = "serde_bytes", skip_serializing_if = "Vec::is_empty")]
+    pub preview: Vec<u8>,
 }
 
-/// Answer to `mirror.displays` (an empty body asks): the PC's screens, the
-/// main one first.
+/// Answer to `mirror.displays` (an empty body asks): available screens, the
+/// default one first. May be empty until the user allows sharing.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MirrorDisplays {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub want_previews: bool,
     #[serde(default)]
     pub displays: Vec<MirrorDisplay>,
 }
@@ -1760,10 +2125,67 @@ pub struct MirrorDisplays {
 impl MirrorDisplays {
     pub fn is_valid(&self) -> bool {
         self.displays.len() <= mirror::MAX_DISPLAYS
-            && self
-                .displays
-                .iter()
-                .all(|d| d.width > 0 && d.height > 0 && d.width <= 65_536 && d.height <= 65_536)
+            && self.displays.iter().all(|d| {
+                d.width > 0
+                    && d.height > 0
+                    && d.width <= 65_536
+                    && d.height <= 65_536
+                    && d.preview.len() <= mirror::MAX_PREVIEW_BYTES
+            })
+    }
+}
+
+/// A selectable window on a paired PC.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MirrorWindow {
+    pub id: String,
+    pub title: String,
+    #[serde(default, with = "serde_bytes", skip_serializing_if = "Vec::is_empty")]
+    pub preview: Vec<u8>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MirrorWindows {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub want_previews: bool,
+    #[serde(default)]
+    pub windows: Vec<MirrorWindow>,
+}
+
+fn valid_mirror_window_id(id: &str) -> bool {
+    (1..=64).contains(&id.len()) && id.bytes().all(|c| c.is_ascii_hexdigit() || c == b':')
+}
+
+impl MirrorWindows {
+    pub fn is_valid(&self) -> bool {
+        self.windows.len() <= mirror::MAX_WINDOWS
+            && self.windows.iter().all(|w| {
+                valid_mirror_window_id(&w.id)
+                    && (1..=1024).contains(&w.title.len())
+                    && w.preview.len() <= mirror::MAX_PREVIEW_BYTES
+            })
+    }
+}
+
+/// Body of `mirror.open_notification`: open the screen of a notification
+/// (its `StatusBarNotification.key`) in the app window `session` (#879).
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MirrorOpenNotification {
+    pub session: u32,
+    pub key: String,
+}
+
+// Without the key: a notification's tag can name the person it's about.
+impl std::fmt::Debug for MirrorOpenNotification {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MirrorOpenNotification").field("session", &self.session).finish_non_exhaustive()
+    }
+}
+
+impl MirrorOpenNotification {
+    /// An app window (never the phone's screen) and a key of a sensible size.
+    pub fn is_valid(&self) -> bool {
+        self.session != mirror::SCREEN && (1..=notify_limits::KEY_BYTES).contains(&self.key.len())
     }
 }
 
@@ -1803,12 +2225,27 @@ pub struct PhoneApp {
     /// A small icon (PNG), at most [`mirror::MAX_ICON_BYTES`].
     #[serde(default, skip_serializing_if = "Option::is_none", with = "serde_bytes")]
     pub icon: Option<Vec<u8>>,
+    /// Android user profile owning this app (`None` for the main user `0`;
+    /// `Some(u)` with `1..=mirror::MAX_APP_USER` for cloned/twin/work profiles).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user_id: Option<u32>,
+    /// Kind of secondary Android profile owning this app (`"work"` or `"clone"`),
+    /// or `None` for main-user apps.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile_kind: Option<String>,
+    /// Turned off on the phone: it can't open, only be turned on again. Only
+    /// in answers to a PC that asked for them (`AppsQuery::off`, #762).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub off: bool,
 }
 
 impl std::fmt::Debug for PhoneApp {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("PhoneApp")
             .field("pkg", &self.pkg)
+            .field("user_id", &self.user_id)
+            .field("profile_kind", &self.profile_kind)
+            .field("off", &self.off)
             .field("icon", &self.icon.as_ref().map(Vec::len))
             .finish_non_exhaustive()
     }
@@ -1826,6 +2263,37 @@ impl AppUninstall {
     }
 }
 
+/// Body of `mirror.apps.manage`: one action (one of [`app_manage::ACTIONS`])
+/// on one of the phone's apps, for its main user.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AppManage {
+    pub pkg: String,
+    pub action: String,
+}
+
+impl AppManage {
+    /// A real package name. An action this version doesn't know is still a
+    /// valid message: the phone answers it `UNSUPPORTED`, so newer PCs can
+    /// ask older phones.
+    pub fn is_valid(&self) -> bool {
+        is_package_name(&self.pkg)
+            && !self.action.is_empty()
+            && self.action.len() <= 32
+            && self.action.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')
+    }
+}
+
+/// Body of a `mirror.apps` request. PCs before 0.1.7 send none, which reads
+/// as all defaults; phones before it ignore it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct AppsQuery {
+    /// Also list the apps turned off on the phone (`PhoneApp::off`), for a
+    /// PC that can turn them on again. Only phones offering
+    /// [`mirror::APP_MANAGE`] do.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub off: bool,
+}
+
 /// Body of a `mirror.apps` answer: the phone's apps, by name.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct PhoneApps {
@@ -1839,8 +2307,16 @@ pub struct PhoneApps {
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum MirrorInput {
     /// A finger: down, moved, up (the phone turns these into taps, long
-    /// presses and swipes).
-    Touch { action: TouchAction, x: f32, y: f32 },
+    /// presses and swipes). `pointer` says which finger, for several at once
+    /// (#739): 0, the one there always was, unless the phone offers
+    /// [`mirror::TOUCH_MULTI`]. Phones before it read every touch as finger 0.
+    Touch {
+        action: TouchAction,
+        x: f32,
+        y: f32,
+        #[serde(default, skip_serializing_if = "is_first_finger")]
+        pointer: u8,
+    },
     /// The mouse wheel at a point, in notches (positive: down / right).
     Scroll { x: f32, y: f32, dx: f32, dy: f32 },
     /// A key with no text: one of [`mirror_keys`].
@@ -1849,6 +2325,10 @@ pub enum MirrorInput {
     Text { text: String },
     /// Gamepad controller state (XInput-style buttons bitmask, stick axes, and triggers).
     Gamepad { buttons: u16, lx: i16, ly: i16, rx: i16, ry: i16, lt: u8, rt: u8 },
+}
+
+fn is_first_finger(pointer: &u8) -> bool {
+    *pointer == 0
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -1915,10 +2395,8 @@ pub fn mirror_input_envelope(
     session: u32,
 ) -> Result<crate::Envelope, crate::ProtocolError> {
     let mut env = crate::Envelope::new(types::MIRROR_INPUT, input)?;
-    if session != mirror::SCREEN
-        && let Some(ciborium::Value::Map(fields)) = env.b.as_mut()
-    {
-        fields.push((ciborium::Value::Text("session".into()), ciborium::Value::Integer(session.into())));
+    if session != mirror::SCREEN {
+        env.push_map_entry("session", session);
     }
     Ok(env)
 }
@@ -1927,7 +2405,8 @@ pub fn mirror_input_envelope(
 impl std::fmt::Debug for MirrorInput {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            MirrorInput::Touch { action, .. } => write!(f, "Touch({action:?})"),
+            MirrorInput::Touch { action, pointer: 0, .. } => write!(f, "Touch({action:?})"),
+            MirrorInput::Touch { action, pointer, .. } => write!(f, "Touch({action:?}, {pointer})"),
             MirrorInput::Scroll { .. } => f.write_str("Scroll"),
             MirrorInput::Key { key } => write!(f, "Key({key})"),
             MirrorInput::Text { text } => write!(f, "Text({} bytes)", text.len()),
@@ -1940,7 +2419,9 @@ impl MirrorInput {
     pub fn is_valid(&self) -> bool {
         let on_screen = |v: f32| v.is_finite() && (0.0..=1.0).contains(&v);
         match self {
-            MirrorInput::Touch { x, y, .. } => on_screen(*x) && on_screen(*y),
+            MirrorInput::Touch { x, y, pointer, .. } => {
+                on_screen(*x) && on_screen(*y) && *pointer <= mirror::MAX_POINTER
+            }
             MirrorInput::Scroll { x, y, dx, dy } => {
                 on_screen(*x)
                     && on_screen(*y)
@@ -2051,6 +2532,12 @@ pub struct MirrorConfig {
     /// Which mirroring this stream is (see [`MirrorStart::session`]).
     #[serde(default)]
     pub session: u32,
+    /// A PC sharing its screen: which of its screens this stream shows
+    /// (`MirrorDisplay::id`), so a phone that swiped on past it can tell its
+    /// frames from the next one's. Older PCs leave it out; older phones
+    /// ignore it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display: Option<u32>,
 }
 
 impl MirrorConfig {
@@ -2081,13 +2568,13 @@ pub struct MirrorAudioConfig {
     /// Samples per second.
     pub rate: u32,
     pub channels: u8,
+    /// Present only on the routed sound stream.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub routes: Option<MirrorAudioRouteConfig>,
     /// How standalone phone sound was captured, when the phone reports it.
     /// Receivers may ignore unrecognized values and still play the PCM.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub capture: Option<String>,
-    /// Present only on the routed sound stream.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub routes: Option<MirrorAudioRouteConfig>,
 }
 
 /// The result of setting up separate capture for the requested Android apps.
@@ -2191,8 +2678,10 @@ fn is_shell_word(s: &str) -> bool {
 /// the folder's name up to its first `-` is the package. That has to be
 /// NectarLink's own ([`is_own_package`]): another app whose name merely contains
 /// it (`com.x.app.nectarlink.y`) would otherwise get its code run as the shell.
+/// The path becomes `CLASSPATH`, which `:` splits into several entries, so it
+/// may not hold one (Android's folder names never do).
 pub fn is_valid_app_apk(apk: &str) -> bool {
-    if apk.len() > 512 || apk.contains("..") || !is_shell_word(apk) {
+    if apk.len() > 512 || apk.contains("..") || apk.contains(':') || !is_shell_word(apk) {
         return false;
     }
     let Some(dirs) = apk.strip_prefix("/data/app/").and_then(|p| p.strip_suffix("/base.apk")) else {
@@ -2473,6 +2962,18 @@ pub mod sms {
     /// Offered by phones that mark a conversation's texts read in the phone's
     /// own messages when a PC asks (`sms.mark_read`).
     pub const MARK_READ: &str = "sms.mark_read";
+    /// Offered by phones that send one group text (MMS) to several numbers
+    /// when `sms.send` asks with `group` (#720). Phones without it send a
+    /// separate text to each number.
+    pub const GROUP: &str = "sms.group";
+    /// Offered by phones that mark a conversation's latest received text
+    /// unread in the phone's own messages when a PC asks (`sms.mark_unread`).
+    pub const MARK_UNREAD: &str = "sms.mark_unread";
+    /// Offered by phones that delete a conversation or messages from the
+    /// phone's own messages when a PC asks (`sms.delete`).
+    pub const DELETE: &str = "sms.delete";
+    /// Most messages one `sms.delete` names.
+    pub const MAX_DELETE: usize = 100;
     /// Most conversations or messages in one answer.
     pub const MAX_PAGE: u32 = 100;
     /// A text sent from a PC: at most this many bytes.
@@ -2506,6 +3007,11 @@ pub struct SmsThread {
     /// Unread messages.
     #[serde(default)]
     pub unread: u32,
+    /// Of the unread, the new ones the phone hasn't shown as seen yet (those with a
+    /// notification, as against a conversation that is only left unread). Missing from a
+    /// phone that doesn't tell them apart: every unread one counts then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fresh: Option<u32>,
     /// The contact's photo (one-person conversations), a JPEG.
     #[serde(default, skip_serializing_if = "Option::is_none", with = "serde_bytes")]
     pub photo: Option<Vec<u8>>,
@@ -2647,6 +3153,11 @@ pub struct SmsSend {
     /// missing. Phones from before this send on their default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sim: Option<String>,
+    /// One group text to everyone in `to` (MMS, so replies go to the group),
+    /// not a text to each (#720). Only to a phone offering `sms.group`: one
+    /// from before it ignores this and texts each number.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub group: bool,
 }
 
 /// Never prints numbers or text (protocol v0 §11).
@@ -2657,6 +3168,7 @@ impl std::fmt::Debug for SmsSend {
             .field("bytes", &self.body.len())
             .field("attachments", &self.attachments.len())
             .field("sim", &self.sim)
+            .field("group", &self.group)
             .finish()
     }
 }
@@ -2665,7 +3177,7 @@ impl SmsSend {
     pub fn is_valid(&self) -> bool {
         self.sim.as_deref().is_none_or(is_valid_sim_id)
             && (1..=sms::MAX_RECIPIENTS).contains(&self.to.len())
-            && self.to.iter().all(|a| (1..=64).contains(&a.trim().len()))
+            && self.to.iter().all(|a| (1..=64).contains(&a.trim().len()) && !a.chars().any(char::is_control))
             && (!self.body.trim().is_empty() || !self.attachments.is_empty())
             && self.body.len() <= sms::MAX_SEND_BYTES
             && self.attachments.len() <= sms::MAX_ATTACHMENTS
@@ -2706,6 +3218,63 @@ impl SmsMarkRead {
     }
 }
 
+/// A message's id as `sms.messages` lists it: `sms:` for a text, `mms:` for a
+/// picture message, then its number in digits.
+fn is_message_id(id: &str) -> bool {
+    let digits = id.strip_prefix("sms:").or_else(|| id.strip_prefix("mms:")).unwrap_or_default();
+    (1..=18).contains(&digits.len()) && digits.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// Body of `sms.mark_unread`: mark this conversation's latest received text
+/// unread, or the received text `message` (an id from `sms.messages`) names.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SmsMarkUnread {
+    pub thread: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+}
+
+impl SmsMarkUnread {
+    /// Numbers only: nothing but digits (and `mms:`) reaches the phone's shell.
+    pub fn is_valid(&self) -> bool {
+        SmsMarkRead { thread: self.thread.clone() }.is_valid()
+            && self.message.as_deref().is_none_or(is_message_id)
+    }
+}
+
+/// Body of `sms.delete`: delete a conversation, or only the messages named,
+/// from the phone's own messages. Not undoable.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SmsDelete {
+    pub thread: String,
+    /// Message ids from `sms.messages`; none: the whole conversation.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub messages: Vec<String>,
+    /// For a whole conversation, and required for it: the date (ms) of its newest message the
+    /// PC showed, so a text that arrived since isn't deleted unseen. The phone keeps everything
+    /// dated after the end of that second. Never sent with `messages`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<i64>,
+}
+
+impl SmsDelete {
+    /// Numbers only, and not a long list: nothing but digits (and `mms:`)
+    /// reaches the phone's shell. A whole conversation always has its
+    /// `before`, so nothing deletes a conversation without a bound; named
+    /// messages never have one.
+    pub fn is_valid(&self) -> bool {
+        let bounded = if self.messages.is_empty() {
+            self.before.is_some_and(|before| before > 0)
+        } else {
+            self.before.is_none()
+        };
+        SmsMarkRead { thread: self.thread.clone() }.is_valid()
+            && bounded
+            && self.messages.len() <= sms::MAX_DELETE
+            && self.messages.iter().all(|id| is_message_id(id))
+    }
+}
+
 /// Body of `sms.changed`: messages changed in this conversation (or in
 /// any, when missing).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -2741,11 +3310,22 @@ pub mod calls {
     pub const AUDIO_SERVICE: &str = "calls";
     pub const OP_DOWNLINK: &str = "downlink";
     pub const OP_UPLINK: &str = "uplink";
+    /// Offered by phones that play a PC's test sound and send it back, with no
+    /// call (`call.audio.test.start`): a PC's "Test call audio".
+    pub const AUDIO_TEST: &str = "call.audio.test";
+    /// The test's streams: `test-uplink` PC to phone (the PC's microphone),
+    /// `test-downlink` phone to PC (the same sound, sent back).
+    pub const OP_TEST_DOWNLINK: &str = "test-downlink";
+    pub const OP_TEST_UPLINK: &str = "test-uplink";
     pub const AUDIO_VERSION: u32 = 1;
     /// The call's sound: 16 kHz mono 16-bit PCM, both ways.
     pub const AUDIO_RATE: u32 = 16_000;
     /// Stream reset code: the call's sound stopped (or was refused).
     pub const AUDIO_STOPPED: u32 = 14;
+    /// `call.audio.stop`'s `reason` from a phone that stopped carrying the
+    /// call's sound by itself while the call went on: the phone's system
+    /// stopped letting it reach the sound, not its user moving it back.
+    pub const AUDIO_STOP_LOST: &str = "lost";
     /// Most SIMs (phone accounts that place calls) in one answer.
     pub const MAX_SIMS: usize = 8;
     /// A caller's photo: a JPEG of at most this many bytes.
@@ -2831,6 +3411,12 @@ pub struct CallState {
     /// the phone, and there's no mute, speaker, hold or keypad.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub app: Option<String>,
+    /// With `ringing` and a missed `ended`: whether the phone's Do Not
+    /// Disturb keeps this call from ringing there (#1058). `false` when it
+    /// rings through (DND off, or a caller DND lets through). None from a
+    /// phone that doesn't say (0.1.6 and older).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quiet: Option<bool>,
 }
 
 fn yes() -> bool {
@@ -2963,6 +3549,23 @@ pub struct CallAudioStart {
 impl CallAudioStart {
     pub fn is_valid(&self) -> bool {
         !self.id.is_empty() && self.id.len() <= calls::MAX_ID_BYTES
+    }
+}
+
+/// Body of `call.audio.stop`, optional: why the sound stopped. Older devices
+/// send it with no body, and a reason they don't know reads as a plain stop.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct CallAudioStop {
+    /// [`calls::AUDIO_STOP_LOST`], or none when a person stopped it or the
+    /// call ended.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
+impl CallAudioStop {
+    /// Whether the phone lost the call's sound while the call went on.
+    pub fn lost(&self) -> bool {
+        self.reason.as_deref() == Some(calls::AUDIO_STOP_LOST)
     }
 }
 
@@ -3099,16 +3702,33 @@ pub mod photos {
     pub const READ: &str = "photos.read";
     /// Offered by PCs that show announced photos and the phone's gallery.
     pub const SHOW: &str = "photos.show";
+    /// Offered by phones that move photos a PC deletes to the trash only after
+    /// the user confirms on the phone (the Google Play build): `photos.delete`
+    /// then answers `0` at once, and the PC says to look at the phone.
+    pub const DELETE_ASKS: &str = "photos.delete.ask";
     /// A photo's ID: at most this many bytes.
     pub const MAX_ID_BYTES: usize = 64;
     /// A preview or thumbnail: a JPEG of at most this many bytes.
     pub const MAX_THUMB_BYTES: usize = 96 * 1024;
+    /// A new-photo preview is at most 512 pixels a side. Batch thumbnails are
+    /// documented as about 256; 512 is the hard compatibility ceiling receivers
+    /// use before decoding either kind.
+    pub const MAX_THUMB_SIDE: u32 = 512;
+
+    /// Whether `jpeg` is a photo preview/thumbnail within the protocol's byte
+    /// and pixel bounds.
+    pub fn is_valid_thumb(jpeg: &[u8]) -> bool {
+        super::valid_jpeg_within(jpeg, MAX_THUMB_BYTES, MAX_THUMB_SIDE)
+    }
     /// Most items in one `photos.list` answer.
     pub const MAX_PAGE: u32 = 200;
     /// Most thumbnails requested in one `photos.thumbs` batch.
     pub const MAX_THUMB_BATCH: usize = 24;
     /// Most full items requested in one `photos.get` transfer.
     pub const MAX_GET_ITEMS: usize = 200;
+    /// Most formats a `photos.get` lists in `shows`, and the longest one.
+    pub const MAX_SHOWS: usize = 64;
+    pub const MAX_SHOW_BYTES: usize = 16;
 }
 
 /// Body of `photos.new`: a photo or screenshot just appeared on the phone.
@@ -3144,7 +3764,23 @@ impl PhotoNew {
     pub fn is_valid(&self) -> bool {
         is_valid_photo_id(&self.id)
             && is_valid_file_name(&self.name)
-            && self.thumb.len() <= photos::MAX_THUMB_BYTES
+            // Empty is deliberate on phones that can't make a preview; a
+            // preview that is present must still be the bounded JPEG the
+            // protocol describes.
+            && (self.thumb.is_empty() || valid_jpeg_within(&self.thumb, photos::MAX_THUMB_BYTES, photos::MAX_THUMB_SIDE))
+    }
+
+    /// The photo with a preview that breaks the bounds dropped rather than the
+    /// whole photo: phones before 0.1.7 sent previews as Android made them,
+    /// which can be larger than [`photos::MAX_THUMB_SIDE`]. `None` when the ID
+    /// or name itself is invalid.
+    pub fn with_valid_thumb(mut self) -> Option<Self> {
+        if !self.thumb.is_empty()
+            && !valid_jpeg_within(&self.thumb, photos::MAX_THUMB_BYTES, photos::MAX_THUMB_SIDE)
+        {
+            self.thumb = Vec::new();
+        }
+        self.is_valid().then_some(self)
     }
 }
 
@@ -3301,9 +3937,34 @@ pub struct PhotoGet {
     pub id: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ids: Vec<String>,
+    /// Asked to be shown, not kept: the still image formats the asker can
+    /// show, as lowercase file extensions (`jpg`, `png`). A photo in another
+    /// one comes as a JPEG of it, where the phone can make one. Empty (and
+    /// from apps before 0.1.6): the files as they are.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub shows: Vec<String>,
 }
 
 impl PhotoGet {
+    /// [`shows`](Self::shows) cleaned up: lowercase, without a leading dot,
+    /// short ASCII words only, each once, at most [`photos::MAX_SHOWS`].
+    pub fn shown_formats(&self) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for format in &self.shows {
+            let format = format.trim().trim_start_matches('.').to_ascii_lowercase();
+            let fine = !format.is_empty()
+                && format.len() <= photos::MAX_SHOW_BYTES
+                && format.bytes().all(|b| b.is_ascii_alphanumeric());
+            if fine && !out.contains(&format) {
+                out.push(format);
+            }
+            if out.len() == photos::MAX_SHOWS {
+                break;
+            }
+        }
+        out
+    }
+
     /// Requested item IDs in order: `id` (when set), then `ids`, each once.
     pub fn requested_ids(&self) -> Vec<String> {
         let mut out: Vec<String> = Vec::with_capacity(self.ids.len() + 1);
@@ -3569,6 +4230,9 @@ pub struct FilesOffer {
     /// with the OS default application once it finishes arriving (Rich Handoff).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub open_on_arrival: bool,
+    /// Asks the receiver to show its share chooser after the files are saved.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub share_on_arrival: bool,
 }
 
 /// Never prints file names (protocol v0 §11).
@@ -3580,6 +4244,7 @@ impl std::fmt::Debug for FilesOffer {
             .field("recording", &self.recording)
             .field("markers", &self.markers.len())
             .field("open_on_arrival", &self.open_on_arrival)
+            .field("share_on_arrival", &self.share_on_arrival)
             .finish()
     }
 }
@@ -3640,7 +4305,9 @@ impl FilesOffer {
         } else {
             (1..=files::MAX_FILES).contains(&self.files.len()) && self.markers.is_empty()
         };
-        is_valid_transfer_id(&self.id) && files_ok && self.files.iter().all(FileEntry::is_valid)
+        let handoff_ok = !self.open_on_arrival
+            || (!self.recording && self.files.len() == 1 && self.files[0].folder.is_none());
+        is_valid_transfer_id(&self.id) && files_ok && handoff_ok && self.files.iter().all(FileEntry::is_valid)
     }
 
     pub fn total_size(&self) -> u64 {
@@ -3718,7 +4385,7 @@ impl ClipImage {
 }
 
 /// A paired device identity as stored in trust stores and exchanged in tests.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PeerIdentity {
     pub id: DeviceId,
     pub device: DeviceInfo,
@@ -4085,6 +4752,15 @@ pub mod toggles {
     pub const BRIGHTNESS: &str = "toggles.brightness";
     pub const WIFI: &str = "toggles.wifi";
     pub const BLUETOOTH: &str = "toggles.bluetooth";
+    /// Turns location on or off (#746). Newer phones only: a PC shows the
+    /// switch only when the phone offers it.
+    pub const LOCATION: &str = "toggles.location";
+    /// Phone advertises `PC_ACTIVE_WANT` when "Quiet while you use the PC" is on,
+    /// and clears `pc_active` itself on disconnect so PCs only send transitions
+    /// instead of refreshing `pc_active` every 30 s (#852).
+    pub const PC_ACTIVE_OPT_IN: &str = "toggles.pc_active.opt_in";
+    /// Phone wants `pc_active` updates right now ("Quiet while you use the PC" is on).
+    pub const PC_ACTIVE_WANT: &str = "toggles.pc_active.want";
     pub const KEEP_SOUND_ON_PHONE: &str = "toggles.keep_sound_on_phone";
     pub const SHOW: &str = "toggles.show";
 }
@@ -4098,6 +4774,7 @@ pub mod toggle_ids {
     pub const BRIGHTNESS: &str = "brightness";
     pub const WIFI: &str = "wifi";
     pub const BLUETOOTH: &str = "bluetooth";
+    pub const LOCATION: &str = "location";
     pub const HOTSPOT: &str = "hotspot";
     pub const PC_ACTIVE: &str = "pc_active";
     pub const KEEP_SOUND_ON_PHONE: &str = "keep_sound_on_phone";
@@ -4109,6 +4786,7 @@ pub mod toggle_ids {
         BRIGHTNESS,
         WIFI,
         BLUETOOTH,
+        LOCATION,
         HOTSPOT,
         PC_ACTIVE,
         KEEP_SOUND_ON_PHONE,
@@ -4138,6 +4816,10 @@ pub struct PhoneToggles {
     pub brightness: u8,
     pub wifi: bool,
     pub bluetooth: bool,
+    /// Location is on (#746); `None` from phones that don't share it, and
+    /// left out on the wire then, so older apps on either side are unaffected.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub location: Option<bool>,
     /// Whether the next standalone phone sound session keeps local playback.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub keep_sound_on_phone: Option<bool>,
@@ -4188,6 +4870,7 @@ impl PhoneToggleSet {
                 | toggle_ids::FLASHLIGHT
                 | toggle_ids::WIFI
                 | toggle_ids::BLUETOOTH
+                | toggle_ids::LOCATION
                 | toggle_ids::HOTSPOT
                 | toggle_ids::PC_ACTIVE
                 | toggle_ids::KEEP_SOUND_ON_PHONE,
@@ -4879,6 +5562,11 @@ pub struct PcAudioSet {
     /// The `id` of one of the PC's `output_devices` to make its default output.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub output: Option<String>,
+    /// The phone's volume buttons asked for `volume` or `muted` (#643): the PC
+    /// may press its own volume keys instead, so its volume pop-up shows.
+    /// PCs from before it ignore it and set the level.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub keys: bool,
 }
 
 /// Never prints the output device's system ID in logs (protocol v0 §11).
@@ -4888,6 +5576,7 @@ impl std::fmt::Debug for PcAudioSet {
             .field("volume", &self.volume)
             .field("muted", &self.muted)
             .field("output", &self.output.as_ref().map(|_| "…"))
+            .field("keys", &self.keys)
             .finish()
     }
 }
@@ -4895,12 +5584,19 @@ impl std::fmt::Debug for PcAudioSet {
 impl PcAudioSet {
     pub fn is_valid(&self) -> bool {
         let vol_ok = self.volume.is_none_or(|v| v <= 100 || v == 200 || v == 201);
+        let phone_speaker = self.volume.is_some_and(|v| v == 200 || v == 201);
+        // The phone-speaker sentinels are a request of their own, not a volume
+        // level to combine with mute or an output change.
+        let phone_speaker_ok = !phone_speaker || (self.muted.is_none() && self.output.is_none());
         let output_ok = self.output.as_deref().is_none_or(|id| {
             !id.trim().is_empty()
                 && id.len() <= deck::MAX_DEVICE_ID_BYTES
                 && !id.chars().any(char::is_control)
         });
-        (self.volume.is_some() || self.muted.is_some() || self.output.is_some()) && vol_ok && output_ok
+        (self.volume.is_some() || self.muted.is_some() || self.output.is_some())
+            && vol_ok
+            && phone_speaker_ok
+            && output_ok
     }
 }
 
@@ -5132,6 +5828,10 @@ pub struct StorageWriteAccept {
 pub struct StorageWriteDone {
     pub size: u64,
     pub modified: i64,
+    /// `modified` is the date the file has now, the one `storage.list` shows.
+    /// Peers before 0.1.6 leave it out and answer with the date asked for.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub actual: bool,
 }
 
 /// Body of `storage.mkdir` (`docs/protocol/storage.md` §3.2).
@@ -5157,6 +5857,11 @@ impl StorageMkdir {
 pub struct StorageRename {
     pub from: String,
     pub to: String,
+    /// Replace a file already at `to`, as a rename on a disk does (a safe
+    /// save's last step). Without it, a file at `to` refuses the rename. A
+    /// folder at `to` always does. Devices from before it ignore it and refuse.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub replace: bool,
 }
 
 impl std::fmt::Debug for StorageRename {
@@ -5226,6 +5931,47 @@ pub mod diag {
     pub const MAX_CRASHES: usize = 5;
     /// Longest single text value in a part.
     pub const MAX_TEXT: usize = 200;
+    /// Offered by devices that answer link test streams (`sink` and
+    /// `source`, docs/protocol/diag.md §4).
+    pub const LINK_TEST: &str = "diag.link";
+    /// Stream service of the link test.
+    pub const SERVICE: &str = "diag";
+    /// The opener sends, the receiver reads and drops what arrives, then
+    /// says how much did (`diag.link.done`).
+    pub const OP_SINK: &str = "sink";
+    /// The receiver sends, the opener reads and drops it.
+    pub const OP_SOURCE: &str = "source";
+    pub const VERSION: u32 = 1;
+    /// Longest a link test stream sends for.
+    pub const LINK_TEST_MAX_MS: u32 = 5_000;
+    /// Most bytes a link test stream carries, so a fast link is only
+    /// filled for a moment.
+    pub const LINK_TEST_MAX_BYTES: u64 = 128 * 1024 * 1024;
+    /// Stream reset code: a side stopped reading a link test stream (its time
+    /// was up, or the sender went past the byte cap).
+    pub const LINK_TEST_STOPPED: u32 = 15;
+}
+
+/// Body of `diag.link.ask`, the first frame after a link test stream's
+/// header: how long the sending side sends for, in milliseconds (at most
+/// [`diag::LINK_TEST_MAX_MS`]). The receiver answers `ok` before any data
+/// flows, or an error (`BUSY` while a test with that device runs).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LinkTestAsk {
+    pub ms: u32,
+}
+
+impl LinkTestAsk {
+    pub fn is_valid(&self) -> bool {
+        self.ms > 0 && self.ms <= diag::LINK_TEST_MAX_MS
+    }
+}
+
+/// Body of `diag.link.done`, the last frame of a `sink` stream: how many
+/// bytes arrived.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LinkTestDone {
+    pub bytes: u64,
 }
 
 /// Body of `diag.ask`: a paired device is making a problem report and asks
@@ -5279,6 +6025,19 @@ pub struct DiagCrash {
     pub message: String,
     pub version: String,
     pub at: u64,
+    /// `location` with line numbers (0.1.7 phones).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frames: Option<String>,
+    /// The root cause's top frames in any code, with line numbers (0.1.7 phones).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cause: Option<String>,
+    /// The version code (0.1.7 phones).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub build: Option<u64>,
+    /// How the phone's memory looked when it ran out: sizes in MB and
+    /// counts, never contents (0.1.7 phones).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memory: Option<String>,
 }
 
 /// What became of the log a `diag.ask` asked for.
@@ -5347,6 +6106,9 @@ impl DiagPart {
             for s in [&mut c.sig, &mut c.kind, &mut c.location, &mut c.message, &mut c.version] {
                 cut(s);
             }
+            for s in [&mut c.frames, &mut c.cause, &mut c.memory].into_iter().flatten() {
+                cut(s);
+            }
         }
         self
     }
@@ -5407,6 +6169,39 @@ pub mod unlock {
     pub const MAX_NAME: usize = 128;
     /// Longest Windows security identifier (`S-1-5-21-…`).
     pub const MAX_USER: usize = 184;
+    /// Error code for `unlock.request`: the phone doesn't see the connection as
+    /// local, so it won't unlock over it. Not a decline: the PC doesn't count it.
+    /// Phones before 0.1.7 send `DENIED` instead.
+    pub const ERR_AWAY: &str = "UNLOCK_AWAY";
+    /// Error code for `unlock.request`: the phone has stopped asking its owner
+    /// for a while after too many unconfirmed prompts from this PC. Not counted
+    /// on the PC, which counted those prompts already. Phones before 0.1.7 send
+    /// `DENIED` instead.
+    pub const ERR_RESTING: &str = "UNLOCK_RESTING";
+    /// Error code for `unlock.request`: the prompt closed without the owner's
+    /// answer (the phone's system cancelled it, or its screen went away). Not a
+    /// decline: neither side counts it. Phones before 0.1.7 send `DENIED` instead.
+    pub const ERR_DISMISSED: &str = "UNLOCK_DISMISSED";
+
+    // Messages a PC sends with `DENIED` when it refuses `unlock.from-phone`,
+    // so a phone from 0.1.7 can say why. Phones before then show their one
+    // text for any `DENIED`; PCs before then send another message.
+
+    /// Unlocking is off on the PC for this phone.
+    pub const FROM_PHONE_OFF: &str = "from-phone: off";
+    /// The PC doesn't see the connection as local.
+    pub const FROM_PHONE_AWAY: &str = "from-phone: away";
+    /// The PC's session isn't locked.
+    pub const FROM_PHONE_NOT_LOCKED: &str = "from-phone: not locked";
+    /// Nobody has typed the password on the PC since NectarLink started there.
+    pub const FROM_PHONE_PASSWORD_FIRST: &str = "from-phone: password first";
+    /// The signed-in user isn't set up to unlock with this phone.
+    pub const FROM_PHONE_NOT_ENROLLED: &str = "from-phone: not enrolled";
+    /// The PC can't unlock with a phone right now (its unlock service isn't
+    /// running, or it can't tell which session is its own).
+    pub const FROM_PHONE_NOT_READY: &str = "from-phone: not ready";
+    /// A request from a phone is already waiting on the lock screen.
+    pub const FROM_PHONE_BUSY: &str = "from-phone: busy";
 
     pub(crate) fn name_ok(s: &str) -> bool {
         !s.is_empty() && s.len() <= MAX_NAME && !s.chars().any(char::is_control)
@@ -5638,8 +6433,285 @@ pub enum LinuxUnlockForget {
     All,
 }
 
+/// Proximity awareness (#862, docs/protocol/proximity.md): the phone judges
+/// whether it's near a PC by that PC's beacon or the network path, holds its
+/// notifications and refuses trusted actions while it's away, and tells the
+/// PC its verdict. Never raw readings, except the coarse one while a PC
+/// calibrates.
+pub mod proximity {
+    /// Both sides: understands `proximity.state`, `proximity.watch` and `pc.beacon_state`.
+    pub const CAP: &str = "proximity";
+    /// Phone: judges nearness by its PC's beacon, so a PC broadcasts for it
+    /// while the phone wants that (see `beacon.rs`).
+    pub const BEACON: &str = "beacon.proximity";
+    /// Both sides: the beacon carried as a rotating 128-bit service UUID
+    /// (macOS PCs, which can't put manufacturer data in an advert). A phone
+    /// offering it recognises that form; a PC offering it broadcasts it.
+    pub const BEACON_UUID: &str = "beacon.uuid";
+
+    /// Phone to PC, one way: the phone's verdict for this PC.
+    pub const STATE: &str = "proximity.state";
+    /// PC to phone, one way: what the PC wants judged even with both gates off.
+    pub const WATCH: &str = "proximity.watch";
+    /// PC to phone, one way: whether the PC can broadcast its beacon.
+    pub const BEACON_STATE: &str = "pc.beacon_state";
+    /// PC to phone, one way, body `{}`: the user asked on the PC to change
+    /// the phone's limits for it, so the phone offers its settings for that
+    /// PC. Sent only to a phone offering [`ASK_CAP`].
+    pub const ASK: &str = "proximity.ask";
+    /// Phone: handles `proximity.ask`.
+    pub const ASK_CAP: &str = "proximity.ask";
+
+    /// Error code on a request refused because the phone is away from the PC.
+    pub const PHONE_AWAY: &str = "PHONE_AWAY";
+    /// `mirror.notice` code: the phone ends the mirroring because it moved away.
+    pub const NOTICE_PHONE_AWAY: &str = "phone_away";
+
+    pub const NEAR: &str = "near";
+    pub const AWAY: &str = "away";
+    pub const UNKNOWN: &str = "unknown";
+
+    pub const LEVEL_ROOM: &str = "room";
+    pub const LEVEL_NETWORK: &str = "network";
+    pub const LEVEL_DESK: &str = "desk";
+
+    pub const REASON_USB: &str = "usb";
+    pub const REASON_BLE: &str = "ble";
+    pub const REASON_NETWORK: &str = "network";
+    pub const REASON_RELAY: &str = "relay";
+    pub const REASON_NOT_HEARD: &str = "not_heard";
+    pub const REASON_FAR: &str = "far";
+    pub const REASON_BT_OFF: &str = "bt_off";
+    pub const REASON_NO_PERMISSION: &str = "no_permission";
+    pub const REASON_PC_NO_BEACON: &str = "pc_no_beacon";
+    pub const REASON_OVERRIDE: &str = "override";
+
+    pub const BEACON_READY: &str = "ready";
+    pub const BEACON_BROADCASTING: &str = "broadcasting";
+    pub const BEACON_NO_ADAPTER: &str = "no_adapter";
+    pub const BEACON_BT_OFF: &str = "bt_off";
+    pub const BEACON_CANT_ADVERTISE: &str = "cant_advertise";
+
+    /// The coarse reading a calibrating PC sees, at most this strong or weak.
+    pub const RSSI_RANGE: std::ops::RangeInclusive<i16> = -127..=20;
+
+    /// Whether `word` is a short lowercase token (`a-z`, `_`), as every
+    /// value here is. Unknown ones are kept as they are, for newer peers.
+    pub(crate) fn is_token(word: &str) -> bool {
+        (1..=24).contains(&word.len()) && word.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')
+    }
+}
+
+/// What a phone limits while it's away from a PC (`proximity.state`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProximityGates {
+    /// "Hide notifications while I'm away".
+    #[serde(default)]
+    pub notify: bool,
+    /// "Mirroring and control only while I'm near".
+    #[serde(default)]
+    pub control: bool,
+    /// "Clipboard sync only while I'm near": automatic sync pauses both ways.
+    #[serde(default)]
+    pub clipboard: bool,
+}
+
+/// Body of `proximity.state` (phone to PC, at session start and on every change).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProximityState {
+    /// `near`, `away` or `unknown` (`proximity::NEAR`...).
+    pub state: String,
+    /// Why (`proximity::REASON_*`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    /// How near counts (`proximity::LEVEL_*`).
+    pub level: String,
+    #[serde(default)]
+    pub gates: ProximityGates,
+    /// The phone's smoothed reading of the beacon, only while the PC
+    /// calibrates (`proximity.watch { calibrate }`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rssi_dbm: Option<i16>,
+}
+
+impl ProximityState {
+    pub fn is_valid(&self) -> bool {
+        proximity::is_token(&self.state)
+            && proximity::is_token(&self.level)
+            && self.reason.as_deref().is_none_or(proximity::is_token)
+            && self.rssi_dbm.is_none_or(|r| proximity::RSSI_RANGE.contains(&r))
+    }
+
+    /// Whether the phone counts as near this PC. Anything else, an unknown
+    /// state from a newer phone included, is not near.
+    pub fn is_near(&self) -> bool {
+        self.state == proximity::NEAR
+    }
+}
+
+/// Body of `proximity.watch` (PC to phone): asks the phone to judge
+/// nearness even with both its gates off.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProximityWatch {
+    /// The PC has a "When phone moves away" or "When phone comes back" rule.
+    #[serde(default)]
+    pub walk_away: bool,
+    /// The PC shows the phone's reading while its Settings are open.
+    #[serde(default)]
+    pub calibrate: bool,
+}
+
+/// Body of `pc.beacon_state` (PC to phone, at session start and on change).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PcBeaconState {
+    /// `proximity::BEACON_*`.
+    pub state: String,
+}
+
+impl PcBeaconState {
+    pub fn is_valid(&self) -> bool {
+        proximity::is_token(&self.state)
+    }
+}
+
+// ---- A phone's wallpaper on a PC's Home (docs/protocol/wallpaper.md) ----
+
+pub mod wallpaper {
+    /// Offered by a phone that answers `wallpaper.watch` (0.1.7 and later),
+    /// whether or not it can read its wallpaper right now: `wallpaper.image`
+    /// says why when it can't.
+    pub const SEND: &str = "wallpaper.send";
+    /// Most bytes in one picture: a PC drops a bigger one.
+    pub const MAX_BYTES: usize = 80 * 1024;
+    /// Longest side of a picture a phone sends, in pixels: it fits in 360 by
+    /// 780 at the phone screen's shape, about twice what a PC's Home draws.
+    pub const MAX_SIDE: u32 = 780;
+
+    // Why a phone sends no picture (`Wallpaper::why`).
+    /// A live wallpaper: the PC keeps its own look.
+    pub const LIVE: &str = "live";
+    /// The phone needs a permission its user can give: All files access on
+    /// Android 13 and later, the photos permission before.
+    pub const ACCESS: &str = "access";
+    /// This build of the phone's app can't read it (the Google Play build on
+    /// Android 13 and later, which doesn't ask for All files access).
+    pub const STORE: &str = "store";
+    /// The phone's user turned Photos off for this PC.
+    pub const OFF: &str = "off";
+    /// It couldn't be read for another reason.
+    pub const NONE: &str = "none";
+    /// Every reason, for checking what arrives.
+    pub const WHYS: [&str; 5] = [LIVE, ACCESS, STORE, OFF, NONE];
+
+    /// Whether `jpeg` is a picture a PC may keep: a JPEG within [`MAX_BYTES`]
+    /// and [`MAX_SIDE`] pixels per side. Whoever shows it still decodes it
+    /// with care.
+    pub fn is_valid_jpeg(jpeg: &[u8]) -> bool {
+        super::valid_jpeg_within(jpeg, MAX_BYTES, MAX_SIDE)
+    }
+}
+
+/// Body of `wallpaper.watch` (PC to phone): `on` asks for the wallpaper now
+/// and after every change, for as long as the session lasts; off stops it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WallpaperWatch {
+    #[serde(default)]
+    pub on: bool,
+}
+
+/// Body of `wallpaper.image` (phone to PC): the home-screen wallpaper as a
+/// small JPEG, or no picture and why (`wallpaper::LIVE` and the rest).
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Wallpaper {
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "serde_bytes")]
+    pub jpeg: Option<Vec<u8>>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub why: String,
+}
+
+/// Never prints the picture.
+impl std::fmt::Debug for Wallpaper {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Wallpaper")
+            .field("bytes", &self.jpeg.as_ref().map(Vec::len))
+            .field("why", &self.why)
+            .finish()
+    }
+}
+
+impl Wallpaper {
+    /// A picture to send.
+    pub fn picture(jpeg: Vec<u8>) -> Self {
+        Wallpaper { jpeg: Some(jpeg), why: String::new() }
+    }
+
+    /// No picture, because of `why` (one of [`wallpaper::WHYS`]).
+    pub fn without(why: &str) -> Self {
+        Wallpaper { jpeg: None, why: why.to_owned() }
+    }
+
+    /// What a PC keeps of it: a picture that is a JPEG within the limit, or
+    /// no picture and a known reason (`none` for one this version doesn't
+    /// know, or a picture it can't take).
+    pub fn sanitized(self) -> Self {
+        match self.jpeg {
+            Some(jpeg) if wallpaper::is_valid_jpeg(&jpeg) => Wallpaper::picture(jpeg),
+            Some(_) => Wallpaper::without(wallpaper::NONE),
+            None if wallpaper::WHYS.contains(&self.why.as_str()) => Wallpaper::without(&self.why),
+            None => Wallpaper::without(wallpaper::NONE),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_permission_ask_names_power_a_permission_or_a_switch() {
+        for ok in [
+            "power",
+            "permission:contacts",
+            "permission:notification_access",
+            "allow:storage",
+            "allow:clipboard_receive",
+        ] {
+            assert!(PermAsk { what: ok.into() }.is_valid(), "{ok:?}");
+        }
+        for bad in [
+            "",
+            "Power",
+            "permission:",
+            "allow:",
+            "allow:Storage",
+            "allow:a b",
+            "open:x",
+            "allow:../x",
+            &format!("allow:{}", "x".repeat(64)),
+        ] {
+            assert!(!PermAsk { what: bad.into() }.is_valid(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn a_hello_update_without_allows_still_reads_and_old_readers_skip_it() {
+        // From a 0.1.6 app: no `allows`.
+        let old = HelloUpdate { power: Some(PowerLevel::Assist), ..Default::default() };
+        let env = Envelope::new(types::HELLO_UPDATE, &old).unwrap();
+        let back: HelloUpdate = Envelope::from_cbor(&env.to_cbor()).unwrap().body().unwrap();
+        assert_eq!(back.allows, None);
+        // From a 0.1.7 app to a reader that only knows the old fields.
+        #[derive(serde::Deserialize)]
+        struct OldUpdate {
+            #[serde(default)]
+            power: Option<PowerLevel>,
+        }
+        let new = HelloUpdate { allows: Some(vec!["storage".into()]), ..Default::default() };
+        let env = Envelope::new(types::HELLO_UPDATE, &new).unwrap();
+        let read: OldUpdate = Envelope::from_cbor(&env.to_cbor()).unwrap().body().unwrap();
+        assert_eq!(read.power, None);
+        let back: HelloUpdate = Envelope::from_cbor(&env.to_cbor()).unwrap().body().unwrap();
+        assert_eq!(back.allows.as_deref(), Some(&["storage".to_owned()][..]));
+    }
+
     #[test]
     fn chat_notes_have_a_plain_id_and_some_text() {
         assert!(ChatMessage { id: "3f9a-01".into(), text: "on my way".into() }.is_valid());
@@ -5650,6 +6722,65 @@ mod tests {
         assert!(!ChatEdit { id: "a".into(), text: "x".repeat(chat::TEXT_CHARS + 1) }.is_valid());
         assert!(ChatEdit { id: "a".into(), text: "é".repeat(chat::TEXT_CHARS) }.is_valid());
         assert!(ChatDelete { id: "a".into() }.is_valid() && !ChatDelete { id: String::new() }.is_valid());
+    }
+
+    #[test]
+    fn proximity_messages_round_trip_and_older_bodies_still_read() {
+        let state = ProximityState {
+            state: proximity::AWAY.into(),
+            reason: Some(proximity::REASON_NOT_HEARD.into()),
+            level: proximity::LEVEL_ROOM.into(),
+            gates: ProximityGates { notify: true, control: false, clipboard: true },
+            rssi_dbm: None,
+        };
+        assert!(state.is_valid());
+        assert!(!state.is_near());
+        let env = crate::Envelope::new(proximity::STATE, &state).unwrap();
+        let back: ProximityState = crate::Envelope::from_cbor(&env.to_cbor()).unwrap().body().unwrap();
+        assert_eq!(back, state);
+
+        // A body without the optional parts (gates from a phone that knows
+        // only some of them) reads with them off.
+        #[derive(Serialize)]
+        struct Bare<'a> {
+            state: &'a str,
+            level: &'a str,
+        }
+        let env = crate::Envelope::new(proximity::STATE, &Bare { state: "near", level: "network" }).unwrap();
+        let bare: ProximityState = crate::Envelope::from_cbor(&env.to_cbor()).unwrap().body().unwrap();
+        assert!(bare.is_near());
+        assert_eq!(bare.gates, ProximityGates::default());
+        assert_eq!(bare.reason, None);
+
+        // A newer phone's state is kept but never counts as near.
+        let newer = ProximityState { state: "nearish".into(), ..bare.clone() };
+        assert!(newer.is_valid());
+        assert!(!newer.is_near());
+
+        for bad in [
+            ProximityState { state: String::new(), ..bare.clone() },
+            ProximityState { state: "NEAR".into(), ..bare.clone() },
+            ProximityState { level: "x".repeat(25), ..bare.clone() },
+            ProximityState { reason: Some("bt off".into()), ..bare.clone() },
+            ProximityState { rssi_dbm: Some(-200), ..bare.clone() },
+        ] {
+            assert!(!bad.is_valid(), "{bad:?}");
+        }
+
+        let watch = ProximityWatch { walk_away: true, calibrate: false };
+        let env = crate::Envelope::new(proximity::WATCH, &watch).unwrap();
+        assert_eq!(
+            crate::Envelope::from_cbor(&env.to_cbor()).unwrap().body::<ProximityWatch>().unwrap(),
+            watch
+        );
+        let beacon = PcBeaconState { state: proximity::BEACON_BT_OFF.into() };
+        assert!(beacon.is_valid());
+        assert!(!PcBeaconState { state: "Bluetooth off".into() }.is_valid());
+        assert_eq!(
+            proximity::PHONE_AWAY.parse::<ErrorCode>().unwrap(),
+            ErrorCode::Other(proximity::PHONE_AWAY.into())
+        );
+        assert!(MirrorNotice { session: 0, code: proximity::NOTICE_PHONE_AWAY.into() }.is_valid());
     }
 
     #[test]
@@ -5682,6 +6813,87 @@ name"
         for bad in ["", "12a", "-1", "1 OR 1=1", "1;reboot", "1234567890123456789", "١٢٣"] {
             assert!(!mark(bad).is_valid(), "{bad:?}");
         }
+    }
+
+    #[test]
+    fn marking_unread_and_deleting_name_numbers_alone() {
+        let unread = |thread: &str, message: Option<&str>| SmsMarkUnread {
+            thread: thread.into(),
+            message: message.map(Into::into),
+        };
+        assert!(unread("128", None).is_valid());
+        assert!(unread("128", Some("sms:77")).is_valid());
+        assert!(unread("128", Some("mms:77")).is_valid());
+        for bad in [
+            "",
+            "77",
+            "7 OR 1=1",
+            "mms:",
+            "mms:x",
+            "sms:7 OR 1=1",
+            "-1",
+            "sms:7;reboot",
+            "mms:1234567890123456789",
+            "mms:mms:7",
+        ] {
+            assert!(!unread("128", Some(bad)).is_valid(), "{bad:?}");
+        }
+        assert!(!unread("1 OR 1=1", None).is_valid());
+
+        let delete = |thread: &str, messages: &[&str]| SmsDelete {
+            thread: thread.into(),
+            messages: messages.iter().map(|m| m.to_string()).collect(),
+            before: None,
+        };
+        assert!(delete("128", &["sms:1", "mms:2"]).is_valid());
+        assert!(!delete("1;2", &["sms:1"]).is_valid());
+        assert!(!delete("128", &["sms:1", "mms:2) OR (1=1"]).is_valid());
+        assert!(!delete("128", &["1"]).is_valid());
+        let many: Vec<String> = (1..=sms::MAX_DELETE + 1).map(|n| format!("sms:{n}")).collect();
+        assert!(!SmsDelete { thread: "128".into(), messages: many.clone(), before: None }.is_valid());
+        assert!(
+            SmsDelete { thread: "128".into(), messages: many[..sms::MAX_DELETE].to_vec(), before: None }
+                .is_valid()
+        );
+        // A whole conversation needs its bound: there is no unbounded delete.
+        let bounded = |before| SmsDelete { thread: "128".into(), messages: vec![], before };
+        assert!(bounded(Some(1_700_000_000_000)).is_valid());
+        assert!(!bounded(None).is_valid());
+        assert!(!bounded(Some(0)).is_valid());
+        assert!(!bounded(Some(-5)).is_valid());
+        assert!(
+            !SmsDelete { thread: "1;2".into(), messages: vec![], before: Some(1_700_000_000_000) }.is_valid()
+        );
+        // Named messages are exact: a bound with them is a mistake.
+        assert!(
+            !SmsDelete {
+                thread: "128".into(),
+                messages: vec!["sms:1".into()],
+                before: Some(1_700_000_000_000)
+            }
+            .is_valid()
+        );
+    }
+
+    #[test]
+    fn marking_unread_and_deleting_round_trip_on_the_wire() {
+        use crate::Envelope;
+        let unread = SmsMarkUnread { thread: "3".into(), message: None };
+        let env = Envelope::new(types::SMS_MARK_UNREAD, &unread).unwrap().with_id(1);
+        let back = Envelope::from_cbor(&env.to_cbor()).unwrap();
+        assert_eq!(back.expect_body::<SmsMarkUnread>(types::SMS_MARK_UNREAD).unwrap(), unread);
+        // Without `messages`, a whole conversation with its bound; the empty list isn't on the wire.
+        let bounded = SmsDelete { thread: "3".into(), messages: vec![], before: Some(1_700_000_000_000) };
+        let env = Envelope::new(types::SMS_DELETE, &bounded).unwrap();
+        let Some(ciborium::Value::Map(fields)) = env.body_value().unwrap() else { panic!("not a map") };
+        assert_eq!(fields.len(), 2);
+        let back = Envelope::from_cbor(&env.to_cbor()).unwrap();
+        assert_eq!(back.expect_body::<SmsDelete>(types::SMS_DELETE).unwrap(), bounded);
+        let some =
+            SmsDelete { thread: "3".into(), messages: vec!["sms:1".into(), "mms:2".into()], before: None };
+        let env = Envelope::new(types::SMS_DELETE, &some).unwrap();
+        let back = Envelope::from_cbor(&env.to_cbor()).unwrap();
+        assert_eq!(back.expect_body::<SmsDelete>(types::SMS_DELETE).unwrap(), some);
     }
 
     #[test]
@@ -5770,11 +6982,20 @@ name"
             watch: None,
             sound_only: true,
             display: None,
+            app_user: None,
+            window: None,
+            no_prompt: false,
+            notification_key: None,
             audio_routes: None,
         };
         assert!(sound.is_valid());
         assert!(!MirrorStart { audio: false, ..sound.clone() }.is_valid(), "the sound is the point");
         assert!(!MirrorStart { session: 2, app: Some("com.example.app".into()), ..sound.clone() }.is_valid());
+        assert!(!MirrorStart { app_user: Some(999), ..sound.clone() }.is_valid());
+        assert!(
+            !MirrorStart { notification_key: Some("0|com.example.app|1|null|1000".into()), ..sound.clone() }
+                .is_valid()
+        );
         assert!(!MirrorStart { watch: Some("Chrome".into()), ..sound.clone() }.is_valid());
         assert!(!MirrorStart { screen_off: true, ..sound.clone() }.is_valid(), "nothing about the screen");
         // It survives the trip, and a request without it is the screen, as before.
@@ -5810,6 +7031,59 @@ name"
     }
 
     #[test]
+    fn no_prompt_round_trips_and_older_peers_read_it() {
+        // What a 0.1.6 phone or PC reads and writes: the sound-only request
+        // without `no_prompt` (#1061).
+        #[derive(Debug, PartialEq, Serialize, Deserialize)]
+        struct Older {
+            max_size: u32,
+            fps: u32,
+            bitrate: u32,
+            #[serde(default)]
+            audio: bool,
+            #[serde(default)]
+            session: u32,
+            #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+            sound_only: bool,
+        }
+        let quiet = MirrorStart {
+            max_size: 0,
+            fps: 0,
+            bitrate: 0,
+            audio: true,
+            session: mirror::SCREEN,
+            app: None,
+            stay_awake: false,
+            screen_off: false,
+            watch: None,
+            sound_only: true,
+            display: None,
+            app_user: None,
+            window: None,
+            no_prompt: true,
+            notification_key: None,
+            audio_routes: None,
+        };
+        assert!(quiet.is_valid());
+        // A newer phone reads it as sent.
+        let env = crate::Envelope::new(types::MIRROR_START, &quiet).unwrap();
+        let read: MirrorStart = crate::Envelope::from_cbor(&env.to_cbor()).unwrap().body().unwrap();
+        assert_eq!(read, quiet);
+        // An older phone reads the same sound-only request, `no_prompt` left aside.
+        let old: Older = crate::Envelope::from_cbor(&env.to_cbor()).unwrap().body().unwrap();
+        assert_eq!(old, Older { max_size: 0, fps: 0, bitrate: 0, audio: true, session: 0, sound_only: true });
+        // A newer phone reads an older PC's request: it may still ask.
+        let env = crate::Envelope::new(types::MIRROR_START, &old).unwrap();
+        let read: MirrorStart = crate::Envelope::from_cbor(&env.to_cbor()).unwrap().body().unwrap();
+        assert!(read.sound_only && !read.no_prompt);
+        assert_eq!(read, MirrorStart { no_prompt: false, ..quiet.clone() });
+        // And a request that may ask leaves it off the wire.
+        let asking = MirrorStart { no_prompt: false, ..quiet };
+        let env = crate::Envelope::new(types::MIRROR_START, &asking).unwrap();
+        assert!(!format!("{:?}", env.body_value().unwrap()).contains("no_prompt"));
+    }
+
+    #[test]
     fn sound_config_preserves_the_legacy_format_and_checks_routed_slots() {
         #[derive(Serialize)]
         struct LegacyAudioConfig<'a> {
@@ -5828,7 +7102,6 @@ name"
 
         for slots in [vec![], vec![0, 2, 8]] {
             let format = MirrorAudioConfig {
-                capture: Some(mirror::AUDIO_CAPTURE_COPY.into()),
                 routes: Some(MirrorAudioRouteConfig { nonce: 7, slots }),
                 ..plain.clone()
             };
@@ -5845,10 +7118,11 @@ name"
     #[test]
     fn audit_73_validation_rules() {
         // A photo request with both `id` and `ids` asks for all of them, once.
-        let get = PhotoGet { id: "a".into(), ids: vec!["b".into(), "a".into(), "c".into()] };
+        let get =
+            PhotoGet { id: "a".into(), ids: vec!["b".into(), "a".into(), "c".into()], ..Default::default() };
         assert_eq!(get.requested_ids(), ["a", "b", "c"]);
-        assert_eq!(PhotoGet { id: String::new(), ids: vec!["b".into()] }.requested_ids(), ["b"]);
-        assert!(PhotoGet { id: String::new(), ids: Vec::new() }.requested_ids().is_empty());
+        assert_eq!(PhotoGet { ids: vec!["b".into()], ..Default::default() }.requested_ids(), ["b"]);
+        assert!(PhotoGet::default().requested_ids().is_empty());
 
         // Dialled numbers: pauses and waits are fine, control characters aren't.
         assert!(CallDial { number: "+1 555 0100,,23#".into(), sim: None }.is_valid());
@@ -5864,6 +7138,8 @@ name"
             cell_bars: None,
             cell_type: None,
             wifi_bars: None,
+            unplug_at: None,
+            plug_in_at: None,
         };
         assert_eq!(battery("usb").sanitized().plugged.as_deref(), Some("usb"));
         assert_eq!(battery("<b>dock</b>").sanitized().plugged, None);
@@ -5933,6 +7209,9 @@ name"
             "/data/app/app.nectarlink-1/../../evil/base.apk",
             "/data/app/app.nectarlink-1/base.apk; reboot",
             "/data/app/app.nectarlink-1/base.apk$(id)",
+            // `CLASSPATH` takes a list split on `:`.
+            "/data/app/app.nectarlink-x:sdcard/base.apk",
+            "/data/app/~~kG3x_Q==/app.nectarlink-1:sdcard/base.apk",
         ] {
             assert!(!ElevatedUsbStart { apk: apk.into(), ..start.clone() }.is_valid(), "{apk}");
         }
@@ -5994,6 +7273,29 @@ name"
     }
 
     #[test]
+    fn what_is_said_once_a_pairing_is_confirmed_is_read_leniently() {
+        let id = "0123456789abcdef0123456789abcdef";
+        let sent = PairConfirmed { install_id: Some(id.into()) };
+        let env = Envelope::from_cbor(&Envelope::new(types::PAIR_DONE, &sent).unwrap().to_cbor()).unwrap();
+        assert_eq!(PairConfirmed::from_envelope(&env), sent);
+        // 0.1.6 and older send these empty.
+        for t in [types::PAIR_DONE, types::PAIR_CONFIRM] {
+            let empty = Envelope::from_cbor(&Envelope::empty(t).to_cbor()).unwrap();
+            assert_eq!(PairConfirmed::from_envelope(&empty), PairConfirmed::default());
+        }
+        // A malformed ID, or a body that isn't one, says nothing.
+        let bad =
+            Envelope::new(types::PAIR_DONE, &PairConfirmed { install_id: Some("NOT-HEX".into()) }).unwrap();
+        assert_eq!(PairConfirmed::from_envelope(&bad), PairConfirmed::default());
+        let odd = Envelope::new(types::PAIR_DONE, &vec![1u8, 2, 3]).unwrap();
+        assert_eq!(PairConfirmed::from_envelope(&odd), PairConfirmed::default());
+        // Nothing to say: nothing on the wire but the type, as before.
+        let quiet = Envelope::new(types::PAIR_CONFIRM, &PairConfirmed::default()).unwrap();
+        let legacy_reader: Empty = Envelope::from_cbor(&quiet.to_cbor()).unwrap().body().unwrap();
+        assert_eq!(legacy_reader, Empty {});
+    }
+
+    #[test]
     fn screen_shape_and_battery_full_in_round_trip_and_sanitize() {
         let screen = ScreenShape {
             v: 1,
@@ -6039,6 +7341,8 @@ name"
             cell_bars: None,
             cell_type: None,
             wifi_bars: None,
+            unplug_at: None,
+            plug_in_at: None,
         };
         let env = Envelope::new(types::EVENT_BATTERY, &b).unwrap();
         let back: Battery = Envelope::from_cbor(&env.to_cbor()).unwrap().body().unwrap();
@@ -6052,6 +7356,8 @@ name"
                 cell_bars: None,
                 cell_type: None,
                 wifi_bars: None,
+                unplug_at: None,
+                plug_in_at: None,
             }
             .sanitized(),
             Battery {
@@ -6062,8 +7368,58 @@ name"
                 cell_bars: None,
                 cell_type: None,
                 wifi_bars: None,
+                unplug_at: None,
+                plug_in_at: None,
             }
         );
+    }
+
+    #[test]
+    fn battery_limits_round_trip_stay_off_the_wire_when_unset_and_are_sanitized() {
+        let phone = |unplug_at, plug_in_at| Battery {
+            level: 80,
+            charging: true,
+            plugged: Some("ac".into()),
+            full_in: None,
+            cell_bars: None,
+            cell_type: None,
+            wifi_bars: None,
+            unplug_at,
+            plug_in_at,
+        };
+        // A phone with limits on sends them, and they come back as sent.
+        let with = phone(Some(80), Some(20));
+        let env = Envelope::new(types::EVENT_BATTERY, &with).unwrap();
+        let back: Battery = Envelope::from_cbor(&env.to_cbor()).unwrap().body().unwrap();
+        assert_eq!(back.sanitized(), with);
+
+        // Without them nothing new goes on the wire, so older PCs see what they always did.
+        let without = phone(None, None);
+        let env = Envelope::new(types::EVENT_BATTERY, &without).unwrap();
+        let wire = format!("{:?}", env.body_value().unwrap());
+        assert!(!wire.contains("unplug_at") && !wire.contains("plug_in_at"), "{wire}");
+
+        // An older PC reading a newer phone's report just skips the limits.
+        #[derive(Debug, Deserialize, PartialEq)]
+        struct OlderPc {
+            level: u8,
+            charging: bool,
+        }
+        let env = Envelope::new(types::EVENT_BATTERY, &with).unwrap();
+        let old: OlderPc = Envelope::from_cbor(&env.to_cbor()).unwrap().body().unwrap();
+        assert_eq!(old, OlderPc { level: 80, charging: true });
+
+        // Limits outside what a phone offers aren't limits.
+        for (unplug_at, plug_in_at, want) in [
+            (Some(50), Some(5), (Some(50), Some(5))),
+            (Some(100), Some(50), (Some(100), Some(50))),
+            (Some(49), Some(4), (None, None)),
+            (Some(101), Some(51), (None, None)),
+            (Some(0), Some(0), (None, None)),
+        ] {
+            let s = phone(unplug_at, plug_in_at).sanitized();
+            assert_eq!((s.unplug_at, s.plug_in_at), want, "{unplug_at:?} {plug_in_at:?}");
+        }
     }
 
     #[test]
@@ -6076,6 +7432,8 @@ name"
             cell_bars: Some(4),
             cell_type: Some("5G".into()),
             wifi_bars: Some(3),
+            unplug_at: None,
+            plug_in_at: None,
         };
         let env = Envelope::new(types::EVENT_BATTERY, &valid).unwrap();
         let back: Battery = Envelope::from_cbor(&env.to_cbor()).unwrap().body().unwrap();
@@ -6090,6 +7448,8 @@ name"
             cell_bars: Some(9),
             cell_type: Some("  5G\n\tUltraWideband  ".into()),
             wifi_bars: Some(255),
+            unplug_at: None,
+            plug_in_at: None,
         }
         .sanitized();
         assert_eq!(dirty.cell_bars, Some(4));
@@ -6105,6 +7465,8 @@ name"
             cell_bars: Some(0),
             cell_type: Some(" \n\0\t ".into()),
             wifi_bars: Some(0),
+            unplug_at: None,
+            plug_in_at: None,
         }
         .sanitized();
         assert_eq!(empty_type.cell_bars, Some(0));
@@ -6130,11 +7492,13 @@ name"
                 cell_bars: None,
                 cell_type: None,
                 wifi_bars: None,
+                unplug_at: None,
+                plug_in_at: None,
             }
         );
         // None signal fields are omitted on the wire.
         let none_env = Envelope::new(types::EVENT_BATTERY, &decoded).unwrap();
-        let debug_b = format!("{:?}", none_env.b);
+        let debug_b = format!("{:?}", none_env.body_value().unwrap());
         assert!(
             !debug_b.contains("cell_bars")
                 && !debug_b.contains("cell_type")
@@ -6213,6 +7577,7 @@ name"
             actions: vec![NotificationAction { id: "0".into(), title: "Reply".into(), reply: true }],
             silent: false,
             ongoing: false,
+            sounded: false,
             icon: Some(vec![0x89, b'P', b'N', b'G']),
             image: None,
             live: None,
@@ -6222,7 +7587,7 @@ name"
 
     #[test]
     fn ongoing_is_only_sent_when_set_and_older_phones_read_as_dismissable() {
-        let has_field = |env: &Envelope| match &env.b {
+        let has_field = |env: &Envelope| match env.body_value().unwrap() {
             Some(ciborium::Value::Map(fields)) => fields.iter().any(|(k, _)| k.as_text() == Some("ongoing")),
             _ => false,
         };
@@ -6236,11 +7601,26 @@ name"
     }
 
     #[test]
+    fn notification_sound_is_opt_in_on_the_wire() {
+        let silent = Envelope::new(types::NOTIFY_POSTED, &notification()).unwrap();
+        let Some(ciborium::Value::Map(fields)) = silent.body_value().unwrap() else {
+            panic!("expected a notification map");
+        };
+        assert!(fields.iter().all(|(key, _)| key.as_text() != Some("sounded")));
+        assert!(!silent.body::<Notification>().unwrap().sounded);
+
+        let sounded = Notification { sounded: true, ..notification() };
+        let payload = Envelope::new(types::NOTIFY_POSTED, &sounded).unwrap();
+        assert_eq!(payload.body::<Notification>().unwrap(), sounded);
+    }
+
+    #[test]
     fn notifications_round_trip_with_binary_icons() {
         let n = notification();
         let env = Envelope::new(types::NOTIFY_POSTED, &n).unwrap();
         // The icon travels as a CBOR byte string, not an array of numbers.
-        let icon = match &env.b {
+        let body_val = env.body_value().unwrap();
+        let icon = match &body_val {
             Some(ciborium::Value::Map(fields)) => fields.iter().find(|(k, _)| k.as_text() == Some("icon")),
             _ => None,
         };
@@ -6266,6 +7646,37 @@ name"
         assert_eq!(n.actions.len(), notify_limits::ACTIONS);
         assert_eq!(n.icon, None);
         assert_eq!(n.image, None);
+
+        let jpeg = |width: u16, height: u16| {
+            vec![
+                0xff,
+                0xd8,
+                0xff,
+                0xc0,
+                0x00,
+                0x0b,
+                8,
+                (height >> 8) as u8,
+                height as u8,
+                (width >> 8) as u8,
+                width as u8,
+                1,
+                1,
+                0x11,
+                0,
+                0xff,
+                0xd9,
+            ]
+        };
+        let mut n = notification();
+        n.image = Some(jpeg(512, 512));
+        assert!(n.sanitized().unwrap().image.is_some());
+        n = notification();
+        n.image = Some(jpeg(513, 512));
+        assert_eq!(n.sanitized().unwrap().image, None);
+        n = notification();
+        n.image = Some(vec![0xff, 0xd8]);
+        assert_eq!(n.sanitized().unwrap().image, None);
     }
 
     #[test]
@@ -6326,6 +7737,7 @@ name"
             recording: false,
             markers: Vec::new(),
             open_on_arrival: false,
+            share_on_arrival: false,
         };
         assert!(offer("abcdefghijklmnop", &["photo.jpg", "Résumé (final).pdf"]).is_valid());
         for bad in ["", ".", "..", "a/b", "a\\b", "x\u{0}y", "tab\there"] {
@@ -6338,6 +7750,29 @@ name"
     }
 
     #[test]
+    fn file_share_request_is_an_optional_wire_field() {
+        #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+        struct LegacyOffer {
+            id: String,
+            files: Vec<FileEntry>,
+        }
+
+        let legacy = LegacyOffer {
+            id: "abcdefghijklmnop".into(),
+            files: vec![FileEntry { name: "a.jpg".into(), size: 3, folder: None, blake3: None }],
+        };
+        let before = Envelope::new(files::OFFER, &legacy).unwrap();
+        let mut offer = before.body::<FilesOffer>().unwrap();
+        assert!(!offer.share_on_arrival);
+        assert_eq!(Envelope::new(files::OFFER, &offer).unwrap().to_cbor(), before.to_cbor());
+
+        offer.share_on_arrival = true;
+        let after = Envelope::new(files::OFFER, &offer).unwrap();
+        assert_eq!(after.body::<LegacyOffer>().unwrap(), legacy);
+        assert_eq!(after.body::<FilesOffer>().unwrap(), offer);
+    }
+
+    #[test]
     fn file_blake3_and_control_are_validated() {
         let good_hex = "a".repeat(64);
         let offer_with_hash = |blake3: Option<String>| FilesOffer {
@@ -6346,6 +7781,7 @@ name"
             recording: false,
             markers: Vec::new(),
             open_on_arrival: false,
+            share_on_arrival: false,
         };
         assert!(offer_with_hash(None).is_valid());
         assert!(offer_with_hash(Some(good_hex)).is_valid());
@@ -6356,6 +7792,26 @@ name"
         assert!(FilesControl { id: "abcdefghijklmnop".into() }.is_valid());
         assert!(!FilesControl { id: "short".into() }.is_valid());
         assert!(!FilesControl { id: "abcdefghijklmnop!".into() }.is_valid());
+    }
+
+    #[test]
+    fn open_on_arrival_offers_keep_their_document_shape() {
+        let file = |folder| FileEntry { name: "guide.pdf".into(), size: 10, folder, blake3: None };
+        let offer = |files, recording| FilesOffer {
+            id: "abcdefghijklmnop".into(),
+            files,
+            recording,
+            markers: Vec::new(),
+            open_on_arrival: true,
+            share_on_arrival: false,
+        };
+        assert!(offer(vec![file(None)], false).is_valid());
+        assert!(!offer(vec![file(None), file(None)], false).is_valid(), "only one document opens on arrival");
+        assert!(
+            !offer(vec![file(Some("Trip".into()))], false).is_valid(),
+            "folder files are not handoff documents"
+        );
+        assert!(!offer(vec![file(None)], true).is_valid(), "recordings are not handoff documents");
     }
 
     #[test]
@@ -6371,6 +7827,7 @@ name"
             recording: false,
             markers: Vec::new(),
             open_on_arrival: false,
+            share_on_arrival: false,
         };
         for good in ["Trip", "Trip/Day 1", "Trip/Day 1/raw"] {
             assert!(offer(good).is_valid(), "{good:?}");
@@ -6382,8 +7839,9 @@ name"
         // Without a folder or blake3, the fields aren't sent at all.
         let plain = FileEntry { name: "a".into(), size: 1, folder: None, blake3: None };
         let env = Envelope::new("x", &plain).unwrap();
-        assert!(!format!("{:?}", env.b).contains("folder"));
-        assert!(!format!("{:?}", env.b).contains("blake3"));
+        let debug_b = format!("{:?}", env.body_value().unwrap());
+        assert!(!debug_b.contains("folder"));
+        assert!(!debug_b.contains("blake3"));
         assert!(!format!("{:?}", offer("Secret")).contains("Secret"));
     }
 
@@ -6398,6 +7856,7 @@ name"
                 RecordingMarker { at_ms: 5400, label: Some("Action item".into()) },
             ],
             open_on_arrival: false,
+            share_on_arrival: false,
         };
         assert!(rec.is_valid());
         assert!(!format!("{:?}", rec.markers[1]).contains("Action item"));
@@ -6448,13 +7907,58 @@ name"
     }
 
     #[test]
+    fn a_touch_names_its_finger_only_when_it_isnt_the_first() {
+        // Finger 0 goes out as it always did, so a 0.1.6 phone reads it the same.
+        let first = MirrorInput::Touch { action: TouchAction::Down, x: 0.25, y: 0.75, pointer: 0 };
+        let env = Envelope::new(types::MIRROR_INPUT, &first).unwrap();
+        let Some(ciborium::Value::Map(fields)) = env.body_value().unwrap() else {
+            panic!("a touch is a map")
+        };
+        assert!(!fields.iter().any(|(k, _)| k.as_text() == Some("pointer")));
+        assert_eq!(env.body::<MirrorInput>().unwrap(), first);
+
+        // A body from a PC before #739 has no `pointer`: the first finger.
+        let old = ciborium::Value::Map(vec![
+            (ciborium::Value::Text("type".into()), ciborium::Value::Text("touch".into())),
+            (ciborium::Value::Text("action".into()), ciborium::Value::Text("move".into())),
+            (ciborium::Value::Text("x".into()), ciborium::Value::Float(0.5)),
+            (ciborium::Value::Text("y".into()), ciborium::Value::Float(0.5)),
+        ]);
+        let old = Envelope::from_cbor(&Envelope::new(types::MIRROR_INPUT, &old).unwrap().to_cbor()).unwrap();
+        assert_eq!(
+            old.body::<MirrorInput>().unwrap(),
+            MirrorInput::Touch { action: TouchAction::Move, x: 0.5, y: 0.5, pointer: 0 }
+        );
+
+        // Another finger says which, and round-trips.
+        let third = MirrorInput::Touch { action: TouchAction::Up, x: 0.1, y: 0.9, pointer: 3 };
+        let env = Envelope::new(types::MIRROR_INPUT, &third).unwrap();
+        let Some(ciborium::Value::Map(fields)) = env.body_value().unwrap() else {
+            panic!("a touch is a map")
+        };
+        assert!(
+            fields.iter().any(|(k, v)| k.as_text() == Some("pointer") && v.as_integer() == Some(3.into()))
+        );
+        assert_eq!(env.body::<MirrorInput>().unwrap(), third);
+        assert!(third.is_valid());
+        assert_eq!(format!("{third:?}"), "Touch(Up, 3)");
+        assert_eq!(format!("{first:?}"), "Touch(Down)");
+
+        // Ten fingers at most.
+        let last =
+            MirrorInput::Touch { action: TouchAction::Down, x: 0.5, y: 0.5, pointer: mirror::MAX_POINTER };
+        assert!(last.is_valid());
+        assert!(!MirrorInput::Touch { action: TouchAction::Down, x: 0.5, y: 0.5, pointer: 10 }.is_valid());
+    }
+
+    #[test]
     fn mirror_input_is_checked() {
-        let touch = MirrorInput::Touch { action: TouchAction::Down, x: 0.5, y: 1.0 };
+        let touch = MirrorInput::Touch { action: TouchAction::Down, x: 0.5, y: 1.0, pointer: 0 };
         assert!(touch.is_valid());
         let env = Envelope::new(types::MIRROR_INPUT, &touch).unwrap();
         assert_eq!(env.body::<MirrorInput>().unwrap(), touch);
-        assert!(!MirrorInput::Touch { action: TouchAction::Up, x: 1.5, y: 0.0 }.is_valid());
-        assert!(!MirrorInput::Touch { action: TouchAction::Up, x: f32::NAN, y: 0.0 }.is_valid());
+        assert!(!MirrorInput::Touch { action: TouchAction::Up, x: 1.5, y: 0.0, pointer: 0 }.is_valid());
+        assert!(!MirrorInput::Touch { action: TouchAction::Up, x: f32::NAN, y: 0.0, pointer: 0 }.is_valid());
         assert!(MirrorInput::Key { key: "back".into() }.is_valid());
         assert!(!MirrorInput::Key { key: "power".into() }.is_valid());
         for key in [
@@ -6514,6 +8018,7 @@ name"
             body: "On my way".into(),
             attachments: Vec::new(),
             sim: None,
+            group: false,
         };
         assert!(send.is_valid());
         assert!(!format!("{send:?}").contains("way"));
@@ -6534,6 +8039,9 @@ name"
         assert!(!SmsSend { body: "  ".into(), ..send.clone() }.is_valid());
         assert!(!SmsSend { body: "x".repeat(sms::MAX_SEND_BYTES + 1), ..send.clone() }.is_valid());
         assert!(!SmsSend { to: vec!["1".into(); sms::MAX_RECIPIENTS + 1], ..send.clone() }.is_valid());
+        // Control characters would corrupt the NUL-terminated MMS recipient headers.
+        assert!(!SmsSend { to: vec!["+1\u{0}555".into()], ..send.clone() }.is_valid());
+        assert!(!SmsSend { to: vec!["+1\n555".into()], ..send.clone() }.is_valid());
         let with_image = SmsSend {
             body: String::new(),
             attachments: vec![SmsAttachment { mime: "image/png".into(), data: vec![1, 2, 3] }],
@@ -6556,6 +8064,41 @@ name"
     }
 
     #[test]
+    fn a_group_text_reads_the_same_to_a_phone_from_before_it() {
+        let one = SmsSend {
+            to: vec!["+15550100".into(), "+15550199".into()],
+            body: "Dinner at 8".into(),
+            attachments: Vec::new(),
+            sim: None,
+            group: false,
+        };
+        // Not a group: the same bytes as before `group` existed.
+        let plain = Envelope::new(types::SMS_SEND, &one).unwrap();
+        let back: SmsSend = plain.body().unwrap();
+        assert!(!back.group);
+        #[derive(Serialize)]
+        struct Before {
+            to: Vec<String>,
+            body: String,
+        }
+        let before =
+            Envelope::new(types::SMS_SEND, &Before { to: one.to.clone(), body: one.body.clone() }).unwrap();
+        assert_eq!(plain.to_cbor(), before.to_cbor(), "group: false isn't written");
+        // A group survives the trip, and a phone from before reads the rest.
+        let group = SmsSend { group: true, ..one.clone() };
+        assert!(group.is_valid());
+        let env = Envelope::new(types::SMS_SEND, &group).unwrap();
+        assert!(env.body::<SmsSend>().unwrap().group);
+        #[derive(Deserialize)]
+        struct Old {
+            to: Vec<String>,
+            body: String,
+        }
+        let old: Old = env.body().unwrap();
+        assert_eq!((old.to, old.body), (one.to, one.body));
+    }
+
+    #[test]
     fn calls_are_validated() {
         let call = CallState {
             id: "1".into(),
@@ -6568,6 +8111,7 @@ name"
             since: None,
             controls: None,
             app: None,
+            quiet: None,
         };
         assert!(call.is_valid());
         let shown = format!("{call:?}");
@@ -6578,7 +8122,13 @@ name"
         // Missing fields take their defaults: incoming, not missed.
         let env = Envelope::new("x", &CallState { number: None, name: None, photo: None, ..call }).unwrap();
         let back: CallState = env.body().unwrap();
-        assert!(back.incoming && !back.missed && back.number.is_none() && back.app.is_none());
+        assert!(
+            back.incoming
+                && !back.missed
+                && back.number.is_none()
+                && back.app.is_none()
+                && back.quiet.is_none()
+        );
     }
 
     #[test]
@@ -6594,6 +8144,7 @@ name"
             since: None,
             controls: None,
             app: Some("WhatsApp".into()),
+            quiet: None,
         };
         assert!(call.is_valid());
         let back: CallState = Envelope::new("x", &call).unwrap().body().unwrap();
@@ -6602,16 +8153,91 @@ name"
     }
 
     #[test]
+    fn a_call_says_whether_dnd_keeps_it_quiet_and_older_peers_read_it() {
+        let call = CallState {
+            id: "1".into(),
+            state: calls::RINGING.into(),
+            incoming: true,
+            number: Some("+15550100".into()),
+            name: None,
+            photo: None,
+            missed: false,
+            since: None,
+            controls: None,
+            app: None,
+            quiet: None,
+        };
+        // Not said: the same bytes as before `quiet` existed (#1058).
+        #[derive(Serialize, Deserialize)]
+        struct Before {
+            id: String,
+            state: String,
+            incoming: bool,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            number: Option<String>,
+            #[serde(default)]
+            missed: bool,
+        }
+        let before = Before {
+            id: call.id.clone(),
+            state: call.state.clone(),
+            incoming: true,
+            number: call.number.clone(),
+            missed: false,
+        };
+        let plain = Envelope::new(types::CALL_STATE, &call).unwrap();
+        assert_eq!(plain.to_cbor(), Envelope::new(types::CALL_STATE, &before).unwrap().to_cbor());
+        // A 0.1.6 phone's call reads as not saying.
+        let from_old: CallState = Envelope::new(types::CALL_STATE, &before).unwrap().body().unwrap();
+        assert_eq!(from_old.quiet, None);
+        for quiet in [false, true] {
+            let said = CallState { quiet: Some(quiet), ..call.clone() };
+            assert!(said.is_valid());
+            let env = Envelope::new(types::CALL_STATE, &said).unwrap();
+            assert_eq!(env.body::<CallState>().unwrap().quiet, Some(quiet));
+            // A 0.1.6 PC reads the rest of it.
+            let old: Before = env.body().unwrap();
+            assert_eq!((old.id, old.number), (call.id.clone(), call.number.clone()));
+        }
+    }
+
+    #[test]
     fn photos_are_validated() {
+        let jpeg = |width: u16, height: u16| {
+            vec![
+                0xff,
+                0xd8,
+                0xff,
+                0xc0,
+                0x00,
+                0x0b,
+                8,
+                (height >> 8) as u8,
+                height as u8,
+                (width >> 8) as u8,
+                width as u8,
+                1,
+                1,
+                0x11,
+                0,
+                0xff,
+                0xd9,
+            ]
+        };
         let photo = PhotoNew {
             id: "content:42".into(),
             name: "Screenshot_20261006.png".into(),
             size: 1000,
             taken: 1_790_000_000,
             screenshot: true,
-            thumb: vec![0xff, 0xd8],
+            thumb: jpeg(320, 240),
         };
         assert!(photo.is_valid());
+        assert!(PhotoNew { thumb: jpeg(512, 512), ..photo.clone() }.is_valid());
+        assert!(PhotoNew { thumb: Vec::new(), ..photo.clone() }.is_valid(), "empty previews are intentional");
+        assert!(!PhotoNew { thumb: jpeg(513, 320), ..photo.clone() }.is_valid());
+        assert!(!PhotoNew { thumb: jpeg(320, 513), ..photo.clone() }.is_valid());
+        assert!(!PhotoNew { thumb: vec![0xff, 0xd8], ..photo.clone() }.is_valid());
         assert!(!format!("{photo:?}").contains("Screenshot_"));
         assert!(!PhotoNew { id: String::new(), ..photo.clone() }.is_valid());
         assert!(!PhotoNew { id: "a b".into(), ..photo.clone() }.is_valid());
@@ -6620,13 +8246,29 @@ name"
         assert!(!PhotoNew { id: "a\\b".into(), ..photo.clone() }.is_valid());
         assert!(!PhotoNew { id: "..".into(), ..photo.clone() }.is_valid());
         assert!(!PhotoNew { name: "../x.png".into(), ..photo.clone() }.is_valid());
-        assert!(!PhotoNew { thumb: vec![0; photos::MAX_THUMB_BYTES + 1], ..photo }.is_valid());
+        assert!(!PhotoNew { thumb: vec![0; photos::MAX_THUMB_BYTES + 1], ..photo.clone() }.is_valid());
+
+        // A preview over the bounds costs the preview, never the photo: phones
+        // before 0.1.7 sent Android's thumbnails as they came, often 600 px tall.
+        let kept =
+            PhotoNew { thumb: jpeg(270, 600), ..photo.clone() }.with_valid_thumb().expect("photo kept");
+        assert!(kept.thumb.is_empty());
+        assert_eq!(kept.id, photo.id);
+        let kept =
+            PhotoNew { thumb: vec![0xff, 0xd8], ..photo.clone() }.with_valid_thumb().expect("photo kept");
+        assert!(kept.thumb.is_empty());
+        assert_eq!(
+            photo.clone().with_valid_thumb().expect("valid").thumb,
+            photo.thumb,
+            "a good preview stays"
+        );
+        assert!(PhotoNew { id: "../x".into(), ..photo }.with_valid_thumb().is_none(), "a bad ID still fails");
     }
 
     #[test]
     fn power_level_wire_names() {
         let env = Envelope::new("x", &PowerLevel::NotApplicable).unwrap();
-        assert_eq!(env.b, Some(ciborium::Value::Text("n/a".into())));
+        assert_eq!(env.body_value().unwrap(), Some(ciborium::Value::Text("n/a".into())));
     }
 
     #[test]
@@ -6645,6 +8287,16 @@ name"
         assert_eq!(Envelope::from_cbor(&env.to_cbor()).unwrap().body::<CallAudioStart>().unwrap(), start);
         assert!(!CallAudioStart { id: String::new() }.is_valid());
         assert!(!CallAudioStart { id: "1".repeat(calls::MAX_ID_BYTES + 1) }.is_valid());
+        // `call.audio.stop`: no body from older devices, a reason from newer phones.
+        let plain = Envelope::empty(types::CALL_AUDIO_STOP);
+        assert!(!plain.body::<CallAudioStop>().unwrap().lost());
+        let lost = CallAudioStop { reason: Some(calls::AUDIO_STOP_LOST.into()) };
+        let env = Envelope::new(types::CALL_AUDIO_STOP, &lost).unwrap();
+        let read = Envelope::from_cbor(&env.to_cbor()).unwrap().body::<CallAudioStop>().unwrap();
+        assert_eq!(read, lost);
+        assert!(read.lost());
+        assert!(!CallAudioStop { reason: Some("later".into()) }.lost());
+        assert!(!CallAudioStop::default().lost());
         let old = Envelope::new(types::CALL_DIAL, &CallDial { number: "555".into(), sim: None }).unwrap();
         assert_eq!(old.body::<CallDial>().unwrap().sim, None);
         let sims = CallSims {
@@ -6693,6 +8345,17 @@ name"
     }
 
     #[test]
+    fn the_call_audio_test_has_its_own_names() {
+        // A test never shares a stream op, a message or a capability with a call's sound.
+        let ops = [calls::OP_DOWNLINK, calls::OP_UPLINK, calls::OP_TEST_DOWNLINK, calls::OP_TEST_UPLINK];
+        assert!(ops.iter().enumerate().all(|(i, a)| ops.iter().skip(i + 1).all(|b| a != b)));
+        assert_ne!(calls::AUDIO_TEST, calls::AUDIO);
+        assert!(types::CALL_AUDIO_TEST_START.starts_with("call.audio."));
+        assert!(types::CALL_AUDIO_TEST_STOP.starts_with("call.audio."));
+        assert_ne!(types::CALL_AUDIO_TEST_START, types::CALL_AUDIO_START);
+    }
+
+    #[test]
     fn gallery_messages_round_trip_and_hide_private_fields() {
         let album = PhotoAlbum {
             id: "b1".into(),
@@ -6727,10 +8390,60 @@ name"
         let back: PhotoThumbsList = Envelope::from_cbor(&env.to_cbor()).unwrap().body().unwrap();
         assert_eq!(back.thumbs, vec![thumb]);
 
-        let single = PhotoGet { id: "p1".into(), ids: Vec::new() };
+        let single = PhotoGet { id: "p1".into(), ..Default::default() };
         assert_eq!(single.requested_ids(), vec!["p1".to_owned()]);
-        let multi = PhotoGet { id: String::new(), ids: vec!["p1".into(), "p2".into()] };
+        let multi = PhotoGet { ids: vec!["p1".into(), "p2".into()], ..Default::default() };
         assert_eq!(multi.requested_ids(), vec!["p1".to_owned(), "p2".to_owned()]);
+    }
+
+    #[test]
+    fn photo_get_says_what_the_pc_shows_and_old_apps_still_read_it() {
+        let to_view =
+            PhotoGet { id: "p1".into(), shows: vec!["jpg".into(), "png".into()], ..Default::default() };
+        let env = Envelope::new(types::PHOTOS_GET, &to_view).unwrap();
+        let back: PhotoGet = Envelope::from_cbor(&env.to_cbor()).unwrap().body().unwrap();
+        assert_eq!(back, to_view);
+
+        // A phone from before 0.1.6 reads it as it always did, and sends the file as it is.
+        #[derive(Debug, Deserialize)]
+        struct Before {
+            #[serde(default)]
+            id: String,
+            #[serde(default)]
+            ids: Vec<String>,
+        }
+        let old: Before = Envelope::from_cbor(&env.to_cbor()).unwrap().body().unwrap();
+        assert_eq!((old.id.as_str(), old.ids.len()), ("p1", 0));
+
+        // An older PC's request has no list: the files as they are.
+        #[derive(Serialize)]
+        struct OldGet {
+            id: String,
+        }
+        let env = Envelope::new(types::PHOTOS_GET, &OldGet { id: "p1".into() }).unwrap();
+        let back: PhotoGet = Envelope::from_cbor(&env.to_cbor()).unwrap().body().unwrap();
+        assert!(back.shows.is_empty() && back.shown_formats().is_empty());
+        // Asked to be kept, the request is the same bytes it always was.
+        let to_keep = PhotoGet { id: "p1".into(), ..Default::default() };
+        assert_eq!(
+            Envelope::new(types::PHOTOS_GET, &to_keep).unwrap().body_value().unwrap(),
+            Envelope::new(types::PHOTOS_GET, &OldGet { id: "p1".into() }).unwrap().body_value().unwrap()
+        );
+
+        let messy = PhotoGet {
+            shows: vec![
+                " .JPG ".into(),
+                "jpg".into(),
+                "".into(),
+                "../x".into(),
+                "a".repeat(17),
+                "Png".into(),
+            ],
+            ..Default::default()
+        };
+        assert_eq!(messy.shown_formats(), ["jpg", "png"]);
+        let many = PhotoGet { shows: (0..100).map(|i| format!("f{i}")).collect(), ..Default::default() };
+        assert_eq!(many.shown_formats().len(), photos::MAX_SHOWS);
     }
 
     #[test]
@@ -6811,6 +8524,59 @@ name"
     }
 
     #[test]
+    fn phone_toggles_location_is_compatible_both_ways() {
+        // What an app from before location was shared reads and writes (#746).
+        #[derive(Debug, PartialEq, Serialize, Deserialize)]
+        struct Older {
+            dnd: bool,
+            ringer: String,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            flashlight: Option<bool>,
+            volume: u8,
+            brightness: u8,
+            wifi: bool,
+            bluetooth: bool,
+        }
+        let newer = PhoneToggles {
+            dnd: true,
+            ringer: ringer_modes::VIBRATE.into(),
+            flashlight: None,
+            volume: 30,
+            brightness: 80,
+            wifi: false,
+            bluetooth: true,
+            location: Some(true),
+            keep_sound_on_phone: None,
+        };
+        // An older PC reads a newer phone's state, location left aside.
+        let env = Envelope::new(types::PHONE_TOGGLES, &newer).unwrap();
+        let old: Older = Envelope::from_cbor(&env.to_cbor()).unwrap().body().unwrap();
+        assert_eq!(
+            (old.dnd, old.ringer.as_str(), old.volume, old.wifi, old.bluetooth),
+            (true, "vibrate", 30, false, true)
+        );
+        // A newer PC reads an older phone's state: location unknown, not off.
+        let older = Older {
+            dnd: false,
+            ringer: ringer_modes::RING.into(),
+            flashlight: Some(false),
+            volume: 10,
+            brightness: 20,
+            wifi: true,
+            bluetooth: false,
+        };
+        let env = Envelope::new(types::PHONE_TOGGLES, &older).unwrap();
+        let read: PhoneToggles = Envelope::from_cbor(&env.to_cbor()).unwrap().body().unwrap();
+        assert_eq!(read.location, None);
+        assert_eq!(read.flashlight, Some(false));
+        // And a phone that doesn't share it leaves it off the wire.
+        let without = PhoneToggles { location: None, ..newer };
+        let env = Envelope::new(types::PHONE_TOGGLES, &without).unwrap();
+        assert!(!format!("{:?}", env.body_value().unwrap()).contains("location"));
+        assert_eq!(Envelope::from_cbor(&env.to_cbor()).unwrap().body::<PhoneToggles>().unwrap(), without);
+    }
+
+    #[test]
     fn phone_toggles_validate_and_round_trip() {
         let state = PhoneToggles {
             dnd: false,
@@ -6820,6 +8586,7 @@ name"
             brightness: 50,
             wifi: true,
             bluetooth: true,
+            location: Some(false),
             keep_sound_on_phone: Some(false),
         };
         assert!(state.is_valid());
@@ -6830,14 +8597,14 @@ name"
         // Without flash hardware, `flashlight` is omitted on the wire.
         let no_flash = PhoneToggles { flashlight: None, ..state.clone() };
         let env = Envelope::new(types::PHONE_TOGGLES, &no_flash).unwrap();
-        assert!(!format!("{:?}", env.b).contains("flashlight"));
+        assert!(!format!("{:?}", env.body_value().unwrap()).contains("flashlight"));
         let back: PhoneToggles = Envelope::from_cbor(&env.to_cbor()).unwrap().body().unwrap();
         assert_eq!(back, no_flash);
 
         // Older or unsupported phones omit the playback preference.
         let unsupported = PhoneToggles { keep_sound_on_phone: None, ..state.clone() };
         let env = Envelope::new(types::PHONE_TOGGLES, &unsupported).unwrap();
-        assert!(!format!("{:?}", env.b).contains(toggle_ids::KEEP_SOUND_ON_PHONE));
+        assert!(!format!("{:?}", env.body_value().unwrap()).contains(toggle_ids::KEEP_SOUND_ON_PHONE));
         let back: PhoneToggles = Envelope::from_cbor(&env.to_cbor()).unwrap().body().unwrap();
         assert_eq!(back, unsupported);
 
@@ -6853,6 +8620,7 @@ name"
             toggle_ids::FLASHLIGHT,
             toggle_ids::WIFI,
             toggle_ids::BLUETOOTH,
+            toggle_ids::LOCATION,
             toggle_ids::KEEP_SOUND_ON_PHONE,
         ] {
             let set = PhoneToggleSet { id: id.into(), value: PhoneToggleValue::Bool(true) };
@@ -7087,12 +8855,33 @@ name"
         assert_eq!(back, state);
 
         // PC audio set validation and round-trip.
-        let audio_set = PcAudioSet { volume: Some(65), muted: Some(false), output: None };
+        let audio_set = PcAudioSet { volume: Some(65), muted: Some(false), output: None, keys: false };
         assert!(audio_set.is_valid());
         let env = Envelope::new(types::PC_AUDIO_SET, &audio_set).unwrap();
         assert_eq!(Envelope::from_cbor(&env.to_cbor()).unwrap().body::<PcAudioSet>().unwrap(), audio_set);
+        // The volume buttons' flag goes over the wire, and only when set: a PC
+        // from before it reads the same level.
+        let from_keys = PcAudioSet { keys: true, ..audio_set.clone() };
+        let env = Envelope::new(types::PC_AUDIO_SET, &from_keys).unwrap();
+        assert_eq!(Envelope::from_cbor(&env.to_cbor()).unwrap().body::<PcAudioSet>().unwrap(), from_keys);
+        #[derive(Deserialize)]
+        struct BeforeKeys {
+            volume: Option<u8>,
+        }
+        assert_eq!(
+            Envelope::from_cbor(&env.to_cbor()).unwrap().body::<BeforeKeys>().unwrap().volume,
+            Some(65)
+        );
+        let env = Envelope::new(types::PC_AUDIO_SET, &audio_set).unwrap();
+        assert!(!env.to_cbor().windows(4).any(|w| w == b"keys"), "left out unless set");
         assert!(!PcAudioSet::default().is_valid());
         assert!(!PcAudioSet { volume: Some(101), ..Default::default() }.is_valid());
+        assert!(PcAudioSet { volume: Some(201), ..Default::default() }.is_valid());
+        assert!(!PcAudioSet { volume: Some(201), muted: Some(true), ..Default::default() }.is_valid());
+        assert!(
+            !PcAudioSet { volume: Some(200), output: Some("headphones".into()), ..Default::default() }
+                .is_valid()
+        );
 
         // Switching the output: an ID on its own is enough, and goes over the wire.
         let switch =
@@ -7182,9 +8971,44 @@ name"
         let env = Envelope::new(types::STORAGE_WRITE, &write).unwrap();
         assert_eq!(Envelope::from_cbor(&env.to_cbor()).unwrap().body::<StorageWriteOffer>().unwrap(), write);
 
-        let rename = StorageRename { from: "a.txt".into(), to: "b.txt".into() };
+        // A write's answer says whether its date is the file's own. Peers
+        // before 0.1.6 leave that out, and read the new answer as before.
+        #[derive(Debug, PartialEq, Serialize, Deserialize)]
+        struct Before016 {
+            size: u64,
+            modified: i64,
+        }
+        let done = StorageWriteDone { size: 512, modified: 1_750_000_000_000, actual: true };
+        let env =
+            Envelope::from_cbor(&Envelope::new(types::STORAGE_WRITE_DONE, &done).unwrap().to_cbor()).unwrap();
+        assert_eq!(env.body::<StorageWriteDone>().unwrap(), done);
+        assert_eq!(env.body::<Before016>().unwrap(), Before016 { size: 512, modified: 1_750_000_000_000 });
+        let old = Before016 { size: 512, modified: 1_750_000_000_000 };
+        let env =
+            Envelope::from_cbor(&Envelope::new(types::STORAGE_WRITE_DONE, &old).unwrap().to_cbor()).unwrap();
+        assert!(!env.body::<StorageWriteDone>().unwrap().actual);
+
+        let rename = StorageRename { from: "a.txt".into(), to: "b.txt".into(), replace: false };
         assert!(rename.is_valid());
-        assert!(!StorageRename { from: "a.txt".into(), to: "a.txt".into() }.is_valid());
+        assert!(!StorageRename { from: "a.txt".into(), to: "a.txt".into(), replace: true }.is_valid());
+        // A rename from before `replace` reads as one that never replaces, and
+        // one that doesn't replace looks the same as before on the wire.
+        #[derive(Serialize, Deserialize, PartialEq, Debug)]
+        struct Before017 {
+            from: String,
+            to: String,
+        }
+        let old = Before017 { from: "a.txt".into(), to: "b.txt".into() };
+        let env =
+            Envelope::from_cbor(&Envelope::new(types::STORAGE_RENAME, &old).unwrap().to_cbor()).unwrap();
+        assert_eq!(env.body::<StorageRename>().unwrap(), rename);
+        let env =
+            Envelope::from_cbor(&Envelope::new(types::STORAGE_RENAME, &rename).unwrap().to_cbor()).unwrap();
+        assert_eq!(env.body::<Before017>().unwrap(), old);
+        let replacing = StorageRename { replace: true, ..rename };
+        let env = Envelope::from_cbor(&Envelope::new(types::STORAGE_RENAME, &replacing).unwrap().to_cbor())
+            .unwrap();
+        assert!(env.body::<StorageRename>().unwrap().replace);
     }
 
     #[test]
@@ -7222,6 +9046,10 @@ name"
             watch: Some("Chrome".into()),
             sound_only: false,
             display: None,
+            app_user: None,
+            window: None,
+            no_prompt: false,
+            notification_key: None,
             audio_routes: None,
         };
         assert!(screen.is_valid());
@@ -7229,6 +9057,11 @@ name"
         assert!(!MirrorStart { session: 3, ..screen.clone() }.is_valid());
         assert!(
             !MirrorStart { session: 3, app: Some("com.example.app".into()), ..screen.clone() }.is_valid()
+        );
+        assert!(!MirrorStart { app_user: Some(10), ..screen.clone() }.is_valid());
+        assert!(
+            !MirrorStart { notification_key: Some("0|com.example.app|1|null|1000".into()), ..screen.clone() }
+                .is_valid()
         );
         assert!(!MirrorStart { watch: Some(String::new()), ..screen.clone() }.is_valid());
         // Older PCs and phones leave it out.
@@ -7238,17 +9071,225 @@ name"
         assert!(on_second.is_valid());
         let env = crate::Envelope::new(types::MIRROR_START, &on_second).unwrap();
         assert_eq!(env.body::<MirrorStart>().unwrap().display, Some(1));
+        // Secondary/cloned Android user profiles require a valid app and non-zero user id.
+        let cloned_app = MirrorStart {
+            session: 2,
+            app: Some("com.example.chat".into()),
+            app_user: Some(999),
+            ..plain.clone()
+        };
+        assert!(cloned_app.is_valid());
+        assert!(
+            !MirrorStart { app_user: Some(0), ..cloned_app.clone() }.is_valid(),
+            "main user 0 travels as None"
+        );
+        assert!(
+            !MirrorStart { app_user: Some(mirror::MAX_APP_USER + 1), ..cloned_app.clone() }.is_valid(),
+            "user id out of range"
+        );
+        let env = crate::Envelope::new(types::MIRROR_START, &cloned_app).unwrap();
+        assert_eq!(env.body::<MirrorStart>().unwrap().app_user, Some(999));
+
+        // Notification deep-link key requires an app session and respects KEY_BYTES.
+        let from_notif = MirrorStart {
+            session: 2,
+            app: Some("com.example.chat".into()),
+            notification_key: Some("0|com.example.chat|42|null|1000".into()),
+            ..plain.clone()
+        };
+        assert!(from_notif.is_valid());
+        assert!(!MirrorStart { notification_key: Some(String::new()), ..from_notif.clone() }.is_valid());
+        assert!(
+            !MirrorStart {
+                notification_key: Some("k".repeat(notify_limits::KEY_BYTES + 1)),
+                ..from_notif.clone()
+            }
+            .is_valid()
+        );
+        let env = crate::Envelope::new(types::MIRROR_START, &from_notif).unwrap();
+        assert_eq!(
+            env.body::<MirrorStart>().unwrap().notification_key.as_deref(),
+            Some("0|com.example.chat|42|null|1000")
+        );
+        // Older peers omitting notification_key deserialize cleanly to None.
+        let legacy_cbor = ciborium::Value::Map(vec![
+            (ciborium::Value::Text("max_size".into()), ciborium::Value::Integer(1280.into())),
+            (ciborium::Value::Text("fps".into()), ciborium::Value::Integer(30.into())),
+            (ciborium::Value::Text("bitrate".into()), ciborium::Value::Integer(4_000_000.into())),
+            (ciborium::Value::Text("session".into()), ciborium::Value::Integer(2.into())),
+            (ciborium::Value::Text("app".into()), ciborium::Value::Text("com.example.chat".into())),
+        ]);
+        let mut legacy_bytes = Vec::new();
+        ciborium::into_writer(&legacy_cbor, &mut legacy_bytes).unwrap();
+        let decoded: MirrorStart = ciborium::from_reader(legacy_bytes.as_slice()).unwrap();
+        assert_eq!(decoded.notification_key, None);
+        assert!(decoded.is_valid());
+
+        // The same for a window that's already open, which only an app window has.
+        let open = MirrorOpenNotification { session: 2, key: "0|com.example.chat|42|null|1000".into() };
+        assert!(open.is_valid());
+        assert!(!MirrorOpenNotification { session: mirror::SCREEN, ..open.clone() }.is_valid());
+        assert!(!MirrorOpenNotification { key: String::new(), ..open.clone() }.is_valid());
+        assert!(
+            !MirrorOpenNotification { key: "k".repeat(notify_limits::KEY_BYTES + 1), ..open.clone() }
+                .is_valid()
+        );
+        let env = crate::Envelope::new(types::MIRROR_OPEN_NOTIFICATION, &open).unwrap();
+        assert_eq!(env.body::<MirrorOpenNotification>().unwrap(), open);
+        assert!(!format!("{open:?}").contains("example"), "the key stays out of logs");
+
+        assert_eq!(app_key("com.example.chat", None), "com.example.chat");
+        assert_eq!(app_key("com.example.chat", Some(0)), "com.example.chat");
+        assert_eq!(app_key("com.example.chat", Some(999)), "com.example.chat.999");
+        assert_eq!(parse_app_key("com.example.chat"), Some(("com.example.chat", None)));
+        assert_eq!(parse_app_key("com.example.chat.999"), Some(("com.example.chat", Some(999))));
+        assert_eq!(parse_app_key("com.example.chat.0"), None);
+        assert_eq!(parse_app_key("com.example.chat.09"), None);
+        assert_eq!(parse_app_key("not a package.999"), None);
+        assert_eq!(parse_app_key("com.example.chat.100001"), None);
+
+        let apps = PhoneApps {
+            apps: vec![
+                PhoneApp {
+                    pkg: "com.example.chat".into(),
+                    label: "Chat".into(),
+                    icon: None,
+                    user_id: None,
+                    profile_kind: None,
+                    off: false,
+                },
+                PhoneApp {
+                    pkg: "com.example.chat".into(),
+                    label: "Chat".into(),
+                    icon: None,
+                    user_id: Some(10),
+                    profile_kind: Some("work".into()),
+                    off: false,
+                },
+                PhoneApp {
+                    pkg: "com.example.chat".into(),
+                    label: "Chat".into(),
+                    icon: None,
+                    user_id: Some(999),
+                    profile_kind: Some("clone".into()),
+                    off: false,
+                },
+            ],
+        };
+        let env = crate::Envelope::new(types::MIRROR_APPS, &apps).unwrap();
+        assert_eq!(env.body::<PhoneApps>().unwrap(), apps);
+
+        let window = MirrorStart { window: Some("123:456:789".into()), audio: false, ..plain.clone() };
+        assert!(window.is_valid());
+        let env = Envelope::new(types::MIRROR_START, &window).unwrap();
+        assert_eq!(env.body::<MirrorStart>().unwrap(), window);
+        assert!(!MirrorStart { display: Some(1), ..window.clone() }.is_valid());
+        assert!(!MirrorStart { audio: true, ..window.clone() }.is_valid());
+        assert!(!MirrorStart { window: Some(String::new()), ..window }.is_valid());
         let many = MirrorDisplays {
             displays: (0..=mirror::MAX_DISPLAYS as u32)
-                .map(|id| MirrorDisplay { id, width: 1920, height: 1080, primary: id == 0 })
+                .map(|id| MirrorDisplay {
+                    id,
+                    width: 1920,
+                    height: 1080,
+                    primary: id == 0,
+                    preview: Vec::new(),
+                })
                 .collect(),
+            ..Default::default()
         };
         assert!(!many.is_valid(), "at most MAX_DISPLAYS");
-        assert!(MirrorDisplays { displays: many.displays[..2].to_vec() }.is_valid());
+        let mut two = MirrorDisplays { displays: many.displays[..2].to_vec(), ..Default::default() };
+        assert!(two.is_valid());
+        two.displays[0].preview.resize(mirror::MAX_PREVIEW_BYTES + 1, 0);
+        assert!(!two.is_valid(), "preview must fit the byte limit");
+        let mut windows = MirrorWindows {
+            windows: vec![MirrorWindow {
+                id: "123:456:789".into(),
+                title: "Test window".into(),
+                preview: vec![0; mirror::MAX_PREVIEW_BYTES],
+            }],
+            ..Default::default()
+        };
+        assert!(windows.is_valid(), "window previews may reach the shared limit");
+        windows.windows[0].preview.push(0);
+        assert!(!windows.is_valid(), "window previews share the display limit");
         let mut bytes = Vec::new();
         ciborium::into_writer(&plain, &mut bytes).unwrap();
         let back: MirrorStart = ciborium::from_reader(bytes.as_slice()).unwrap();
         assert_eq!(back, plain);
+    }
+
+    #[test]
+    fn app_manage_round_trips_and_older_peers_read_it() {
+        let ask = AppManage { pkg: "com.example.chat".into(), action: app_manage::CLEAR_DATA.into() };
+        assert!(ask.is_valid());
+        let env = Envelope::new(types::MIRROR_APP_MANAGE, &ask).unwrap();
+        let back: AppManage = Envelope::from_cbor(&env.to_cbor()).unwrap().body().unwrap();
+        assert_eq!(back, ask);
+
+        // A newer PC's action is still a message: the phone says UNSUPPORTED.
+        let newer = AppManage { pkg: "com.example.chat".into(), action: "remove".into() };
+        assert!(newer.is_valid());
+        assert!(!app_manage::is_action(&newer.action));
+        for action in app_manage::ACTIONS {
+            assert!(app_manage::is_action(action), "{action}");
+            assert!(AppManage { pkg: "com.example.chat".into(), action: action.into() }.is_valid());
+        }
+        let long_pkg = "a.b".repeat(200);
+        for pkg in ["", "chat", "com..chat", "com.example.chat;reboot", "-k com.example", long_pkg.as_str()] {
+            assert!(!AppManage { pkg: pkg.into(), action: app_manage::OFF.into() }.is_valid(), "{pkg}");
+        }
+        let long_action = "x".repeat(33);
+        for action in ["", "Off", "off now", "off;reboot", long_action.as_str()] {
+            assert!(
+                !AppManage { pkg: "com.example.chat".into(), action: action.into() }.is_valid(),
+                "{action}"
+            );
+        }
+
+        // Only opening App info and stopping an app go without the phone's switch.
+        assert!(!app_manage::needs_switch(app_manage::INFO));
+        assert!(!app_manage::needs_switch(app_manage::FORCE_STOP));
+        for action in [app_manage::CLEAR_DATA, app_manage::OFF, app_manage::ON, "remove"] {
+            assert!(app_manage::needs_switch(action), "{action}");
+        }
+
+        // A request without a body (a PC before 0.1.7) asks for no turned-off apps.
+        assert_eq!(Envelope::empty(types::MIRROR_APPS).body::<AppsQuery>().unwrap(), AppsQuery::default());
+        let with_off = Envelope::new(types::MIRROR_APPS, &AppsQuery { off: true }).unwrap();
+        assert!(Envelope::from_cbor(&with_off.to_cbor()).unwrap().body::<AppsQuery>().unwrap().off);
+        // ...and an empty query stays an empty map on the wire.
+        let plain = Envelope::new(types::MIRROR_APPS, &AppsQuery::default()).unwrap();
+        assert_eq!(plain.body_value().unwrap(), Some(ciborium::Value::Map(Vec::new())));
+
+        // `off` travels only when set, and an older answer reads as on.
+        let on = PhoneApp {
+            pkg: "com.example.chat".into(),
+            label: "Chat".into(),
+            icon: None,
+            user_id: None,
+            profile_kind: None,
+            off: false,
+        };
+        let turned_off = PhoneApp { off: true, ..on.clone() };
+        let env =
+            Envelope::new(types::MIRROR_APPS, &PhoneApps { apps: vec![on.clone(), turned_off.clone()] })
+                .unwrap();
+        let back: PhoneApps = Envelope::from_cbor(&env.to_cbor()).unwrap().body().unwrap();
+        assert_eq!(back.apps, vec![on.clone(), turned_off]);
+        let mut bytes = Vec::new();
+        ciborium::into_writer(&on, &mut bytes).unwrap();
+        let fields: ciborium::Value = ciborium::from_reader(bytes.as_slice()).unwrap();
+        let keys: Vec<_> = fields.as_map().unwrap().iter().filter_map(|(k, _)| k.as_text()).collect();
+        assert!(!keys.contains(&"off"), "{keys:?}");
+
+        // The refusals are codes a PC can tell apart, not prose.
+        for code in [app_manage::SWITCH_OFF, app_manage::PROTECTED] {
+            let env = Envelope::error(crate::ErrorCode::Other(code.into()), "no");
+            let body: ErrorBody = Envelope::from_cbor(&env.to_cbor()).unwrap().body().unwrap();
+            assert_eq!(body.code.as_str(), code);
+        }
     }
 
     #[test]
@@ -7440,8 +9481,9 @@ name"
         let plain = ClipSet { text: "Hello".into(), html: None, rtf: None, sensitive: false };
         assert!(plain.is_valid());
         let env_plain = Envelope::new(types::CLIP_SET, &plain).unwrap();
-        assert!(!format!("{:?}", env_plain.b).contains("html"));
-        assert!(!format!("{:?}", env_plain.b).contains("rtf"));
+        let debug_b = format!("{:?}", env_plain.body_value().unwrap());
+        assert!(!debug_b.contains("html"));
+        assert!(!debug_b.contains("rtf"));
         let back_plain: ClipSet = Envelope::from_cbor(&env_plain.to_cbor()).unwrap().body().unwrap();
         assert_eq!(back_plain, plain);
 
@@ -7552,7 +9594,15 @@ name"
 
             match i % 6 {
                 0 => try_decode!(Hello, HelloUpdate, DeviceInfo, ScreenShape, Ping, Battery, Ring, ErrorBody),
-                1 => try_decode!(StreamHeader, PairRequest, PairAccept, PairCommit, PairNonce, PairReveal),
+                1 => try_decode!(
+                    StreamHeader,
+                    PairRequest,
+                    PairAccept,
+                    PairCommit,
+                    PairNonce,
+                    PairReveal,
+                    PairConfirmed
+                ),
                 2 => try_decode!(
                     Notification,
                     NotificationLive,
@@ -7570,6 +9620,8 @@ name"
                     MirrorResize,
                     PhoneApp,
                     PhoneApps,
+                    AppManage,
+                    AppsQuery,
                     MirrorInput
                 ),
                 _ => try_decode!(
@@ -7709,6 +9761,53 @@ name"
     }
 
     #[test]
+    fn mirror_config_display_is_optional_both_ways() {
+        let config =
+            MirrorConfig { codec: "h264".into(), width: 1920, height: 1080, session: 0, display: Some(2) };
+        assert_eq!(MirrorConfig::from_cbor(&config.to_cbor()).unwrap(), config);
+        // An older PC's format names no screen.
+        #[derive(Serialize)]
+        struct Old {
+            codec: String,
+            width: u32,
+            height: u32,
+            session: u32,
+        }
+        let mut old = Vec::new();
+        ciborium::into_writer(&Old { codec: "h264".into(), width: 1280, height: 720, session: 0 }, &mut old)
+            .unwrap();
+        assert_eq!(MirrorConfig::from_cbor(&old).unwrap().display, None);
+        // And leaving it out writes nothing for it, as before.
+        let none = MirrorConfig { display: None, ..config };
+        assert_eq!(none.to_cbor(), {
+            let mut v = Vec::new();
+            ciborium::into_writer(
+                &Old { codec: "h264".into(), width: 1920, height: 1080, session: 0 },
+                &mut v,
+            )
+            .unwrap();
+            v
+        });
+    }
+
+    #[test]
+    fn mirror_stop_reason_is_optional_both_ways() {
+        let stop = MirrorStop { session: 4, reason: Some("Error: Activity class does not exist.".into()) };
+        assert!(stop.is_valid());
+        let env = crate::Envelope::new(types::MIRROR_STOP, &stop).unwrap();
+        let decoded: MirrorStop = crate::Envelope::from_cbor(&env.to_cbor()).unwrap().body().unwrap();
+        assert_eq!(decoded, stop);
+        // An older device reads only the session.
+        let old: MirrorSession = crate::Envelope::from_cbor(&env.to_cbor()).unwrap().body().unwrap();
+        assert_eq!(old, MirrorSession { session: 4 });
+        // And an older device's stop has no reason.
+        let env = crate::Envelope::new(types::MIRROR_STOP, &MirrorSession { session: 2 }).unwrap();
+        let decoded: MirrorStop = crate::Envelope::from_cbor(&env.to_cbor()).unwrap().body().unwrap();
+        assert_eq!(decoded, MirrorStop { session: 2, reason: None });
+        assert!(!MirrorStop { session: 0, reason: Some("x".repeat(MirrorStop::MAX_REASON + 1)) }.is_valid());
+    }
+
+    #[test]
     fn mirror_audio_capture_mode_is_optional_and_backward_compatible() {
         #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
         struct LegacyAudioConfig {
@@ -7745,9 +9844,62 @@ name"
         let env = crate::Envelope::new(types::MIRROR_NOTICE, &notice).unwrap();
         let decoded: MirrorNotice = crate::Envelope::from_cbor(&env.to_cbor()).unwrap().body().unwrap();
         assert_eq!(decoded, notice);
+        // The PC's secure desktop (#1110) goes in the same short codes.
+        for code in
+            [mirror::NOTICE_PC_SECURE_SCREEN, mirror::NOTICE_PC_LOCKED, mirror::NOTICE_PC_DESKTOP_BACK]
+        {
+            let notice = MirrorNotice { session: mirror::SCREEN, code: code.into() };
+            assert!(notice.is_valid(), "{code}");
+            let env = crate::Envelope::new(types::MIRROR_NOTICE, &notice).unwrap();
+            let decoded: MirrorNotice = crate::Envelope::from_cbor(&env.to_cbor()).unwrap().body().unwrap();
+            assert_eq!(decoded, notice);
+        }
         for code in ["", "Input_Blocked", "input blocked", &"a".repeat(33), "über"] {
             assert!(!MirrorNotice { session: 0, code: code.into() }.is_valid(), "{code}");
         }
+    }
+
+    #[test]
+    fn crash_frames_travel_both_ways_with_0_1_6_devices() {
+        // A 0.1.6 device's DiagCrash, as it was.
+        #[derive(Debug, PartialEq, Serialize, Deserialize)]
+        struct Old {
+            sig: String,
+            kind: String,
+            location: String,
+            message: String,
+            version: String,
+            at: u64,
+        }
+        let new = DiagCrash {
+            sig: "0123456789ab".into(),
+            kind: "exception".into(),
+            location: "app.nectarlink.android.X.y".into(),
+            message: "java.lang.IllegalStateException".into(),
+            version: "0.1.7".into(),
+            at: 5,
+            frames: Some("app.nectarlink.android.X.y:12".into()),
+            cause: Some("android.widget.Toast.<init>:3".into()),
+            build: Some(10_700),
+            memory: Some("max 256 MB, total 256 MB, free 0 MB".into()),
+        };
+        let wire = crate::Envelope::new(types::DIAG_PART, &new).unwrap().to_cbor();
+        let env = crate::Envelope::from_cbor(&wire).unwrap();
+        assert_eq!(env.body::<DiagCrash>().unwrap(), new);
+        let old: Old = env.body().unwrap();
+        assert_eq!(old.location, new.location);
+        // And from a 0.1.6 device: the new fields stay empty.
+        let from_old = Old {
+            sig: new.sig.clone(),
+            kind: new.kind.clone(),
+            location: new.location.clone(),
+            message: new.message.clone(),
+            version: "0.1.6".into(),
+            at: 5,
+        };
+        let wire = crate::Envelope::new(types::DIAG_PART, &from_old).unwrap().to_cbor();
+        let read: DiagCrash = crate::Envelope::from_cbor(&wire).unwrap().body().unwrap();
+        assert_eq!((read.frames, read.cause, read.build, read.memory), (None, None, None, None));
     }
 
     #[test]
@@ -7762,10 +9914,23 @@ name"
             },
             checks: vec![("a".into(), "ok".into()); 40],
             health: vec![DiagDay { day: "2026-11-20".into(), counts: vec![] }; 30],
-            crashes: vec![DiagCrash::default(); 9],
+            crashes: vec![
+                DiagCrash {
+                    frames: Some(long.clone()),
+                    cause: Some(long.clone()),
+                    memory: Some(long.clone()),
+                    ..DiagCrash::default()
+                };
+                9
+            ],
             log: DiagLogState::Asking,
         }
         .sanitized();
+        assert!(part.crashes.iter().all(|c| {
+            c.frames.as_ref().is_some_and(|f| f.len() == diag::MAX_TEXT)
+                && c.cause.as_ref().is_some_and(|f| f.len() == diag::MAX_TEXT)
+                && c.memory.as_ref().is_some_and(|f| f.len() == diag::MAX_TEXT)
+        }));
         assert_eq!(part.facts.os.chars().count(), diag::MAX_TEXT);
         assert_eq!(part.facts.hardware.len(), diag::MAX_ITEMS);
         assert!(part.facts.extra.iter().all(|(n, v)| n.len() == diag::MAX_TEXT && v.len() == diag::MAX_TEXT));
@@ -7807,5 +9972,145 @@ name"
         let log = DiagLog { ask: 3, declined: true, lines: vec![] };
         let back: DiagLog = crate::Envelope::new(types::DIAG_LOG, &log).unwrap().body().unwrap();
         assert_eq!(back, log);
+    }
+
+    #[test]
+    fn link_test_messages_are_bounded_and_round_trip() {
+        assert!(LinkTestAsk { ms: 2_000 }.is_valid());
+        assert!(LinkTestAsk { ms: diag::LINK_TEST_MAX_MS }.is_valid());
+        assert!(!LinkTestAsk { ms: 0 }.is_valid());
+        assert!(!LinkTestAsk { ms: diag::LINK_TEST_MAX_MS + 1 }.is_valid());
+        let ask = LinkTestAsk { ms: 1_500 };
+        let back: LinkTestAsk = crate::Envelope::new(types::DIAG_LINK_ASK, &ask)
+            .unwrap()
+            .expect_body(types::DIAG_LINK_ASK)
+            .unwrap();
+        assert_eq!(back, ask);
+        let done = LinkTestDone { bytes: 42 << 20 };
+        let back: LinkTestDone = crate::Envelope::new(types::DIAG_LINK_DONE, &done)
+            .unwrap()
+            .expect_body(types::DIAG_LINK_DONE)
+            .unwrap();
+        assert_eq!(back, done);
+        let header = StreamHeader { svc: diag::SERVICE.into(), op: diag::OP_SINK.into(), v: diag::VERSION };
+        assert_ne!(header.op, diag::OP_SOURCE);
+        assert!(diag::LINK_TEST.starts_with("diag."));
+    }
+
+    #[test]
+    fn a_wallpaper_round_trips_and_only_a_small_jpeg_is_kept() {
+        let jpeg_dims = |width: u16, height: u16, len: usize| {
+            let mut bytes = vec![
+                0xFF,
+                0xD8,
+                0xFF,
+                0xC0,
+                0x00,
+                0x0B,
+                8,
+                (height >> 8) as u8,
+                height as u8,
+                (width >> 8) as u8,
+                width as u8,
+                1,
+                1,
+                0x11,
+                0,
+                0xFF,
+                0xD9,
+            ];
+            bytes.resize(len.max(bytes.len()), 7);
+            bytes
+        };
+        let jpeg = |len: usize| jpeg_dims(360, 780, len);
+        assert!(wallpaper::is_valid_jpeg(&jpeg(40_000)));
+        assert!(wallpaper::is_valid_jpeg(&jpeg(wallpaper::MAX_BYTES)));
+        assert!(wallpaper::is_valid_jpeg(&jpeg_dims(
+            wallpaper::MAX_SIDE as u16,
+            wallpaper::MAX_SIDE as u16,
+            17
+        )));
+        assert!(!wallpaper::is_valid_jpeg(&jpeg(wallpaper::MAX_BYTES + 1)), "too big");
+        assert!(
+            !wallpaper::is_valid_jpeg(&jpeg_dims(wallpaper::MAX_SIDE as u16 + 1, 100, 17)),
+            "width exceeds MAX_SIDE"
+        );
+        assert!(
+            !wallpaper::is_valid_jpeg(&jpeg_dims(100, wallpaper::MAX_SIDE as u16 + 1, 17)),
+            "height exceeds MAX_SIDE"
+        );
+        assert!(!wallpaper::is_valid_jpeg(&jpeg_dims(0, 100, 17)), "zero width");
+        assert!(!wallpaper::is_valid_jpeg(&[0xFF, 0xD8, 0xFF, 0xE0, 0, 2]), "missing SOF header");
+        assert!(!wallpaper::is_valid_jpeg(&[0xFF, 0xD8, 0xFF]), "too short");
+        assert!(!wallpaper::is_valid_jpeg(b"\x89PNG\r\n\x1a\n not a jpeg"), "not a JPEG");
+
+        let picture = Wallpaper::picture(jpeg(20_000));
+        let back: Wallpaper = Envelope::new(types::WALLPAPER_IMAGE, &picture)
+            .unwrap()
+            .expect_body(types::WALLPAPER_IMAGE)
+            .unwrap();
+        assert_eq!(back, picture);
+        assert_eq!(back.clone().sanitized(), picture);
+        assert!(!format!("{picture:?}").contains("255, 216"), "never prints the picture");
+
+        for why in wallpaper::WHYS {
+            let none = Wallpaper::without(why);
+            let back: Wallpaper = Envelope::new(types::WALLPAPER_IMAGE, &none).unwrap().body().unwrap();
+            assert_eq!(back.sanitized(), none, "{why}");
+        }
+        // What a PC can't take reads as "none".
+        assert_eq!(Wallpaper::without("melted").sanitized(), Wallpaper::without(wallpaper::NONE));
+        assert_eq!(
+            Wallpaper::picture(jpeg(wallpaper::MAX_BYTES + 1)).sanitized(),
+            Wallpaper::without(wallpaper::NONE)
+        );
+        assert_eq!(
+            Wallpaper::picture(jpeg_dims(wallpaper::MAX_SIDE as u16 + 1, 100, 17)).sanitized(),
+            Wallpaper::without(wallpaper::NONE)
+        );
+        assert_eq!(
+            Wallpaper::picture(b"GIF89a....".to_vec()).sanitized(),
+            Wallpaper::without(wallpaper::NONE)
+        );
+
+        let watch = WallpaperWatch { on: true };
+        let back: WallpaperWatch = Envelope::new(types::WALLPAPER_WATCH, &watch).unwrap().body().unwrap();
+        assert_eq!(back, watch);
+        assert!(
+            types::WALLPAPER_WATCH.starts_with("wallpaper.")
+                && types::WALLPAPER_IMAGE.starts_with("wallpaper.")
+        );
+    }
+
+    #[test]
+    fn wallpaper_messages_read_from_older_and_newer_peers() {
+        // An empty body (or none at all) reads as off and as no picture.
+        let watch: WallpaperWatch = Envelope::empty(types::WALLPAPER_WATCH).body().unwrap();
+        assert_eq!(watch, WallpaperWatch { on: false });
+        let image: Wallpaper = Envelope::empty(types::WALLPAPER_IMAGE).body().unwrap();
+        assert_eq!(image.sanitized(), Wallpaper::without(wallpaper::NONE));
+
+        // A newer phone's fields this version doesn't know are skipped.
+        use ciborium::Value;
+        let newer = Value::Map(vec![
+            (Value::Text("jpeg".into()), Value::Bytes(vec![0xFF, 0xD8, 0xFF, 0xDB, 1, 2, 3])),
+            (Value::Text("why".into()), Value::Text(String::new())),
+            (Value::Text("focus".into()), Value::Array(vec![Value::Float(0.5), Value::Float(0.4)])),
+        ]);
+        let image: Wallpaper = Envelope::new(types::WALLPAPER_IMAGE, &newer).unwrap().body().unwrap();
+        assert_eq!(image.jpeg.as_deref(), Some(&[0xFF, 0xD8, 0xFF, 0xDB, 1, 2, 3][..]));
+        let newer_watch = Value::Map(vec![
+            (Value::Text("on".into()), Value::Bool(true)),
+            (Value::Text("max_side".into()), Value::Integer(720.into())),
+        ]);
+        let watch: WallpaperWatch =
+            Envelope::new(types::WALLPAPER_WATCH, &newer_watch).unwrap().body().unwrap();
+        assert!(watch.on);
+
+        // No picture leaves the picture out on the wire, and no reason leaves `why` out.
+        let bytes =
+            Envelope::new(types::WALLPAPER_IMAGE, &Wallpaper::without(wallpaper::LIVE)).unwrap().to_cbor();
+        let value = Envelope::from_cbor(&bytes).unwrap().body_value().unwrap().unwrap();
+        assert_eq!(value, Value::Map(vec![(Value::Text("why".into()), Value::Text("live".into()))]));
     }
 }

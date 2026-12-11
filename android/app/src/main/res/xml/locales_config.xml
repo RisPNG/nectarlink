@@ -10,6 +10,7 @@
     <locale android:name="de" />
     <locale android:name="ja" />
     <locale android:name="zh-CN" />
+    <locale android:name="zh-TW" />
     <locale android:name="tr" />
     <locale android:name="pt-BR" />
     <locale android:name="vi" />
@@ -17,4 +18,7 @@
     <locale android:name="ru" />
     <locale android:name="pl" />
     <locale android:name="uk" />
+    <locale android:name="id" />
+    <locale android:name="ko" />
+    <locale android:name="ar" />
 </locale-config>

@@ -17,19 +17,21 @@ use std::{
 };
 
 use nectarlink_core::{DeviceId, Error, NodeEvent, WebcamConfig, WebcamSink, WebcamStart};
-use nectarlink_vcam::{
-    DEFAULT_MAPPING_NAME, LOCAL_MAPPING_NAME, SharedFrameMapping, render_placeholder_bgrx,
-};
+#[cfg(not(windows))]
+use nectarlink_vcam::DEFAULT_MAPPING_NAME;
+#[cfg(windows)]
+use nectarlink_vcam::channel::CameraChannel;
+use nectarlink_vcam::{LOCAL_MAPPING_NAME, SharedFrameMapping, render_placeholder_bgrx};
 
 use crate::{
     bridge::{app::describe, native::ffi},
     core_host,
-    settings::Settings,
-    state::Changes,
-    win::{
+    platform::{
         h264::{Decoder, to_bgrx},
         vcam::{self, VirtualCameraHandle},
     },
+    settings::Settings,
+    state::Changes,
 };
 
 /// Stream key used by `VideoView` in `SettingsPage.qml`.
@@ -64,10 +66,28 @@ struct State {
     addon_busy: bool,
     vcam_handle: Option<VirtualCameraHandle>,
     mapping: Option<Arc<SharedFrameMapping>>,
-    /// Whether `mapping` is the camera's global one (else this session's).
+    /// Whether `mapping` is the camera's own (else this session's fallback).
     mapping_global: bool,
-    /// When joining the global one was last tried.
+    /// When joining the camera's mapping was last tried.
     global_tried: Option<std::time::Instant>,
+}
+
+/// Swaps the running virtual camera. On Windows each camera has its own
+/// channel, so a mapping joined for the previous one is let go.
+fn replace_camera(s: &mut State, handle: Option<VirtualCameraHandle>) {
+    s.vcam_handle = handle;
+    #[cfg(windows)]
+    if s.mapping_global {
+        s.mapping = None;
+        s.mapping_global = false;
+        s.global_tried = None;
+    }
+}
+
+/// The channel of the running Windows virtual camera, if any.
+#[cfg(windows)]
+fn camera_channel() -> Option<CameraChannel> {
+    state(|s| s.vcam_handle.as_ref().and_then(|handle| handle.channel().cloned()))
 }
 
 static STATE: Mutex<Option<State>> = Mutex::new(None);
@@ -83,6 +103,8 @@ static PREVIEW_ACTIVE: AtomicBool = AtomicBool::new(false);
 struct PreviewRequests(AtomicU32);
 const HOME_PREVIEW: u32 = 1 << 0;
 const SETTINGS_PREVIEW: u32 = 1 << 1;
+/// The camera window (Discussion 941), which outlives the main window.
+const WINDOW_PREVIEW: u32 = 1 << 2;
 impl PreviewRequests {
     fn set(&self, bit: u32, requested: bool) -> bool {
         let mask = if requested {
@@ -92,8 +114,10 @@ impl PreviewRequests {
         };
         mask != 0
     }
-    fn clear(&self) {
-        self.0.store(0, Ordering::Release);
+    /// Drops the main window's pages' requests; returns whether the
+    /// camera window still wants pictures.
+    fn clear_pages(&self) -> bool {
+        self.0.fetch_and(WINDOW_PREVIEW, Ordering::AcqRel) & WINDOW_PREVIEW != 0
     }
 }
 static PREVIEW_DEMAND: PreviewRequests = PreviewRequests(AtomicU32::new(0));
@@ -175,6 +199,8 @@ pub fn init(settings: &Settings) {
     let h = normalize_height(settings.webcam_height);
     HEIGHT.store(h, Ordering::Relaxed);
     let preferred = settings.webcam_phone.as_deref().and_then(|s| s.parse().ok());
+    #[cfg(target_os = "macos")]
+    vcam::set_status_hook(|| core_host::host().hub.changed(Changes::WEBCAM));
     let registered = vcam::is_registered();
     let vcam_handle = if registered {
         match VirtualCameraHandle::start() {
@@ -190,7 +216,7 @@ pub fn init(settings: &Settings) {
     state(|s| {
         s.preferred_phone = preferred;
         s.addon_registered = registered;
-        s.vcam_handle = vcam_handle;
+        replace_camera(s, vcam_handle);
     });
     if registered {
         refresh_idle_frame();
@@ -209,10 +235,7 @@ pub fn shutdown() {
 }
 
 fn save_settings(update: impl FnOnce(&mut Settings)) {
-    let dir = &core_host::host().data_dir;
-    let mut s = Settings::load(dir);
-    update(&mut s);
-    if let Err(e) = s.save(dir) {
+    if let Err(e) = Settings::update(&core_host::host().data_dir, update) {
         tracing::warn!(error = %e, "can't save webcam settings");
     }
 }
@@ -353,8 +376,75 @@ pub fn addon_busy() -> bool {
     state(|s| s.addon_busy)
 }
 
+/// Whether the add-on can't be set up because this copy of NectarLink isn't
+/// in Program Files, the only place it's registered from on Windows.
+pub fn addon_needs_program_files() -> bool {
+    #[cfg(windows)]
+    {
+        !vcam::installed_in_program_files()
+    }
+    #[cfg(not(windows))]
+    {
+        false
+    }
+}
+
+/// Whether the add-on can't be set up because macOS only installs the camera
+/// extension from an app signed with an Apple Developer ID, and this copy isn't.
+pub fn addon_needs_signed_app() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        !vcam::can_install()
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        false
+    }
+}
+
+/// Whether macOS is waiting for the user to allow the virtual camera in System Settings.
+pub fn addon_needs_approval() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        vcam::awaiting_approval()
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        false
+    }
+}
+
+/// Opens the System Settings page where macOS asks to allow the virtual camera.
+pub fn open_approval_settings() {
+    #[cfg(target_os = "macos")]
+    vcam::open_approval_settings();
+}
+
+/// What the virtual camera set-up is waiting for or why it failed (macOS: the
+/// approval prompt, a missing entitlement); empty when there is nothing to say.
+pub fn addon_status() -> String {
+    #[cfg(target_os = "macos")]
+    {
+        vcam::setup_status()
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        String::new()
+    }
+}
+
 /// Launches the elevated helper (`--register-vcam`) when the user clicks "Set up".
 pub fn setup_addon() {
+    if addon_needs_program_files() {
+        // The helper would refuse it: don't ask for administrator rights for nothing.
+        tracing::warn!("virtual camera: NectarLink isn't installed in Program Files; not asking");
+        return;
+    }
+    if addon_needs_signed_app() {
+        // macOS would refuse the request: Settings already says what it needs.
+        tracing::warn!("virtual camera: this build isn't signed to install the camera extension; not asking");
+        return;
+    }
     let already_busy = state(|s| {
         if s.addon_busy {
             return true;
@@ -366,8 +456,8 @@ pub fn setup_addon() {
         return;
     }
     core_host::host().hub.changed(Changes::WEBCAM);
-    vcam::run_elevated(vcam::REGISTER_ARG, |_ok| {
-        let registered = vcam::is_registered();
+    vcam::run_elevated(vcam::REGISTER_ARG, |ok| {
+        let registered = settle_registration(ok, true);
         let handle = if registered {
             VirtualCameraHandle::start()
                 .inspect_err(|e| tracing::warn!(error = %e, "can't start virtual camera session"))
@@ -379,10 +469,13 @@ pub fn setup_addon() {
             s.addon_busy = false;
             s.addon_registered = registered;
             if handle.is_some() {
-                s.vcam_handle = handle;
+                replace_camera(s, handle);
             }
         });
+        core_host::refresh_capabilities();
         core_host::host().hub.changed(Changes::WEBCAM);
+        // `addon.vcam` is in the capabilities only while it's registered: tell the phones.
+        core_host::refresh_capabilities();
     });
 }
 
@@ -393,21 +486,37 @@ pub fn remove_addon() {
             return true;
         }
         s.addon_busy = true;
-        s.vcam_handle = None;
+        replace_camera(s, None);
         false
     });
     if already_busy {
         return;
     }
     core_host::host().hub.changed(Changes::WEBCAM);
-    vcam::run_elevated(vcam::UNREGISTER_ARG, |_ok| {
-        let registered = vcam::is_registered();
+    vcam::run_elevated(vcam::UNREGISTER_ARG, |ok| {
+        let registered = settle_registration(ok, false);
         state(|s| {
             s.addon_busy = false;
             s.addon_registered = registered;
         });
+        core_host::refresh_capabilities();
         core_host::host().hub.changed(Changes::WEBCAM);
+        core_host::refresh_capabilities();
     });
+}
+
+/// Whether the virtual camera is registered once a set-up (`want` true) or
+/// removal finished. On macOS the system's list can trail the request by a
+/// moment, so when `done` it looks again for up to 5 seconds before it gives up.
+fn settle_registration(done: bool, want: bool) -> bool {
+    for _ in 0..10 {
+        let registered = vcam::is_registered();
+        if !done || registered == want {
+            return registered;
+        }
+        std::thread::sleep(Duration::from_millis(500));
+    }
+    vcam::is_registered()
 }
 
 fn phone_name_for(device: Option<DeviceId>) -> String {
@@ -415,24 +524,35 @@ fn phone_name_for(device: Option<DeviceId>) -> String {
     core_host::host().hub.read(|s| s.name_of(&id).unwrap_or_default())
 }
 
-/// The shared mapping to publish frames into: the camera's global one as soon
-/// as it exists (the camera creates it when an app first opens it, so look
-/// again every second until then), else this session's.
+/// Joins the camera's own frame mapping once it exists, trying at most once a
+/// second. On Windows that's the running camera's private channel, which its
+/// media source creates when an app first opens the camera.
+fn join_camera_mapping(s: &mut State) {
+    let due = s.global_tried.is_none_or(|at| at.elapsed() >= std::time::Duration::from_secs(1));
+    if s.mapping_global || !due {
+        return;
+    }
+    s.global_tried = Some(std::time::Instant::now());
+    #[cfg(windows)]
+    let joined = s
+        .vcam_handle
+        .as_ref()
+        .and_then(|handle| handle.channel())
+        .and_then(|channel| SharedFrameMapping::open_existing(&channel.frame_name()).ok());
+    #[cfg(not(windows))]
+    let joined = SharedFrameMapping::open_or_create(DEFAULT_MAPPING_NAME).ok();
+    if let Some(mapping) = joined {
+        tracing::debug!("joined the virtual camera's frame mapping");
+        s.mapping = Some(Arc::new(mapping));
+        s.mapping_global = true;
+    }
+}
+
+/// The shared mapping to publish frames into: the camera's own as soon as it
+/// exists, else this session's.
 fn mapping() -> Option<Arc<SharedFrameMapping>> {
     state(|s| {
-        let due = s.global_tried.is_none_or(|at| at.elapsed() >= std::time::Duration::from_secs(1));
-        if !s.mapping_global && due {
-            s.global_tried = Some(std::time::Instant::now());
-            #[cfg(windows)]
-            let global_res = SharedFrameMapping::open_existing(DEFAULT_MAPPING_NAME);
-            #[cfg(not(windows))]
-            let global_res = SharedFrameMapping::open_or_create(DEFAULT_MAPPING_NAME);
-            if let Ok(global) = global_res {
-                tracing::debug!("joined the virtual camera's frame mapping");
-                s.mapping = Some(Arc::new(global));
-                s.mapping_global = true;
-            }
-        }
+        join_camera_mapping(s);
         if s.mapping.is_none() {
             s.mapping = SharedFrameMapping::open_or_create(LOCAL_MAPPING_NAME).ok().map(Arc::new);
         }
@@ -440,23 +560,11 @@ fn mapping() -> Option<Arc<SharedFrameMapping>> {
     })
 }
 
-/// Updates the camera's global mapping (if a camera client has opened it)
+/// Updates the camera's own mapping (if a camera client has opened it)
 /// without allocating the 33 MB local fallback mapping while idle.
 fn idle_mapping() -> Option<Arc<SharedFrameMapping>> {
     state(|s| {
-        let due = s.global_tried.is_none_or(|at| at.elapsed() >= std::time::Duration::from_secs(1));
-        if !s.mapping_global && due {
-            s.global_tried = Some(std::time::Instant::now());
-            #[cfg(windows)]
-            let global_res = SharedFrameMapping::open_existing(DEFAULT_MAPPING_NAME);
-            #[cfg(not(windows))]
-            let global_res = SharedFrameMapping::open_or_create(DEFAULT_MAPPING_NAME);
-            if let Ok(global) = global_res {
-                tracing::debug!("joined the virtual camera's frame mapping");
-                s.mapping = Some(Arc::new(global));
-                s.mapping_global = true;
-            }
-        }
+        join_camera_mapping(s);
         s.mapping.clone()
     })
 }
@@ -493,6 +601,7 @@ pub fn set_preview_visible(owner: &str, active: bool) {
     let bit = match owner {
         "home" => HOME_PREVIEW,
         "settings" => SETTINGS_PREVIEW,
+        "window" => WINDOW_PREVIEW,
         _ => return,
     };
     set_preview_demand(bit, active);
@@ -512,10 +621,10 @@ fn set_preview_demand(bit: u32, requested: bool) {
 }
 
 /// Releases the idle preview image and any local-only shared mapping when the
-/// main window closes to the tray.
+/// main window closes to the tray. An open camera window keeps its pictures.
 pub fn release_idle_resources() {
-    PREVIEW_DEMAND.clear();
-    PREVIEW_ACTIVE.store(false, Ordering::Release);
+    let window_wants = PREVIEW_DEMAND.clear_pages();
+    PREVIEW_ACTIVE.store(window_wants, Ordering::Release);
     let is_streaming = state(|s| {
         let streaming = matches!(s.phase, Phase::Streaming { .. });
         if !streaming && !s.mapping_global {
@@ -523,7 +632,7 @@ pub fn release_idle_resources() {
         }
         streaming
     });
-    if !is_streaming {
+    if !is_streaming && !window_wants {
         ffi::video_clear(PREVIEW_STREAM);
     }
 }
@@ -566,6 +675,9 @@ pub fn start(device: Option<DeviceId>) {
         if let Err(e) = node.webcam_start(device, options).await {
             let reason = match e {
                 Error::Denied => "Webcam is turned off for this phone.".to_owned(),
+                Error::Unsupported if crate::bridge::app::on_bluetooth(device) => {
+                    crate::bridge::app::needs_network()
+                }
                 Error::Unsupported => {
                     "This phone's app doesn't support Webcam yet. Update NectarLink on the phone.".into()
                 }
@@ -759,7 +871,7 @@ pub fn supports_hevc() -> bool {
 #[cfg(windows)]
 pub fn probe_hevc() -> bool {
     *HEVC_SUPPORTED.get_or_init(|| {
-        let supported = crate::win::h264::Decoder::supports_hardware("h265");
+        let supported = crate::platform::h264::Decoder::supports_hardware("h265");
         tracing::info!(supported, "HEVC decoder probe");
         supported
     })
@@ -771,14 +883,16 @@ fn decode(device: DeviceId, items: &Receiver<Item>, waiting: &AtomicUsize) {
         Err(e) => {
             tracing::error!(error = %e, "no H.264 decoder for webcam");
             state(|s| {
-                s.phase = Phase::Ended { reason: "This PC can't decode the phone's camera video.".into() };
+                s.phase = Phase::Ended {
+                    reason: crate::i18n::tr!("Webcam", "This PC can't decode the phone's camera video."),
+                };
             });
             refresh_idle_frame();
             core_host::host().hub.changed(Changes::WEBCAM);
             return;
         }
     };
-    tracing::info!(gpu = decoder.on_gpu(), "webcam decoder ready");
+    tracing::info!(gpu = decoder.gpu_known(), "webcam decoder ready");
     let keyframe_please = || {
         if let Some(node) = core_host::node() {
             core_host::spawn(async move { node.webcam_keyframe(device).await });
@@ -792,6 +906,10 @@ fn decode(device: DeviceId, items: &Receiver<Item>, waiting: &AtomicUsize) {
     #[cfg(windows)]
     let mut gpu_publisher = nectarlink_vcam::gpu::GpuPublisher::new();
     #[cfg(windows)]
+    gpu_publisher.set_channel(camera_channel());
+    #[cfg(windows)]
+    let mut last_channel_check = Instant::now();
+    #[cfg(windows)]
     let mut shared_transport = false;
 
     while let Ok(item) = items.recv() {
@@ -801,7 +919,7 @@ fn decode(device: DeviceId, items: &Receiver<Item>, waiting: &AtomicUsize) {
                     match Decoder::new_gpu(&config.codec) {
                         Ok(next) => {
                             decoder = next;
-                            tracing::info!(codec = %config.codec, gpu = decoder.on_gpu(), "webcam decoder changed");
+                            tracing::info!(codec = %config.codec, gpu = decoder.gpu_known(), "webcam decoder changed");
                         }
                         Err(error) => {
                             tracing::error!(codec = %config.codec, %error, "negotiated webcam decoder unavailable");
@@ -845,6 +963,12 @@ fn decode(device: DeviceId, items: &Receiver<Item>, waiting: &AtomicUsize) {
                     let preview = PREVIEW_ACTIVE.load(Ordering::Relaxed);
                     #[cfg(not(windows))]
                     let published = false;
+                    // Follow the camera if it's set up or removed mid-stream.
+                    #[cfg(windows)]
+                    if last_channel_check.elapsed() >= Duration::from_secs(1) {
+                        gpu_publisher.set_channel(camera_channel());
+                        last_channel_check = Instant::now();
+                    }
                     #[cfg(windows)]
                     let published = if !flip {
                         match picture.gpu_surface() {
@@ -892,7 +1016,9 @@ fn decode(device: DeviceId, items: &Receiver<Item>, waiting: &AtomicUsize) {
                     if flip {
                         mirror_bgrx_in_place(&mut bgrx, src_w, src_h);
                     }
-                    if local_mapping.is_none() && last_mapping_check.elapsed() >= Duration::from_secs(1) {
+                    // Look again each second: the camera's own mapping appears
+                    // once an app opens the camera, and a new camera has a new one.
+                    if last_mapping_check.elapsed() >= Duration::from_secs(1) {
                         local_mapping = mapping();
                         last_mapping_check = Instant::now();
                     }
@@ -946,8 +1072,22 @@ mod tests {
         assert!(requests.set(HOME_PREVIEW, false));
         assert!(!requests.set(SETTINGS_PREVIEW, false));
         assert!(requests.set(HOME_PREVIEW, true));
-        requests.clear();
+        assert!(!requests.clear_pages());
         assert!(!requests.set(SETTINGS_PREVIEW, false));
+    }
+
+    #[test]
+    fn the_camera_window_keeps_its_pictures_when_the_main_window_closes() {
+        let requests = PreviewRequests(AtomicU32::new(0));
+        assert!(requests.set(HOME_PREVIEW, true));
+        assert!(requests.set(WINDOW_PREVIEW, true));
+        assert!(requests.clear_pages());
+        // Home's request went with the main window; the window's stays.
+        assert!(!requests.set(WINDOW_PREVIEW, false));
+        assert!(requests.set(SETTINGS_PREVIEW, true));
+        assert!(requests.set(WINDOW_PREVIEW, true));
+        assert!(requests.set(SETTINGS_PREVIEW, false));
+        assert!(!requests.set(WINDOW_PREVIEW, false));
     }
 
     #[test]

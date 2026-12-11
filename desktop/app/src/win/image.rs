@@ -3,6 +3,8 @@
 //! (PNG, or a device-independent bitmap) to PNG for sending, and a PNG or
 //! JPEG from a phone to pixels for pasting.
 
+#![allow(unsafe_code)]
+
 use windows::{
     Win32::{
         Graphics::Imaging::{
@@ -11,7 +13,7 @@ use windows::{
             WICDecodeMetadataCacheOnDemand,
         },
         System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, STATFLAG_NONAME, STREAM_SEEK_SET},
-        UI::Shell::SHCreateMemStream,
+        UI::{Shell::SHCreateMemStream, WindowsAndMessaging::HICON},
     },
     core::{Error, HRESULT, Result},
 };
@@ -61,6 +63,13 @@ pub fn decode(bytes: &[u8]) -> Result<Bitmap> {
             )?;
             let (mut width, mut height) = (0, 0);
             converter.GetSize(&mut width, &mut height)?;
+            // A compressed image can describe far more pixels than its bytes
+            // suggest; without a cap, allocating them can take the app down.
+            // Linux uses the same 100 MP ceiling (400 MB of BGRA pixels).
+            const MAX_PIXELS: u64 = 100_000_000;
+            if u64::from(width) * u64::from(height) > MAX_PIXELS {
+                return Err(invalid("image too large"));
+            }
             let len = (width as usize).checked_mul(height as usize).and_then(|n| n.checked_mul(4));
             let mut bgra = vec![0u8; len.ok_or_else(|| invalid("image too large"))?];
             converter.CopyPixels(std::ptr::null(), width * 4, &mut bgra)?;
@@ -91,6 +100,48 @@ pub fn encode_png(bitmap: &Bitmap) -> Result<Vec<u8>> {
             let frame = frame.ok_or_else(|| invalid("no frame"))?;
             frame.Initialize(None)?;
             frame.WriteSource(&source, std::ptr::null())?;
+            frame.Commit()?;
+            encoder.Commit()?;
+
+            let mut stat = Default::default();
+            stream.Stat(&mut stat, STATFLAG_NONAME)?;
+            let mut png = vec![0u8; usize::try_from(stat.cbSize).map_err(|_| invalid("too large"))?];
+            stream.Seek(0, STREAM_SEEK_SET, None)?;
+            let mut read = 0;
+            stream
+                .Read(png.as_mut_ptr().cast(), u32::try_from(png.len()).unwrap_or(u32::MAX), Some(&mut read))
+                .ok()?;
+            png.truncate(read as usize);
+            Ok(png)
+        }
+    })
+}
+
+/// Encodes a Windows `HICON` as a PNG file with alpha preserved.
+pub fn encode_hicon_png(hicon: HICON) -> Result<Vec<u8>> {
+    with_com(|| {
+        // SAFETY: WIC calls on a live HICON and COM interfaces; the memory
+        // stream is read back within its reported byte size.
+        unsafe {
+            let factory = factory()?;
+            let source = factory.CreateBitmapFromHICON(hicon)?;
+            let converter = factory.CreateFormatConverter()?;
+            converter.Initialize(
+                &source,
+                &GUID_WICPixelFormat32bppBGRA,
+                WICBitmapDitherTypeNone,
+                None,
+                0.0,
+                WICBitmapPaletteTypeCustom,
+            )?;
+            let stream = SHCreateMemStream(None).ok_or_else(|| invalid("no memory stream"))?;
+            let encoder = factory.CreateEncoder(&GUID_ContainerFormatPng, std::ptr::null())?;
+            encoder.Initialize(&stream, WICBitmapEncoderNoCache)?;
+            let mut frame = None;
+            encoder.CreateNewFrame(&mut frame, std::ptr::null_mut())?;
+            let frame = frame.ok_or_else(|| invalid("no frame"))?;
+            frame.Initialize(None)?;
+            frame.WriteSource(&converter, std::ptr::null())?;
             frame.Commit()?;
             encoder.Commit()?;
 

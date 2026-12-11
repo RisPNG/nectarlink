@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -61,11 +62,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -87,6 +83,8 @@ import app.nectarlink.android.clipboard.PhoneClipboard
 import app.nectarlink.android.core.Core
 import app.nectarlink.android.core.Device
 import app.nectarlink.android.ui.home.openTimelineFile
+import app.nectarlink.android.ui.icons.NectarIconSize
+import app.nectarlink.android.ui.icons.NectarIcons
 import app.nectarlink.android.ui.home.shareTimelineFile
 import app.nectarlink.android.ui.home.timelineDayLabel
 import app.nectarlink.android.ui.theme.glassModalContainerColor
@@ -105,7 +103,8 @@ private const val NOTES_STEP = 250
  * the other way round, oldest at the top, with the files, photos and
  * recordings sent between the two among them. What the other device sent
  * sits on the left, this phone's on the right; a tap on a note copies,
- * changes or deletes it, one on a file opens, shares or removes it.
+ * changes or deletes it, one on a file opens, shares or removes it. Pictures
+ * open in a viewer here and videos play here (#766).
  */
 @Composable
 fun ChatScreen(
@@ -161,6 +160,9 @@ fun ChatScreen(
     var editingId by rememberSaveable(device.id) { mutableStateOf<String?>(null) }
     var sending by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<ChatNote?>(null) }
+    // The pictures in the viewer and the one shown, or the video playing.
+    var viewing by remember(device.id) { mutableStateOf<Pair<List<ChatAttachment>, Int>?>(null) }
+    var playing by remember(device.id) { mutableStateOf<ChatAttachment?>(null) }
 
     // The note being changed is gone (deleted on the other device): nothing left to change.
     LaunchedEffect(items, loaded) {
@@ -228,6 +230,14 @@ fun ChatScreen(
                                 attachment = chatItem,
                                 deviceName = device.name,
                                 time = timeFormat.format(Date(chatItem.timestamp * 1000L)),
+                                onView = {
+                                    scope.launch {
+                                        val pictures = withContext(Dispatchers.IO) { chatPictures(items, ::onThisPhone) }
+                                        val at = pictures.indexOfFirst { it.entryId == chatItem.entryId }
+                                        if (at >= 0) viewing = pictures to at
+                                    }
+                                },
+                                onPlay = { playing = chatItem },
                                 onAction = { action ->
                                     val target = chatItem.singleTarget
                                     when (action) {
@@ -303,6 +313,13 @@ fun ChatScreen(
         )
     }
 
+    viewing?.let { (pictures, at) ->
+        ChatPictureViewer(pictures = pictures, startIndex = at, deviceName = device.name, onDismiss = { viewing = null })
+    }
+    playing?.let { video ->
+        ChatVideoPlayer(video = video, deviceName = device.name, onDismiss = { playing = null })
+    }
+
     deleting?.let { note ->
         AlertDialog(
             onDismissRequest = { deleting = null },
@@ -341,7 +358,7 @@ private fun ChatHeader(device: Device, onBack: () -> Unit) {
     ) {
         IconButton(onClick = onBack) {
             Icon(
-                painter = painterResource(R.drawable.ic_back),
+                painter = painterResource(NectarIcons.Back),
                 contentDescription = stringResource(R.string.action_back),
             )
         }
@@ -444,9 +461,10 @@ private fun NoteBubble(
 }
 
 /**
- * A file, photo or recording in the chat: a thumbnail for an image or video
- * on this phone, else an icon, with its name and size. A tap opens, shares
- * or removes it.
+ * A file, photo or recording in the chat, with its name and size. A picture
+ * or video on this phone shows large; a tap opens a picture in the viewer and
+ * plays a video here (#766). Anything else shows an icon, and a tap opens,
+ * shares or removes it. A long press always offers those.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -454,6 +472,8 @@ private fun AttachmentBubble(
     attachment: ChatAttachment,
     deviceName: String,
     time: String,
+    onView: () -> Unit,
+    onPlay: () -> Unit,
     onAction: (AttachmentAction) -> Unit,
 ) {
     val context = LocalContext.current
@@ -488,10 +508,45 @@ private fun AttachmentBubble(
         stringResource(R.string.chat_note_from, deviceName, time, summary)
     }
     val optionsLabel = stringResource(R.string.chat_file_options)
+    val tap = attachmentTap(look, onPhone = onPhone && target != null)
+    val tapLabel = when (tap) {
+        AttachmentTap.View -> stringResource(R.string.chat_view_picture)
+        AttachmentTap.Play -> stringResource(R.string.chat_play_video)
+        AttachmentTap.Menu -> optionsLabel
+    }
     val shape = if (mine) {
         RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 20.dp, bottomEnd = 6.dp)
     } else {
         RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 6.dp, bottomEnd = 20.dp)
+    }
+    // Its name, and its size and time under it.
+    val details: @Composable (Modifier) -> Unit = { detailsModifier ->
+        Column(detailsModifier) {
+            Text(
+                attachment.name,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (meta.isNotEmpty()) {
+                    Text(
+                        meta,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = LocalContentColor.current.copy(alpha = 0.72f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(
+                    time,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = LocalContentColor.current.copy(alpha = 0.72f),
+                )
+            }
+        }
     }
     Box(Modifier.fillMaxWidth()) {
         Box(
@@ -506,14 +561,53 @@ private fun AttachmentBubble(
                 contentColor = if (mine) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier
                     .combinedClickable(
-                        onClickLabel = optionsLabel,
+                        onClickLabel = tapLabel,
                         onLongClickLabel = optionsLabel,
                         onLongClick = { menuOpen = true },
-                        onClick = { menuOpen = true },
+                        onClick = {
+                            when (tap) {
+                                AttachmentTap.View -> onView()
+                                AttachmentTap.Play -> onPlay()
+                                AttachmentTap.Menu -> menuOpen = true
+                            }
+                        },
                     )
                     .clearAndSetSemantics { contentDescription = described },
             ) {
-                Row(
+                val large = thumbnail
+                if (large != null && tap != AttachmentTap.Menu) {
+                    // A picture or video on this phone, large.
+                    Column(Modifier.width(LARGE_PREVIEW_DP.dp).padding(4.dp)) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Image(
+                                bitmap = large,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .aspectRatio(previewRatio(large.width, large.height))
+                                    .clip(RoundedCornerShape(16.dp)),
+                            )
+                            if (look == AttachmentLook.Video) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(52.dp)
+                                        .clip(RoundedCornerShape(26.dp))
+                                        .background(Color.Black.copy(alpha = 0.6f)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        painter = painterResource(NectarIcons.Play),
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(NectarIconSize.Lg),
+                                    )
+                                }
+                            }
+                        }
+                        details(Modifier.padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 4.dp))
+                    }
+                } else Row(
                     modifier = Modifier.padding(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -535,7 +629,12 @@ private fun AttachmentBubble(
                                         .background(Color.Black.copy(alpha = 0.55f)),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    Icon(PlayIcon, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+                                    Icon(
+                                        painter = painterResource(NectarIcons.Play),
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(NectarIconSize.Xs),
+                                    )
                                 }
                             }
                         }
@@ -545,39 +644,14 @@ private fun AttachmentBubble(
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
-                                imageVector = if (look == AttachmentLook.Audio) AudioIcon else FileIcon,
+                                painter = painterResource(if (look == AttachmentLook.Audio) NectarIcons.Music else NectarIcons.File),
                                 contentDescription = null,
-                                modifier = Modifier.size(26.dp),
+                                modifier = Modifier.size(NectarIconSize.Lg),
                             )
                         }
                     }
                     Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f, fill = false).padding(end = 6.dp)) {
-                        Text(
-                            attachment.name,
-                            style = MaterialTheme.typography.bodyMedium,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (meta.isNotEmpty()) {
-                                Text(
-                                    meta,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = LocalContentColor.current.copy(alpha = 0.72f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f, fill = false),
-                                )
-                                Spacer(Modifier.width(8.dp))
-                            }
-                            Text(
-                                time,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = LocalContentColor.current.copy(alpha = 0.72f),
-                            )
-                        }
-                    }
+                    details(Modifier.weight(1f, fill = false).padding(end = 6.dp))
                 }
             }
             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
@@ -618,9 +692,9 @@ private fun AttachButton(enabled: Boolean, onAttach: (List<Uri>) -> Unit) {
     Box {
         IconButton(onClick = { menuOpen = true }, enabled = enabled) {
             Icon(
-                imageVector = AttachIcon,
+                painter = painterResource(NectarIcons.Add),
                 contentDescription = stringResource(R.string.chat_attach),
-                modifier = Modifier.size(24.dp),
+                modifier = Modifier.size(NectarIconSize.Lg),
             )
         }
         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
@@ -642,11 +716,19 @@ private fun AttachButton(enabled: Boolean, onAttach: (List<Uri>) -> Unit) {
     }
 }
 
-/** Thumbnails already made, by target. */
-private val thumbnailCache = LruCache<String, ImageBitmap>(48)
+/** Thumbnails already made, by target, up to about 24 MB of them. */
+private val thumbnailCache = object : LruCache<String, ImageBitmap>(24 * 1024) {
+    override fun sizeOf(key: String, value: ImageBitmap): Int = (value.width * value.height * 4 / 1024).coerceAtLeast(1)
+}
 
-/** The longest side of a thumbnail, in pixels. */
-private const val THUMB_PX = 256
+/** The longest side of a thumbnail, in pixels: sharp at the large preview's width. */
+private const val THUMB_PX = 640
+
+/** How wide a picture or video shows in the chat. */
+private const val LARGE_PREVIEW_DP = 240
+
+/** A file on this phone: a `content://` URI, or a path that's still there. */
+private fun onThisPhone(target: String): Boolean = target.startsWith("content://") || File(target).exists()
 
 /** A small picture of the image or video at [target] (a path or a `content://` URI), or null. */
 private suspend fun loadThumbnail(
@@ -765,72 +847,12 @@ private fun Composer(
                     modifier = Modifier.size(48.dp),
                 ) {
                     Icon(
-                        imageVector = SendIcon,
+                        painter = painterResource(NectarIcons.Send),
                         contentDescription = stringResource(if (editing) R.string.chat_save else R.string.chat_send),
-                        modifier = Modifier.size(22.dp),
+                        modifier = Modifier.size(NectarIconSize.Md),
                     )
                 }
             }
         }
     }
-}
-
-private val SendIcon: ImageVector by lazy {
-    ImageVector.Builder(
-        name = "ChatSend",
-        defaultWidth = 24.dp,
-        defaultHeight = 24.dp,
-        viewportWidth = 24f,
-        viewportHeight = 24f,
-    ).addPath(
-        pathData = PathParser().parsePathString("M12,19V5 M6,11L12,5L18,11").toNodes(),
-        fill = null,
-        stroke = SolidColor(Color.White),
-        strokeLineWidth = 2.2f,
-        strokeLineCap = StrokeCap.Round,
-        strokeLineJoin = StrokeJoin.Round,
-    ).build()
-}
-
-/** A stroked 24 by 24 icon from [path]. */
-private fun strokeIcon(name: String, path: String): ImageVector =
-    ImageVector.Builder(
-        name = name,
-        defaultWidth = 24.dp,
-        defaultHeight = 24.dp,
-        viewportWidth = 24f,
-        viewportHeight = 24f,
-    ).addPath(
-        pathData = PathParser().parsePathString(path).toNodes(),
-        fill = null,
-        stroke = SolidColor(Color.White),
-        strokeLineWidth = 1.8f,
-        strokeLineCap = StrokeCap.Round,
-        strokeLineJoin = StrokeJoin.Round,
-    ).build()
-
-private val AttachIcon: ImageVector by lazy { strokeIcon("ChatAttach", "M12,5V19 M5,12H19") }
-
-private val FileIcon: ImageVector by lazy {
-    strokeIcon("ChatFile", "M6,3H14L19,8V20A1,1 0 0,1 18,21H6A1,1 0 0,1 5,20V4A1,1 0 0,1 6,3Z M14,3V8H19")
-}
-
-private val AudioIcon: ImageVector by lazy {
-    strokeIcon(
-        "ChatAudio",
-        "M9,18V6L19,4V16 M9,18A2.5,2.5 0 1,1 4,18A2.5,2.5 0 1,1 9,18Z M19,16A2.5,2.5 0 1,1 14,16A2.5,2.5 0 1,1 19,16Z",
-    )
-}
-
-private val PlayIcon: ImageVector by lazy {
-    ImageVector.Builder(
-        name = "ChatPlay",
-        defaultWidth = 24.dp,
-        defaultHeight = 24.dp,
-        viewportWidth = 24f,
-        viewportHeight = 24f,
-    ).addPath(
-        pathData = PathParser().parsePathString("M8,5L19,12L8,19Z").toNodes(),
-        fill = SolidColor(Color.White),
-    ).build()
 }

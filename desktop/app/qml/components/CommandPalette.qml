@@ -69,11 +69,26 @@ Item {
         onActivated: AppController.closeCommandPalette()
     }
 
+    MouseArea {
+        anchors.fill: parent
+        enabled: palette.visible
+        acceptedButtons: Qt.NoButton
+        hoverEnabled: true
+        onWheel: (wheel) => wheel.accepted = true
+    }
+    TapHandler {
+        enabled: palette.visible
+        acceptedButtons: Qt.AllButtons
+        gesturePolicy: TapHandler.WithinBounds
+    }
+
     Rectangle {
         id: scrim
         anchors.fill: parent
         color: Qt.rgba(0, 0, 0, Theme.dark ? 0.52 : 0.28)
         TapHandler {
+            enabled: palette.visible
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
             onTapped: (eventPoint) => {
                 const p = card.mapFromItem(scrim, eventPoint.position)
                 const inside = p.x >= 0 && p.y >= 0 && p.x <= card.width && p.y <= card.height
@@ -83,8 +98,12 @@ Item {
         }
     }
 
+    // In a short window the card can reach the top bar: there it's the card, not a drag handle.
+    CaptionHole { target: card }
+
     Rectangle {
         id: card
+        objectName: "commandPaletteCard"
         anchors.horizontalCenter: parent.horizontalCenter
         y: Math.max(56, Math.round(parent.height * 0.12))
         width: Math.min(580, parent.width - 48)
@@ -109,9 +128,8 @@ Item {
                     anchors.left: parent.left
                     anchors.leftMargin: 18
                     anchors.verticalCenter: parent.verticalCenter
-                    width: 18
-                    height: 18
-                    path: Icons.search
+                    size: 20
+                    name: Icons.search
                     color: Theme.surfaceContentVariant
                 }
 
@@ -125,7 +143,7 @@ Item {
 
                     Txt {
                         anchors.verticalCenter: parent.verticalCenter
-                        visible: searchInput.text.length === 0
+                        visible: Theme.hintShown(searchInput)
                         text: qsTr("Type a command, contact, or app…")
                         role: "body"
                         muted: true
@@ -136,7 +154,9 @@ Item {
                         anchors.fill: parent
                         verticalAlignment: TextInput.AlignVCenter
                         font.family: Theme.fontUi
-                        font.pixelSize: 15
+                        font.variableAxes: Theme.fieldAxes
+                        font.pixelSize: Theme.textPx(15)
+                        renderType: Theme.textRenderType
                         color: Theme.surfaceContent
                         selectionColor: Theme.primaryContainer
                         selectedTextColor: Theme.primaryContainerContent
@@ -237,6 +257,7 @@ Item {
                 width: parent.width
                 height: palette.items.length > 0 ? Math.min(resultsList.contentHeight + 12, 360) : 72
 
+                WheelScroll { flick: resultsList }
                 ListView {
                     id: resultsList
                     anchors.fill: parent
@@ -249,6 +270,7 @@ Item {
 
                     delegate: Rectangle {
                         id: row
+                        objectName: "commandPaletteRow_" + index
                         required property var modelData
                         required property int index
                         readonly property bool selected: index === palette.selectedIndex
@@ -298,9 +320,8 @@ Item {
 
                             Icon {
                                 anchors.centerIn: parent
-                                width: 16
-                                height: 16
-                                path: (row.modelData.icon && Icons[row.modelData.icon])
+                                size: 18
+                                name: (row.modelData.icon && Icons[row.modelData.icon])
                                     ? Icons[row.modelData.icon]
                                     : Icons.terminal
                                 color: row.selected ? Theme.primaryContainerContent : Theme.surfaceContent

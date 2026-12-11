@@ -9,6 +9,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyInfo
 import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
+import android.util.Log
 import androidx.annotation.RequiresApi
 import app.nectarlink.core.LinuxUnlockAttempt
 import app.nectarlink.core.UnlockRefusal
@@ -19,7 +20,6 @@ import java.security.KeyPairGenerator
 import java.security.KeyStore
 import java.security.MessageDigest
 import java.security.PrivateKey
-import java.security.ProviderException
 import java.security.Signature
 import java.security.interfaces.ECPublicKey
 import java.security.spec.ECGenParameterSpec
@@ -45,6 +45,7 @@ internal object LinuxUnlockKeys {
     private const val STORE = "AndroidKeyStore"
     private const val PREFS = "linux_unlock_keys"
     private const val ALIAS = "nl-linux-unlock-"
+    private const val LOG_TAG = "NectarLinkUnlock"
     private val enrollmentProof = "nectarlink/linux-unlock/enrollment/v1\u0000".toByteArray(Charsets.US_ASCII)
 
     private fun pcPrefix(pc: String) = "$ALIAS$pc-"
@@ -96,12 +97,18 @@ internal object LinuxUnlockKeys {
                 } else {
                     val alias = account + UUID.randomUUID()
                     stagedAlias = alias
-                    val (signature, publicKey) = createKey(alias)
+                    val (signature, publicKey) = try {
+                        createKey(alias)
+                    } catch (err: Exception) {
+                        // Not "turn it on": it's on, and this phone's key storage said no.
+                        Log.w(LOG_TAG, "no Linux unlock key", err)
+                        UnlockPrompts.keyRefused(context, pcName)
+                        throw err
+                    }
                     Triple(alias, signature, encodeLinuxUnlockPublicKey(publicKey.w))
                 }
             }
             val authorized = UnlockPrompts.askToSign(context, pcName, userName, signature, remainingMs(), attempt, confirmed)
-                ?: throw UnlockRefusal.Declined()
             val fingerprint = synchronized(this) {
                 remainingMs()
                 val store = keyStore()
@@ -163,17 +170,29 @@ internal object LinuxUnlockKeys {
         }
     }
 
+    /**
+     * A new signing key at [alias], in StrongBox when the phone has it, else
+     * in the regular key storage: some keystores refuse StrongBox in other
+     * ways than `StrongBoxUnavailableException`, or make the key and then
+     * refuse it, the same as for a Windows PC's key (#578).
+     */
     @RequiresApi(Build.VERSION_CODES.R)
     private fun createKey(alias: String): Pair<Signature, ECPublicKey> {
-        val key = try {
-            generateKey(alias, strongBox = true)
-        } catch (_: ProviderException) {
-            generateKey(alias, strongBox = false)
-        }
-        val info = KeyFactory.getInstance(KeyProperties.KEY_ALGORITHM_EC, STORE)
-            .getKeySpec(key.private, KeyInfo::class.java)
-        if (!info.isUserAuthenticationRequirementEnforcedBySecureHardware) throw UnlockRefusal.Unsupported()
-        return signer(key.private) to (key.public as ECPublicKey)
+        val (made, strongBox) = UnlockKeys.strongBoxOrNot(
+            make = { strongBox ->
+                val key = generateKey(alias, strongBox)
+                val info = KeyFactory.getInstance(KeyProperties.KEY_ALGORITHM_EC, STORE)
+                    .getKeySpec(key.private, KeyInfo::class.java)
+                if (!info.isUserAuthenticationRequirementEnforcedBySecureHardware) throw UnlockRefusal.Unsupported()
+                signer(key.private) to (key.public as ECPublicKey)
+            },
+            strongBoxFailed = { e ->
+                Log.w(LOG_TAG, "StrongBox refused the Linux unlock key, trying the regular key storage", e)
+                runCatching { keyStore().deleteEntry(alias) }
+            },
+        )
+        Log.i(LOG_TAG, if (strongBox) "Linux unlock key made in StrongBox" else "Linux unlock key made in the regular key storage")
+        return made
     }
 
     @RequiresApi(Build.VERSION_CODES.R)
@@ -209,9 +228,10 @@ internal object LinuxUnlockKeys {
             val alias = record.getString("alias")
             if (!alias.startsWith(account)) throw UnlockRefusal.KeyGone()
             val key = keyStore().getKey(alias, null) as? PrivateKey ?: throw UnlockRefusal.KeyGone()
+            // Declined, or Dismissed when the prompt closed without an answer (#929).
             val authorized = UnlockPrompts.askToSign(
                 context, record.getString("pc"), record.getString("user"), signer(key), timeoutMs, attempt,
-            ) ?: throw UnlockRefusal.Declined()
+            )
             return synchronized(this) {
                 if (attempt?.isCancelled() == true) throw UnlockRefusal.Declined()
                 if (prefs(context).getString(account, null) != stored) throw UnlockRefusal.KeyGone()

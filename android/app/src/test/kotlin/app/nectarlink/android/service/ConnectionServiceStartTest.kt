@@ -2,6 +2,8 @@
 package app.nectarlink.android.service
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ConnectionServiceStartTest {
@@ -77,5 +79,49 @@ class ConnectionServiceStartTest {
                 fromForeground = false,
             ),
         )
+    }
+
+    @Test
+    fun `skips start when already running in foreground`() {
+        assertEquals(
+            ConnectionService.StartStrategy.SKIP,
+            ConnectionService.resolveStartStrategy(
+                backgroundServiceEnabled = true,
+                usbOnlyEnabled = false,
+                usbConnected = false,
+                fromForeground = false,
+                alreadyRunning = true,
+            ),
+        )
+        assertEquals(
+            ConnectionService.StartStrategy.SKIP,
+            ConnectionService.resolveStartStrategy(
+                backgroundServiceEnabled = true,
+                usbOnlyEnabled = false,
+                usbConnected = false,
+                fromForeground = true,
+                alreadyRunning = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `promotes before stop only when foreground start has not entered foreground`() {
+        assertTrue(ConnectionService.shouldPromoteBeforeStop(requiresForeground = true, foregroundStarted = false))
+        assertFalse(ConnectionService.shouldPromoteBeforeStop(requiresForeground = true, foregroundStarted = true))
+        assertFalse(ConnectionService.shouldPromoteBeforeStop(requiresForeground = false, foregroundStarted = false))
+        assertFalse(ConnectionService.shouldPromoteBeforeStop(requiresForeground = false, foregroundStarted = true))
+    }
+
+    @Test
+    fun `usb wake counts as foreground start even without extra flag`() {
+        assertTrue(
+            ConnectionService.intentRequiresForeground(
+                action = ConnectionService.ACTION_USB_WAKE,
+                foregroundExtra = false,
+            ),
+        )
+        assertTrue(ConnectionService.intentRequiresForeground(action = null, foregroundExtra = true))
+        assertFalse(ConnectionService.intentRequiresForeground(action = null, foregroundExtra = false))
     }
 }

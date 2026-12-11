@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
+import QtQuick.Window
 import QtQml
 import QtQml.Models
 import app.nectarlink
@@ -19,17 +20,26 @@ QtObject {
             item.restoreAndBringToFront()
         }
     }
+    // Plain Wayland lets no app place a window at a screen position, so without
+    // wlr-layer-shell the dot would open wherever the compositor puts it
+    // (tiled, on Hyprland) and never follow the phone. Enable it when
+    // layer-shell is active; otherwise it stays off on Wayland, while the X11
+    // backend (QT_QPA_PLATFORM=xcb) shows it (docs/guide/known-limitations.md).
     readonly property Loader laserLoader: Loader {
         active: AppController.laserActive
+            && (!Qt.platform.pluginName.startsWith("wayland") || AppController.layerShellSupported)
         source: active ? "qrc:/qt/qml/app/nectarlink/qml/LaserOverlay.qml" : ""
     }
     property var islandWindow: null
     readonly property Component islandWindowComponent: Component {
-        IslandWindow {}
+        // The main window's frames move the Island's clock while it's open.
+        IslandWindow { mainWindow: app.mainWindow }
     }
 
+    // The floating pill, or on a Mac the Island in the menu bar, whose card
+    // opens from this window too (IslandWindow.qml).
     function syncIslandWindow() {
-        if (Preferences.nectarIsland) {
+        if (Preferences.nectarIsland || (Qt.platform.os === "osx" && Preferences.menuBarStatus)) {
             if (!app.islandWindow) {
                 const w = islandWindowComponent.createObject(app)
                 if (w) {
@@ -51,11 +61,71 @@ QtObject {
         ShelfWindow {}
     }
 
+    readonly property var shelfControls: JSON.parse(Preferences.shelfControls || "{}")
+    property rect shelfEdgeZone: Qt.rect(0, 0, 0, 0)
+    property bool shelfEdgeInside: true
+    property bool openingShelfFromEdge: false
+
+    function updateShelfEdge() {
+        const sample = JSON.parse(AppController.shelfEdgeSample() || "[]")
+        let inZone = false
+        let inShelf = false
+        if (sample.length === 6 && sample[2] > 0 && sample[3] > 0) {
+            const [x, y, width, height, pointerX, pointerY] = sample
+            const thickness = Math.min(width, shelfControls.edgeThickness)
+            const span = Math.max(1, Math.round(height * shelfControls.edgeHeight / 100))
+            shelfEdgeZone = Qt.rect(shelfControls.edgeLeft ? x : x + width - thickness,
+                y + Math.round((height - span) * shelfControls.edgeOffset / 100), thickness, span)
+            function contains(rect) {
+                return pointerX >= rect.x && pointerX < rect.x + rect.width
+                    && pointerY >= rect.y && pointerY < rect.y + rect.height
+            }
+            inZone = contains(shelfEdgeZone)
+            inShelf = Boolean(shelfWindow && contains(shelfWindow))
+            if (inZone && !shelfEdgeInside && !AppController.shelfOpen) {
+                openingShelfFromEdge = true
+                AppController.openShelfFromEdge()
+                openingShelfFromEdge = false
+            }
+            shelfEdgeInside = inZone
+        } else {
+            shelfEdgeZone = Qt.rect(0, 0, 0, 0)
+            // Require a fresh entry after a fullscreen app or game.
+            shelfEdgeInside = true
+        }
+        if (!inZone && !inShelf && shelfWindow && shelfWindow.edgeCanDismiss)
+            shelfWindow.dismiss()
+    }
+
+    readonly property Timer shelfEdgeTimer: Timer {
+        interval: 120
+        repeat: true
+        running: Qt.platform.os === "windows" && Boolean(app.shelfControls.edgeEnabled)
+        onTriggered: app.updateShelfEdge()
+        onRunningChanged: {
+            if (!running) {
+                app.shelfEdgeZone = Qt.rect(0, 0, 0, 0)
+                app.shelfEdgeInside = true
+                if (app.shelfWindow && app.shelfWindow.edgeCanDismiss)
+                    app.shelfWindow.dismiss()
+            }
+        }
+    }
+
+    readonly property ShelfEdgeIndicator shelfEdgeIndicator: ShelfEdgeIndicator {
+        zone: app.shelfEdgeZone
+        style: app.shelfControls.edgeIndicator || "off"
+        shelfOpen: AppController.shelfOpen
+    }
+
     function syncShelfWindow() {
         if (AppController.shelfOpen) {
             trayTrimTimer.stop()
             if (!app.shelfWindow) {
-                const w = shelfWindowComponent.createObject(app)
+                const w = shelfWindowComponent.createObject(app, {
+                    edgeZone: app.openingShelfFromEdge ? app.shelfEdgeZone : Qt.rect(0, 0, 0, 0),
+                    edgeOnLeft: Boolean(app.shelfControls.edgeLeft)
+                })
                 if (w) {
                     app.shelfWindow = w
                 } else {
@@ -67,7 +137,94 @@ QtObject {
                 app.shelfWindow.destroy()
                 app.shelfWindow = null
             }
-            if (!app.mainWindow && Object.keys(app.openMirrors).length === 0)
+            if (!app.mainWindow && Object.keys(app.openMirrors).length === 0 && !AppController.mediaFlyoutOpen && !AppController.edgeDropOpen
+                    && !Webcam.windowOpen)
+                trayTrimTimer.restart()
+        }
+    }
+
+    property var mediaFlyoutWindow: null
+    readonly property Component mediaFlyoutWindowComponent: Component {
+        MediaFlyoutWindow {}
+    }
+
+    function syncMediaFlyoutWindow() {
+        if (AppController.mediaFlyoutOpen) {
+            trayTrimTimer.stop()
+            if (!app.mediaFlyoutWindow) {
+                const w = mediaFlyoutWindowComponent.createObject(app, {
+                    initialNoActivate: AppController.mediaFlyoutNoActivate
+                })
+                if (w) {
+                    w.openAppRequested.connect(app.showMain)
+                    app.mediaFlyoutWindow = w
+                } else {
+                    console.warn("MediaFlyoutWindow createObject failed:", mediaFlyoutWindowComponent.errorString())
+                }
+            }
+        } else {
+            if (app.mediaFlyoutWindow) {
+                app.mediaFlyoutWindow.destroy()
+                app.mediaFlyoutWindow = null
+            }
+            if (!app.mainWindow && Object.keys(app.openMirrors).length === 0 && !AppController.shelfOpen && !AppController.edgeDropOpen
+                    && !Webcam.windowOpen)
+                trayTrimTimer.restart()
+        }
+    }
+
+    // The phone's camera in a window of its own (Discussion 941), while
+    // Webcam.windowOpen says so.
+    property var cameraWindow: null
+    readonly property Component cameraWindowComponent: Component {
+        CameraWindow {}
+    }
+
+    function syncCameraWindow() {
+        if (Webcam.windowOpen) {
+            trayTrimTimer.stop()
+            if (!app.cameraWindow) {
+                const w = cameraWindowComponent.createObject(app)
+                if (w) {
+                    app.cameraWindow = w
+                } else {
+                    console.warn("CameraWindow createObject failed:", cameraWindowComponent.errorString())
+                }
+            }
+        } else {
+            if (app.cameraWindow) {
+                app.cameraWindow.destroy()
+                app.cameraWindow = null
+            }
+            if (!app.mainWindow && Object.keys(app.openMirrors).length === 0 && !AppController.shelfOpen && !AppController.mediaFlyoutOpen
+                    && !AppController.edgeDropOpen)
+                trayTrimTimer.restart()
+        }
+    }
+
+    property var edgeDropWindow: null
+    readonly property Component edgeDropWindowComponent: Component {
+        EdgeDropWindow {}
+    }
+
+    function syncEdgeDropWindow() {
+        if (AppController.edgeDropOpen) {
+            trayTrimTimer.stop()
+            if (!app.edgeDropWindow) {
+                const w = edgeDropWindowComponent.createObject(app)
+                if (w) {
+                    app.edgeDropWindow = w
+                } else {
+                    console.warn("EdgeDropWindow createObject failed:", edgeDropWindowComponent.errorString())
+                }
+            }
+        } else {
+            if (app.edgeDropWindow) {
+                app.edgeDropWindow.destroy()
+                app.edgeDropWindow = null
+            }
+            if (!app.mainWindow && Object.keys(app.openMirrors).length === 0 && !AppController.shelfOpen && !AppController.mediaFlyoutOpen
+                    && !Webcam.windowOpen)
                 trayTrimTimer.restart()
         }
     }
@@ -102,7 +259,8 @@ QtObject {
                 }
             }
         }
-        if (!app.mainWindow && Object.keys(current).length === 0 && !AppController.shelfOpen)
+        if (!app.mainWindow && Object.keys(current).length === 0 && !AppController.shelfOpen && !AppController.mediaFlyoutOpen && !AppController.edgeDropOpen
+                && !Webcam.windowOpen)
             trayTrimTimer.restart()
     }
     readonly property bool startMinimized: Qt.application.arguments.indexOf("--minimized") >= 0
@@ -111,7 +269,8 @@ QtObject {
     readonly property Timer trayTrimTimer: Timer {
         interval: 350
         onTriggered: {
-            if (!app.mainWindow && Object.keys(app.openMirrors).length === 0 && !AppController.shelfOpen) {
+            if (!app.mainWindow && Object.keys(app.openMirrors).length === 0 && !AppController.shelfOpen && !AppController.mediaFlyoutOpen && !AppController.edgeDropOpen
+                    && !Webcam.windowOpen) {
                 gc()
                 AppController.trimWorkingSet()
             }
@@ -119,6 +278,8 @@ QtObject {
     }
 
     function showMain() {
+        if (AppController.mediaFlyoutOpen)
+            AppController.closeMediaFlyout(false)
         AppController.setDockVisible(true)
         trayTrimTimer.stop()
         if (!mainLoader.active || !mainLoader.item) {
@@ -129,11 +290,42 @@ QtObject {
         }
     }
 
+    // A tray click set to Show or hide window (#914, #992): hides the main
+    // window when it's showing, the way closing it does, else shows it. Where
+    // closing would quit, it's minimized instead.
+    function toggleMain() {
+        const win = mainLoader.active ? mainLoader.item : null
+        if (win && win.visible && win.visibility !== Window.Minimized) {
+            if (Preferences.closeToTray && AppController.hasTray())
+                win.closeAfterAll()
+            else
+                win.showMinimized()
+        } else {
+            showMain()
+        }
+    }
+
+    // Every Quit (#814): at once when nothing live would stop, otherwise the
+    // main window opens to ask. Without a window to ask in, it quits.
+    readonly property QuitFlow quitFlow: QuitFlow {}
+    function askToQuit() {
+        app.quitFlow.ask((lines) => {
+            app.showMain()
+            return app.mainWindow ? app.mainWindow.showQuitSheet(lines) : false
+        })
+    }
+
+    // The main window closed for good: MainWindow.handleClose() already chose
+    // to keep running, or NectarLink is on its way out.
     function onMainClosed() {
         if (mainLoader.active && mainLoader.item)
             mainLoader.item.saveWindowState()
-        if (!Preferences.closeToTray) {
-            Qt.quit()
+        // Asked to quit, the Dock's Quit, logout: the app ends on its own.
+        if (AppController.isQuitting())
+            return
+        // Nowhere to keep running (no tray on this Linux desktop).
+        if (!Preferences.closeToTray || !AppController.hasTray()) {
+            AppController.quitNow()
             return
         }
         // On macOS the Dock icon goes too: the menu bar icon is all that's left.
@@ -149,10 +341,19 @@ QtObject {
 
     Component.onCompleted: {
         Mirror.windowsChanged.connect(app.syncMirrorWindows)
+        Mirror.focusRequested.connect(key => {
+            const window = app.openMirrors[key]
+            if (window)
+                window.bringToFront()
+        })
         AppController.shelfOpenChanged.connect(app.syncShelfWindow)
         Preferences.nectarIslandChanged.connect(app.syncIslandWindow)
+        Preferences.menuBarStatusChanged.connect(app.syncIslandWindow)
         app.syncMirrorWindows()
         app.syncShelfWindow()
+        app.syncMediaFlyoutWindow()
+        app.syncCameraWindow()
+        app.syncEdgeDropWindow()
         app.syncIslandWindow()
         if (!startMinimized) {
             showMain()
@@ -173,6 +374,8 @@ QtObject {
     readonly property Connections controller: Connections {
         target: AppController
         function onActivateRequested() { app.showMain() }
+        function onToggleMainRequested() { app.toggleMain() }
+        function onQuitAsked() { app.askToQuit() }
         function onQuitRequested() {
             if (mainLoader.active && mainLoader.item)
                 mainLoader.item.saveWindowState()
@@ -194,6 +397,21 @@ QtObject {
         }
         function onShelfOpenChanged() {
             app.syncShelfWindow()
+        }
+        function onMediaFlyoutOpenChanged() {
+            app.syncMediaFlyoutWindow()
+        }
+        function onEdgeDropOpenChanged() {
+            app.syncEdgeDropWindow()
+        }
+    }
+
+    readonly property Connections cameraWindowRequests: Connections {
+        target: Webcam
+        function onWindowOpenChanged() { app.syncCameraWindow() }
+        function onWindowRaiseRequested() {
+            if (app.cameraWindow)
+                app.cameraWindow.bringToFront()
         }
     }
 }

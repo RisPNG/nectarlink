@@ -156,8 +156,8 @@ mod tests {
             codec: MIRROR_PCM.into(),
             rate: 48_000,
             channels: 2,
-            capture: None,
             routes: None,
+            capture: None,
         };
         assert!(matches_request(None, &config));
         assert!(!matches_request(Some(&request), &config));

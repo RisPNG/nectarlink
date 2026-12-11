@@ -11,6 +11,8 @@
 //! 4. Subprocess fallbacks (`ydotool`, `wtype`, `xdotool`), piping text via stdin
 //!    so typed strings never appear in `/proc/<pid>/cmdline`.
 
+#![allow(unsafe_code)]
+
 use std::{
     cell::RefCell,
     collections::HashMap,
@@ -20,14 +22,16 @@ use std::{
     sync::{Arc, Mutex, OnceLock},
 };
 
-use nectarlink_core::{ButtonAction, KeyMod, MouseButton, PowerAction, SlideAction, TouchAction};
+use nectarlink_core::{
+    ButtonAction, KeyMod, MirrorInput, MouseButton, PowerAction, SlideAction, TouchAction,
+};
 
 // ---- Linux `/dev/uinput` kernel ABI constants ----
-const EV_SYN: u16 = 0x00;
-const EV_KEY: u16 = 0x01;
+pub(super) const EV_SYN: u16 = 0x00;
+pub(super) const EV_KEY: u16 = 0x01;
 const EV_REL: u16 = 0x02;
 
-const SYN_REPORT: u16 = 0x00;
+pub(super) const SYN_REPORT: u16 = 0x00;
 
 const REL_X: u16 = 0x00;
 const REL_Y: u16 = 0x01;
@@ -40,35 +44,47 @@ const BTN_MIDDLE: u16 = 0x112;
 
 const BUS_USB: u16 = 0x03;
 
-const UI_DEV_CREATE: c_ulong = 0x5501;
-const UI_DEV_DESTROY: c_ulong = 0x5502;
-const UI_DEV_SETUP: c_ulong = 0x405c_5503;
-const UI_SET_EVBIT: c_ulong = 0x4004_5564;
-const UI_SET_KEYBIT: c_ulong = 0x4004_5565;
+pub(super) const UI_DEV_CREATE: c_ulong = 0x5501;
+pub(super) const UI_DEV_DESTROY: c_ulong = 0x5502;
+pub(super) const UI_DEV_SETUP: c_ulong = 0x405c_5503;
+pub(super) const UI_SET_EVBIT: c_ulong = 0x4004_5564;
+pub(super) const UI_SET_KEYBIT: c_ulong = 0x4004_5565;
 const UI_SET_RELBIT: c_ulong = 0x4004_5566;
 
 #[repr(C)]
-struct InputId {
-    bustype: u16,
-    vendor: u16,
-    product: u16,
-    version: u16,
+pub(super) struct InputId {
+    pub(super) bustype: u16,
+    pub(super) vendor: u16,
+    pub(super) product: u16,
+    pub(super) version: u16,
 }
 
 #[repr(C)]
-struct UinputSetup {
-    id: InputId,
-    name: [u8; 80],
-    ff_effects_max: u32,
+pub(super) struct UinputSetup {
+    pub(super) id: InputId,
+    pub(super) name: [u8; 80],
+    pub(super) ff_effects_max: u32,
 }
 
 #[repr(C)]
-struct InputEvent {
-    tv_sec: libc::time_t,
-    tv_usec: libc::suseconds_t,
-    type_: u16,
-    code: u16,
-    value: i32,
+pub(super) struct InputEvent {
+    pub(super) tv_sec: libc::time_t,
+    pub(super) tv_usec: libc::suseconds_t,
+    pub(super) type_: u16,
+    pub(super) code: u16,
+    pub(super) value: i32,
+}
+
+/// Opens `/dev/uinput` (or its older path) to make a virtual input device.
+pub(super) fn open_uinput() -> Option<c_int> {
+    for path in [c"/dev/uinput", c"/dev/input/uinput"] {
+        // SAFETY: `path` is a valid null-terminated C string.
+        let fd = unsafe { libc::open(path.as_ptr(), libc::O_WRONLY | libc::O_NONBLOCK | libc::O_CLOEXEC) };
+        if fd >= 0 {
+            return Some(fd);
+        }
+    }
+    None
 }
 
 struct UinputDevice {
@@ -77,20 +93,7 @@ struct UinputDevice {
 
 impl UinputDevice {
     fn open() -> Option<Self> {
-        let paths = [c"/dev/uinput", c"/dev/input/uinput"];
-        let mut fd = -1;
-        for path in paths {
-            // SAFETY: `path` is a valid null-terminated C string.
-            let opened =
-                unsafe { libc::open(path.as_ptr(), libc::O_WRONLY | libc::O_NONBLOCK | libc::O_CLOEXEC) };
-            if opened >= 0 {
-                fd = opened;
-                break;
-            }
-        }
-        if fd < 0 {
-            return None;
-        }
+        let fd = open_uinput()?;
 
         // SAFETY: `fd` is an open `/dev/uinput` descriptor; ioctl configures supported event bits.
         unsafe {
@@ -313,17 +316,24 @@ pub(crate) struct RemoteDesktopPortal {
     conn: zbus::blocking::Connection,
     session_path: zbus::zvariant::OwnedObjectPath,
     stream: Option<(u32, i32, i32)>,
+    // Independent of the standalone pointer; None also prevents late input after a switch.
+    screencast_pointer: Mutex<Option<InputState>>,
 }
 
 impl RemoteDesktopPortal {
     pub(crate) fn for_screencast(
         conn: zbus::blocking::Connection,
         session_path: zbus::zvariant::OwnedObjectPath,
-        node_id: u32,
-        (width, height): (u32, u32),
+        stream: Option<(u32, (u32, u32))>,
     ) -> Self {
         // ScreenCast dimensions come from positive i32 values.
-        Self { conn, session_path, stream: Some((node_id, width as i32, height as i32)) }
+        let stream = stream.map(|(node_id, (width, height))| (node_id, width as i32, height as i32));
+        Self {
+            conn,
+            session_path,
+            stream,
+            screencast_pointer: Mutex::new(stream.map(|_| InputState::default())),
+        }
     }
 
     fn connect() -> Option<Self> {
@@ -400,7 +410,7 @@ impl RemoteDesktopPortal {
             start_reply.body().deserialize::<zbus::zvariant::OwnedObjectPath>().ok().map(|p| p.to_string());
         Self::wait_portal_response(&mut iter, start_req_path.as_deref())?;
 
-        Some(Self { conn, session_path, stream: None })
+        Some(Self { conn, session_path, stream: None, screencast_pointer: Mutex::new(None) })
     }
 
     fn wait_portal_response(
@@ -449,6 +459,58 @@ impl RemoteDesktopPortal {
                 &(&self.session_path, &opts, stream, f64::from(x), f64::from(y)),
             )
             .is_ok()
+    }
+
+    /// Keeps motion and the following action on the same portal, without global fallbacks.
+    pub(crate) fn screencast_pointer(&self, input: MirrorInput, allowed: impl FnOnce() -> bool + Send) {
+        super::non_tokio(|| {
+            let mut pointer = self.screencast_pointer.lock().unwrap_or_else(|e| e.into_inner());
+            let (Some(state), Some((_, width, height))) = (pointer.as_mut(), self.stream) else { return };
+            if !allowed() {
+                return;
+            }
+            let left = i32::from(BTN_LEFT);
+            match input {
+                // One pointer, as everywhere on this PC (`mirror.touch.multi` isn't offered).
+                MirrorInput::Touch { action, x, y, pointer: 0 } => match action {
+                    TouchAction::Down if !state.held_left && self.move_absolute(x, y, width, height) => {
+                        // A failed reply can still mean the down event was sent.
+                        state.held_left = true;
+                        self.button(left, true);
+                    }
+                    TouchAction::Move if state.held_left => {
+                        self.move_absolute(x, y, width, height);
+                    }
+                    TouchAction::Up if state.held_left => {
+                        self.move_absolute(x, y, width, height);
+                        state.held_left = !self.button(left, false);
+                    }
+                    _ => {}
+                },
+                MirrorInput::Scroll { x, y, dx, dy } => {
+                    let (nx, ny) = state.accumulate_scroll(dx, dy);
+                    if (nx != 0 || ny != 0) && self.move_absolute(x, y, width, height) {
+                        self.scroll(nx, ny);
+                    }
+                }
+                _ => {}
+            }
+        });
+    }
+
+    /// Releases an in-progress touch. Retiring a capture also disables its pointer binding.
+    pub(crate) fn reset_screencast_pointer(&self, retire: bool) -> bool {
+        super::non_tokio(|| {
+            let mut pointer = self.screencast_pointer.lock().unwrap_or_else(|e| e.into_inner());
+            let Some(state) = pointer.as_mut() else { return true };
+            let released = !state.held_left || self.button(i32::from(BTN_LEFT), false);
+            if retire {
+                *pointer = None;
+            } else if released {
+                *state = InputState::default();
+            }
+            released
+        })
     }
 
     fn button(&self, evdev_btn: i32, down: bool) -> bool {
@@ -692,7 +754,7 @@ fn with_xtest<F: FnOnce(&X11TestApi, *mut c_void)>(f: F) -> bool {
     }
 }
 
-fn uinput_writable() -> bool {
+pub(super) fn uinput_writable() -> bool {
     std::fs::OpenOptions::new().write(true).open("/dev/uinput").is_ok()
         || std::fs::OpenOptions::new().write(true).open("/dev/input/uinput").is_ok()
 }
@@ -834,7 +896,7 @@ fn run_with_stdin(program: &str, args: &[&str], input: &[u8]) -> bool {
     child.wait().is_ok_and(|s| s.success())
 }
 
-fn display_dimensions() -> (i32, i32) {
+pub(super) fn display_dimensions() -> (i32, i32) {
     let mut sx = 0;
     let mut sy = 0;
     let mut sw = 0;
@@ -1768,6 +1830,179 @@ pub fn close_switcher() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[derive(Debug, PartialEq)]
+    enum PortalCall {
+        Key(&'static str, i32, u32),
+        Motion(u32, f64, f64),
+        Button(i32, u32),
+        Scroll(u32, i32),
+    }
+
+    #[derive(Clone)]
+    struct MockRemoteDesktop(Arc<Mutex<Vec<PortalCall>>>);
+
+    #[zbus::interface(name = "org.freedesktop.portal.RemoteDesktop")]
+    impl MockRemoteDesktop {
+        fn notify_keyboard_keycode(
+            &self,
+            _session_handle: zbus::zvariant::OwnedObjectPath,
+            _options: HashMap<String, zbus::zvariant::OwnedValue>,
+            keycode: i32,
+            state: u32,
+        ) {
+            self.0.lock().unwrap().push(PortalCall::Key("keycode", keycode, state));
+        }
+
+        fn notify_keyboard_keysym(
+            &self,
+            _session_handle: zbus::zvariant::OwnedObjectPath,
+            _options: HashMap<String, zbus::zvariant::OwnedValue>,
+            keysym: i32,
+            state: u32,
+        ) {
+            self.0.lock().unwrap().push(PortalCall::Key("keysym", keysym, state));
+        }
+
+        fn notify_pointer_motion_absolute(
+            &self,
+            _session_handle: zbus::zvariant::OwnedObjectPath,
+            _options: HashMap<String, zbus::zvariant::OwnedValue>,
+            stream: u32,
+            x: f64,
+            y: f64,
+        ) -> zbus::fdo::Result<()> {
+            self.0.lock().unwrap().push(PortalCall::Motion(stream, x, y));
+            if x == 0.0 {
+                return Err(zbus::fdo::Error::Failed("test motion failure".into()));
+            }
+            Ok(())
+        }
+
+        fn notify_pointer_button(
+            &self,
+            _session_handle: zbus::zvariant::OwnedObjectPath,
+            _options: HashMap<String, zbus::zvariant::OwnedValue>,
+            button: i32,
+            state: u32,
+        ) {
+            self.0.lock().unwrap().push(PortalCall::Button(button, state));
+        }
+
+        fn notify_pointer_axis_discrete(
+            &self,
+            _session_handle: zbus::zvariant::OwnedObjectPath,
+            _options: HashMap<String, zbus::zvariant::OwnedValue>,
+            axis: u32,
+            steps: i32,
+        ) {
+            self.0.lock().unwrap().push(PortalCall::Scroll(axis, steps));
+        }
+    }
+
+    #[tokio::test]
+    async fn screencast_portal_scopes_pointer_but_not_keyboard_to_a_stream() {
+        use std::io::BufRead;
+
+        let calls = Arc::new(Mutex::new(Vec::new()));
+        let mut daemon = match Command::new("dbus-daemon")
+            .args(["--session", "--nofork", "--print-address=1"])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+        {
+            Ok(daemon) => daemon,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                eprintln!("skipped: dbus-daemon isn't installed");
+                return;
+            }
+            Err(error) => panic!("can't start dbus-daemon: {error}"),
+        };
+        let mut address = String::new();
+        std::io::BufReader::new(daemon.stdout.take().unwrap()).read_line(&mut address).unwrap();
+        let address = address.trim().to_owned();
+        struct PrivateBus(std::process::Child);
+        impl Drop for PrivateBus {
+            fn drop(&mut self) {
+                let _ = self.0.kill();
+                let _ = self.0.wait();
+            }
+        }
+        let _private_bus = PrivateBus(daemon);
+
+        let _server = zbus::connection::Builder::address(address.as_str())
+            .unwrap()
+            .name("org.freedesktop.portal.Desktop")
+            .unwrap()
+            .serve_at("/org/freedesktop/portal/desktop", MockRemoteDesktop(calls.clone()))
+            .unwrap()
+            .build()
+            .await
+            .unwrap();
+
+        let calls_from_client = calls.clone();
+        let client_address = address;
+        tokio::task::spawn_blocking(move || {
+            let conn = zbus::blocking::connection::Builder::address(client_address.as_str())
+                .unwrap()
+                .build()
+                .unwrap();
+            let session_path =
+                zbus::zvariant::OwnedObjectPath::try_from("/org/freedesktop/portal/session/test").unwrap();
+            let portal =
+                |stream| RemoteDesktopPortal::for_screencast(conn.clone(), session_path.clone(), stream);
+
+            let keyboard = portal(None);
+            assert!(keyboard.keycode(28, true));
+            assert!(keyboard.keysym(0xff0d, true));
+            let touch = |action, x| MirrorInput::Touch { action, x, y: 0.5, pointer: 0 };
+            keyboard.screencast_pointer(touch(TouchAction::Down, 0.5), || true);
+
+            let first = portal(Some((41, (101, 201))));
+            first.screencast_pointer(touch(TouchAction::Down, 0.5), || false);
+            first.screencast_pointer(touch(TouchAction::Down, 0.5), || true);
+            assert!(first.reset_screencast_pointer(false)); // Turning off remote input releases the press.
+            first.screencast_pointer(touch(TouchAction::Up, 0.5), || true);
+            first.screencast_pointer(touch(TouchAction::Down, 0.5), || true);
+            assert!(first.reset_screencast_pointer(true));
+            first.screencast_pointer(touch(TouchAction::Down, 0.5), || true);
+
+            let second = portal(Some((42, (201, 401))));
+            second.screencast_pointer(touch(TouchAction::Up, 0.5), || true);
+            second.screencast_pointer(touch(TouchAction::Down, 0.0), || true);
+            second.screencast_pointer(touch(TouchAction::Down, 0.5), || true);
+            second.screencast_pointer(touch(TouchAction::Up, 0.0), || true);
+            let scroll = |x| MirrorInput::Scroll { x, y: 0.5, dx: 0.0, dy: 1.0 };
+            second.screencast_pointer(scroll(0.0), || true);
+            second.screencast_pointer(scroll(0.5), || true);
+
+            use PortalCall::*;
+            let left = i32::from(BTN_LEFT);
+            assert_eq!(
+                *calls_from_client.lock().unwrap(),
+                [
+                    Key("keycode", 28, 1),
+                    Key("keysym", 0xff0d, 1),
+                    Motion(41, 50.0, 100.0),
+                    Button(left, 1),
+                    Button(left, 0),
+                    Motion(41, 50.0, 100.0),
+                    Button(left, 1),
+                    Button(left, 0),
+                    Motion(42, 0.0, 200.0),
+                    Motion(42, 100.0, 200.0),
+                    Button(left, 1),
+                    Motion(42, 0.0, 200.0),
+                    Button(left, 0),
+                    Motion(42, 0.0, 200.0),
+                    Motion(42, 100.0, 200.0),
+                    Scroll(0, 1),
+                ]
+            );
+        })
+        .await
+        .unwrap();
+    }
 
     #[test]
     fn resolves_named_keys_and_shortcuts() {

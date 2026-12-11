@@ -8,7 +8,7 @@ use crate::error::ActionError;
 
 /// Folder names that hold keys, logins or browser data. Matched anywhere in
 /// the resolved path, ignoring case.
-const NEVER: [&str; 11] = [
+const NEVER: [&str; 18] = [
     ".ssh",
     ".gnupg",
     ".aws",
@@ -21,18 +21,27 @@ const NEVER: [&str; 11] = [
     // Thunderbird's profiles on Linux, and Codex's login.
     ".thunderbird",
     ".codex",
+    // Chrome's and Edge's profiles on Linux (also in snap and Flatpak), and
+    // GNOME's keyrings.
+    "google-chrome",
+    "google-chrome-beta",
+    "google-chrome-unstable",
+    "microsoft-edge",
+    "microsoft-edge-beta",
+    "microsoft-edge-dev",
+    "keyrings",
 ];
 
 /// File names that are logins, wherever they are.
-const NEVER_FILES: [&str; 6] =
-    [".git-credentials", ".netrc", "_netrc", ".npmrc", ".pypirc", ".credentials.json"];
+const NEVER_FILES: [&str; 7] =
+    [".git-credentials", ".netrc", "_netrc", ".npmrc", ".pypirc", ".credentials.json", ".env"];
 
 /// File extensions of password vaults and certificate keys.
 const NEVER_EXTENSIONS: [&str; 5] = ["kdbx", "kdb", "pem", "p12", "pfx"];
 
 /// Folder pairs for browser profiles, apps' logins and data (GitHub's CLI,
 /// Signal, Thunderbird) and NectarLink's own data (its keys and tokens).
-const NEVER_PAIRS: [(&str, &str); 13] = [
+const NEVER_PAIRS: [(&str, &str); 19] = [
     (".config", "gh"),
     ("roaming", "signal"),
     (".config", "signal"),
@@ -44,6 +53,14 @@ const NEVER_PAIRS: [(&str, &str); 13] = [
     ("microsoft", "edge"),
     ("mozilla", "firefox"),
     ("bravesoftware", "brave-browser"),
+    // Chromium's profile on Linux (Flatpak's config, snap's common), and
+    // browsers whose macOS folder is a single name.
+    (".config", "chromium"),
+    ("config", "chromium"),
+    ("common", "chromium"),
+    ("application support", "chromium"),
+    ("application support", "firefox"),
+    ("application support", "microsoft edge"),
     ("thtbee", "nectarlink"),
     ("app.nectarlink", "nectarlink"),
 ];
@@ -69,6 +86,21 @@ pub fn checked(raw: &str) -> Result<PathBuf, ActionError> {
     Ok(resolved)
 }
 
+/// Refuses a send when anything found inside the folders an agent named is
+/// private: [`checked`] sees only the folder itself, so a home folder that
+/// holds `.ssh` or a browser profile would otherwise go whole.
+pub fn check_contents(files: &[nectarlink_core::OutgoingFile]) -> Result<(), ActionError> {
+    let private =
+        files.iter().any(|f| matches!(&f.source, nectarlink_core::FileSource::Path(p) if is_private(p)));
+    if private {
+        return Err(ActionError::new(
+            crate::error::Code::Denied,
+            "Something in that folder holds keys or logins, so agents can't send it.",
+        ));
+    }
+    Ok(())
+}
+
 fn is_private(path: &Path) -> bool {
     let names: Vec<String> = path
         .components()
@@ -81,7 +113,7 @@ fn is_private(path: &Path) -> bool {
         return true;
     }
     if let Some(file) = names.last() {
-        if NEVER_FILES.contains(&file.as_str()) {
+        if NEVER_FILES.contains(&file.as_str()) || file.starts_with(".env.") {
             return true;
         }
         if file
@@ -115,6 +147,10 @@ mod tests {
             "/home/bee/.netrc",
             "/home/bee/.npmrc",
             "/home/bee/.pypirc",
+            "/home/bee/project/.env",
+            "/home/bee/project/.env.local",
+            "/home/bee/project/.env.production",
+            "/home/bee/project/.ENV",
             "/home/bee/.config/gh/hosts.yml",
             "/home/bee/.claude/.credentials.json",
             "/home/bee/.codex/auth.json",
@@ -123,6 +159,16 @@ mod tests {
             "/home/bee/.thunderbird/abc.default/logins.json",
             "/home/bee/certs/server.pem",
             "/home/bee/.config/Thunderbird/../../.thunderbird/x/key4.db",
+            "/home/bee/.config/google-chrome/Default/Login Data",
+            "/home/bee/.config/chromium/Default/Cookies",
+            "/home/bee/.config/microsoft-edge/Default/Login Data",
+            "/home/bee/snap/chromium/common/chromium/Default/Cookies",
+            "/home/bee/.var/app/com.google.Chrome/config/google-chrome/Default/Cookies",
+            "/home/bee/.var/app/org.chromium.Chromium/config/chromium/Default/Cookies",
+            "/Users/bee/Library/Application Support/Firefox/Profiles/x.default/logins.json",
+            "/Users/bee/Library/Application Support/Microsoft Edge/Default/Login Data",
+            "/Users/bee/Library/Application Support/Chromium/Default/Cookies",
+            "/home/bee/.local/share/keyrings/login.keyring",
         ] {
             assert!(is_private(Path::new(p)), "{p}");
         }
@@ -132,6 +178,10 @@ mod tests {
             "/home/bee/Documents/Slides.key",
             "/home/bee/Documents/signal/processing.py",
             "/home/bee/Documents/auth.json",
+            "/home/bee/src/chromium/README.md",
+            "/home/bee/Documents/firefox/notes.txt",
+            "/home/bee/project/env.txt",
+            "/home/bee/project/environment.json",
         ] {
             assert!(!is_private(Path::new(p)), "{p}");
         }
@@ -150,6 +200,25 @@ mod tests {
         ] {
             assert!(!is_private(Path::new(p)), "{p}");
         }
+    }
+
+    #[test]
+    fn a_folder_with_keys_inside_is_refused() {
+        let home = tempfile::tempdir().unwrap();
+        let docs = home.path().join("Documents");
+        std::fs::create_dir_all(&docs).unwrap();
+        std::fs::write(docs.join("report.txt"), "x").unwrap();
+        let send = |p: &Path| {
+            let root = checked(&p.to_string_lossy())?;
+            check_contents(&nectarlink_core::outgoing_paths(&[root]).unwrap())
+        };
+        assert!(send(home.path()).is_ok());
+        std::fs::create_dir_all(home.path().join(".ssh")).unwrap();
+        std::fs::write(home.path().join(".ssh").join("id_ed25519"), "key").unwrap();
+        assert_eq!(send(home.path()).unwrap_err().code, crate::error::Code::Denied, "the folder above .ssh");
+        assert!(send(&docs).is_ok(), "a folder beside it");
+        std::fs::write(docs.join("vault.kdbx"), "x").unwrap();
+        assert!(send(&docs).is_err(), "a vault file inside");
     }
 
     #[test]

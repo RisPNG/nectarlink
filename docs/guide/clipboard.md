@@ -12,15 +12,15 @@ NectarLink shares your clipboard between your PC and your Android phone. Copy pl
 | :--- | :--- |
 | **Android Permissions** | No special permission is needed for PC-to-phone clipboard sync or manual phone-to-PC sending. |
 | **Android Power Level** | `Standard` for automatic PC-to-phone sync and one-tap phone-to-PC sending (via Quick Settings tile, share sheet, widget, or app button). `Elevated` enables **automatic background phone-to-PC clipboard sync** whenever you copy text in any Android app. |
-| **Per-Device Toggle** | **Clipboard** (enabled by default in **Settings › Devices** on the PC). |
-| **Network** | Local network, USB cable, or **Connect over mobile data**. If the target device is offline, your latest clipboard send waits in the `Waiting to send` queue (replacing any older queued clip for that device) and arrives automatically on reconnect. |
+| **Per-Device Toggle** | **Clipboard** (enabled by default in **Settings › Clipboard** on the PC). |
+| **Network** | Local network, USB cable, or **Connect over mobile data**. If the target device is offline, your latest clipboard send waits in the `Waiting to send` queue (replacing any older queued clip for that device) and arrives automatically on reconnect. On the phone, a waiting clip shows in a small notice just above the bottom bar, so nothing on Home moves. If it doesn't get through, the phone tries once more while the PC is connected, as long as the clip is under 5 minutes old and you haven't copied anything newer to that PC since; otherwise it's dropped. A clip that still fails shows **Resend** and **Dismiss**. |
 
 ## Step-by-Step Use
 
 ### Copying on Your PC to Paste on Your Phone
 
 1. On your PC, copy any plain text, formatted HTML text, or image (`Ctrl+C`, right-click **Copy**, or `Win+Shift+S` screen snip).
-2. With **Sync clipboard** turned on in **Settings › General** (the default), NectarLink sends the copied content to your connected phone, and to other PCs paired with this one, automatically in the background.
+2. With **Sync clipboard** turned on in **Settings › Clipboard** (the default), NectarLink sends the copied content to your connected phone, and to other PCs paired with this one, automatically in the background.
 3. On your phone, tap **Paste** in any text field or image editor.
 4. You can also send your current PC clipboard manually at any time by clicking **Send clipboard** on the PC Home screen or running **Send clipboard to phone** in the `Command Palette` (`Ctrl+Alt+Space`).
 
@@ -28,19 +28,20 @@ NectarLink shares your clipboard between your PC and your Android phone. Copy pl
 
 Android 10 and newer block background apps from reading the system clipboard unless they run with shell privileges. NectarLink gives you two ways to send your phone's clipboard to your PC:
 
-- **Automatic in the background (with `Elevated`)**: Once you enable `Elevated` (via Wireless Debugging in **Settings › Permissions › Control from your PC** or **Settings › Features & Data › Clipboard › Background clipboard access**), NectarLink's local shell helper listens for clipboard changes and sends copied text to your PC automatically as soon as you tap **Copy** in any app. Copied images go with the one-tap send below.
-- **One-tap manual send (at `Standard` or `Assist`)**: Without `Elevated`, you can send what you copied on your phone using any of four quick surfaces:
-  1. **Quick Settings tile**: Pull down your phone's notification shade and tap the **Send clipboard** tile.
+- **Automatic in the background (with `Elevated`)**: Once you enable `Elevated` (via Wireless Debugging in **Settings › Power and permissions** or **Settings › Clipboard › Background sync**), NectarLink's local shell helper listens for clipboard changes and sends copied text to your PC automatically as soon as you tap **Copy** in any app. Copied images go with the one-tap send below.
+- **One-tap manual send (at `Standard` or `Assist`)**: Without `Elevated`, you can send what you copied on your phone using any of these quick surfaces:
+  1. **Quick Settings tile**: Pull down your phone's notification shade and tap the **Send clipboard** tile. On Android 10 and newer it reads **Not connected** under its name while no PC is, and long-pressing it opens NectarLink.
   2. **Android share sheet**: Select text or an image in any app, tap **Share**, and choose **Send to PC** (or tap your PC's Direct Share icon).
-  3. **Home screen widget**: Tap **Send clip** on the NectarLink **PC quick actions** widget on your Android home screen.
+  3. **Home screen widget**: Tap **Send clipboard** on the NectarLink **Quick actions** widget on your Android home screen.
   4. **Inside the NectarLink app**: Tap **Send clipboard** on the Android Home screen (or in the persistent connection notification).
+  5. **Text selection menu**: Select text in any app and tap **Send to PC** in the menu that pops up over it (on some phones it's under **⋮** or **More**). NectarLink asks once, as it does for shared text, then the text goes to your connected PCs' clipboards without copying it first, and you stay in the app. A link is offered to open on your PC instead. If none is connected, it waits and goes when your PC connects.
 
 ### Copying and Pasting Files (`Ctrl+C` / `Ctrl+V`)
 
 NectarLink bridges Windows file clipboard drops (`CF_HDROP`) with file transfers:
 
 - **PC to phone**: If you copy one or more files in Windows File Explorer (`Ctrl+C`) and click **Send clipboard** in NectarLink, those files are transferred straight to your phone.
-- **Phone to PC**: When **Copy received files** is enabled in **Settings › General** (the default), small files and photos you send from your phone to your PC are saved to `Downloads\Nectarlink` and automatically placed onto your Windows clipboard as file drops so you can press `Ctrl+V` straight into an email, chat window, document, or folder.
+- **Phone to PC**: When **Copy received files** is enabled in **Settings › Files** (the default), small files and photos you send from your phone to your PC are saved to the folder chosen in **Settings › Files › Save received files in** (`Downloads\Nectarlink` by default) and automatically placed onto your Windows clipboard as file drops so you can press `Ctrl+V` straight into an email, chat window, document, or folder.
 
 ### Smart Context Chips
 
@@ -54,39 +55,46 @@ When a text clip arrives from a paired device and matches a recognizable pattern
 | **Parcel Tracking Number** (UPS, FedEx, USPS, DHL) | **Track**: Opens the carrier tracking page for that package. |
 | **Email Address** | **Email**: Starts a new email to that address in your default mail client. |
 
-You can turn these suggestions off at any time in **Settings › General › Suggest clipboard actions** on the PC or **Settings › Features & Data › Clipboard › Suggest actions for copied text** on Android.
+You can turn these suggestions off at any time in **Settings › Clipboard › Suggest clipboard actions** on the PC or **Settings › Clipboard › Suggest actions for copied text** on Android.
 
 ### Using Clipboard History
 
-Both the Windows app and the Android app keep an optional encrypted local **Clipboard history** of the last 50 text and image clips shared between your devices:
+Desktop and Android keep optional encrypted local **Clipboard history** for text and image clips shared between your devices: the 50 most recent, plus any you pin.
 
 1. Open **Clipboard history** from the Home screen (or `Timeline` / `Shelf` on PC).
 2. Search clips by text, filter by source device, click **Copy** to place any earlier clip back on your active clipboard, or click **Pin** so an important snippet is never pushed out when new clips arrive.
 3. Click **Delete** on an individual item or **Clear history** to wipe all stored clips.
+4. On the PC, the `Shelf` (`Ctrl+Alt+S`) shows the same history: drag pinned clips into the order you want, edit a text clip, or use **Clear history** to remove unpinned clips from a time range. **Clear all history** asks before deleting saved clips, including pins. See [Desktop surfaces](desktop-surfaces.md).
 
 ## What the Options Do
 
 ### On Windows
 
-- **Sync clipboard** (`Settings › General`, default: **On**): Automatically sends text and images copied on the PC to connected phones and paired PCs.
-- **Copy one-time codes** (`Settings › General`, default: **Off**): Automatically copies verification codes detected in phone notifications and SMS messages to the PC clipboard.
-- **Copy received files** (`Settings › General`, default: **On**): Places newly received files onto the Windows file clipboard (`CF_HDROP`) so they are ready to paste with `Ctrl+V`.
-- **Suggest clipboard actions** (`Settings › General`, default: **On**): Shows context chips (**Open**, **Open in Maps**, **Call**, **Track**, **Email**) when matching text arrives.
-- **Clipboard history** (`Settings › Storage & Privacy`, default: **On**): Stores up to 50 synced clips (kept for 7 days, up to 128 MB) in an encrypted local file, with a one-click **Clear** button.
+- **Sync clipboard** (`Settings › Clipboard`, default: **On**): Automatically sends text and images copied on the PC to connected phones and paired PCs.
+- **Copy one-time codes** (`Settings › Clipboard`, default: **Off**): Automatically copies verification codes detected in phone notifications and SMS messages to the PC clipboard.
+- **Clear copied codes** (`Settings › Clipboard`, default: **On**): Removes an automatically copied code from the clipboard after 45 seconds, but only if nothing was copied since, not even the same code again. On Linux this needs a Wayland desktop that lets apps use the clipboard in the background, such as KDE Plasma or Sway; elsewhere the code stays.
+- **Copy received files** (`Settings › Files`, default: **On**): Places newly received files onto the Windows file clipboard (`CF_HDROP`) so they are ready to paste with `Ctrl+V`.
+- **Suggest clipboard actions** (`Settings › Clipboard`, default: **On**): Shows context chips (**Open**, **Open in Maps**, **Call**, **Track**, **Email**) when matching text arrives.
+- **Incognito mode** (the Shelf's header or `Settings › Clipboard`, default: **Off**): Stops this PC saving new clips to its history, and to `Timeline`, until you turn it off, even a clip that waited in the queue and goes after you turn it off. Clipboard sync carries on, and the Shelf shows a line while it's on. It's for this PC: your phone keeps its own history of the clips it gets.
+- **Maximum saved clips** and **Keep clipboard history for** (`Settings › Clipboard`, default: **50** and **1 week**): How many recent clips the PC keeps (pinned clips don't count) and how long an unpinned clip stays, from an hour to forever. When a tighter limit would delete saved clips, the app asks first and says how many.
+- **Apps kept out of clipboard history** (`Settings › Clipboard`, default: empty): Keeps copies made in apps you list out of clipboard history and stops them from being sent to other devices. Pick from apps currently running with windows or browse for a `.exe` file. Windows only, because Linux, macOS, and Android 10+ do not reliably report which app made a copy.
+- **Clipboard history** (`Settings › Storage and privacy`, default: **On**): Stores synced clips (50 recent clips for 7 days by default, and up to 128 MB of images) in an encrypted local file, with a one-click **Clear** button.
 
 ### On Android
 
-- **Background clipboard access** (`Settings › Features & Data › Clipboard`): Guides you through enabling Wireless Debugging (`Elevated`) so phone-to-PC clipboard sync runs automatically in the background.
-- **Suggest actions for copied text** (`Settings › Features & Data › Clipboard`, default: **On**): Shows context chips when text arrives from your PC.
-- **Clipboard history** (`Settings › Features & Data › Data & storage`, default: **On**): Toggles the encrypted 50-item local history on your phone and lets you clear it.
+- **Background clipboard access** (`Settings › Clipboard`): Guides you through enabling Wireless Debugging (`Elevated`) so phone-to-PC clipboard sync runs automatically in the background.
+- **Suggest actions for copied text** (`Settings › Clipboard`, default: **On**): Shows context chips when text arrives from your PC.
+- **Clipboard history** (`Settings › Storage and privacy`, default: **On**): Toggles the encrypted 50-item local history on your phone and lets you clear it.
+- **Clipboard sync only while I'm near** (`Settings › <PC>`, default: **Off**): Automatic clipboard sync with that PC pauses both ways while the phone is away from it. Sending a copy yourself still works.
 
 ## Data and Privacy
 
 - **Automatic exclusion of passwords and one-time codes**:
   - Any clipboard item marked private or sensitive by a password manager (`ExcludeClipboardContentFromMonitorProcessing` / `CloudClipboard` format flags on Windows, or `ClipDescription.EXTRA_IS_SENSITIVE` on Android 13+) is ignored by default: it isn't sent, and it's **never** saved in clipboard history. Turn on **Sync copied passwords** (off by default) to send it anyway; it then leaves the other device's clipboard after a minute and still isn't kept in history.
+  - On Windows, any app you add to **Apps kept out of clipboard history** (`Settings › Clipboard`) is also skipped by matching the clipboard owner's executable file name (case-insensitive): its copies are never saved to clipboard history and never sent to your other devices, even if **Sync copied passwords** is on. Apps that don't set a clipboard owner window cannot be identified and are not excluded.
   - One-time verification codes (OTPs) are never written to clipboard history or `Timeline`, and an OTP auto-copied on your PC is never echoed back to your phone.
 - **At-rest encryption**: When **Clipboard history** is enabled, your saved clips (`clipboard_history.enc` with `NLCB\x01` header) and clipboard images (`clipboard_images/<id>.enc` with `NLCI\x01` header) are encrypted directly at rest using the platform `KeyProtector`: **Windows DPAPI** (`CryptProtectData`, tied to your Windows user account) on the PC and the **Android Keystore** (`AES-256-GCM`, which may be hardware-backed) on Android.
-- **Retention**: Unpinned clipboard history entries expire automatically after **7 days** (capped at 50 items and 128 MB total). In `Timeline`, clipboard entries reference the encrypted history item by ID so clip content is never stored in plain text inside SQLite.
+- **Retention**: Unpinned clipboard history entries expire automatically after **7 days** by default; on the PC, `Settings › Clipboard` changes how long. Expired clips leave `Timeline` too. In `Timeline`, clipboard entries reference the encrypted history item by ID so clip content is never stored in plain text inside SQLite.
 
 ## Limits
 

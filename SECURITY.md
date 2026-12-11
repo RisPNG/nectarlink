@@ -10,12 +10,14 @@ codes and files, so security reports are taken seriously.
 Report privately through GitHub's private vulnerability reporting: open the
 repository's **Security** tab and choose **Report a vulnerability**.
 
+If you can't use GitHub, email **security@nectarlink.org** instead.
+
 Please include:
 
 - what the issue is and its impact,
 - steps to reproduce, or a proof of concept,
-- the affected versions (desktop app, Android app, and your Windows, Linux
-  and Android versions).
+- the affected versions (desktop app, Android app, and your Windows, Linux,
+  macOS and Android versions).
 
 ## What to expect
 

@@ -7,19 +7,19 @@
 **Your Android phone and your PC, working as one.**
 
 Notifications, messages, calls, clipboard, files, photos, screen mirroring and
-phone apps in windows, between Android and Windows 10 (2004+), Windows 11 or Linux. Free and open source.
+phone apps in windows, between Android and Windows 10 (2004+), Windows 11, Linux or a Mac (preview). Free and open source.
 Local-first, end-to-end encrypted, no account and no cloud.
 
 Hi, I'm Bee, and yes, a bee built an app called NectarLink. I build cool stuff
 in the open on [𝕏 @thtbee_](https://x.com/thtbee_), so come see what's next.
 Feedback, bugs or ideas? DM me directly, or come hang out in the
-[Hive on Discord](https://discord.gg/AA2Dp8PYqf).
+[Hive on Discord](https://discord.gg/nectarlink).
 
 [![Latest release](https://img.shields.io/github/v/release/thtbee/nectarlink?label=download)](https://github.com/thtbee/nectarlink/releases/latest)
 [![CI](https://github.com/thtbee/nectarlink/actions/workflows/ci.yml/badge.svg)](https://github.com/thtbee/nectarlink/actions/workflows/ci.yml)
 [![Apps: GPL-3.0-or-later](https://img.shields.io/badge/apps-GPL--3.0--or--later-blue)](LICENSE)
 [![Core: MPL-2.0](https://img.shields.io/badge/core-MPL--2.0-blue)](LICENSE)
-[![Discord](https://img.shields.io/badge/Discord-the%20Hive-5865F2?logo=discord&logoColor=white)](https://discord.gg/AA2Dp8PYqf)
+[![Discord](https://img.shields.io/badge/Discord-the%20Hive-5865F2?logo=discord&logoColor=white)](https://discord.gg/nectarlink)
 
 <a href="https://buymeacoffee.com/thtbee_"><img src="https://img.buymeacoffee.com/button-api/?text=Buy%20me%20some%20honey&emoji=%F0%9F%8D%AF&slug=thtbee_&button_colour=FFDD00&font_colour=000000&font_family=Cookie&outline_colour=000000&coffee_colour=ffffff&v=2" alt="Buy me some honey" height="40"></a>
 
@@ -42,10 +42,11 @@ of new features I wanted that I think you'll enjoy having too.
 
 | | Download | Needs |
 |---|---|---|
-| **Windows (x64)** | [Installer (.exe)](https://github.com/thtbee/nectarlink/releases/download/v0.1.5/Nectarlink-0.1.5-x64-setup.exe) | Windows 10 (2004+) or 11, 64-bit Intel or AMD (Phone as webcam needs Windows 11) |
-| **Windows (ARM64)** | [Installer (.exe)](https://github.com/thtbee/nectarlink/releases/download/v0.1.5/Nectarlink-0.1.5-arm64-setup.exe) | Windows 11 on ARM (Snapdragon) |
-| **Linux (x86_64)** | [One command](#on-linux), or a [.deb](https://github.com/thtbee/nectarlink/releases/download/v0.1.5/nectarlink_0.1.5_amd64.deb), [.rpm](https://github.com/thtbee/nectarlink/releases/download/v0.1.5/nectarlink-0.1.5-1.x86_64.rpm), [AppImage](https://github.com/thtbee/nectarlink/releases/download/v0.1.5/Nectarlink-0.1.5-x86_64.AppImage) or [.tar.gz](https://github.com/thtbee/nectarlink/releases/download/v0.1.5/Nectarlink-0.1.5-linux-x86_64.tar.gz) | Ubuntu 24.04 or newer, Debian 13, Fedora 40 or newer, 64-bit Intel or AMD |
-| **Android** | [App (.apk)](https://github.com/thtbee/nectarlink/releases/download/v0.1.5/Nectarlink-0.1.5-android.apk) | Android 8.0 or newer |
+| **Windows (x64)** | [Installer (.exe)](https://github.com/thtbee/nectarlink/releases/download/v0.1.6/Nectarlink-0.1.6-x64-setup.exe) | Windows 10 (2004+) or 11, 64-bit Intel or AMD |
+| **Windows (ARM64)** | [Installer (.exe)](https://github.com/thtbee/nectarlink/releases/download/v0.1.6/Nectarlink-0.1.6-arm64-setup.exe) | Windows 11 on ARM (Snapdragon) |
+| **Mac (preview)** | [Disk image (.dmg)](https://github.com/thtbee/nectarlink/releases/download/v0.1.6/Nectarlink-0.1.6-macos-arm64.dmg) | macOS 14 or newer, Apple silicon. Not signed by Apple yet: see [Getting started](docs/guide/getting-started.md) to open it the first time |
+| **Linux (x86_64)** | [One command](#on-linux), or a [.deb](https://github.com/thtbee/nectarlink/releases/download/v0.1.6/nectarlink_0.1.6_amd64.deb), [.rpm](https://github.com/thtbee/nectarlink/releases/download/v0.1.6/nectarlink-0.1.6-1.x86_64.rpm), [AppImage](https://github.com/thtbee/nectarlink/releases/download/v0.1.6/Nectarlink-0.1.6-x86_64.AppImage) or [.tar.gz](https://github.com/thtbee/nectarlink/releases/download/v0.1.6/Nectarlink-0.1.6-linux-x86_64.tar.gz) | Ubuntu 24.04 or newer, Debian 13, Fedora 40 or newer, 64-bit Intel or AMD |
+| **Android** | [App (.apk)](https://github.com/thtbee/nectarlink/releases/download/v0.1.6/Nectarlink-0.1.6-android.apk) | Android 8.0 or newer |
 
 The apps update themselves from GitHub Releases and check every download
 against its SHA-256 sums.
@@ -157,7 +158,7 @@ searchable **Timeline** of everything that moved, a **Command Palette**
 **Connection Doctor** that finds and fixes what keeps devices from connecting.
 An optional **Nectar Island** at the top of the screen shows calls, music and
 transfers. Five themes, **Hive**, **Bloom**, **Glass**, **Graphite** and **Fluent**, each
-in light and dark. In English, German, Turkish, Simplified Chinese, Brazilian Portuguese, Vietnamese, Spanish, Russian, Japanese, Polish and Ukrainian.
+in light and dark. In English, German, Turkish, Simplified Chinese, Brazilian Portuguese, Vietnamese, Spanish, Russian, Japanese, Polish, Ukrainian and Indonesian.
 
 ### Platform support
 
@@ -249,7 +250,7 @@ Windows backdrop; and **Graphite**, ink on paper. All in light and dark.
 
 - **One core, two apps.** Protocol, pairing, sessions, the trust store and the
   capability matrix live in Rust (`core/`) and run unchanged on both platforms.
-- **Native on both sides.** A desktop app for Windows and Linux built with Qt
+- **Native on both sides.** A desktop app for Windows, Linux and macOS built with Qt
   Quick and Rust, and an Android app built with Jetpack Compose.
 - **Capability matrix.** Both apps work out which features a pair of devices
   supports and what would enable the rest, so the interface never offers
@@ -265,18 +266,22 @@ core/
   nectarlink-core/       Identity, trust store, pairing, sessions, features (MPL-2.0)
   nectarlink-ffi/        UniFFI bindings used by the Android app          (MPL-2.0)
   nectarlink-adb/        Client for the PC's adb, for USB connections      (MPL-2.0)
+  nectarlink-actions/    Agent action registry and gateway                 (MPL-2.0)
+  nectarlink-mcp/        MCP server and CLI for AI agents (`nectarlink-agent`) (GPL)
   nectarlink-cli/        Command-line client (`nectarlink`)                (GPL)
 desktop/
   app/                   Desktop app: Rust host, cxx-qt bridge, QML UI     (GPL)
-  vcam/                  Windows 11 virtual camera Media Foundation DLL    (GPL)
+  vcam/                  Windows virtual camera DLL                        (GPL)
+  credprov/              Windows credential provider for phone unlock      (GPL)
+  pam-unlock/            Linux-PAM verifier and enrollment for phone unlock (GPL)
+  shellmenu/             Windows Explorer context-menu send handler        (GPL)
   installer/             NSIS installer script and Sparse Package manifest (GPL)
-  packaging/             Linux packages and the install script             (GPL)
+  packaging/             Linux packages, macOS DMG script, install script  (GPL)
 android/                 Android app: Kotlin and Jetpack Compose (API 26+) (GPL)
 assets/fonts/            Fonts both apps ship with                         (OFL-1.1)
 assets/brand/            The app icon (see the trademark policy)
 tools/xtask/             Code generation (theme tokens) and checks         (GPL)
 third_party/             Patched copies of dependencies, under their own licenses
-spikes/                  Technical experiments with their results
 scripts/                 Build, packaging and check scripts
 docs/                    Guide, technical docs, protocol, design system    (CC BY 4.0)
 ```
@@ -288,7 +293,7 @@ docs/                    Guide, technical docs, protocol, design system    (CC B
 | Core and CLI | [Rust](https://rustup.rs) (stable, pinned in `rust-toolchain.toml`) |
 | Windows app | Windows 11, Visual Studio 2022 Build Tools (C++), [Qt 6.12](https://www.qt.io/download-open-source) for MSVC 2022 x64 |
 | Linux app | Ubuntu 24.04 or newer (glibc 2.39), a C++17 compiler, pkg-config, the X11, Wayland and D-Bus development packages, [Qt 6.12](https://www.qt.io/download-open-source) (`gcc_64`, with Qt Shader Tools and Qt Wayland Compositor) |
-| macOS app | macOS 14+, Xcode Command Line Tools, [Qt 6.12](https://www.qt.io/download-open-source) (or Homebrew Qt 6) |
+| macOS app | macOS 14.4+, Xcode Command Line Tools, [Qt 6.12](https://www.qt.io/download-open-source) (or Homebrew Qt 6, for your Mac's own chip only: `ARCH=arm64`) |
 | Android app | Android SDK (platform 37, NDK 30.0.16248370), JDK 17 or newer, `cargo-ndk` (see [android/README.md](android/README.md)) |
 
 For Linux hardware video encoding and decoding, install `libavcodec-dev` and
@@ -304,7 +309,7 @@ encoding requires hardware; if unavailable, screen sharing falls back to H.264.
 cargo test -p nectarlink-protocol -p nectarlink-core -p nectarlink-ffi   # core and tests
 cargo run -p nectarlink-cli -- --help                                     # command-line client
 cargo run -p nectarlink-desktop                                           # desktop app (Qt's bin on PATH)
-cd android && ./gradlew assembleDebug                                     # Android app
+cd android && ./gradlew assembleGithubDebug                               # Android app
 ```
 
 ```powershell
@@ -327,8 +332,11 @@ export QT_ROOT_DIR="$HOME/Qt/6.12.1/macos"
 git clone https://github.com/thtbee/nectarlink.git
 cd nectarlink
 cargo run -p nectarlink-desktop                # run it
-./desktop/packaging/macos/build-dmg.sh         # dist/Nectarlink-<version>-macos-<arch>.dmg
+./desktop/packaging/macos/build-dmg.sh         # dist/Nectarlink-<version>-macos-universal.dmg
 ```
+
+`ARCH=arm64` or `ARCH=x86_64` builds for one chip only, which Homebrew's Qt needs. Signing and
+notarization are in [docs/technical/releasing.md](docs/technical/releasing.md).
 
 ### With Nix
 
@@ -340,9 +348,27 @@ nix run .#cli                     # run CLI client
 nix develop                       # enter development environment
 ```
 
+Stable releases and recent nightlies are built for x86_64 Linux and kept in the
+[`nectarlink` Cachix cache](https://nectarlink.cachix.org), so Nix downloads them instead of
+building for about twenty minutes. Run a release by its tag, such as
+`nix run github:thtbee/nectarlink/v0.1.6`, and use the cache one of two ways:
+
+- **Answer yes when Nix asks.** The flake names the cache in its `nixConfig`, and Nix asks once
+  whether to trust it. Your user has to be in `trusted-users` for that, or pass
+  `--accept-flake-config`.
+- **Or add it for good** with [Cachix](https://docs.cachix.org/installation): `cachix use nectarlink`.
+  Without Cachix, add it to `/etc/nix/nix.conf` (or your NixOS `nix.settings`) yourself:
+
+  ```
+  extra-substituters = https://nectarlink.cachix.org
+  extra-trusted-public-keys = nectarlink.cachix.org-1:YG7lG+pV/KJHYYSPo5KInljxLHa335kGinnOLZd1zX4=
+  ```
+
+A build from a commit between nightlies isn't in the cache and still builds locally.
+
 ## Documentation
 
-- [User guide](docs/guide/README.md): setup, pairing and every feature, on Windows, Linux and Android
+- [User guide](docs/guide/README.md): setup, pairing and every feature, on Windows, Linux, macOS and Android
 - [Technical documentation](docs/technical/README.md): architecture, security model, protocol, storage, performance and builds
 - [Protocol v0](docs/protocol/v0.md) and the [capability registry](docs/protocol/capabilities.md)
 - [Architecture decision records](docs/adr) and the [design system](docs/design/README.md)
@@ -353,7 +379,7 @@ nix develop                       # enter development environment
 Ask questions, share ideas and show your setup in
 [Discussions](https://github.com/thtbee/nectarlink/discussions). Issues are for
 bugs and agreed feature work. For quick help and chat, there's the
-[Hive on Discord](https://discord.gg/AA2Dp8PYqf).
+[Hive on Discord](https://discord.gg/nectarlink).
 
 ## Contributing
 

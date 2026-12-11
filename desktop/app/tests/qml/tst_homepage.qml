@@ -1,0 +1,406 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import QtQuick
+import QtTest
+import app.nectarlink
+
+// Home as it is before its cards move to their own files: it loads with the
+// stubs, a paired phone gets its page with every card Home knows, the cards
+// its layout shows are on screen, and with no phone it asks to pair one.
+Item {
+    id: root
+    width: 1100
+    height: 900
+
+    Component {
+        id: pageComponent
+        HomePage {
+            width: root.width
+            height: root.height
+            active: true
+        }
+    }
+
+    TestCase {
+        name: "HomePage"
+        when: windowShown
+
+        // Every card a phone's Home has, by the ID its saved layout uses.
+        readonly property var cardIds: [
+            "call", "chat", "device", "localSend", "notifications", "nowPlaying",
+            "phoneControls", "quickActions", "sendQueue", "timeline", "transfers",
+            "typeOnPhone", "webcam"
+        ]
+
+        function addPhone(path) {
+            DeviceList.append({
+                deviceId: "phone-1", name: "Pixel 9", rawName: "Pixel 9", hasNickname: false,
+                kind: "phone", os: "android", osVersion: "15", model: "Pixel 9", online: true,
+                path: path || "lan", rttMs: 12, battery: 80, charging: false, batteryPlugged: "",
+                batteryFullIn: -1, batteryUnplugAt: 0, batteryPlugInAt: 0, cellBars: -1, cellType: "", wifiBars: 3, power: "assist",
+                lastSeen: 0, pairedAt: 0, accent: "", screen: "", reconnect: true,
+                proximity: "", proximityReason: "", notifyHeldAway: false, awayNotify: true,
+                awayControl: true, proximityLevel: "room", proximityRssi: -999
+            })
+            DeviceList.revision += 1
+        }
+
+        function make() {
+            const page = createTemporaryObject(pageComponent, root)
+            verify(page, "HomePage loads with the stubs")
+            return page
+        }
+
+        // The card frames on the page, as { id: frame }.
+        function frames(item, into) {
+            if (!item)
+                return into
+            if (typeof item.cardId === "string" && item.controller !== undefined && typeof item.shown === "boolean")
+                into[item.cardId] = item
+            const kids = item.children
+            for (let i = 0; i < kids.length; i++)
+                frames(kids[i], into)
+            return into
+        }
+
+        function shownCards(page) {
+            const all = frames(page, {})
+            return Object.keys(all).filter((id) => all[id].visible).sort()
+        }
+
+        function shownTexts(item, into) {
+            if (!item || !item.visible)
+                return into
+            if (typeof item.text === "string" && item.text.length > 0)
+                into.push(item.text)
+            const kids = item.children
+            for (let i = 0; i < kids.length; i++)
+                shownTexts(kids[i], into)
+            return into
+        }
+
+        function init() {
+            DeviceList.clear()
+            DeviceList.revision += 1
+            TransferList.clear()
+            Preferences.resetHomeStub()
+            AppController.featureStates = ({})
+            AppController.capsRevision += 1
+            AppController.currentDevice = 0
+        }
+
+        function cleanup() {
+            AppController.phoneToggleStates = ({})
+            AppController.phoneToggleCalls = []
+            AppController.phoneTogglesRevision += 1
+            DeviceList.clear()
+            DeviceList.revision += 1
+            Preferences.resetHomeStub()
+            TransferList.sendQueue = "[]"
+        }
+
+        function find(item, name) {
+            if (!item)
+                return null
+            if (item.objectName === name)
+                return item
+            const kids = item.children
+            for (let i = 0; i < kids.length; i++) {
+                const hit = find(kids[i], name)
+                if (hit)
+                    return hit
+            }
+            return null
+        }
+
+        function test_loads_without_script_errors() {
+            failOnWarning(/ReferenceError/)
+            failOnWarning(/TypeError/)
+            // Not NotificationItem's: the stub NotificationList isn't a list
+            // model, so Home's feed makes one delegate with no roles.
+            failOnWarning(/^(?!.*NotificationItem\.qml).*Required property/)
+            failOnWarning(/Unable to assign \[undefined\]/)
+            addPhone()
+            const page = make()
+            wait(200)
+            compare(page.currentDeviceId, "phone-1")
+        }
+
+        function test_a_phone_has_every_home_card() {
+            addPhone()
+            const page = make()
+            compare(Object.keys(frames(page, {})).sort(), cardIds)
+        }
+
+        function test_the_cards_its_layout_shows_are_on_screen() {
+            addPhone()
+            const page = make()
+            // The test layout: Now playing sits in the phone card, and the
+            // cards it leaves out stay hidden.
+            tryCompare(page, "currentDeviceId", "phone-1")
+            compare(shownCards(page), ["chat", "device", "notifications", "quickActions", "typeOnPhone"])
+            verify(page.arrange !== null)
+            compare(page.arrange.deviceId, "phone-1")
+            verify(page.arrange.playerInDevice)
+        }
+
+        function test_the_live_cards_wait_out_of_sight_and_show_to_be_placed() {
+            addPhone()
+            // The stub's default as Rust loads it: the live cards at the top.
+            const live = ["call", "webcam", "sendQueue", "transfers"]
+            const layout = JSON.parse(JSON.stringify(Preferences.homeCatalogData.default))
+            layout.cards = live.map((id) => ({ id: id, lane: 0, size: "m", wide: true, "new": true, x: 0, w: 12 }))
+                .concat(layout.cards)
+            Preferences.homePut("phone-1", layout)
+            Preferences.homeChanged()
+            const page = make()
+            tryCompare(page, "currentDeviceId", "phone-1")
+            compare(shownCards(page), ["chat", "device", "notifications", "quickActions", "typeOnPhone"],
+                    "nothing going on: none of them show")
+            const all = frames(page, {})
+            compare(all["device"].y, 0)
+
+            TransferList.append({
+                transferId: "t1", deviceName: "Pixel 9", incoming: false, recording: false, title: "photo.jpg",
+                total: 100, done: 50, progress: 0.5, rate: 10, status: "running", reason: "", savedPath: ""
+            })
+            TransferList.active = 1
+            tryVerify(() => all["transfers"].visible)
+            compare(all["transfers"].y, 0, "at the top, as before")
+            compare(all["transfers"].width, all["transfers"].parent.width, "across every column")
+            tryVerify(() => all["device"].y > all["transfers"].height)
+            verify(shownTexts(all["transfers"], []).indexOf("photo.jpg") >= 0)
+
+            page.startCustomize()
+            tryVerify(() => all["call"].visible && all["webcam"].visible && all["sendQueue"].visible)
+            verify(all["call"].resting)
+            verify(!all["transfers"].resting)
+            verify(shownTexts(all["sendQueue"], []).indexOf("Shows while something waits to send") >= 0)
+            verify(shownTexts(all["call"], []).indexOf("Shows during a call") >= 0)
+            page.arrange.finishEditing()
+            tryVerify(() => !all["call"].visible)
+            TransferList.clear()
+            TransferList.active = 0
+        }
+
+        // Nightly 6 on Windows 11: Send files on Home opened nothing and
+        // logged nothing (#1328). Every press opens a picker through
+        // PickerOpener, which logs it, and a second press while Qt still
+        // counts the first as open brings up Qt's own picker.
+        function test_send_files_always_reports_its_picker() {
+            addPhone()
+            AppController.featureStates = ({ "files.send": { state: "available" } })
+            AppController.capsRevision += 1
+            AppController.filePickerReports = []
+            const page = make()
+            tryCompare(page, "currentDeviceId", "phone-1")
+            const quick = frames(page, {})["quickActions"]
+            verify(quick && typeof quick.run === "function")
+            quick.run("sendFiles")
+            compare(AppController.filePickerReports.length, 1)
+            const first = AppController.filePickerReports[0]
+            compare(first.what, "send_files")
+            verify(first.outcome === "opened" || first.outcome === "failed", first.outcome)
+            if (first.outcome === "opened") {
+                quick.run("sendFiles")
+                compare(AppController.filePickerReports.length, 2)
+                compare(AppController.filePickerReports[1].outcome, "fallback")
+            }
+            quick.runSide("sendFiles")
+            const last = AppController.filePickerReports[AppController.filePickerReports.length - 1]
+            compare(last.what, "send_folder")
+            AppController.filePickerReports = []
+        }
+
+        // Phone controls' toggles in the page, found by icon.
+        function phoneToggle(item, icon) {
+            if (!item)
+                return null
+            if (typeof item.shownActive === "boolean" && item.iconPath === icon && item.visible)
+                return item
+            const kids = item.children
+            for (let i = 0; i < kids.length; i++) {
+                const found = phoneToggle(kids[i], icon)
+                if (found)
+                    return found
+            }
+            return null
+        }
+
+        function phoneSays(state) {
+            AppController.phoneToggleStates = ({ "phone-1": state })
+            AppController.phoneTogglesRevision += 1
+        }
+
+        // Nightly 5: every Phone controls toggle needed two presses, and lit
+        // up the wrong way in between. One press asks the phone once.
+        function test_phone_controls_one_press_one_change() {
+            addPhone()
+            const can = { state: "available" }
+            AppController.featureStates = ({ "toggles.dnd": can, "toggles.flashlight": can, "toggles.wifi": can })
+            AppController.capsRevision += 1
+            AppController.phoneToggleCalls = []
+            phoneSays({ dnd: false, flashlight: false, wifi: false, bluetooth: false })
+            const layout = JSON.parse(JSON.stringify(Preferences.homeCatalogData.default))
+            layout.cards.push({ id: "phoneControls", lane: 1, size: "m", items: ["dnd", "torch", "wifi"], x: 7, w: 5 })
+            Preferences.homePut("phone-1", layout)
+            Preferences.homeChanged()
+            const page = make()
+            tryCompare(page, "currentDeviceId", "phone-1")
+            const card = frames(page, {})["phoneControls"]
+            tryVerify(() => card.visible, 2000, "the card shows")
+            tryVerify(() => phoneToggle(card, Icons.moon) !== null, 2000, "with its toggles")
+
+            const dnd = phoneToggle(card, Icons.moon)
+            verify(!dnd.shownActive)
+            dnd.forceActiveFocus(Qt.TabFocusReason)
+            keyClick(Qt.Key_Space)
+            compare(AppController.phoneToggleCalls, [["phone-1", "dnd", "true"]], "one press turns it on")
+            verify(dnd.shownActive)
+            phoneSays({ dnd: true, flashlight: false, wifi: false, bluetooth: false })
+            tryCompare(dnd, "_holding", false, 3000)
+            verify(dnd.shownActive)
+            keyClick(Qt.Key_Space)
+            compare(AppController.phoneToggleCalls.length, 2)
+            compare(AppController.phoneToggleCalls[1], ["phone-1", "dnd", "false"], "the next turns it off")
+            verify(!dnd.shownActive)
+
+            const torch = phoneToggle(card, Icons.flashlight)
+            torch.forceActiveFocus(Qt.TabFocusReason)
+            keyClick(Qt.Key_Space)
+            compare(AppController.phoneToggleCalls[2], ["phone-1", "flashlight", "true"])
+
+            // Wi-Fi off turns on at once; on, it asks before turning off.
+            const wifi = phoneToggle(card, Icons.wifi)
+            wifi.forceActiveFocus(Qt.TabFocusReason)
+            keyClick(Qt.Key_Space)
+            compare(AppController.phoneToggleCalls[3], ["phone-1", "wifi", "true"])
+            verify(!card.confirmWifiOff, "turning it on doesn't ask")
+            verify(wifi.shownActive)
+            phoneSays({ dnd: false, flashlight: true, wifi: true, bluetooth: false })
+            tryCompare(wifi, "_holding", false, 3000)
+            keyClick(Qt.Key_Space)
+            compare(AppController.phoneToggleCalls.length, 4, "turning it off asks first")
+            verify(card.confirmWifiOff)
+            verify(wifi.shownActive, "and it stays lit until confirmed")
+            card.confirmWifiOff = false
+        }
+
+        function test_the_phone_card_shows_its_name() {
+            addPhone()
+            const page = make()
+            const device = frames(page, {})["device"]
+            tryVerify(() => device.visible)
+            verify(shownTexts(device, []).some((t) => t.indexOf("Pixel 9") >= 0), "the phone's name is on its card")
+            compare(page.currentDeviceName, "Pixel 9")
+        }
+
+        // The long Bluetooth line ends in "…" in its column, never under Now playing.
+        function test_the_link_chip_stays_left_of_now_playing() {
+            addPhone("bluetooth")
+            const page = make()
+            const device = frames(page, {})["device"]
+            tryVerify(() => device.visible)
+            const chip = find(device, "linkChip")
+            const info = find(device, "deviceInfo")
+            const divider = find(device, "deviceDivider")
+            const player = find(device, "devicePlayer")
+            verify(chip && info && divider && player)
+            tryVerify(() => chip.width > 0)
+            compare(chip.text, "Bluetooth: notifications, texts and calls")
+            compare(divider.width, 1, "Now playing sits beside the details")
+            const right = chip.mapToItem(page, chip.width, 0).x
+            verify(right <= info.mapToItem(page, info.width, 0).x + 0.5, "the chip stays in its column")
+            verify(right < divider.mapToItem(page, 0, 0).x, "the chip ends before the line")
+            verify(right < player.mapToItem(page, 0, 0).x, "the chip ends before Now playing")
+            verify(chip.width < chip.implicitWidth, "the long line is cut short: " + chip.width + " of " + chip.implicitWidth)
+        }
+
+        // Over Bluetooth a picture waits for Wi-Fi or a cable, not for the phone.
+        function test_a_queued_picture_over_bluetooth_waits_for_wifi() {
+            addPhone("bluetooth")
+            const layout = JSON.parse(JSON.stringify(Preferences.homeCatalogData.default))
+            layout.cards = [{ id: "sendQueue", lane: 0, size: "m", wide: true, x: 0, w: 12 }].concat(layout.cards)
+            Preferences.homePut("phone-1", layout)
+            Preferences.homeChanged()
+            const page = make()
+            const item = (id, overBluetooth) => ({
+                id: id, deviceId: "phone-1", deviceName: "Pixel 9", kind: "clipboard_image",
+                icon: "clipboard", title: "Copied image", status: "waiting", reason: "",
+                totalBytes: 805888, progress: 0, live: false, overBluetooth: overBluetooth
+            })
+            TransferList.sendQueue = JSON.stringify([item("q1", true), item("q2", false)])
+            const queue = frames(page, {})["sendQueue"]
+            verify(queue)
+            tryVerify(() => shownTexts(queue, []).some((t) => t.indexOf("Waits for Wi‑Fi or a cable · 787 KB") === 0))
+            const texts = shownTexts(queue, [])
+            verify(texts.indexOf("Waiting for Pixel 9 · 787 KB") >= 0, "offline it still waits for the phone: " + texts)
+            verify(!texts.some((t) => t.indexOf("Waiting for Pixel 9") === 0 && t.indexOf("Wi‑Fi") >= 0))
+        }
+
+        function test_without_a_phone_it_asks_to_pair_one() {
+            const page = make()
+            compare(shownCards(page), [])
+            const texts = shownTexts(page, [])
+            verify(texts.indexOf("No phone paired yet") >= 0)
+            compare(page.currentDeviceId, "")
+        }
+
+        // The Try Hive card's sample comb keeps its own time and holds still
+        // a while after the card shows, so an idle Home stops redrawing.
+        function test_the_try_hive_sample_rests_on_an_idle_home() {
+            Preferences.hiveInviteDismissed = false
+            AppController.reduceMotion = false
+            try {
+                const page = make()
+                const comb = findChild(page, "hiveSampleComb")
+                const awake = findChild(page, "hiveSampleAwake")
+                verify(comb !== null && awake !== null)
+                tryVerify(() => comb.visible, 2000, "the invitation shows")
+                verify(comb.ownClock, "its own clock, not the app's")
+                verify(comb.animate)
+                verify(awake.running, "it plays when the card shows")
+                awake.interval = 50
+                awake.restart()
+                tryCompare(awake, "running", false)
+                verify(comb.paused, "then holds its frame")
+                const held = comb.time
+                wait(150)
+                compare(comb.time, held, "and nothing redraws it")
+            } finally {
+                AppController.reduceMotion = true
+                Preferences.hiveInviteDismissed = true
+            }
+        }
+
+        // #1303: the clipboard history sheet's Clear history keeps pinned clips,
+        // as the Shelf's clears do. With only a pinned clip there's nothing to clear.
+        function test_clear_history_keeps_pinned_clips() {
+            addPhone()
+            const page = make()
+            const sheet = findChild(page, "homeClipboardSheet")
+            const clear = findChild(page, "homeClearClipboard")
+            verify(sheet !== null && clear !== null)
+            const pinned = { id: "c1", kind: "text", text: "keep me", pinned: true, timestamp: 1, incoming: false }
+            const recent = { id: "c2", kind: "text", text: "old", pinned: false, timestamp: 2, incoming: false }
+            AppController.shelfCalls = []
+            try {
+                AppController.clipboardHistory = JSON.stringify([pinned])
+                sheet.open()
+                tryVerify(() => sheet.opened, 2000, "the sheet opens")
+                verify(!clear.visible, "only a pinned clip: nothing to clear")
+                sheet.close()
+                tryVerify(() => !sheet.opened, 2000, "the sheet closes")
+
+                AppController.clipboardHistory = JSON.stringify([pinned, recent])
+                sheet.open()
+                tryVerify(() => sheet.opened && clear.visible, 2000, "an unpinned clip can be cleared")
+                clear.clicked()
+                const names = AppController.shelfCalls.map(call => call.name)
+                compare(names, ["clearUnpinned"], "clears what isn't pinned, never the pins")
+            } finally {
+                AppController.clipboardHistory = "[]"
+                AppController.shelfCalls = []
+            }
+        }
+    }
+}

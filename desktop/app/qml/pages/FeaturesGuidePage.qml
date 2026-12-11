@@ -26,9 +26,10 @@ Item {
         notifications: true,
         clipboard: true,
         files: true,
-        sms: true,
+        messages: true,
         calls: true,
         media: true,
+        mirroring: true,
         storage: false,
         remote_input: false,
         pc_mirror: false
@@ -69,9 +70,10 @@ Item {
                 notifications: true,
                 clipboard: true,
                 files: true,
-                sms: true,
+                messages: true,
                 calls: true,
                 media: true,
+                mirroring: true,
                 storage: false,
                 remote_input: false,
                 pc_mirror: false
@@ -113,9 +115,9 @@ Item {
             capKey: "notifications",
             toggleKey: "notifications",
             summary: qsTr("Mirror phone notifications to your PC with inline replies, action buttons, and dismissal sync."),
-            whereLabel: qsTr("Home › Notifications"),
+            whereLabel: qsTr("Left rail › Notifications"),
             needsLabel: qsTr("Notification Access on phone"),
-            targetId: "home:notifications",
+            targetId: "notifications:main",
             docKey: "notifications"
         },
         {
@@ -124,7 +126,7 @@ Item {
             icon: Icons.messages,
             area: "messages",
             capKey: "sms",
-            toggleKey: "sms",
+            toggleKey: "messages",
             summary: qsTr("Read and send SMS and MMS threads, or reply to notification-backed chat conversations."),
             whereLabel: qsTr("Left rail › Messages"),
             needsLabel: qsTr("SMS and Contacts permissions on phone"),
@@ -154,7 +156,7 @@ Item {
             summary: qsTr("See active track artwork and control playback between your phone and PC."),
             whereLabel: qsTr("Home › Media player"),
             needsLabel: qsTr("Notification Access on phone"),
-            targetId: "deck:main",
+            targetId: "home:media",
             docKey: "deck"
         },
         {
@@ -164,7 +166,7 @@ Item {
             area: "clipboard_files",
             capKey: "clipboard_send",
             toggleKey: "clipboard",
-            summary: qsTr("Sync copied text, HTML, images, and files with a 50-item local clipboard history."),
+            summary: qsTr("Sync copied text, HTML, images, and files with a local clipboard history."),
             whereLabel: qsTr("Home › Send clipboard"),
             needsLabel: qsTr("Clipboard toggle on Home; Elevated or quick tile for background phone copy"),
             targetId: "home:clipboard",
@@ -217,7 +219,7 @@ Item {
             icon: Icons.mirror,
             area: "mirroring_apps",
             capKey: "mirror_view",
-            toggleKey: "pc_mirror",
+            toggleKey: "mirroring",
             summary: qsTr("Stream your phone display in a low-latency desktop window with mouse and keyboard input."),
             whereLabel: qsTr("Home › Mirror screen"),
             needsLabel: qsTr("MediaProjection approval on phone; Assist or Elevated for touch input"),
@@ -260,7 +262,7 @@ Item {
             summary: qsTr("Use your phone camera as the NectarLink Virtual Camera in Zoom, Teams, Meet, and OBS."),
             whereLabel: qsTr("Home › Phone as webcam"),
             needsLabel: qsTr("Camera permission on phone and Virtual Camera registered on PC"),
-            targetId: "settings:camera_audio:webcam",
+            targetId: "settings:camera:webcam",
             docKey: "webcam"
         },
         {
@@ -287,7 +289,7 @@ Item {
             summary: qsTr("Stream PC system audio to your phone in real time."),
             whereLabel: qsTr("Home › Phone as speaker"),
             needsLabel: qsTr("Phone as speaker enabled in Settings"),
-            targetId: "settings:camera_audio:speaker",
+            targetId: "settings:sound:speaker",
             docKey: "speaker"
         },
         {
@@ -300,7 +302,7 @@ Item {
             summary: qsTr("Record voice notes on your phone and save them automatically to your PC in M4A, MP3, WAV, or FLAC."),
             whereLabel: qsTr("Settings › Files & Sync › Voice recordings"),
             needsLabel: qsTr("Microphone permission on phone"),
-            targetId: "settings:files_sync:recordings",
+            targetId: "settings:files:recordings",
             docKey: "recordings"
         },
         {
@@ -439,7 +441,7 @@ Item {
             summary: qsTr("Share selected PC folders with your phone or sync folders in one-way or two-way mode."),
             whereLabel: qsTr("Settings › Files & Sync › Synced folders"),
             needsLabel: qsTr("Opt-in Share PC folders toggle on Home"),
-            targetId: "settings:files_sync:folder_sync",
+            targetId: "settings:files:folder_sync",
             docKey: "folder-sync"
         },
         {
@@ -456,7 +458,7 @@ Item {
             needsLabel: Qt.platform.os === "windows"
                 ? qsTr("Network adapter with Wake-on-LAN enabled in Windows")
                 : qsTr("Network adapter with Wake-on-LAN enabled"),
-            targetId: "settings:connection:wol",
+            targetId: "settings:lock_wake:wol",
             docKey: "wol"
         },
         {
@@ -529,7 +531,9 @@ Item {
                 : { label: qsTr("Off in Settings"), tone: "off", visible: true }
         }
         if (item.prefKey && item.prefKey !== "") {
+            // On a Mac the Island is also on in the menu bar.
             let on = Boolean(Preferences[item.prefKey])
+                || (item.id === "nectar_island" && Qt.platform.os === "osx" && Preferences.menuBarStatus)
             return on
                 ? { label: qsTr("Ready on PC"), tone: "available", visible: true }
                 : { label: qsTr("Off in Settings"), tone: "off", visible: true }
@@ -563,6 +567,8 @@ Item {
                     return { label: qsTr("Needs Assist"), tone: "basic", visible: true }
                 if (actionName === "updateApp")
                     return { label: qsTr("Needs an update"), tone: "warn", visible: true }
+                if (actionName === "allowOnPhone")
+                    return { label: qsTr("Allow on phone"), tone: "warn", visible: true }
                 return { label: qsTr("Needs phone permission"), tone: "warn", visible: true }
             }
             if (stateName === "unsupported")
@@ -621,9 +627,8 @@ Item {
                     spacing: 6
 
                     Icon {
-                        path: Icons.book
-                        width: 15
-                        height: 15
+                        name: Icons.book
+                        size: 18
                         color: Theme.primary
                     }
 
@@ -663,9 +668,8 @@ Item {
                 spacing: 10
 
                 Icon {
-                    path: Icons.phone
-                    width: 16
-                    height: 16
+                    name: Icons.phone
+                    size: 18
                     color: Theme.primary
                 }
 
@@ -701,9 +705,8 @@ Item {
                     spacing: 10
 
                     Icon {
-                        path: Icons.search
-                        width: 16
-                        height: 16
+                        name: Icons.search
+                        size: 18
                         color: Theme.surfaceContentVariant
                     }
 
@@ -712,7 +715,9 @@ Item {
                         Layout.fillWidth: true
                         color: Theme.surfaceContent
                         font.family: Theme.fontUi
-                        font.pixelSize: 13
+                        font.variableAxes: Theme.fieldAxes
+                        font.pixelSize: Theme.textPx(13)
+                        renderType: Theme.textRenderType
                         selectByMouse: true
                         clip: true
                         Accessible.name: qsTr("Search features guide")
@@ -723,13 +728,13 @@ Item {
                             text: qsTr("Search features by name, location, or permission...")
                             role: "body"
                             muted: true
-                            visible: searchInput.text.length === 0
+                            visible: Theme.hintShown(searchInput)
                         }
                     }
 
                     IconButton {
                         iconPath: Icons.close
-                        iconSize: 13
+                        iconSize: Theme.iconXs
                         label: qsTr("Clear search")
                         visible: searchInput.text.length > 0
                         onClicked: {
@@ -788,6 +793,8 @@ Item {
             spacing: 12
             boundsBehavior: Flickable.StopAtBounds
             model: guide.filteredFeatures
+            // On the list: a Layout would place a sibling as a row of its own.
+            ScrollRail { flick: featureList; parent: featureList }
 
             delegate: Card {
                 required property var modelData
@@ -815,9 +822,8 @@ Item {
 
                             Icon {
                                 anchors.centerIn: parent
-                                path: modelData.icon
-                                width: 18
-                                height: 18
+                                name: modelData.icon
+                                size: 20
                                 color: Theme.secondaryContainerContent
                             }
                         }
@@ -1028,6 +1034,10 @@ Item {
                     readerSheet.close()
             }
         }
+        Component.onCompleted: {
+            if (AppController.guideDocOpen)
+                readerSheet.open()
+        }
         onOpenedChanged: {
             if (!opened && AppController.guideDocOpen)
                 AppController.closeGuideDoc()
@@ -1051,9 +1061,8 @@ Item {
 
                     Icon {
                         anchors.centerIn: parent
-                        path: Icons.book
-                        width: 18
-                        height: 18
+                        name: Icons.book
+                        size: 20
                         color: Theme.secondaryContainerContent
                     }
                 }
@@ -1117,12 +1126,14 @@ Item {
             Divider { Layout.fillWidth: true }
 
             Flickable {
+                id: docBodyFlick
                 Layout.fillWidth: true
                 Layout.preferredHeight: Math.min(380, docBodyText.implicitHeight + 16)
                 contentWidth: width
                 contentHeight: docBodyText.implicitHeight + 8
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
+                ScrollRail { flick: docBodyFlick; parent: docBodyFlick }
 
                 Txt {
                     id: docBodyText

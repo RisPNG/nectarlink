@@ -103,14 +103,17 @@ Sheet {
                     anchors.margins: 10
                     text: qsTr("What part of NectarLink?")
                     muted: true
-                    visible: otherArea.text.length === 0
+                    visible: Theme.hintShown(otherArea)
                 }
                 TextInput {
                     id: otherArea
                     anchors.fill: parent
                     anchors.margins: 10
                     color: Theme.surfaceContent
-                    font.pixelSize: 14
+                    font.family: Theme.fontUi
+                    font.variableAxes: Theme.fieldAxes
+                    font.pixelSize: Theme.textPx(14)
+                    renderType: Theme.textRenderType
                     maximumLength: 60
                     selectByMouse: true
                     clip: true
@@ -139,13 +142,16 @@ Sheet {
                         text: qsTr("What you did, what you expected, and what happened instead.")
                         muted: true
                         wrapMode: Text.WordWrap
-                        visible: description.text.length === 0
+                        visible: Theme.hintShown(description)
                     }
                     TextEdit {
                         id: description
                         width: descriptionScroll.width
                         color: Theme.surfaceContent
-                        font.pixelSize: 14
+                        font.family: Theme.fontUi
+                        font.variableAxes: Theme.fieldAxes
+                        font.pixelSize: Theme.textPx(14)
+                        renderType: Theme.textRenderType
                         wrapMode: TextEdit.Wrap
                         selectByMouse: true
                         Accessible.name: qsTr("What happened?")
@@ -264,7 +270,8 @@ Sheet {
                         wrapMode: TextEdit.WrapAnywhere
                         color: Theme.surfaceContent
                         font.family: "Consolas, Menlo, monospace"
-                        font.pixelSize: 12
+                        font.pixelSize: Theme.textPx(12)
+                        renderType: Theme.textRenderType
                         text: Report.preview
                         opacity: Report.busy ? 0.55 : 1
                         Accessible.name: qsTr("Your report")

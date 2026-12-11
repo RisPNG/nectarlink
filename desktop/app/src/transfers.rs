@@ -11,7 +11,7 @@ use nectarlink_core::{DeviceId, Direction, Error, NodeEvent, Transfer, TransferS
 use crate::{
     bridge::app::{describe, show_message},
     core_host,
-    win::toast::{self, Toast},
+    platform::toast::{self, Toast},
 };
 
 /// The toast "device" for received-file notifications; their key is the
@@ -30,23 +30,42 @@ pub const ACTION_DECLINE: &str = "decline";
 pub fn title(t: &Transfer) -> String {
     match t.names.as_slice() {
         [one] => one.clone(),
-        names if names.len() == t.files => format!("{} files", names.len()),
-        names => format!("{} items", names.len()),
+        names if names.len() == t.files => tr!("Transfers", "%1 files", names.len()),
+        names => tr!("Transfers", "%1 items", names.len()),
     }
 }
 
 /// Sends files and folders to a device; the transfer list shows how it goes.
 pub fn send(device: DeviceId, paths: Vec<PathBuf>) {
-    send_with_mode(device, paths, false);
+    send_with_mode(device, paths, Arrival::Save, None);
+}
+
+/// Like [`send`], and once they're on their way to a device that's online,
+/// shows `sent`: what to do on the phone (apps to install, #762).
+pub fn send_saying(device: DeviceId, paths: Vec<PathBuf>, sent: String) {
+    send_with_mode(device, paths, Arrival::Save, Some(sent));
 }
 
 /// Hands off a document to a device and asks the receiver to open it with its
 /// default app once it arrives.
 pub fn send_handoff(device: DeviceId, paths: Vec<PathBuf>) {
-    send_with_mode(device, paths, true);
+    send_with_mode(device, paths, Arrival::Open, None);
 }
 
-fn send_with_mode(device: DeviceId, paths: Vec<PathBuf>, handoff: bool) {
+/// Sends the drop to the phone's system share chooser when it arrives.
+#[cfg(windows)]
+pub fn send_share(device: DeviceId, paths: Vec<PathBuf>) {
+    send_with_mode(device, paths, Arrival::Share, None);
+}
+
+enum Arrival {
+    Save,
+    Open,
+    #[cfg(windows)]
+    Share,
+}
+
+fn send_with_mode(device: DeviceId, paths: Vec<PathBuf>, arrival: Arrival, sent: Option<String>) {
     let Some(node) = core_host::node() else { return };
     core_host::spawn(async move {
         let files = match tokio::task::spawn_blocking(move || nectarlink_core::outgoing_paths(&paths)).await {
@@ -58,14 +77,18 @@ fn send_with_mode(device: DeviceId, paths: Vec<PathBuf>, handoff: bool) {
             Ok(Err(e)) => return show_message(describe(&e)),
             Err(_) => return,
         };
-        let res = if handoff {
-            node.send_handoff_files(device, files).await
-        } else {
-            node.send_files(device, files).await
+        let res = match arrival {
+            Arrival::Save => node.send_files(device, files).await,
+            Arrival::Open => node.send_handoff_files(device, files).await,
+            #[cfg(windows)]
+            Arrival::Share => node.send_share_files(device, files).await,
         };
         match res {
             Ok(transfer_id) => {
-                crate::bridge::app::show_offline_queued_toast(device, Some(transfer_id));
+                let queued = crate::bridge::app::show_offline_queued_toast(device, Some(transfer_id));
+                if let Some(sent) = sent.filter(|_| !queued) {
+                    show_message(sent);
+                }
             }
             Err(Error::Denied) => show_message(tr!("Transfers", "Files are turned off for that device.")),
             Err(e) => show_message(describe(&e)),
@@ -122,8 +145,37 @@ pub fn clear_finished_queue(device: Option<DeviceId>) {
     }
 }
 
-/// Serializes the current `send_queue` into `(json, waiting_count, total_count, has_failed_or_expired)`.
-pub fn send_queue_snapshot() -> (String, i32, i32, bool) {
+/// How a file or folder picker went, from QML's `PickerOpener` (#1328):
+/// `opened`, `fallback` (Qt's own picker, after Windows' didn't show),
+/// `reopened` (one Qt still counted as open was closed first) or `failed`.
+/// Each goes to the log; a picker that never opened is also said in a toast.
+pub fn picker_shown(what: &str, outcome: &str) {
+    // Only names QML passes reach the log, whatever it's given.
+    let what: String = what.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_').take(32).collect();
+    match outcome {
+        "opened" => tracing::info!(what, "opened the file picker"),
+        "fallback" => tracing::warn!(what, "the system's file picker didn't show; opened Qt's"),
+        "reopened" => tracing::warn!(what, "a file picker was still counted as open; opened it again"),
+        _ => tracing::warn!(what, outcome, "the file picker didn't open"),
+    }
+    if let Some(message) = picker_problem(outcome) {
+        show_message(message);
+    }
+}
+
+/// What the person is told after a picker `outcome`: only when none opened.
+fn picker_problem(outcome: &str) -> Option<String> {
+    match outcome {
+        "opened" | "fallback" | "reopened" => None,
+        _ => Some(tr!(
+            "Transfers",
+            "The file picker didn't open. You can drag files onto this window instead."
+        )),
+    }
+}
+
+/// Serializes the current `send_queue` into `(json, waiting_count, has_failed_or_expired)`.
+pub fn send_queue_snapshot() -> (String, i32, bool) {
     use nectarlink_core::{QueueKind, QueueStatus};
 
     core_host::host().hub.read(|s| {
@@ -160,7 +212,7 @@ pub fn send_queue_snapshot() -> (String, i32, i32, bool) {
             };
             let device_name = s.name_of(&item.peer).filter(|n| !n.trim().is_empty()).unwrap_or_else(|| {
                 if item.peer_name.trim().is_empty() {
-                    "your phone".to_owned()
+                    tr!("App", "your phone")
                 } else {
                     item.peer_name.clone()
                 }
@@ -173,6 +225,11 @@ pub fn send_queue_snapshot() -> (String, i32, i32, bool) {
             // A sending item whose transfer has its own row in Transfers;
             // Home shows that row and leaves this one out of the queue.
             let live = s.transfers.iter().any(|t| t.transfer.id == item.id);
+            let over_bluetooth = s
+                .devices
+                .iter()
+                .find(|d| d.id == item.peer)
+                .is_some_and(|d| waits_on_bluetooth(item.kind, &d.link));
             arr.push(serde_json::json!({
                 "id": item.id,
                 "deviceId": item.peer.to_string(),
@@ -192,13 +249,26 @@ pub fn send_queue_snapshot() -> (String, i32, i32, bool) {
                 "expiresAt": item.expires_at,
                 "attempts": item.attempts,
                 "live": live,
+                "overBluetooth": over_bluetooth,
             }));
         }
 
-        let total_count = i32::try_from(s.send_queue.len()).unwrap_or(i32::MAX);
         let json = serde_json::Value::Array(arr).to_string();
-        (json, waiting_count, total_count, has_failed_or_expired)
+        (json, waiting_count, has_failed_or_expired)
     })
+}
+
+/// Whether a queued item is held only because the device is reached over
+/// Bluetooth, which carries light messages (clipboard text, links, tasks)
+/// but no files, pictures or camera: those wait for Wi-Fi or a cable.
+fn waits_on_bluetooth(kind: nectarlink_core::QueueKind, link: &nectarlink_core::LinkState) -> bool {
+    use nectarlink_core::QueueKind;
+    let heavy = !matches!(kind, QueueKind::Clipboard | QueueKind::Link | QueueKind::TaskNotify);
+    heavy
+        && matches!(
+            link,
+            nectarlink_core::LinkState::Online { path: nectarlink_core::ConnectionPath::Bluetooth, .. }
+        )
 }
 
 /// Pauses an active transfer (`Waiting` or `Running`).
@@ -221,12 +291,16 @@ pub fn open(path: &Path) {
         crate::bridge::app::request_activation();
         return;
     }
-    #[cfg(not(target_os = "linux"))]
-    if let Err(e) = std::process::Command::new("explorer").arg(path).spawn() {
+    #[cfg(windows)]
+    if let Err(e) = std::process::Command::new("explorer").arg(native_windows_path(path)).spawn() {
+        tracing::warn!(error = %e, "can't open a received file");
+    }
+    #[cfg(target_os = "macos")]
+    if let Err(e) = std::process::Command::new("open").arg(path).spawn() {
         tracing::warn!(error = %e, "can't open a received file");
     }
     #[cfg(target_os = "linux")]
-    if let Err(e) = crate::win::shell::open_file(path) {
+    if let Err(e) = crate::platform::shell::open_file(path) {
         tracing::warn!(error = %e, "can't open a received file");
     }
 }
@@ -251,23 +325,30 @@ pub fn show_in_folder(path: &Path) {
         tracing::warn!(error = %e, "can't show a received file");
     }
     #[cfg(target_os = "linux")]
-    if let Err(e) = crate::win::shell::select_in_explorer(path) {
+    if let Err(e) = crate::platform::shell::select_in_explorer(path) {
         tracing::warn!(error = %e, "can't show a received file");
     }
+}
+
+/// Converts forward slashes in `path` to Windows backslashes (Explorer opens
+/// Desktop when given `/`).
+#[cfg(windows)]
+fn native_windows_path(path: &Path) -> std::ffi::OsString {
+    use std::os::windows::ffi::{OsStrExt, OsStringExt};
+    let native: Vec<u16> = path
+        .as_os_str()
+        .encode_wide()
+        .map(|c| if c == u16::from(b'/') { u16::from(b'\\') } else { c })
+        .collect();
+    std::ffi::OsString::from_wide(&native)
 }
 
 /// What Explorer needs to select `path`: `/select,"C:\folder\file"`, with the
 /// quotes around the path only and backslashes (with `/` it opens the Desktop).
 #[cfg(windows)]
 fn explorer_select_arg(path: &Path) -> std::ffi::OsString {
-    use std::os::windows::ffi::{OsStrExt, OsStringExt};
     let mut arg = std::ffi::OsString::from("/select,\"");
-    let native: Vec<u16> = path
-        .as_os_str()
-        .encode_wide()
-        .map(|c| if c == u16::from(b'/') { u16::from(b'\\') } else { c })
-        .collect();
-    arg.push(std::ffi::OsString::from_wide(&native));
+    arg.push(native_windows_path(path));
     arg.push("\"");
     arg
 }
@@ -286,6 +367,10 @@ mod select_tests {
     fn forward_slashes_become_backslashes() {
         let arg = explorer_select_arg(Path::new("C:/Users/me/Downloads/a.rar"));
         assert_eq!(arg, r#"/select,"C:\Users\me\Downloads\a.rar""#);
+        assert_eq!(
+            native_windows_path(Path::new("C:/Users/me/Downloads/a.rar")),
+            r"C:\Users\me\Downloads\a.rar"
+        );
     }
 }
 
@@ -308,12 +393,19 @@ pub fn on_event(event: &NodeEvent) {
         toast::show(Toast {
             device: TOAST_GROUP.into(),
             key: format!("req:{}", t.id),
-            title: format!("{device} wants to send {}", title(t)),
-            body: tr!("Transfers", "Accept in NectarLink to save to Downloads\\Nectarlink"),
+            title: tr!("Transfers", "%1 wants to send %2", device, title(t)),
+            body: tr!(
+                "Transfers",
+                "Accept in NectarLink to save to %1",
+                core_host::folder_label(&core_host::downloads_dir())
+            ),
             attribution: "LocalSend".into(),
             icon: None,
             image: None,
-            actions: vec![(ACTION_ACCEPT.into(), "Accept".into()), (ACTION_DECLINE.into(), "Decline".into())],
+            actions: vec![
+                (ACTION_ACCEPT.into(), tr!("Transfers", "Accept")),
+                (ACTION_DECLINE.into(), tr!("Transfers", "Decline")),
+            ],
             reply: None,
             silent: false,
             progress: None,
@@ -344,16 +436,25 @@ pub fn on_event(event: &NodeEvent) {
             core_host::node()
                 .and_then(|n| n.localsend_peers().into_iter().find(|p| p.id == t.device).map(|p| p.alias))
         })
-        .unwrap_or_else(|| "your phone".into());
+        .unwrap_or_else(|| tr!("App", "your phone"));
     let title = title(t);
+    // Where these files went, which may not be where files go now.
+    let folder = core_host::folder_label(first.parent().unwrap_or(first));
+    if core_host::take_passed_over_notice() {
+        show_message(tr!(
+            "Transfers",
+            "The folder chosen for received files isn't available, so they're saved in %1. Check Settings › Files & Sync.",
+            folder
+        ));
+    }
     toast::show(Toast {
         device: TOAST_GROUP.into(),
         key: first.to_string_lossy().into_owned(),
         title,
         body: if auto_open {
-            tr!("Transfers", "From %1, opened from Downloads\\Nectarlink", device)
+            tr!("Transfers", "From %1, opened from %2", device, folder)
         } else {
-            tr!("Transfers", "From %1, saved in Downloads\\Nectarlink", device)
+            tr!("Transfers", "From %1, saved in %2", device, folder)
         },
         attribution: "NectarLink".into(),
         icon: None,
@@ -367,4 +468,37 @@ pub fn on_event(event: &NodeEvent) {
         progress: None,
         call: false,
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_picker_that_never_opened_is_told() {
+        for shown in ["opened", "fallback", "reopened"] {
+            assert_eq!(picker_problem(shown), None, "{shown}");
+        }
+        for not_shown in ["failed", "", "anything else"] {
+            let said = picker_problem(not_shown).expect("told");
+            assert!(said.contains("didn't open") && said.contains("drag files"), "{said}");
+        }
+    }
+
+    #[test]
+    fn only_heavy_items_over_bluetooth_wait_for_wifi_or_a_cable() {
+        use nectarlink_core::{ConnectionPath, LinkState, QueueKind};
+        let on = |path| LinkState::Online { path, rtt_ms: 40 };
+        let bt = on(ConnectionPath::Bluetooth);
+        for kind in [QueueKind::ClipboardImage, QueueKind::Files, QueueKind::Folder, QueueKind::CameraRequest]
+        {
+            assert!(waits_on_bluetooth(kind, &bt), "{kind:?}");
+            assert!(!waits_on_bluetooth(kind, &on(ConnectionPath::Lan)), "{kind:?} over Wi-Fi");
+            assert!(!waits_on_bluetooth(kind, &LinkState::Offline { last_seen: None }), "{kind:?} offline");
+            assert!(!waits_on_bluetooth(kind, &LinkState::Connecting), "{kind:?} connecting");
+        }
+        for light in [QueueKind::Clipboard, QueueKind::Link, QueueKind::TaskNotify] {
+            assert!(!waits_on_bluetooth(light, &bt), "{light:?} goes over Bluetooth");
+        }
+    }
 }

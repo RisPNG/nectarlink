@@ -22,6 +22,7 @@ call (§2.6).
 | `call.dial` | phone | Places a call (or opens the dialer with the number filled in) when a PC asks |
 | `call.sims` | phone | Lists the SIMs it calls with, and places a call on the one a PC picks |
 | `call.audio` | phone | Carries the call in progress's sound to a PC and the PC's microphone into the call (§2.6) |
+| `call.audio.test` | phone | Plays a PC's test sound on its speaker and sends it back, with no call (§2.6.1) |
 | `call.show` | PC | Shows calls, recent calls and the dialer, and wants `call.log.changed` |
 
 A phone reports calls and answers call requests only for PCs that offer
@@ -42,6 +43,7 @@ t = "call.state"            b = {
   ? photo:   bytes,     // The contact's photo, a JPEG of at most 64 KiB, with "ringing"
   ? missed:  bool,      // With "ended": it rang and nobody answered (default false)
   ? app:     text,      // The app the call is in ("WhatsApp"), when it isn't a phone call; answered, declined and ended through the app (its sound stays on the phone)
+  ? quiet:   bool,      // With "ringing" and a missed "ended": the phone's Do Not Disturb keeps this call from ringing (true), or lets it ring through (false); absent from phones before it
   ? since:   int,       // With "active": when it was answered, in Unix milliseconds
   ? controls: {         // With "active", from a phone offering call.incall
       ? muted:    bool,     // The phone's microphone is muted
@@ -170,6 +172,8 @@ Apps can't grant that app-op to themselves; NectarLink's Elevated mode
 (Wireless debugging) grants it through the shell when it starts.
 
 `call.audio` needs Android 13 or later and Elevated (§2.6).
+`call.audio.test` needs neither: any phone with the app version that
+added it offers it.
 
 ### 2.6 `call.audio.start` and `call.audio.stop`
 
@@ -178,7 +182,7 @@ Moves the call in progress's sound to the PC, and back:
 ```
 t = "call.audio.start"  id = n  body = { id: "<call id>" }   // PC to phone
 t = "ok"                re = n
-t = "call.audio.stop"   [id = n]                             // either way
+t = "call.audio.stop"   [id = n]  [body = { ? reason: "lost" }]  // either way
 t = "ok"                re = n                               // when it had an id
 ```
 
@@ -193,6 +197,22 @@ can't reach the call's sound after all (its audio HAL doesn't allow it).
 phone stops carrying it; from the phone (its user tapped Back to phone),
 the PC stops playing and recording. Ending either stream means the same.
 The call ending ends both streams.
+
+A phone that stops carrying the sound by itself while the call goes on (its
+system stopped letting it reach the sound) sends `reason: "lost"`, and the
+PC tells its user the sound went back to the phone and why, rather than
+going quiet. The body is optional: older phones send none, older PCs ignore
+it, and a reason a PC doesn't know reads as a plain stop. That call then stays
+on the phone, which says so too: a `call.audio.start` for it again gets
+`UNSUPPORTED` without the phone trying, since it would only flip back. The
+next call tries afresh.
+
+A phone doesn't wait for QUIC's idle timeout to notice a PC that went quiet: it
+takes the sound back when the link goes offline, and when the PC's `uplink`
+stops delivering packets for 3 seconds (10 seconds, at the start, for a PC still
+opening its microphone). A PC records without pause while it has the call, so a
+gap means the link is gone. After a gap, the phone also sends `call.audio.stop`,
+which reaches the PC if the link comes back.
 
 Each direction is its own bidirectional QUIC stream, written one way with
 the packets of the [webcam stream](webcam.md) §3, a `config` packet
@@ -221,6 +241,61 @@ HAL to have the telephony Rx and Tx devices
 (`isPstnCallAudioInterceptable`), which is up to the phone's maker. The
 phone checks it each time Elevated starts and offers `call.audio` only
 when it holds.
+
+Some phones pass that check but refuse or drop those streams once a real
+call runs. The helper then falls back, at the start and whenever one stops
+mid-call: for the other party to the plain `VOICE_DOWNLINK` source, then
+`VOICE_CALL`; for the PC's voice to `USAGE_CALL_ASSISTANT` without
+redirection. A fallback source that brings only exact silence for 3 seconds
+counts as stopped. A stream stopping is never taken for the call ending, and
+the helper never ends the sound by its own look at the call: on some phones
+Telecom asked as the shell, and the audio mode, say no call once the sound is
+redirected. The app, which asks Telecom (`isInCall`) with its own
+permission, ends it when the call ends. When nothing works any more while
+Telecom still has the call, the phone sends `call.audio.stop` with
+`reason: "lost"`.
+
+#### 2.6.1 `call.audio.test.start` and `call.audio.test.stop`
+
+A PC's **Test call audio** (Settings › Camera & Audio › Calls through
+this PC) checks the sound path of a call with no call: the PC's microphone
+goes to the phone, which plays it on its speaker and sends it straight
+back, and the PC plays what returns on its call output. It reuses the packets and format of §2.6
+and nothing else of it:
+
+```
+t = "call.audio.test.start"  id = n          // PC to phone, no body
+t = "ok"                     re = n
+t = "call.audio.test.stop"   [id = n]        // either way
+t = "ok"                     re = n          // when it had an id
+```
+
+The PC asks only a phone that offers `call.audio.test`; to any other the
+test runs on the PC alone (it records, then plays back). The phone answers
+`DENIED` when calls or the `call_audio` toggle are off for the PC,
+`UNSUPPORTED` without the capability, and `BUSY` while a call rings or is
+under way on the phone, or a call's sound is on a PC (the test would cut
+into it). A call's sound always wins: a `call.audio.start` from the PC
+ends its test, and a phone that gets one ends the test too. The phone ends
+a test by itself after 90 seconds, in case the PC never stops it.
+
+After `ok` the PC opens the first stream, the phone the second:
+
+| Header | Opened by | Carries |
+|---|---|---|
+| `{ svc: "calls", op: "test-uplink", v: 1 }` | PC | The PC's microphone, for the phone's speaker |
+| `{ svc: "calls", op: "test-downlink", v: 1 }` | phone | The same packets, sent back as they came: `config` first, then each frame with its `time_us` unchanged |
+
+The phone opens `test-downlink` when it has read the `config` packet of
+`test-uplink`, so the PC measures the round trip from its own capture time
+(`time_us` counts samples from the first one) to the packet's return, and
+sound that never came back shows as a jump in `time_us`. A device takes
+these streams only while a test is under way (after `ok`, until
+`call.audio.test.stop` or a stream ends); any other, or a different format,
+is reset with code `14`, as for a call's sound. The test has its own stream
+ops and stop signals, so it never reaches a call's sound, and the call's
+streams (`uplink`, `downlink`) never carry a test. Nothing is stored on
+either device.
 
 Not in this service:
 

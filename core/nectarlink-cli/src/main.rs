@@ -116,6 +116,15 @@ enum Command {
         #[arg(long)]
         off: bool,
     },
+    /// Measure the round trip and speed to a paired device on the way it's
+    /// connected now (about 5 seconds, at most 128 MiB each way).
+    LinkTest {
+        /// Paired device (omit when only one is paired).
+        device: Option<String>,
+        /// Test the speed through a relay too: that can use mobile data.
+        #[arg(long)]
+        over_relay: bool,
+    },
     /// Tell a device where to reach this one (when discovery is blocked).
     Connect {
         device: String,
@@ -1061,8 +1070,8 @@ fn stream_sound(sound: &nectarlink_core::MirrorStream, rate: u32, channels: u8, 
         codec: nectarlink_core::MIRROR_PCM.into(),
         rate,
         channels,
-        capture: None,
         routes: None,
+        capture: None,
     };
     if sound.send(PacketKind::Config, 0, config.to_cbor()) == MirrorSend::Closed {
         return;
@@ -1265,6 +1274,7 @@ fn sample_chat_notifications() -> Vec<Notification> {
             actions: reply_actions(),
             silent: true,
             ongoing: false,
+            sounded: false,
             icon: Some(sample_icon(2)),
             image: None,
             live: None,
@@ -1302,6 +1312,7 @@ fn sample_chat_notifications() -> Vec<Notification> {
             actions: reply_actions(),
             silent: true,
             ongoing: false,
+            sounded: false,
             icon: Some(sample_icon(1)),
             image: None,
             live: None,
@@ -1457,6 +1468,7 @@ fn sample_toggles() -> nectarlink_core::PhoneToggles {
         brightness: 70,
         wifi: true,
         bluetooth: true,
+        location: Some(true),
         keep_sound_on_phone: None,
     })
     .clone()
@@ -1983,7 +1995,7 @@ impl Platform for TerminalPlatform {
             });
         }
     }
-    fn phone_apps(&self) -> std::result::Result<Vec<nectarlink_core::PhoneApp>, String> {
+    fn phone_apps(&self, _with_off: bool) -> std::result::Result<Vec<nectarlink_core::PhoneApp>, String> {
         if !SCREEN_APPS.load(std::sync::atomic::Ordering::Relaxed) {
             return Err("not offering apps (run `screen --apps`)".into());
         }
@@ -1994,6 +2006,9 @@ impl Platform for TerminalPlatform {
                 pkg: (*pkg).into(),
                 label: (*label).into(),
                 icon: Some(sample_icon(i)),
+                user_id: None,
+                profile_kind: None,
+                off: false,
             })
             .collect())
     }
@@ -2046,6 +2061,7 @@ impl Platform for TerminalPlatform {
                     snippet: body.clone(),
                     date: *date,
                     unread: u32::from(*incoming),
+                    fresh: None,
                     photo: None,
                 }),
             }
@@ -2230,6 +2246,7 @@ impl Platform for TerminalPlatform {
                 .load(std::sync::atomic::Ordering::Relaxed)
                 .then(|| nectarlink_core::CallControls { can_hold: true, ..Default::default() }),
             app: None,
+            quiet: None,
         };
         *CALL.lock().unwrap() = Some(call.clone());
         CALL_LOG.lock().unwrap().push(nectarlink_core::CallLogEntry {
@@ -2315,7 +2332,11 @@ impl Platform for TerminalPlatform {
             })
             .collect())
     }
-    fn open_photo(&self, id: &str) -> std::result::Result<nectarlink_core::OutgoingFile, String> {
+    fn open_photo(
+        &self,
+        id: &str,
+        _shows: &[String],
+    ) -> std::result::Result<nectarlink_core::OutgoingFile, String> {
         if id == PHOTO_ID
             && let Some(path) = PHOTO.get()
         {
@@ -2479,6 +2500,10 @@ impl Platform for TerminalPlatform {
                 t.bluetooth = *on;
                 println!("Phone Bluetooth is now {}.", if *on { "on" } else { "off" });
             }
+            ("location", V::Bool(on)) => {
+                t.location = Some(*on);
+                println!("Phone location is now {}.", if *on { "on" } else { "off" });
+            }
             _ => return Err("invalid toggle".into()),
         }
         *TOGGLES.lock().unwrap() = Some(t.clone());
@@ -2528,9 +2553,14 @@ impl Platform for TerminalPlatform {
         println!("Created folder {path} in phone storage.");
         Ok(())
     }
-    fn storage_rename(&self, from: &str, to: &str) -> std::result::Result<(), nectarlink_core::StorageError> {
+    fn storage_rename(
+        &self,
+        from: &str,
+        to: &str,
+        replace: bool,
+    ) -> std::result::Result<(), nectarlink_core::StorageError> {
         let s = PHONE_STORAGE.get().ok_or(nectarlink_core::StorageError::Unsupported)?;
-        s.rename(from, to)?;
+        s.rename(from, to, replace)?;
         println!("Renamed {from} -> {to} in phone storage.");
         Ok(())
     }
@@ -2804,6 +2834,8 @@ async fn start_node(cli: &Cli) -> Result<Node> {
             cell_bars: None,
             cell_type: None,
             wifi_bars: None,
+            unplug_at: None,
+            plug_in_at: None,
         })
         .await;
     }
@@ -2931,6 +2963,23 @@ async fn run(cli: &Cli, node: &Node) -> Result<()> {
             let id = resolve(node, device)?;
             node.unpair(id).await?;
             println!("✓ Unpaired.");
+        }
+        Command::LinkTest { device, over_relay } => {
+            let id = match device {
+                Some(device) => resolve(node, device)?,
+                None => match node.paired_devices()?.as_slice() {
+                    [one] => one.id,
+                    [] => bail!("no paired device; pair one first"),
+                    _ => bail!("more than one device is paired; name the one to test"),
+                },
+            };
+            wait_until_online(node, id).await?;
+            if *over_relay {
+                println!("Through a relay the speed test can use up to 256 MiB of mobile data.");
+            }
+            println!("Testing…");
+            let test = node.link_test(id, *over_relay).await.context("link test failed")?;
+            println!("{}", link_test_line(&test));
         }
         Command::Caps { device, wait } => {
             let id = resolve(node, device)?;
@@ -3085,7 +3134,7 @@ async fn run(cli: &Cli, node: &Node) -> Result<()> {
             node.update_power(node_power(cli), with_base_caps(offers)).await;
             let id = resolve(node, device)?;
             wait_until_online(node, id).await?;
-            let touch = |action, x, y| MirrorInput::Touch { action, x, y };
+            let touch = |action, x, y| MirrorInput::Touch { action, x, y, pointer: 0 };
             let inputs = match action {
                 InputArg::Tap { x, y } => {
                     vec![touch(TouchAction::Down, *x, *y), touch(TouchAction::Up, *x, *y)]
@@ -3327,7 +3376,7 @@ async fn run(cli: &Cli, node: &Node) -> Result<()> {
                     println!("Deleted {path}");
                 }
                 StorageArg::Mv { from, to } => {
-                    node.storage_rename(id, from.clone(), to.clone())
+                    node.storage_rename(id, from.clone(), to.clone(), false)
                         .await
                         .with_context(|| format!("failed to rename {from:?} -> {to:?}"))?;
                     println!("Renamed {from} -> {to}");
@@ -3379,6 +3428,10 @@ async fn run(cli: &Cli, node: &Node) -> Result<()> {
                 watch: None,
                 sound_only: false,
                 display: None,
+                app_user: None,
+                window: None,
+                no_prompt: false,
+                notification_key: None,
                 audio_routes: None,
             };
             node.mirror_start(id, options).await.context("the phone didn't ask its user")?;
@@ -3405,7 +3458,7 @@ async fn run(cli: &Cli, node: &Node) -> Result<()> {
                 let (x, y): (f32, f32) = (x.trim().parse()?, y.trim().parse()?);
                 use nectarlink_core::{MirrorInput, TouchAction};
                 for action in [TouchAction::Down, TouchAction::Up] {
-                    node.mirror_input(id, session, MirrorInput::Touch { action, x, y })
+                    node.mirror_input(id, session, MirrorInput::Touch { action, x, y, pointer: 0 })
                         .await
                         .context("not sent")?;
                 }
@@ -3491,8 +3544,8 @@ async fn run(cli: &Cli, node: &Node) -> Result<()> {
                     codec: nectarlink_core::MIRROR_PCM.into(),
                     rate: 48_000,
                     channels: 1,
-                    capture: None,
                     routes: None,
+                    capture: None,
                 };
                 stream.send(nectarlink_core::PacketKind::Config, 0, config.to_cbor());
                 let started = std::time::Instant::now();
@@ -3592,6 +3645,10 @@ async fn run(cli: &Cli, node: &Node) -> Result<()> {
                 watch: Some(player.clone()),
                 sound_only: false,
                 display: None,
+                app_user: None,
+                window: None,
+                no_prompt: false,
+                notification_key: None,
                 audio_routes: None,
             };
             node.mirror_start(id, options).await.context("the PC didn't stream it")?;
@@ -3667,6 +3724,7 @@ async fn run(cli: &Cli, node: &Node) -> Result<()> {
             if *apps {
                 SCREEN_APPS.store(true, std::sync::atomic::Ordering::Relaxed);
                 offers.push(nectarlink_core::MIRROR_VIRTUAL_DISPLAY.into());
+                offers.push(nectarlink_core::MIRROR_APP_PROFILES.into());
                 offers.push("notify.mirror".into());
             }
             node.update_power(node_power(cli), with_base_caps(offers)).await;
@@ -3695,6 +3753,7 @@ async fn run(cli: &Cli, node: &Node) -> Result<()> {
                     }],
                     silent: true,
                     ongoing: false,
+                    sounded: false,
                     icon: Some(sample_icon(2)),
                     image: None,
                     live: None,
@@ -3853,6 +3912,7 @@ async fn run(cli: &Cli, node: &Node) -> Result<()> {
                 controls: (*answered && !*basic && app.is_none())
                     .then(|| nectarlink_core::CallControls { can_hold: true, ..Default::default() }),
                 app: app.clone(),
+                quiet: None,
             };
             *CALL.lock().unwrap() = Some(call.clone());
             node.call_changed(call).await.context("can't tell PCs")?;
@@ -3907,6 +3967,7 @@ async fn run(cli: &Cli, node: &Node) -> Result<()> {
                     [
                         nectarlink_core::TOGGLES_WIFI,
                         nectarlink_core::TOGGLES_BLUETOOTH,
+                        nectarlink_core::TOGGLES_LOCATION,
                         nectarlink_core::MIRROR_CAPTURE,
                         nectarlink_core::MIRROR_INPUT,
                         nectarlink_core::MIRROR_VIRTUAL_DISPLAY,
@@ -3950,6 +4011,7 @@ async fn run(cli: &Cli, node: &Node) -> Result<()> {
                     actions,
                     silent: true,
                     ongoing: false,
+                    sounded: false,
                     icon: None,
                     image: None,
                     live: None,
@@ -3972,6 +4034,7 @@ async fn run(cli: &Cli, node: &Node) -> Result<()> {
                     since: Some(now - 83_000),
                     controls: Some(nectarlink_core::CallControls { can_hold: true, ..Default::default() }),
                     app: None,
+                    quiet: None,
                 };
                 *CALL.lock().unwrap() = Some(call.clone());
                 node.call_changed(call).await.context("can't tell PCs")?;
@@ -4362,6 +4425,7 @@ async fn run(cli: &Cli, node: &Node) -> Result<()> {
                 actions,
                 silent: *silent,
                 ongoing: *ongoing,
+                sounded: false,
                 icon: None,
                 image,
                 live: live.clone(),
@@ -4384,6 +4448,7 @@ async fn run(cli: &Cli, node: &Node) -> Result<()> {
                     actions: Vec::new(),
                     silent: true,
                     ongoing: false,
+                    sounded: false,
                     icon: None,
                     image: None,
                     live: None,
@@ -5024,6 +5089,22 @@ fn print_event(node: &Node, event: &NodeEvent) {
         NodeEvent::DeckState { device, state } => {
             println!("{}: deck state {}", name(device), summarize_deck_state(state));
         }
+        NodeEvent::Proximity { device, view } => match view {
+            Some(v) => println!(
+                "{}: proximity {} ({}){}",
+                name(device),
+                v.state.as_str(),
+                v.reason.map_or("-", |r| r.as_str()),
+                if v.notifications_held() { ", notifications held" } else { "" }
+            ),
+            None => println!("{}: proximity cleared", name(device)),
+        },
+        NodeEvent::PhoneWalked { device, away } => {
+            println!("{}: {}", name(device), if *away { "moved away" } else { "came back" });
+        }
+        NodeEvent::ProximityAsked { pc } => {
+            println!("{}: asks to change what this phone limits while away", name(pc));
+        }
         NodeEvent::WakeInfoChanged { device, can_wake } => {
             let detail = node
                 .wake_info(*device)
@@ -5180,7 +5261,7 @@ fn summarize_toggles(t: &nectarlink_core::PhoneToggles) -> String {
         None => "n/a",
     };
     format!(
-        "dnd={} ringer={} flash={} vol={}% bright={}% wifi={} bt={}",
+        "dnd={} ringer={} flash={} vol={}% bright={}% wifi={} bt={} location={}",
         yn(t.dnd),
         t.ringer,
         yn_opt(t.flashlight),
@@ -5188,6 +5269,7 @@ fn summarize_toggles(t: &nectarlink_core::PhoneToggles) -> String {
         t.brightness,
         yn(t.wifi),
         yn(t.bluetooth),
+        yn_opt(t.location),
     )
 }
 
@@ -5271,6 +5353,7 @@ fn print_phone_toggles(node: &Node, id: DeviceId, t: &nectarlink_core::PhoneTogg
         ("brightness", format!("{}%", t.brightness), "toggles.brightness"),
         ("wifi", yn(t.wifi), "toggles.wifi"),
         ("bluetooth", yn(t.bluetooth), "toggles.bluetooth"),
+        ("location", yn_opt(t.location), "toggles.location"),
     ];
     for (name, val, feat) in rows {
         let note = match matrix.state(feat) {
@@ -5317,6 +5400,7 @@ fn describe_upgrade(upgrade: &Upgrade) -> String {
         UpgradeAction::EnablePath(ConnectionPath::Relay) => "turn on Away mode".into(),
         UpgradeAction::EnablePath(path) => format!("enable the {path:?} connection"),
         UpgradeAction::EnableDeviceToggle(t) => format!("allow {t} (nectarlink toggle <device> {t} on)"),
+        UpgradeAction::AllowOnPhone(t) => format!("allow {t} for this PC on the phone"),
         UpgradeAction::UpdateApp(Role::Phone) => "update the app on the phone".into(),
         UpgradeAction::UpdateApp(Role::Desktop) => "update the app on the PC".into(),
     };
@@ -5334,6 +5418,7 @@ fn describe_reason(reason: &UnsupportedReason) -> String {
             format!("needs Windows build {needs_build} or newer")
         }
         UnsupportedReason::NotOnThisDevice => "not available on this phone".into(),
+        UnsupportedReason::HarmonyOs => "HarmonyOS doesn't allow it on this phone".into(),
     }
 }
 
@@ -5437,6 +5522,43 @@ fn parse_id(s: &str) -> Result<DeviceId> {
     s.parse().with_context(|| format!("{s:?} is not a device ID"))
 }
 
+/// A link test in one line: "USB network, round trip 1.2 ms (p95 1.9 ms),
+/// 310 Mbit/s up, 290 Mbit/s down".
+fn link_test_line(test: &nectarlink_core::LinkTest) -> String {
+    use nectarlink_core::ThroughputSkipped;
+    let path = match test.path {
+        ConnectionPath::Lan => "local network",
+        ConnectionPath::Usb => "USB (adb)",
+        ConnectionPath::UsbNetwork => "USB network",
+        ConnectionPath::Relay => "relay",
+        ConnectionPath::Bluetooth => "Bluetooth",
+    };
+    let mut line = format!("{path}, round trip {:.1} ms (p95 {:.1} ms)", test.rtt_p50_ms, test.rtt_p95_ms);
+    if test.lost > 0 {
+        line.push_str(&format!(", {} of {} pings lost", test.lost, test.lost + test.samples));
+    }
+    let speed = |mbps: Option<f64>| mbps.map_or_else(|| "?".to_owned(), |m| format!("{m:.0}"));
+    match test.skipped {
+        None => line.push_str(&format!(
+            ", {} Mbit/s up, {} Mbit/s down",
+            speed(test.up_mbps),
+            speed(test.down_mbps)
+        )),
+        Some(ThroughputSkipped::Relay) => {
+            line.push_str("; speed not tested through a relay (add --over-relay)")
+        }
+        Some(ThroughputSkipped::Bluetooth) => line.push_str("; speed not tested over Bluetooth"),
+        Some(ThroughputSkipped::Unsupported) => line.push_str("; speed not tested: the other app is too old"),
+        Some(ThroughputSkipped::Busy) => line.push_str("; speed not tested: a test is already running"),
+        Some(ThroughputSkipped::Failed) => line.push_str(&format!(
+            "; the speed test broke off ({} Mbit/s up, {} Mbit/s down)",
+            speed(test.up_mbps),
+            speed(test.down_mbps)
+        )),
+    }
+    line
+}
+
 async fn wait_until_online(node: &Node, id: DeviceId) -> Result<()> {
     let mut events = node.events();
     let is_online = |node: &Node| {
@@ -5497,7 +5619,9 @@ fn stream_screen(
     pending: &std::sync::Mutex<Option<(u32, u32)>>,
 ) {
     use nectarlink_core::{MirrorSend, PacketKind};
-    let config = nectarlink_core::MirrorConfig { codec: "h264".into(), width, height, session }.to_cbor();
+    let config =
+        nectarlink_core::MirrorConfig { codec: "h264".into(), width, height, session, display: None }
+            .to_cbor();
     if mirror.send(PacketKind::Config, 0, config) == MirrorSend::Closed {
         return;
     }
@@ -5512,8 +5636,14 @@ fn stream_screen(
         }
         let time = started.elapsed().as_micros() as u64;
         if let Some((w, h)) = pending.lock().unwrap().take() {
-            let cfg = nectarlink_core::MirrorConfig { codec: "h264".into(), width: w, height: h, session }
-                .to_cbor();
+            let cfg = nectarlink_core::MirrorConfig {
+                codec: "h264".into(),
+                width: w,
+                height: h,
+                session,
+                display: None,
+            }
+            .to_cbor();
             if mirror.send(PacketKind::Config, time, cfg) == MirrorSend::Closed {
                 break;
             }
@@ -6412,6 +6542,45 @@ mod tests {
             }
             other => panic!("unexpected command: {other:?}"),
         }
+    }
+
+    #[test]
+    fn link_test_parses_and_reads_in_one_line() {
+        match Cli::try_parse_from(["nectarlink", "link-test"]).unwrap().command {
+            Command::LinkTest { device, over_relay } => assert!(device.is_none() && !over_relay),
+            other => panic!("unexpected command: {other:?}"),
+        }
+        match Cli::try_parse_from(["nectarlink", "link-test", "pixel", "--over-relay"]).unwrap().command {
+            Command::LinkTest { device, over_relay } => {
+                assert_eq!(device.as_deref(), Some("pixel"));
+                assert!(over_relay);
+            }
+            other => panic!("unexpected command: {other:?}"),
+        }
+
+        let mut test = nectarlink_core::LinkTest {
+            path: ConnectionPath::UsbNetwork,
+            samples: 50,
+            lost: 0,
+            rtt_p50_ms: 1.23,
+            rtt_p95_ms: 1.91,
+            up_mbps: Some(310.2),
+            down_mbps: Some(289.7),
+            skipped: None,
+        };
+        assert_eq!(
+            link_test_line(&test),
+            "USB network, round trip 1.2 ms (p95 1.9 ms), 310 Mbit/s up, 290 Mbit/s down"
+        );
+        test.path = ConnectionPath::Relay;
+        test.lost = 1;
+        test.samples = 9;
+        (test.up_mbps, test.down_mbps) = (None, None);
+        test.skipped = Some(nectarlink_core::ThroughputSkipped::Relay);
+        assert_eq!(
+            link_test_line(&test),
+            "relay, round trip 1.2 ms (p95 1.9 ms), 1 of 10 pings lost; speed not tested through a relay (add --over-relay)"
+        );
     }
 
     #[test]

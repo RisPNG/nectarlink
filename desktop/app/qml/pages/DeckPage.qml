@@ -8,8 +8,13 @@ import app.nectarlink
 Item {
     id: page
     property bool active: false
-    onActiveChanged: DeckController.setPageActive(active)
-    Component.onCompleted: if (active) DeckController.setPageActive(true)
+    readonly property bool windowShown: Window.window !== null
+        && Window.window.visible
+        && Window.window.visibility !== Window.Hidden
+        && Window.window.visibility !== Window.Minimized
+    readonly property bool liveActive: active && windowShown
+    onLiveActiveChanged: DeckController.setPageActive(liveActive)
+    Component.onCompleted: if (liveActive) DeckController.setPageActive(true)
     Component.onDestruction: DeckController.setPageActive(false)
 
     visible: active
@@ -291,8 +296,8 @@ Item {
                             spacing: 6
                             Icon {
                                 anchors.verticalCenter: parent.verticalCenter
-                                width: 15; height: 15
-                                path: DeckController.muted ? Icons.soundOff : Icons.speaker
+                                size: 18
+                                name: DeckController.muted ? Icons.soundOff : Icons.speaker
                                 color: Theme.surfaceContentVariant
                             }
                             Txt {
@@ -308,8 +313,8 @@ Item {
                             spacing: 6
                             Icon {
                                 anchors.verticalCenter: parent.verticalCenter
-                                width: 15; height: 15
-                                path: DeckController.micState === 1 ? Icons.micOff : Icons.mic
+                                size: 18
+                                name: DeckController.micState === 1 ? Icons.micOff : Icons.mic
                                 color: Theme.surfaceContentVariant
                             }
                             Txt {
@@ -325,8 +330,9 @@ Item {
                             spacing: 6
                             Icon {
                                 anchors.verticalCenter: parent.verticalCenter
-                                width: 15; height: 15
-                                path: DeckController.playing ? Icons.play : Icons.pause
+                                size: 18
+                                name: DeckController.playing ? Icons.play : Icons.pause
+                                filled: true
                                 color: Theme.surfaceContentVariant
                             }
                             Txt {
@@ -462,6 +468,7 @@ Item {
 
                                 DeckBadge {
                                     id: iconBadge
+                                    anchors.left: parent.left
                                     width: 34; height: 34
                                     color: tileSlot.highlighted
                                         ? Theme.primaryContainer
@@ -517,8 +524,9 @@ Item {
 
                                     Icon {
                                         anchors.centerIn: parent
-                                        width: 14; height: 14
-                                        path: Icons.play
+                                        size: 16
+                                        name: Icons.play
+                                        filled: true
                                         color: Theme.surfaceContentVariant
                                     }
                                     HoverHandler { id: testHover; cursorShape: Qt.PointingHandCursor }
@@ -589,16 +597,22 @@ Item {
                                     }
                                 }
                                 onReleased: {
-                                    if (!dragging) {
-                                        page.openEditTile(tileSlot.modelData)
-                                    } else if (page.dropTargetIndex >= 0) {
-                                        // Takes the tile out and puts it back in at the target,
-                                        // so the tiles in between shift over by one.
-                                        DeckController.moveTile(page.currentPage.id, tileSlot.index, page.dropTargetIndex)
-                                    }
+                                    const wasDragging = dragging
+                                    const from = tileSlot.index
+                                    const to = page.dropTargetIndex
+                                    const pageId = page.currentPage.id
+                                    // Cleared first: moving the tile rebuilds the tiles, and
+                                    // this one (and its view of the page) goes with them.
                                     dragging = false
                                     page.draggedTileIndex = -1
                                     page.dropTargetIndex = -1
+                                    if (!wasDragging) {
+                                        page.openEditTile(tileSlot.modelData)
+                                    } else if (to >= 0) {
+                                        // Takes the tile out and puts it back in at the target,
+                                        // so the tiles in between shift over by one.
+                                        DeckController.moveTile(pageId, from, to)
+                                    }
                                 }
                                 onCanceled: {
                                     dragging = false
@@ -636,7 +650,8 @@ Item {
                         spacing: 6
                         Icon {
                             anchors.horizontalCenter: parent.horizontalCenter
-                            path: Icons.plus
+                            size: Theme.iconLg
+                            name: Icons.plus
                             color: Theme.surfaceContentVariant
                         }
                         Txt {
@@ -786,11 +801,13 @@ Item {
                     border.color: Theme.outlineVariant
 
                     DeckBadge {
-                        x: 10; y: 10
+                        anchors.left: parent.left
+                        anchors.leftMargin: 10
+                        y: 10
                         width: 24; height: 24
                         color: Theme.graphite ? Theme.surfaceContainerHigh : Theme.secondaryContainer
                         imageUrl: editorSheet.tileImageUrl
-                        iconSize: 14
+                        iconSize: Theme.iconXs
                         iconPath: page.iconPathFor(editorSheet.tileIcon, editorSheet.actionKind)
                         iconColor: Theme.graphite ? Theme.surfaceContent : Theme.secondaryContainerContent
                     }
@@ -907,7 +924,8 @@ Item {
                             selectedTextColor: Theme.primaryContainerContent
                             font.family: editorSheet.actionKind === "run_command" || editorSheet.actionKind === "shortcut"
                                 ? Theme.fontMono : Theme.fontUi
-                            font.pixelSize: 13
+                            font.pixelSize: Theme.textPx(13)
+                            renderType: Theme.textRenderType
                             text: editorSheet.paramValue
                             onTextEdited: editorSheet.paramValue = text
                             Accessible.name: qsTr("Action parameter")
@@ -971,7 +989,8 @@ Item {
 
                         Column {
                             id: stepCol
-                            x: 10
+                            anchors.left: parent.left
+                            anchors.leftMargin: 10
                             y: 8
                             width: parent.width - 20
                             spacing: 6
@@ -1067,7 +1086,8 @@ Item {
                                         selectedTextColor: Theme.primaryContainerContent
                                         font.family: stepRow.kind === "run_command" || stepRow.kind === "shortcut"
                                             ? Theme.fontMono : Theme.fontUi
-                                        font.pixelSize: 13
+                                        font.pixelSize: Theme.textPx(13)
+                                        renderType: Theme.textRenderType
                                         text: stepRow.modelData.param || ""
                                         onEditingFinished: {
                                             if (text !== (stepRow.modelData.param || ""))
@@ -1101,7 +1121,10 @@ Item {
                                             verticalAlignment: TextInput.AlignVCenter
                                             horizontalAlignment: TextInput.AlignRight
                                             color: Theme.surfaceContent
-                                            font.pixelSize: 13
+                                            font.family: Theme.fontUi
+                                            font.variableAxes: Theme.fieldAxes
+                                            font.pixelSize: Theme.textPx(13)
+                                            renderType: Theme.textRenderType
                                             text: ((stepRow.modelData.delay || 0) / 1000).toString()
                                             onEditingFinished: {
                                                 const seconds = Number(text.replace(",", "."))
@@ -1191,7 +1214,9 @@ Item {
                         selectionColor: Theme.primaryContainer
                         selectedTextColor: Theme.primaryContainerContent
                         font.family: Theme.fontUi
-                        font.pixelSize: 14
+                        font.variableAxes: Theme.fieldAxes
+                        font.pixelSize: Theme.textPx(14)
+                        renderType: Theme.textRenderType
                         text: editorSheet.tileLabel
                         onTextEdited: {
                             editorSheet.tileLabel = text
@@ -1234,8 +1259,8 @@ Item {
                             }
                             Icon {
                                 anchors.centerIn: parent
-                                width: 15; height: 15
-                                path: page.iconPathFor(modelData, "")
+                                size: 18
+                                name: page.iconPathFor(modelData, "")
                                 color: chosen ? Theme.secondaryContainerContent : Theme.surfaceContent
                             }
                             HoverHandler { cursorShape: Qt.PointingHandCursor }
@@ -1409,7 +1434,9 @@ Item {
                     selectionColor: Theme.primaryContainer
                     selectedTextColor: Theme.primaryContainerContent
                     font.family: Theme.fontUi
-                    font.pixelSize: 14
+                    font.variableAxes: Theme.fieldAxes
+                    font.pixelSize: Theme.textPx(14)
+                    renderType: Theme.textRenderType
                     Accessible.name: qsTr("Page name")
                     Keys.onReturnPressed: pageNameSheet.submitPageName()
                     Keys.onEnterPressed: pageNameSheet.submitPageName()

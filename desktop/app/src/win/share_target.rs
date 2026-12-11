@@ -4,6 +4,8 @@
 //! Sparse Package `AppxManifest.xml`) or passed on the command line with
 //! `--share <target…>`.
 
+#![allow(unsafe_code)]
+
 use std::{
     path::{Path, PathBuf},
     time::{SystemTime, UNIX_EPOCH},
@@ -160,12 +162,17 @@ fn manifest_name(manifest: &str) -> Option<String> {
     (!name.is_empty()).then(|| name.to_owned())
 }
 
+/// Runs `script` in a hidden Windows PowerShell. Its stdout is UTF-8 (without
+/// a byte order mark): left alone, PowerShell writes redirected output in the
+/// console code page (CP866 on Russian Windows, for one), and Windows' error
+/// messages came out garbled in the log.
 fn powershell(script: &str, dir: Option<&Path>, name: Option<&str>) -> std::io::Result<std::process::Output> {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let script = format!("[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false; {script}");
     let mut command = std::process::Command::new("powershell.exe");
     command
-        .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script])
+        .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", &script])
         .stdin(std::process::Stdio::null())
         .creation_flags(CREATE_NO_WINDOW);
     if let Some(dir) = dir {
@@ -257,7 +264,7 @@ pub fn take_activated_share(data_dir: &Path) -> Option<SharedPayload> {
         {
             for item in items {
                 if let Ok(path) = item.Path() {
-                    let s = path.to_string();
+                    let s = path.to_string_lossy();
                     if !s.is_empty() {
                         payload.files.push(PathBuf::from(s));
                     }
@@ -272,7 +279,7 @@ pub fn take_activated_share(data_dir: &Path) -> Option<SharedPayload> {
             && let Ok(uri) = op.join()
             && let Ok(raw) = uri.RawUri()
         {
-            let s = raw.to_string();
+            let s = raw.to_string_lossy();
             if !s.is_empty() {
                 payload.url = Some(s);
             }
@@ -285,7 +292,7 @@ pub fn take_activated_share(data_dir: &Path) -> Option<SharedPayload> {
             && let Ok(uri) = op.join()
             && let Ok(raw) = uri.RawUri()
         {
-            let s = raw.to_string();
+            let s = raw.to_string_lossy();
             if !s.is_empty() {
                 payload.url = Some(s);
             }
@@ -296,7 +303,7 @@ pub fn take_activated_share(data_dir: &Path) -> Option<SharedPayload> {
             && let Ok(op) = data.GetTextAsync()
             && let Ok(text) = op.join()
         {
-            let s = text.to_string();
+            let s = text.to_string_lossy();
             let trimmed = s.trim();
             if !trimmed.is_empty() {
                 if payload.url.is_none() && is_share_url(trimmed) {
@@ -427,5 +434,14 @@ mod tests {
     #[test]
     fn a_package_that_isnt_there_is_not_registered() {
         assert!(!registered("Nectarlink.NoSuchPackage"));
+    }
+
+    #[test]
+    fn powershell_output_is_utf8_whatever_the_code_page() {
+        // Cyrillic, CJK and an emoji: none of them survive an OEM code page.
+        let text = "\u{41e}\u{448}\u{438}\u{431}\u{43a}\u{430} \u{9519}\u{8bef} \u{1f41d}";
+        let out = powershell("$env:NECTARLINK_PACKAGE", None, Some(text)).unwrap();
+        assert!(out.status.success());
+        assert_eq!(String::from_utf8(out.stdout).unwrap().trim_end(), text);
     }
 }

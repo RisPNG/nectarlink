@@ -29,10 +29,18 @@ Item {
     implicitHeight: day.height + bubble.height + meta.height + 7
     height: implicitHeight
 
-    // Text as HTML with its web links clickable.
+    // Text as HTML with its web links clickable. Quotes are escaped and end a
+    // link, so a text can't add attributes to the link it makes.
     function linkified(text) {
-        const escaped = text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\n/g, "<br>")
-        return escaped.replace(/\b(https?:\/\/[^\s<]+[^\s<.,;:!?)\]'"])/g, '<a href="$1">$1</a>')
+        const escaped = text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;").replace(/'/g, "&#39;").replace(/\n/g, "<br>")
+        return escaped.replace(/\b(https?:\/\/(?:(?!&quot;|&#39;)[^\s<])+?)(?=[.,;:!?)\]]*(?:\s|<|&quot;|&#39;|$))/g, '<a href="$1">$1</a>')
+    }
+
+    // Only web links open: a text is from anyone.
+    function openWebLink(link) {
+        if (/^https?:\/\//i.test(link))
+            Qt.openUrlExternally(link)
     }
 
     HoverHandler { id: hover }
@@ -70,7 +78,8 @@ Item {
 
         TextEdit {
             id: body
-            x: 14
+            anchors.left: parent.left
+            anchors.leftMargin: 14
             y: 9
             width: Math.min(implicitWidth, note.maxWidth - 28)
             text: note.hasUrl ? note.linkified(note.text) : note.text
@@ -78,10 +87,12 @@ Item {
             selectByMouse: true
             wrapMode: TextEdit.Wrap
             textFormat: note.hasUrl ? TextEdit.RichText : TextEdit.PlainText
-            onLinkActivated: (link) => Qt.openUrlExternally(link)
+            onLinkActivated: (link) => note.openWebLink(link)
             HoverHandler { cursorShape: body.hoveredLink.length > 0 ? Qt.PointingHandCursor : Qt.IBeamCursor }
             font.family: Theme.fontUi
-            font.pixelSize: 14
+            font.variableAxes: Theme.fieldAxes
+            font.pixelSize: Theme.textPx(14)
+            renderType: Theme.textRenderType
             color: note.mine ? Theme.primaryContainerContent : Theme.surfaceContent
             selectionColor: Theme.primary
             selectedTextColor: Theme.primaryContent

@@ -28,6 +28,7 @@ use nectarlink_protocol::{
     read_frame, write_frame,
 };
 use tokio::io::{AsyncSeekExt, AsyncWriteExt};
+use tokio_util::sync::CancellationToken;
 
 use crate::{
     Error, NodeEvent, Result,
@@ -93,6 +94,15 @@ pub(crate) struct StorageState {
     prompted: HashSet<DeviceId>,
     open_folders: HashMap<DeviceId, HashSet<String>>,
     last_changed: HashMap<(DeviceId, String), Instant>,
+    /// Read/write streams running now, so taking access away stops them too.
+    active: HashMap<DeviceId, HashMap<u64, ActiveStream>>,
+    next_active: u64,
+}
+
+#[derive(Debug)]
+struct ActiveStream {
+    cancel: CancellationToken,
+    relay: bool,
 }
 
 impl StorageState {
@@ -146,15 +156,75 @@ impl StorageState {
         peers
     }
 
+    fn begin_active(&mut self, peer: DeviceId, relay: bool) -> (u64, CancellationToken) {
+        let id = self.next_active;
+        self.next_active += 1;
+        let cancel = CancellationToken::new();
+        self.active.entry(peer).or_default().insert(id, ActiveStream { cancel: cancel.clone(), relay });
+        (id, cancel)
+    }
+
+    fn end_active(&mut self, peer: &DeviceId, id: u64) {
+        if let Some(streams) = self.active.get_mut(peer) {
+            streams.remove(&id);
+            if streams.is_empty() {
+                self.active.remove(peer);
+            }
+        }
+    }
+
+    /// Removes this peer's state and stops every stream it had in progress.
     pub fn remove_peer(&mut self, peer: &DeviceId) {
         self.prompted.remove(peer);
         self.open_folders.remove(peer);
         self.last_changed.retain(|(p, _), _| p != peer);
+        if let Some(streams) = self.active.remove(peer) {
+            for stream in streams.into_values() {
+                stream.cancel.cancel();
+            }
+        }
+    }
+
+    /// Stops only streams using away mode, when remote file access is revoked.
+    pub fn remove_remote_peer(&mut self, peer: &DeviceId) {
+        let Some(streams) = self.active.get_mut(peer) else { return };
+        let relay: Vec<u64> = streams.iter().filter_map(|(id, s)| s.relay.then_some(*id)).collect();
+        for id in relay {
+            if let Some(stream) = streams.remove(&id) {
+                stream.cancel.cancel();
+            }
+        }
+        if streams.is_empty() {
+            self.active.remove(peer);
+        }
     }
 }
 
+/// A storage stream's place in [`StorageState::active`]; dropping it unregisters.
+struct ActiveStorage {
+    shared: Arc<Shared>,
+    peer: DeviceId,
+    id: u64,
+    cancel: CancellationToken,
+}
+
+impl Drop for ActiveStorage {
+    fn drop(&mut self) {
+        self.shared.storage.lock().unwrap_or_else(|e| e.into_inner()).end_active(&self.peer, self.id);
+    }
+}
+
+/// Marks a stream active before its permission checks: access removed either
+/// before or just after them cannot slip past both.
+fn begin_active(shared: &Arc<Shared>, session: &Session) -> ActiveStorage {
+    let peer = session.peer;
+    let relay = session.path() == crate::ConnectionPath::Relay;
+    let (id, cancel) = shared.storage.lock().unwrap_or_else(|e| e.into_inner()).begin_active(peer, relay);
+    ActiveStorage { shared: shared.clone(), peer, id, cancel }
+}
+
 fn peer_offers(shared: &Shared, peer: &DeviceId, cap: &str) -> Result<bool> {
-    Ok(shared.store.get_peer(peer)?.is_some_and(|p| p.caps.contains(cap)))
+    shared.store.peer_has_cap(peer, cap)
 }
 
 /// Checks if the client user explicitly turned `storage` (a PC browsing a
@@ -193,6 +263,13 @@ fn check_phone_allowed(
         }
         return Err((ErrorCode::Denied, "storage access is turned off for this device".into()));
     }
+    // "Mirroring and control only while I'm near" covers browsing (#862).
+    if serves_phone_storage(shared) && !shared.proximity_allows_now(peer) {
+        return Err((
+            ErrorCode::Other(crate::proximity::PHONE_AWAY.into()),
+            "this phone is away from the PC".into(),
+        ));
+    }
     if shared.session(peer).is_some_and(|s| s.path() == crate::ConnectionPath::Relay)
         && !shared.toggle_on(peer, REMOTE_FILES_TOGGLE)
     {
@@ -205,7 +282,7 @@ fn check_phone_allowed(
 }
 
 /// Whether this device is a phone or tablet, sharing its own storage.
-fn serves_phone_storage(shared: &Shared) -> bool {
+pub(crate) fn serves_phone_storage(shared: &Shared) -> bool {
     matches!(
         shared.local.read().unwrap_or_else(|e| e.into_inner()).device.kind,
         nectarlink_protocol::messages::DeviceKind::Phone | nectarlink_protocol::messages::DeviceKind::Tablet
@@ -235,7 +312,10 @@ pub(crate) async fn notify_changed(shared: &Arc<Shared>, path: String) {
         return;
     };
     for peer in peers {
-        if shared.toggle_on(&peer, TOGGLE)
+        // A phone's `storage` toggle gates access to the phone. On a PC the
+        // same toggle means browsing that phone here, so it must not silence
+        // changes in the PC folders the phone is allowed to browse.
+        if (!serves_phone_storage(shared) || shared.toggle_on(&peer, TOGGLE))
             && let Some(session) = shared.session(&peer)
         {
             if session.path() == crate::ConnectionPath::Relay && !shared.toggle_on(&peer, REMOTE_FILES_TOGGLE)
@@ -265,6 +345,16 @@ pub(crate) async fn handle(shared: &Arc<Shared>, session: &Arc<Session>, env: &E
                     return Ok(true);
                 }
             };
+            // Opening a folder may ask "Allow once?" while the phone can't tell
+            // if it's near; what follows goes by that answer.
+            if serves_phone_storage(shared)
+                && shared.toggle_on(&peer, TOGGLE)
+                && let Err(refusal) =
+                    crate::proximity::check(shared, session, crate::proximity::Trusted::Storage).await
+            {
+                session.send(refusal.reply_to(env.id)).await?;
+                return Ok(true);
+            }
             if let Err((code, msg)) = check_phone_allowed(shared, &peer, STORAGE_READ) {
                 session.send(Envelope::error(code, msg).reply_to(env.id)).await?;
                 return Ok(true);
@@ -360,7 +450,8 @@ pub(crate) async fn handle(shared: &Arc<Shared>, session: &Arc<Session>, env: &E
             let platform = shared.platform.clone();
             let from = req.from.clone();
             let to = req.to.clone();
-            let res = tokio::task::spawn_blocking(move || platform.storage_rename(&from, &to))
+            let replace = req.replace;
+            let res = tokio::task::spawn_blocking(move || platform.storage_rename(&from, &to, replace))
                 .await
                 .unwrap_or_else(|e| Err(StorageError::Failed(e.to_string())));
             match res {
@@ -426,10 +517,11 @@ pub(crate) async fn handle(shared: &Arc<Shared>, session: &Arc<Session>, env: &E
 /// Serves an incoming `storage/read` stream on the phone (`docs/protocol/storage.md` §4.1).
 pub(crate) async fn serve_read(
     shared: Arc<Shared>,
-    peer: DeviceId,
+    session: &Session,
     mut send: SendStream,
     mut recv: RecvStream,
 ) {
+    let peer = session.peer;
     let Ok(Ok(Some(bytes))) = tokio::time::timeout(STREAM_TIMEOUT, read_frame(&mut recv)).await else {
         return;
     };
@@ -445,10 +537,23 @@ pub(crate) async fn serve_read(
             return;
         }
     };
+    let active = begin_active(&shared, session);
+    if serves_phone_storage(&shared)
+        && shared.toggle_on(&peer, TOGGLE)
+        && let Err(refusal) =
+            crate::proximity::check(&shared, session, crate::proximity::Trusted::Storage).await
+    {
+        let _ = write_frame(&mut send, &refusal.reply_to(env.id).to_cbor()).await;
+        let _ = send.finish();
+        return;
+    }
     if let Err((code, msg)) = check_phone_allowed(&shared, &peer, STORAGE_READ) {
         let reply = Envelope::error(code, msg).reply_to(env.id);
         let _ = write_frame(&mut send, &reply.to_cbor()).await;
         let _ = send.finish();
+        return;
+    }
+    if active.cancel.is_cancelled() {
         return;
     }
 
@@ -523,7 +628,10 @@ pub(crate) async fn serve_read(
         }
     });
 
-    while let Some(chunk) = rx.recv().await {
+    while let Some(chunk) = tokio::select! {
+        () = active.cancel.cancelled() => return,
+        chunk = rx.recv() => chunk,
+    } {
         match chunk {
             Ok(bytes) => {
                 if send.write_chunk(bytes).await.is_err() {
@@ -561,6 +669,18 @@ impl Drop for Writing {
     }
 }
 
+fn staging_id(id: &str) -> String {
+    let mut out = String::with_capacity(id.len());
+    for b in id.bytes() {
+        if b.is_ascii_alphanumeric() || b == b'-' || b == b'_' {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
 fn staging_file_path(shared: &Shared, peer: &DeviceId, offer: &StorageWriteOffer) -> PathBuf {
     use std::hash::{Hash, Hasher};
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
@@ -573,16 +693,17 @@ fn staging_file_path(shared: &Shared, peer: &DeviceId, offer: &StorageWriteOffer
         .incoming_dir()
         .join("storage")
         .join(peer.to_string())
-        .join(format!("{}-{path_hash:016x}.part", offer.id))
+        .join(format!("{}-{path_hash:016x}.part", staging_id(&offer.id)))
 }
 
 /// Serves an incoming `storage/write` stream on the phone (`docs/protocol/storage.md` §4.2).
 pub(crate) async fn serve_write(
     shared: Arc<Shared>,
-    peer: DeviceId,
+    session: &Session,
     mut send: SendStream,
     mut recv: RecvStream,
 ) {
+    let peer = session.peer;
     let Ok(Ok(Some(bytes))) = tokio::time::timeout(STREAM_TIMEOUT, read_frame(&mut recv)).await else {
         return;
     };
@@ -598,10 +719,23 @@ pub(crate) async fn serve_write(
             return;
         }
     };
+    let active = begin_active(&shared, session);
+    if serves_phone_storage(&shared)
+        && shared.toggle_on(&peer, TOGGLE)
+        && let Err(refusal) =
+            crate::proximity::check(&shared, session, crate::proximity::Trusted::Storage).await
+    {
+        let _ = write_frame(&mut send, &refusal.reply_to(env.id).to_cbor()).await;
+        let _ = send.finish();
+        return;
+    }
     if let Err((code, msg)) = check_phone_allowed(&shared, &peer, STORAGE_WRITE) {
         let reply = Envelope::error(code, msg).reply_to(env.id);
         let _ = write_frame(&mut send, &reply.to_cbor()).await;
         let _ = send.finish();
+        return;
+    }
+    if active.cancel.is_cancelled() {
         return;
     }
 
@@ -666,7 +800,14 @@ pub(crate) async fn serve_write(
 
     let mut received = have;
     while received < offer.size {
-        match tokio::time::timeout(STREAM_TIMEOUT, recv.read_chunk(CHUNK_SIZE)).await {
+        let read = tokio::select! {
+            () = active.cancel.cancelled() => {
+                let _ = file.flush().await;
+                return;
+            }
+            read = tokio::time::timeout(STREAM_TIMEOUT, recv.read_chunk(CHUNK_SIZE)) => read,
+        };
+        match read {
             Ok(Ok(Some(chunk))) => {
                 if chunk.is_empty() {
                     break;
@@ -814,8 +955,9 @@ pub(crate) async fn rename(
     session: &Arc<Session>,
     from: String,
     to: String,
+    replace: bool,
 ) -> Result<()> {
-    let body = StorageRename { from, to };
+    let body = StorageRename { from, to, replace };
     if !body.is_valid() {
         return Err(Error::Protocol("invalid storage rename path".into()));
     }
@@ -1123,6 +1265,31 @@ impl FolderStorage {
         Ok(canon)
     }
 
+    /// Resolves an existing entry relative to `root` without following a
+    /// symlink at the final path segment. Intermediate symlinks must still
+    /// resolve inside `canonical_root`, and the returned path is never
+    /// `canonical_root` itself.
+    fn resolve_entry(&self, rel: &str) -> std::result::Result<(PathBuf, std::fs::Metadata), StorageError> {
+        if !is_valid_storage_path(rel) {
+            return Err(StorageError::Invalid("invalid storage path".into()));
+        }
+        let canon_root = self.canonical_root()?;
+        let (parent_rel, name) = match rel.rsplit_once('/') {
+            Some((parent, name)) => (parent, name),
+            None => ("", rel),
+        };
+        let parent = self.resolve_existing(parent_rel, true)?;
+        let entry = parent.join(name);
+        if self.is_blocked(&entry) {
+            return Err(StorageError::Denied);
+        }
+        let meta = std::fs::symlink_metadata(&entry).map_err(|_| StorageError::NotFound)?;
+        if entry == canon_root {
+            return Err(StorageError::Denied);
+        }
+        Ok((entry, meta))
+    }
+
     /// Resolves a destination path (whose final segment or parent directories
     /// might not exist yet) inside `root`, rejecting any symlink along the
     /// existing prefix that points outside `canonical_root`.
@@ -1250,10 +1417,8 @@ impl FolderStorage {
             let _ = f.set_modified(st);
         }
         let md = std::fs::metadata(&dest).map_err(|e| StorageError::Failed(e.to_string()))?;
-        Ok(StorageWriteDone {
-            size: md.len(),
-            modified: modified.unwrap_or_else(|| system_time_ms(md.modified().ok())),
-        })
+        // The date the file really has, which is the one later listings show.
+        Ok(StorageWriteDone { size: md.len(), modified: system_time_ms(md.modified().ok()), actual: true })
     }
 
     pub fn mkdir(&self, path: &str) -> std::result::Result<(), StorageError> {
@@ -1264,14 +1429,27 @@ impl FolderStorage {
         self.ensure_inside(&canon_root, &canon)
     }
 
-    pub fn rename(&self, from: &str, to: &str) -> std::result::Result<(), StorageError> {
-        let src = self.resolve_existing(from, false)?;
+    pub fn rename(&self, from: &str, to: &str, replace: bool) -> std::result::Result<(), StorageError> {
+        let (src, src_meta) = self.resolve_entry(from)?;
         let dst = self.resolve_target(to)?;
-        // Renaming never replaces another file (a case-only rename on a
+        // A rename replaces another file only when asked to, and only a file
+        // with a file, never a folder or a link (a case-only rename on a
         // case-insensitive disk finds itself, which is fine).
-        if std::fs::symlink_metadata(&dst).is_ok() && std::fs::canonicalize(&dst).ok().as_ref() != Some(&src)
-        {
-            return Err(StorageError::Failed("a file or folder with that name already exists".into()));
+        if let Ok(existing) = std::fs::symlink_metadata(&dst) {
+            let same_entry = !src_meta.file_type().is_symlink()
+                && !existing.file_type().is_symlink()
+                && matches!(
+                    (std::fs::canonicalize(&src), std::fs::canonicalize(&dst)),
+                    (Ok(cs), Ok(cd)) if cs == cd
+                );
+            if !same_entry {
+                let file_over_file = existing.file_type().is_file() && src_meta.file_type().is_file();
+                if !(replace && file_over_file) {
+                    return Err(StorageError::Failed(
+                        "a file or folder with that name already exists".into(),
+                    ));
+                }
+            }
         }
         if let Some(parent) = dst.parent() {
             std::fs::create_dir_all(parent).map_err(|e| StorageError::Failed(e.to_string()))?;
@@ -1283,10 +1461,15 @@ impl FolderStorage {
     }
 
     pub fn delete(&self, path: &str, confirmed: bool) -> std::result::Result<(), StorageError> {
-        let target = self.resolve_existing(path, false)?;
-        let md = std::fs::metadata(&target).map_err(|_| StorageError::NotFound)?;
+        let (target, meta) = self.resolve_entry(path)?;
+        if meta.file_type().is_symlink() {
+            if !confirmed {
+                return Err(StorageError::Denied);
+            }
+            return remove_symlink(&target).map_err(|e| StorageError::Failed(e.to_string()));
+        }
         if let Some(trash_dir) = &self.trash_dir
-            && md.is_file()
+            && meta.is_file()
             && is_media_extension(&target)
         {
             std::fs::create_dir_all(trash_dir).map_err(|e| StorageError::Failed(e.to_string()))?;
@@ -1305,11 +1488,22 @@ impl FolderStorage {
         if !confirmed {
             return Err(StorageError::Denied);
         }
-        if md.is_dir() {
+        if meta.is_dir() {
             std::fs::remove_dir_all(&target).map_err(|e| StorageError::Failed(e.to_string()))
         } else {
             std::fs::remove_file(&target).map_err(|e| StorageError::Failed(e.to_string()))
         }
+    }
+}
+
+fn remove_symlink(path: &Path) -> std::io::Result<()> {
+    #[cfg(windows)]
+    {
+        std::fs::remove_file(path).or_else(|_| std::fs::remove_dir(path))
+    }
+    #[cfg(not(windows))]
+    {
+        std::fs::remove_file(path)
     }
 }
 
@@ -1364,10 +1558,10 @@ mod tests {
         std::fs::write(root.path().join("a.txt"), "a").unwrap();
         std::fs::write(root.path().join("b.txt"), "b").unwrap();
 
-        assert!(storage.rename("a.txt", "b.txt").is_err());
+        assert!(storage.rename("a.txt", "b.txt", false).is_err());
         assert_eq!(std::fs::read_to_string(root.path().join("b.txt")).unwrap(), "b");
-        storage.rename("a.txt", "A.txt").unwrap();
-        storage.rename("A.txt", "c.txt").unwrap();
+        storage.rename("a.txt", "A.txt", false).unwrap();
+        storage.rename("A.txt", "c.txt", false).unwrap();
 
         // Two photos of the same name trashed one after the other: both kept.
         std::fs::create_dir(root.path().join("x")).unwrap();
@@ -1381,6 +1575,46 @@ mod tests {
             .collect();
         kept.sort();
         assert_eq!(kept, ["1", "2"]);
+    }
+
+    // A safe save (#948): the new copy is written beside the file, then
+    // renamed over it. Only a file replaces a file, and only when asked.
+    #[test]
+    fn a_replacing_rename_saves_over_a_file_but_never_a_folder() {
+        let root = tempfile::tempdir().unwrap();
+        let storage = FolderStorage::new(root.path());
+        std::fs::write(root.path().join("db.kdbx"), "old").unwrap();
+        std::fs::write(root.path().join("db.kdbx.tmp"), "new").unwrap();
+        storage.rename("db.kdbx.tmp", "db.kdbx", true).unwrap();
+        assert_eq!(std::fs::read_to_string(root.path().join("db.kdbx")).unwrap(), "new");
+        assert!(!root.path().join("db.kdbx.tmp").exists());
+
+        // Nothing at the target: a plain rename.
+        storage.rename("db.kdbx", "moved.kdbx", true).unwrap();
+        assert_eq!(std::fs::read_to_string(root.path().join("moved.kdbx")).unwrap(), "new");
+
+        std::fs::create_dir(root.path().join("folder")).unwrap();
+        std::fs::write(root.path().join("folder/inside.txt"), "kept").unwrap();
+        assert!(storage.rename("moved.kdbx", "folder", true).is_err());
+        assert_eq!(std::fs::read_to_string(root.path().join("folder/inside.txt")).unwrap(), "kept");
+        std::fs::create_dir(root.path().join("other")).unwrap();
+        std::fs::write(root.path().join("file.txt"), "f").unwrap();
+        assert!(storage.rename("other", "file.txt", true).is_err());
+        assert_eq!(std::fs::read_to_string(root.path().join("file.txt")).unwrap(), "f");
+    }
+
+    #[test]
+    fn staging_ids_are_filename_safe_and_unambiguous() {
+        assert_eq!(staging_id("abcXYZ09-_"), "abcXYZ09-_");
+        for id in ["upload:1", "star*?", "<|>", "a%", "a%3A", "quote\""] {
+            let encoded = staging_id(id);
+            assert!(
+                encoded.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'%')),
+                "{id} became {encoded}"
+            );
+        }
+        assert_eq!(staging_id("upload:1"), "upload%3A1");
+        assert_ne!(staging_id("a:"), staging_id("a%3A"), "escaping must not collide");
     }
 
     #[test]
@@ -1437,5 +1671,78 @@ mod tests {
         storage_with_block.blocked_prefixes.push(blocked_sub.clone());
         assert_eq!(storage_with_block.mkdir("Private/Sub/Nested"), Err(StorageError::Denied));
         assert!(!blocked_sub.join("Sub").exists(), "must not create directories inside a blocked prefix");
+    }
+
+    #[test]
+    fn removing_a_device_cancels_its_active_storage_streams() {
+        let peer = DeviceId([1; 32]);
+        let other = DeviceId([2; 32]);
+        let mut state = StorageState::default();
+        let (first_id, first) = state.begin_active(peer, false);
+        let (_, second) = state.begin_active(peer, true);
+        let (_, unrelated) = state.begin_active(other, false);
+
+        state.end_active(&peer, first_id);
+        state.remove_peer(&peer);
+
+        assert!(!first.is_cancelled(), "finished streams are not marked active");
+        assert!(second.is_cancelled());
+        assert!(!unrelated.is_cancelled());
+    }
+
+    #[test]
+    fn removing_remote_access_cancels_only_relay_storage_streams() {
+        let peer = DeviceId([1; 32]);
+        let mut state = StorageState::default();
+        let (_, direct) = state.begin_active(peer, false);
+        let (_, relay) = state.begin_active(peer, true);
+
+        state.remove_remote_peer(&peer);
+
+        assert!(!direct.is_cancelled());
+        assert!(relay.is_cancelled());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn delete_and_rename_operate_on_symlinks_not_their_targets() {
+        use std::os::unix::fs::symlink;
+
+        let root = tempfile::tempdir().unwrap();
+        let trash = tempfile::tempdir().unwrap();
+        let storage = FolderStorage::new(root.path()).with_trash_dir(trash.path());
+
+        std::fs::write(root.path().join("real.jpg"), "photo").unwrap();
+        std::fs::create_dir(root.path().join("real_dir")).unwrap();
+        std::fs::write(root.path().join("real_dir/keep.txt"), "safe").unwrap();
+
+        symlink(root.path().join("real.jpg"), root.path().join("link.jpg")).unwrap();
+        symlink(root.path().join("real_dir"), root.path().join("link_dir")).unwrap();
+        symlink(".", root.path().join("link_root")).unwrap();
+
+        // Media-named symlink must require confirmation and never trash its target.
+        assert_eq!(storage.delete("link.jpg", false), Err(StorageError::Denied));
+        storage.delete("link.jpg", true).unwrap();
+        assert!(std::fs::symlink_metadata(root.path().join("link.jpg")).is_err());
+        assert_eq!(std::fs::read_to_string(root.path().join("real.jpg")).unwrap(), "photo");
+        assert!(std::fs::read_dir(trash.path()).unwrap().next().is_none());
+
+        // Renaming a symlink moves the link, leaving the target untouched.
+        storage.rename("link_dir", "moved_link", false).unwrap();
+        assert!(std::fs::symlink_metadata(root.path().join("link_dir")).is_err());
+        assert!(std::fs::symlink_metadata(root.path().join("moved_link")).unwrap().file_type().is_symlink());
+        assert_eq!(std::fs::read_to_string(root.path().join("real_dir/keep.txt")).unwrap(), "safe");
+
+        // Deleting a directory symlink removes only the link, never the target directory.
+        storage.delete("moved_link", true).unwrap();
+        assert!(std::fs::symlink_metadata(root.path().join("moved_link")).is_err());
+        assert_eq!(std::fs::read_to_string(root.path().join("real_dir/keep.txt")).unwrap(), "safe");
+
+        // Deleting a symlink to `.` removes only the link, never the storage root.
+        storage.delete("link_root", true).unwrap();
+        assert!(std::fs::symlink_metadata(root.path().join("link_root")).is_err());
+        assert!(root.path().exists());
+        assert_eq!(std::fs::read_to_string(root.path().join("real.jpg")).unwrap(), "photo");
+        assert_eq!(std::fs::read_to_string(root.path().join("real_dir/keep.txt")).unwrap(), "safe");
     }
 }

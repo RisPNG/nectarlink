@@ -19,6 +19,7 @@ object AppLanguage {
         "de" to "Deutsch",
         "ja" to "日本語",
         "zh-CN" to "简体中文",
+        "zh-TW" to "繁體中文",
         "tr" to "Türkçe",
         "pt-BR" to "Português (Brasil)",
         "vi" to "Tiếng Việt",
@@ -26,6 +27,9 @@ object AppLanguage {
         "ru" to "Русский",
         "pl" to "Polski",
         "uk" to "Українська",
+        "id" to "Bahasa Indonesia",
+        "ko" to "한국어",
+        "ar" to "العربية",
     )
 
     /** Whether the phone lets the app pick its own language. */
@@ -55,6 +59,8 @@ object AppLanguage {
         val lower = tag.lowercase()
         return when {
             lower.startsWith("zh") && ("hans" in lower || "-cn" in lower || "-sg" in lower) -> "zh-CN"
+            // Traditional: Taiwan, Hong Kong, Macau, or written as Hant.
+            lower.startsWith("zh") && ("hant" in lower || "-tw" in lower || "-hk" in lower || "-mo" in lower) -> "zh-TW"
             lower == "de" || lower.startsWith("de-") -> "de"
             lower == "en" || lower.startsWith("en-") -> "en"
             lower == "ja" || lower.startsWith("ja-") -> "ja"
@@ -65,6 +71,10 @@ object AppLanguage {
             lower == "ru" || lower.startsWith("ru-") -> "ru"
             lower == "pl" || lower.startsWith("pl-") -> "pl"
             lower == "uk" || lower.startsWith("uk-") -> "uk"
+            // Android and older Java name Indonesian "in" as well as "id".
+            lower == "id" || lower == "in" || lower.startsWith("id-") || lower.startsWith("in-") -> "id"
+            lower == "ko" || lower.startsWith("ko-") -> "ko"
+            lower == "ar" || lower.startsWith("ar-") -> "ar"
             else -> ""
         }
     }

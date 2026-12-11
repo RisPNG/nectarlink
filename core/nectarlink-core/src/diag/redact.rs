@@ -5,7 +5,10 @@
 //! name the person using the device (their home folder, which has their user
 //! name in it, and the app's own folders) become `<home>`, `<data>` and so
 //! on, and network addresses become what kind of address they are
-//! (`lan-v4:53319`, `public-v4`) rather than the address. The helpers
+//! (`lan-v4:53319`, `public-v4`) rather than the address. Email addresses,
+//! network and Bluetooth hardware addresses and machine names
+//! (`Bees-MacBook.local`, `DESKTOP-7QK2L1M`) become `<email>`, `<mac>`,
+//! `<host>.local` and `<host>`. The helpers
 //! [`peer`], [`path`] and [`addr`] give the same forms for values logged on
 //! purpose.
 
@@ -122,7 +125,15 @@ fn collapse_paths(text: &str) -> String {
         let at_boundary = i == 0
             || text[..i]
                 .ends_with(|c: char| c.is_whitespace() || matches!(c, '"' | '\'' | '=' | '(' | '[' | '`'));
-        if at_boundary && let Some(home) = path_start(rest) {
+        let in_file_url = text.get(i.saturating_sub(7)..i).is_some_and(|s| s.eq_ignore_ascii_case("file://"));
+        let start = if in_file_url {
+            file_url_path_start(rest)
+        } else if at_boundary {
+            path_start(rest)
+        } else {
+            None
+        };
+        if let Some(home) = start {
             let len = path_len(rest);
             let path = &rest[..len];
             if is_build_path(path) {
@@ -131,7 +142,7 @@ fn collapse_paths(text: &str) -> String {
                 let sep = if path.contains('\\') { '\\' } else { '/' };
                 out.push_str("<home>");
                 // The home folder itself names nothing more.
-                if path.len() > "<home>".len() + 1 {
+                if path.trim_start_matches('/').len() > "<home>".len() + 1 {
                     out.push(sep);
                     out.push('…');
                     out.push(sep);
@@ -176,6 +187,18 @@ fn path_start(text: &str) -> Option<bool> {
     None
 }
 
+/// [`path_start`] for what follows `file://`: `/home/...`, `/C:/...` (or
+/// `/<home>/...` once named) for a local file, `server/share/...` for a
+/// network one.
+fn file_url_path_start(text: &str) -> Option<bool> {
+    let local = text.strip_prefix('/').filter(|p| p.starts_with('<') || p.as_bytes().get(1) == Some(&b':'));
+    match local {
+        Some(path) => path_start(path),
+        None if text.starts_with(|c: char| c.is_ascii_alphanumeric()) => Some(false),
+        None => path_start(text),
+    }
+}
+
 /// Whether `path` is where the app was built rather than anything on this
 /// device: a panic's location in a library (`…/.cargo/registry/src/…`) or in
 /// Rust itself (`/rustc/<hash>/…`).
@@ -206,8 +229,9 @@ fn file_kind(path: &str) -> String {
 }
 
 /// Replaces each word of `text` that is an IP address, with or without a
-/// port, by its kind. Words end at spaces and at `,;()"'<>=` and at a `[`
-/// or `]` that isn't part of `[v6]:port`.
+/// port, by its kind, and each email address, hardware address or machine
+/// name by what it is ([`word_kind`]). Words end at spaces and at
+/// `,;()"'<>={}`, and brackets around one don't count as part of it.
 fn mask_addresses(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut word = String::new();
@@ -234,19 +258,108 @@ fn mask_word(word: &str) -> String {
     // Trailing punctuation from a sentence ("at 10.0.0.2.") isn't part of it.
     let trimmed = word.trim_end_matches(['.', ':', '!', '?']);
     let tail = &word[trimmed.len()..];
-    if let Some(kind) = address_kind(trimmed) {
+    if let Some(kind) = word_kind(trimmed) {
         return format!("{kind}{tail}");
     }
     // A list's brackets around an address: `[10.0.0.2:1`.
     let inner = trimmed.trim_start_matches('[').trim_end_matches(']');
     if inner.len() < trimmed.len()
-        && let Some(kind) = address_kind(inner)
+        && let Some(kind) = word_kind(inner)
     {
         let start = trimmed.len() - trimmed.trim_start_matches('[').len();
         let end = trimmed.len() - trimmed.trim_end_matches(']').len();
         return format!("{}{kind}{}{tail}", &trimmed[..start], &trimmed[trimmed.len() - end..]);
     }
     word.to_owned()
+}
+
+/// What `word` is written as, when it's something that identifies a person
+/// or a machine: an IP address's kind, `<email>`, `<mac>` for a network or
+/// Bluetooth hardware address, `<host>.local` for a machine's name on the
+/// local network and `<host>` for a name Windows made up (`DESKTOP-7QK2L1M`).
+fn word_kind(word: &str) -> Option<String> {
+    if let Some(kind) = address_kind(word) {
+        return Some(kind);
+    }
+    if is_email(word) {
+        return Some("<email>".to_owned());
+    }
+    if is_hardware_address(word) {
+        return Some("<mac>".to_owned());
+    }
+    machine_name(word)
+}
+
+/// `name@domain.tld`, also after a scheme (`mailto:`).
+fn is_email(word: &str) -> bool {
+    let Some((local, domain)) = word.rsplit_once('@') else { return false };
+    let local = local.rsplit(':').next().unwrap_or(local);
+    let Some((_, tld)) = domain.rsplit_once('.') else { return false };
+    !local.is_empty()
+        && local.chars().all(|c| c.is_alphanumeric() || matches!(c, '.' | '_' | '%' | '+' | '-'))
+        && domain
+            .split('.')
+            .all(|label| !label.is_empty() && label.chars().all(|c| c.is_alphanumeric() || c == '-'))
+        && tld.chars().count() >= 2
+        && tld.chars().all(char::is_alphabetic)
+}
+
+/// Six two-digit hex groups split by `:` or `-`: `AA:BB:CC:DD:EE:FF`.
+fn is_hardware_address(word: &str) -> bool {
+    let sep = if word.contains(':') { ':' } else { '-' };
+    let mut groups = 0;
+    for group in word.split(sep) {
+        if group.len() != 2 || !group.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return false;
+        }
+        groups += 1;
+    }
+    groups == 6
+}
+
+/// A machine's name, with its port kept if it has one: `<host>.local` for
+/// `Bees-MacBook.local`, `<host>` for Windows' made-up names
+/// (`DESKTOP-`/`LAPTOP-` and seven letters or digits, `WIN-` and eleven).
+fn machine_name(word: &str) -> Option<String> {
+    let (host, port) = match word.rsplit_once(':') {
+        Some((host, port)) if !port.is_empty() && port.bytes().all(|b| b.is_ascii_digit()) => {
+            (host, Some(port))
+        }
+        _ => (word, None),
+    };
+    let masked = if is_local_name(host) {
+        "<host>.local"
+    } else if is_windows_name(host) {
+        "<host>"
+    } else {
+        return None;
+    };
+    Some(match port {
+        Some(port) => format!("{masked}:{port}"),
+        None => masked.to_owned(),
+    })
+}
+
+/// `name.local`, mDNS's names for machines on the local network.
+fn is_local_name(host: &str) -> bool {
+    const SUFFIX: &str = ".local";
+    let Some(cut) = host.len().checked_sub(SUFFIX.len()) else { return false };
+    if !host.is_char_boundary(cut) || !host[cut..].eq_ignore_ascii_case(SUFFIX) {
+        return false;
+    }
+    let name = &host[..cut];
+    !name.is_empty() && name.chars().all(|c| c.is_alphanumeric() || matches!(c, '-' | '_' | '.'))
+}
+
+/// A name Windows gives a PC when it's set up: `DESKTOP-7QK2L1M`.
+fn is_windows_name(host: &str) -> bool {
+    let Some((prefix, rest)) = host.split_once('-') else { return false };
+    let len = match prefix {
+        "DESKTOP" | "LAPTOP" => 7,
+        "WIN" => 11,
+        _ => return false,
+    };
+    rest.len() == len && rest.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit())
 }
 
 /// What kind of address `word` is, when it's one: `ip`, `ip:port`,
@@ -407,6 +520,64 @@ mod tests {
         assert_eq!(named("at core/src/node.rs:12:5"), "at core/src/node.rs:12:5");
         let registry = r"at C:\Users\runner\.cargo\registry\src\index\iroh-1.0\src\lib.rs:9:1";
         assert_eq!(named(registry), registry);
+    }
+
+    #[test]
+    fn the_users_files_in_file_urls_become_their_kind() {
+        let home = if cfg!(windows) { r"C:\Users\Alice" } else { "/home/alice" };
+        let roots = Roots::new(vec![(home.into(), "<home>"), ("/opt/NectarLink".into(), "<install>")]);
+        let named = |t: &str| collapse_paths(&roots.replace(t));
+        let in_home = if cfg!(windows) {
+            "file:///C:/Users/Alice/My Pictures/a b.PNG"
+        } else {
+            "file:///home/alice/My Pictures/a b.PNG"
+        };
+        assert_eq!(
+            named(&format!("can't load {in_home}: denied")),
+            "can't load file://<home>/…/<file>.png: denied"
+        );
+        assert_eq!(named("open file:///media/usb/Notes/diary.txt"), "open file://<file>.txt");
+        assert_eq!(
+            named("open FILE:///D:/Photos/Trip/IMG_1.jpg: not found"),
+            "open FILE://<file>.jpg: not found"
+        );
+        assert_eq!(named("file://nas/share/cv.pdf, retrying"), "file://<file>.pdf, retrying");
+        // The app's own folders, and other URLs, stay as they are.
+        assert_eq!(named("file:///opt/NectarLink/qml/Main.qml:3"), "file://<install>/qml/Main.qml:3");
+        assert_eq!(named("see https://x.com/a/b"), "see https://x.com/a/b");
+        assert_eq!(named("file://"), "file://");
+    }
+
+    #[test]
+    fn email_addresses_are_masked() {
+        assert_eq!(mask_addresses("signed in as bee.smith+nl@example.co.uk."), "signed in as <email>.");
+        assert_eq!(mask_addresses("to=<bee@example.com>, sent"), "to=<<email>>, sent");
+        assert_eq!(mask_addresses("open mailto:bee@example.com"), "open <email>");
+        // Not addresses: no domain, or no top-level domain made of letters.
+        assert_eq!(mask_addresses("@everyone and bee@localhost"), "@everyone and bee@localhost");
+        assert_eq!(mask_addresses("pkg@1.2.3"), "pkg@1.2.3");
+    }
+
+    #[test]
+    fn hardware_addresses_are_masked() {
+        assert_eq!(mask_addresses("bonded AA:BB:CC:DD:EE:0F."), "bonded <mac>.");
+        assert_eq!(mask_addresses("wifi 3c-22-fb-01-02-03 up"), "wifi <mac> up");
+        assert_eq!(mask_addresses("devices=[AA:BB:CC:DD:EE:FF]"), "devices=[<mac>]");
+        // Times, dates and IPv6 aren't.
+        assert_eq!(mask_addresses("at 12:30:01 on 2026-12-07"), "at 12:30:01 on 2026-12-07");
+        assert_eq!(mask_addresses("v6 fe80::1"), "v6 link-local-v6");
+    }
+
+    #[test]
+    fn machine_names_are_masked() {
+        assert_eq!(mask_addresses("resolved Bees-MacBook-Pro.local"), "resolved <host>.local");
+        assert_eq!(mask_addresses("query bees-pc.local:5353 failed"), "query <host>.local:5353 failed");
+        assert_eq!(mask_addresses("hostname DESKTOP-7QK2L1M, ok"), "hostname <host>, ok");
+        assert_eq!(mask_addresses("LAPTOP-AB12CD3: up"), "<host>: up");
+        assert_eq!(mask_addresses("server WIN-1A2B3C4D5E6"), "server <host>");
+        // Words that only look a little like one stay.
+        assert_eq!(mask_addresses("the .local suffix"), "the .local suffix");
+        assert_eq!(mask_addresses("desktop-entry and WIN-ARM64"), "desktop-entry and WIN-ARM64");
     }
 
     #[test]

@@ -11,6 +11,7 @@ use std::{
 use cxx_qt::Threading;
 use cxx_qt_lib::QString;
 
+use crate::i18n::tr;
 use crate::setup::{self, Event, Kind, Mode, Outcome};
 
 #[cxx_qt::bridge]
@@ -39,7 +40,6 @@ pub mod qobject {
         #[qproperty(QString, message)]
         #[qproperty(QString, icon_url, cxx_name = "iconUrl")]
         #[qproperty(QString, qr_url, cxx_name = "qrUrl")]
-        #[qproperty(QString, android_url, cxx_name = "androidUrl")]
         /// Windows: whether setup adds a desktop shortcut.
         #[qproperty(bool, desktop_shortcut, cxx_name = "desktopShortcut")]
         /// Windows, first installs: whether the user can pick the folder.
@@ -50,6 +50,8 @@ pub mod qobject {
         #[qproperty(QString, dir_note, cxx_name = "dirNote")]
         /// Whether `dir_note` says the folder can't be used.
         #[qproperty(bool, dir_refused, cxx_name = "dirRefused")]
+        /// Uninstalls: where the received files stay.
+        #[qproperty(QString, received_folder, cxx_name = "receivedFolder")]
         type Setup = super::SetupRust;
     }
 
@@ -90,12 +92,12 @@ pub struct SetupRust {
     message: QString,
     icon_url: QString,
     qr_url: QString,
-    android_url: QString,
     desktop_shortcut: bool,
     can_choose_dir: bool,
     install_dir: QString,
     dir_note: QString,
     dir_refused: bool,
+    received_folder: QString,
 }
 
 static MODE: OnceLock<Mode> = OnceLock::new();
@@ -121,15 +123,15 @@ impl cxx_qt::Initialize for qobject::Setup {
         self.as_mut().set_installed_version(QString::from(
             installed.as_ref().map(|i| i.version.as_str()).unwrap_or_default(),
         ));
-        self.as_mut().set_dark(crate::win::system_dark());
-        self.as_mut().set_reduce_motion(crate::win::reduce_motion());
+        self.as_mut().set_dark(crate::platform::system_dark());
+        self.as_mut().set_reduce_motion(crate::platform::reduce_motion());
         self.as_mut().set_phase(QString::from("welcome"));
         self.as_mut().set_icon_url(QString::from(&setup::icon_url(192)));
         self.as_mut().set_qr_url(QString::from(&setup::android_qr("#2C1600", "#FFFFFF")));
-        self.as_mut().set_android_url(QString::from(setup::ANDROID_URL));
         match mode() {
             Some(Mode::Remove { installed }) => {
                 *INSTALLED_DIR.lock().unwrap_or_else(|e| e.into_inner()) = Some(installed.clone());
+                self.as_mut().set_received_folder(QString::from(&setup::received_folder_label()));
                 self.as_mut().set_mode(QString::from("remove"));
             }
             _ => {
@@ -147,7 +149,7 @@ impl cxx_qt::Initialize for qobject::Setup {
                 {
                     let dir = installed
                         .as_ref()
-                        .map_or_else(crate::win::install_dir::default_dir, |i| i.dir.clone());
+                        .map_or_else(crate::platform::install_dir::default_dir, |i| i.dir.clone());
                     self.as_mut().set_install_dir(QString::from(&dir.display().to_string()));
                     self.as_mut().set_can_choose_dir(kind == "fresh");
                 }
@@ -167,16 +169,17 @@ impl cxx_qt::Initialize for qobject::Setup {
                 self.as_mut().set_installed_version(QString::from("0.1.0"));
             }
             if phase == "working" {
-                self.as_mut().set_step(QString::from(setup::Step::Files.label()));
+                self.as_mut().set_step(QString::from(&setup::Step::Files.label()));
                 self.as_mut().set_progress(0.45);
             }
             if phase == "failed" {
-                self.as_mut().set_message(QString::from("Not enough space on the disk."));
+                self.as_mut().set_message(QString::from(&tr!("Setup", "Not enough space on the disk.")));
             }
             if phase == "declined" {
-                self.as_mut().set_message(QString::from(
-                    "Setup needs your permission to install. Nothing was changed.",
-                ));
+                self.as_mut().set_message(QString::from(&tr!(
+                    "Setup",
+                    "Setup needs your permission to install. Nothing was changed."
+                )));
                 self.as_mut().set_phase(QString::from("welcome"));
             } else {
                 self.as_mut().set_phase(QString::from(&phase));
@@ -197,13 +200,13 @@ impl qobject::Setup {
         let removing = matches!(mode, Mode::Remove { .. });
         let desktop_shortcut = *self.desktop_shortcut();
         let placement = PLACEMENT.lock().unwrap_or_else(|e| e.into_inner()).clone();
-        self.as_mut().set_step(QString::from("Waiting for permission"));
+        self.as_mut().set_step(QString::from(&tr!("Setup", "Waiting for permission")));
         let qt = self.qt_thread();
         std::thread::spawn(move || {
             let report = |event: Event| {
                 if let Event::Step(step) = event {
                     let _ = qt.queue(move |mut o| {
-                        o.as_mut().set_step(QString::from(step.label()));
+                        o.as_mut().set_step(QString::from(&step.label()));
                         let p = step.progress().max(*o.progress());
                         o.as_mut().set_progress(p);
                     });
@@ -225,10 +228,10 @@ impl qobject::Setup {
                 }
                 Outcome::Declined => {
                     o.as_mut().set_phase(QString::from("welcome"));
-                    o.as_mut().set_message(QString::from(if removing {
-                        "Uninstalling needs your permission. Nothing was changed."
+                    o.as_mut().set_message(QString::from(&if removing {
+                        tr!("Setup", "Uninstalling needs your permission. Nothing was changed.")
                     } else {
-                        "Setup needs your permission to install. Nothing was changed."
+                        tr!("Setup", "Setup needs your permission to install. Nothing was changed.")
                     }));
                 }
                 Outcome::Failed(reason) => {
@@ -249,7 +252,7 @@ impl qobject::Setup {
         };
         #[cfg(windows)]
         {
-            use crate::win::install_dir;
+            use crate::platform::install_dir;
             let chosen = PathBuf::from(chosen.replace('/', "\\"));
             let default = install_dir::default_dir();
             // Program Files: back to the installer's own default.
@@ -293,7 +296,7 @@ impl qobject::Setup {
     }
 
     pub fn open_android_page(&self) {
-        let _ = crate::win::shell::open_url(setup::ANDROID_URL);
+        let _ = crate::platform::shell::open_url(setup::ANDROID_URL);
     }
 
     pub fn finish(&self) {

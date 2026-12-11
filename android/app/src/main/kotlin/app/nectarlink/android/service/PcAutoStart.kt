@@ -10,6 +10,7 @@ import androidx.core.content.edit
 import app.nectarlink.android.NectarlinkApplication
 import app.nectarlink.android.elevated.Elevated
 import app.nectarlink.android.mic.MicService
+import app.nectarlink.android.ui.finishOverlay
 import app.nectarlink.android.webcam.WebcamService
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -43,16 +44,23 @@ object PcAutoStart {
     @Volatile private var loaded = false
     private val _pcs = MutableStateFlow(emptySet<String>())
 
-    /** The PCs that may start the camera and microphone without asking. */
+    /**
+     * Whether this build has it: not the Play build, where a PC starting the
+     * camera or microphone always waits for a tap on the phone.
+     */
+    val available: Boolean get() = !app.nectarlink.android.BuildConfig.PLAY
+
+    /** The PCs that may start the camera and microphone without asking (none without [available]). */
     fun pcs(context: Context): StateFlow<Set<String>> {
         load(context)
         return _pcs.asStateFlow()
     }
 
-    fun isOn(context: Context, pcId: String): Boolean = pcId in pcs(context).value
+    fun isOn(context: Context, pcId: String): Boolean = available && pcId in pcs(context).value
 
     @Synchronized
     fun set(context: Context, pcId: String, on: Boolean) {
+        if (on && !available) return
         load(context)
         val next = if (on) _pcs.value + pcId else _pcs.value - pcId
         prefs(context).edit { putStringSet(KEY, next) }
@@ -62,7 +70,7 @@ object PcAutoStart {
     @Synchronized
     private fun load(context: Context) {
         if (loaded) return
-        _pcs.value = prefs(context).getStringSet(KEY, emptySet()).orEmpty().toSet()
+        _pcs.value = if (available) prefs(context).getStringSet(KEY, emptySet()).orEmpty().toSet() else emptySet()
         loaded = true
     }
 
@@ -119,7 +127,7 @@ class PcStartActivity : Activity() {
             started = true
             runCatching { start() }.onFailure(PcAutoStart::logStartFailed)
         }
-        finish()
+        finishOverlay()
     }
 
     private fun start() {

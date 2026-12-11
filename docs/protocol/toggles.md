@@ -20,6 +20,7 @@ the capability matrix's reason for what unlocks them.
 | `toggles.brightness` | phone | Basic + Modify system settings (or Elevated) | Changes the screen brightness (`0..=100`) |
 | `toggles.wifi` | phone | Elevated | Turns Wi-Fi on or off |
 | `toggles.bluetooth` | phone | Elevated | Turns Bluetooth on or off |
+| `toggles.location` | phone | Elevated (the shell helper) | Turns location on or off |
 | `toggles.keep_sound_on_phone` | phone | Android 10 or newer | Sets whether the next standalone phone sound session also plays eligible media on the phone |
 | `toggles.show` | desktop | None | Shows a phone's controls and sends `phone.toggle.set` requests |
 
@@ -51,10 +52,18 @@ PhoneToggles = {
   brightness:  uint,          // screen brightness, 0..=100
   wifi:        bool,          // Wi-Fi is on
   bluetooth:   bool,          // Bluetooth is on
+  location?:   bool,          // location is on; omitted when not shared
   hotspot?:    bool,          // Wi-Fi hotspot / tethering is on
   keep_sound_on_phone?: bool, // omitted by phones without this preference
 }
 ```
+
+`location` is newer than the rest. Phones that don't share it leave it out,
+and a PC treats a missing `location` as unknown, not off. Older PCs ignore it.
+A PC shows a location switch only when the phone also offers
+`toggles.location`; an older phone answers `BAD_MESSAGE` to
+`phone.toggle.set { id: "location" }`, which a PC never sends without the
+capability.
 
 ### 2.2 `phone.toggle.set`
 
@@ -70,6 +79,7 @@ Asks the phone to change one toggle:
 | `"wifi"` | `bool` | `toggles.wifi` |
 | `"hotspot"` | `bool` | `toggles.wifi` |
 | `"bluetooth"` | `bool` | `toggles.bluetooth` |
+| `"location"` | `bool` | `toggles.location` |
 | `"keep_sound_on_phone"` | `bool` | `toggles.keep_sound_on_phone` |
 | `"pc_active"` | `bool` | `toggles.read` (presence hint for silencing notifications while active at the PC; exempt from the `toggles` device toggle) |
 

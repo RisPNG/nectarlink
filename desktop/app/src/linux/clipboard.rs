@@ -10,6 +10,8 @@
 //! before updating the system clipboard so the watcher thread never echoes
 //! phone clipboard writes back to the phone.
 
+#![allow(unsafe_code)]
+
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -80,27 +82,27 @@ static LAST_FILES: Mutex<Option<Vec<PathBuf>>> = Mutex::new(None);
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Image {
     Png(Vec<u8>),
-    Bitmap(Vec<u8>),
 }
 
 impl Image {
     pub fn to_png(&self) -> Result<Vec<u8>, String> {
         match self {
             Image::Png(bytes) => Ok(bytes.clone()),
-            Image::Bitmap(dib) => {
-                let bmp = image::bmp_from_dib(dib).ok_or_else(|| "invalid DIB header".to_string())?;
-                let decoded = image::decode(&bmp).map_err(|e| e.to_string())?;
-                image::encode_png(&decoded).map_err(|e| e.to_string())
-            }
         }
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Clip {
-    Text { text: String, html: Option<String>, rtf: Option<String> },
+    Text {
+        text: String,
+        html: Option<String>,
+        rtf: Option<String>,
+    },
     Image(Image),
     Private,
+    #[allow(dead_code)]
+    Excluded,
     Empty,
 }
 
@@ -115,7 +117,7 @@ pub(crate) fn fingerprint(clip: &Clip) -> Option<Fingerprint> {
             let stripped = normalized.trim_end_matches('\n');
             if stripped.trim().is_empty() { None } else { Some(Fingerprint::Text(fnv(stripped.as_bytes()))) }
         }
-        Clip::Image(Image::Png(bytes) | Image::Bitmap(bytes)) => {
+        Clip::Image(Image::Png(bytes)) => {
             if let Ok(bitmap) = image::decode(bytes) {
                 Some(Fingerprint::Image(fnv(&bitmap.bgra)))
             } else if !bytes.is_empty() {
@@ -124,7 +126,7 @@ pub(crate) fn fingerprint(clip: &Clip) -> Option<Fingerprint> {
                 None
             }
         }
-        Clip::Private | Clip::Empty => None,
+        Clip::Private | Clip::Excluded | Clip::Empty => None,
     }
 }
 
@@ -134,19 +136,6 @@ fn has_display_server() -> bool {
 
 fn is_wayland() -> bool {
     std::env::var_os("WAYLAND_DISPLAY").is_some()
-}
-
-/// Checks whether a newline-separated list of clipboard MIME targets contains
-/// a password-manager / privacy exclusion hint (`x-kde-passwordManagerHint` or
-/// `x-gnome-privacy-hint`).
-pub(crate) fn is_secret_mime_list(targets: &str) -> bool {
-    targets.lines().any(|line| {
-        let t = line.trim();
-        t.eq_ignore_ascii_case("x-gnome-privacy-hint")
-            || t.eq_ignore_ascii_case("x-kde-passwordManagerHint")
-            || t.eq_ignore_ascii_case("ExcludeClipboardContentFromMonitorProcessing")
-            || t.eq_ignore_ascii_case("Clipboard Viewer Ignore")
-    })
 }
 
 fn has_gnome_privacy_hint(targets: &str) -> bool {
@@ -306,7 +295,7 @@ pub(crate) fn report_if_changed<F>(mut clip: Clip, callback: F) -> bool
 where
     F: FnOnce(Clip),
 {
-    if matches!(clip, Clip::Private | Clip::Empty) {
+    if matches!(clip, Clip::Private | Clip::Excluded | Clip::Empty) {
         return false;
     }
     if let Clip::Text { ref text, ref mut html, ref mut rtf } = clip
@@ -632,6 +621,27 @@ pub fn clear_private(text: &str) {
     }
 }
 
+/// Puts a one-time code on the clipboard as [`write_private`] does, and gives
+/// a mark of this copy for [`clear_secret`]: only where the clipboard tells
+/// when another app copies over it (Wayland's data-control), and `None`
+/// elsewhere, since text alone can't tell our copy from the user's copy of the
+/// same code.
+pub fn write_secret(text: &str) -> Result<Option<u64>, String> {
+    write_text_marked(text, None, None, true)
+}
+
+/// Empties the clipboard if it's still our copy of `text` that `mark`
+/// ([`write_secret`]) stands for: nothing was copied since, by anyone, not
+/// even the same text again.
+pub fn clear_secret(text: &str, mark: u64) {
+    let ours = LAST_PRIVATE_TEXT.lock().unwrap_or_else(|e| e.into_inner()).as_deref() == Some(text);
+    if ours && super::data_control::clear_if_owned(mark) {
+        *LAST_PRIVATE_TEXT.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        *LAST_REPORTED.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        *LAST_CLIP.lock().unwrap_or_else(|e| e.into_inner()) = Clip::Empty;
+    }
+}
+
 /// The text a password manager marked private, for sending it when the user
 /// allows that.
 pub fn read_private_text() -> Option<String> {
@@ -706,6 +716,17 @@ pub fn write_private(text: &str) -> Result<(), String> {
 }
 
 fn write_text(text: &str, html: Option<&str>, rtf: Option<&str>, private: bool) -> Result<(), String> {
+    write_text_marked(text, html, rtf, private).map(drop)
+}
+
+/// [`write_text`], giving a mark of the copy where the clipboard tells when
+/// another app copies over it ([`super::data_control::write_owned`]).
+fn write_text_marked(
+    text: &str,
+    html: Option<&str>,
+    rtf: Option<&str>,
+    private: bool,
+) -> Result<Option<u64>, String> {
     let mut html_owned = html.filter(|s| !s.trim().is_empty()).map(str::to_owned);
     let mut rtf_owned = rtf.filter(|s| !s.trim().is_empty()).map(str::to_owned);
 
@@ -754,15 +775,20 @@ fn write_text(text: &str, html: Option<&str>, rtf: Option<&str>, private: bool) 
 
     if !cfg!(test)
         && super::data_control::active()
-        && super::data_control::write(text_offers(text, html_owned.as_deref(), rtf_owned.as_deref(), private))
+        && let Some(mark) = super::data_control::write_owned(text_offers(
+            text,
+            html_owned.as_deref(),
+            rtf_owned.as_deref(),
+            private,
+        ))
     {
-        return Ok(());
+        return Ok(Some(mark));
     }
 
     if !cfg!(test) && wayland_helpers() {
         let args: &[&str] = if private { &["--sensitive"] } else { &[] };
         if pipe_to_cmd("wl-copy", args, text.as_bytes()).is_ok() {
-            return Ok(());
+            return Ok(None);
         }
     }
 
@@ -782,7 +808,7 @@ fn write_text(text: &str, html: Option<&str>, rtf: Option<&str>, private: bool) 
             }
         }
     }
-    Ok(())
+    Ok(None)
 }
 
 pub fn write_image(mime: &str, bytes: &[u8]) -> Result<(), String> {
@@ -937,28 +963,6 @@ pub(crate) fn parse_uri_list(uri_list: &str) -> Vec<PathBuf> {
     uri_list.lines().filter_map(from_file_uri).collect()
 }
 
-pub fn build_dropfiles_payload(paths: &[PathBuf]) -> Vec<u8> {
-    const DROPFILES_HEADER_SIZE: u32 = 20;
-    let mut utf16_units: Vec<u16> = Vec::new();
-    for path in paths {
-        let s = path.to_string_lossy();
-        utf16_units.extend(s.encode_utf16());
-        utf16_units.push(0);
-    }
-    utf16_units.push(0);
-
-    let mut out = Vec::with_capacity(DROPFILES_HEADER_SIZE as usize + utf16_units.len() * 2);
-    out.extend_from_slice(&DROPFILES_HEADER_SIZE.to_le_bytes());
-    out.extend_from_slice(&0i32.to_le_bytes());
-    out.extend_from_slice(&0i32.to_le_bytes());
-    out.extend_from_slice(&0u32.to_le_bytes());
-    out.extend_from_slice(&1u32.to_le_bytes());
-    for unit in utf16_units {
-        out.extend_from_slice(&unit.to_le_bytes());
-    }
-    out
-}
-
 pub fn read_files() -> Option<Vec<PathBuf>> {
     if !cfg!(test) && has_display_server() {
         let qt_files = crate::bridge::native::ffi::linux_clipboard_read_files();
@@ -1018,36 +1022,6 @@ pub fn write_files(paths: &[PathBuf]) -> bool {
     true
 }
 
-pub(crate) fn encode_cf_html(fragment: &str) -> Vec<u8> {
-    const PREFIX: &str = "<!DOCTYPE html><html><body><!--StartFragment-->";
-    const SUFFIX: &str = "<!--EndFragment--></body></html>";
-    const HEADER_TEMPLATE: &str = concat!(
-        "Version:0.9\r\n",
-        "StartHTML:0000000000\r\n",
-        "EndHTML:0000000000\r\n",
-        "StartFragment:0000000000\r\n",
-        "EndFragment:0000000000\r\n",
-    );
-
-    let start_html = HEADER_TEMPLATE.len();
-    let start_fragment = start_html + PREFIX.len();
-    let end_fragment = start_fragment + fragment.len();
-    let end_html = end_fragment + SUFFIX.len();
-
-    let header = format!(
-        "Version:0.9\r\nStartHTML:{start_html:010}\r\nEndHTML:{end_html:010}\r\nStartFragment:{start_fragment:010}\r\nEndFragment:{end_fragment:010}\r\n"
-    );
-    debug_assert_eq!(header.len(), start_html);
-
-    let mut out = Vec::with_capacity(end_html + 1);
-    out.extend_from_slice(header.as_bytes());
-    out.extend_from_slice(PREFIX.as_bytes());
-    out.extend_from_slice(fragment.as_bytes());
-    out.extend_from_slice(SUFFIX.as_bytes());
-    out.push(0);
-    out
-}
-
 pub(crate) fn decode_cf_html(bytes: &[u8]) -> Option<String> {
     let trimmed = match bytes.iter().position(|&b| b == 0) {
         Some(end) => &bytes[..end],
@@ -1094,13 +1068,6 @@ fn parse_cf_html_offset(text: &str, key: &str) -> Option<usize> {
     None
 }
 
-pub(crate) fn encode_cf_rtf(rtf: &str) -> Vec<u8> {
-    let mut out = Vec::with_capacity(rtf.len() + 1);
-    out.extend_from_slice(rtf.as_bytes());
-    out.push(0);
-    out
-}
-
 pub(crate) fn decode_cf_rtf(bytes: &[u8]) -> Option<String> {
     let trimmed = match bytes.iter().position(|&b| b == 0) {
         Some(end) => &bytes[..end],
@@ -1117,14 +1084,14 @@ mod tests {
         let names = |offers: Vec<(String, Vec<u8>)>| offers.into_iter().map(|(m, _)| m).collect::<Vec<_>>();
         let plain = names(super::text_offers("hi", None, None, false));
         assert!(plain.contains(&"text/plain;charset=utf-8".to_owned()));
-        assert!(!plain.iter().any(|m| super::is_secret_mime_list(m)));
+        assert!(!plain.iter().any(|m| is_private_offer(m)));
 
         let rich = names(super::text_offers("hi", Some("<b>hi</b>"), Some("{\\rtf1}"), false));
         assert!(rich.contains(&"text/html".to_owned()) && rich.contains(&"text/rtf".to_owned()));
 
         // What a password manager marks private stays marked, and carries nothing richer.
         let private = names(super::text_offers("pw", Some("<b>pw</b>"), None, true));
-        assert!(super::is_secret_mime_list(&private.join("\n")));
+        assert!(is_private_offer(&private.join("\n")));
         assert!(!private.contains(&"text/html".to_owned()));
     }
 
@@ -1153,15 +1120,6 @@ mod tests {
         let encoded = encode_cf_rtf(rtf);
         assert_eq!(decode_cf_rtf(&encoded).as_deref(), Some(rtf));
         assert!(decode_cf_rtf(b"not rtf\0").is_none());
-    }
-
-    #[test]
-    fn dropfiles_payload_has_valid_header_and_double_null_terminator() {
-        let paths = vec![PathBuf::from(r"C:\Temp\a.txt")];
-        let bytes = build_dropfiles_payload(&paths);
-        assert_eq!(u32::from_le_bytes(bytes[0..4].try_into().unwrap()), 20);
-        assert_eq!(u32::from_le_bytes(bytes[16..20].try_into().unwrap()), 1);
-        assert_eq!(&bytes[bytes.len() - 4..], &[0, 0, 0, 0]);
     }
 
     #[test]
@@ -1209,7 +1167,7 @@ mod tests {
     }
 
     #[test]
-    fn image_png_and_bitmap_round_trip_and_update_fingerprint() {
+    fn image_png_round_trips() {
         let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let bmp = Bitmap { width: 4, height: 4, bgra: [0x42, 0x84, 0xC6, 0xFF].repeat(16) };
         let png = image::encode_png(&bmp).expect("encode png");
@@ -1217,11 +1175,6 @@ mod tests {
         let read_png = read_image_png().expect("read_image_png");
         let decoded = image::decode(&read_png).expect("decode round-trip png");
         assert_eq!(decoded, bmp);
-
-        let dib = image::dibv5(&bmp);
-        let img_from_dib = Image::Bitmap(dib);
-        let converted = img_from_dib.to_png().expect("Bitmap::to_png");
-        assert_eq!(image::decode(&converted).expect("decode"), bmp);
     }
 
     #[test]
@@ -1284,16 +1237,16 @@ mod tests {
     #[test]
     fn password_manager_mime_hint_detection() {
         let normal_targets = "TIMESTAMP\nTARGETS\ntext/plain\ntext/plain;charset=utf-8\n";
-        assert!(!is_secret_mime_list(normal_targets));
+        assert!(!is_private_offer(normal_targets));
 
         let kde_targets = "TARGETS\nx-kde-passwordManagerHint\ntext/plain\n";
-        assert!(is_secret_mime_list(kde_targets));
+        assert!(is_private_offer(kde_targets));
         assert!(is_kde_secret_value(b"secret\n"));
         assert!(is_kde_secret_value(b"secret\0"));
         assert!(!is_kde_secret_value(b"public"));
 
         let gnome_targets = "text/plain\nx-gnome-privacy-hint\n";
-        assert!(is_secret_mime_list(gnome_targets));
+        assert!(is_private_offer(gnome_targets));
     }
 
     #[test]
@@ -1344,5 +1297,48 @@ mod tests {
         assert_eq!(classify(&phone, Some(&phone), Some(&old)), Seen::Same);
         // Elsewhere nothing's stale, so copying the old text again goes too.
         assert_eq!(classify(&old, Some(&phone), None), Seen::New);
+    }
+
+    /// Whether these clipboard targets carry a password manager's privacy hint,
+    /// the way the clipboard watcher checks them.
+    fn is_private_offer(targets: &str) -> bool {
+        has_gnome_privacy_hint(targets) || has_kde_password_hint(targets)
+    }
+
+    fn encode_cf_html(fragment: &str) -> Vec<u8> {
+        const PREFIX: &str = "<!DOCTYPE html><html><body><!--StartFragment-->";
+        const SUFFIX: &str = "<!--EndFragment--></body></html>";
+        const HEADER_TEMPLATE: &str = concat!(
+            "Version:0.9\r\n",
+            "StartHTML:0000000000\r\n",
+            "EndHTML:0000000000\r\n",
+            "StartFragment:0000000000\r\n",
+            "EndFragment:0000000000\r\n",
+        );
+
+        let start_html = HEADER_TEMPLATE.len();
+        let start_fragment = start_html + PREFIX.len();
+        let end_fragment = start_fragment + fragment.len();
+        let end_html = end_fragment + SUFFIX.len();
+
+        let header = format!(
+            "Version:0.9\r\nStartHTML:{start_html:010}\r\nEndHTML:{end_html:010}\r\nStartFragment:{start_fragment:010}\r\nEndFragment:{end_fragment:010}\r\n"
+        );
+        debug_assert_eq!(header.len(), start_html);
+
+        let mut out = Vec::with_capacity(end_html + 1);
+        out.extend_from_slice(header.as_bytes());
+        out.extend_from_slice(PREFIX.as_bytes());
+        out.extend_from_slice(fragment.as_bytes());
+        out.extend_from_slice(SUFFIX.as_bytes());
+        out.push(0);
+        out
+    }
+
+    fn encode_cf_rtf(rtf: &str) -> Vec<u8> {
+        let mut out = Vec::with_capacity(rtf.len() + 1);
+        out.extend_from_slice(rtf.as_bytes());
+        out.push(0);
+        out
     }
 }

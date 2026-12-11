@@ -6,8 +6,10 @@
 use std::pin::Pin;
 
 use cxx_qt::Threading;
-use cxx_qt_lib::{QList, QString, QUrl, QVariant};
-use nectarlink_core::{FeatureState, MIRROR_SCREEN, MirrorInput};
+use cxx_qt_lib::{QString, QStringList};
+use nectarlink_core::{
+    AppManageError, Error, FeatureState, LinkState, MIRROR_SCREEN, MirrorInput, app_manage,
+};
 
 use crate::{
     i18n::tr,
@@ -20,8 +22,8 @@ pub mod qobject {
     unsafe extern "C++" {
         include!("cxx-qt-lib/qstring.h");
         type QString = cxx_qt_lib::QString;
-        include!("cxx-qt-lib/qlist.h");
-        type QList_QVariant = cxx_qt_lib::QList<cxx_qt_lib::QVariant>;
+        include!("cxx-qt-lib/qstringlist.h");
+        type QStringList = cxx_qt_lib::QStringList;
     }
 
     unsafe extern "RustQt" {
@@ -29,16 +31,19 @@ pub mod qobject {
         #[qml_element]
         #[qml_singleton]
         /// The windows, as JSON: `[{ key, device, session, name, title,
-        /// phase ("asking", "showing", "ended"), reason, canControl, sound,
-        /// app }]`.
+        /// phase ("asking", "showing", "ended"), reason, online, canControl,
+        /// keyMapping, inputBlocked (the phone can't take input at all,
+        /// #541), sound, app }]`.
         #[qproperty(QString, windows)]
         /// The user turned the phones' sound off on this PC.
         #[qproperty(bool, muted)]
         /// The phones whose screen stays off, as a JSON list of device IDs.
-        #[qproperty(QString, keep_screen_off_phones)]
+        #[qproperty(QString, keep_screen_off_phones, cxx_name = "keepScreenOffPhones")]
         /// The phone whose apps [`apps`] lists.
         #[qproperty(QString, apps_device, cxx_name = "appsDevice")]
-        /// Its apps, as JSON: `[{ pkg, label, icon }]` (icon: a file URL or "").
+        /// Its apps, as JSON: `[{ key, pkg, userId, profileKind, cloned, label,
+        /// icon, off }]` (icon: a file URL or ""; off: turned off on the phone,
+        /// #762).
         #[qproperty(QString, apps)]
         /// The apps opened from this PC most recently on `appsDevice`, as JSON:
         /// `[{ pkg, label, icon }]` (up to 6).
@@ -56,6 +61,12 @@ pub mod qobject {
     impl cxx_qt::Initialize for Mirror {}
 
     unsafe extern "RustQt" {
+        /// A notification was clicked for an app whose window (`key`) is
+        /// open: bring it to the front (#879).
+        #[qsignal]
+        #[cxx_name = "focusRequested"]
+        fn focus_requested(self: Pin<&mut Mirror>, key: QString);
+
         /// Asks a phone for its screen (a window opens).
         #[qinvokable]
         fn start(self: &Mirror, device: &QString);
@@ -63,6 +74,18 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "startApp"]
         fn start_app(self: &Mirror, device: &QString, pkg: &QString, label: &QString);
+        /// Opens one of a phone's apps in a window of its own from one of its
+        /// notifications (`notification_key`), on that notification's screen
+        /// where the phone can (#879).
+        #[qinvokable]
+        #[cxx_name = "startAppFromNotification"]
+        fn start_app_from_notification(
+            self: &Mirror,
+            device: &QString,
+            pkg: &QString,
+            label: &QString,
+            notification_key: &QString,
+        );
         /// Puts a shortcut to a phone app on the desktop (Windows) or in the
         /// app menu (Linux), #370. Says how it went.
         #[qinvokable]
@@ -80,6 +103,18 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "uninstallApp"]
         fn uninstall_app(self: &Mirror, device: &QString, pkg: &QString, label: &QString);
+        /// Does one thing to a phone app (#762): `action` is "info",
+        /// "force_stop", "clear_data", "off" or "on". The result shows as a
+        /// message; the list reloads after an app is turned off or on.
+        #[qinvokable]
+        #[cxx_name = "manageApp"]
+        fn manage_app(self: &Mirror, device: &QString, pkg: &QString, label: &QString, action: &QString);
+        /// Sends the .apk files among `urls` (from a picker or a drop) to a
+        /// phone, which offers to install them, and says to confirm there
+        /// (#442, #762). How many it sent; none says why.
+        #[qinvokable]
+        #[cxx_name = "installApks"]
+        fn install_apks(self: &Mirror, device: &QString, urls: &QStringList) -> i32;
         /// Whether this system gets those shortcuts.
         #[qinvokable]
         #[cxx_name = "appShortcutsSupported"]
@@ -194,7 +229,7 @@ pub mod qobject {
         /// Sends files dropped onto a mirror window to the mirrored phone.
         #[qinvokable]
         #[cxx_name = "dropFiles"]
-        fn drop_files(self: &Mirror, urls: &QList_QVariant);
+        fn drop_files(self: &Mirror, key: &QString, urls: &QStringList) -> bool;
         /// Synchronizes the clipboard between PC and phone when a mirror window gains focus.
         #[qinvokable]
         #[cxx_name = "syncClipboardOnFocus"]
@@ -249,7 +284,7 @@ impl qobject::Mirror {
         let windows: Vec<serde_json::Value> = mirror::windows()
             .into_iter()
             .map(|(window, shown)| {
-                let (control, can_screen_off, name) = hub.read(|s| {
+                let (control, input_blocked, can_screen_off, key_mapping, name, online) = hub.read(|s| {
                     // The screen needs control turned on; app windows are Elevated already.
                     let feature = if window.session == MIRROR_SCREEN {
                         "mirroring.control"
@@ -258,19 +293,41 @@ impl qobject::Mirror {
                     };
                     let matrix = s.matrices.get(&window.device);
                     let control = matrix.and_then(|m| m.state(feature)) == Some(FeatureState::Available);
+                    // The phone can't take input at all (#541): the screen's
+                    // banner says so instead of asking the phone for control.
+                    let input_blocked = window.session == MIRROR_SCREEN
+                        && mirror::input_blocked(matrix.and_then(|m| m.state("mirroring.control")));
                     let can_screen_off = matrix.and_then(|m| m.state("mirroring.app_windows"))
                         == Some(FeatureState::Available);
-                    (control, can_screen_off, s.name_of(&window.device).unwrap_or_default())
+                    // Several fingers at once, for games (#739).
+                    let key_mapping = matrix.and_then(|m| m.state("mirroring.key_mapping"))
+                        == Some(FeatureState::Available);
+                    let online =
+                        s.device(&window.device).is_some_and(|d| matches!(d.link, LinkState::Online { .. }));
+                    (
+                        control,
+                        input_blocked,
+                        can_screen_off,
+                        key_mapping,
+                        s.name_of(&window.device).unwrap_or_default(),
+                        online,
+                    )
                 });
-                let power_buttons = mirror::power_matters(&window);
+                let can_stay_awake = mirror::can_stay_awake(&window);
                 let (phase, reason) = match shown.phase {
                     Phase::Asking => ("asking", String::new()),
                     Phase::Showing => ("showing", String::new()),
                     Phase::Ended(reason) => ("ended", reason.unwrap_or_default()),
                 };
-                let pkg = shown.pkg.clone().unwrap_or_default();
-                let icon = (!pkg.is_empty())
-                    .then(|| crate::icons::existing(data_dir, &pkg))
+                let app_key = shown.pkg.clone().unwrap_or_default();
+                let (pkg, user_id) = nectarlink_core::parse_app_key(&app_key)
+                    .map_or_else(|| (app_key.clone(), None), |(p, u)| (p.to_owned(), u));
+                let profile_kind = (!app_key.is_empty())
+                    .then(|| mirror::app_profile_kind(&window.device, &app_key))
+                    .flatten()
+                    .or_else(|| user_id.map(|_| "clone".to_owned()));
+                let icon = (!app_key.is_empty())
+                    .then(|| crate::icons::existing(data_dir, &app_key))
                     .flatten()
                     .as_deref()
                     .map(crate::icons::file_url)
@@ -278,7 +335,7 @@ impl qobject::Mirror {
                 let geom = if window.session == MIRROR_SCREEN {
                     mirror::geometry(&window.device, mirror::SCREEN_GEOMETRY)
                 } else {
-                    (!pkg.is_empty()).then(|| mirror::geometry(&window.device, &pkg)).flatten()
+                    (!app_key.is_empty()).then(|| mirror::geometry(&window.device, &app_key)).flatten()
                 };
                 serde_json::json!({
                     "key": window.key(),
@@ -287,11 +344,18 @@ impl qobject::Mirror {
                     "name": name,
                     "title": shown.app.clone().unwrap_or_else(|| name.clone()),
                     "pkg": pkg,
+                    "appKey": app_key,
+                    "userId": user_id.unwrap_or(0),
+                    "profileKind": profile_kind.as_deref().unwrap_or(""),
+                    "cloned": user_id.is_some() && profile_kind.as_deref() != Some("work"),
                     "icon": icon,
                     "app": shown.app.is_some(),
                     "phase": phase,
+                    "online": online,
                     "reason": reason,
                     "canControl": control,
+                    "keyMapping": control && key_mapping,
+                    "inputBlocked": input_blocked,
                     // An app window has the phone's sound while it plays here (#121).
                     "sound": if window.session == MIRROR_SCREEN {
                         mirror::has_sound(&window.device)
@@ -300,12 +364,10 @@ impl qobject::Mirror {
                     },
                     "recording": mirror::is_recording(&window),
                     "recordingStartedMs": mirror::recording_started_ms(&window),
-                    // Off where the window has no say in them (and no buttons).
-                    "stayAwake": power_buttons && mirror::stay_awake(&window.device),
-                    "screenOff": power_buttons && mirror::screen_off(&window.device),
+                    "stayAwake": can_stay_awake && mirror::stay_awake(&window.device),
+                    "screenOff": can_screen_off && mirror::screen_off(&window.device),
+                    "canStayAwake": can_stay_awake,
                     "canScreenOff": can_screen_off,
-                    // Stay awake and screen off: only where the phone's power matters to this window.
-                    "powerButtons": power_buttons,
                     "flexible": mirror::flexible(&window),
                     "dark": mirror::dark(&window),
                     "zoom": mirror::zoom(&window),
@@ -320,6 +382,9 @@ impl qobject::Mirror {
         let json = serde_json::Value::Array(windows).to_string();
         if self.windows.to_string() != json {
             self.as_mut().set_windows(QString::from(&json));
+        }
+        if let Some(window) = mirror::take_focus_request() {
+            self.as_mut().focus_requested(QString::from(&window.key()));
         }
         self.as_mut().set_muted(mirror::muted());
         let keep = serde_json::Value::from(crate::settings::keep_screen_off_phones()).to_string();
@@ -341,11 +406,15 @@ impl qobject::Mirror {
         let recent_pkgs = mirror::recent_apps(&device);
         let recent: Vec<serde_json::Value> = recent_pkgs
             .iter()
-            .filter_map(|pkg| apps.iter().find(|a| &a.pkg == pkg))
+            .filter_map(|key| apps.iter().find(|a| &a.key() == key && !a.off))
             .take(6)
             .map(|a| {
                 serde_json::json!({
+                    "key": a.key(),
                     "pkg": a.pkg,
+                    "userId": a.user_id.unwrap_or(0),
+                    "profileKind": a.profile_kind.as_deref().unwrap_or(""),
+                    "cloned": a.user_id.is_some() && a.profile_kind.as_deref() != Some("work"),
                     "label": a.label,
                     "icon": a.icon.as_deref().map(crate::icons::file_url).unwrap_or_default(),
                 })
@@ -355,9 +424,14 @@ impl qobject::Mirror {
             .into_iter()
             .map(|a| {
                 serde_json::json!({
+                    "key": a.key(),
                     "pkg": a.pkg,
+                    "userId": a.user_id.unwrap_or(0),
+                    "profileKind": a.profile_kind.as_deref().unwrap_or(""),
+                    "cloned": a.user_id.is_some() && a.profile_kind.as_deref() != Some("work"),
                     "label": a.label,
                     "icon": a.icon.as_deref().map(crate::icons::file_url).unwrap_or_default(),
+                    "off": a.off,
                 })
             })
             .collect();
@@ -431,6 +505,11 @@ impl qobject::Mirror {
             return;
         };
         let (pkg, label) = (String::from(pkg), String::from(label));
+        // A phone from Google Play asks first, in Android's own dialog (mirror.apps.uninstall.ask).
+        let asks = node.peer_offers(device, nectarlink_protocol::messages::mirror::APP_UNINSTALL_ASKS);
+        if asks {
+            crate::bridge::app::show_message(tr!("Apps", "Confirm on your phone to uninstall %1.", label));
+        }
         crate::core_host::spawn(async move {
             match node.uninstall_phone_app(device, pkg).await {
                 Ok(()) => {
@@ -439,10 +518,63 @@ impl qobject::Mirror {
                 }
                 Err(error) => {
                     tracing::info!(%error, "a phone app wasn't uninstalled");
-                    crate::bridge::app::show_message(tr!("Apps", "Couldn't uninstall %1.", label));
+                    crate::bridge::app::show_message(if asks {
+                        tr!("Apps", "Not uninstalled yet. If you confirm on the phone, %1 goes.", label)
+                    } else {
+                        tr!("Apps", "Couldn't uninstall %1.", label)
+                    });
                 }
             }
         });
+    }
+
+    pub fn manage_app(&self, device: &QString, pkg: &QString, label: &QString, action: &QString) {
+        let (Some(device), Some(node)) = (super::parse_device(device), crate::core_host::node()) else {
+            return;
+        };
+        let action = String::from(action);
+        let Some(action) = nectarlink_core::app_manage::ACTIONS.into_iter().find(|a| *a == action) else {
+            return;
+        };
+        let (pkg, label) = (String::from(pkg), String::from(label));
+        let phone = crate::core_host::host().hub.read(|s| s.name_of(&device)).unwrap_or_default();
+        crate::core_host::spawn(async move {
+            match node.manage_phone_app(device, pkg, action).await {
+                Ok(()) => {
+                    crate::bridge::app::show_message(app_done(action, &label, &phone));
+                    if matches!(action, app_manage::OFF | app_manage::ON) {
+                        mirror::load_apps(device);
+                    }
+                }
+                Err(error) => {
+                    // The action and why, never the app: which apps a phone has is its user's business.
+                    tracing::info!(action, %error, "a PC's request for a phone app didn't happen");
+                    crate::bridge::app::show_message(app_failed(action, &label, &error));
+                }
+            }
+        });
+    }
+
+    pub fn install_apks(&self, device: &QString, urls: &QStringList) -> i32 {
+        let Some(device) = super::parse_device(device) else { return 0 };
+        let apks = mirror::apk_paths(urls);
+        if apks.is_empty() {
+            crate::bridge::app::show_message(tr!("Apps", "Only .apk files install on a phone."));
+            return 0;
+        }
+        let phone = crate::core_host::host().hub.read(|s| s.name_of(&device)).unwrap_or_default();
+        let sent = match apks.as_slice() {
+            [one] => tr!(
+                "Apps",
+                "Sent %1 to %2. Confirm the install on the phone.",
+                one.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
+                phone
+            ),
+            many => tr!("Apps", "Sent %1 apps to %2. Confirm each install on the phone.", many.len(), phone),
+        };
+        let count = i32::try_from(apks.len()).unwrap_or(i32::MAX);
+        crate::transfers::send_saying(device, apks, sent);
+        count
     }
 
     pub fn app_shortcuts_supported(&self) -> bool {
@@ -464,8 +596,26 @@ impl qobject::Mirror {
 
     pub fn start_app(&self, device: &QString, pkg: &QString, label: &QString) {
         let pkg = String::from(pkg);
-        if let (Some(device), true) = (super::parse_device(device), nectarlink_core::is_package_name(&pkg)) {
+        if let (Some(device), true) = (super::parse_device(device), nectarlink_core::is_app_key(&pkg)) {
             mirror::start_app(device, pkg, String::from(label));
+        }
+    }
+
+    pub fn start_app_from_notification(
+        &self,
+        device: &QString,
+        pkg: &QString,
+        label: &QString,
+        notification_key: &QString,
+    ) {
+        let pkg = String::from(pkg);
+        if let (Some(device), true) = (super::parse_device(device), nectarlink_core::is_app_key(&pkg)) {
+            mirror::start_app_from_notification(
+                device,
+                pkg,
+                String::from(label),
+                String::from(notification_key),
+            );
         }
     }
 
@@ -525,7 +675,7 @@ impl qobject::Mirror {
             "up" => TouchAction::Up,
             _ => return,
         };
-        self.send(key, MirrorInput::Touch { action, x: fraction(x), y: fraction(y) });
+        self.send(key, MirrorInput::Touch { action, x: fraction(x), y: fraction(y), pointer: 0 });
     }
 
     pub fn scroll(&self, key: &QString, x: f64, y: f64, dx: f64, dy: f64) {
@@ -552,7 +702,9 @@ impl qobject::Mirror {
     }
 
     pub fn paste(&self, key: &QString) {
-        if let crate::win::clipboard::Clip::Text { text, .. } = crate::win::clipboard::read_for_paste() {
+        if let crate::platform::clipboard::Clip::Text { text, .. } =
+            crate::platform::clipboard::read_for_paste()
+        {
             // Long text goes in pieces, each a whole number of characters.
             let mut piece = String::new();
             for c in text.chars() {
@@ -653,20 +805,8 @@ impl qobject::Mirror {
         }
     }
 
-    pub fn drop_files(&self, urls: &QList<QVariant>) {
-        let mut raw_urls: Vec<String> = Vec::with_capacity(urls.len().max(0) as usize);
-        for v in urls.iter() {
-            let raw = v
-                .value::<QString>()
-                .map(|qs| String::from(&qs))
-                .or_else(|| v.value::<QUrl>().map(|qu| String::from(&qu.to_qstring())))
-                .unwrap_or_default();
-            let trimmed = raw.trim();
-            if !trimmed.is_empty() {
-                raw_urls.push(trimmed.to_owned());
-            }
-        }
-        mirror::drop_files(&raw_urls);
+    pub fn drop_files(&self, key: &QString, urls: &QStringList) -> bool {
+        Window::parse(&String::from(key)).is_some_and(|window| mirror::drop_files(window, urls))
     }
 
     pub fn sync_clipboard_on_focus(&self, key: &QString) {
@@ -688,7 +828,73 @@ impl qobject::Mirror {
     }
 }
 
+/// What the user reads once the phone did `action` to the app `label` (#762).
+fn app_done(action: &str, label: &str, phone: &str) -> String {
+    match action {
+        app_manage::INFO => tr!("Apps", "Opened %1's info on %2.", label, phone),
+        app_manage::FORCE_STOP => tr!("Apps", "Stopped %1.", label),
+        app_manage::CLEAR_DATA => tr!("Apps", "Cleared %1's storage.", label),
+        app_manage::OFF => tr!("Apps", "Turned off %1.", label),
+        _ => tr!("Apps", "Turned on %1.", label),
+    }
+}
+
+/// What the user reads when the phone didn't do `action` to `label`, with
+/// the reason where there's one they can act on.
+fn app_failed(action: &str, label: &str, error: &AppManageError) -> String {
+    let failed = match action {
+        app_manage::INFO => tr!("Apps", "Couldn't open %1's info.", label),
+        app_manage::FORCE_STOP => tr!("Apps", "Couldn't stop %1.", label),
+        app_manage::CLEAR_DATA => tr!("Apps", "Couldn't clear %1's storage.", label),
+        app_manage::OFF => tr!("Apps", "Couldn't turn off %1.", label),
+        _ => tr!("Apps", "Couldn't turn on %1.", label),
+    };
+    let why = match error {
+        AppManageError::SwitchOff => tr!("Apps", "Turn on Manage apps from this PC on the phone first."),
+        AppManageError::Protected => {
+            tr!("Apps", "The phone needs %1, so NectarLink leaves it as it is.", label)
+        }
+        AppManageError::Other(e @ (Error::Offline | Error::Timeout | Error::PhoneAway)) => {
+            crate::bridge::app::describe(e)
+        }
+        AppManageError::Other(_) => return failed,
+    };
+    format!("{failed} {why}")
+}
+
 /// A position on the screen, kept on it.
 fn fraction(v: f64) -> f32 {
     if v.is_finite() { v.clamp(0.0, 1.0) as f32 } else { 0.0 }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_phone_apps_results_say_what_happened_and_what_to_do() {
+        assert_eq!(app_done(app_manage::INFO, "Chat", "Pixel 9"), "Opened Chat's info on Pixel 9.");
+        assert_eq!(app_done(app_manage::FORCE_STOP, "Chat", "Pixel 9"), "Stopped Chat.");
+        assert_eq!(app_done(app_manage::CLEAR_DATA, "Chat", "Pixel 9"), "Cleared Chat's storage.");
+        assert_eq!(app_done(app_manage::OFF, "Chat", "Pixel 9"), "Turned off Chat.");
+        assert_eq!(app_done(app_manage::ON, "Chat", "Pixel 9"), "Turned on Chat.");
+
+        assert_eq!(
+            app_failed(app_manage::OFF, "Chat", &AppManageError::SwitchOff),
+            "Couldn't turn off Chat. Turn on Manage apps from this PC on the phone first."
+        );
+        assert_eq!(
+            app_failed(app_manage::CLEAR_DATA, "Launcher", &AppManageError::Protected),
+            "Couldn't clear Launcher's storage. The phone needs Launcher, so NectarLink leaves it as it is."
+        );
+        assert_eq!(
+            app_failed(app_manage::FORCE_STOP, "Chat", &AppManageError::Other(Error::Offline)),
+            "Couldn't stop Chat. The device isn't connected right now."
+        );
+        // Nothing the user can do about it: just what didn't happen.
+        assert_eq!(
+            app_failed(app_manage::ON, "Chat", &AppManageError::Other(Error::Protocol("INTERNAL".into()))),
+            "Couldn't turn on Chat."
+        );
+    }
 }

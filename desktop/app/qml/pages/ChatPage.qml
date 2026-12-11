@@ -7,6 +7,7 @@ import app.nectarlink
 // Chat: notes between this PC and the device shown on Home (#698), oldest
 // at the top. The device's on the left, this PC's on the right, and a box
 // to write one below. Opened from Home, or by clicking a note's notification.
+// Pictures sent between the two open in a viewer over the page (#766).
 Item {
     id: page
     property bool active: true
@@ -26,11 +27,19 @@ Item {
     readonly property int maxChars: 8192
     readonly property int typedChars: Array.from(input.text).length
     readonly property bool tooLong: typedChars > maxChars
+    // The title bar's Clear chat (#1195): only with notes to clear.
+    readonly property bool canClearChat: ChatModel.hasNotes
+    function askClearChat() {
+        clearChatSheet.open()
+        cancelClearChat.forceActiveFocus()
+    }
 
     // In front: a note that comes in needs no notification.
     readonly property bool inFront: active && Window.window !== null && Window.window.visible && Window.window.active
     onInFrontChanged: ChatModel.setInFront(inFront)
     onDeviceIdChanged: {
+        clearChatSheet.close()
+        pictureViewer.close()
         stopEditing()
         input.text = ""
         ChatModel.device = deviceId
@@ -53,6 +62,27 @@ Item {
             if (input.text.length === 0 && page.editingId.length === 0)
                 input.text = text
         }
+    }
+
+    // The chat's pictures, for the viewer.
+    function readPictures() {
+        try { return JSON.parse(ChatModel.pictures()) } catch (e) { return [] }
+    }
+    function viewPicture(entryId) {
+        const list = readPictures()
+        const at = list.findIndex(p => p.entryId === entryId)
+        if (at < 0)
+            return ChatModel.openAttachment(entryId)
+        pictureViewer.pictures = list
+        pictureViewer.openAt(at)
+    }
+    // Pictures came or went while one is shown: the viewer keeps up.
+    Connections {
+        target: ChatModel
+        enabled: pictureViewer.opened
+        function onRowsInserted() { pictureViewer.replacePictures(page.readPictures()) }
+        function onRowsRemoved() { pictureViewer.replacePictures(page.readPictures()) }
+        function onModelReset() { pictureViewer.replacePictures(page.readPictures()) }
     }
 
     function dayKey(unixSecs) {
@@ -120,9 +150,9 @@ Item {
             visible: ChatModel.count === 0
             Icon {
                 anchors.horizontalCenter: parent.horizontalCenter
-                width: 40; height: 40
+                size: 40
+                name: Icons.messages
                 stroke: 1.5
-                path: Icons.messages
                 color: Theme.surfaceContentVariant
             }
             Txt {
@@ -141,7 +171,7 @@ Item {
             }
         }
 
-        ScrollRail { flick: noteList }
+        ScrollRail { flick: noteList; wheel: false }
         WheelScroll {
             id: wheelScroll
             flick: noteList
@@ -201,6 +231,8 @@ Item {
                 required property string thumbUrl
                 required property bool canOpen
                 required property bool canShowInFolder
+                required property string media
+                required property string mediaUrl
                 readonly property string dayLabel: index === 0 || page.dayKey(timestamp) !== page.dayKey(prevTimestamp)
                     ? page.dayLabel(timestamp) : ""
                 width: noteList.width
@@ -239,7 +271,10 @@ Item {
                         mine: !entry.incoming
                         canOpen: entry.canOpen
                         canShowInFolder: entry.canShowInFolder
+                        media: entry.media
+                        mediaUrl: entry.mediaUrl
                         dayLabel: entry.dayLabel
+                        onViewRequested: page.viewPicture(entry.entryId)
                         onOpenRequested: ChatModel.openAttachment(entry.entryId)
                         onShowInFolderRequested: ChatModel.showAttachmentInFolder(entry.entryId)
                         onRemoveRequested: ChatModel.removeAttachment(entry.entryId)
@@ -265,7 +300,8 @@ Item {
             border.color: Theme.cardBorder
             Column {
                 id: transfersColumn
-                x: 12
+                anchors.left: parent.left
+                anchors.leftMargin: 12
                 width: parent.width - 24
                 Repeater {
                     model: TransferList
@@ -289,10 +325,11 @@ Item {
             height: 34
             Icon {
                 id: editIcon
-                x: 16
+                anchors.left: parent.left
+                anchors.leftMargin: 16
                 anchors.verticalCenter: parent.verticalCenter
-                width: 14; height: 14
-                path: Icons.edit
+                size: 16
+                name: Icons.edit
                 color: Theme.primary
             }
             Txt {
@@ -365,7 +402,9 @@ Item {
                     wrapMode: TextEdit.Wrap
                     readOnly: !page.canWrite
                     font.family: Theme.fontUi
-                    font.pixelSize: 14
+                    font.variableAxes: Theme.fieldAxes
+                    font.pixelSize: Theme.textPx(14)
+                    renderType: Theme.textRenderType
                     color: Theme.surfaceContent
                     selectionColor: Theme.primaryContainer
                     selectedTextColor: Theme.primaryContainerContent
@@ -388,7 +427,7 @@ Item {
                             inputScroll.contentY = cursorRectangle.y + cursorRectangle.height - inputScroll.height
                     }
                     Txt {
-                        visible: input.text.length === 0
+                        visible: Theme.hintShown(input)
                         role: "body"
                         muted: true
                         elide: Text.ElideRight
@@ -436,6 +475,31 @@ Item {
         noteList.followLatest = true
     }
 
+    PictureViewer {
+        id: pictureViewer
+        objectName: "pictureViewer"
+        anchors.fill: parent
+        deviceName: page.name
+        onCopyRequested: (entryId) => ChatModel.copyAttachment(entryId)
+        onOpenRequested: (entryId) => ChatModel.openAttachment(entryId)
+        onSaveAsRequested: (entryId, url) => {
+            saveAsDialog.entryId = entryId
+            // Starts where the picture is, with its name.
+            saveAsDialog.selectedFile = url
+            saveAsDialog.open()
+        }
+        onClosed: input.forceActiveFocus()
+    }
+
+    FileDialog {
+        id: saveAsDialog
+        property string entryId: ""
+        title: qsTr("Save picture as")
+        fileMode: FileDialog.SaveFile
+        onAccepted: ChatModel.saveAttachmentAs(entryId, selectedFile.toString())
+        onRejected: pictureViewer.forceActiveFocus()
+    }
+
     FileDialog {
         id: filePicker
         title: qsTr("Send files to %1").arg(page.name)
@@ -470,9 +534,9 @@ Item {
             spacing: 8
             Icon {
                 anchors.horizontalCenter: parent.horizontalCenter
-                width: 40; height: 40
+                size: 40
+                name: Icons.attach
                 stroke: 1.6
-                path: Icons.attach
                 color: Theme.primaryContainerContent
             }
             Txt {
@@ -480,6 +544,53 @@ Item {
                 role: "headline"
                 color: Theme.primaryContainerContent
                 text: qsTr("Drop to send to %1").arg(page.name)
+            }
+        }
+    }
+
+    // Clearing the chat: its notes go from this PC only.
+    Sheet {
+        id: clearChatSheet
+        cardWidth: 400
+        onOpenedChanged: if (!opened) input.forceActiveFocus()
+        Column {
+            width: parent.width
+            spacing: 18
+            Txt {
+                width: parent.width
+                role: "headline"
+                wrapMode: Text.WordWrap
+                text: qsTr("Clear chat with %1?").arg(page.name)
+            }
+            Txt {
+                width: parent.width
+                role: "body"
+                muted: true
+                wrapMode: Text.WordWrap
+                text: qsTr("Deletes the notes on this PC. Files you sent each other stay, and %1 keeps its copy.").arg(page.name)
+            }
+            Row {
+                anchors.right: parent.right
+                spacing: 8
+                Button {
+                    id: cancelClearChat
+                    variant: "text"
+                    text: qsTr("Cancel")
+                    KeyNavigation.tab: confirmClearChat
+                    KeyNavigation.backtab: confirmClearChat
+                    onClicked: clearChatSheet.close()
+                }
+                Button {
+                    id: confirmClearChat
+                    iconPath: Icons.trash
+                    text: qsTr("Clear chat")
+                    onClicked: {
+                        if (ChatModel.clearNotes()) {
+                            page.stopEditing()
+                            clearChatSheet.close()
+                        }
+                    }
+                }
             }
         }
     }

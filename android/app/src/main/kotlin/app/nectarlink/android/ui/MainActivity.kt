@@ -45,6 +45,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -54,7 +55,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -74,8 +74,10 @@ import app.nectarlink.android.R
 import app.nectarlink.android.core.Core
 import app.nectarlink.android.core.CoreState
 import app.nectarlink.android.core.CoreStatus
+import app.nectarlink.android.core.HarmonyOs
 import app.nectarlink.android.core.LocalNetwork
 import app.nectarlink.android.core.PairingState
+import app.nectarlink.android.mirror.AssistListing
 import app.nectarlink.android.mirror.MirrorService
 import app.nectarlink.android.recorder.RecorderService
 import app.nectarlink.android.service.ConnectionService
@@ -83,15 +85,21 @@ import app.nectarlink.android.ui.deck.DeckScreen
 import app.nectarlink.android.ui.guide.FeaturesGuideScreen
 import app.nectarlink.android.ui.guide.GuideHighlightTarget
 import app.nectarlink.android.ui.home.HomeScreen
+import app.nectarlink.android.ui.icons.NavTabIcon
+import app.nectarlink.android.ui.icons.NectarIconSize
+import app.nectarlink.android.ui.icons.NectarIcons
 import app.nectarlink.android.ui.pairing.PairingActions
 import app.nectarlink.android.ui.pairing.PairingScreen
 import app.nectarlink.android.ui.recorder.RecorderScreen
 import app.nectarlink.android.ui.remote.RemoteMode
 import app.nectarlink.android.ui.remote.RemoteScreen
-import app.nectarlink.android.ui.settings.RelaySettingsDialog
+import app.nectarlink.android.ui.settings.SettingsLink
 import app.nectarlink.android.ui.settings.SettingsScreen
+import app.nectarlink.android.ui.settings.awayLinkFor
+import app.nectarlink.android.ui.settings.settingsLinkFor
 import app.nectarlink.android.ui.theme.Appearance
 import app.nectarlink.android.ui.theme.GlassBackdrop
+import app.nectarlink.android.ui.theme.LocalHiveAmoled
 import app.nectarlink.android.ui.theme.LocalReducedMotion
 import app.nectarlink.android.ui.theme.NectarlinkTheme
 import app.nectarlink.android.ui.theme.glassBackdropSource
@@ -134,20 +142,26 @@ class MainActivity : ComponentActivity() {
         }
 
     /** The star ask was posted as the app opened: the Discord card waits for another time. */
-    private var starAskedNow = false
+    private var starAskedNow by mutableStateOf(true)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         val core = (application as NectarlinkApplication).core
         val preferences = Preferences(this)
-        // One ask at a time: the Discord card waits while the star ask is new.
-        starAskedNow = StarNotification.onAppOpened(this)
-        runCatching {
-            val info = packageManager.getPackageInfo(packageName, 0)
-            preferences.armCommunityInvite(updated = info.lastUpdateTime > info.firstInstallTime)
+        // Defer startup PackageManager/SharedPreferences/AlarmManager checks off the main thread.
+        lifecycleScope.launch(Dispatchers.IO) {
+            // One ask at a time: the Discord card waits while the star ask is new.
+            val asked = StarNotification.onAppOpened(this@MainActivity)
+            runCatching {
+                val info = packageManager.getPackageInfo(packageName, 0)
+                preferences.armCommunityInvite(updated = info.lastUpdateTime > info.firstInstallTime)
+            }
+            withContext(Dispatchers.Main.immediate) {
+                starAskedNow = asked
+            }
+            WhatsNew.onAppOpened(this@MainActivity)
         }
-        lifecycleScope.launch { WhatsNew.onAppOpened(this@MainActivity) }
 
         // Notifications (transfers, calls, requests from PCs) and, on Android
         // 17, the local network, without which no PC can be reached.
@@ -168,6 +182,8 @@ class MainActivity : ComponentActivity() {
             handleWebcamIntent(intent)
             handleReportsIntent(intent)
             handleChatIntent(intent)
+            handlePermissionAskIntent(intent)
+            handleProximityIntent(intent)
         }
 
         setContent {
@@ -202,6 +218,13 @@ class MainActivity : ComponentActivity() {
                         state = state,
                         appearance = appearance,
                         preferences = preferences,
+                        onQuitApp = {
+                            val stopped = (application as NectarlinkApplication).quitApp()
+                            lifecycleScope.launch {
+                                stopped.join()
+                                finishAndRemoveTask()
+                            }
+                        },
                         starAskedNow = starAskedNow,
                         requestedRemotePc = requestedRemotePc,
                         requestedRemoteMode = requestedRemoteMode,
@@ -222,6 +245,8 @@ class MainActivity : ComponentActivity() {
                         },
                         onActiveRemoteChanged = { activeRemotePcId = it },
                     )
+                    // What's shared, before Android's own prompt for it (Google Play build).
+                    DisclosureHost()
                     pendingPairingLink?.let { link ->
                         val pcName = remember(link) {
                             android.net.Uri.parse(link).getQueryParameter("n")?.trim()?.takeIf { it.isNotEmpty() }
@@ -259,11 +284,15 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         Preferences.applyHideFromRecents(this, Preferences.isHideFromRecents(this))
-        // Back from Settings, maybe with notification access changed.
+        // Back from Settings, maybe with notification access changed, or
+        // (HarmonyOS, #541) from the accessibility settings with Assist still off.
+        HarmonyOs.noteResumed(this)
+        // Back from turning Assist on, or not: hidden again if it's still off (#931).
+        AssistListing.onAppResumed(this)
         val app = application as NectarlinkApplication
-        if (app.core.state.value.status is CoreStatus.Ready) {
-            app.core.refreshNotificationAccess()
-        }
+        // Back from Android's settings (app info, battery, restricted settings, a
+        // permission prompt): every access is read again, so nothing shows stale.
+        app.core.refreshNotificationAccess()
         // Opened after the phone stopped looking for its PCs: look again (#397).
         app.core.retryReconnecting()
         if (app.updater.enabled) {
@@ -271,6 +300,13 @@ class MainActivity : ComponentActivity() {
             app.updater.onAppResumed()
             lifecycleScope.launch { app.updater.updateIfDue() }
         }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        // Back in NectarLink on the way to turning Assist on, and off again:
+        // maybe back to Android's settings, so it stays listed a while (#892).
+        AssistListing.onAppPaused(this)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -288,6 +324,29 @@ class MainActivity : ComponentActivity() {
         handleWebcamIntent(intent)
         handleReportsIntent(intent)
         handleChatIntent(intent)
+        handlePermissionAskIntent(intent)
+        handleProximityIntent(intent)
+    }
+
+    /** A PC's ask to allow something: where to allow it opens. */
+    private fun handlePermissionAskIntent(intent: Intent?) {
+        val name = intent?.getStringExtra(app.nectarlink.android.notifications.PermissionAsks.EXTRA_OPEN_TARGET) ?: return
+        intent.removeExtra(app.nectarlink.android.notifications.PermissionAsks.EXTRA_OPEN_TARGET)
+        val row = intent.getStringExtra(app.nectarlink.android.notifications.PermissionAsks.EXTRA_OPEN_ROW)
+        val pc = intent.getStringExtra(app.nectarlink.android.notifications.PermissionAsks.EXTRA_OPEN_PC)
+        intent.removeExtra(app.nectarlink.android.notifications.PermissionAsks.EXTRA_OPEN_ROW)
+        intent.removeExtra(app.nectarlink.android.notifications.PermissionAsks.EXTRA_OPEN_PC)
+        val target = GuideHighlightTarget.entries.firstOrNull { it.name == name } ?: return
+        app.nectarlink.android.notifications.PermissionAsks.requestOpen(
+            app.nectarlink.android.notifications.PermissionAsks.Ask(target, row, pc),
+        )
+    }
+
+    /** A PC's "Ask on phone" (#862): Settings opens that PC's away limits. */
+    private fun handleProximityIntent(intent: Intent?) {
+        val pc = intent?.getStringExtra(app.nectarlink.android.proximity.ProximitySettingsAsks.EXTRA_OPEN_PC) ?: return
+        intent.removeExtra(app.nectarlink.android.proximity.ProximitySettingsAsks.EXTRA_OPEN_PC)
+        app.nectarlink.android.proximity.ProximitySettingsAsks.requestOpen(pc)
     }
 
     /** A note's notification: the chat with that device opens. */
@@ -411,6 +470,7 @@ private fun App(
     state: CoreState,
     appearance: Appearance,
     preferences: Preferences,
+    onQuitApp: () -> Unit,
     starAskedNow: Boolean,
     requestedRemotePc: String?,
     requestedRemoteMode: RemoteMode,
@@ -459,7 +519,35 @@ private fun App(
             }
         }
     }
+    // Home's guide targets; Settings' go through settingsLink, which lands on a row.
     var pendingHighlightTarget by rememberSaveable { mutableStateOf<GuideHighlightTarget?>(null) }
+    var settingsLink by remember { mutableStateOf<SettingsLink?>(null) }
+    // Taps on the Settings tab while it shows: search from its home, home from deeper.
+    var settingsReselect by remember { mutableIntStateOf(0) }
+    // A Settings page covers its home list: the dock steps aside.
+    var settingsDeep by remember { mutableStateOf(false) }
+    /** Opens a guide's or an ask's place: Home's highlight, or Settings' page and row. */
+    fun showTarget(target: GuideHighlightTarget, row: String? = null, pcId: String? = null) {
+        tab = tabFor(target)
+        if (tab == Tab.Settings) {
+            settingsLink = settingsLinkFor(target, row, pcId)
+        } else {
+            pendingHighlightTarget = target
+        }
+    }
+    // A PC asked to allow something here (perm.ask): go where it's allowed.
+    val permissionAsked by app.nectarlink.android.notifications.PermissionAsks.open.collectAsStateWithLifecycle()
+    LaunchedEffect(permissionAsked) {
+        permissionAsked?.let { ask ->
+            if (pairing) {
+                core.resetPairing()
+                pairing = false
+            }
+            featuresGuideOpen = false
+            showTarget(ask.target, ask.row, ask.pcId)
+            app.nectarlink.android.notifications.PermissionAsks.opened()
+        }
+    }
     var remotePcId by rememberSaveable { mutableStateOf<String?>(null) }
     var remoteInitialMode by rememberSaveable { mutableStateOf(RemoteMode.Touchpad) }
     var deckPcId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -472,6 +560,16 @@ private fun App(
         chatAsked?.let {
             chatDeviceId = it
             app.nectarlink.android.chat.ChatNotifications.opened()
+        }
+    }
+    val proximityAsked by app.nectarlink.android.proximity.ProximitySettingsAsks.open.collectAsStateWithLifecycle()
+    val appContext = LocalContext.current.applicationContext
+    LaunchedEffect(proximityAsked) {
+        proximityAsked?.let {
+            tab = Tab.Settings
+            settingsLink = awayLinkFor(it)
+            app.nectarlink.android.proximity.ProximitySettingsAsks.opened()
+            app.nectarlink.android.proximity.ProximitySettingsAsks.dismiss(appContext, it)
         }
     }
     var webcamAutoStart by rememberSaveable { mutableStateOf(false) }
@@ -739,26 +837,7 @@ private fun App(
                             core.resetPairing()
                             pairing = false
                             featuresGuideOpen = false
-                            pendingHighlightTarget = target
-                            tab = when (target) {
-                                GuideHighlightTarget.HOME_PAIR_PC,
-                                GuideHighlightTarget.HOME_PC_CARD,
-                                GuideHighlightTarget.HOME_PC_AUDIO,
-                                GuideHighlightTarget.HOME_CLIPBOARD_HISTORY,
-                                GuideHighlightTarget.HOME_TIMELINE,
-                                GuideHighlightTarget.HOME_SEND_QUEUE,
-                                GuideHighlightTarget.HOME_SETUP_PERMISSIONS,
-                                GuideHighlightTarget.HOME_LOCALSEND -> Tab.Home
-                                GuideHighlightTarget.SETTINGS_DEVICES,
-                                GuideHighlightTarget.SETTINGS_NOTIFICATIONS,
-                                GuideHighlightTarget.SETTINGS_CONTROL,
-                                GuideHighlightTarget.SETTINGS_BACKGROUND,
-                                GuideHighlightTarget.SETTINGS_CALLS_CONTACTS,
-                                GuideHighlightTarget.SETTINGS_PHOTOS_STORAGE,
-                                GuideHighlightTarget.SETTINGS_CLIPBOARD,
-                                GuideHighlightTarget.SETTINGS_LOCALSEND,
-                                GuideHighlightTarget.SETTINGS_DATA_STORAGE -> Tab.Settings
-                            }
+                            showTarget(target)
                         },
                         onOpenWalkthrough = {
                             core.resetPairing()
@@ -807,16 +886,24 @@ private fun App(
                 Scaffold(
                     snackbarHost = { SnackbarHost(snackbar) },
                 ) { padding ->
-                    app.nectarlink.android.ui.chat.ChatScreen(
-                        device = dev,
-                        core = core,
-                        onBack = { chatDeviceId = null },
+                    // Dropped from another app: goes to this device, like a share to it (#1237).
+                    DropToSend(
+                        pcId = dev.id,
+                        targetName = dev.name,
+                        enabled = true,
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(padding)
                             .consumeWindowInsets(padding)
                             .imePadding(),
-                    )
+                    ) {
+                        app.nectarlink.android.ui.chat.ChatScreen(
+                            device = dev,
+                            core = core,
+                            onBack = { chatDeviceId = null },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                 }
             }
             is ScreenRoute.Webcam -> {
@@ -876,6 +963,7 @@ private fun App(
                 app.nectarlink.android.ui.desk.DeskScreen(
                     device = dev,
                     core = core,
+                    appearance = appearance,
                     onBack = { deskPcId = null },
                     onOpenRemote = { mode ->
                         val id = dev.id
@@ -895,6 +983,8 @@ private fun App(
                 val dev = state.device(route.pcId) ?: return@AnimatedContent
                 BackHandler { remotePcId = null }
                 val sensitivity by preferences.touchpadSensitivity.collectAsStateWithLifecycle()
+                val screenResolution by preferences.screenResolution.collectAsStateWithLifecycle()
+                val screenFrameRate by preferences.screenFrameRate.collectAsStateWithLifecycle()
                 Scaffold(
                     contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
                     snackbarHost = { SnackbarHost(snackbar) },
@@ -904,6 +994,8 @@ private fun App(
                         core = core,
                         sensitivity = sensitivity,
                         initialMode = remoteInitialMode,
+                        defaultResolution = screenResolution,
+                        defaultFrameRate = screenFrameRate,
                         onBack = { remotePcId = null },
                         modifier = Modifier.fillMaxSize().padding(padding),
                     )
@@ -916,19 +1008,52 @@ private fun App(
                     androidx.compose.runtime.derivedStateOf { state.devices.count { it.online } }
                 }
                 val pairedCount = state.devices.size
+                var homeEditing by remember { mutableStateOf(false) }
+                val undoSnackbarScope = rememberCoroutineScope()
+                val showUndoSnackbar: (String, String, () -> Unit) -> Unit = remember(snackbar, undoSnackbarScope) {
+                    { message, actionLabel, onUndo ->
+                        undoSnackbarScope.launch {
+                            snackbar.currentSnackbarData?.dismiss()
+                            val res = snackbar.showSnackbar(
+                                message = message,
+                                actionLabel = actionLabel,
+                                duration = androidx.compose.material3.SnackbarDuration.Short,
+                            )
+                            if (res == androidx.compose.material3.SnackbarResult.ActionPerformed) {
+                                onUndo()
+                            }
+                        }
+                    }
+                }
                 Scaffold(
                     containerColor = androidx.compose.ui.graphics.Color.Transparent,
                     snackbarHost = { SnackbarHost(snackbar) },
                     bottomBar = {
-                        FloatingBottomPillDock(
-                            selectedTab = tab,
-                            onSelectTab = { tab = it },
-                            onlineCount = onlineCount,
-                            pairedCount = pairedCount,
-                            isGlass = isGlass,
-                            reducedMotion = reducedMotion,
-                            backdrop = glassBackdrop,
-                        )
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = !(tab == Tab.Home && homeEditing) && !(tab == Tab.Settings && settingsDeep),
+                            enter = if (reducedMotion) {
+                                EnterTransition.None
+                            } else {
+                                fadeIn(tween(180)) + androidx.compose.animation.slideInVertically { it }
+                            },
+                            exit = if (reducedMotion) {
+                                ExitTransition.None
+                            } else {
+                                fadeOut(tween(140)) + androidx.compose.animation.slideOutVertically { it }
+                            },
+                        ) {
+                            FloatingBottomPillDock(
+                                selectedTab = tab,
+                                onSelectTab = { picked ->
+                                    if (picked == Tab.Settings && tab == Tab.Settings) settingsReselect++ else tab = picked
+                                },
+                                onlineCount = onlineCount,
+                                pairedCount = pairedCount,
+                                isGlass = isGlass,
+                                reducedMotion = reducedMotion,
+                                backdrop = glassBackdrop,
+                            )
+                        }
                     },
                 ) { padding ->
                     val context = LocalContext.current
@@ -946,7 +1071,11 @@ private fun App(
                     val recorderInitial = remember { RecorderService.currentSession() }
                     val recorderSession by recorderFlow.collectAsStateWithLifecycle(recorderInitial)
                     val touchpadSensitivity by preferences.touchpadSensitivity.collectAsStateWithLifecycle()
+                    val screenResolution by preferences.screenResolution.collectAsStateWithLifecycle()
+                    val screenFrameRate by preferences.screenFrameRate.collectAsStateWithLifecycle()
                     val suggestClipboardActions by preferences.suggestClipboardActions.collectAsStateWithLifecycle()
+                    val showNowPlaying by preferences.showNowPlaying.collectAsStateWithLifecycle()
+                    val pcMediaNotification by preferences.pcMediaNotification.collectAsStateWithLifecycle()
                     val volumeKeysControlPc by preferences.volumeKeysControlPc.collectAsStateWithLifecycle()
                     val pcSoundBufferMs by preferences.pcSoundBufferMs.collectAsStateWithLifecycle()
                     val quietWhileUsingPc by preferences.quietWhileUsingPc.collectAsStateWithLifecycle()
@@ -988,190 +1117,209 @@ private fun App(
                     ) { shownTab ->
                         when (shownTab) {
                             Tab.Home -> saveableStateHolder.SaveableStateProvider("tab_home") {
-                                HomeScreen(
-                                    state = state,
-                                    crashCard = crashCard?.let { card ->
-                                        {
-                                            val context = LocalContext.current
-                                            app.nectarlink.android.ui.settings.CrashCardView(
-                                                send = crashSend,
-                                                fixedIn = crashFixedIn,
-                                                onUpdate = {
-                                                    (context.applicationContext as app.nectarlink.android.NectarlinkApplication).updater.checkNow()
-                                                    app.nectarlink.core.crashCardDone()
-                                                    crashCard = null
-                                                },
-                                                onSend = {
-                                                    crashSend = app.nectarlink.android.ui.settings.CrashSend.Sending
-                                                    crashScope.launch {
-                                                        val sent = withContext(Dispatchers.IO) {
-                                                            runCatching {
-                                                                app.nectarlink.android.diag.Reports.sendCrash(context, card, state.devices)
-                                                            }.getOrDefault(false)
-                                                        }
-                                                        crashSend = if (sent) {
-                                                            app.nectarlink.android.ui.settings.CrashSend.Sent
-                                                        } else {
-                                                            app.nectarlink.android.ui.settings.CrashSend.Failed
-                                                        }
-                                                        if (sent) {
-                                                            app.nectarlink.core.crashCardDone()
-                                                            kotlinx.coroutines.delay(2500)
-                                                            crashCard = null
-                                                        }
-                                                    }
-                                                },
-                                                onLookFirst = {
-                                                    app.nectarlink.core.crashCardDone()
-                                                    crashCard = null
-                                                    reportOpen = true
-                                                },
-                                                onNotNow = {
-                                                    app.nectarlink.core.crashCardDone()
-                                                    crashCard = null
-                                                },
-                                                onOff = {
-                                                    app.nectarlink.core.crashCardOff()
-                                                    crashCard = null
-                                                },
-                                            )
-                                        }
-                                    },
-                                    onRing = core::ring,
-                                    onStopRinging = core::stopRinging,
-                                    onPairNew = { pairing = true },
-                                    onRefresh = core::refresh,
-                                    onPower = core::pcPower,
-                                    onUnlock = core::unlockPc,
-                                    onHibernate = core::pcHibernate,
-                                    onShutdown = core::pcShutdown,
-                                    onRestart = core::pcRestart,
-                                    onPhoneSoundOnPc = core::askPcForPhoneSound,
-                                    onWake = core::wake,
-                                    onSetReconnect = core::setReconnect,
-                                    onRemote = { id ->
-                                        remoteInitialMode = RemoteMode.Touchpad
-                                        remotePcId = id
-                                    },
-                                    onDeck = { id ->
-                                        deckPcId = id
-                                    },
-                                    onDesk = { id ->
-                                        deskPcId = id
-                                    },
-                                    onRecord = { id ->
-                                        recordPcId = id
-                                    },
-                                    onChat = { id ->
-                                        chatDeviceId = id
-                                    },
-                                    onWebcam = { id ->
-                                        webcamAutoStart = false
-                                        webcamPcId = id
-                                    },
-                                    updater = (context.applicationContext as NectarlinkApplication).updater,
-                                    onSendFiles = core::sendFiles,
-                                    onSendFolder = core::sendFolder,
-                                    onAccessChanged = core::refreshNotificationAccess,
-                                    onCancelTransfer = core::cancelTransfer,
-                                    onPauseTransfer = core::pauseTransfer,
-                                    onResumeTransfer = core::resumeTransfer,
-                                    onAcceptTransfer = core::acceptTransfer,
-                                    onCancelQueueItem = core::cancelQueueItem,
-                                    onCancelAllQueueItems = { core.cancelAllQueueItems(null) },
-                                    onRetryQueueItem = core::retryQueueItem,
-                                    onClearFinishedQueueItems = { core.clearFinishedQueueItems(null) },
-                                    onRefreshLocalSend = core::refreshLocalSend,
-                                    onAllowStorage = { pcId -> core.setStorageEnabled(pcId, true) },
-                                    onDismissStorageRequest = core::dismissStorageRequest,
-                                    onAcceptWebcamRequest = { req ->
-                                        core.clearWebcamRequest(req.pcId)
-                                        webcamInitialHeight = req.height
-                                        webcamInitialCamera = req.camera
-                                        webcamAutoStart = true
-                                        webcamPcId = req.pcId
-                                    },
-                                    onDismissWebcamRequest = { core.clearWebcamRequest() },
-                                    onCopyClipboardHistory = core::copyClipboardHistory,
-                                    onPinClipboardHistory = core::pinClipboardHistory,
-                                    onDeleteClipboardHistory = core::deleteClipboardHistory,
-                                    onClearClipboardHistory = core::clearClipboardHistory,
-                                    loadClipboardHistoryImage = core::clipboardHistoryImage,
-                                    queryTimelinePage = { kind, dev, search, offset ->
-                                        core.queryTimelinePage(kind, dev, search, offset)
-                                    },
-                                    onDeleteTimelineEntry = core::deleteTimelineEntry,
-                                    onClearTimeline = core::clearTimeline,
-                                    onResendTimelineEntry = core::resendTimelineEntry,
-                                    onSetPcAudio = core::setPcAudio,
-                                    onSetPcRadio = core::setPcRadio,
-                                    onStopKeyboardFromPc = core::stopKeyboardFromPc,
-                                    onListPcFiles = core::listPcFiles,
-                                    onDownloadPcFile = core::downloadPcFile,
-                                    mirrorSession = mirrorSession,
-                                    webcamSession = webcamSession,
-                                    recorderSession = recorderSession,
-                                    micStreamingTo = micStreamingTo,
-                                    onDeclineMicRequest = core::declineMicRequest,
-                                    onStartMic = { pcId ->
-                                        // Asks for the microphone permission if needed, then starts.
-                                        context.startActivity(
-                                            android.content.Intent(context, app.nectarlink.android.mic.MicStartActivity::class.java)
-                                                .putExtra(app.nectarlink.android.mic.MicStartActivity.EXTRA_PC, pcId),
-                                        )
-                                    },
-                                    onStopMic = { app.nectarlink.android.mic.MicService.stopFromUser(context) },
-                                    onStopMirror = { MirrorService.stopCurrent(fromUser = true) },
-                                    onOpenWebcam = { pcId ->
-                                        webcamAutoStart = false
-                                        webcamPcId = pcId
-                                    },
-                                    onStopWebcam = { WebcamService.stop(context) },
-                                    onOpenRecorder = { pcId -> recordPcId = pcId },
-                                    onStopRecorder = { RecorderService.stop(context) },
-                                    showWhatsNewGuideBanner = startupWalkthrough.showWhatsNewGuideBanner,
-                                    showHiveInvite = hiveInviteShown && appearance.theme != "hive",
-                                    onTryHive = {
-                                        preferences.answerHiveInvite()
-                                        preferences.update { it.copy(theme = "hive") }
-                                    },
-                                    onDismissHiveInvite = preferences::answerHiveInvite,
-                                    showCommunityInvite = communityInviteShown && !starAskedNow,
-                                    onJoinDiscord = {
-                                        preferences.answerCommunityInvite(joined = true)
-                                        Link.open(context, Link.DISCORD)
-                                    },
-                                    onDismissCommunityInvite = { preferences.answerCommunityInvite(joined = false) },
-                                    backgroundServiceEnabled = backgroundServiceEnabled,
-                                    onTurnOnBackgroundService = {
-                                        preferences.updateBackgroundServiceEnabled(true)
-                                        core.start()
-                                        ConnectionService.start(context, fromForeground = true)
-                                    },
-                                    onDismissWhatsNewGuide = {
-                                        preferences.updateWalkthrough { it.dismissWhatsNewGuide() }
-                                    },
-                                    onOpenFeaturesGuide = {
-                                        preferences.updateWalkthrough { it.dismissWhatsNewGuide() }
-                                        featuresGuideOpen = true
-                                    },
-                                    onOpenWalkthrough = {
-                                        preferences.updateWalkthrough { it.goToStep(WalkthroughStep.Welcome) }
-                                        manualWalkthroughOpen = true
-                                    },
-                                    highlightTarget = pendingHighlightTarget,
-                                    onHighlightConsumed = { pendingHighlightTarget = null },
+                                // Dropped from another app: goes where a share would (#1237).
+                                val dropTarget = app.nectarlink.android.clipboard.ShareDrops
+                                    .knownTarget(null, state.devices) { it.online }
+                                DropToSend(
+                                    pcId = null,
+                                    targetName = dropTarget?.name,
+                                    enabled = !homeEditing && state.devices.isNotEmpty(),
                                     modifier = Modifier.fillMaxSize(),
-                                )
+                                ) {
+                                    HomeScreen(
+                                        state = state,
+                                        crashCard = crashCard?.let { card ->
+                                            {
+                                                val context = LocalContext.current
+                                                app.nectarlink.android.ui.settings.CrashCardView(
+                                                    send = crashSend,
+                                                    fixedIn = crashFixedIn,
+                                                    onUpdate = {
+                                                        (context.applicationContext as app.nectarlink.android.NectarlinkApplication).updater.checkNow()
+                                                        app.nectarlink.core.crashCardDone()
+                                                        crashCard = null
+                                                    },
+                                                    onSend = {
+                                                        crashSend = app.nectarlink.android.ui.settings.CrashSend.Sending
+                                                        crashScope.launch {
+                                                            val sent = withContext(Dispatchers.IO) {
+                                                                runCatching {
+                                                                    app.nectarlink.android.diag.Reports.sendCrash(context, card, state.devices)
+                                                                }.getOrDefault(false)
+                                                            }
+                                                            crashSend = if (sent) {
+                                                                app.nectarlink.android.ui.settings.CrashSend.Sent
+                                                            } else {
+                                                                app.nectarlink.android.ui.settings.CrashSend.Failed
+                                                            }
+                                                            if (sent) {
+                                                                app.nectarlink.core.crashCardDone()
+                                                                kotlinx.coroutines.delay(2500)
+                                                                crashCard = null
+                                                            }
+                                                        }
+                                                    },
+                                                    onLookFirst = {
+                                                        app.nectarlink.core.crashCardDone()
+                                                        crashCard = null
+                                                        reportOpen = true
+                                                    },
+                                                    onNotNow = {
+                                                        app.nectarlink.core.crashCardDone()
+                                                        crashCard = null
+                                                    },
+                                                    onOff = {
+                                                        app.nectarlink.core.crashCardOff()
+                                                        crashCard = null
+                                                    },
+                                                )
+                                            }
+                                        },
+                                        onRing = core::ring,
+                                        onStopRinging = core::stopRinging,
+                                        onPairNew = { pairing = true },
+                                        onRefresh = core::refresh,
+                                        onPower = core::pcPower,
+                                        onUnlock = core::unlockPc,
+                                        onHibernate = core::pcHibernate,
+                                        onShutdown = core::pcShutdown,
+                                        onRestart = core::pcRestart,
+                                        onScreenOff = core::pcScreenOff,
+                                        onPhoneSoundOnPc = core::askPcForPhoneSound,
+                                        onWake = core::wake,
+                                        onSetReconnect = core::setReconnect,
+                                        onRemote = { id ->
+                                            remoteInitialMode = RemoteMode.Touchpad
+                                            remotePcId = id
+                                        },
+                                        onDeck = { id ->
+                                            deckPcId = id
+                                        },
+                                        onDesk = { id ->
+                                            deskPcId = id
+                                        },
+                                        onRecord = { id ->
+                                            recordPcId = id
+                                        },
+                                        onChat = { id ->
+                                            chatDeviceId = id
+                                        },
+                                        onWebcam = { id ->
+                                            webcamAutoStart = false
+                                            webcamPcId = id
+                                        },
+                                        updater = (context.applicationContext as NectarlinkApplication).updater,
+                                        onSendFiles = core::sendFiles,
+                                        onSendFolder = core::sendFolder,
+                                        onAccessChanged = core::refreshNotificationAccess,
+                                        onCancelTransfer = core::cancelTransfer,
+                                        onPauseTransfer = core::pauseTransfer,
+                                        onResumeTransfer = core::resumeTransfer,
+                                        onAcceptTransfer = core::acceptTransfer,
+                                        onClearFinishedTransfers = core::clearFinishedTransfers,
+                                        onCancelQueueItem = core::cancelQueueItem,
+                                        onCancelAllQueueItems = { core.cancelAllQueueItems(null) },
+                                        onRetryQueueItem = core::retryQueueItem,
+                                        onClearFinishedQueueItems = { core.clearFinishedQueueItems(null) },
+                                        onRefreshLocalSend = core::refreshLocalSend,
+                                        onAllowStorage = { pcId -> core.setStorageEnabled(pcId, true) },
+                                        onDismissStorageRequest = core::dismissStorageRequest,
+                                        onAcceptWebcamRequest = { req ->
+                                            core.clearWebcamRequest(req.pcId)
+                                            webcamInitialHeight = req.height
+                                            webcamInitialCamera = req.camera
+                                            webcamAutoStart = true
+                                            webcamPcId = req.pcId
+                                        },
+                                        onDismissWebcamRequest = { core.clearWebcamRequest() },
+                                        onCopyClipboardHistory = core::copyClipboardHistory,
+                                        onPinClipboardHistory = core::pinClipboardHistory,
+                                        onDeleteClipboardHistory = core::deleteClipboardHistory,
+                                        onClearClipboardHistory = core::clearClipboardHistory,
+                                        loadClipboardHistoryImage = core::clipboardHistoryImage,
+                                        queryTimelinePage = { kind, dev, search, offset ->
+                                            core.queryTimelinePage(kind, dev, search, offset)
+                                        },
+                                        onDeleteTimelineEntry = core::deleteTimelineEntry,
+                                        onClearTimeline = core::clearTimeline,
+                                        onResendTimelineEntry = core::resendTimelineEntry,
+                                        onSetPcAudio = core::setPcAudio,
+                                        onSetPcRadio = core::setPcRadio,
+                                        onStopKeyboardFromPc = core::stopKeyboardFromPc,
+                                        onListPcFiles = core::listPcFiles,
+                                        onDownloadPcFile = core::downloadPcFile,
+                                        mirrorSession = mirrorSession,
+                                        webcamSession = webcamSession,
+                                        recorderSession = recorderSession,
+                                        micStreamingTo = micStreamingTo,
+                                        onDeclineMicRequest = core::declineMicRequest,
+                                        onStartMic = { pcId ->
+                                            // Asks for the microphone permission if needed, then starts.
+                                            context.startActivity(
+                                                app.nectarlink.android.mic.MicStartActivity.intent(context, pcId),
+                                            )
+                                        },
+                                        onStopMic = { app.nectarlink.android.mic.MicService.stopFromUser(context) },
+                                        onStopMirror = { MirrorService.stopCurrent() },
+                                        onOpenWebcam = { pcId ->
+                                            webcamAutoStart = false
+                                            webcamPcId = pcId
+                                        },
+                                        onStopWebcam = { WebcamService.stop(context) },
+                                        onOpenRecorder = { pcId -> recordPcId = pcId },
+                                        onStopRecorder = { RecorderService.stop(context) },
+                                        showWhatsNewGuideBanner = startupWalkthrough.showWhatsNewGuideBanner,
+                                        showHiveInvite = hiveInviteShown && appearance.theme != "hive",
+                                        onTryHive = {
+                                            preferences.answerHiveInvite()
+                                            preferences.update { it.copy(theme = "hive") }
+                                        },
+                                        onDismissHiveInvite = preferences::answerHiveInvite,
+                                        showCommunityInvite = communityInviteShown && !starAskedNow,
+                                        onJoinDiscord = {
+                                            preferences.answerCommunityInvite(joined = true)
+                                            Link.open(context, Link.DISCORD)
+                                        },
+                                        onDismissCommunityInvite = { preferences.answerCommunityInvite(joined = false) },
+                                        backgroundServiceEnabled = backgroundServiceEnabled,
+                                        onTurnOnBackgroundService = {
+                                            preferences.updateBackgroundServiceEnabled(true)
+                                            core.start()
+                                            ConnectionService.start(context, fromForeground = true)
+                                        },
+                                        onDismissWhatsNewGuide = {
+                                            preferences.updateWalkthrough { it.dismissWhatsNewGuide() }
+                                        },
+                                        onOpenFeaturesGuide = {
+                                            preferences.updateWalkthrough { it.dismissWhatsNewGuide() }
+                                            featuresGuideOpen = true
+                                        },
+                                        onOpenWalkthrough = {
+                                            preferences.updateWalkthrough { it.goToStep(WalkthroughStep.Welcome) }
+                                            manualWalkthroughOpen = true
+                                        },
+                                        highlightTarget = pendingHighlightTarget,
+                                        onHighlightConsumed = { pendingHighlightTarget = null },
+                                        onEditingChange = { homeEditing = it },
+                                        onShowUndoSnackbar = showUndoSnackbar,
+                                        // The clip notice floats just above the dock, and not under a snackbar (#1197).
+                                        bottomInset = padding.calculateBottomPadding(),
+                                        snackbarShowing = snackbar.currentSnackbarData != null,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                }
                             }
                             Tab.Settings -> saveableStateHolder.SaveableStateProvider("tab_settings") {
-                                var relaySettingsOpen by remember { mutableStateOf(false) }
-                                if (relaySettingsOpen) {
-                                    RelaySettingsDialog(
-                                        core = core,
-                                        awayMode = state.awayMode,
-                                        onDismiss = { relaySettingsOpen = false },
-                                    )
+                                val resetAllMessage = stringResource(R.string.settings_reset_home_all_snackbar)
+                                val homeUndoLabel = stringResource(R.string.home_undo)
+                                val knownDeviceKinds = remember(state.devices) {
+                                    state.devices.map { dev ->
+                                        dev.id to if (dev.isAndroid) {
+                                            app.nectarlink.android.ui.home.HomeDeviceKind.PEER
+                                        } else {
+                                            app.nectarlink.android.ui.home.HomeDeviceKind.PC
+                                        }
+                                    }
                                 }
                                 SettingsScreen(
                                     state = state,
@@ -1179,7 +1327,14 @@ private fun App(
                                     onAppearance = preferences::update,
                                     touchpadSensitivity = touchpadSensitivity,
                                     onTouchpadSensitivity = preferences::updateTouchpadSensitivity,
-                                    onUnpair = core::unpair,
+                                    screenResolution = screenResolution,
+                                    onScreenResolution = preferences::updateScreenResolution,
+                                    screenFrameRate = screenFrameRate,
+                                    onScreenFrameRate = preferences::updateScreenFrameRate,
+                                    onUnpair = { id ->
+                                        app.nectarlink.android.ui.home.HomeLayoutStore.removeDevice(context, id)
+                                        core.unpair(id)
+                                    },
                                     onPairNew = { pairing = true },
                                     onAccessChanged = core::refreshNotificationAccess,
                                     updater = (context.applicationContext as NectarlinkApplication).updater,
@@ -1195,6 +1350,34 @@ private fun App(
                                     onClearClipboardHistory = core::clearClipboardHistory,
                                     suggestClipboardActions = suggestClipboardActions,
                                     onSetSuggestClipboardActions = preferences::updateSuggestClipboardActions,
+                                    showNowPlaying = showNowPlaying,
+                                    onShowNowPlaying = { enabled ->
+                                        preferences.updateShowNowPlaying(enabled)
+                                        app.nectarlink.android.ui.home.HomeLayoutStore.setNowPlayingHidden(
+                                            context = context,
+                                            hidden = !enabled,
+                                            knownDevices = knownDeviceKinds,
+                                        )
+                                    },
+                                    onResetHomeAll = {
+                                        val snap = app.nectarlink.android.ui.home.HomeLayoutStore.resetAll(
+                                            context = context,
+                                            knownDevices = knownDeviceKinds,
+                                        )
+                                        preferences.updateShowNowPlaying(true)
+                                        showUndoSnackbar(resetAllMessage, homeUndoLabel) {
+                                            app.nectarlink.android.ui.home.HomeLayoutStore.restore(
+                                                context = context,
+                                                snapshot = snap,
+                                                knownDevices = knownDeviceKinds,
+                                            )
+                                            preferences.updateShowNowPlaying(
+                                                app.nectarlink.android.ui.home.HomeLayoutStore.isNowPlayingShown(context),
+                                            )
+                                        }
+                                    },
+                                    pcMediaNotification = pcMediaNotification,
+                                    onSetPcMediaNotification = preferences::updatePcMediaNotification,
                                     volumeKeysControlPc = volumeKeysControlPc,
                                     onSetVolumeKeysControlPc = preferences::updateVolumeKeysControlPc,
                                     pcSoundBufferMs = pcSoundBufferMs,
@@ -1223,7 +1406,6 @@ private fun App(
                                     onToggleAwayMode = core::setAwayMode,
                                     onToggleUsbOnly = core::setUsbOnly,
                                     onToggleBluetoothLink = core::setBluetoothLink,
-                                    onOpenRelaySettings = { relaySettingsOpen = true },
                                     onOpenWalkthrough = {
                                         preferences.updateWalkthrough { it.goToStep(WalkthroughStep.Welcome) }
                                         manualWalkthroughOpen = true
@@ -1232,8 +1414,12 @@ private fun App(
                                         featuresGuideOpen = true
                                     },
                                     onReportProblem = { reportOpen = true },
-                                    highlightTarget = pendingHighlightTarget,
-                                    onHighlightConsumed = { pendingHighlightTarget = null },
+                                    onYourReports = { yourReports = "" },
+                                    onQuitApp = onQuitApp,
+                                    link = settingsLink,
+                                    onLinkConsumed = { settingsLink = null },
+                                    reselect = settingsReselect,
+                                    onDepthChange = { settingsDeep = it },
                                     modifier = Modifier.fillMaxSize(),
                                 )
                             }
@@ -1263,7 +1449,8 @@ private fun FloatingBottomPillDock(
         // Solid: the list scrolls under it, and text showed through.
         scheme.surfaceContainerHigh
     }
-    val rimColor = if (isGlass) scheme.outlineVariant else scheme.outlineVariant.copy(alpha = 0.45f)
+    // Hive AMOLED: the rim at full strength, or the dock melts into the black.
+    val rimColor = if (isGlass || LocalHiveAmoled.current) scheme.outlineVariant else scheme.outlineVariant.copy(alpha = 0.45f)
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -1292,7 +1479,6 @@ private fun FloatingBottomPillDock(
                             cornerRadius = 30.dp,
                             isGlass = false,
                             baseColor = baseFill,
-                            tintColor = scheme.primary,
                             outlineColor = rimColor,
                         )
                     },
@@ -1304,7 +1490,7 @@ private fun FloatingBottomPillDock(
             FloatingDockTabPill(
                 selected = selectedTab == Tab.Home,
                 onClick = { onSelectTab(Tab.Home) },
-                iconRes = R.drawable.ic_home,
+                iconRes = NectarIcons.forTab(NavTabIcon.Home, selected = selectedTab == Tab.Home),
                 label = stringResource(R.string.home_title),
                 statusDotColor = when {
                     onlineCount > 0 -> scheme.primary
@@ -1316,7 +1502,7 @@ private fun FloatingBottomPillDock(
             FloatingDockTabPill(
                 selected = selectedTab == Tab.Settings,
                 onClick = { onSelectTab(Tab.Settings) },
-                iconRes = R.drawable.ic_settings,
+                iconRes = NectarIcons.forTab(NavTabIcon.Settings, selected = selectedTab == Tab.Settings),
                 label = stringResource(R.string.settings_title),
                 statusDotColor = null,
                 reducedMotion = reducedMotion,
@@ -1335,20 +1521,6 @@ private fun FloatingDockTabPill(
     reducedMotion: Boolean,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val scaleState = androidx.compose.animation.core.animateFloatAsState(
-        targetValue = if (selected) 1f else 0.95f,
-        animationSpec = if (reducedMotion) {
-            androidx.compose.animation.core.snap()
-        } else {
-            androidx.compose.animation.core.spring(
-                dampingRatio = 0.72f,
-                stiffness = androidx.compose.animation.core.Spring.StiffnessMedium,
-                visibilityThreshold = 0.005f,
-            )
-        },
-        visibilityThreshold = 0.005f,
-        label = "pill_scale",
-    )
     val bgColorState = androidx.compose.animation.animateColorAsState(
         targetValue = if (selected) scheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent,
         animationSpec = if (reducedMotion) {
@@ -1364,11 +1536,6 @@ private fun FloatingDockTabPill(
             .semantics {
                 role = Role.Tab
                 this.selected = selected
-            }
-            .graphicsLayer {
-                val s = scaleState.value
-                scaleX = s
-                scaleY = s
             }
             .drawWithCache {
                 val r = 24.dp.toPx()
@@ -1393,7 +1560,7 @@ private fun FloatingDockTabPill(
             painter = painterResource(iconRes),
             contentDescription = null,
             tint = contentColor,
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(NectarIconSize.Md),
         )
         Text(
             text = label,
@@ -1412,3 +1579,25 @@ private fun FloatingDockTabPill(
     }
 }
 
+/** The tab a guide or permission target sits on. */
+private fun tabFor(target: GuideHighlightTarget): Tab = when (target) {
+    GuideHighlightTarget.HOME_PAIR_PC,
+    GuideHighlightTarget.HOME_PC_CARD,
+    GuideHighlightTarget.HOME_PC_AUDIO,
+    GuideHighlightTarget.HOME_CLIPBOARD_HISTORY,
+    GuideHighlightTarget.HOME_TIMELINE,
+    GuideHighlightTarget.HOME_SEND_QUEUE,
+    GuideHighlightTarget.HOME_SETUP_PERMISSIONS,
+    GuideHighlightTarget.HOME_LOCALSEND -> Tab.Home
+    GuideHighlightTarget.SETTINGS_DEVICES,
+    GuideHighlightTarget.SETTINGS_NOTIFICATIONS,
+    GuideHighlightTarget.SETTINGS_CONTROL,
+    GuideHighlightTarget.SETTINGS_BACKGROUND,
+    GuideHighlightTarget.SETTINGS_CALLS_CONTACTS,
+    GuideHighlightTarget.SETTINGS_PHOTOS_STORAGE,
+    GuideHighlightTarget.SETTINGS_CLIPBOARD,
+    GuideHighlightTarget.SETTINGS_LOCALSEND,
+    GuideHighlightTarget.SETTINGS_DATA_STORAGE,
+    GuideHighlightTarget.SETTINGS_SCREEN,
+    GuideHighlightTarget.SETTINGS_CONNECTION -> Tab.Settings
+}

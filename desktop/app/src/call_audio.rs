@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! A phone call's sound on this PC (docs/protocol/calls.md §2.6): the other
 //! party plays from the speakers and the PC's microphone goes into the call,
-//! while the phone shows that its call sounds here.
+//! while the phone shows that its call sounds here. Linux can also carry calls
+//! over Bluetooth (`linux::bt_hfp`).
 
 use std::{
     collections::HashMap,
@@ -22,14 +23,12 @@ use crate::{
 };
 
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
-use crate::win::audio_in::{MicError, Recorder};
+pub(crate) use crate::platform::audio_in::{MicError, Recorder};
 
-#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
-type Recorder = ();
-
+/// Why the microphone can't be recorded, off Windows and macOS.
 #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 #[derive(Debug)]
-enum MicError {
+pub enum MicError {
     Other(String),
 }
 
@@ -40,6 +39,19 @@ impl std::fmt::Display for MicError {
         f.write_str(e)
     }
 }
+
+/// What stands for a recording off Windows and macOS: never made, but it has a
+/// type of its own (not `()`) and a drop, like a real recorder.
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
+pub(crate) struct NoRecorder;
+
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
+impl Drop for NoRecorder {
+    fn drop(&mut self) {}
+}
+
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
+type Recorder = NoRecorder;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Route {
@@ -112,7 +124,7 @@ pub fn device() -> Option<DeviceId> {
 }
 
 pub fn playing_on_pc(device: DeviceId) -> bool {
-    state(|s| s.route.is_some_and(|route| route.device == device) && s.uplink.is_some())
+    self::device() == Some(device)
 }
 
 /// Whether this PC can carry calls from this phone over the paired connection.
@@ -143,17 +155,10 @@ pub fn start(device: DeviceId, automatic: bool) {
         Some((route, reconnecting))
     });
     let Some((route, reconnecting)) = route else { return };
+    // A call's sound comes first: the test in Settings ends.
+    crate::call_audio_test::stop();
     core_host::host().hub.changed(Changes::CALLS);
     core_host::spawn(async move {
-        // macOS can ask the user for microphone access. Keep the call on the
-        // phone until the microphone is ready.
-        if let Some(error) = microphone_refused().await {
-            tracing::info!(%error, "the PC's microphone isn't allowed");
-            if end_route(route) {
-                show_message(mic_message(&error));
-            }
-            return;
-        }
         let mut remote = REMOTE.lock().await;
         if state(|s| s.route != Some(route)) {
             return;
@@ -164,6 +169,15 @@ pub fn start(device: DeviceId, automatic: bool) {
             node.call_audio_stop(previous.device).await;
         }
         if state(|s| s.route != Some(route)) {
+            return;
+        }
+        // Ask for the microphone before the call's sound moves here: macOS asks the first time
+        // and waits, and the other party would hear nothing meanwhile.
+        if let Some(e) = microphone_refused().await {
+            tracing::info!(peer = %device, error = %e, "the PC's microphone isn't allowed");
+            if end_route(route) {
+                show_message(mic_message(&e));
+            }
             return;
         }
         if let Err(e) = node.call_audio_start(device, call.id).await {
@@ -182,6 +196,8 @@ pub fn start(device: DeviceId, automatic: bool) {
         }
         *remote = Some(route);
         drop(remote);
+        // The call plays from these speakers now: not at a volume lowered for it (#1090).
+        crate::calls::call_sound_here();
         if state(|s| s.route != Some(route)) {
             return;
         }
@@ -201,8 +217,8 @@ pub fn start(device: DeviceId, automatic: bool) {
                 codec: nectarlink_core::MIRROR_PCM.into(),
                 rate: nectarlink_core::CALLS_AUDIO_RATE,
                 channels: 1,
-                capture: None,
                 routes: None,
+                capture: None,
             };
             recording.send(nectarlink_core::PacketKind::Config, 0, config.to_cbor());
             recorder(&recording)
@@ -233,11 +249,12 @@ pub fn start(device: DeviceId, automatic: bool) {
     });
 }
 
-/// Checks microphone access before moving the call's sound.
+/// Why the PC's microphone can't be used, asking for access first (macOS asks the first
+/// time); None when it can, and off Windows and macOS, where the sound never moves here.
 async fn microphone_refused() -> Option<MicError> {
     #[cfg(any(windows, target_os = "macos"))]
     {
-        tokio::task::spawn_blocking(crate::win::audio_in::request_access).await.ok()?.err()
+        tokio::task::spawn_blocking(crate::platform::audio_in::request_access).await.ok()?.err()
     }
     #[cfg(not(any(windows, target_os = "macos")))]
     {
@@ -246,7 +263,7 @@ async fn microphone_refused() -> Option<MicError> {
 }
 
 /// What to tell the person when the microphone can't be recorded.
-fn mic_message(e: &MicError) -> String {
+pub(crate) fn mic_message(e: &MicError) -> String {
     match e {
         #[cfg(windows)]
         MicError::Denied => tr!(
@@ -268,20 +285,35 @@ fn mic_message(e: &MicError) -> String {
 }
 
 /// Records the chosen microphone into `uplink`. Blocks until capture starts.
-#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 fn recorder(uplink: &Arc<MirrorStream>) -> Result<Recorder, MicError> {
-    let rate = nectarlink_core::CALLS_AUDIO_RATE;
     let stream = uplink.clone();
-    let mut samples = 0u64;
-    Recorder::start(chosen_mic(), rate, move |pcm| {
-        let time_us = samples * 1_000_000 / u64::from(rate);
-        samples += pcm.len() as u64 / 2;
+    recorder_with(move |time_us, pcm| {
         stream.send(nectarlink_core::PacketKind::Frame, time_us, pcm);
     })
 }
 
+/// Records the chosen microphone as a call does: 16 kHz mono 16-bit, each
+/// piece handed to `on_pcm` with the time, in microseconds, its sound starts
+/// at (counted in samples from the first). The call audio test records
+/// through this too. Blocks a moment.
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+pub(crate) fn recorder_with(
+    mut on_pcm: impl FnMut(u64, Vec<u8>) + Send + 'static,
+) -> Result<Recorder, MicError> {
+    let rate = nectarlink_core::CALLS_AUDIO_RATE;
+    let mut samples = 0u64;
+    Recorder::start(chosen_mic(), rate, move |pcm| {
+        let time_us = samples * 1_000_000 / u64::from(rate);
+        samples += pcm.len() as u64 / 2;
+        on_pcm(time_us, pcm);
+    })
+}
+
+/// There's no recording off Windows and macOS.
 #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
-fn recorder(_uplink: &Arc<MirrorStream>) -> Result<Recorder, MicError> {
+pub(crate) fn recorder_with(
+    _on_pcm: impl FnMut(u64, Vec<u8>) + Send + 'static,
+) -> Result<Recorder, MicError> {
     Err(MicError::Other("not on this system".into()))
 }
 
@@ -299,7 +331,7 @@ pub fn init(settings: &crate::settings::Settings) {
 pub fn outputs() -> Vec<nectarlink_core::AudioOutputDevice> {
     #[cfg(windows)]
     {
-        crate::win::audio::output_devices()
+        crate::platform::audio::output_devices()
     }
     #[cfg(not(windows))]
     Vec::new()
@@ -346,10 +378,10 @@ pub fn chosen_mic() -> Option<String> {
 }
 
 /// The PC's microphones, and the one calls record: the chosen one while
-/// it's there, else the platform default.
+/// it's there, otherwise the platform default.
 pub fn mics() -> (Vec<nectarlink_core::AudioOutputDevice>, Option<String>) {
     #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
-    let devices = crate::win::audio::input_devices();
+    let devices = crate::platform::audio::input_devices();
     #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
     let devices: Vec<nectarlink_core::AudioOutputDevice> = Vec::new();
     let chosen = chosen_mic().filter(|id| devices.iter().any(|d| &d.id == id));
@@ -368,16 +400,18 @@ pub fn set_mic(id: String) {
         }
         *current = Some(id.clone());
     }
-    let dir = &core_host::host().data_dir;
-    if let Err(e) = crate::settings::Settings::update(dir, |settings| settings.call_mic = Some(id)) {
+    // Picking a microphone is when macOS may ask for it, not in the middle of a call.
+    core_host::spawn(async {
+        if let Some(e) = microphone_refused().await {
+            show_message(mic_message(&e));
+        }
+    });
+    let saved = crate::settings::Settings::update(&core_host::host().data_dir, |s| s.call_mic = Some(id));
+    if let Err(e) = saved {
         tracing::warn!(error = %e, "can't save the call microphone");
     }
     #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     core_host::spawn(async {
-        if let Some(error) = microphone_refused().await {
-            show_message(mic_message(&error));
-            return;
-        }
         let _ = tokio::task::spawn_blocking(switch_mic).await;
     });
     core_host::host().hub.changed(Changes::CALLS);
@@ -455,6 +489,20 @@ fn end_route(route: Route) -> bool {
     true
 }
 
+/// The phone stopped carrying the call's sound by itself while the call went
+/// on (#1183): its system stopped letting NectarLink reach the sound. The
+/// sound is back on the phone, and the person hears why instead of seeing it
+/// flip back with no word.
+pub fn lost(device: DeviceId) {
+    end(device, Departure::ReturnedToPhone);
+    if crate::calls::active(device).is_some() {
+        show_message(tr!(
+            "Calls",
+            "The call's sound went back to the phone because the phone stopped sending it. Some phones don't let apps keep a call's sound."
+        ));
+    }
+}
+
 /// Where the other party plays, while this PC has asked `peer` for the call.
 pub fn sink(peer: &DeviceId) -> Option<Arc<dyn MicSink>> {
     let route = state(|s| s.route.filter(|r| &r.device == peer))?;
@@ -464,25 +512,28 @@ pub fn sink(peer: &DeviceId) -> Option<Arc<dyn MicSink>> {
 struct Sink {
     route: Route,
     #[cfg(windows)]
-    player: Mutex<Option<crate::win::audio_out::RoutedPlayer>>,
+    player: Mutex<Option<crate::platform::audio_out::RoutedPlayer>>,
     #[cfg(any(target_os = "linux", target_os = "macos"))]
-    player: Mutex<Option<crate::win::audio_out::Player>>,
+    player: Mutex<Option<crate::platform::audio_out::Player>>,
     #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
     player: Mutex<Option<()>>,
 }
 
 impl MicSink for Sink {
     fn config(&self, config: MirrorAudioConfig) {
+        // Plays on the default output (Windows: the one chosen for calls); on speakers
+        // the microphone hears the other party too (no echo cancelling), so headphones
+        // work best.
         #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
         if state(|s| s.route == Some(self.route)) {
             #[cfg(windows)]
-            let player = crate::win::audio_out::RoutedPlayer::start(
+            let player = crate::platform::audio_out::RoutedPlayer::start(
                 OUTPUT.subscribe(),
                 config.rate,
                 u16::from(config.channels),
             );
             #[cfg(any(target_os = "linux", target_os = "macos"))]
-            let player = crate::win::audio_out::Player::start(config.rate, u16::from(config.channels));
+            let player = crate::platform::audio_out::Player::start(config.rate, u16::from(config.channels));
             match player {
                 Ok(player) => *self.player.lock().unwrap_or_else(|e| e.into_inner()) = Some(player),
                 Err(e) => {
@@ -497,16 +548,17 @@ impl MicSink for Sink {
         let _ = config;
     }
 
-    fn audio(&self, _time_us: u64, mut data: Vec<u8>) {
+    fn audio(&self, _time_us: u64, data: Vec<u8>) {
         #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
         if state(|s| s.route == Some(self.route))
             && let Some(player) = self.player.lock().unwrap_or_else(|e| e.into_inner()).as_mut()
         {
+            let mut data = data;
             crate::phone_sound::scale(&mut data, volume());
             player.push(data);
         }
         #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
-        let _ = &mut data;
+        let _ = data;
     }
 
     fn ended(&self) {

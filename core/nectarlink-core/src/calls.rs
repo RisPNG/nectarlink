@@ -154,6 +154,10 @@ impl Shared {
             });
         }
         self.calls.set(&call);
+        if call.state != calls::ENDED {
+            // A real call rings or is under way: a sound test would cut into it.
+            self.stop_call_audio_tests();
+        }
         let env = Envelope::new(types::CALL_STATE, &call)?;
         for session in self.live_sessions().into_iter().filter(|s| self.call_target(s)) {
             let _ = session.send(env.clone()).await;
@@ -243,7 +247,7 @@ pub(crate) async fn dial(
 /// Whether the device on `session` said it offers `cap` (in its last hello
 /// or capability update).
 fn peer_offers(shared: &Shared, session: &Session, cap: &str) -> bool {
-    shared.store.get_peer(&session.peer).ok().flatten().is_some_and(|record| record.caps.contains(cap))
+    shared.store.peer_has_cap(&session.peer, cap).unwrap_or(false)
 }
 
 /// The phone's SIMs, to pick one for [`dial`]; none from a phone that
@@ -255,7 +259,7 @@ pub(crate) async fn sims(shared: &Shared, session: &Session) -> Result<CallSims>
     if !peer_offers(shared, session, calls::SIMS) {
         return Ok(CallSims::default());
     }
-    let env = Envelope::new(types::CALL_SIMS, &CallSims::default())?;
+    let env = Envelope::empty(types::CALL_SIMS);
     let sims: CallSims =
         session.request(env, crate::session::REQUEST_TIMEOUT).await?.expect_body(types::CALL_SIMS)?;
     if !sims.is_valid() {
@@ -463,6 +467,7 @@ mod tests {
             since: None,
             controls: None,
             app: None,
+            quiet: None,
         };
         current.set(&call);
         assert_eq!(current.get().map(|c| c.id), Some("7".into()));
@@ -484,6 +489,7 @@ mod tests {
             since: None,
             controls: None,
             app: None,
+            quiet: None,
         };
         let start = Instant::now();
         current.set(&ringing);

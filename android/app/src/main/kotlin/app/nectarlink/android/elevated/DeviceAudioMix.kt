@@ -15,14 +15,14 @@ import java.net.Socket
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
-/** The helper's addressed Android playback output and simultaneous playback copy. */
+/** The helper's addressed Android playback copy, including eligible VoIP output. */
 internal object DeviceAudioMix {
     const val COPY_COMMAND = "A KEEP"
     const val MIN_COPY_SDK = Build.VERSION_CODES.TIRAMISU
 
     @SuppressLint("MissingPermission", "PrivateApi", "DiscouragedPrivateApi")
-    fun stream(client: Socket, keepOnPhone: Boolean) {
-        if (keepOnPhone && Build.VERSION.SDK_INT < MIN_COPY_SDK) return
+    fun streamCopy(client: Socket) {
+        if (Build.VERSION.SDK_INT < MIN_COPY_SDK) return
         try {
             val out = client.getOutputStream()
             val context = ShellContext.get()
@@ -35,18 +35,12 @@ internal object DeviceAudioMix {
             val addRule = ruleBuilderType.getMethod("addRule", AudioAttributes::class.java, Int::class.javaPrimitiveType)
             val exclude = ruleBuilderType.getMethod("excludeMixRule", Int::class.javaPrimitiveType, Any::class.java)
             // Android checks the helper's voice-capture permission when the mix explicitly matches this usage.
-            val usages = if (keepOnPhone) {
-                intArrayOf(
-                    AudioAttributes.USAGE_UNKNOWN,
-                    AudioAttributes.USAGE_MEDIA,
-                    AudioAttributes.USAGE_GAME,
-                    AudioAttributes.USAGE_VOICE_COMMUNICATION,
-                )
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                AudioAttributes::class.java.getMethod("getSdkUsages").invoke(null) as IntArray
-            } else {
-                AudioAttributes::class.java.getField("SDK_USAGES").get(null) as IntArray
-            }
+            val usages = intArrayOf(
+                AudioAttributes.USAGE_UNKNOWN,
+                AudioAttributes.USAGE_MEDIA,
+                AudioAttributes.USAGE_GAME,
+                AudioAttributes.USAGE_VOICE_COMMUNICATION,
+            )
             for (usage in usages) {
                 addRule.invoke(ruleBuilder, AudioAttributes.Builder().setUsage(usage).build(), matchUsage)
             }
@@ -65,7 +59,7 @@ internal object DeviceAudioMix {
             val mixBuilder = mixBuilderType.getConstructor(ruleType).newInstance(rule)
             mixBuilderType.getMethod("setFormat", AudioFormat::class.java).invoke(mixBuilder, format)
             val loopback = mixType.getField("ROUTE_FLAG_LOOP_BACK").getInt(null)
-            val render = if (keepOnPhone) mixType.getField("ROUTE_FLAG_RENDER").getInt(null) else 0
+            val render = mixType.getField("ROUTE_FLAG_RENDER").getInt(null)
             mixBuilderType.getMethod("setRouteFlags", Int::class.javaPrimitiveType).invoke(mixBuilder, loopback or render)
             val mix = mixBuilderType.getMethod("build").invoke(mixBuilder)
 
@@ -75,35 +69,31 @@ internal object DeviceAudioMix {
             policyBuilderType.getMethod("addMix", mixType).invoke(policyBuilder, mix)
             val policy = policyBuilderType.getMethod("build").invoke(policyBuilder)
             val register = AudioManager::class.java.getMethod("registerAudioPolicy", policyType)
-            val unregisterName = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) "unregisterAudioPolicy" else "unregisterAudioPolicyAsync"
-            val unregister = AudioManager::class.java.getMethod(unregisterName, policyType)
-            check(register.invoke(audio, policy) == 0) { "Android refused the device audio policy" }
+            val unregister = AudioManager::class.java.getMethod("unregisterAudioPolicy", policyType)
+            check(register.invoke(audio, policy) == 0) { "Android refused the playback copy policy" }
             var record: AudioRecord? = null
             val finished = AtomicBoolean(false)
             try {
                 val sink = policyType.getMethod("createAudioRecordSink", mixType).invoke(policy, mix) as? AudioRecord
-                    ?: error("no device audio recorder")
+                    ?: error("no playback copy recorder")
                 record = sink
-                check(sink.state == AudioRecord.STATE_INITIALIZED) { "device audio recorder not initialized" }
+                check(sink.state == AudioRecord.STATE_INITIALIZED) { "playback copy recorder not initialized" }
                 sink.startRecording()
-                check(sink.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "device audio recorder did not start" }
+                check(sink.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "playback copy recorder did not start" }
                 // The client only reads PCM. Closing its socket must also stop a silent recorder.
                 thread(isDaemon = true, name = "device-audio-stop") {
                     runCatching { client.getInputStream().read() }
                     if (!finished.get()) runCatching { sink.stop() }
                 }
                 val buffer = ByteArray(rate / 100 * 2 * 2)
-                var needsAcknowledgement = keepOnPhone
-                while (true) {
-                    val count = sink.read(buffer, 0, buffer.size)
-                    if (count <= 0) break
-                    // The app can fall back to its consent flow if the copy fails before the first PCM.
-                    if (needsAcknowledgement) {
-                        out.write("OK\n".toByteArray(Charsets.US_ASCII))
-                        needsAcknowledgement = false
-                    }
+                var count = sink.read(buffer, 0, buffer.size)
+                if (count <= 0) return
+                // The app can fall back to its consent flow if capture fails before the acknowledgement.
+                out.write("OK\n".toByteArray(Charsets.US_ASCII))
+                while (count > 0) {
                     out.write(buffer, 0, count)
                     out.flush()
+                    count = sink.read(buffer, 0, buffer.size)
                 }
             } finally {
                 finished.set(true)
@@ -113,7 +103,7 @@ internal object DeviceAudioMix {
         } catch (_: IOException) {
             // The app closed its capture socket.
         } catch (e: Exception) {
-            System.err.println("can't stream phone playback: $e")
+            System.err.println("can't copy phone playback: $e")
         }
     }
 }

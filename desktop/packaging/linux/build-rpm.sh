@@ -123,9 +123,11 @@ cp -a "${TREE}/usr" "%{buildroot}/"
 /usr/bin/nectarlink-desktop
 /usr/lib/nectarlink
 /usr/share/nectarlink
+/usr/share/doc/nectarlink
 /usr/share/applications/nectarlink.desktop
 /usr/share/metainfo/org.nectarlink.desktop.metainfo.xml
 /usr/share/icons/hicolor/*/apps/nectarlink.*
+/usr/share/icons/hicolor/symbolic/apps/nectarlink-symbolic.svg
 
 %post
 update-desktop-database -q /usr/share/applications >/dev/null 2>&1 || :
@@ -136,10 +138,13 @@ update-desktop-database -q /usr/share/applications >/dev/null 2>&1 || :
 gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor >/dev/null 2>&1 || :
 EOF
 
-# Its own database: a Debian or Ubuntu host has no system one.
+# Its own database: a Debian or Ubuntu host has no system one. The payload
+# is xz -9 rather than this host's gzip default: a third smaller, and every
+# rpm on the distributions we support reads it.
 rpmbuild -bb --quiet \
     --define "_topdir ${STAGE_DIR}/rpmbuild" \
     --define "_dbpath ${STAGE_DIR}/rpmdb" \
+    --define "_binary_payload w9.xzdio" \
     --define "_rpmfilename %%{NAME}-%%{VERSION}-%%{RELEASE}.%%{ARCH}.rpm" \
     "${STAGE_DIR}/rpmbuild/SPECS/nectarlink.spec"
 
