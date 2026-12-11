@@ -906,7 +906,10 @@ pub(crate) async fn handle(shared: &Arc<Shared>, session: &Arc<Session>, env: &E
                 crate::media::renew_watch(shared, &peer);
             }
             shared.emit(NodeEvent::Mirroring { device: peer, session: mirroring, on: false });
-            let ordered = mirroring == mirror::SCREEN && platform.ordered_pc_mirror_control();
+            // A stop followed immediately by a start must release the phone's old session
+            // before the PC sends the next request.
+            let ordered = mirroring == mirror::SCREEN
+                && (platform.ordered_pc_mirror_control() || !is_local_desktop(shared));
             let stop = tokio::task::spawn_blocking(move || platform.mirror_stop_requested(&peer, mirroring));
             if ordered {
                 // The next start must not be overtaken by this stop.
@@ -917,11 +920,19 @@ pub(crate) async fn handle(shared: &Arc<Shared>, session: &Arc<Session>, env: &E
         types::MIRROR_NOTICE => {
             let notice: MirrorNotice = env.body()?;
             if notice.is_valid() && shared.we_offer(mirror::VIEW) {
-                shared.emit(NodeEvent::MirrorNotice {
-                    device: peer,
-                    session: notice.session,
-                    code: notice.code,
-                });
+                if notice.session == mirror::SCREEN
+                    && notice.code == mirror::NOTICE_PHONE_SOUND_STOPPED
+                    && is_local_desktop(shared)
+                {
+                    // Handle the explicit stop before the next listen request from the phone.
+                    let _ = tokio::task::spawn_blocking(move || platform.phone_sound_stopped(&peer)).await;
+                } else {
+                    shared.emit(NodeEvent::MirrorNotice {
+                        device: peer,
+                        session: notice.session,
+                        code: notice.code,
+                    });
+                }
             }
         }
         types::MIRROR_KEYFRAME => {

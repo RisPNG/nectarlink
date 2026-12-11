@@ -718,6 +718,7 @@ fn dispatch(host: &CoreHost, links: &mut LinkTracker, event: &nectarlink_core::N
     crate::photo_backup::on_event(event);
     crate::folder_sync::on_event(event);
     crate::continuity_camera::on_event(event);
+    crate::phone_sound::on_event(event);
     crate::calls::on_event(event);
     crate::messages::on_event(event);
     crate::phone_picker::on_event(event);

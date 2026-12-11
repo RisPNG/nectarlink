@@ -321,7 +321,7 @@ impl Platform for DesktopPlatform {
         call_audio_test::sink(peer)
     }
     fn call_audio_stop_requested(&self, peer: &nectarlink_core::DeviceId) {
-        call_audio::end(*peer);
+        call_audio::end(*peer, call_audio::Departure::ReturnedToPhone);
     }
     fn call_audio_lost(&self, peer: &nectarlink_core::DeviceId) {
         call_audio::lost(*peer);
@@ -332,6 +332,9 @@ impl Platform for DesktopPlatform {
     fn phone_sound_asked(&self, peer: &nectarlink_core::DeviceId) {
         tracing::info!(peer = %peer.short(), "the phone asked to play its sound here");
         phone_sound::set_on(*peer, true);
+    }
+    fn phone_sound_stopped(&self, peer: &nectarlink_core::DeviceId) {
+        phone_sound::stop_from_phone(*peer);
     }
     fn webcam_sink(
         &self,

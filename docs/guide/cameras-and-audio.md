@@ -102,6 +102,7 @@ To hear what your phone plays (music, videos, app sounds) through your PC's spea
 - On Linux, the PC plays it with `pacat`, `pw-play` or `aplay` (in `pulseaudio-utils`, `pipewire-bin` or `alsa-utils`). With none of them, the PC says so and stops, rather than leave the phone sharing into nothing.
 - The phone's own volume buttons stay with the phone. With `Elevated` the PC's level doesn't follow the phone's volume, and without it the phone keeps playing the sound aloud.
 - Use **Volume** next to **Stop** in the phone's sharing banner to change the PC playback level. The chevron folds the slider, and the banner follows the PC's **Phone sound volume** slider.
+- Playback resumes after reconnecting if the switch was on. On compatible devices, the switch also routes cellular calls you answer or dial on the phone. See [Calls](calls.md#talking-through-your-pc-windows).
 - Opening the phone's mirror window takes over, since that brings the sound with the picture. Turn it off on the PC, or tap **Stop** on the phone.
 
 To hear playback on both devices, turn on **Keep sound playing on the phone** in **Phone controls** on the PC's Home screen. The same setting is available under **Settings › Sound and media** in NectarLink on your phone. Restart **Phone sound on this PC** if it was already on.

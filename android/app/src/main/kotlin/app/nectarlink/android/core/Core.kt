@@ -3390,9 +3390,7 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
 
     /** Asks a PC to play this phone's sound (#398); says if it can't. */
     fun askPcForPhoneSound(id: String) {
-        scope.launch {
-            startJob?.join()
-            val node = node ?: return@launch
+        enqueueRemoteOp { node ->
             val name = _state.value.nameOf(id).orEmpty()
             try {
                 node.askPcForPhoneSound(id)
@@ -3402,6 +3400,12 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
                 )
             }
         }
+    }
+
+    /** Clear the PC's phone-sound switch when the phone's user stops sharing. */
+    internal fun notifyPhoneSoundStopped(id: String) {
+        // This uses the same queue as a subsequent request to start phone sound.
+        enqueueRemoteOp { node -> node.phoneSoundStopped(id) }
     }
 
     /** Shuts a PC down (D372); says how it went. */

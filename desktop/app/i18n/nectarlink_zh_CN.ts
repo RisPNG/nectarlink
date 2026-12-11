@@ -1920,6 +1920,11 @@
         <source>The phone isn&apos;t connected.</source>
         <translation>手机未连接。</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="65"/>
+        <source>The PC couldn&apos;t play the call.</source>
+        <translation>电脑无法播放通话音频。</translation>
+    </message>
 </context>
 <context>
     <name>CallsPage</name>
@@ -9189,6 +9194,7 @@ What it needs
         <translation>无法判断 %1 是否在附近</translation>
     </message>
     <message>
+<<<<<<< HEAD
         <location filename="../qml/pages/HomePage.qml" line="2139"/>
         <location filename="../qml/pages/HomePage.qml" line="2833"/>
         <source>Phone sound output</source>
@@ -9285,6 +9291,11 @@ What it needs
         <location filename="../qml/pages/HomePage.qml" line="2029"/>
         <source>Elevated off</source>
         <translation>Elevated 已关闭</translation>
+=======
+        <location filename="../qml/pages/HomePage.qml" line="2110"/>
+        <source>Ready to play calls</source>
+        <translation>已准备好播放通话音频</translation>
+>>>>>>> feature/phone-audio-routing
     </message>
 </context>
 <context>

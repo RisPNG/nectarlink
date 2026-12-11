@@ -1920,6 +1920,11 @@
         <source>The phone isn&apos;t connected.</source>
         <translation>Telefon nie jest połączony.</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="65"/>
+        <source>The PC couldn&apos;t play the call.</source>
+        <translation>Nie udało się odtworzyć dźwięku połączenia na komputerze.</translation>
+    </message>
 </context>
 <context>
     <name>CallsPage</name>
@@ -9207,6 +9212,7 @@ Wymagania
         <translation>Nie wiadomo, czy %1 jest w pobliżu</translation>
     </message>
     <message>
+<<<<<<< HEAD
         <location filename="../qml/pages/HomePage.qml" line="2139"/>
         <location filename="../qml/pages/HomePage.qml" line="2833"/>
         <source>Phone sound output</source>
@@ -9303,6 +9309,11 @@ Wymagania
         <location filename="../qml/pages/HomePage.qml" line="2029"/>
         <source>Elevated off</source>
         <translation>Elevated wyłączone</translation>
+=======
+        <location filename="../qml/pages/HomePage.qml" line="2110"/>
+        <source>Ready to play calls</source>
+        <translation>Gotowe do odtwarzania dźwięku połączeń</translation>
+>>>>>>> feature/phone-audio-routing
     </message>
 </context>
 <context>
