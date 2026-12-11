@@ -484,7 +484,6 @@ fn dbus_name_owner(conn: &zbus::blocking::Connection, bus_name: &str) -> Option<
 /// Runs a short-lived helper command with `PR_SET_PDEATHSIG(SIGTERM)` and a
 /// strict wall-clock timeout, killing and reaping the child if it does not
 /// finish within `timeout`.
-#[allow(unsafe_code)]
 pub(crate) fn run_cmd_timeout(
     bin: &str,
     args: &[&str],
@@ -495,6 +494,7 @@ pub(crate) fn run_cmd_timeout(
     run_prepared_cmd_timeout(cmd, timeout)
 }
 
+#[allow(unsafe_code)]
 fn run_prepared_cmd_timeout(mut cmd: Command, timeout: std::time::Duration) -> Option<std::process::Output> {
     use std::os::unix::process::CommandExt;
     use std::process::Stdio;
