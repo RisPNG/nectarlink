@@ -330,11 +330,16 @@ pub(crate) fn run_cmd_timeout(
     args: &[&str],
     timeout: std::time::Duration,
 ) -> Option<std::process::Output> {
+    let mut cmd = Command::new(bin);
+    cmd.args(args);
+    run_prepared_cmd_timeout(cmd, timeout)
+}
+
+fn run_prepared_cmd_timeout(mut cmd: Command, timeout: std::time::Duration) -> Option<std::process::Output> {
     use std::os::unix::process::CommandExt;
     use std::process::Stdio;
 
-    let mut cmd = Command::new(bin);
-    cmd.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     // SAFETY: `prctl(PR_SET_PDEATHSIG, SIGTERM)` is async-signal-safe.
     unsafe {
         cmd.pre_exec(|| {
