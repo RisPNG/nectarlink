@@ -427,8 +427,8 @@ fn read_output_devices() -> Vec<AudioOutputDevice> {
 }
 
 pub(super) fn pulse_sinks() -> Vec<AudioOutputDevice> {
-    let Some(list) =
-        super::run_cmd_timeout("pactl", &["list", "sinks"], CMD_TIMEOUT).filter(|out| out.status.success())
+    let Some(list) = super::run_cmd_timeout("pactl", &["list", "sinks"], CMD_TIMEOUT)
+        .filter(|out| out.status.success())
     else {
         return Vec::new();
     };
