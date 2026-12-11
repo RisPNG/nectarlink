@@ -9256,6 +9256,16 @@ Windows のあらゆるアプリからスマートフォンのカメラを起動
         <source>Applies to the next session</source>
         <translation>次の共有から適用</translation>
     </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2029"/>
+        <source>Elevated on</source>
+        <translation>Elevated オン</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2029"/>
+        <source>Elevated off</source>
+        <translation>Elevated オフ</translation>
+    </message>
 </context>
 <context>
     <name>Hotspot</name>

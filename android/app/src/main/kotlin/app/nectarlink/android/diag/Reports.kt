@@ -356,7 +356,7 @@ object Reports {
         Elevated.State.NotSetUp -> "not_set_up"
         Elevated.State.Waiting -> "waiting"
         Elevated.State.Starting -> "starting"
-        Elevated.State.Running -> "running"
+        is Elevated.State.Running -> "running"
         is Elevated.State.Failed -> "failed_" + state.reason.name.replace(Regex("(?<=[a-z])(?=[A-Z])"), "_").lowercase()
     }
 

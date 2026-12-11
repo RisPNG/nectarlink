@@ -97,12 +97,17 @@
     <string name="local_network_text">Android, bir uygulama ağınızdaki cihazlarla iletişim kurmadan önce izin ister. NectarLink\'in bilgisayarınıza ulaşmak için bu izne ihtiyacı var.</string>
     <string name="channel_elevated">Kablosuz hata ayıklama kurulumu</string>
     <string name="elevated_title">Elevated</string>
+    <string name="home_elevated_on">Elevated açık</string>
+    <string name="home_elevated_off">Elevated kapalı</string>
+    <string name="home_elevated_find_wireless">Android ayarlarında kablosuz hata ayıklamayı bul</string>
     <string name="elevated_not_set_up">Bilgisayarınızdan gerçek zamanlı dokunma, tüm tuşlar ve aramalarda sessize alma, bekletme ve tuş takımı.</string>
     <string name="elevated_turn_on_wireless">Kablosuz hata ayıklamayı kendisi açsın</string>
     <string name="elevated_turn_on_wireless_hint">Elevated buna ihtiyaç duyar, bu yüzden kapalı bulduğunda yeniden açar, ama yalnızca daha önce çalıştığı ağlarda. Geliştirici seçenekleri\'nden kendin açmak için bunu kapat.</string>
     <string name="elevated_waiting">Kablosuz hata ayıklama bekleniyor. Geliştirici seçenekleri\'nden açın.</string>
     <string name="elevated_starting">Başlatılıyor…</string>
     <string name="elevated_running">Açık: bilgisayarınızın faresi ve klavyesi gerçek bir dokunmatik ekran ve klavye gibi çalışır.</string>
+    <string name="elevated_running_wireless">Açık (kablosuz hata ayıklama ile başlatıldı).</string>
+    <string name="elevated_running_usb">Açık (USB hata ayıklama ile başlatıldı).</string>
     <string name="elevated_failed">Başlatılamadı. Kablosuz hata ayıklamanın açık olduğunu kontrol edip tekrar deneyin.</string>
     <string name="elevated_not_paired">Telefon NectarLink\'in eşleştirmesini unuttu. Yeniden kurun.</string>
     <string name="elevated_start_with">Şununla başlat</string>

@@ -9285,6 +9285,16 @@ Voraussetzungen
         <source>Applies to the next session</source>
         <translation>Gilt ab der nächsten Sitzung</translation>
     </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2029"/>
+        <source>Elevated on</source>
+        <translation>Elevated an</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2029"/>
+        <source>Elevated off</source>
+        <translation>Elevated aus</translation>
+    </message>
 </context>
 <context>
     <name>Hotspot</name>

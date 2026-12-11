@@ -97,12 +97,17 @@
     <string name="local_network_text">Androidでは、アプリがネットワーク上のデバイスと通信する前に確認が求められます。NectarLinkがPCに接続するには、この許可が必要です。</string>
     <string name="channel_elevated">ワイヤレス デバッグの設定</string>
     <string name="elevated_title">Elevated</string>
+    <string name="home_elevated_on">Elevated オン</string>
+    <string name="home_elevated_off">Elevated オフ</string>
+    <string name="home_elevated_find_wireless">Android の設定でワイヤレス デバッグを探す</string>
     <string name="elevated_not_set_up">PCからの通話時に、リアルタイムタッチ、全キー操作、ミュート、保留、キーパッド操作が可能です。</string>
     <string name="elevated_turn_on_wireless">ワイヤレス デバッグを自動でオンにする</string>
     <string name="elevated_turn_on_wireless_hint">Elevated に必要なため、以前に使えたネットワークでのみ、オフになっていればオンに戻します。オフにすると、開発者向けオプションで自分でオンにします。</string>
     <string name="elevated_waiting">ワイヤレス デバッグを待機中です。「開発者向けオプション」で有効にしてください。</string>
     <string name="elevated_starting">開始中…</string>
     <string name="elevated_running">オン：PCのマウスとキーボードが、本物のタッチスクリーンやキーボードのように動作します。</string>
+    <string name="elevated_running_wireless">オン（ワイヤレス デバッグで起動）。</string>
+    <string name="elevated_running_usb">オン（USB デバッグで起動）。</string>
     <string name="elevated_failed">起動できませんでした。ワイヤレス デバッグがオンになっているか確認し、再度お試しください。</string>
     <string name="elevated_not_paired">スマートフォンがNectarLinkのペアリングを忘れてしまいました。再度設定してください。</string>
     <string name="elevated_start_with">起動方法</string>

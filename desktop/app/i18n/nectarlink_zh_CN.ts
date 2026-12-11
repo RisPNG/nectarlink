@@ -9276,6 +9276,16 @@ What it needs
         <source>Applies to the next session</source>
         <translation>在下次共享时生效</translation>
     </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2029"/>
+        <source>Elevated on</source>
+        <translation>Elevated 已开启</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2029"/>
+        <source>Elevated off</source>
+        <translation>Elevated 已关闭</translation>
+    </message>
 </context>
 <context>
     <name>Hotspot</name>

@@ -9206,6 +9206,16 @@ What it needs
         <source>Applies to the next session</source>
         <translation>Діє з наступного сеансу</translation>
     </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2029"/>
+        <source>Elevated on</source>
+        <translation>Elevated увімкнено</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2029"/>
+        <source>Elevated off</source>
+        <translation>Elevated вимкнено</translation>
+    </message>
 </context>
 <context>
     <name>Hotspot</name>

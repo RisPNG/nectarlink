@@ -14,7 +14,7 @@ class ReportsTest {
         assertEquals("not_set_up", Reports.elevatedName(Elevated.State.NotSetUp))
         assertEquals("waiting", Reports.elevatedName(Elevated.State.Waiting))
         assertEquals("starting", Reports.elevatedName(Elevated.State.Starting))
-        assertEquals("running", Reports.elevatedName(Elevated.State.Running))
+        assertEquals("running", Reports.elevatedName(Elevated.State.Running(Elevated.Backend.WirelessDebugging)))
         assertEquals("failed_shizuku_denied", Reports.elevatedName(Elevated.State.Failed(Elevated.Reason.ShizukuDenied)))
         assertEquals("failed_other", Reports.elevatedName(Elevated.State.Failed(Elevated.Reason.Other)))
     }

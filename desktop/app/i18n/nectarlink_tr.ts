@@ -9276,6 +9276,16 @@ Neler gerekir
         <source>Applies to the next session</source>
         <translation>Bir sonraki oturumda geçerli</translation>
     </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2029"/>
+        <source>Elevated on</source>
+        <translation>Elevated açık</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2029"/>
+        <source>Elevated off</source>
+        <translation>Elevated kapalı</translation>
+    </message>
 </context>
 <context>
     <name>Hotspot</name>

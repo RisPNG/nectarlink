@@ -8738,6 +8738,16 @@ What it needs
         <source>Applies to the next session</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <location filename="../../qml/pages/HomePage.qml" line="2029"/>
+        <source>Elevated on</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../qml/pages/HomePage.qml" line="2029"/>
+        <source>Elevated off</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>Hotspot</name>

@@ -9266,6 +9266,16 @@ Qué necesitas
         <source>Applies to the next session</source>
         <translation>Se aplica en la próxima sesión</translation>
     </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2029"/>
+        <source>Elevated on</source>
+        <translation>Elevated activado</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2029"/>
+        <source>Elevated off</source>
+        <translation>Elevated desactivado</translation>
+    </message>
 </context>
 <context>
     <name>Hotspot</name>
