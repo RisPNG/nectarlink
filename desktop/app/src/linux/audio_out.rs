@@ -3,6 +3,7 @@
 //! PulseAudio (`pacat`), PipeWire (`pw-play`), or ALSA (`aplay`), backed by an
 //! adaptive jitter buffer with smooth sample interpolation.
 
+use std::cell::OnceCell;
 use std::collections::VecDeque;
 use std::io::{ErrorKind, Result, Write};
 use std::os::fd::AsRawFd;
@@ -195,6 +196,7 @@ pub(crate) fn outputs() -> Vec<AudioOutputDevice> {
 struct PlaybackTarget {
     backend: Backend,
     name: Option<String>,
+    validate_name: bool,
 }
 
 /// Explicit app and global sinks get their own attempts before the system default.
@@ -202,15 +204,16 @@ fn playback_targets(device: Option<String>, fallback: Option<String>) -> Vec<Pla
     let mut targets = Vec::new();
     for id in [device, fallback].into_iter().flatten() {
         let id = id.trim();
-        let (name, backends): (&str, &[Backend]) = if let Some(name) = id.strip_prefix(PULSE_PREFIX) {
-            (name, &[Backend::PulseAudio])
-        } else if let Some(name) = id.strip_prefix(PIPEWIRE_PREFIX) {
-            (name, &[Backend::PipeWire])
-        } else if id != "default" {
-            (id, &BACKENDS[..2])
-        } else {
-            continue;
-        };
+        let (name, backends, validate_name): (&str, &[Backend], bool) =
+            if let Some(name) = id.strip_prefix(PULSE_PREFIX) {
+                (name, &[Backend::PulseAudio], true)
+            } else if let Some(name) = id.strip_prefix(PIPEWIRE_PREFIX) {
+                (name, &[Backend::PipeWire], true)
+            } else if id != "default" {
+                (id, &BACKENDS[..2], false)
+            } else {
+                continue;
+            };
         if name.is_empty() || name.starts_with('-') || name.chars().any(char::is_control) {
             continue;
         }
@@ -220,10 +223,14 @@ fn playback_targets(device: Option<String>, fallback: Option<String>) -> Vec<Pla
             }) {
                 continue;
             }
-            targets.push(PlaybackTarget { backend, name: Some(name.to_owned()) });
+            targets.push(PlaybackTarget { backend, name: Some(name.to_owned()), validate_name });
         }
     }
-    targets.extend(BACKENDS.into_iter().map(|backend| PlaybackTarget { backend, name: None }));
+    targets.extend(BACKENDS.into_iter().map(|backend| PlaybackTarget {
+        backend,
+        name: None,
+        validate_name: false,
+    }));
     targets
 }
 
@@ -301,15 +308,31 @@ fn spawn_pcm_sink(
     targets: &[PlaybackTarget],
     from: usize,
 ) -> Option<(Child, usize)> {
+    let pulse_sinks = OnceCell::new();
+    let pipewire_sinks = OnceCell::new();
     targets.iter().enumerate().skip(from).find_map(|(index, target)| {
-        // WirePlumber 0.4 can silently send a missing named sink to its default.
-        if target.backend == Backend::PipeWire
+        // WirePlumber and PipeWire's Pulse server can silently replace a missing named sink with the system default.
+        if target.validate_name
             && let Some(name) = target.name.as_deref()
-            && !name.bytes().all(|byte| byte.is_ascii_digit())
-            && super::audio::pipewire_sink_names()
-                .is_some_and(|sinks| !sinks.iter().any(|sink| sink.name == name))
         {
-            return None;
+            let missing = match target.backend {
+                Backend::PulseAudio => pulse_sinks
+                    .get_or_init(|| {
+                        super::run_cmd_timeout("pactl", &["list", "short", "sinks"], Duration::from_secs(1))
+                            .filter(|out| out.status.success())
+                            .map(|out| String::from_utf8_lossy(&out.stdout).into_owned())
+                    })
+                    .as_ref()
+                    .is_some_and(|sinks| !sinks.lines().any(|line| line.split('\t').nth(1) == Some(name))),
+                Backend::PipeWire => pipewire_sinks
+                    .get_or_init(super::audio::pipewire_sink_names)
+                    .as_ref()
+                    .is_some_and(|sinks| !sinks.iter().any(|sink| sink.name == name)),
+                Backend::Alsa => false,
+            };
+            if missing {
+                return None;
+            }
         }
         let mut child = pcm_sink_command(target, rate, channels).spawn().ok()?;
         let stdin = child.stdin.as_ref().expect("player stdin is piped");
