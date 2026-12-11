@@ -1902,7 +1902,7 @@ impl qobject::Preferences {
     }
 
     pub fn choose_phone_sound_output(mut self: Pin<&mut Self>, output: &QString) {
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux"))]
         crate::settings::PHONE_SOUND_OUTPUT.send_replace((!output.is_empty()).then(|| String::from(output)));
         if self.phone_sound_output() != output {
             self.as_mut().set_phone_sound_output(output.clone());

@@ -6,11 +6,12 @@ use nectarlink_core::{DeviceId, MIRROR_SOUND_ROUTES, MirrorAudioConfig, MirrorAu
 use crate::{core_host, i18n::tr, settings::PHONE_APP_OUTPUTS};
 
 pub(crate) fn available(device: DeviceId) -> bool {
-    cfg!(windows) && core_host::node().is_some_and(|node| node.peer_offers(device, MIRROR_SOUND_ROUTES))
+    cfg!(any(windows, target_os = "linux"))
+        && core_host::node().is_some_and(|node| node.peer_offers(device, MIRROR_SOUND_ROUTES))
 }
 
 pub(super) fn request(device: DeviceId, nonce: u64) -> Option<MirrorAudioRoutes> {
-    if !cfg!(windows) {
+    if !cfg!(any(windows, target_os = "linux")) {
         return None;
     }
     let outputs = PHONE_APP_OUTPUTS.borrow();
@@ -40,7 +41,7 @@ pub(super) fn split_failed_message() -> String {
     )
 }
 
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "linux", test))]
 fn endpoints(global: Option<String>, app: Option<&str>) -> (Option<String>, Option<String>) {
     match app {
         None => (global, None),
@@ -49,19 +50,19 @@ fn endpoints(global: Option<String>, app: Option<&str>) -> (Option<String>, Opti
     }
 }
 
-#[cfg(windows)]
-pub(super) use windows::SplitPlayback;
+#[cfg(any(windows, target_os = "linux"))]
+pub(super) use playback::SplitPlayback;
 
-#[cfg(windows)]
-mod windows {
+#[cfg(any(windows, target_os = "linux"))]
+mod playback {
     use std::sync::Arc;
 
     use tokio::sync::watch;
 
     use super::*;
     use crate::{
+        platform::audio_out::Player,
         settings::{PHONE_SOUND_OUTPUT, PhoneAppOutputs, phone_sound_volume},
-        win::audio_out::Player,
     };
 
     pub(crate) struct SplitPlayback {
