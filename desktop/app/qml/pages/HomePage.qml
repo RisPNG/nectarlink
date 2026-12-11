@@ -1639,6 +1639,20 @@ Item {
                         text: mediaHandoff.prompt
                     }
 
+                    Button {
+                        visible: Qt.platform.os === "windows" && sections.extrasShown && phoneControls.shows("phoneSound")
+                                 && ((MediaList.revision >= 0 ? MediaList.phoneSoundState(home.deviceId) : "off") !== "off"
+                                     || (home.online && home.feature("mirroring.sound").state === "available"))
+                        size: "sm"
+                        variant: "outline"
+                        iconPath: Icons.speaker
+                        text: qsTr("Phone sound output")
+                        onClicked: {
+                            phoneSoundOutputSheet.devices = JSON.parse(MediaList.phoneSoundOutputs())
+                            phoneSoundOutputSheet.open()
+                        }
+                    }
+
                     // How loud it plays here, apart from the PC's own volume (#577).
                     // The phone's volume keys move it too.
                     Column {
@@ -2762,6 +2776,41 @@ Item {
                         onClicked: gallerySheet.openFor(arrange, grid)
                     }
                 }
+            }
+        }
+    }
+
+    Sheet {
+        id: phoneSoundOutputSheet
+        cardWidth: 440
+        property var devices: []
+        readonly property string output: devices.some(device => device.id === Preferences.phoneSoundOutput)
+            ? Preferences.phoneSoundOutput : ""
+
+        Column {
+            width: parent.width
+            spacing: 12
+            Txt { width: parent.width; text: qsTr("Phone sound output"); role: "headline"; wrapMode: Text.WordWrap }
+            Repeater {
+                model: [{ id: "", name: qsTr("System default") }].concat(phoneSoundOutputSheet.devices)
+                delegate: Button {
+                    required property var modelData
+                    readonly property bool selected: modelData.id === phoneSoundOutputSheet.output
+                    width: parent.width
+                    variant: selected ? "tonal" : "text"
+                    iconPath: selected ? Icons.check : Icons.speaker
+                    text: modelData.name
+                    Accessible.checkable: true
+                    Accessible.checked: selected
+                    onClicked: {
+                        Preferences.choosePhoneSoundOutput(modelData.id)
+                        phoneSoundOutputSheet.close()
+                    }
+                }
+            }
+            Row {
+                anchors.right: parent.right
+                Button { variant: "text"; text: qsTr("Close"); onClicked: phoneSoundOutputSheet.close() }
             }
         }
     }
