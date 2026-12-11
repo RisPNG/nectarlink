@@ -33,6 +33,7 @@ pub struct Recorder {
 }
 
 impl Recorder {
+    #[allow(unsafe_code)]
     pub fn start(
         device: Option<String>,
         rate: u32,
