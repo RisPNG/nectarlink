@@ -9174,7 +9174,6 @@ Windows のあらゆるアプリからスマートフォンのカメラを起動
         <translation>%1 が近くにあるか判定できません</translation>
     </message>
     <message>
-<<<<<<< HEAD
         <location filename="../qml/pages/HomePage.qml" line="2139"/>
         <location filename="../qml/pages/HomePage.qml" line="2833"/>
         <source>Phone sound output</source>
@@ -9271,11 +9270,11 @@ Windows のあらゆるアプリからスマートフォンのカメラを起動
         <location filename="../qml/pages/HomePage.qml" line="2029"/>
         <source>Elevated off</source>
         <translation>Elevated オフ</translation>
-=======
+    </message>
+    <message>
         <location filename="../qml/pages/HomePage.qml" line="2110"/>
         <source>Ready to play calls</source>
         <translation>通話音声を再生できます</translation>
->>>>>>> feature/phone-audio-routing
     </message>
 </context>
 <context>

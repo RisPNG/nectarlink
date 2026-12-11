@@ -9193,7 +9193,6 @@ What it needs
         <translation>Не определить, рядом ли %1</translation>
     </message>
     <message>
-<<<<<<< HEAD
         <location filename="../qml/pages/HomePage.qml" line="2139"/>
         <location filename="../qml/pages/HomePage.qml" line="2833"/>
         <source>Phone sound output</source>
@@ -9290,11 +9289,11 @@ What it needs
         <location filename="../qml/pages/HomePage.qml" line="2029"/>
         <source>Elevated off</source>
         <translation>Elevated выключен</translation>
-=======
+    </message>
+    <message>
         <location filename="../qml/pages/HomePage.qml" line="2110"/>
         <source>Ready to play calls</source>
         <translation>Готово к воспроизведению звука звонков</translation>
->>>>>>> feature/phone-audio-routing
     </message>
 </context>
 <context>

@@ -9194,7 +9194,6 @@ What it needs
         <translation>无法判断 %1 是否在附近</translation>
     </message>
     <message>
-<<<<<<< HEAD
         <location filename="../qml/pages/HomePage.qml" line="2139"/>
         <location filename="../qml/pages/HomePage.qml" line="2833"/>
         <source>Phone sound output</source>
@@ -9291,11 +9290,11 @@ What it needs
         <location filename="../qml/pages/HomePage.qml" line="2029"/>
         <source>Elevated off</source>
         <translation>Elevated 已关闭</translation>
-=======
+    </message>
+    <message>
         <location filename="../qml/pages/HomePage.qml" line="2110"/>
         <source>Ready to play calls</source>
         <translation>已准备好播放通话音频</translation>
->>>>>>> feature/phone-audio-routing
     </message>
 </context>
 <context>

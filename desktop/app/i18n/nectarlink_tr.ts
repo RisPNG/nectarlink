@@ -9194,7 +9194,6 @@ Neler gerekir
         <translation>%1 cihazının yakında olup olmadığı anlaşılamıyor</translation>
     </message>
     <message>
-<<<<<<< HEAD
         <location filename="../qml/pages/HomePage.qml" line="2139"/>
         <location filename="../qml/pages/HomePage.qml" line="2833"/>
         <source>Phone sound output</source>
@@ -9291,11 +9290,11 @@ Neler gerekir
         <location filename="../qml/pages/HomePage.qml" line="2029"/>
         <source>Elevated off</source>
         <translation>Elevated kapalı</translation>
-=======
+    </message>
+    <message>
         <location filename="../qml/pages/HomePage.qml" line="2110"/>
         <source>Ready to play calls</source>
         <translation>Arama sesi çalmaya hazır</translation>
->>>>>>> feature/phone-audio-routing
     </message>
 </context>
 <context>

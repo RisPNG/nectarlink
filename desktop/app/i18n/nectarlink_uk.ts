@@ -9124,7 +9124,6 @@ What it needs
         <translation>Не визначити, чи %1 поруч</translation>
     </message>
     <message>
-<<<<<<< HEAD
         <location filename="../qml/pages/HomePage.qml" line="2139"/>
         <location filename="../qml/pages/HomePage.qml" line="2833"/>
         <source>Phone sound output</source>
@@ -9221,11 +9220,11 @@ What it needs
         <location filename="../qml/pages/HomePage.qml" line="2029"/>
         <source>Elevated off</source>
         <translation>Elevated вимкнено</translation>
-=======
+    </message>
+    <message>
         <location filename="../qml/pages/HomePage.qml" line="2110"/>
         <source>Ready to play calls</source>
         <translation>Готово до відтворення звуку дзвінків</translation>
->>>>>>> feature/phone-audio-routing
     </message>
 </context>
 <context>

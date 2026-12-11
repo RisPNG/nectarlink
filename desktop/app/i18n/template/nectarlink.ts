@@ -8656,7 +8656,6 @@ What it needs
         <translation type="unfinished"></translation>
     </message>
     <message>
-<<<<<<< HEAD
         <location filename="../../qml/pages/HomePage.qml" line="2139"/>
         <location filename="../../qml/pages/HomePage.qml" line="2833"/>
         <source>Phone sound output</source>
@@ -8752,10 +8751,11 @@ What it needs
     <message>
         <location filename="../../qml/pages/HomePage.qml" line="2029"/>
         <source>Elevated off</source>
-=======
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location filename="../../qml/pages/HomePage.qml" line="2110"/>
         <source>Ready to play calls</source>
->>>>>>> feature/phone-audio-routing
         <translation type="unfinished"></translation>
     </message>
     <message>
