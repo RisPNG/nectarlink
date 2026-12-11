@@ -323,8 +323,10 @@ pub fn output_devices() -> Vec<AudioOutputDevice> {
 }
 
 pub(super) fn pulse_sinks() -> Vec<AudioOutputDevice> {
-    let Some(list) =
-        super::run_cmd_timeout("pactl", &["list", "sinks"], CMD_TIMEOUT).filter(|out| out.status.success())
+    // The parser checks pactl's field labels, which are translatable.
+    let mut command = Command::new("pactl");
+    command.args(["list", "sinks"]).env("LC_ALL", "C");
+    let Some(list) = super::run_prepared_cmd_timeout(command, CMD_TIMEOUT).filter(|out| out.status.success())
     else {
         return Vec::new();
     };
