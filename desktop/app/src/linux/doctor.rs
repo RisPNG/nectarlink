@@ -687,7 +687,7 @@ pub fn linux_checks() -> Vec<(String, String, bool, String, Option<&'static str>
     // do neither, so they alone don't make it ready (#1263).
     check(
         "linux-audio",
-        super::audio_out::BACKENDS.into_iter().any(has_command),
+        super::audio_out::BACKENDS.into_iter().any(|player| has_command(player.program())),
         tr!("Doctor", "Sound is ready"),
         tr!("Doctor", "Calls and alerts can't play sound yet"),
         tr!("Doctor", "Install pipewire-pulse (or pulseaudio-utils) for call audio and Find my PC."),
