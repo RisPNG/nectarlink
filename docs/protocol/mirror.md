@@ -22,6 +22,7 @@ windows of their own (§6).
 | `mirror.audio.playback` | phone | Shares the sound of apps that allow it while mirrored (Android 10+) |
 | `mirror.audio` | phone | Shares all its sound while mirrored (planned, Elevated) |
 | `mirror.sound` | phone | Shares its sound on its own, without the screen (`sound_only`, §5) |
+| `mirroring.sound.routes` | phone | Shares sound from selected Android packages in separate feeds in sound-only mode (§5.1) |
 | `mirror.virtual_display` | phone | Runs apps on displays of their own, shown in windows on the PC (Elevated, Android 11+) |
 | `mirror.notification_link` | phone | Opens a notification's own screen in its app's window (`notification_key`, `mirror.open_notification`, §6; Elevated, Android 12+) |
 | `mirror.apps.manage` | phone | Looks after its apps for a PC: App info, Force stop, Clear storage, Turn off and on (Elevated, the main user only; §6.1) |
@@ -47,7 +48,8 @@ t = "mirror.start"     id = n   b = { max_size: uint, fps: uint, bitrate: uint, 
                                      ? session: uint, ? app: text, ? app_user: uint,
                                      ? stay_awake: bool, ? screen_off: bool, ? watch: text,
                                      ? sound_only: bool, ? display: uint, ? window: text,
-                                     ? no_prompt: bool, ? notification_key: text }
+                                     ? no_prompt: bool, ? notification_key: text,
+                                     ? audio_routes: { nonce: uint, apps: [text] } }
 t = "mirror.stop"      id = n   b = { ? session: uint, ? reason: text }
 t = "mirror.power"              b = { ? stay_awake: bool, ? screen_off: bool }
 t = "mirror.rotate"             b = { ? landscape: bool }
@@ -401,6 +403,34 @@ from the remote submix, which takes it off the speaker. With only the sound
 and gives it back afterwards: a loopback capture is fixed volume, so the PC
 still gets it at full level.
 
+### 5.1 App routes
+
+A PC can include `audio_routes` in a sound-only request to a phone offering
+`mirroring.sound.routes`. The nonce is a nonzero unsigned 64-bit value that
+identifies this request. The app list contains one to eight unique Android
+package names. Apps occupy slots 1 through 8 in the order requested, with slot
+0 reserved for the rest of the phone's captured sound. The PC chooses its
+playback devices locally.
+
+The phone opens `{ svc: "mirror", op: "audio_routes", v: 1 }` with the same
+packet framing as ordinary sound. The first packet is a config with the same
+PCM fields as above and `routes: { nonce: uint, slots: [uint] }`. The phone
+echoes the request nonce and reports the distinct slots it could set up. A
+nonempty list includes slot 0, which captures everything outside the active
+app slots. An empty list reports that the phone could not set up separate
+capture. The PC can then request ordinary sound.
+
+Each frame on this stream begins with one byte naming a configured slot.
+The rest of the frame contains whole interleaved PCM sample frames for that
+slot. The format and slot map stay fixed for the stream. The PC accepts a
+stream only while waiting for that request's nonce. If the phone does not
+advertise app routes, the PC can request the ordinary sound stream and play
+all captured sound on its default output.
+
+The PC can request `mirror.apps` for the picker from phones offering either
+`mirroring.sound.routes` or `mirror.virtual_display`. The usual mirroring
+permission applies. App-window support still requires `mirror.virtual_display`.
+
 ## 6. App windows
 
 With `mirror.virtual_display`, a PC can open one of the phone's apps in a
@@ -418,8 +448,8 @@ window of its own, beside whatever the phone's screen shows:
   exclude Private Space, quiet-mode or locked profiles, Guests, and other
   device users. The whole answer always
   fits in one frame: past 1 MiB less 16 KiB, the phone leaves out icons, from
-  the end of the list, then apps. Errors: `DENIED`, `UNSUPPORTED` (neither
-  `mirror.virtual_display` nor `mirror.apps.manage`).
+  the end of the list, then apps. Errors: `DENIED`, `UNSUPPORTED` (none of
+  `mirror.virtual_display`, `mirror.apps.manage` and `mirror.sound_routes`).
 - `mirror.start` with `app` (a package name), optional `app_user` (for a
   listed secondary profile when both sides offer `mirror.app_profiles`), and a `session` other than 0
   runs that app on a display of its own and streams it like the screen,

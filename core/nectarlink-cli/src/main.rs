@@ -1066,7 +1066,8 @@ fn write_wav(path: &std::path::Path, rate: u32, channels: u8, samples: &[u8]) ->
 /// stops listening.
 fn stream_sound(sound: &nectarlink_core::MirrorStream, rate: u32, channels: u8, samples: &[u8]) {
     use nectarlink_core::{MirrorAudioConfig, MirrorSend, PacketKind};
-    let config = MirrorAudioConfig { codec: nectarlink_core::MIRROR_PCM.into(), rate, channels };
+    let config =
+        MirrorAudioConfig { codec: nectarlink_core::MIRROR_PCM.into(), rate, channels, routes: None };
     if sound.send(PacketKind::Config, 0, config.to_cbor()) == MirrorSend::Closed {
         return;
     }
@@ -3425,6 +3426,7 @@ async fn run(cli: &Cli, node: &Node) -> Result<()> {
                 window: None,
                 no_prompt: false,
                 notification_key: None,
+                audio_routes: None,
             };
             node.mirror_start(id, options).await.context("the phone didn't ask its user")?;
             println!(
@@ -3536,6 +3538,7 @@ async fn run(cli: &Cli, node: &Node) -> Result<()> {
                     codec: nectarlink_core::MIRROR_PCM.into(),
                     rate: 48_000,
                     channels: 1,
+                    routes: None,
                 };
                 stream.send(nectarlink_core::PacketKind::Config, 0, config.to_cbor());
                 let started = std::time::Instant::now();
@@ -3639,6 +3642,7 @@ async fn run(cli: &Cli, node: &Node) -> Result<()> {
                 window: None,
                 no_prompt: false,
                 notification_key: None,
+                audio_routes: None,
             };
             node.mirror_start(id, options).await.context("the PC didn't stream it")?;
             println!("Watching {player}; recording for {seconds} s after the first frame.");

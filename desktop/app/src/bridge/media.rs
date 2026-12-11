@@ -151,6 +151,12 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "phoneSoundOutputs"]
         fn phone_sound_outputs(self: &MediaList) -> QString;
+        #[qinvokable]
+        #[cxx_name = "phoneAppRoutingAvailable"]
+        fn phone_app_routing_available(self: &MediaList, device: &QString) -> bool;
+        #[qinvokable]
+        #[cxx_name = "phoneAppOutputLimit"]
+        fn phone_app_output_limit(self: &MediaList) -> i32;
     }
 
     impl cxx_qt::Threading for MediaList {}
@@ -398,6 +404,14 @@ impl qobject::MediaList {
         }
         #[cfg(not(windows))]
         QString::from("[]")
+    }
+
+    pub fn phone_app_routing_available(&self, device: &QString) -> bool {
+        super::parse_device(device).is_some_and(crate::phone_sound::app_routes_available)
+    }
+
+    pub fn phone_app_output_limit(&self) -> i32 {
+        nectarlink_core::MAX_SOUND_APPS as i32
     }
 
     pub fn first_for(&self, device: &QString) -> i32 {

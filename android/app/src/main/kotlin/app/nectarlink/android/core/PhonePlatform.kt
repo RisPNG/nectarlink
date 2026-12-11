@@ -252,6 +252,7 @@ internal class PhonePlatform(
                 options.screenOff,
                 options.soundOnly,
                 noPrompt = options.soundOnly && options.noPrompt,
+                audioRoutes = options.audioRoutes,
             )
             // Elevated shares at once, unless the user wants this PC to ask each time.
             val ask = app.nectarlink.android.mirror.MirrorAsk.isOn(context, pcId)
@@ -263,6 +264,7 @@ internal class PhonePlatform(
                 SoundFallback.Start.Helper
             }
             when {
+                request.audioRoutes != null && !Elevated.canRouteAppAudio() -> false
                 sound == SoundFallback.Start.Refuse -> false
                 sound == SoundFallback.Start.Helper && elevated && MirrorService.startElevated(context, request) -> true
                 // App windows go without their sound rather than ask for it.

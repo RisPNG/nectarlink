@@ -9217,6 +9217,63 @@ Wymagania
         <source>System default</source>
         <translation>Domyślny systemowy</translation>
     </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2865"/>
+        <source>Unavailable output</source>
+        <translation>Niedostępne wyjście</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2874"/>
+        <location filename="../qml/pages/HomePage.qml" line="2906"/>
+        <source>App outputs</source>
+        <translation>Wyjścia aplikacji</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2920"/>
+        <source>Restart Phone sound on this PC after adding or removing an app output.</source>
+        <translation>Po dodaniu lub usunięciu wyjścia aplikacji wyłącz i ponownie włącz dźwięk telefonu na tym komputerze.</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2940"/>
+        <location filename="../qml/pages/HomePage.qml" line="2945"/>
+        <source>Search apps</source>
+        <translation>Szukaj aplikacji</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2956"/>
+        <source>App outputs require an updated Android app and Elevated mode.</source>
+        <translation>Wyjścia aplikacji wymagają aktualnej aplikacji na Androida i trybu Elevated.</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2959"/>
+        <source>No apps match.</source>
+        <translation>Brak pasujących aplikacji.</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2960"/>
+        <source>Getting the phone's apps…</source>
+        <translation>Pobieranie listy aplikacji telefonu…</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2965"/>
+        <source>Try again</source>
+        <translation>Spróbuj ponownie</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="3011"/>
+        <source>The selected output is unavailable. This app will use the phone sound output.</source>
+        <translation>Wybrane wyjście jest niedostępne. Ta aplikacja użyje wyjścia dźwięku telefonu.</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="3014"/>
+        <source>Use phone sound output</source>
+        <translation>Użyj wyjścia dźwięku telefonu</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="3044"/>
+        <source>You can set outputs for up to %1 apps per phone. Clear one before adding another.</source>
+        <translation>Na każdym telefonie można ustawić wyjścia dla maksymalnie %1 aplikacji. Przed dodaniem kolejnego usuń jedno.</translation>
+    </message>
 </context>
 <context>
     <name>Hotspot</name>
@@ -14580,6 +14637,21 @@ Wymagania
         <location filename="rust_strings.h" line="801"/>
         <source>Update NectarLink on %1 to play its sound here.</source>
         <translation>Zaktualizuj NectarLink na %1, aby odtwarzać tutaj dźwięk z telefonu.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="485"/>
+        <source>Update NectarLink on %1 and turn on Elevated mode to use app audio outputs.</source>
+        <translation>Zaktualizuj NectarLink na urządzeniu %1 i włącz tryb Elevated, aby korzystać z wyjść aplikacji.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="481"/>
+        <source>Check your app audio outputs and try again.</source>
+        <translation>Sprawdź wyjścia dźwięku aplikacji i spróbuj ponownie.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="482"/>
+        <source>Couldn't start app audio outputs. Check that NectarLink is Elevated on the phone, then try again.</source>
+        <translation>Nie udało się uruchomić wyjść aplikacji. Sprawdź, czy NectarLink działa na telefonie w trybie Elevated, i spróbuj ponownie.</translation>
     </message>
 </context>
 <context>
