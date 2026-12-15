@@ -702,17 +702,18 @@ pub(crate) async fn receive_audio(
     // Inspect the config before taking over this peer's audio stream. A stale
     // request can finish opening after a new request or after playback stopped.
     let first = tokio::time::timeout(crate::session::REQUEST_TIMEOUT, read_video_packet(&mut recv)).await;
-    let format = match first {
+    let config = match first {
         Ok(Ok(Some(packet))) if packet.kind == PacketKind::Config => {
             MirrorAudioConfig::from_cbor(&packet.data).ok()
         }
         _ => None,
     };
-    let format = format
-        .filter(|config| config.routes.is_some() == routed)
-        .and_then(|config| SoundDecoder::for_config(&config, shared.we_offer(mirror::AUDIO_OPUS)))
-        .filter(|(_, plays)| sink.accepts_audio_stream(routed) && sink.accepts_audio_config(plays));
-    let Some((mut decoder, config)) = format else {
+    // The inner `None` is a format this PC can't play: it ends the sound, and the app hears it did.
+    let format = config
+        .filter(|config| config.routes.is_some() == routed && sink.accepts_audio_stream(routed))
+        .map(|config| SoundDecoder::for_config(&config, shared.we_offer(mirror::AUDIO_OPUS)))
+        .filter(|format| format.as_ref().is_none_or(|(_, plays)| sink.accepts_audio_config(plays)));
+    let Some(format) = format else {
         tracing::debug!(routed, "ignoring an unexpected or invalid mirrored sound config");
         let _ = send.reset(VarInt::from_u32(mirror::STOPPED));
         let _ = recv.into_inner().stop(VarInt::from_u32(mirror::STOPPED));
@@ -720,58 +721,66 @@ pub(crate) async fn receive_audio(
     };
     let stopped = shared.new_mirror_stop(&peer, mirror::SCREEN, mirror::OP_AUDIO);
     let started_at = std::time::Instant::now();
-    let frame_bytes = config.frame_bytes();
-    let routes = config.routes.clone();
-    sink.audio_config(config);
-    let end = loop {
-        let packet = tokio::select! {
-            biased;
-            _ = stopped.notified() => break ShowEnd::Here,
-            packet = read_video_packet(&mut recv) => packet,
+    let end = 'sound: {
+        let Some((mut decoder, config)) = format else {
+            tracing::warn!("a phone sent a sound format this PC can't play");
+            break 'sound ShowEnd::BadFormat;
         };
-        match packet {
-            Ok(Some(p)) if let Some(routes) = &routes => {
-                let valid = p.kind == PacketKind::Frame
-                    && p.data.split_first().is_some_and(|(slot, pcm)| {
-                        routes.slots.contains(slot)
-                            && !pcm.is_empty()
-                            && pcm.len().is_multiple_of(frame_bytes)
-                    });
-                if !valid {
-                    tracing::warn!("a phone sent an invalid routed sound packet");
-                    break ShowEnd::BadFormat;
-                }
-                sink.audio(p.time_us, p.data);
-            }
-            Ok(Some(p)) if p.kind == PacketKind::Config => {
-                let format = MirrorAudioConfig::from_cbor(&p.data)
-                    .ok()
-                    .filter(|config| config.routes.is_none())
-                    .and_then(|config| SoundDecoder::for_config(&config, shared.we_offer(mirror::AUDIO_OPUS)))
-                    .filter(|(_, plays)| sink.accepts_audio_config(plays));
-                match format {
-                    Some((next, plays)) => {
-                        decoder = next;
-                        sink.audio_config(plays);
-                    }
-                    None => {
-                        tracing::warn!("a phone sent a sound format this PC can't play");
+        let frame_bytes = config.frame_bytes();
+        let routes = config.routes.clone();
+        sink.audio_config(config);
+        loop {
+            let packet = tokio::select! {
+                biased;
+                _ = stopped.notified() => break ShowEnd::Here,
+                packet = read_video_packet(&mut recv) => packet,
+            };
+            match packet {
+                Ok(Some(p)) if let Some(routes) = &routes => {
+                    let valid = p.kind == PacketKind::Frame
+                        && p.data.split_first().is_some_and(|(slot, pcm)| {
+                            routes.slots.contains(slot)
+                                && !pcm.is_empty()
+                                && pcm.len().is_multiple_of(frame_bytes)
+                        });
+                    if !valid {
+                        tracing::warn!("a phone sent an invalid routed sound packet");
                         break ShowEnd::BadFormat;
                     }
+                    sink.audio(p.time_us, p.data);
                 }
+                Ok(Some(p)) if p.kind == PacketKind::Config => {
+                    let format = MirrorAudioConfig::from_cbor(&p.data)
+                        .ok()
+                        .filter(|config| config.routes.is_none())
+                        .and_then(|config| {
+                            SoundDecoder::for_config(&config, shared.we_offer(mirror::AUDIO_OPUS))
+                        })
+                        .filter(|(_, plays)| sink.accepts_audio_config(plays));
+                    match format {
+                        Some((next, plays)) => {
+                            decoder = next;
+                            sink.audio_config(plays);
+                        }
+                        None => {
+                            tracing::warn!("a phone sent a sound format this PC can't play");
+                            break ShowEnd::BadFormat;
+                        }
+                    }
+                }
+                Ok(Some(p)) => match decoder.decode(p.data) {
+                    Decoded::Play(pcm) => sink.audio(p.time_us, pcm),
+                    Decoded::Skip => {}
+                    // The decoder can't be trusted after that: the sound ends,
+                    // and the app hears it did.
+                    Decoded::Broken => {
+                        tracing::warn!("the phone's sound decoder failed; ending the sound");
+                        break ShowEnd::BadFormat;
+                    }
+                },
+                Ok(None) => break ShowEnd::SenderEnded,
+                Err(e) => break ShowEnd::Failed(e.to_string()),
             }
-            Ok(Some(p)) => match decoder.decode(p.data) {
-                Decoded::Play(pcm) => sink.audio(p.time_us, pcm),
-                Decoded::Skip => {}
-                // The decoder can't be trusted after that: the sound ends,
-                // and the app hears it did.
-                Decoded::Broken => {
-                    tracing::warn!("the phone's sound decoder failed; ending the sound");
-                    break ShowEnd::BadFormat;
-                }
-            },
-            Ok(None) => break ShowEnd::SenderEnded,
-            Err(e) => break ShowEnd::Failed(e.to_string()),
         }
     };
     end.log(&peer, mirror::SCREEN, "sound", started_at);
