@@ -9758,6 +9758,16 @@ What it needs
         <translation>مصدر كاميرا الويب</translation>
     </message>
     <message>
+        <location filename="../qml/pages/HomePage.qml" line="1928"/>
+        <source>Keep sound playing on the phone</source>
+        <translation>استمرار تشغيل الصوت على الهاتف</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="1930"/>
+        <source>Applies to the next session</source>
+        <translation>يسري على الجلسة التالية</translation>
+    </message>
+    <message>
         <location filename="../qml/pages/HomePage.qml" line="1898"/>
         <location filename="../qml/pages/HomePage.qml" line="3045"/>
         <source>Phone sound output</source>
@@ -11026,6 +11036,16 @@ What it needs
         <location filename="../qml/components/MediaHandoffToggles.qml" line="68"/>
         <source>Playing %1&apos;s sound</source>
         <translation>جارٍ تشغيل صوت %1</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="70"/>
+        <source>Media only · App calls stay on phone</source>
+        <translation>الوسائط فقط · مكالمات التطبيقات تبقى على الهاتف</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="71"/>
+        <source>Playing on phone and PC</source>
+        <translation>يجري التشغيل على الهاتف والكمبيوتر</translation>
     </message>
 </context>
 <context>

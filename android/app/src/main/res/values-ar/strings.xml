@@ -2163,4 +2163,6 @@
     <string name="clipboard_startup_text">عند بدء NectarLink أو إعادة اتصال Elevated، هل تريد إرسال آخر نص نسخته إلى أجهزة الكمبيوتر المقترنة التي تفعّل مشاركة الحافظة؟ النص المعلَّم بأنه حساس يبقى على هذا الهاتف.</string>
     <string name="mirror_request_title_both">هل تريد مشاركة الشاشة والصوت مع %1$s؟</string>
     <string name="mirror_request_text_both">يتلقى جهاز الكمبيوتر شاشتك والصوت الذي يعمل على هذا الهاتف، وليس الميكروفون. انقر على إيقاف في الإشعار لإنهاء المشاركة.</string>
+    <string name="settings_phone_sound_keep_on_phone">إبقاء الصوت يعمل على الهاتف</string>
+    <string name="settings_phone_sound_keep_on_phone_hint">تشغّل التطبيقات المدعومة الصوت على الجهازين في المرة التالية التي تشارك فيها صوت الهاتف مع الكمبيوتر.</string>
 </resources>

@@ -9717,6 +9717,16 @@ What it needs
         <translation>웹캠 소스</translation>
     </message>
     <message>
+        <location filename="../qml/pages/HomePage.qml" line="1928"/>
+        <source>Keep sound playing on the phone</source>
+        <translation>휴대폰에서도 소리 계속 재생</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="1930"/>
+        <source>Applies to the next session</source>
+        <translation>다음 세션부터 적용</translation>
+    </message>
+    <message>
         <location filename="../qml/pages/HomePage.qml" line="1898"/>
         <location filename="../qml/pages/HomePage.qml" line="3045"/>
         <source>Phone sound output</source>
@@ -10975,6 +10985,16 @@ What it needs
         <location filename="../qml/components/MediaHandoffToggles.qml" line="68"/>
         <source>Playing %1&apos;s sound</source>
         <translation>%1의 소리 재생 중</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="70"/>
+        <source>Media only · App calls stay on phone</source>
+        <translation>미디어만 · 앱 통화는 휴대폰에 유지</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="71"/>
+        <source>Playing on phone and PC</source>
+        <translation>휴대폰과 PC에서 재생 중</translation>
     </message>
 </context>
 <context>

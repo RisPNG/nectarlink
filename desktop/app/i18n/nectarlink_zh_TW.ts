@@ -9970,6 +9970,16 @@ What it needs
         <translation>攝影機來源</translation>
     </message>
     <message>
+        <location filename="../qml/pages/HomePage.qml" line="1928"/>
+        <source>Keep sound playing on the phone</source>
+        <translation>手機上繼續播放聲音</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="1930"/>
+        <source>Applies to the next session</source>
+        <translation>下次工作階段起生效</translation>
+    </message>
+    <message>
         <location filename="../qml/pages/HomePage.qml" line="1898"/>
         <location filename="../qml/pages/HomePage.qml" line="3045"/>
         <source>Phone sound output</source>
@@ -11251,6 +11261,16 @@ What it needs
         <location filename="../qml/components/MediaHandoffToggles.qml" line="68"/>
         <source>Playing %1&apos;s sound</source>
         <translation>正在播放 %1 的聲音</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="70"/>
+        <source>Media only · App calls stay on phone</source>
+        <translation>僅媒體 · 應用程式通話留在手機上</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="71"/>
+        <source>Playing on phone and PC</source>
+        <translation>正在手機和電腦上播放</translation>
     </message>
 </context>
 <context>

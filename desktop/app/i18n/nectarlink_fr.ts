@@ -9702,6 +9702,16 @@ Ce qu&apos;il vous faut
         <translation>Source de la webcam</translation>
     </message>
     <message>
+        <location filename="../qml/pages/HomePage.qml" line="1928"/>
+        <source>Keep sound playing on the phone</source>
+        <translation>Garder le son sur le téléphone</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="1930"/>
+        <source>Applies to the next session</source>
+        <translation>S’applique à la prochaine session</translation>
+    </message>
+    <message>
         <location filename="../qml/pages/HomePage.qml" line="1898"/>
         <location filename="../qml/pages/HomePage.qml" line="3045"/>
         <source>Phone sound output</source>
@@ -10954,6 +10964,16 @@ Ce qu&apos;il vous faut
         <location filename="../qml/components/MediaHandoffToggles.qml" line="68"/>
         <source>Playing %1&apos;s sound</source>
         <translation>Lecture du son de %1</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="70"/>
+        <source>Media only · App calls stay on phone</source>
+        <translation>Médias seulement · Les appels des applis restent sur le téléphone</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="71"/>
+        <source>Playing on phone and PC</source>
+        <translation>Lecture sur le téléphone et le PC</translation>
     </message>
 </context>
 <context>

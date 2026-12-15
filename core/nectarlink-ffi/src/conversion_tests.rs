@@ -125,6 +125,7 @@ fn proximity_settings_and_phone_toggles_round_trip() {
             wifi: true,
             bluetooth: false,
             location: Some(true),
+            keep_sound_on_phone: None,
         },
         PhoneToggles {
             dnd: false,
@@ -135,6 +136,7 @@ fn proximity_settings_and_phone_toggles_round_trip() {
             wifi: false,
             bluetooth: true,
             location: None,
+            keep_sound_on_phone: None,
         },
     ]);
 }
