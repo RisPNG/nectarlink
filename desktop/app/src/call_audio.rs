@@ -174,14 +174,14 @@ pub fn start(device: DeviceId, automatic: bool) {
         // Ask for the microphone before the call's sound moves here: macOS asks the first time
         // and waits, and the other party would hear nothing meanwhile.
         if let Some(e) = microphone_refused().await {
-            tracing::info!(peer = %device.short(), error = %e, "the PC's microphone isn't allowed");
+            tracing::info!(peer = %device, error = %e, "the PC's microphone isn't allowed");
             if end_route(route) {
                 show_message(mic_message(&e));
             }
             return;
         }
         if let Err(e) = node.call_audio_start(device, call.id).await {
-            tracing::info!(peer = %device.short(), error = %e, "the phone didn't move the call's sound");
+            tracing::info!(peer = %device, error = %e, "the phone didn't move the call's sound");
             if end_route(route) {
                 node.call_audio_stop(device).await;
                 show_message(match e {
@@ -204,7 +204,7 @@ pub fn start(device: DeviceId, automatic: bool) {
         let uplink = match node.call_audio_open(device, true).await {
             Ok(stream) => Arc::new(stream),
             Err(e) => {
-                tracing::warn!(peer = %device.short(), error = %e, "can't send the PC's microphone into the call");
+                tracing::warn!(peer = %device, error = %e, "can't send the PC's microphone into the call");
                 if stop_route(route) {
                     show_message(describe(&e));
                 }
@@ -239,7 +239,7 @@ pub fn start(device: DeviceId, automatic: bool) {
                 }
             }
             Err(e) => {
-                tracing::warn!(peer = %device.short(), error = %e, "can't record the PC's microphone");
+                tracing::warn!(peer = %device, error = %e, "can't record the PC's microphone");
                 uplink.close();
                 if stop_route(route) {
                     show_message(mic_message(&e));
