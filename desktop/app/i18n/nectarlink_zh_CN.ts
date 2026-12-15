@@ -9914,6 +9914,16 @@ What it needs
         <translation>无法判断 %1 是否在附近</translation>
     </message>
     <message>
+        <location filename="../qml/pages/HomePage.qml" line="2029"/>
+        <source>Elevated on</source>
+        <translation>Elevated 已开启</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2029"/>
+        <source>Elevated off</source>
+        <translation>Elevated 已关闭</translation>
+    </message>
+    <message>
         <location filename="../qml/pages/HomePage.qml" line="2141"/>
         <source>Media only · App calls stay on phone</source>
         <translation>仅媒体 · 应用通话仍在手机上</translation>

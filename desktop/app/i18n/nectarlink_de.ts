@@ -9924,6 +9924,16 @@ Voraussetzungen
         <translation>Unklar, ob %1 in der Nähe ist</translation>
     </message>
     <message>
+        <location filename="../qml/pages/HomePage.qml" line="2029"/>
+        <source>Elevated on</source>
+        <translation>Elevated an</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2029"/>
+        <source>Elevated off</source>
+        <translation>Elevated aus</translation>
+    </message>
+    <message>
         <location filename="../qml/pages/HomePage.qml" line="2141"/>
         <source>Media only · App calls stay on phone</source>
         <translation>Nur Medien · App-Anrufe bleiben auf dem Handy</translation>

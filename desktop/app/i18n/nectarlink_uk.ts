@@ -9846,6 +9846,16 @@ What it needs
         <translation>Не визначити, чи %1 поруч</translation>
     </message>
     <message>
+        <location filename="../qml/pages/HomePage.qml" line="2029"/>
+        <source>Elevated on</source>
+        <translation>Elevated увімкнено</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2029"/>
+        <source>Elevated off</source>
+        <translation>Elevated вимкнено</translation>
+    </message>
+    <message>
         <location filename="../qml/pages/HomePage.qml" line="2141"/>
         <source>Media only · App calls stay on phone</source>
         <translation>Лише медіа · Дзвінки в застосунках на телефоні</translation>

@@ -9909,6 +9909,16 @@ O que precisa
         <translation>Não dá para saber se %1 está perto</translation>
     </message>
     <message>
+        <location filename="../qml/pages/HomePage.qml" line="2029"/>
+        <source>Elevated on</source>
+        <translation>Elevated ativado</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2029"/>
+        <source>Elevated off</source>
+        <translation>Elevated desativado</translation>
+    </message>
+    <message>
         <location filename="../qml/pages/HomePage.qml" line="2141"/>
         <source>Media only · App calls stay on phone</source>
         <translation>Só mídia · Chamadas de apps ficam no celular</translation>

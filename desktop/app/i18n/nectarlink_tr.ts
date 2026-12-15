@@ -9914,6 +9914,16 @@ Neler gerekir
         <translation>%1 cihazının yakında olup olmadığı anlaşılamıyor</translation>
     </message>
     <message>
+        <location filename="../qml/pages/HomePage.qml" line="2029"/>
+        <source>Elevated on</source>
+        <translation>Elevated açık</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="2029"/>
+        <source>Elevated off</source>
+        <translation>Elevated kapalı</translation>
+    </message>
+    <message>
         <location filename="../qml/pages/HomePage.qml" line="2141"/>
         <source>Media only · App calls stay on phone</source>
         <translation>Yalnızca medya · Uygulama aramaları telefonda</translation>

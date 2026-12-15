@@ -9717,6 +9717,16 @@ What it needs
         <translation>웹캠 소스</translation>
     </message>
     <message>
+        <location filename="../qml/pages/HomePage.qml" line="1829"/>
+        <source>Elevated on</source>
+        <translation>Elevated 켜짐</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="1829"/>
+        <source>Elevated off</source>
+        <translation>Elevated 꺼짐</translation>
+    </message>
+    <message>
         <location filename="../qml/pages/HomePage.qml" line="1928"/>
         <source>Keep sound playing on the phone</source>
         <translation>휴대폰에서도 소리 계속 재생</translation>

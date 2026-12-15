@@ -9702,6 +9702,16 @@ Ce qu&apos;il vous faut
         <translation>Source de la webcam</translation>
     </message>
     <message>
+        <location filename="../qml/pages/HomePage.qml" line="1829"/>
+        <source>Elevated on</source>
+        <translation>Elevated activé</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="1829"/>
+        <source>Elevated off</source>
+        <translation>Elevated désactivé</translation>
+    </message>
+    <message>
         <location filename="../qml/pages/HomePage.qml" line="1928"/>
         <source>Keep sound playing on the phone</source>
         <translation>Garder le son sur le téléphone</translation>

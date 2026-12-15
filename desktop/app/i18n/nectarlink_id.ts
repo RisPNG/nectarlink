@@ -9882,6 +9882,16 @@ Kebutuhannya
         <translation>Sumber webcam</translation>
     </message>
     <message>
+        <location filename="../qml/pages/HomePage.qml" line="1829"/>
+        <source>Elevated on</source>
+        <translation>Elevated aktif</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="1829"/>
+        <source>Elevated off</source>
+        <translation>Elevated nonaktif</translation>
+    </message>
+    <message>
         <location filename="../qml/pages/HomePage.qml" line="1928"/>
         <source>Keep sound playing on the phone</source>
         <translation>Tetap putar suara di ponsel</translation>

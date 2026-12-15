@@ -9758,6 +9758,16 @@ What it needs
         <translation>مصدر كاميرا الويب</translation>
     </message>
     <message>
+        <location filename="../qml/pages/HomePage.qml" line="1829"/>
+        <source>Elevated on</source>
+        <translation>Elevated مفعّل</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/HomePage.qml" line="1829"/>
+        <source>Elevated off</source>
+        <translation>Elevated متوقف</translation>
+    </message>
+    <message>
         <location filename="../qml/pages/HomePage.qml" line="1928"/>
         <source>Keep sound playing on the phone</source>
         <translation>استمرار تشغيل الصوت على الهاتف</translation>

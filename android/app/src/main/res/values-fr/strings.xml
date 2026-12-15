@@ -2129,4 +2129,9 @@
     <string name="mirror_request_text_both">Le PC reçoit votre écran et le son qui joue sur ce téléphone, pas votre micro. Touchez Arrêter dans la notification pour mettre fin au partage.</string>
     <string name="settings_phone_sound_keep_on_phone">Garder le son sur le téléphone</string>
     <string name="settings_phone_sound_keep_on_phone_hint">Au prochain partage du son du téléphone avec votre PC, le son des applis compatibles sera diffusé sur les deux appareils.</string>
+    <string name="home_elevated_on">Elevated activé</string>
+    <string name="home_elevated_off">Elevated désactivé</string>
+    <string name="home_elevated_find_wireless">Trouver le débogage sans fil dans les paramètres Android</string>
+    <string name="elevated_running_wireless">Activé (démarré par le débogage sans fil).</string>
+    <string name="elevated_running_usb">Activé (démarré par le débogage USB).</string>
 </resources>
