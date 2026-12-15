@@ -20,6 +20,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use tokio::sync::watch;
 use windows::Win32::{
     Foundation::{CloseHandle, HANDLE},
     Media::Audio::{
@@ -158,6 +159,39 @@ impl Player {
 /// than five switches.
 fn next_attempt(attempts: u32, played: Duration) -> u32 {
     if played >= Duration::from_secs(5) { 1 } else { attempts + 1 }
+}
+
+/// Plays one PCM stream and follows its selected output without reopening the source.
+pub(crate) struct RoutedPlayer {
+    output: watch::Receiver<Option<String>>,
+    rate: u32,
+    channels: u16,
+    player: Player,
+}
+
+impl RoutedPlayer {
+    pub(crate) fn start(
+        mut output: watch::Receiver<Option<String>>,
+        rate: u32,
+        channels: u16,
+    ) -> std::io::Result<Self> {
+        let player = match output.borrow_and_update().clone() {
+            None => Player::start(rate, channels),
+            selected => Player::start_on(selected, rate, channels),
+        }?;
+        Ok(Self { output, rate, channels, player })
+    }
+
+    pub(crate) fn push(&mut self, data: Vec<u8>) {
+        if self.output.has_changed().unwrap_or_default() {
+            let endpoint = self.output.borrow_and_update().clone();
+            match Player::start_on(endpoint, self.rate, self.channels) {
+                Ok(player) => self.player = player,
+                Err(error) => tracing::warn!(%error, "can't move the audio to another output"),
+            }
+        }
+        self.player.push(data);
+    }
 }
 
 /// The jitter buffer, in bytes of interleaved 16-bit samples.
