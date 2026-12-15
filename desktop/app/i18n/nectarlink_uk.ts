@@ -1955,6 +1955,11 @@
         <source>The phone isn&apos;t connected.</source>
         <translation>Телефон не підключено.</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="65"/>
+        <source>The PC couldn&apos;t play the call.</source>
+        <translation>Не вдалося відтворити звук дзвінка на ПК.</translation>
+    </message>
 </context>
 <context>
     <name>CallsPage</name>
@@ -9846,6 +9851,11 @@ What it needs
         <translation>Не визначити, чи %1 поруч</translation>
     </message>
     <message>
+        <location filename="../qml/pages/HomePage.qml" line="2110"/>
+        <source>Ready to play calls</source>
+        <translation>Готово до відтворення звуку дзвінків</translation>
+    </message>
+    <message>
         <location filename="../qml/pages/HomePage.qml" line="2029"/>
         <source>Elevated on</source>
         <translation>Elevated увімкнено</translation>
@@ -11206,6 +11216,16 @@ What it needs
         <location filename="../qml/components/MediaHandoffToggles.qml" line="68"/>
         <source>Playing %1&apos;s sound</source>
         <translation>Грає звук %1</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="70"/>
+        <source>Ready to play calls</source>
+        <translation>Готово до відтворення дзвінків</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="71"/>
+        <source>Waiting for %1</source>
+        <translation>Очікування %1</translation>
     </message>
     <message>
         <location filename="../qml/components/MediaHandoffToggles.qml" line="70"/>
@@ -25482,17 +25502,11 @@ What it needs
         <source>Output for calls</source>
         <translation>Вихід звуку для дзвінків</translation>
     </message>
-</context>
-<context>
-    <name>CallOutputSheet</name>
     <message>
         <location filename="../qml/components/CallOutputSheet.qml" line="10"/>
         <source>System default</source>
         <translation>Типовий у системі</translation>
     </message>
-</context>
-<context>
-    <name>CallOutputSheet</name>
     <message>
         <location filename="../qml/components/CallOutputSheet.qml" line="43"/>
         <source>Close</source>
@@ -25506,9 +25520,6 @@ What it needs
         <source>Call volume</source>
         <translation>Гучність розмови</translation>
     </message>
-</context>
-<context>
-    <name>CallVolumeSlider</name>
     <message>
         <location filename="../qml/components/CallVolumeSlider.qml" line="8"/>
         <source>%1%</source>

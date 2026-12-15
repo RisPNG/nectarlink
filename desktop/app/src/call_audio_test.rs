@@ -470,7 +470,7 @@ pub fn stop() {
 
 /// Begins a test, unless one is going or a call's sound is on this PC.
 pub fn start() {
-    if !supported() || crate::call_audio::phase() != crate::call_audio::Phase::Off {
+    if !supported() || crate::call_audio::device().is_some() {
         return;
     }
     let id = NEXT_RUN.fetch_add(1, Ordering::Relaxed);

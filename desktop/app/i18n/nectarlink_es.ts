@@ -2023,6 +2023,11 @@
         <source>The phone isn&apos;t connected.</source>
         <translation>El teléfono no está conectado.</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="65"/>
+        <source>The PC couldn&apos;t play the call.</source>
+        <translation>El PC no pudo reproducir el audio de la llamada.</translation>
+    </message>
 </context>
 <context>
     <name>CallsPage</name>
@@ -9905,6 +9910,11 @@ Qué necesitas
         <translation>No se puede saber si %1 está cerca</translation>
     </message>
     <message>
+        <location filename="../qml/pages/HomePage.qml" line="2110"/>
+        <source>Ready to play calls</source>
+        <translation>Listo para reproducir el audio de las llamadas</translation>
+    </message>
+    <message>
         <location filename="../qml/pages/HomePage.qml" line="2029"/>
         <source>Elevated on</source>
         <translation>Elevated activado</translation>
@@ -11267,6 +11277,16 @@ Qué necesitas
         <location filename="../qml/components/MediaHandoffToggles.qml" line="68"/>
         <source>Playing %1&apos;s sound</source>
         <translation>Reproduciendo el sonido de %1</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="70"/>
+        <source>Ready to play calls</source>
+        <translation>Listo para reproducir llamadas</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="71"/>
+        <source>Waiting for %1</source>
+        <translation>Esperando a %1</translation>
     </message>
     <message>
         <location filename="../qml/components/MediaHandoffToggles.qml" line="70"/>
@@ -25554,17 +25574,11 @@ Qué necesitas
         <source>Output for calls</source>
         <translation>Salida para llamadas</translation>
     </message>
-</context>
-<context>
-    <name>CallOutputSheet</name>
     <message>
         <location filename="../qml/components/CallOutputSheet.qml" line="10"/>
         <source>System default</source>
         <translation>Predeterminada del sistema</translation>
     </message>
-</context>
-<context>
-    <name>CallOutputSheet</name>
     <message>
         <location filename="../qml/components/CallOutputSheet.qml" line="43"/>
         <source>Close</source>
@@ -25578,9 +25592,6 @@ Qué necesitas
         <source>Call volume</source>
         <translation>Volumen de llamada</translation>
     </message>
-</context>
-<context>
-    <name>CallVolumeSlider</name>
     <message>
         <location filename="../qml/components/CallVolumeSlider.qml" line="8"/>
         <source>%1%</source>

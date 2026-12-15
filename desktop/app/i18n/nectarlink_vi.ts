@@ -2023,6 +2023,11 @@
         <source>The phone isn&apos;t connected.</source>
         <translation>Điện thoại chưa kết nối.</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="65"/>
+        <source>The PC couldn&apos;t play the call.</source>
+        <translation>Máy tính không phát được âm thanh cuộc gọi.</translation>
+    </message>
 </context>
 <context>
     <name>CallsPage</name>
@@ -9895,6 +9900,11 @@ Nó cần gì
         <translation>Không xác định được %1 có ở gần không</translation>
     </message>
     <message>
+        <location filename="../qml/pages/HomePage.qml" line="2110"/>
+        <source>Ready to play calls</source>
+        <translation>Sẵn sàng phát âm thanh cuộc gọi</translation>
+    </message>
+    <message>
         <location filename="../qml/pages/HomePage.qml" line="2029"/>
         <source>Elevated on</source>
         <translation>Elevated đang bật</translation>
@@ -11255,6 +11265,16 @@ Nó cần gì
         <location filename="../qml/components/MediaHandoffToggles.qml" line="68"/>
         <source>Playing %1&apos;s sound</source>
         <translation>Đang phát âm thanh của %1</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="70"/>
+        <source>Ready to play calls</source>
+        <translation>Sẵn sàng phát cuộc gọi</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="71"/>
+        <source>Waiting for %1</source>
+        <translation>Đang chờ %1</translation>
     </message>
     <message>
         <location filename="../qml/components/MediaHandoffToggles.qml" line="70"/>
@@ -25521,17 +25541,11 @@ Nó cần gì
         <source>Output for calls</source>
         <translation>Đầu ra cho cuộc gọi</translation>
     </message>
-</context>
-<context>
-    <name>CallOutputSheet</name>
     <message>
         <location filename="../qml/components/CallOutputSheet.qml" line="10"/>
         <source>System default</source>
         <translation>Mặc định của hệ thống</translation>
     </message>
-</context>
-<context>
-    <name>CallOutputSheet</name>
     <message>
         <location filename="../qml/components/CallOutputSheet.qml" line="43"/>
         <source>Close</source>
@@ -25545,9 +25559,6 @@ Nó cần gì
         <source>Call volume</source>
         <translation>Âm lượng cuộc gọi</translation>
     </message>
-</context>
-<context>
-    <name>CallVolumeSlider</name>
     <message>
         <location filename="../qml/components/CallVolumeSlider.qml" line="8"/>
         <source>%1%</source>
