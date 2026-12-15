@@ -12,6 +12,12 @@
 //! folder shown. One of those runs at a time, with its progress and a way to
 //! stop it. Rename, New folder and Delete go straight to the phone.
 //!
+//! Files and folders drag out of the list onto the desktop or any folder
+//! (#1389). A drag carries files that are on this PC, so the ones picked are
+//! brought to a staging folder first, as a job with its progress and Stop,
+//! and the system drag starts once they're here: at once while the button is
+//! still held, or on the next drag. Nothing waits on the phone meanwhile.
+//!
 //! A path typed or pasted in the path bar is checked by listing it first, so
 //! a wrong one leaves the folder shown and says so. **Move to** moves entries
 //! to the folder shown with `storage.rename`, which the phone does within its
@@ -37,6 +43,7 @@ use crate::{
     messages::Status,
     phone_picker::{crumbs, join},
     state::Changes,
+    storage_thumbs::{self, ThumbKey},
 };
 
 const STREAM_CHUNK: usize = 64 * 1024;
@@ -48,6 +55,12 @@ pub(crate) const MOST_FILES: usize = 10_000;
 const DEEPEST: usize = 16;
 /// How often a running job's progress is shown.
 const PROGRESS_EVERY: Duration = Duration::from_millis(120);
+/// How long files brought over for a drag stay for the app they were dropped
+/// on to read.
+const KEEP_DRAGGED: Duration = Duration::from_secs(60 * 60);
+/// What the drive keeps free when files come over to drag, as for files a
+/// browser sends by QR code.
+const DRAG_SPACE_MARGIN: u64 = 64 * 1024 * 1024;
 /// Folders at the root kept out of sight unless hidden files are shown:
 /// Android's own, and where it puts what a disk check recovers.
 const SYSTEM_FOLDERS: [&str; 2] = ["Android", "LOST.DIR"];
@@ -58,6 +71,11 @@ const PLACES: [&str; 6] = ["Download", "Documents", "DCIM", "Pictures", "Movies"
 const MEDIA: [&str; 19] = [
     "jpg", "jpeg", "png", "webp", "gif", "heic", "heif", "mp4", "mov", "mkv", "webm", "avi", "mp3", "m4a",
     "aac", "wav", "flac", "ogg", "opus",
+];
+/// Photo and video extensions the phone can make a thumbnail for (`storage.thumb`).
+const THUMB_EXTENSIONS: [&str; 19] = [
+    "jpg", "jpeg", "png", "webp", "gif", "heic", "heif", "bmp", "avif", "dng", "mp4", "mov", "mkv", "webm",
+    "avi", "3gp", "m4v", "wmv", "ts",
 ];
 /// Files that run code when opened: Open won't start them from the phone.
 const RUNS_CODE: [&str; 40] = [
@@ -164,6 +182,11 @@ pub(crate) fn kind_of(name: &str, is_dir: bool) -> Kind {
 /// Whether the phone moves the file to its trash rather than deleting it.
 pub(crate) fn is_media(name: &str) -> bool {
     MEDIA.contains(&extension(name).as_str())
+}
+
+/// Whether `storage.thumb` can produce a thumbnail for this entry (photos and videos only).
+pub(crate) fn is_thumbnailable(name: &str, is_dir: bool) -> bool {
+    !is_dir && THUMB_EXTENSIONS.contains(&extension(name).as_str())
 }
 
 /// Whether opening the file would run code on this PC.
@@ -487,6 +510,8 @@ pub enum JobKind {
     Rename,
     NewFolder,
     Move,
+    /// Brings files and folders over to drag them onto the PC.
+    Drag,
 }
 
 impl JobKind {
@@ -499,6 +524,7 @@ impl JobKind {
             JobKind::Rename => "rename",
             JobKind::NewFolder => "newFolder",
             JobKind::Move => "move",
+            JobKind::Drag => "drag",
         }
     }
 }
@@ -515,6 +541,16 @@ struct Job {
     bytes_done: u64,
     stop: Arc<AtomicBool>,
     shown_at: Instant,
+}
+
+/// Files and folders brought over to drag onto the PC.
+#[derive(Debug, Clone, PartialEq)]
+struct Dragged {
+    device: DeviceId,
+    /// The phone's paths, each with its size and date when it came, sorted.
+    picked: Vec<(String, u64, i64)>,
+    /// What the drag carries: their copies here.
+    copies: Vec<PathBuf>,
 }
 
 #[derive(Debug, Default)]
@@ -545,9 +581,30 @@ struct State {
     typed: u64,
     /// Copies Open brought over in this run: (phone, path) -> (size, modified, copy).
     opened: HashMap<(DeviceId, String), (u64, i64, PathBuf)>,
+    /// Loaded thumbnail `file:` URLs for the folder shown: path -> (size, modified, url).
+    thumbs: HashMap<String, (u64, i64, String)>,
+    /// Bumped whenever `thumbs` changes, so delegates update without resetting the list.
+    thumb_revision: u64,
+    /// What's here to drag out, for the phone shown.
+    dragged: Option<Dragged>,
+    /// Rows currently visible in the Files view that still want a thumbnail.
+    wanted_thumbs: HashMap<String, ThumbKey>,
+    /// Disk lookups not yet registered with the phone scheduler.
+    checking_thumbs: HashSet<(u64, ThumbKey)>,
+    /// Subset of `wanted_thumbs` registered as active waiters in `storage_thumbs`.
+    active_thumb_keys: HashMap<String, ThumbKey>,
+    /// Keys that produced no thumbnail on the phone in this session.
+    failed_thumbs: HashSet<ThumbKey>,
 }
 
 impl State {
+    fn wants_thumb(&self, generation: u64, visit: u64, key: &ThumbKey) -> bool {
+        self.shown
+            && self.generation == generation
+            && self.folder.visit == visit
+            && self.wanted_thumbs.get(&key.path) == Some(key)
+    }
+
     /// A path was typed: its number, which answers to earlier ones no longer match.
     fn ask_typed(&mut self) -> u64 {
         self.typed = self.typed.wrapping_add(1);
@@ -622,6 +679,24 @@ impl State {
         false
     }
 
+    /// The copies to drag for `paths` (in the folder shown), when they're
+    /// here and the phone's files haven't changed since they came.
+    fn drag_copies(&self, paths: &[String], exists: impl Fn(&Path) -> bool) -> Option<Vec<PathBuf>> {
+        let dragged = self.dragged.as_ref().filter(|d| Some(d.device) == self.device)?;
+        let mut wanted: Vec<&str> = paths.iter().map(String::as_str).collect();
+        wanted.sort_unstable();
+        wanted.dedup();
+        let same = wanted.len() == dragged.picked.len()
+            && wanted.iter().zip(&dragged.picked).all(|(path, (was, size, modified))| {
+                *path == was
+                    && self.find(path).is_some_and(|e| {
+                        e.size == *size && storage_thumbs::normalize_mtime(e.modified) == *modified
+                    })
+            });
+        (same && !dragged.copies.is_empty() && dragged.copies.iter().all(|c| exists(c.as_path())))
+            .then(|| dragged.copies.clone())
+    }
+
     /// Ends job `token`: whether it was the one running.
     fn finish_job(&mut self, token: u64) -> bool {
         if self.job.as_ref().is_some_and(|j| j.token == token) {
@@ -638,8 +713,26 @@ fn state<T>(f: impl FnOnce(&mut State) -> T) -> T {
     f(STATE.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_default())
 }
 
+/// A system drag out of the list is under way (its own event loop runs):
+/// the list hears of changes when it ends, so no row it started from goes
+/// meanwhile.
+static DRAGGING: AtomicBool = AtomicBool::new(false);
+static MISSED: AtomicBool = AtomicBool::new(false);
+
 fn changed() {
+    if DRAGGING.load(Ordering::Acquire) {
+        MISSED.store(true, Ordering::Release);
+        return;
+    }
     core_host::host().hub.changed(Changes::PHONE_FILES);
+}
+
+/// A system drag out of the list started (`true`) or ended.
+pub fn set_dragging(on: bool) {
+    DRAGGING.store(on, Ordering::Release);
+    if !on && MISSED.swap(false, Ordering::AcqRel) {
+        changed();
+    }
 }
 
 fn show_message(text: String) {
@@ -673,6 +766,9 @@ pub struct View {
     pub job_bytes_done: u64,
     pub untrashable: usize,
     pub path_problem: String,
+    pub thumb_revision: u64,
+    /// The phone's paths whose copies are here to drag out.
+    pub drag_ready: Vec<String>,
 }
 
 pub fn view() -> View {
@@ -706,6 +802,13 @@ pub fn view() -> View {
         job_bytes_done: s.job.as_ref().map_or(0, |j| j.bytes_done),
         untrashable: s.untrashable.len(),
         path_problem: s.path_problem.clone(),
+        thumb_revision: s.thumb_revision,
+        drag_ready: s
+            .dragged
+            .as_ref()
+            .filter(|d| Some(d.device) == s.device)
+            .map(|d| d.picked.iter().map(|(path, _, _)| path.clone()).collect())
+            .unwrap_or_default(),
     })
 }
 
@@ -733,15 +836,17 @@ fn why(error: &Error) -> String {
 /// after that.
 pub fn open(device: DeviceId) {
     let connected = is_online(device);
-    let fresh = state(|s| {
+    let (fresh, cancelled) = state(|s| {
         s.shown = true;
         if s.device == Some(device) {
             s.connected = connected;
-            return false;
+            return (false, Vec::new());
         }
         if let Some(job) = &s.job {
             job.stop.store(true, Ordering::Relaxed);
         }
+        let cancelled: Vec<ThumbKey> = s.active_thumb_keys.drain().map(|(_, k)| k).collect();
+        let thumb_revision = s.thumb_revision.wrapping_add(1);
         *s = State {
             device: Some(device),
             generation: s.generation.wrapping_add(1),
@@ -750,11 +855,15 @@ pub fn open(device: DeviceId) {
             options: Options { query: String::new(), ..s.options.clone() },
             last_job: s.last_job,
             opened: std::mem::take(&mut s.opened),
+            thumb_revision,
             ..State::default()
         };
         s.relist();
-        true
+        (true, cancelled)
     });
+    for key in cancelled {
+        storage_thumbs::cancel(&key);
+    }
     if fresh {
         list(String::new(), false);
     } else {
@@ -764,7 +873,13 @@ pub fn open(device: DeviceId) {
 
 /// The Files view left the screen.
 pub fn hide() {
-    state(|s| s.shown = false);
+    let cancelled = state(|s| {
+        s.shown = false;
+        s.active_thumb_keys.drain().map(|(_, k)| k).collect::<Vec<_>>()
+    });
+    for key in cancelled {
+        storage_thumbs::cancel(&key);
+    }
 }
 
 /// Lists a folder of the phone ("" for its root).
@@ -801,17 +916,22 @@ fn begin_listing(path: &str, quiet: bool) -> Option<(DeviceId, u64, u64)> {
     if !nectarlink_core::is_valid_storage_dir_path(path) {
         return None;
     }
-    state(|s| {
-        let device = s.device?;
+    let (result, cancelled) = state(|s| {
+        let Some(device) = s.device else { return (None, Vec::new()) };
         s.path_problem.clear();
         s.folder.visit += 1;
         s.navigated(path, quiet);
+        let mut cancelled = Vec::new();
         if quiet && s.folder.path == path {
             s.folder.refreshing = true;
         } else {
             if s.folder.path != path {
                 s.options.query.clear();
                 s.untrashable.clear();
+                s.thumbs.clear();
+                s.wanted_thumbs.clear();
+                cancelled = s.active_thumb_keys.drain().map(|(_, k)| k).collect();
+                s.thumb_revision = s.thumb_revision.wrapping_add(1);
             }
             s.folder = Folder {
                 status: Status::Loading,
@@ -821,8 +941,12 @@ fn begin_listing(path: &str, quiet: bool) -> Option<(DeviceId, u64, u64)> {
             };
             s.relist();
         }
-        Some((device, s.generation, s.folder.visit))
-    })
+        (Some((device, s.generation, s.folder.visit)), cancelled)
+    });
+    for key in cancelled {
+        storage_thumbs::cancel(&key);
+    }
+    result
 }
 
 /// Opens a folder typed or pasted in the path bar: "" when it's asked for,
@@ -898,6 +1022,16 @@ fn listed(generation: u64, visit: u64, path: &str, result: Result<Vec<StorageEnt
                 if path.is_empty() {
                     s.root = entries.clone();
                 }
+                // Drop cached thumbnail URLs for entries that left or changed size/mtime.
+                let fresh_meta: HashMap<String, (u64, i64)> = entries
+                    .iter()
+                    .map(|e| (join(path, &e.name), (e.size, storage_thumbs::normalize_mtime(e.modified))))
+                    .collect();
+                let before_thumbs = s.thumbs.len();
+                s.thumbs.retain(|p, (sz, mt, _)| fresh_meta.get(p) == Some(&(*sz, *mt)));
+                if s.thumbs.len() != before_thumbs {
+                    s.thumb_revision = s.thumb_revision.wrapping_add(1);
+                }
                 s.folder.entries = entries;
                 s.folder.status = Status::Ready;
                 s.connected = true;
@@ -965,8 +1099,8 @@ pub fn set_show_hidden(show: bool) {
 pub fn on_event(event: &NodeEvent) {
     let device = state(|s| s.device);
     match event {
-        NodeEvent::LinkChanged { device: d, link } if Some(*d) == device => match link {
-            LinkState::Online { .. } => {
+        NodeEvent::LinkChanged { device: d, link } => match link {
+            LinkState::Online { .. } if Some(*d) == device => {
                 let (back, shown) = state(|s| (!std::mem::replace(&mut s.connected, true), s.shown));
                 if back {
                     changed();
@@ -974,37 +1108,275 @@ pub fn on_event(event: &NodeEvent) {
                         reload();
                     }
                 }
-            }
-            LinkState::Offline { .. } => {
-                let went = state(|s| std::mem::replace(&mut s.connected, false));
-                if went {
-                    changed();
+                if storage_thumbs::link_allows_fetch(link, None) {
+                    if shown {
+                        retry_wanted_thumbs();
+                    }
+                } else {
+                    cancel_active_thumbs();
                 }
             }
-            LinkState::Connecting => {}
+            LinkState::Offline { .. } => {
+                if Some(*d) == device {
+                    let went = state(|s| std::mem::replace(&mut s.connected, false));
+                    cancel_active_thumbs();
+                    if went {
+                        changed();
+                    }
+                }
+                if crate::settings::clear_photo_thumbnails_on_disconnect() {
+                    storage_thumbs::clear_device_cache(*d);
+                    if Some(*d) == device {
+                        state(|s| {
+                            s.thumbs.clear();
+                            s.thumb_revision = s.thumb_revision.wrapping_add(1);
+                        });
+                        changed();
+                    }
+                }
+            }
+            LinkState::Connecting | LinkState::Online { .. } => {}
         },
+        NodeEvent::Proximity { device: d, view } if Some(*d) == device => {
+            if view.as_ref().is_some_and(|p| p.state == nectarlink_core::ProximityState::Away) {
+                cancel_active_thumbs();
+            } else if state(|s| s.shown) {
+                retry_wanted_thumbs();
+            }
+        }
+        NodeEvent::Capabilities(matrix) if Some(matrix.device) == device => {
+            if state(|s| s.shown) {
+                retry_wanted_thumbs();
+            }
+        }
         NodeEvent::StorageChanged { device: d, path } if Some(*d) == device => {
             let refresh = state(|s| s.shown && s.folder.path == *path && s.folder.status == Status::Ready);
             if refresh {
                 reload();
             }
         }
-        NodeEvent::DeviceRemoved(d) if Some(*d) == device => {
-            state(|s| {
-                if let Some(job) = &s.job {
-                    job.stop.store(true, Ordering::Relaxed);
+        NodeEvent::DeviceRemoved(d) => {
+            storage_thumbs::clear_device_cache(*d);
+            if Some(*d) == device {
+                let cancelled = state(|s| {
+                    if let Some(job) = &s.job {
+                        job.stop.store(true, Ordering::Relaxed);
+                    }
+                    let cancelled: Vec<ThumbKey> = s.active_thumb_keys.drain().map(|(_, k)| k).collect();
+                    let thumb_revision = s.thumb_revision.wrapping_add(1);
+                    *s = State {
+                        generation: s.generation.wrapping_add(1),
+                        options: s.options.clone(),
+                        last_job: s.last_job,
+                        thumb_revision,
+                        ..State::default()
+                    };
+                    s.relist();
+                    cancelled
+                });
+                for key in cancelled {
+                    storage_thumbs::cancel(&key);
                 }
-                *s = State {
-                    generation: s.generation.wrapping_add(1),
-                    options: s.options.clone(),
-                    last_job: s.last_job,
-                    ..State::default()
-                };
-                s.relist();
-            });
-            changed();
+                changed();
+            }
         }
         _ => {}
+    }
+}
+
+// ---- Thumbnails ----
+
+/// Returns the loaded `file:` URL for `path` in the current folder, or `""`.
+pub fn thumb_for(path: &str) -> String {
+    state(|s| s.thumbs.get(path).map(|(_, _, url)| url.clone()).unwrap_or_default())
+}
+
+/// Requests a thumbnail for a visible row at `path`. Returns its `file:` URL
+/// immediately when already loaded; otherwise queues a coalesced fetch
+/// (up to 4 in flight per phone, skipped while relayed/away or unsupported) and
+/// bumps `thumb_revision` once ready.
+pub fn need_thumb(path: String) -> String {
+    enum Prep {
+        Ready(String),
+        Skip,
+        Fetch(u64, u64, ThumbKey),
+    }
+    let prep = state(|s| {
+        if let Some((_, _, url)) = s.thumbs.get(&path) {
+            return Prep::Ready(url.clone());
+        }
+        let Some(device) = s.device else { return Prep::Skip };
+        let Some(entry) = s.find(&path) else { return Prep::Skip };
+        if !is_thumbnailable(&entry.name, entry.is_dir) {
+            return Prep::Skip;
+        }
+        let key = ThumbKey::new(device, path.clone(), entry.size, entry.modified);
+        if s.failed_thumbs.contains(&key) {
+            return Prep::Skip;
+        }
+        s.wanted_thumbs.insert(path.clone(), key.clone());
+        Prep::Fetch(s.generation, s.folder.visit, key)
+    });
+    let (generation, visit, key) = match prep {
+        Prep::Ready(url) => return url,
+        Prep::Skip => return String::new(),
+        Prep::Fetch(g, v, k) => (g, v, k),
+    };
+    request_thumb(generation, visit, key);
+    String::new()
+}
+
+fn request_thumb(generation: u64, visit: u64, key: ThumbKey) {
+    // The disk index has one lock. Don't occupy the blocking pool waiting for it.
+    static DISK: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
+    if !state(|s| {
+        s.wants_thumb(generation, visit, &key)
+            && s.active_thumb_keys.get(&key.path) != Some(&key)
+            && s.checking_thumbs.insert((visit, key.clone()))
+    }) {
+        return;
+    }
+    core_host::spawn(async move {
+        let _permit = DISK.acquire().await.expect("thumbnail lookup stays open");
+        let _ = tokio::task::spawn_blocking(move || check_thumb(generation, visit, key)).await;
+    });
+}
+
+fn check_thumb(generation: u64, visit: u64, key: ThumbKey) {
+    let lookup = (visit, key.clone());
+    if !state(|s| {
+        if s.generation != generation {
+            return false;
+        }
+        if !s.wants_thumb(generation, visit, &key) || !s.checking_thumbs.contains(&lookup) {
+            s.checking_thumbs.remove(&lookup);
+            return false;
+        }
+        true
+    }) {
+        return;
+    }
+    let on_done: storage_thumbs::ThumbCallback = Arc::new(move |done_key, saved| {
+        thumb_arrived(generation, visit, done_key, saved);
+    });
+    let result = storage_thumbs::request(key.clone(), on_done);
+    let current = state(|s| s.generation == generation && s.checking_thumbs.contains(&lookup));
+    match result {
+        storage_thumbs::RequestResult::Hit(path) if current => {
+            thumb_arrived(generation, visit, key, Some(path))
+        }
+        storage_thumbs::RequestResult::Scheduled => {
+            let (keep, old) = state(|s| {
+                if !current || !s.wants_thumb(generation, visit, &key) {
+                    return (false, None);
+                }
+                (true, s.active_thumb_keys.insert(key.path.clone(), key.clone()))
+            });
+            if !keep {
+                storage_thumbs::cancel(&key);
+            } else if let Some(old_key) = old
+                && old_key != key
+            {
+                storage_thumbs::cancel(&old_key);
+            }
+        }
+        _ => {}
+    }
+    state(|s| {
+        if s.generation == generation {
+            s.checking_thumbs.remove(&lookup);
+        }
+    });
+}
+
+/// Cancels any queued or in-flight thumbnail request for a row leaving the view.
+pub fn drop_thumb(path: &str) {
+    let cancel_key = state(|s| {
+        s.wanted_thumbs.remove(path);
+        s.active_thumb_keys.remove(path)
+    });
+    if let Some(key) = cancel_key {
+        storage_thumbs::cancel(&key);
+    }
+}
+
+pub fn clear_thumbnails(device: Option<DeviceId>) {
+    if let Some(device) = device {
+        storage_thumbs::clear_device_cache(device);
+    } else {
+        storage_thumbs::clear_all();
+    }
+    if state(|s| {
+        if device.is_some() && device != s.device {
+            return false;
+        }
+        s.active_thumb_keys.clear();
+        s.checking_thumbs.clear();
+        s.thumbs.clear();
+        s.thumb_revision = s.thumb_revision.wrapping_add(1);
+        true
+    }) {
+        changed();
+    }
+}
+
+fn cancel_active_thumbs() {
+    let keys: Vec<ThumbKey> = state(|s| s.active_thumb_keys.drain().map(|(_, k)| k).collect());
+    for key in keys {
+        storage_thumbs::cancel(&key);
+    }
+}
+
+fn retry_wanted_thumbs() {
+    let pending: Vec<(u64, u64, ThumbKey)> = state(|s| {
+        let Some(device) = s.device else { return Vec::new() };
+        if !s.shown {
+            return Vec::new();
+        }
+        s.wanted_thumbs
+            .iter()
+            .filter(|(p, k)| {
+                k.device == device
+                    && !s.thumbs.contains_key(*p)
+                    && !s.active_thumb_keys.contains_key(*p)
+                    && !s.failed_thumbs.contains(*k)
+            })
+            .map(|(_, k)| (s.generation, s.folder.visit, k.clone()))
+            .collect()
+    });
+    for (generation, visit, key) in pending {
+        if !storage_thumbs::can_fetch_from(key.device) {
+            break;
+        }
+        request_thumb(generation, visit, key);
+    }
+}
+
+fn thumb_arrived(generation: u64, visit: u64, key: ThumbKey, saved: Option<PathBuf>) {
+    let updated = state(|s| {
+        if !s.wants_thumb(generation, visit, &key) {
+            return false;
+        }
+        if s.active_thumb_keys.get(&key.path) == Some(&key) {
+            s.active_thumb_keys.remove(&key.path);
+        }
+        match saved {
+            Some(disk_path) => {
+                s.wanted_thumbs.remove(&key.path);
+                let url = crate::icons::file_url(&disk_path);
+                s.thumbs.insert(key.path, (key.size, key.mtime, url));
+                s.thumb_revision = s.thumb_revision.wrapping_add(1);
+                true
+            }
+            None => {
+                s.wanted_thumbs.remove(&key.path);
+                s.failed_thumbs.insert(key);
+                false
+            }
+        }
+    });
+    if updated {
+        changed();
     }
 }
 
@@ -1206,11 +1578,185 @@ pub fn open_file(path: String) {
     });
 }
 
-/// Removes Open's copies (when the app quits; one still open in its app stays).
+/// Removes Open's copies and the files brought over to drag (when the app
+/// quits; one still open in its app stays).
 pub fn clean_up() {
     if let Some(host) = core_host::try_host() {
         let _ = std::fs::remove_dir_all(host.data_dir.join("cache").join("phone-files"));
+        let _ = std::fs::remove_dir_all(drag_root_at(&host.data_dir));
     }
+}
+
+// ---- Dragging out ----
+
+/// Where files brought over for a drag wait: a folder per drag.
+fn drag_dir() -> PathBuf {
+    drag_root_at(&core_host::host().data_dir)
+}
+
+/// [`drag_dir`] for the app's data folder `data_dir`.
+pub(crate) fn drag_root_at(data_dir: &Path) -> PathBuf {
+    data_dir.join("cache").join("phone-drag")
+}
+
+/// A new drag's own folder name: never one an earlier run (or a crash) left
+/// behind, so nothing of another drag is in it.
+fn drag_folder_name() -> String {
+    format!("{:016x}", rand::random::<u64>())
+}
+
+/// Removes drags' folders in `root` older than [`KEEP_DRAGGED`].
+fn sweep_dragged(root: &Path) {
+    let Ok(entries) = std::fs::read_dir(root) else { return };
+    for entry in entries.flatten() {
+        let old = entry
+            .metadata()
+            .and_then(|m| m.modified())
+            .is_ok_and(|t| t.elapsed().unwrap_or_default() > KEEP_DRAGGED);
+        if old && entry.file_type().is_ok_and(|t| t.is_dir()) {
+            let _ = std::fs::remove_dir_all(entry.path());
+        }
+    }
+}
+
+/// Sweeps `root` once the files a drag just brought over are an hour old
+/// (the rest go at quit, see [`clean_up`]).
+fn sweep_later(root: PathBuf) {
+    core_host::spawn(async move {
+        tokio::time::sleep(KEEP_DRAGGED + Duration::from_secs(60)).await;
+        let _ = tokio::task::spawn_blocking(move || sweep_dragged(&root)).await;
+    });
+}
+
+/// Whether a drive with `free` bytes free (`None`: can't tell) takes `bytes`
+/// more and keeps [`DRAG_SPACE_MARGIN`].
+fn has_room(free: Option<u64>, bytes: u64) -> bool {
+    free.is_none_or(|free| free >= bytes.saturating_add(DRAG_SPACE_MARGIN))
+}
+
+/// What a drag carries: the files and folders it brought over to their place
+/// in its folder (`top`, one for each picked), the ones that came.
+fn present(top: &[PathBuf], exists: impl Fn(&Path) -> bool) -> Vec<PathBuf> {
+    top.iter().filter(|p| exists(p.as_path())).cloned().collect()
+}
+
+/// How bringing files over to drag went.
+#[derive(Debug)]
+enum Staged {
+    /// What came, and the copies to drag.
+    Done(SaveReport, Vec<PathBuf>),
+    /// The drive under `root` hasn't room for these bytes.
+    NoRoom(u64),
+}
+
+/// Brings `picked` over to `dest`, a new folder in `root`, once the drive has
+/// room for all of it.
+async fn stage_drag(
+    node: &Node,
+    device: DeviceId,
+    token: u64,
+    stop: &AtomicBool,
+    picked: Vec<(String, StorageEntry)>,
+    root: &Path,
+    dest: &Path,
+) -> Result<Staged, Failed> {
+    tokio::fs::create_dir_all(dest).await?;
+    let single = (picked.len() == 1 && !picked[0].1.is_dir).then(|| picked[0].1.name.clone());
+    let plan = plan_download(node, device, stop, picked, dest).await?;
+    let bytes: u64 = plan.files.iter().map(|f| f.size).sum();
+    let at = root.to_path_buf();
+    let free = tokio::task::spawn_blocking(move || crate::platform::free_space(&at)).await.ok().flatten();
+    if !has_room(free, bytes) {
+        return Ok(Staged::NoRoom(bytes));
+    }
+    let report = download_planned(node, device, token, stop, &plan, single).await?;
+    Ok(Staged::Done(report, present(&plan.top, Path::exists)))
+}
+
+/// The copies to drag for `paths` (in the folder shown), when they're here.
+pub fn drag_copies(paths: &[String]) -> Option<Vec<PathBuf>> {
+    state(|s| s.drag_copies(paths, Path::exists))
+}
+
+/// Brings the files and folders at `paths` (in the folder shown) over, so
+/// they can be dragged onto the PC; nothing when they're here already.
+pub fn prepare_drag(paths: Vec<String>) {
+    if drag_copies(&paths).is_some() {
+        return;
+    }
+    let picked: Vec<(String, StorageEntry)> =
+        state(|s| paths.iter().filter_map(|p| s.find(p).map(|e| (p.clone(), e.clone()))).collect());
+    if picked.is_empty() {
+        return;
+    }
+    let name = if picked.len() == 1 { picked[0].1.name.clone() } else { String::new() };
+    let Some((device, node, token, stop)) = begin(JobKind::Drag, name) else { return };
+    core_host::spawn(async move {
+        let root = drag_dir();
+        let dest = root.join(drag_folder_name());
+        {
+            let root = root.clone();
+            let _ = tokio::task::spawn_blocking(move || sweep_dragged(&root)).await;
+        }
+        let mut sums: Vec<(String, u64, i64)> = picked
+            .iter()
+            .map(|(path, e)| (path.clone(), e.size, storage_thumbs::normalize_mtime(e.modified)))
+            .collect();
+        sums.sort_by(|a, b| a.0.cmp(&b.0));
+        sums.dedup_by(|a, b| a.0 == b.0);
+        let result = stage_drag(&node, device, token, &stop, picked, &root, &dest).await;
+        let copies = match &result {
+            Ok(Staged::Done(_, copies)) => copies.clone(),
+            _ => Vec::new(),
+        };
+        if copies.is_empty() {
+            let _ = tokio::fs::remove_dir_all(&dest).await;
+        } else {
+            state(|s| {
+                if s.device == Some(device) {
+                    s.dragged = Some(Dragged { device, picked: sums, copies });
+                }
+            });
+            sweep_later(root);
+        }
+        finish(token);
+        match result {
+            Ok(Staged::Done(report, _)) => {
+                if let Some(text) = drag_message(&report) {
+                    show_message(text);
+                }
+            }
+            Ok(Staged::NoRoom(bytes)) => show_message(tr!(
+                "PhoneFiles",
+                "There isn't room on this PC to bring them over to drag: they need %1. Free up some space and drag again.",
+                size_text(bytes)
+            )),
+            Err(Failed::Stopped) => {}
+            Err(Failed::Error(e)) => {
+                tracing::debug!(error = %e, "can't bring phone files over to drag them");
+                show_message(why(&e));
+            }
+        }
+    });
+}
+
+/// What to say when bringing files over to drag didn't all go well.
+fn drag_message(report: &SaveReport) -> Option<String> {
+    let mut parts = Vec::new();
+    if report.saved == 0 && report.failed > 0 {
+        parts.push(tr!("PhoneFiles", "Nothing could be brought over to drag."));
+    } else if report.failed > 0 {
+        parts.push(tr!("PhoneFiles", "%1 couldn't be brought over.", report.failed));
+    }
+    if report.left_out {
+        parts.push(tr!(
+            "PhoneFiles",
+            "Some were left out: one drag takes up to %1 files, %2 folders deep.",
+            MOST_FILES,
+            DEEPEST
+        ));
+    }
+    (!parts.is_empty()).then(|| parts.join(" "))
 }
 
 // ---- Save ----
@@ -1225,6 +1771,8 @@ struct Download {
 
 #[derive(Debug, Default)]
 struct DownloadPlan {
+    /// Where each picked file or folder goes, in the order picked.
+    top: Vec<PathBuf>,
     dirs: Vec<PathBuf>,
     files: Vec<Download>,
     /// Files left out past [`MOST_FILES`] or [`DEEPEST`].
@@ -1255,6 +1803,7 @@ async fn plan_download(
     let mut taken = HashSet::new();
     for (path, entry) in picked {
         let local = reserve(dest, &entry.name, &mut taken);
+        plan.top.push(local.clone());
         if !entry.is_dir {
             plan.files.push(Download { remote: path, local, size: entry.size });
             continue;
@@ -1360,6 +1909,18 @@ async fn save(
     tokio::fs::create_dir_all(dest).await?;
     let single = (picked.len() == 1 && !picked[0].1.is_dir).then(|| picked[0].1.name.clone());
     let plan = plan_download(node, device, stop, picked, dest).await?;
+    download_planned(node, device, token, stop, &plan, single).await
+}
+
+/// Brings over what `plan` lists; `single` is the file's name when it's one.
+async fn download_planned(
+    node: &Node,
+    device: DeviceId,
+    token: u64,
+    stop: &AtomicBool,
+    plan: &DownloadPlan,
+    single: Option<String>,
+) -> Result<SaveReport, Failed> {
     set_totals(token, plan.files.len(), plan.files.iter().map(|f| f.size).sum());
     for dir in &plan.dirs {
         tokio::fs::create_dir_all(dir).await?;
@@ -1869,6 +2430,20 @@ fn run_delete(picked: Vec<(String, String)>, for_good: bool, skip_trash: bool) {
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_disk_thumbnail_only_returns_to_the_same_visible_file() {
+        let mut s = State { shown: true, ..State::default() };
+        let key = ThumbKey::new(DeviceId([1; 32]), "a.jpg".into(), 12, 1);
+        s.wanted_thumbs.insert(key.path.clone(), key.clone());
+        assert!(s.wants_thumb(0, 0, &key));
+        assert!(!s.wants_thumb(1, 0, &key));
+        assert!(!s.wants_thumb(0, 1, &key));
+        s.wanted_thumbs.get_mut(&key.path).unwrap().size += 1;
+        assert!(!s.wants_thumb(0, 0, &key));
+        s.wanted_thumbs.clear();
+        assert!(!s.wants_thumb(0, 0, &key));
+    }
+
     fn file(name: &str, size: u64, modified: i64) -> StorageEntry {
         StorageEntry { name: name.into(), size, modified, is_dir: false }
     }
@@ -1879,6 +2454,98 @@ mod tests {
 
     fn names(entries: Vec<&StorageEntry>) -> Vec<&str> {
         entries.into_iter().map(|e| e.name.as_str()).collect()
+    }
+
+    #[test]
+    fn copies_drag_only_for_the_same_files_unchanged() {
+        let device = DeviceId([2; 32]);
+        let mut s = State { device: Some(device), ..State::default() };
+        s.folder.path = "DCIM".into();
+        s.folder.entries = vec![file("a.jpg", 10, 1_700_000_000_000), dir("Trip")];
+        let copies = vec![PathBuf::from("drag/1/a.jpg"), PathBuf::from("drag/1/Trip")];
+        let mtime = storage_thumbs::normalize_mtime(1_700_000_000_000);
+        s.dragged = Some(Dragged {
+            device,
+            picked: vec![
+                ("DCIM/Trip".into(), 0, storage_thumbs::normalize_mtime(1)),
+                ("DCIM/a.jpg".into(), 10, mtime),
+            ],
+            copies: copies.clone(),
+        });
+        let here = |_: &Path| true;
+        let paths = |list: &[&str]| list.iter().map(|p| (*p).to_owned()).collect::<Vec<_>>();
+        assert_eq!(s.drag_copies(&paths(&["DCIM/a.jpg", "DCIM/Trip"]), here), Some(copies.clone()));
+        assert_eq!(s.drag_copies(&paths(&["DCIM/Trip", "DCIM/a.jpg", "DCIM/a.jpg"]), here), Some(copies));
+        assert_eq!(s.drag_copies(&paths(&["DCIM/a.jpg"]), here), None, "another pick");
+        assert_eq!(
+            s.drag_copies(&paths(&["DCIM/a.jpg", "DCIM/Trip"]), |_: &Path| false),
+            None,
+            "copies gone"
+        );
+
+        s.folder.entries[0].size = 11;
+        assert_eq!(s.drag_copies(&paths(&["DCIM/a.jpg", "DCIM/Trip"]), here), None, "changed on the phone");
+        s.folder.entries[0].size = 10;
+        s.device = Some(DeviceId([3; 32]));
+        assert_eq!(s.drag_copies(&paths(&["DCIM/a.jpg", "DCIM/Trip"]), here), None, "another phone");
+    }
+
+    #[test]
+    fn a_drag_says_only_what_went_wrong() {
+        assert_eq!(drag_message(&SaveReport { saved: 3, ..SaveReport::default() }), None);
+        let failed = drag_message(&SaveReport { saved: 2, failed: 1, ..SaveReport::default() }).unwrap();
+        assert!(failed.contains('1'), "{failed}");
+        assert!(drag_message(&SaveReport { saved: 0, failed: 2, ..SaveReport::default() }).is_some());
+        assert!(drag_message(&SaveReport { saved: 1, left_out: true, ..SaveReport::default() }).is_some());
+    }
+
+    #[test]
+    fn old_drags_are_swept() {
+        let dir = tempfile::tempdir().unwrap();
+        let old = dir.path().join("0011223344556677");
+        let kept = dir.path().join("8899aabbccddeeff");
+        let fresh = dir.path().join("0123456789abcdef");
+        for d in [&old, &kept, &fresh] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        let long_ago = std::time::SystemTime::now() - KEEP_DRAGGED - Duration::from_secs(60);
+        for d in [&old, &kept] {
+            let _ = std::fs::File::open(d).and_then(|f| f.set_modified(long_ago));
+        }
+        // Not every system lets a folder's time be set: only check when it took.
+        let aged = std::fs::metadata(&old).and_then(|m| m.modified()).is_ok_and(|t| t <= long_ago);
+        sweep_dragged(dir.path());
+        if aged {
+            assert!(!old.exists() && !kept.exists(), "old drags go, the latest one too");
+        }
+        assert!(fresh.exists(), "a recent one stays");
+        sweep_dragged(&dir.path().join("missing"));
+    }
+
+    #[test]
+    fn a_drag_carries_only_what_it_brought_over() {
+        // A folder a crash left behind, with a file of the same name in it.
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.jpg"), b"another session's").unwrap();
+        std::fs::write(dir.path().join("a (2).jpg"), b"this drag's").unwrap();
+        std::fs::create_dir(dir.path().join("Trip")).unwrap();
+        let top = [dir.path().join("a (2).jpg"), dir.path().join("Trip"), dir.path().join("failed.mp4")];
+        assert_eq!(
+            present(&top, Path::exists),
+            vec![dir.path().join("a (2).jpg"), dir.path().join("Trip")],
+            "the stale file stays out, and so does one that didn't come"
+        );
+        let names: HashSet<String> = (0..64).map(|_| drag_folder_name()).collect();
+        assert_eq!(names.len(), 64, "each drag gets a folder of its own");
+        assert!(names.iter().all(|n| n.len() == 16 && n.chars().all(|c| c.is_ascii_hexdigit())));
+    }
+
+    #[test]
+    fn a_drag_needs_room_for_all_of_it_and_a_margin() {
+        let gib = 1024 * 1024 * 1024;
+        assert!(has_room(Some(10 * gib), gib));
+        assert!(!has_room(Some(gib), gib), "the margin stays free");
+        assert!(has_room(None, 100 * gib), "unknown free space doesn't refuse");
     }
 
     #[test]
@@ -1994,6 +2661,12 @@ mod tests {
         assert!(runs_code("install.msi"));
         assert!(!runs_code("photo.jpg"));
         assert!(!runs_code(".exe"), "a dot file has no extension");
+        assert!(is_thumbnailable("IMG_001.JPG", false));
+        assert!(is_thumbnailable("clip.mp4", false));
+        assert!(!is_thumbnailable("IMG_001.JPG", true), "folders never request thumbnails");
+        assert!(!is_thumbnailable("diagram.svg", false));
+        assert!(!is_thumbnailable("report.pdf", false));
+        assert!(!is_thumbnailable("song.mp3", false));
     }
 
     #[test]

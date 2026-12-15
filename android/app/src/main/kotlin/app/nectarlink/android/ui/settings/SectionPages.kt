@@ -9,11 +9,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -29,7 +31,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.nectarlink.android.NectarlinkApplication
+import app.nectarlink.android.BuildConfig
 import app.nectarlink.android.R
+import app.nectarlink.android.elevated.Elevated
+import app.nectarlink.android.bluetooth.BluetoothLink
+import app.nectarlink.android.bluetooth.BluetoothLinkFix
+import app.nectarlink.android.bluetooth.BluetoothLinkStatus
+import app.nectarlink.android.bluetooth.BluetoothLinkStatusLogic
 import app.nectarlink.android.clipboard.PhoneClipboard
 import app.nectarlink.android.companion.PcCompanion
 import app.nectarlink.android.core.ReconnectPolicy
@@ -169,6 +177,19 @@ private fun ClipboardPage(env: SettingsEnv) {
             value = stringResource(if (background) R.string.settings_background_sync_with_elevated else R.string.settings_needs_elevated),
             onClick = env::setUpPower,
         )
+        if (BuildConfig.PLAY && (Elevated.isSetUp() || PhoneClipboard.startupSync(context) != null)) {
+            var startup by remember { mutableStateOf(PhoneClipboard.startupSync(context) == true) }
+            SwitchRow(
+                key = SettingRow.CLIP_STARTUP.key,
+                title = stringResource(R.string.clipboard_startup_title),
+                hint = stringResource(R.string.clipboard_startup_text),
+                checked = startup,
+                onCheckedChange = {
+                    PhoneClipboard.setStartupSync(context, it)
+                    startup = it
+                },
+            )
+        }
         var syncPasswords by remember { mutableStateOf(PhoneClipboard.syncPasswords(context)) }
         SwitchRow(
             key = SettingRow.CLIP_PASSWORDS.key,
@@ -205,7 +226,7 @@ private fun ClipboardPage(env: SettingsEnv) {
 private fun SettingsCardScope.ScreenshotsRow(env: SettingsEnv) {
     val context = LocalContext.current
     var enabled by remember { mutableStateOf(PhoneClipboard.screenshotSyncSince(context) != Long.MAX_VALUE) }
-    var hasAccess by remember { mutableStateOf(RecentPhotos.hasImageAccess(context)) }
+    var hasAccess by remember(env.state.photoAccess, env.state.photoPartialAccess) { mutableStateOf(RecentPhotos.hasImageAccess(context)) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         hasAccess = RecentPhotos.hasImageAccess(context)
         env.onAccessChanged()
@@ -298,7 +319,7 @@ private fun FilesPage(env: SettingsEnv) {
             key = SettingRow.RECEIVED_FOLDER.key,
             title = stringResource(R.string.settings_received_folder),
             hint = stringResource(R.string.settings_received_folder_hint),
-            value = remember { receivedFolderName(context) } ?: stringResource(R.string.settings_received_folder_downloads),
+            value = receivedFolderName(context) ?: stringResource(R.string.settings_received_folder_downloads),
             onClick = { env.go(SettingsPage.Sub(SettingsSub.RECEIVED_FOLDER)) },
         )
         DeviceLinks(env, "files.dev", stringResource(R.string.settings_xref_files), pcsOnly = false) { SettingRow.DEV_STORAGE }
@@ -444,10 +465,33 @@ private fun ConnectionPage(env: SettingsEnv) {
     val state = env.state
     val context = LocalContext.current
     val core = remember(context) { (context.applicationContext as NectarlinkApplication).core }
-    // A PC reaches the phone over Bluetooth when nothing else does (#313).
-    val askBluetooth = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) env.onToggleBluetoothLink(true)
+    // A PC reaches the phone over Bluetooth when nothing else does (#313). Turning it on
+    // asks for what it needs on the way: Nearby devices, then Bluetooth itself.
+    val turnOnBluetooth = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        core.recheckBluetoothLink()
     }
+    val bluetoothLinkOn = {
+        env.onToggleBluetoothLink(true)
+        if (!BluetoothLink.isOn(context) && BluetoothLink.hasAdapter(context)) {
+            runCatching { turnOnBluetooth.launch(BluetoothLink.enableIntent()) }
+        }
+    }
+    val askBluetooth = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) bluetoothLinkOn() else core.recheckBluetoothLink()
+    }
+    // Back from Android's settings: allowed, turned on or paired there meanwhile.
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, state.bluetoothLink) {
+        if (state.bluetoothLink) core.recheckBluetoothLink()
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME && state.bluetoothLink) core.recheckBluetoothLink()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    val btStatus = if (state.bluetoothLink) state.bluetoothLinkStatus else BluetoothLinkStatus.OFF
+    val btFix = BluetoothLinkStatusLogic.fix(btStatus)
+    val btText = BluetoothLinkStatusLogic.text(btStatus)
     SettingsGroup(stringResource(R.string.settings_group_ways)) {
         SwitchRow(
             key = SettingRow.MOBILE_DATA.key,
@@ -475,11 +519,40 @@ private fun ConnectionPage(env: SettingsEnv) {
             hint = stringResource(R.string.settings_bluetooth_link_body),
             checked = state.bluetoothLink,
             onCheckedChange = { on ->
-                val permission = app.nectarlink.android.bluetooth.BluetoothLink.permission
-                if (on && permission != null && !app.nectarlink.android.bluetooth.BluetoothLink.hasPermission(context)) {
-                    askBluetooth.launch(permission)
-                } else {
-                    env.onToggleBluetoothLink(on)
+                val permission = BluetoothLink.permission
+                when {
+                    !on -> env.onToggleBluetoothLink(false)
+                    permission != null && !BluetoothLink.hasPermission(context) -> {
+                        env.onToggleBluetoothLink(true)
+                        askBluetooth.launch(permission)
+                    }
+                    else -> bluetoothLinkOn()
+                }
+            },
+            note = if (btText != null) {
+                {
+                    if (BluetoothLinkStatusLogic.needsAction(btStatus)) {
+                        NeedsPermissionLine(stringResource(btText))
+                    } else {
+                        Text(
+                            stringResource(btText),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.heightIn(min = 48.dp).wrapContentHeight(Alignment.CenterVertically),
+                        )
+                    }
+                }
+            } else {
+                null
+            },
+            action = BluetoothLinkStatusLogic.fixLabel(btFix)?.let { label ->
+                RowAction(stringResource(label)) {
+                    when (btFix) {
+                        BluetoothLinkFix.ALLOW -> BluetoothLink.permission?.let { askBluetooth.launch(it) }
+                        BluetoothLinkFix.TURN_ON -> runCatching { turnOnBluetooth.launch(BluetoothLink.enableIntent()) }
+                        BluetoothLinkFix.PAIR -> BluetoothLink.openBluetoothSettings(context)
+                        BluetoothLinkFix.NONE -> Unit
+                    }
                 }
             },
         )

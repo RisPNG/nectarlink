@@ -70,7 +70,7 @@ When pairing via mDNS discovery or manual IP without scanning a QR code, both de
    - Joiner reveals `pair.reveal { nonce: nA }`.
    - Host verifies `SHA-256(nA) == commit` in constant time (`subtle::ConstantTimeEq`).
 3. **SAS Calculation**: Both sides compute a 6-digit numeric code:
-   - `SAS = (u32_be(HMAC-SHA256(nA || nB, "nectarlink-sas-v0" || idA || idB)[0..4]) & 0x7fff_ffff) mod 1,000,000` (where `idA` is the initiator's 32-byte Ed25519 public key and `idB` is the responder's). The IDs are the ones TLS verified, so a man in the middle, who holds a different key, changes the input on at least one side.
+   - `SAS = u32_be(HMAC-SHA256(nA || nB, "nectarlink-sas-v0" || idA || idB)[0..4]) mod 1,000,000` (formatted as 6 zero-padded decimal digits, using the full unsigned 32-bit integer without masking the high bit; for example, a leading big-endian `u32` of `0x8000_0000` (`2,147,483,648`) yields `483648`, not `000000`) (where `idA` is the initiator's 32-byte Ed25519 public key and `idB` is the responder's). The IDs are the ones TLS verified, so a man in the middle, who holds a different key, changes the input on at least one side.
 4. **Two-Sided User Confirmation**: Both devices display the 6-digit code and require explicit user approval (`pair.confirm { accept: true }`). Neither side writes the peer to SQLite until `pair.done` completes the two-phase commit.
 
 ## Session Authentication (`ALPN_SESSION = "nectarlink/0"`)
@@ -83,14 +83,14 @@ Every operational session connects over `ALPN_SESSION` (`"nectarlink/0"`):
 
 ## Authorization and the `CapabilityMatrix`
 
-Implemented in `core/nectarlink-core/src/features.rs`. Every paired device has an independent set of 19 feature toggles stored in the `peer_toggles` SQLite table (`DEVICE_TOGGLES`).
+Implemented in `core/nectarlink-core/src/features.rs`. Every paired device has an independent set of 24 per-device feature toggles stored in the `peer_toggles` SQLite table (`DEVICE_TOGGLES`). These local policy settings are distinct from wire capability IDs advertised in `hello.caps` (which describe what a device can technically provide); a device also shares which of its toggles are enabled for a peer via `hello.update.allows`.
 
 ### Default-On vs Opt-In Toggles
 
 | Category | Toggle Keys | Default State |
 |---|---|---|
-| Standard Continuity (14) | `notifications`, `messages`, `calls`, `contacts`, `clipboard`, `files`, `media`, `photos`, `recordings`, `toggles`, `pc_actions`, `mirroring`, `webcam`, `mic` | Enabled (`true`) upon pairing |
-| High-Sensitivity / Opt-In (5) | `storage`, `pc_mirror`, `remote_input`, `commands`, `remote_files` | Disabled (`false`) upon pairing; must be explicitly enabled by the user |
+| Standard Continuity (17) | `notifications`, `messages`, `calls`, `call_audio`, `contacts`, `clipboard`, `clipboard_receive`, `files`, `links`, `media`, `photos`, `recordings`, `toggles`, `pc_actions`, `mirroring`, `webcam`, `mic` | Enabled (`true`) upon pairing |
+| High-Sensitivity / Opt-In (7) | `storage`, `pc_mirror`, `remote_input`, `commands`, `remote_files`, `unlock`, `backup` | Disabled (`false`) upon pairing; must be explicitly enabled by the user |
 
 ### Inbound Enforcement
 
@@ -102,7 +102,7 @@ When a session is connected over `ConnectionPath::Relay` (**Connect over mobile 
 
 - Remote file system browsing and downloads are blocked on relay connections unless the user has enabled **both** the `storage` toggle and the opt-in `remote_files` toggle for that peer.
 - With **Connect over mobile data** (`away_mode`) off, the relay map is empty and no internet address lookup runs, so nothing is published or relayed. The switch applies while running, both ways (`apply_internet_services`). Turning it off closes non-LAN sessions, removes the relays and lookups, and refuses relay paths. iroh keeps its idle connection to the current home relay until the endpoint closes, so that one connection, carrying nothing, lasts until the next restart.
-- What's published while it's on holds the device's addresses, not its name (`WithoutName`).
+- What's published while it's on holds only the device's home relay URL, never its IP addresses or its name (`pkarr::published_data`).
 - Local means a private, link-local or Tailscale address (`session::is_lan_ip`), or an address inside one of the device's own interface networks (`session::is_on_own_link`), which covers global IPv6 and public IPv4 networks. Prefixes wider than /16 (IPv4) or /48 (IPv6) never count. Pairing links may name such own-network addresses too (`Node::is_pairing_addr`), never one a relay reports.
 
 ### Bluetooth Link

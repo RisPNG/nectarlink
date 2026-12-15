@@ -38,6 +38,8 @@
     <string name="link_usb_rtt">Через USB · %1$d мс</string>
     <string name="link_usb_network">Через USB-мережу</string>
     <string name="link_usb_network_rtt">Через USB-мережу · %1$d мс</string>
+    <string name="link_hotspot">Через вашу точку доступу</string>
+    <string name="link_hotspot_rtt">Через вашу точку доступу · %1$d мс</string>
     <string name="link_away">Підключено поза домом</string>
     <string name="link_connecting">Підключення…</string>
     <string name="link_offline_seen">Не в мережі · востаннє %1$s</string>
@@ -83,7 +85,7 @@
     <string name="action_send_files">Надіслати файли</string>
     <string name="action_send_folder">Надіслати папку</string>
     <string name="input_service_label">NectarLink: керування з ПК</string>
-    <string name="input_service_description">Дає миші й клавіатурі ПК торкатися, гортати й друкувати на цьому телефоні, поки ви показуєте його екран на спареному ПК. Більше нічого не читає.</string>
+    <string name="input_service_description">Дозволяє миші й клавіатурі ПК торкатися, проводити й друкувати на цьому телефоні, поки ви показуєте його екран на спареному ПК або друкуєте на ньому з ПК. Більше нічого не зчитує.</string>
     <string name="control_title">Миша й клавіатура ПК</string>
     <string name="control_off">Торкайтеся, гортайте й друкуйте з ПК, поки він показує цей екран. Увімкніть NectarLink у спеціальних можливостях.</string>
     <string name="control_harmony_blocked">Недоступно в HarmonyOS. HarmonyOS не дає застосункам Android керувати екраном.</string>
@@ -149,6 +151,7 @@
     <string name="mirror_request_title">%1$s хоче бачити ваш екран</string>
     <string name="mirror_request_title_sound">%1$s хоче відтворювати звук телефона</string>
     <string name="mirror_request_text">Натисніть, щоб показати. Зупинити можна будь-коли.</string>
+    <string name="mirror_request_explain_sound">Android попросить дозволу на показ екрана. На комп\'ютер передається лише звук, що грає на цьому телефоні, а не екран чи мікрофон. Щоб завершити, натисніть «Стоп» у сповіщенні.</string>
     <string name="mirror_request_text_sound">Натисніть, щоб поділитися. Android попросить дозволу на показ екрана; на ПК піде лише звук.</string>
     <string name="mirror_sharing">Екран показується на %1$s</string>
     <string name="mirror_sharing_sound">Звук телефона передається на %1$s</string>
@@ -329,7 +332,7 @@
     <string name="action_hibernate_pc">Глибокий сон</string>
     <string name="action_phone_sound_on_pc">Відтворювати звук телефона на ПК</string>
     <string name="action_phone_sound_back">Знову відтворювати звук на телефоні</string>
-    <string name="phone_sound_on_pc_off">%1$s не відтворює звук цього телефона. На ПК увімкніть «Дублювання екрана» для цього телефона в Налаштування › Пристрої.</string>
+    <string name="phone_sound_on_pc_off">%1$s не відтворює звук цього телефона. На ПК увімкніть «Дублювання екрана» для цього телефона в Налаштування › Екран.</string>
     <string name="action_shutdown_pc">Вимкнути</string>
     <string name="action_restart_pc">Перезавантажити</string>
     <string name="action_screen_off_pc">Вимкнути екран</string>
@@ -383,6 +386,8 @@
     </plurals>
     <string name="notification_waiting">Чекаємо на ПК</string>
     <string name="notification_usb_only">Лише USB: чекаємо на кабель</string>
+    <string name="usb_turn_on_debugging">Увімкніть налагодження через USB</string>
+    <string name="usb_waiting_pc">Кабель під’єднано, чекаємо на комп’ютер. На ньому потрібні інструменти USB для Android.</string>
     <string name="notification_waiting_network">Чекаємо на Wi-Fi, щоб дістатися ПК</string>
     <string name="reconnect_known_only_title">Лише в мережах, де знайдено ПК</string>
     <string name="reconnect_known_only_body">Сам шукає ваші ПК лише в мережах Wi-Fi, де вже знаходив їх. В інших мережах ПК однаково може дістатися телефона.</string>
@@ -461,6 +466,11 @@
     <string name="remote_mode_air">Повітряна миша</string>
     <string name="remote_mode_presentation">Презентація</string>
     <string name="remote_touchpad_hint">Тягніть, щоб рухати · Торкніться, щоб клацнути · Двома пальцями — права кнопка чи прокручування · Подвійний дотик з утриманням — перетягування</string>
+    <string name="remote_magnifier">Масштаб екрана</string>
+    <string name="remote_zoom_in">Збільшити</string>
+    <string name="remote_zoom_out">Зменшити</string>
+    <string name="remote_magnifier_off">Вимкнути лупу</string>
+    <string name="remote_magnifier_unavailable">Масштабування недоступне на цьому ПК</string>
     <string name="remote_air_hold">Утримуйте, щоб цілитися на %1$s</string>
     <string name="remote_air_active">Рух на %1$s · нахиляйте телефон або торкніться, щоб клацнути</string>
     <string name="remote_air_hint">Утримуйте панель і нахиляйте телефон, щоб рухати вказівник · Торкніться панелі, щоб клацнути · Тягніть двома пальцями, щоб прокручувати</string>
@@ -498,7 +508,7 @@
     <string name="remote_dictate_error">Розпізнавання мовлення не завершилося. Натисніть або утримуйте «Диктувати», щоб спробувати ще раз.</string>
     <string name="remote_dictate_permission_needed">NectarLink потребує доступу до мікрофона, щоб диктувати в %1$s.</string>
     <string name="remote_denied_title">Дозвольте керування на %1$s</string>
-    <string name="remote_denied_text">На %1$s дозвольте керування з цього телефона в запиті NectarLink або в Налаштування › Пристрої.</string>
+    <string name="remote_denied_text">На %1$s дозвольте керування з цього телефона в запиті NectarLink або в Налаштування › Керування › Віддалена миша, клавіатура й Deck.</string>
     <string name="remote_offline_text">%1$s зараз не підключено.</string>
     <string name="remote_unsupported_text">Оновіть NectarLink на %1$s, щоб керувати ним із цього телефона.</string>
     <string name="remote_slide_next">Наступний слайд</string>
@@ -600,7 +610,7 @@
     <string name="mirror_ask_toggle">Питати перед показом екрана</string>
     <string name="mirror_ask_hint">Щоразу, коли цей ПК хоче бачити ваш екран, він чекає на ваше натискання. Без цього Elevated показує екран одразу.</string>
     <string name="manage_apps_toggle">Керувати застосунками з цього ПК</string>
-    <string name="manage_apps_hint">Дозволяє цьому ПК очищати сховище застосунку та вимикати або вмикати застосунки. Потрібен Elevated. «Про застосунок» і «Примусово зупинити» працюють і без цього.</string>
+    <string name="manage_apps_hint">Дозволяє цьому ПК очищати сховище застосунку, вимикати або вмикати застосунки, а також вилучати та відновлювати їх. Потрібен Elevated. «Про застосунок» і «Примусово зупинити» працюють і без цього.</string>
     <string name="clip_share_toggle">Ділитися з ним буфером обміну</string>
     <string name="clip_share_hint">Скопійоване потрапляє туди само, поки ввімкнено Elevated. Надсилати вручну теж можна.</string>
     <string name="clip_accept_toggle">Приймати його буфер обміну</string>
@@ -644,7 +654,7 @@
     <string name="deck_volume_percent">%1$d%%</string>
     <string name="deck_empty_page">На цій сторінці ще немає плиток. Додайте їх у NectarLink на %1$s.</string>
     <string name="deck_commands_denied_title">Дозвольте команди на %1$s</string>
-    <string name="deck_commands_denied_text">Щоб виконувати команди оболонки з цього телефона, увімкніть «Виконувати команди Deck» для цього телефона в NectarLink › Налаштування › Пристрої на %1$s.</string>
+    <string name="deck_commands_denied_text">Щоб виконувати команди оболонки з цього телефона, увімкніть «Виконувати команди оболонки з Deck» для цього телефона в NectarLink › Налаштування › Керування на %1$s.</string>
     <string name="deck_hint">Налаштовуйте плитки в Deck на %1$s</string>
     <string name="pc_audio_volume">Гучність</string>
     <string name="pc_audio_mute">Вимкнути звук</string>
@@ -727,7 +737,7 @@
     <!-- Data & storage -->
     <string name="data_action_clear">Очистити</string>
     <string name="data_notifications_title">Історія сповіщень</string>
-    <string name="data_notifications_subtitle">Дублюється наживо на спарені ПК · не зберігається на цьому телефоні (ПК зберігають закриті сповіщення до 24 годин / 300 записів)</string>
+    <string name="data_notifications_subtitle">Дублюється наживо на спарені ПК · не зберігається на цьому телефоні (кожен ПК зберігає закриті сповіщення один день або, якщо ви оберете, до 30 днів)</string>
     <string name="data_clipboard_title">Історія буфера обміну</string>
     <string name="data_clipboard_subtitle">Зашифровано на пристрої (без паролів і одноразових кодів) · зберігається 7 днів, до 50 фрагментів / 128 МБ</string>
     <plurals name="data_clipboard_count">
@@ -830,6 +840,7 @@
     <string name="deck_default_switch_window">Перемкнути вікно</string>
     <string name="deck_default_screenshot">Знімок екрана</string>
     <string name="deck_default_lock_pc">Заблокувати ПК</string>
+    <string name="deck_default_screen_off">Вимкнути екрани</string>
 
     <!-- Remote special keys -->
     <string name="remote_key_ctrl">Ctrl</string>
@@ -866,7 +877,6 @@
     <string name="transfer_receiving_progress">Отримання з %1$s · %2$s / %3$s</string>
     <string name="clipboard_history_meta">%1$s · %2$s</string>
     <string name="clipboard_history_meta_pinned">%1$s · %2$s · Закріплено</string>
-    <string name="timeline_latest_summary">%1$s · %2$s</string>
     <string name="recorder_marker_chip">%1$s · %2$s</string>
 
     <!-- Rich Handoff -->
@@ -913,6 +923,10 @@
     <string name="widget_pc_ring">Подзвонити на ПК</string>
     <string name="widget_pc_ringing_toast">Дзвонимо на %1$s…</string>
     <string name="widget_pc_waking_toast">Пробуджуємо %1$s…</string>
+    <string name="widget_unlock_description">Розблоковуйте ПК одним дотиком. Щоразу потрібен відбиток пальця.</string>
+    <string name="widget_unlock_pc_named">Розблокувати %1$s</string>
+    <string name="widget_unlock_asking">Розблоковуємо %1$s… Підтвердьте відбитком пальця, коли попросять.</string>
+    <string name="widget_unlock_offline">%1$s не підключено, тож зараз його не можна розблокувати.</string>
 
     <!-- Companion Device Manager proximity wake -->
     <string name="companion_wake_title">Пробуджувати, коли ПК поруч (Companion Device)</string>
@@ -971,6 +985,24 @@
     <string name="send_queue_sending">Надсилання…</string>
     <string name="send_queue_failed_reason">Не вдалося · %1$s</string>
     <string name="send_queue_expired_reason">Термін минув · %1$s</string>
+    <string name="queue_label_refused">Відхилено пристроєм одержувача</string>
+    <string name="queue_label_unreachable">Пристрій недоступний</string>
+    <string name="queue_label_space">Недостатньо місця на пристрої одержувача</string>
+    <string name="queue_label_interrupted">Перервано через вимкнення</string>
+    <string name="queue_label_integrity">Перевірка цілісності BLAKE3 не вдалася</string>
+    <string name="queue_label_disabled">Обмін файлами для цього пристрою вимкнено</string>
+    <string name="queue_label_read_files">Не вдалося прочитати вихідні файли</string>
+    <string name="queue_label_send">Не вдалося надіслати</string>
+    <string name="queue_label_camera_expiry">термін дії запитів на використання камери спливає через 2 хвилини</string>
+    <string name="queue_label_day_expiry">очікування понад 24 години</string>
+    <string name="queue_label_week_expiry">очікування понад 7 днів</string>
+    <string name="queue_label_deleted">Файл видалено до надсилання: %1$s</string>
+    <string name="queue_label_modified">Файл змінено до надсилання: %1$s</string>
+    <string name="queue_label_read">Не вдалося прочитати вихідний файл: %1$s</string>
+    <string name="queue_label_photo">Сфотографувати телефоном</string>
+    <string name="queue_label_scan">Відсканувати документ телефоном</string>
+    <string name="queue_label_image">Скопійоване зображення</string>
+    <string name="queue_label_more">%1$s (ще %2$d)</string>
     <string name="send_queue_retry">Повторити</string>
     <string name="send_queue_dismiss">Закрити</string>
     <string name="send_queue_offline_toast">%1$s не в мережі. Надішлеться, коли він повернеться.</string>
@@ -1031,9 +1063,8 @@
     <string name="walkthrough_perm_calls_requires">Android вимагає дозволів на телефон і журнал дзвінків.</string>
 
     <string name="walkthrough_perm_sms_title">Повідомлення</string>
-    <string name="walkthrough_perm_sms_does">Читайте й надсилайте SMS і MMS з ПК з іменами контактів.</string>
-    <string name="walkthrough_perm_sms_requires">Android вимагає дозволів на SMS і контакти.</string>
-
+    <string name="walkthrough_perm_sms_does">Читайте й надсилайте SMS і MMS з ПК.</string>
+    <string name="walkthrough_perm_sms_requires">Android вимагає дозволу на SMS. Для імен контактів потрібен доступ до контактів, який надається окремо.</string>
     <string name="walkthrough_perm_photos_title">Фото</string>
     <string name="walkthrough_perm_photos_does">Переглядайте нещодавні фото з телефона на ПК і зберігайте оригінали.</string>
     <string name="walkthrough_perm_photos_requires">Android вимагає доступу до фото й відео.</string>
@@ -1141,7 +1172,7 @@
     <string name="guide_req_notification_access">Доступ до сповіщень</string>
     <string name="guide_req_unrestricted_battery">Батарея без обмежень</string>
     <string name="guide_req_calls">Телефон і журнал дзвінків</string>
-    <string name="guide_req_sms_contacts">SMS і контакти</string>
+    <string name="guide_req_sms_contacts">SMS</string>
     <string name="guide_req_photos">Фото</string>
     <string name="guide_req_storage">Доступ до всіх файлів</string>
     <string name="guide_req_dnd">Доступ до «Не турбувати»</string>
@@ -1176,7 +1207,7 @@
     <string name="guide_calls_title">Дзвінки</string>
     <string name="guide_calls_summary">Бачте вхідні дзвінки на ПК, відповідайте чи відхиляйте їх і набирайте номери з комп\'ютера.</string>
     <string name="guide_calls_where">Налаштування › Дзвінки й повідомлення</string>
-    <string name="guide_calls_needs">Дозволи на телефон, журнал дзвінків і контакти</string>
+    <string name="guide_calls_needs">Дозволи на телефон і журнал дзвінків</string>
     <string name="guide_calls_need_1">Дозволи на телефон і журнал дзвінків надано в Android.</string>
     <string name="guide_calls_need_2">Дозвіл на контакти надано для імен і фото абонентів.</string>
     <string name="guide_calls_phone_1">Відкрийте Налаштування › Дзвінки й повідомлення й натисніть «Дозволити».</string>
@@ -1207,7 +1238,7 @@
     <string name="guide_sms_title">Повідомлення</string>
     <string name="guide_sms_summary">Читайте розмови, переглядайте вкладення MMS і надсилайте SMS з ПК.</string>
     <string name="guide_sms_where">Налаштування › Дзвінки й повідомлення</string>
-    <string name="guide_sms_needs">Дозволи на SMS і контакти</string>
+    <string name="guide_sms_needs">Дозвіл на SMS</string>
     <string name="guide_sms_need_1">Дозвіл на SMS надано в Android.</string>
     <string name="guide_sms_need_2">Дозвіл на контакти надано для імен і аватарів контактів.</string>
     <string name="guide_sms_phone_1">Відкрийте Налаштування › Дзвінки й повідомлення й дозвольте «SMS з ПК» і «Контакти».</string>
@@ -1537,6 +1568,8 @@
     <string name="pair_link_unknown_pc">цей пристрій</string>
     <string name="data_clear_failed">Частину історії не вдалося очистити. Спробуйте ще раз.</string>
     <string name="channel_updates">Оновлення</string>
+    <string name="channel_update_available">Доступне оновлення</string>
+    <string name="update_available_text">Натисніть, щоб відкрити й оновити.</string>
     <string name="update_ready_title">NectarLink %1$s готовий</string>
     <string name="update_ready_text">Натисніть, щоб встановити оновлення.</string>
     <string name="update_done_title">NectarLink оновлено до %1$s</string>
@@ -1544,7 +1577,7 @@
     <string name="update_auto_title">Встановлювати оновлення автоматично</string>
     <string name="update_auto_text">Нові версії з GitHub встановлюються у фоні.</string>
     <string name="update_check_auto_title">Перевіряти оновлення автоматично</string>
-    <string name="update_check_auto_text">Шукає нову версію на GitHub раз на день, а на каналі Nightly кожні шість годин.</string>
+    <string name="update_check_auto_text">Шукає нову версію на GitHub раз на день, а на каналі Nightly щогодини.</string>
     <string name="update_nightly">Nightly %1$d</string>
     <string name="update_nightly_named">Nightly %1$d (%2$s)</string>
     <string name="update_channel_title">Канал оновлень</string>
@@ -1560,15 +1593,16 @@
     <string name="home_no_pc_body">Відкрийте NectarLink на ПК з Windows, macOS чи Linux, щоб спарити за QR-кодом або через виявлення в мережі, або знову відкрийте покрокове налаштування.</string>
     <string name="home_background_clipboard_title">Буфер обміну у фоні й повне керування</string>
     <string name="home_background_clipboard_body">Синхронізуйте буфер обміну у фоні й увімкніть сенсорне керування через бездротове налагодження.</string>
-    <string name="home_section_screen">Екран, камера й введення</string>
-    <string name="home_section_transfer">Швидка передача й буфер обміну</string>
-    <string name="home_section_system">Система й живлення</string>
-    <string name="home_section_sound">Звук і медіа</string>
     <string name="settings_theme_artwork_color">Колір обкладинки медіа</string>
     <string name="settings_usb_only_title">Лише USB</string>
     <string name="settings_usb_only_body">Підключатися до ПК лише USB-кабелем: без Wi-Fi, мобільного інтернету й виявлення в мережі</string>
     <string name="usb_only_tile_label">Лише USB</string>
-    <string name="settings_mobile_data_body">Лишатися на зв\'язку через LTE/5G або ретранслятор поза Wi-Fi</string>
+    <string name="power_tile_on">Увімк.</string>
+    <string name="power_tile_off">Вимк.</string>
+    <string name="power_tile_connected">Підключено</string>
+    <string name="power_tile_state_on">NectarLink увімкнено</string>
+    <string name="power_tile_state_off">NectarLink вимкнено</string>
+    <string name="settings_mobile_data_body">Лишатися на зв\'язку через LTE/5G або ретранслятор поза Wi-Fi. Сервери-ретранслятори бачать IP-адресу телефона.</string>
     <string name="settings_guide_card_body">Перегляньте всі функції, перевірте вимоги або переходьте просто до керування.</string>
     <string name="settings_walkthrough_body">Знову відкрити посібник з налаштування дозволів, спарювання й рівнів можливостей.</string>
     <string name="desk_customize">Налаштувати</string>
@@ -1616,6 +1650,13 @@
     <string name="desk_limits_both">Від’єднати при %1$d%%, під’єднати при %2$d%%</string>
     <string name="desk_limits_upper">Від’єднати при %1$d%%</string>
     <string name="desk_limits_lower">Під’єднати при %1$d%%</string>
+    <string name="desk_auto_return">Повертатися до годинника через</string>
+    <string name="desk_auto_return_off">Вимк.</string>
+    <string name="desk_auto_return_45s">45 с</string>
+    <string name="desk_auto_return_90s">90 с</string>
+    <string name="desk_auto_return_3m">3 хв</string>
+    <string name="desk_auto_return_note">Повертається з Deck або Керування без дотиків, зберігаючи денний або нічний вигляд.</string>
+    <string name="desk_unlocking">Розблокування…</string>
     <string name="queue_kind_clipboard">Буфер обміну</string>
     <string name="queue_kind_clipboard_image">Зображення з буфера обміну</string>
     <string name="queue_kind_files">Файли</string>
@@ -1810,7 +1851,7 @@
     <string name="community_invite_text">Запитання, ідеї й ранні збірки — разом з тими, хто створює NectarLink і користується ним.</string>
     <string name="community_invite_join">Приєднатися до Discord</string>
     <string name="community_invite_later">Не зараз</string>
-    <string name="settings_daily_count_title">Надсилати анонімний щоденний підрахунок</string>
+    <string name="settings_daily_count_title">Надсилати щоденний підрахунок</string>
     <string name="settings_daily_count_body">Раз на день: версія застосунку, платформа й модель, скільки разів кожна функція спрацювала чи ні, і випадковий ID, створений лише для підрахунку встановлень. Нічого особистого.</string>
     <string name="deck_confirm_restart_title">Перезавантажити %1$s?</string>
     <string name="deck_confirm_shut_down_title">Вимкнути %1$s?</string>
@@ -1870,7 +1911,15 @@
     <string name="link_bluetooth">Через Bluetooth</string>
     <string name="settings_bluetooth_link_title">Bluetooth, коли немає мережі</string>
     <string name="settings_bluetooth_link_body">ПК, спарений із цим телефоном у налаштуваннях Bluetooth, лишається на зв’язку без Wi-Fi і мобільних даних: для сповіщень, повідомлень, дзвінків і буфера обміну</string>
-    <string name="home_device_page">%1$s, %2$d з %3$d. Проведіть, щоб побачити інші.</string>
+    <string name="bt_link_status_no_bluetooth">На цьому телефоні немає Bluetooth</string>
+    <string name="bt_link_status_needs_permission">Потрібен доступ до пристроїв поблизу</string>
+    <string name="bt_link_status_bluetooth_off">Bluetooth вимкнено</string>
+    <string name="bt_link_status_not_paired">Телефон ще не створив пару з комп’ютером. Натисніть «Створити пару через Bluetooth», а потім додайте цей телефон у налаштуваннях Bluetooth на комп’ютері</string>
+    <string name="bt_link_status_ready">Готово на випадок, коли немає мережі</string>
+    <string name="bt_link_status_waiting">Очікування комп’ютера</string>
+    <string name="bt_link_status_connected">Підключено через Bluetooth</string>
+    <string name="bt_link_fix_turn_on">Увімкнути Bluetooth</string>
+    <string name="bt_link_fix_pair">Створити пару через Bluetooth</string>
     <string name="channel_device_control">Керування з іншого телефона</string>
     <string name="device_control_request_title">%1$s хоче керувати цим пристроєм</string>
     <string name="device_control_request_text">Дозвольте йому рухати тут вказівник і друкувати своєю клавіатурою. Це можна вимкнути в «Налаштування › Ваші пристрої».</string>
@@ -1943,6 +1992,7 @@
     <string name="proximity_clipboard_hint">Буфер обміну автоматично надходить на %1$s, лише поки цей телефон поруч. Надіслати вручну можна завжди.</string>
     <string name="proximity_level_title">Наскільки близько</string>
     <string name="proximity_level_room">У тій самій кімнаті</string>
+    <string name="proximity_level_update_pc">Оновіть NectarLink на ПК для перевірки через Bluetooth. Поки що виберіть ту саму мережу.</string>
     <string name="proximity_level_network">У тій самій мережі</string>
     <string name="proximity_level_desk">За столом</string>
     <string name="proximity_level_pc_no_bluetooth">%1$s не має Bluetooth, тому можна перевірити лише ту саму мережу.</string>
@@ -2079,8 +2129,8 @@
     <string name="disclosure_apps_title">Ваші застосунки на ПК</string>
     <string name="disclosure_apps_text">NectarLink надсилає назви й значки застосунків цього телефона на спарені ПК, щоб ви бачили, від якого застосунку сповіщення, відкривали застосунки з ПК і видаляли їх звідти. З Elevated сюди входять і застосунки в робочому та клонованому профілях.</string>
     <string name="disclosure_control_title">Керування телефоном з ПК</string>
-    <string name="disclosure_control_text">NectarLink використовує службу спеціальних можливостей Android, щоб спарений ПК міг керувати цим телефоном: дотики, свайпи, гортання й введення з миші та клавіатури ПК, а також читання поля, у якому ви друкуєте, щоб вставити туди текст і натиснути «Надіслати». Він діє лише за вашими діями на ПК, ніколи сам, і не збирає та не передає те, що на екрані.</string>
-    <string name="disclosure_elevated_text">Elevated дає NectarLink можливості, яких немає у звичайних застосунків. Він використовує бездротове налагодження цього телефона або Shizuku чи root, якщо ви їх виберете, і працює лише на цьому телефоні. З ним NectarLink може показувати екран і передавати звук без запиту щоразу, показувати вказівник ПК, відкривати застосунки в окремих вікнах на ПК, передавати звук дзвінка на ПК (ніколи не записується), керувати дзвінками, вмикати й вимикати Wi-Fi, Bluetooth, точку доступу й геолокацію, а також змінювати яскравість і поворот екрана. Ще він дає собі доступ до режиму «Не турбувати» й змінення системних налаштувань. Він може читати те, що ви копіюєте на цьому телефоні, поки NectarLink працює у фоні, щоб надіслати це на ваші ПК. Бездротове налагодження після перезапуску він вмикає знову, лише якщо ви ввімкнете це в налаштуваннях. Elevated ви вмикаєте самі й можете вимкнути в налаштуваннях будь-коли.</string>
+    <string name="disclosure_control_text">NectarLink використовує службу спеціальних можливостей Android, щоб спарений ПК міг керувати цим телефоном: дотики, свайпи, гортання й введення з миші та клавіатури ПК, а також читання поля, у якому ви друкуєте, щоб вставити туди текст і натиснути «Надіслати». Він діє лише за вашими діями на ПК, ніколи сам, і не збирає та не передає те, що на екрані. Також він ховає клавіатуру цього телефона, поки ви друкуєте з ПК, якщо ви не вимкнете це в налаштуваннях.</string>
+    <string name="disclosure_elevated_text">Elevated дає NectarLink можливості, яких немає у звичайних застосунків. Він використовує бездротове налагодження цього телефона або Shizuku чи root, якщо ви їх виберете, і працює лише на цьому телефоні. З ним NectarLink може показувати екран і передавати звук без запиту щоразу, показувати вказівник ПК, відкривати застосунки в окремих вікнах на ПК, передавати звук дзвінка на ПК (ніколи не записується), керувати дзвінками, вмикати й вимикати Wi-Fi, Bluetooth, точку доступу й геолокацію, а також змінювати яскравість і поворот екрана. Ще він дає собі доступ до режиму «Не турбувати» й змінення системних налаштувань. Він може читати те, що ви копіюєте на цьому телефоні, поки NectarLink працює у фоні, щоб надіслати це на ваші ПК. Бездротове налагодження після перезапуску він вмикає знову, лише якщо ви ввімкнете це в налаштуваннях. Elevated ви вмикаєте самі й можете вимкнути в налаштуваннях будь-коли. На Android 13 і старіших Android однаково питає перед кожним показом екрана, якщо Elevated не використовує root.</string>
     <string name="disclosure_elevated_pause">Якщо ви ввімкнете «Assist лише тоді, коли ПК використовує телефон» або «Пауза для банківських застосунків», він дає собі доступ до статистики використання, щоб бачити, який застосунок відкрито, і для цього вимикає та знову вмикає свою службу спеціальних можливостей. Службу, яку ви вимкнули, він ніколи не вмикає.</string>
     <string name="disclosure_usage_title">Який застосунок відкрито</string>
     <string name="disclosure_usage_text">Щоб ставити паузу, поки відкрито банківський застосунок, NectarLink має бачити, який застосунок на екрані. Він перевіряє це лише на телефоні й нікуди це не надсилає.</string>
@@ -2237,4 +2287,12 @@
         <item quantity="many">%1$d увімкнено</item>
         <item quantity="other">%1$d увімкнено</item>
     </plurals>
+    <string name="settings_device_backup">Резервна копія</string>
+    <string name="backup_pc_toggle">Копіювати SMS і дзвінки на цей ПК</string>
+    <string name="backup_pc_toggle_hint">Типово вимкнено. Цей ПК зберігає зашифровану копію SMS, MMS та журналу дзвінків. Він лише читає їх: на телефоні нічого не змінюється.</string>
+    <string name="connection_notifications_text">NectarLink показує в сповіщеннях підключення, запити з ПК і запит коду спряження.</string>
+    <string name="clipboard_startup_title">Надсилати останнє скопійоване під час запуску?</string>
+    <string name="clipboard_startup_text">Коли NectarLink запускається або Elevated знову підключається, надсилати останній скопійований текст на спряжені ПК зі спільним буфером обміну? Текст, позначений як конфіденційний, лишається на цьому телефоні.</string>
+    <string name="mirror_request_title_both">Показати екран і звук на %1$s?</string>
+    <string name="mirror_request_text_both">ПК отримує ваш екран і звук, що грає на цьому телефоні, але не мікрофон. Щоб завершити показ, натисніть «Стоп» у сповіщенні.</string>
 </resources>

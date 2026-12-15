@@ -33,6 +33,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
@@ -86,10 +87,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -109,6 +112,7 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
@@ -124,6 +128,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -144,9 +149,11 @@ import app.nectarlink.android.ui.icons.NectarIcons
 import app.nectarlink.android.ui.theme.LocalReducedMotion
 import kotlin.math.abs
 import kotlin.math.hypot
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 
 enum class RemoteMode { Touchpad, AirMouse, Presentation, Screen }
 
@@ -161,6 +168,13 @@ fun RemoteScreen(
     initialMode: RemoteMode = RemoteMode.Touchpad,
     defaultResolution: Int,
     defaultFrameRate: Int,
+    embeddedInDesk: Boolean = false,
+    pageActive: Boolean = true,
+    initialGamepad: Boolean = false,
+    onOpenScreenOverlay: (() -> Unit)? = null,
+    onOpenGamepadOverlay: (() -> Unit)? = null,
+    onBusyChange: (Boolean) -> Unit = {},
+    onSwipeLockChange: (Boolean) -> Unit = {},
 ) {
     val view = LocalView.current
     val context = LocalContext.current
@@ -168,18 +182,32 @@ fun RemoteScreen(
     // Keep the phone's screen on while controlling the PC (for a while after each
     // touch), and release any held laser/button when leaving.
     // Called every time, not behind `&&` (see DeckScreen).
-    val touched = app.nectarlink.android.ui.rememberTouchedRecently()
-    app.nectarlink.android.ui.KeepScreenOn(device.online && touched)
+    // When embedded inside Desk clock (#1356), DeskScreen owns KeepScreenOn and system bars.
+    if (!embeddedInDesk) {
+        val touched = app.nectarlink.android.ui.rememberTouchedRecently()
+        app.nectarlink.android.ui.KeepScreenOn(device.online && touched)
+    }
     DisposableEffect(view, device.id) {
         onDispose {
             core.remoteLaser(device.id, false)
+            onBusyChange(false)
+            onSwipeLockChange(false)
         }
+    }
+    LaunchedEffect(pageActive, device.id) {
+        if (!pageActive) core.remoteLaser(device.id, false)
     }
 
     // The Gamepad takes the whole screen while it's open (#442).
-    var gamepadOpen by rememberSaveable(device.id) { mutableStateOf(false) }
+    var gamepadOpen by rememberSaveable(device.id, initialGamepad) { mutableStateOf(initialGamepad) }
     if (gamepadOpen && device.has("input.gamepad")) {
-        GamepadScreen(device = device, core = core, onClose = { gamepadOpen = false })
+        GamepadScreen(
+            device = device,
+            core = core,
+            onClose = {
+                if (initialGamepad) onBack() else gamepadOpen = false
+            },
+        )
         return
     }
 
@@ -208,16 +236,29 @@ fun RemoteScreen(
     val touchpadOnly = landscape && touchpadOnlyChosen && mode == RemoteMode.Touchpad &&
         device.online && access == Core.RemoteAccess.Allowed
     val isFullScreen = (mode == RemoteMode.Screen && screenFullScreen) || touchpadOnly
-    DisposableEffect(view, touchpadOnly) {
-        val window = (context as? Activity)?.window
-        val bars = window?.let { WindowCompat.getInsetsController(it, view) }
-        if (touchpadOnly) {
-            bars?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            bars?.hide(WindowInsetsCompat.Type.systemBars())
+    if (!embeddedInDesk) {
+        DisposableEffect(view, touchpadOnly) {
+            val window = (context as? Activity)?.window
+            val bars = window?.let { WindowCompat.getInsetsController(it, view) }
+            if (touchpadOnly) {
+                bars?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                bars?.hide(WindowInsetsCompat.Type.systemBars())
+            }
+            onDispose {
+                if (touchpadOnly) bars?.show(WindowInsetsCompat.Type.systemBars())
+            }
         }
-        onDispose {
-            if (touchpadOnly) bars?.show(WindowInsetsCompat.Type.systemBars())
-        }
+    }
+    var modeBusy by remember { mutableStateOf(false) }
+    var modeSwipeLock by remember { mutableStateOf(false) }
+    val dialogBusy = showWindowPicker || showStreamQuality || showScreenControls || gamepadOpen
+    val remoteBusy = modeBusy || dialogBusy
+    val remoteSwipeLock = modeSwipeLock || touchpadOnly || screenFullScreen || dialogBusy
+    LaunchedEffect(remoteBusy) { onBusyChange(remoteBusy) }
+    LaunchedEffect(remoteSwipeLock) { onSwipeLockChange(remoteSwipeLock) }
+    LaunchedEffect(mode) {
+        modeBusy = false
+        modeSwipeLock = false
     }
     val utteranceJoiner = remember(device.id) { UtteranceJoiner() }
 
@@ -252,6 +293,8 @@ fun RemoteScreen(
             .then(
                 if (isFullScreen) {
                     Modifier
+                } else if (embeddedInDesk) {
+                    Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                 } else {
                     Modifier
                         .systemBarsPadding()
@@ -288,7 +331,9 @@ fun RemoteScreen(
                     }
                 }
                 if (device.has("input.gamepad")) {
-                    IconButton(onClick = { gamepadOpen = true }) {
+                    IconButton(onClick = {
+                        if (onOpenGamepadOverlay != null) onOpenGamepadOverlay() else gamepadOpen = true
+                    }) {
                         Icon(
                             painter = painterResource(NectarIcons.Gamepad),
                             contentDescription = stringResource(R.string.gamepad_open),
@@ -356,7 +401,9 @@ fun RemoteScreen(
                 }
                 SegmentedButton(
                     selected = mode == RemoteMode.Screen,
-                    onClick = { mode = RemoteMode.Screen },
+                    onClick = {
+                        if (onOpenScreenOverlay != null) onOpenScreenOverlay() else mode = RemoteMode.Screen
+                    },
                     shape = SegmentedButtonDefaults.itemShape(3, 4),
                     icon = {},
                     modifier = Modifier.weight(0.95f),
@@ -418,6 +465,9 @@ fun RemoteScreen(
                     canBeTouchpadOnly = landscape,
                     touchpadOnly = touchpadOnly,
                     onTouchpadOnly = { touchpadOnlyChosen = it },
+                    pageActive = pageActive,
+                    onBusyChange = { modeBusy = it },
+                    onSwipeLockChange = { modeSwipeLock = it },
                     modifier = Modifier.fillMaxSize(),
                 )
                 RemoteMode.AirMouse -> AirMouseView(
@@ -427,6 +477,9 @@ fun RemoteScreen(
                     sensitivity = sensitivity,
                     utteranceJoiner = utteranceJoiner,
                     onStatus = onStatus,
+                    pageActive = pageActive,
+                    onBusyChange = { modeBusy = it },
+                    onSwipeLockChange = { modeSwipeLock = it },
                     modifier = Modifier.fillMaxSize(),
                 )
                 RemoteMode.Presentation -> PresentationView(
@@ -434,6 +487,9 @@ fun RemoteScreen(
                     pcName = device.name,
                     core = core,
                     onStatus = onStatus,
+                    pageActive = pageActive,
+                    onBusyChange = { modeBusy = it },
+                    onSwipeLockChange = { modeSwipeLock = it },
                     modifier = Modifier.fillMaxSize(),
                 )
                 RemoteMode.Screen -> Column(
@@ -478,6 +534,12 @@ fun RemoteScreen(
                             showStreamQuality = false
                         }
                     }
+                    // The touchpad under the screen: watch the PC and move its pointer together.
+                    // While typing, the room goes to the screen and the field.
+                    val failedPc by core.pcMirrorCaptureFailed.collectAsStateWithLifecycle()
+                    val showTouchpad = screenControls.normal.touchpadVisible &&
+                        !screenFullScreen && sharedWindowId == null && failedPc != device.id &&
+                        !WindowInsets.isImeVisible
                     PcMirrorView(
                         pcId = device.id,
                         window = sharedWindowId,
@@ -495,21 +557,25 @@ fun RemoteScreen(
                         frameRate = streamFrameRate,
                         onStreamQuality = { showStreamQuality = true },
                         screenControls = screenControls,
-                        modifier = Modifier.weight(1f, fill = false).align(Alignment.CenterHorizontally),
+                        // With the touchpad on, the screen keeps its minimum free below it and
+                        // the touchpad then takes whatever the screen's picture didn't need.
+                        modifier = Modifier
+                            .then(
+                                if (showTouchpad) {
+                                    Modifier.leaveRoomBelow(TOUCHPAD_MIN_HEIGHT + 10.dp)
+                                } else {
+                                    Modifier.weight(1f, fill = false)
+                                },
+                            )
+                            .align(Alignment.CenterHorizontally),
                     )
-                    // The touchpad under the screen: watch the PC and move its pointer together.
-                    // While typing, the room goes to the screen and the field.
-                    val failedPc by core.pcMirrorCaptureFailed.collectAsStateWithLifecycle()
-                    if (screenControls.normal.touchpadVisible &&
-                        !screenFullScreen && sharedWindowId == null && failedPc != device.id &&
-                        !WindowInsets.isImeVisible
-                    ) {
+                    if (showTouchpad) {
                         TouchpadSurface(
                             pcId = device.id,
                             core = core,
                             sensitivity = sensitivity,
                             onStatus = onStatus,
-                            modifier = Modifier.fillMaxWidth().height(180.dp),
+                            modifier = Modifier.fillMaxWidth().weight(1f).heightIn(min = TOUCHPAD_MIN_HEIGHT),
                         )
                     }
                 }
@@ -672,15 +738,17 @@ private const val PC_SOURCE_PREVIEW_MAX_HEIGHT = 120
 
 @Composable
 private fun PcSourcePreview(bytes: ByteArray?) {
-    val image = remember(bytes) {
-        if (bytes == null || bytes.size !in 1..PC_SOURCE_PREVIEW_MAX_BYTES) null
-        else {
-            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-            if (bounds.outWidth in 1..PC_SOURCE_PREVIEW_MAX_WIDTH && bounds.outHeight in 1..PC_SOURCE_PREVIEW_MAX_HEIGHT) {
-                android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
-            } else null
-        }
+    val image = key(bytes) {
+        produceState<ImageBitmap?>(null) {
+            if (bytes == null || bytes.size !in 1..PC_SOURCE_PREVIEW_MAX_BYTES) return@produceState
+            value = withContext(Dispatchers.Default) {
+                val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                if (bounds.outWidth in 1..PC_SOURCE_PREVIEW_MAX_WIDTH && bounds.outHeight in 1..PC_SOURCE_PREVIEW_MAX_HEIGHT) {
+                    android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+                } else null
+            }
+        }.value
     }
     if (image != null) {
         Image(image, null, Modifier.fillMaxSize())
@@ -775,6 +843,25 @@ private fun StatusBanner(title: String?, text: String) {
     }
 }
 
+/** The least height the touchpad under the PC's screen gets; it grows into any room left. */
+private val TOUCHPAD_MIN_HEIGHT = 180.dp
+
+/**
+ * Measures within the room the column offers less [room], so whatever comes after it
+ * (here the touchpad) is always left at least that much.
+ */
+private fun Modifier.leaveRoomBelow(room: Dp): Modifier = layout { measurable, constraints ->
+    val max = if (constraints.hasBoundedHeight) {
+        (constraints.maxHeight - room.roundToPx()).coerceAtLeast(0)
+    } else {
+        constraints.maxHeight
+    }
+    val placeable = measurable.measure(
+        constraints.copy(minHeight = constraints.minHeight.coerceAtMost(max), maxHeight = max),
+    )
+    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+}
+
 /** The touchpad surface: moves, clicks, drags and scrolls the PC pointer. */
 @Composable
 private fun TouchpadSurface(
@@ -783,8 +870,11 @@ private fun TouchpadSurface(
     sensitivity: Float,
     onStatus: (Core.RemoteAccess) -> Unit,
     modifier: Modifier = Modifier,
+    onDraggingChange: (Boolean) -> Unit = {},
 ) {
     var dragging by remember { mutableStateOf(false) }
+    LaunchedEffect(dragging) { onDraggingChange(dragging) }
+    DisposableEffect(Unit) { onDispose { onDraggingChange(false) } }
     var touchPoint by remember { mutableStateOf<Offset?>(null) }
     val initialGestures = remember(core, pcId) {
         core.state.value.device(pcId)?.has("input.gestures") == true
@@ -801,53 +891,63 @@ private fun TouchpadSurface(
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Surface(
-            shape = MaterialTheme.shapes.extraLarge,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            border = BorderStroke(
-                width = if (dragging) 2.dp else 1.dp,
-                color = if (dragging) primaryColor else outlineColor,
-            ),
-            modifier = Modifier
-                .weight(1f)
-                .semantics { contentDescription = touchpadDesc }
-                .pointerInput(pcId, sensitivity, gestures) {
-                    touchpadGestures(
-                        pcId = pcId,
-                        core = core,
-                        sensitivity = sensitivity,
-                        onStatus = onStatus,
-                        onTouch = { touchPoint = it },
-                        onDragging = { dragging = it },
-                        gestures = gestures,
-                    )
-                },
-        ) {
-            Box(Modifier.fillMaxSize()) {
-                Canvas(Modifier.fillMaxSize()) {
-                    touchPoint?.let { pt ->
-                        drawCircle(
-                            color = primaryColor.copy(alpha = 0.22f),
-                            radius = 28.dp.toPx(),
-                            center = pt,
+        // The magnifier's pill sits over the pad's corner as a sibling, so its
+        // taps never reach the PC as clicks.
+        Box(Modifier.weight(1f).fillMaxHeight()) {
+            Surface(
+                shape = MaterialTheme.shapes.extraLarge,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                border = BorderStroke(
+                    width = if (dragging) 2.dp else 1.dp,
+                    color = if (dragging) primaryColor else outlineColor,
+                ),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .semantics { contentDescription = touchpadDesc }
+                    .pointerInput(pcId, sensitivity, gestures) {
+                        touchpadGestures(
+                            pcId = pcId,
+                            core = core,
+                            sensitivity = sensitivity,
+                            onStatus = onStatus,
+                            onTouch = { touchPoint = it },
+                            onDragging = { dragging = it },
+                            gestures = gestures,
                         )
-                        drawCircle(
-                            color = primaryColor.copy(alpha = 0.65f),
-                            radius = 6.dp.toPx(),
-                            center = pt,
-                        )
+                    },
+            ) {
+                Box(Modifier.fillMaxSize()) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        touchPoint?.let { pt ->
+                            drawCircle(
+                                color = primaryColor.copy(alpha = 0.22f),
+                                radius = 28.dp.toPx(),
+                                center = pt,
+                            )
+                            drawCircle(
+                                color = primaryColor.copy(alpha = 0.65f),
+                                radius = 6.dp.toPx(),
+                                center = pt,
+                            )
+                        }
                     }
+                    Text(
+                        stringResource(R.string.remote_touchpad_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(horizontal = 20.dp, vertical = 14.dp),
+                    )
                 }
-                Text(
-                    stringResource(R.string.remote_touchpad_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(horizontal = 20.dp, vertical = 14.dp),
-                )
             }
+            MagnifierControls(
+                pcId = pcId,
+                core = core,
+                onStatus = onStatus,
+                modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
+            )
         }
         ScrollWheelStrip(
             pcId = pcId,
@@ -869,9 +969,14 @@ private fun TouchpadView(
     canBeTouchpadOnly: Boolean,
     touchpadOnly: Boolean,
     onTouchpadOnly: (Boolean) -> Unit,
+    pageActive: Boolean = true,
+    onBusyChange: (Boolean) -> Unit = {},
+    onSwipeLockChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var showKeyboard by rememberSaveable { mutableStateOf(false) }
+    var dragging by remember { mutableStateOf(false) }
+    var dictating by remember { mutableStateOf(false) }
     // What's been typed since the last Enter: a real field, so the keyboard
     // keeps its page, autocorrects, and has something to delete.
     var typed by remember { mutableStateOf(TextFieldValue("")) }
@@ -880,6 +985,23 @@ private fun TouchpadView(
     val focusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
     val imeVisible = WindowInsets.isImeVisible
+
+    LaunchedEffect(pageActive) {
+        if (!pageActive) {
+            showKeyboard = false
+            keyboardController?.hide()
+        }
+    }
+    LaunchedEffect(dragging, showKeyboard, imeVisible, dictating) {
+        onBusyChange(dragging || showKeyboard || imeVisible || dictating)
+    }
+    LaunchedEffect(dragging) { onSwipeLockChange(dragging) }
+    DisposableEffect(Unit) {
+        onDispose {
+            onBusyChange(false)
+            onSwipeLockChange(false)
+        }
+    }
 
     LaunchedEffect(showKeyboard) {
         if (showKeyboard) {
@@ -908,6 +1030,7 @@ private fun TouchpadView(
                     core = core,
                     sensitivity = sensitivity,
                     onStatus = onStatus,
+                    onDraggingChange = { dragging = it },
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                 )
             }
@@ -1003,6 +1126,7 @@ private fun TouchpadView(
                     core = core,
                     utteranceJoiner = utteranceJoiner,
                     onStatus = onStatus,
+                    onActiveChange = { dictating = it },
                 )
 
                 // Special keys & modifiers bar (always accessible in Touchpad mode)
@@ -1079,6 +1203,7 @@ private fun TouchpadView(
                     core = core,
                     sensitivity = sensitivity,
                     onStatus = onStatus,
+                    onDraggingChange = { dragging = it },
                     modifier = Modifier.height(PAD_WHILE_TYPING).fillMaxWidth(),
                 )
             }
@@ -1103,6 +1228,9 @@ private fun AirMouseView(
     sensitivity: Float,
     utteranceJoiner: UtteranceJoiner,
     onStatus: (Core.RemoteAccess) -> Unit,
+    pageActive: Boolean = true,
+    onBusyChange: (Boolean) -> Unit = {},
+    onSwipeLockChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -1117,6 +1245,22 @@ private fun AirMouseView(
     var padHeld by remember { mutableStateOf(false) }
     var airLocked by remember(pcId) { mutableStateOf(false) }
     var pausedForGesture by remember { mutableStateOf(false) }
+    var dictating by remember { mutableStateOf(false) }
+    LaunchedEffect(pageActive) {
+        if (!pageActive) {
+            airLocked = false
+            padHeld = false
+            pausedForGesture = false
+        }
+    }
+    LaunchedEffect(padHeld, airLocked, dictating) { onBusyChange(padHeld || airLocked || dictating) }
+    LaunchedEffect(padHeld) { onSwipeLockChange(padHeld) }
+    DisposableEffect(Unit) {
+        onDispose {
+            onBusyChange(false)
+            onSwipeLockChange(false)
+        }
+    }
     var aimOffset by remember { mutableStateOf(Offset.Zero) }
     val filter = remember { AirMouseFilter() }
     val currentSensitivity by rememberUpdatedState(sensitivity)
@@ -1256,6 +1400,10 @@ private fun AirMouseView(
                                 // even when Keep aiming is on.
                                 pausedForGesture = pressedCount >= 2 || scrolled
                                 padHeld = hasGyro && pressedCount == 1 && !scrolled
+                                // Aiming owns horizontal motion too, even inside the Desk pager.
+                                if (padHeld && sumDx != 0f) {
+                                    for (i in changes.indices) if (changes[i].pressed) changes[i].consume()
+                                }
 
                                 if (pressedCount >= 2) {
                                     val avgDx = sumDx / pressedCount
@@ -1438,6 +1586,7 @@ private fun AirMouseView(
             core = core,
             utteranceJoiner = utteranceJoiner,
             onStatus = onStatus,
+            onActiveChange = { dictating = it },
         )
     }
 }
@@ -1463,11 +1612,15 @@ private fun VoiceTypingBar(
     core: Core,
     utteranceJoiner: UtteranceJoiner,
     onStatus: (Core.RemoteAccess) -> Unit,
+    onActiveChange: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
     var state by remember(pcId) { mutableStateOf<DictateState>(DictateState.Idle()) }
     var recognizer by remember { mutableStateOf<SpeechRecognizer?>(null) }
     var preferOnDevice by remember { mutableStateOf(true) }
+    val active = state is DictateState.Listening || state is DictateState.Typing
+    LaunchedEffect(active) { onActiveChange(active) }
+    DisposableEffect(Unit) { onDispose { onActiveChange(false) } }
 
     fun destroyRecognizer() {
         runCatching {
@@ -1969,12 +2122,31 @@ private fun PresentationView(
     pcName: String,
     core: Core,
     onStatus: (Core.RemoteAccess) -> Unit,
+    pageActive: Boolean = true,
+    onBusyChange: (Boolean) -> Unit = {},
+    onSwipeLockChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     var laserHeld by remember { mutableStateOf(false) }
     val laserXState = remember { mutableFloatStateOf(0.5f) }
     val laserYState = remember { mutableFloatStateOf(0.5f) }
+    LaunchedEffect(pageActive) {
+        if (!pageActive && laserHeld) {
+            laserHeld = false
+            core.remoteLaser(pcId, false)
+        }
+    }
+    LaunchedEffect(laserHeld) {
+        onBusyChange(laserHeld)
+        onSwipeLockChange(laserHeld)
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            onBusyChange(false)
+            onSwipeLockChange(false)
+        }
+    }
 
     // While held, say it again every second even if it hasn't moved: the PC
     // hides a dot that stops hearing from its phone.

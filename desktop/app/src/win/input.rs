@@ -553,6 +553,7 @@ fn resolve_key(key: &str) -> Option<(VIRTUAL_KEY, bool, &'static [KeyMod])> {
         "redo" => (VK_Y, false, CTRL),
         "select_all" => (VK_A, false, CTRL),
         "task_view" => (VK_TAB, false, WIN),
+        "win" | "meta" => (VK_LWIN, true, NONE),
         "enter" => (VK_RETURN, false, NONE),
         "backspace" => (VK_BACK, false, NONE),
         "tab" => (VK_TAB, false, NONE),
@@ -781,6 +782,19 @@ pub fn close_switcher() {
 }
 
 /// Presses `key` with `mods` held, then lets go of all in reverse.
+/// Steps Windows' own Magnifier with its keys: Win+Plus starts it or zooms
+/// in, Win+Minus zooms out, Win+Esc closes it (`crate::magnifier`'s fallback).
+pub fn magnifier_keys(action: nectarlink_core::MagnifyAction) {
+    use nectarlink_core::MagnifyAction;
+    use windows::Win32::UI::Input::KeyboardAndMouse::{VK_OEM_MINUS, VK_OEM_PLUS};
+    let key = match action {
+        MagnifyAction::In => VK_OEM_PLUS,
+        MagnifyAction::Out => VK_OEM_MINUS,
+        MagnifyAction::Off => VK_ESCAPE,
+    };
+    combo(&[VK_LWIN], key);
+}
+
 fn combo(mods: &[VIRTUAL_KEY], key: VIRTUAL_KEY) {
     let extended = |vk: VIRTUAL_KEY| vk == VK_LWIN || vk == VK_LEFT || vk == VK_RIGHT;
     let mut inputs = Vec::with_capacity(mods.len() * 2 + 2);
@@ -984,6 +998,9 @@ mod tests {
 
     #[test]
     fn resolves_named_keys_and_shortcuts() {
+        for key in ["win", "meta"] {
+            assert_eq!(resolve_key(key), Some((VK_LWIN, true, &[][..])));
+        }
         assert_eq!(resolve_key("enter"), Some((VK_RETURN, false, &[][..])));
         assert_eq!(resolve_key("up"), Some((VK_UP, true, &[][..])));
         assert_eq!(resolve_key("copy"), Some((VK_C, false, &[KeyMod::Ctrl][..])));

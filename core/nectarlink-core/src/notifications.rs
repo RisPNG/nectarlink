@@ -16,7 +16,7 @@ use std::{
 use nectarlink_protocol::{
     DeviceId, Envelope, ErrorCode,
     messages::{
-        Notification, NotifyAction, NotifyHide, NotifyHold, NotifyKey, NotifySnapshot,
+        DeviceKind, Notification, NotifyAction, NotifyHide, NotifyHold, NotifyKey, NotifySnapshot,
         notify_limits::SNAPSHOT_ITEMS, types,
     },
 };
@@ -482,13 +482,19 @@ impl Shared {
     }
 
     /// Whether `peer` shows this device's notifications: a PC does, and a
-    /// phone or tablet that offers `notify.show`.
+    /// phone or tablet that offers `notify.show`. A server without a screen
+    /// (#731) never does: nobody would read them there.
     pub(crate) fn shows_notifications(&self, peer: &DeviceId) -> bool {
-        self.store
-            .peer(peer)
-            .ok()
-            .flatten()
-            .is_some_and(|p| role_of(&p.info) == Some(Role::Desktop) || p.caps.contains(SHOW))
+        self.store.peer(peer).ok().flatten().is_some_and(|p| {
+            p.info.kind != DeviceKind::Server
+                && (role_of(&p.info) == Some(Role::Desktop) || p.caps.contains(SHOW))
+        })
+    }
+
+    /// Whether this device is a server without a screen (#731), which keeps
+    /// no phone's notifications, even from a phone too old to know it.
+    fn is_headless(&self) -> bool {
+        self.local.read().unwrap_or_else(|e| e.into_inner()).device.kind == DeviceKind::Server
     }
 
     /// On a phone: the apps `peer` hides, whose notifications stay here.
@@ -641,7 +647,56 @@ impl Shared {
 /// pictures and conversation avatars included. A repost that alerts on the
 /// phone still goes, so the PC can alert too.
 fn unchanged_repost(before: &Notification, now: &Notification) -> bool {
-    now.silent && *before == Notification { silent: before.silent, sounded: before.sounded, ..now.clone() }
+    if !now.silent {
+        return false;
+    }
+    let Notification {
+        key: b_key,
+        app: b_app,
+        app_name: b_app_name,
+        title: b_title,
+        text: b_text,
+        sub: b_sub,
+        when: b_when,
+        actions: b_actions,
+        silent: _,
+        sounded: _,
+        ongoing: b_ongoing,
+        icon: b_icon,
+        image: b_image,
+        live: b_live,
+        conversation: b_conversation,
+    } = before;
+    let Notification {
+        key: n_key,
+        app: n_app,
+        app_name: n_app_name,
+        title: n_title,
+        text: n_text,
+        sub: n_sub,
+        when: n_when,
+        actions: n_actions,
+        silent: _,
+        sounded: _,
+        ongoing: n_ongoing,
+        icon: n_icon,
+        image: n_image,
+        live: n_live,
+        conversation: n_conversation,
+    } = now;
+    b_when == n_when
+        && b_ongoing == n_ongoing
+        && b_key == n_key
+        && b_app == n_app
+        && b_app_name == n_app_name
+        && b_title == n_title
+        && b_text == n_text
+        && b_sub == n_sub
+        && b_actions == n_actions
+        && b_live == n_live
+        && b_icon == n_icon
+        && b_image == n_image
+        && b_conversation == n_conversation
 }
 
 /// Runs a conversation write on a blocking thread and gives back the thread it
@@ -659,6 +714,18 @@ async fn on_store(
 /// Handles a `notify.*` message on a session. Returns false for other types.
 pub(crate) async fn handle(shared: &Arc<Shared>, session: &Arc<Session>, env: &Envelope) -> Result<bool> {
     let peer = session.peer;
+    // A server without a screen (#731) shows nothing and keeps nothing: an
+    // older phone that takes it for a PC still sends, so it is dropped here.
+    if matches!(
+        env.t.as_str(),
+        types::NOTIFY_SNAPSHOT
+            | types::NOTIFY_POSTED
+            | types::NOTIFY_POSTED_SAME_PICTURES
+            | types::NOTIFY_REMOVED
+    ) && shared.is_headless()
+    {
+        return Ok(true);
+    }
     match env.t.as_str() {
         // ---- On the PC ----
         types::NOTIFY_SNAPSHOT => {
@@ -1012,5 +1079,37 @@ mod tests {
         assert!(feed.post(notification("On its way", true)).is_some());
         feed.remove("0|com.example|1|null|10001");
         assert!(feed.post(notification("On its way", true)).is_some());
+    }
+
+    #[test]
+    fn unchanged_repost_ignores_only_silent_and_sounded() {
+        let mut before = with_pictures("On its way", 1, 7);
+        before.silent = false;
+        before.sounded = true;
+
+        let mut now = before.clone();
+        now.silent = true;
+        now.sounded = false;
+        assert!(unchanged_repost(&before, &now));
+
+        now.silent = false;
+        assert!(!unchanged_repost(&before, &now), "alerting reposts must go");
+
+        now.silent = true;
+        let mut diff_ongoing = now.clone();
+        diff_ongoing.ongoing = !before.ongoing;
+        assert!(!unchanged_repost(&before, &diff_ongoing));
+
+        let mut diff_when = now.clone();
+        diff_when.when += 1;
+        assert!(!unchanged_repost(&before, &diff_when));
+
+        let mut diff_sub = now.clone();
+        diff_sub.sub = Some("extra".into());
+        assert!(!unchanged_repost(&before, &diff_sub));
+
+        let mut diff_image = now.clone();
+        diff_image.image = Some(vec![0xFF, 0xD8, 9]);
+        assert!(!unchanged_repost(&before, &diff_image));
     }
 }

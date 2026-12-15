@@ -226,6 +226,19 @@ private fun ColumnScope.CustomizeBody(
         hint = stringResource(R.string.desk_night_auto_hint),
     ) { onStyle(style.copy(autoNight = it)) }
 
+    SectionLabel(stringResource(R.string.desk_auto_return))
+    DeskSegmented(
+        options = listOf(
+            DeskStyle.AutoReturn.Off to stringResource(R.string.desk_auto_return_off),
+            DeskStyle.AutoReturn.Seconds45 to stringResource(R.string.desk_auto_return_45s),
+            DeskStyle.AutoReturn.Seconds90 to stringResource(R.string.desk_auto_return_90s),
+            DeskStyle.AutoReturn.Minutes3 to stringResource(R.string.desk_auto_return_3m),
+        ),
+        selected = style.autoReturn,
+        onSelect = { onStyle(style.copy(autoReturn = it)) },
+    )
+    Note(stringResource(R.string.desk_auto_return_note))
+
     SectionLabel(stringResource(R.string.desk_section_battery))
     var open by remember { mutableStateOf(false) }
     val summary = when {
@@ -263,7 +276,11 @@ private fun ColumnScope.CustomizeBody(
             Modifier
                 .fillMaxWidth()
                 .padding(top = 2.dp, bottom = 6.dp)
-                .drawBehind { drawRect(rule, size = Size(2.dp.toPx(), size.height)) }
+                .drawBehind {
+                    val width = 2.dp.toPx()
+                    val x = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) size.width - width else 0f
+                    drawRect(rule, topLeft = androidx.compose.ui.geometry.Offset(x, 0f), size = Size(width, size.height))
+                }
                 .padding(start = 16.dp),
         ) {
             BatteryLimitsControls(limits = limits, onChange = onLimits)

@@ -11,6 +11,13 @@ Item {
     width: 1100
     height: 900
 
+    Item {
+        id: mirrored
+        anchors.fill: parent
+        LayoutMirroring.enabled: true
+        LayoutMirroring.childrenInherit: true
+    }
+
     Component {
         id: pageComponent
         HomePage {
@@ -31,8 +38,8 @@ Item {
             "typeOnPhone", "webcam"
         ]
 
-        function addPhone(path) {
-            DeviceList.append({
+        function addPhone(path, changes) {
+            const row = {
                 deviceId: "phone-1", name: "Pixel 9", rawName: "Pixel 9", hasNickname: false,
                 kind: "phone", os: "android", osVersion: "15", model: "Pixel 9", online: true,
                 path: path || "lan", rttMs: 12, battery: 80, charging: false, batteryPlugged: "",
@@ -40,7 +47,10 @@ Item {
                 lastSeen: 0, pairedAt: 0, accent: "", screen: "", reconnect: true,
                 proximity: "", proximityReason: "", notifyHeldAway: false, awayNotify: true,
                 awayControl: true, proximityLevel: "room", proximityRssi: -999
-            })
+            }
+            for (const key in (changes || {}))
+                row[key] = changes[key]
+            DeviceList.append(row)
             DeviceList.revision += 1
         }
 
@@ -96,6 +106,11 @@ Item {
             DeviceList.revision += 1
             Preferences.resetHomeStub()
             TransferList.sendQueue = "[]"
+            MediaList.clear()
+            MediaList.revision += 1
+            Preferences.theme = "bloom"
+            Preferences.textSize = 100
+            AppController.doctorRuns = 0
         }
 
         function find(item, name) {
@@ -112,6 +127,29 @@ Item {
             return null
         }
 
+        function test_mirrored_tile_keeps_its_two_icons_apart() {
+            addPhone()
+            AppController.featureStates = ({ "files.send": { state: "available" } })
+            AppController.capsRevision += 1
+            const page = createTemporaryObject(pageComponent, mirrored)
+            tryCompare(page, "currentDeviceId", "phone-1")
+            const quick = frames(page, {})["quickActions"]
+            function folderButton(item) {
+                if (item.objectName === "actionTileSide" && item.iconPath === Icons.folder && item.visible)
+                    return item
+                for (const child of item.children) {
+                    const found = folderButton(child)
+                    if (found) return found
+                }
+                return null
+            }
+            tryVerify(() => !!folderButton(quick))
+            const side = folderButton(quick)
+            const icon = find(side.parent, "actionTileIcon")
+            verify(icon)
+            tryVerify(() => icon.mapToItem(side, 0, 0).x >= side.width)
+        }
+
         function test_loads_without_script_errors() {
             failOnWarning(/ReferenceError/)
             failOnWarning(/TypeError/)
@@ -123,6 +161,23 @@ Item {
             const page = make()
             wait(200)
             compare(page.currentDeviceId, "phone-1")
+        }
+
+        function test_switching_phones_keeps_only_one_grid_and_all_phone_ids() {
+            addPhone()
+            addPhone("lan", { deviceId: "phone-2", name: "Second" })
+            addPhone("lan", { deviceId: "pc", kind: "desktop", os: "linux" })
+            const page = make()
+            compare(page.phoneIds(), ["phone-1", "phone-2"])
+            compare(findChild(page, "homeNotifications").model.previewDevice, "phone-1")
+            page.current = 1
+            tryCompare(page, "currentDeviceId", "phone-2")
+            compare(findChild(page, "homeNotifications").model.previewDevice, "phone-2")
+            compare(NotificationList.previewDevice, "")
+            page.current = 2
+            tryCompare(page, "currentDeviceId", "pc")
+            tryVerify(() => !findChild(page, "homeNotifications"))
+            compare(Object.keys(frames(page, {})).length, 0)
         }
 
         function test_a_phone_has_every_home_card() {
@@ -180,6 +235,142 @@ Item {
             tryVerify(() => !all["call"].visible)
             TransferList.clear()
             TransferList.active = 0
+        }
+
+        // A phone's Home, the one with the webcam's controls on it.
+        function deviceHome(item) {
+            if (!item)
+                return null
+            if (typeof item.pickWebcam === "function")
+                return item
+            const kids = item.children
+            for (let i = 0; i < kids.length; i++) {
+                const found = deviceHome(kids[i])
+                if (found)
+                    return found
+            }
+            return null
+        }
+
+        // #1351: the webcam starts, stops and switches source from Home.
+        function test_the_webcam_switches_source_from_home() {
+            addPhone()
+            AppController.featureStates = ({ "camera.webcam_screen": { state: "available" } })
+            AppController.capsRevision += 1
+            const page = make()
+            tryCompare(page, "currentDeviceId", "phone-1")
+            const home = deviceHome(page)
+            verify(home, "the phone's Home has the webcam's controls")
+            Webcam.reset()
+            Webcam.phase = "idle"
+            verify(!home.webcamOn)
+
+            const keys = home.webcamEntries(true).filter(e => !e.separator).map(e => e.key)
+            compare(keys, ["source:camera", "source:screen", "windows", "chooseVideo", "window", "settings"])
+
+            home.pickWebcam("source:screen")
+            compare(Webcam.sourceSelects, ["screen"])
+            compare(Webcam.selectedPhones, ["phone-1"])
+            compare(Webcam.starts, ["phone-1"], "a phone's source comes from this phone")
+
+            Webcam.pcWindows = JSON.stringify([{ id: "w1", title: "Slides" }])
+            compare(home.webcamWindowEntries().map(e => e.key), ["window:w1"])
+            home.pickWebcam("window:w1")
+            compare(Webcam.selectedPcWindows[0].id, "w1")
+            compare(Webcam.starts, ["phone-1", ""], "a window on this PC belongs to no phone")
+
+            Webcam.phase = "streaming"
+            Webcam.activeSource = "pc_window"
+            Webcam.activeDevice = ""
+            verify(home.webcamOn, "a window streaming shows on the phone's Home")
+            home.pickWebcam("window:w1")
+            compare(Webcam.starts.length, 2, "the same source again doesn't start it again")
+            verify(home.webcamEntries(true).every(e => e.key !== "window"), "no camera window for a PC window")
+            compare(home.webcamSourceLabel("pc_window"), "Window: Slides")
+
+            home.pickWebcam("settings")
+            compare(AppController.highlightTarget, "settings:camera")
+            AppController.highlightTarget = ""
+            Webcam.reset()
+        }
+
+        function test_the_webcam_tile_starts_the_source_chosen_last() {
+            addPhone()
+            const page = make()
+            tryCompare(page, "currentDeviceId", "phone-1")
+            const home = deviceHome(page)
+            Webcam.reset()
+            Webcam.phase = "idle"
+            Webcam.source = "pc_window"
+            compare(home.webcamNext(), "camera")
+            home.startWebcam()
+            compare(Webcam.sourceSelects, [], "no window picked yet: this phone's camera, the setting kept")
+            compare(Webcam.starts, ["phone-1"])
+
+            Webcam.reset()
+            Webcam.phase = "idle"
+            Webcam.source = "screen"
+            compare(home.webcamNext(), "camera", "this phone can't share its screen as a webcam")
+            home.startWebcam()
+            compare(Webcam.sourceSelects, [], "Phone screen stays chosen for the phones that can")
+            compare(Webcam.starts, ["phone-1"])
+
+            Webcam.reset()
+            Webcam.phase = "idle"
+            Webcam.source = "pc_window"
+            Webcam.pcWindowId = "w1"
+            home.startWebcam()
+            compare(Webcam.sourceSelects, ["pc_window"])
+            compare(Webcam.starts, [""])
+            Webcam.reset()
+        }
+
+        function test_the_webcam_menu_takes_the_keyboard_and_gives_it_back() {
+            addPhone()
+            const page = make()
+            tryCompare(page, "currentDeviceId", "phone-1")
+            const home = deviceHome(page)
+            Webcam.reset()
+            Webcam.phase = "idle"
+            const menu = find(page, "homeWebcamMenu")
+            home.openWebcamMenu(home, 0, 20, true, false)
+            verify(menu.opened)
+            verify(!menu.fromKeyboard, "a click")
+            compare(menu.returnFocus, null, "a click leaves focus where it was")
+            menu.close()
+
+            home.openWebcamMenu(home, 0, 20, true, true)
+            verify(menu.opened)
+            verify(menu.fromKeyboard, "from the keyboard")
+            compare(menu.returnFocus, home, "Esc gives focus back to the button")
+            menu.chosen("windows")
+            tryVerify(() => menu.opened && menu.returnFocus === home, 1000,
+                      "the window list opens the same way, still giving focus back")
+            menu.close()
+            compare(menu.from, home, "a pick gives focus back to the button too")
+            Webcam.reset()
+        }
+
+        function test_the_webcam_menu_opens_the_window_list() {
+            addPhone()
+            const page = make()
+            tryCompare(page, "currentDeviceId", "phone-1")
+            const home = deviceHome(page)
+            Webcam.reset()
+            Webcam.phase = "idle"
+            Webcam.pcWindows = JSON.stringify([{ id: "w1", title: "Slides" }, { id: "w2", title: "Notes" }])
+            const menu = find(page, "homeWebcamMenu")
+            verify(menu)
+            const refreshes = Webcam.refreshWindowsCalls
+            home.openWebcamMenu(home, 10, 10, true)
+            verify(menu.opened)
+            compare(Webcam.refreshWindowsCalls, refreshes + 1, "the windows are listed again")
+            menu.chosen("windows")
+            tryVerify(() => menu.opened && menu.entries.length === 2 && menu.entries[1].label === "Notes")
+            menu.close()
+            Webcam.pcWindows = "[]"
+            compare(home.webcamWindowEntries()[0].enabled, false, "none open: said so")
+            Webcam.reset()
         }
 
         // Nightly 6 on Windows 11: Send files on Home opened nothing and
@@ -315,6 +506,115 @@ Item {
             verify(chip.width < chip.implicitWidth, "the long line is cut short: " + chip.width + " of " + chip.implicitWidth)
         }
 
+        function test_the_link_chip_names_how_the_phone_is_reached_data() {
+            return [
+                { tag: "Wi-Fi", path: "lan", rttMs: 12, wifiBars: 3, cellBars: 2, text: "Wi‑Fi · 12 ms" },
+                { tag: "hotspot", path: "lan", rttMs: 12, wifiBars: -1, cellBars: 3, text: "Hotspot · 12 ms" },
+                { tag: "hotspot, no round trip yet", path: "lan", rttMs: 0, wifiBars: -1, cellBars: 3, text: "Hotspot" },
+                { tag: "away on mobile data", path: "relay", rttMs: 80, wifiBars: -1, cellBars: 3, text: "Away · 80 ms" },
+                { tag: "USB on mobile data", path: "usb", rttMs: 2, wifiBars: -1, cellBars: 3, text: "USB · 2 ms" }
+            ]
+        }
+
+        // On the phone's own hotspot the phone isn't on Wi-Fi, but the chip
+        // says Hotspot, never its mobile network such as 5G (#1351).
+        function test_the_link_chip_names_how_the_phone_is_reached(data) {
+            addPhone(data.path, { rttMs: data.rttMs, wifiBars: data.wifiBars, cellBars: data.cellBars, cellType: "5G" })
+            const page = make()
+            const device = frames(page, {})["device"]
+            tryVerify(() => device.visible)
+            const chip = find(device, "linkChip")
+            verify(chip)
+            tryCompare(chip, "text", data.text)
+            verify(chip.text.indexOf("5G") < 0, "the phone's mobile network isn't the link")
+        }
+
+        function rectOf(item, page) {
+            const p = item.mapToItem(page, 0, 0)
+            return { x: p.x, y: p.y, w: item.width, h: item.height }
+        }
+
+        function overlaps(a, b) {
+            return a.x < b.x + b.w - 0.5 && b.x < a.x + a.w - 0.5
+                && a.y < b.y + b.h - 0.5 && b.y < a.y + a.h - 0.5
+        }
+
+        function test_offline_actions_stay_clear_of_now_playing_data() {
+            const rows = []
+            const themes = ["bloom", "hive", "graphite", "glass", "fluent"]
+            for (const theme of themes)
+                for (const textSize of [100, 150])
+                    for (const size of ["m", "l"])
+                        rows.push({ tag: theme + " " + textSize + "% " + size, theme: theme, textSize: textSize, size: size })
+            return rows
+        }
+
+        // Offline with something playing (#1366): "Stop reconnecting" and
+        // "Troubleshoot" sit on their own row, both readable and clickable,
+        // never on Now playing.
+        function test_offline_actions_stay_clear_of_now_playing(data) {
+            Preferences.theme = data.theme
+            Preferences.textSize = data.textSize
+            addPhone("lan", { online: false, reconnect: true, lastSeen: 1700000000, wifiBars: -1 })
+            MediaList.append({
+                deviceId: "phone-1", playerId: "spotify", app: "Spotify",
+                title: "A song with a rather long title", artist: "Artist", art: "",
+                playing: true, canPlay: true, canPause: true, canNext: true, canPrevious: true,
+                canSeek: true, duration: 196000, position: 1000, positionAt: 0
+            })
+            MediaList.revision += 1
+            const page = make()
+            const device = frames(page, {})["device"]
+            tryVerify(() => device.visible)
+            device.controller.setSize("device", data.size)
+            tryCompare(device, "size", data.size)
+
+            const actions = find(device, "deviceOfflineActions")
+            const chip = find(device, "stopReconnectingChip")
+            const button = find(device, "offlineActionButton")
+            const info = find(device, "deviceInfo")
+            const divider = find(device, "deviceDivider")
+            const player = find(device, "devicePlayer")
+            verify(actions && chip && button && info && divider && player)
+            tryVerify(() => actions.visible && chip.visible && button.visible)
+            tryVerify(() => player.height > 0, 2000, "Now playing shows")
+            compare(chip.text, "Stop reconnecting")
+            compare(button.text, "Troubleshoot")
+            verify(chip.width > 0 && button.width > 0)
+
+            const playerRect = rectOf(player, page)
+            const chipRect = rectOf(chip, page)
+            const buttonRect = rectOf(button, page)
+            const infoRight = info.mapToItem(page, info.width, 0).x
+            verify(!overlaps(chipRect, playerRect), "Stop reconnecting stays off Now playing")
+            verify(!overlaps(buttonRect, playerRect), "Troubleshoot stays off Now playing")
+            verify(!overlaps(chipRect, buttonRect), "the two don't cover each other")
+            verify(chipRect.x + chipRect.w <= infoRight + 0.5, "Stop reconnecting stays in the details")
+            verify(buttonRect.x + buttonRect.w <= infoRight + 0.5, "Troubleshoot stays in the details")
+            if (divider.width === 1) {
+                const line = divider.mapToItem(page, 0, 0).x
+                verify(chipRect.x + chipRect.w < line, "Stop reconnecting ends before the line")
+                verify(buttonRect.x + buttonRect.w < line, "Troubleshoot ends before the line")
+            }
+
+            // What's under each one's middle is that one, not the player.
+            mouseClick(button)
+            compare(AppController.doctorRuns, 1, "Troubleshoot takes the click")
+        }
+
+        // Online, the row isn't there and Disconnect stays by the link chip.
+        function test_online_has_no_offline_actions() {
+            addPhone()
+            const page = make()
+            const device = frames(page, {})["device"]
+            tryVerify(() => device.visible)
+            const actions = find(device, "deviceOfflineActions")
+            verify(actions)
+            verify(!actions.visible)
+            verify(shownTexts(device, []).indexOf("Disconnect") >= 0, "Disconnect shows while online")
+            verify(shownTexts(device, []).indexOf("Stop reconnecting") < 0)
+        }
+
         // Over Bluetooth a picture waits for Wi-Fi or a cable, not for the phone.
         function test_a_queued_picture_over_bluetooth_waits_for_wifi() {
             addPhone("bluetooth")
@@ -401,6 +701,60 @@ Item {
                 AppController.clipboardHistory = "[]"
                 AppController.shelfCalls = []
             }
+        }
+
+        // Two quick taps on an item, so its TapHandler sees a double tap. Not
+        // mouseDoubleClickSequence: QtTest moves its mouse clock on by 500 ms
+        // after every release, past the double-click interval, so a TapHandler
+        // never counts a second mouse tap (it ignores the synthetic DblClick).
+        // Touch events carry real timestamps.
+        function doubleTap(item) {
+            for (let i = 0; i < 2; i++) {
+                touchEvent(item).press(0, item, item.width / 2, item.height / 2).commit()
+                touchEvent(item).release(0, item, item.width / 2, item.height / 2).commit()
+            }
+        }
+
+        // #1285: double-clicking an item in Home's clipboard history sheet copies it,
+        // while single-clicking leaves it alone.
+        function test_double_click_copies_clipboard_history_sheet_item() {
+            addPhone()
+            const page = make()
+            const sheet = findChild(page, "homeClipboardSheet")
+            verify(sheet !== null)
+            const textClip = { id: "c1", kind: "text", text: "copy me", pinned: false, timestamp: 1, incoming: true }
+            const imgClip = { id: "c2", kind: "image", text: "", imageDataUrl: "", pinned: false, timestamp: 2, incoming: false }
+            AppController.shelfCalls = []
+            try {
+                AppController.clipboardHistory = JSON.stringify([textClip, imgClip])
+                sheet.open()
+                tryVerify(() => sheet.opened, 2000, "the sheet opens")
+                const textArea = findChild(sheet, "homeClipCopyArea_c1")
+                const imgArea = findChild(sheet, "homeClipCopyArea_c2")
+                verify(textArea !== null && imgArea !== null)
+                waitForRendering(textArea)
+
+                mouseClick(imgArea)
+                compare(AppController.shelfCalls.length, 0)
+
+                doubleTap(textArea)
+                doubleTap(imgArea)
+                compare(
+                    AppController.shelfCalls.filter(c => c.name === "copyClip").map(c => c.args),
+                    [["c1"], ["c2"]]
+                )
+            } finally {
+                sheet.close()
+                AppController.clipboardHistory = "[]"
+                AppController.shelfCalls = []
+            }
+        }
+
+        function test_nickname_input_is_accessible() {
+            const page = make()
+            const input = findChild(page, "nicknameInput")
+            verify(input !== null)
+            compare(input.Accessible.name, "Phone nickname")
         }
     }
 }

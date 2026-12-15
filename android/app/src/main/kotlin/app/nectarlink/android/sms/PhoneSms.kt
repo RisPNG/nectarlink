@@ -64,7 +64,7 @@ internal class PhoneSms(context: Context, private val onChange: () -> Unit) {
         }.onFailure {
             observer?.let { obs -> runCatching { resolver.unregisterContentObserver(obs) } }
             observer = null
-            Log.w(TAG, "couldn't watch messages", it)
+            Log.w(TAG, "couldn't watch messages: ${it.javaClass.name}")
         }
     }
 
@@ -415,7 +415,7 @@ internal class PhoneSms(context: Context, private val onChange: () -> Unit) {
                 CallSim(id = info.subscriptionId.toString(), label = label, isDefault = info.subscriptionId == default)
             }
         }.getOrElse {
-            Log.w(TAG, "can't list the SIMs", it)
+            Log.w(TAG, "can't list the SIMs: ${it.javaClass.name}")
             emptyList()
         }
     }
@@ -423,7 +423,7 @@ internal class PhoneSms(context: Context, private val onChange: () -> Unit) {
     private inline fun <T> guarded(fallback: T, block: () -> T): T = try {
         block()
     } catch (e: Exception) {
-        Log.w(TAG, "can't read or send messages", e)
+        Log.w(TAG, "can't read or send messages: ${e.javaClass.name}")
         fallback
     }
 
@@ -525,11 +525,11 @@ internal class PhoneSms(context: Context, private val onChange: () -> Unit) {
         private const val PDU_TO = 151
         private const val MAX_SIM_LABEL = 64
 
-        val permissions: Array<String> = arrayOf(
+        private val required = arrayOf(
             Manifest.permission.READ_SMS,
             Manifest.permission.SEND_SMS,
-            Manifest.permission.READ_CONTACTS,
         )
+        val permissions get() = required.copyOf()
 
         private fun granted(context: Context, permission: String) =
             ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
@@ -592,7 +592,7 @@ internal class PhoneSms(context: Context, private val onChange: () -> Unit) {
             }
         }
 
-        fun hasAll(context: Context) = permissions.all { granted(context, it) }
+        fun hasAll(context: Context) = required.all { granted(context, it) }
 
         /**
          * Checks whether `Telephony.Sms` already contains a message with `body`
@@ -658,7 +658,7 @@ internal class PhoneSms(context: Context, private val onChange: () -> Unit) {
                 }
             }
         } catch (e: Exception) {
-            Log.w(TAG, "can't send message", e)
+            Log.w(TAG, "can't send message: ${e.javaClass.name}")
             false
         }
 
@@ -683,7 +683,7 @@ internal class PhoneSms(context: Context, private val onChange: () -> Unit) {
                 else -> sendMms(context, managerFor(context, sim), recipients, body, attachments)
             }
         } catch (e: Exception) {
-            Log.w(TAG, "can't send group message", e)
+            Log.w(TAG, "can't send group message: ${e.javaClass.name}")
             false
         }
 

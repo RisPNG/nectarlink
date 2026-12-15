@@ -104,7 +104,14 @@ impl EdgeWatch {
             return false;
         }
         let at_edge = from_edge <= 0;
-        let steady = self.last.is_some_and(|(lx, ly)| lx == x && (ly - y).abs() <= PUSH_DRIFT);
+        // A low-level hook can report a different overshoot on every push.
+        let steady = self.last.is_some_and(|(lx, ly)| {
+            let was_at_edge = match self.side {
+                Side::Left => lx <= bounds.left,
+                Side::Right => lx >= bounds.right - 1,
+            };
+            was_at_edge && (ly - y).abs() <= PUSH_DRIFT
+        });
         self.pushes = match (at_edge, steady) {
             (true, true) => self.pushes.saturating_add(1),
             (true, false) => 1,
@@ -131,6 +138,33 @@ pub fn at_fraction(fraction: f32, top: i32, bottom: i32) -> i32 {
     top + (fraction.clamp(0.0, 1.0) * span).round() as i32
 }
 
+/// Where the PC's cursor comes back from the phone: on the edge it went over
+/// at (`edge`, a point on the PC's screens), `fraction` of the way down
+/// `screen`, the screen it went over from, so it's as far down that edge as
+/// the phone's pointer was down its own (#1329). Without a height (the phone
+/// was lost), where it went over.
+pub fn return_point(edge: (i32, i32), fraction: Option<f32>, screen: Bounds) -> (i32, i32) {
+    match fraction {
+        Some(f) => (edge.0, at_fraction(f, screen.top, screen.bottom)),
+        None => edge,
+    }
+}
+
+/// Whether the window under the PC's held cursor hides it (#1329): only
+/// while the mouse is on the phone and "Hide the PC pointer while it's on
+/// the phone" is on.
+///
+/// Nothing system-wide changes for it. The cursor is hidden only while it's
+/// over that window of ours, so it shows again whenever that's no longer
+/// so: the mouse coming back (the cursor goes to the edge first, then the
+/// window goes), the phone going away, the hook thread ending, NectarLink
+/// quitting or crashing (the window goes with it), Windows dropping a
+/// hook that was slow to answer (the mouse moves the cursor off the window
+/// again), and the secure desktop or the lock screen, which draw their own.
+pub fn hides_cursor(on_phone: bool, setting: bool) -> bool {
+    on_phone && setting
+}
+
 /// How long after the mouse comes back from the phone, in ms, a move Windows
 /// worked out from where the cursor was held is still caught.
 pub const RETURN_GUARD_MS: u32 = 250;
@@ -150,6 +184,16 @@ pub fn held_move(pt: (i32, i32), cursor: (i32, i32), park: (i32, i32)) -> bool {
         dx * dx + dy * dy
     };
     cursor != park && distance(pt, park) < distance(pt, cursor)
+}
+
+/// The reverse of `held_move`: ignore moves still based at the edge until
+/// the first one based at the parked cursor (the origin of these deltas).
+pub fn queued_edge_move(edge: &mut Option<(i32, i32)>, delta: (i32, i32)) -> bool {
+    if edge.is_some_and(|old| held_move(delta, (0, 0), old)) {
+        return true;
+    }
+    *edge = None;
+    false
 }
 
 /// Adds `more` to a move waiting to go to the phone (with the same buttons
@@ -799,6 +843,16 @@ mod tests {
     }
 
     #[test]
+    fn three_steady_pushes_can_overshoot_by_different_amounts() {
+        for (side, [a, b, c]) in [(Side::Right, [2559, 2565, 2561]), (Side::Left, [-1925, -1920, -1923])] {
+            let mut watch = EdgeWatch::new(side);
+            assert!(!watch.moved(a, 300, SCREEN));
+            assert!(!watch.moved(b, 301, SCREEN));
+            assert!(watch.moved(c, 300, SCREEN));
+        }
+    }
+
+    #[test]
     fn a_local_drag_interrupts_the_edge_push() {
         let mut watch = EdgeWatch::new(Side::Right);
         assert!(!watch.moved(2559, 700, SCREEN));
@@ -832,6 +886,35 @@ mod tests {
     }
 
     #[test]
+    fn the_cursor_comes_back_on_the_edge_it_left_at_the_height_it_left_the_phone_at() {
+        let main = Bounds { left: 0, top: 0, right: 1920, bottom: 1080 };
+        // Over the left edge, a third of the way down; back at the top of
+        // the phone's edge, and at the bottom.
+        assert_eq!(return_point((0, 360), Some(0.0), main), (0, 0));
+        assert_eq!(return_point((0, 360), Some(1.0), main), (0, 1079));
+        assert_eq!(return_point((0, 360), Some(0.5), main), (0, 540));
+        // Over the right edge of the right-hand screen of two.
+        let right = Bounds { left: 1920, top: -200, right: 4480, bottom: 1240 };
+        assert_eq!(return_point((4479, 100), Some(0.25), right), (4479, 160));
+        // Never past the screen, whatever the phone said.
+        assert_eq!(return_point((4479, 100), Some(1.5), right), (4479, 1239));
+        assert_eq!(return_point((4479, 100), Some(-0.5), right), (4479, -200));
+        // The phone went away: where it went over.
+        assert_eq!(return_point((0, 360), None, main), (0, 360));
+    }
+
+    #[test]
+    fn the_cursor_hides_only_while_the_mouse_is_on_the_phone_and_the_setting_is_on() {
+        // The mouse goes over: hidden, unless the setting is off.
+        assert!(hides_cursor(true, true));
+        assert!(!hides_cursor(true, false));
+        // Every way back to the PC (at the edge, Ctrl+Alt+Esc, the phone
+        // lost, stopped) clears "on the phone": shown again, whatever the setting.
+        assert!(!hides_cursor(false, true));
+        assert!(!hides_cursor(false, false));
+    }
+
+    #[test]
     fn the_mouse_comes_back_at_the_height_it_left_the_phone_at() {
         // A 1080x2400 phone beside a 1920x1080 screen: 10% down the phone's
         // edge is 10% down the screen's, not the middle of the screen.
@@ -846,6 +929,17 @@ mod tests {
         // And in, at the height it left the PC.
         let on = OnPhone::new(phone(), PointerEdge::Right, fraction(108, 0, 1080));
         assert!((on.height_fraction() - 0.1).abs() < 0.001);
+    }
+
+    #[test]
+    fn queued_edge_moves_stop_at_the_first_parked_move() {
+        for dx in [-1280, 1279] {
+            let mut edge = Some((dx, -100));
+            assert!(queued_edge_move(&mut edge, (dx + 5, -98)));
+            assert!(queued_edge_move(&mut edge, (dx, -100)));
+            assert!(!queued_edge_move(&mut edge, (3, -1)));
+            assert!(!queued_edge_move(&mut edge, (dx, -100)));
+        }
     }
 
     #[test]

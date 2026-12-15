@@ -57,13 +57,13 @@ use windows::{
             },
             Registry::{
                 HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_WRITE, REG_CREATE_KEY_DISPOSITION,
-                REG_CREATED_NEW_KEY, REG_OPEN_CREATE_OPTIONS, REG_OPTION_NON_VOLATILE, REG_OPTION_VOLATILE,
-                REG_SZ, RRF_RT_REG_SZ, RegCloseKey, RegCreateKeyExW, RegDeleteTreeW, RegGetValueW,
-                RegSetValueExW,
+                REG_CREATED_NEW_KEY, REG_DWORD, REG_EXPAND_SZ, REG_OPEN_CREATE_OPTIONS,
+                REG_OPTION_NON_VOLATILE, REG_OPTION_VOLATILE, REG_SZ, RRF_RT_REG_SZ, RegCloseKey,
+                RegCreateKeyExW, RegDeleteTreeW, RegGetValueW, RegSetValueExW,
             },
             RemoteDesktop::{
-                ProcessIdToSessionId, WTS_CURRENT_SERVER_HANDLE, WTSFreeMemory, WTSINFOEXW,
-                WTSQuerySessionInformationW, WTSSessionInfoEx,
+                ProcessIdToSessionId, WTS_CURRENT_SERVER_HANDLE, WTS_INFO_CLASS, WTSDomainName,
+                WTSFreeMemory, WTSINFOEXW, WTSQuerySessionInformationW, WTSSessionInfoEx, WTSUserName,
             },
             Threading::{
                 GetCurrentProcess, GetCurrentProcessId, GetCurrentThread, OpenProcessToken, OpenThreadToken,
@@ -87,6 +87,10 @@ mod system_seal;
 /// Where registering publishes the machine key's public half, under the provider's
 /// class key (so removing the provider removes it too).
 const PUBLIC_KEY_VALUE: &str = "UnlockKey";
+/// Application event log source for `nectarlink_credprov.dll`'s `%1` message table.
+const EVENT_LOG_KEY: &str = r"SYSTEM\CurrentControlSet\Services\EventLog\Application\NectarLink Unlock";
+/// `EVENTLOG_ERROR_TYPE | EVENTLOG_WARNING_TYPE | EVENTLOG_INFORMATION_TYPE`.
+const EVENT_LOG_TYPES_SUPPORTED: u32 = 7;
 
 pub const REGISTER_ARG: &str = "--register-unlock";
 pub const UNREGISTER_ARG: &str = "--unregister-unlock";
@@ -572,7 +576,59 @@ pub fn register_hklm() -> Result<(), SetupError> {
         &format!(r"{PROVIDERS}\{CLSID_TEXT}"),
         &[(None, "NectarLink")],
     )
-    .map_err(registry)
+    .map_err(registry)?;
+    register_event_source(dll.as_ref()).map_err(registry)
+}
+
+/// Points Event Viewer's "NectarLink Unlock" source at `dll`'s message table so
+/// log entries show our text without the "description cannot be found" prefix.
+/// Setup writes this too; doing it here keeps it registered even when the
+/// provider is enabled without re-running the installer. Left in place on
+/// `unregister_hklm` so past Event Viewer entries stay readable until uninstall.
+fn register_event_source(dll: &str) -> Result<(), String> {
+    let mut hkey = HKEY::default();
+    // SAFETY: creates or opens the HKLM event source key; closed below.
+    let status = unsafe {
+        RegCreateKeyExW(
+            HKEY_LOCAL_MACHINE,
+            &HSTRING::from(EVENT_LOG_KEY),
+            Some(0),
+            PCWSTR::null(),
+            REG_OPTION_NON_VOLATILE,
+            KEY_WRITE,
+            None,
+            &mut hkey,
+            None,
+        )
+    };
+    if status != ERROR_SUCCESS {
+        return Err(format!("RegCreateKeyExW({EVENT_LOG_KEY}) failed: {}", status.0));
+    }
+    let res = (|| {
+        let bytes: Vec<u8> =
+            dll.encode_utf16().chain(std::iter::once(0)).flat_map(u16::to_le_bytes).collect();
+        // SAFETY: `hkey` is open; `bytes` is a NUL-terminated UTF-16LE string for REG_EXPAND_SZ.
+        let status = unsafe {
+            RegSetValueExW(hkey, &HSTRING::from("EventMessageFile"), Some(0), REG_EXPAND_SZ, Some(&bytes))
+        };
+        if status != ERROR_SUCCESS {
+            return Err(format!("RegSetValueExW(EventMessageFile) failed: {}", status.0));
+        }
+        let types = EVENT_LOG_TYPES_SUPPORTED.to_le_bytes();
+        // SAFETY: `hkey` is open; `types` is a 4-byte little-endian REG_DWORD.
+        let status = unsafe {
+            RegSetValueExW(hkey, &HSTRING::from("TypesSupported"), Some(0), REG_DWORD, Some(&types))
+        };
+        if status != ERROR_SUCCESS {
+            return Err(format!("RegSetValueExW(TypesSupported) failed: {}", status.0));
+        }
+        Ok(())
+    })();
+    // SAFETY: `hkey` was opened above.
+    unsafe {
+        let _ = RegCloseKey(hkey);
+    }
+    res
 }
 
 /// A local, paired phone requested a fresh biometric prompt. No credential is held here.
@@ -732,7 +788,9 @@ pub fn password_ok(password: &str) -> Result<bool, String> {
     let qualified = user_name(NameSamCompatible).ok_or("can't tell who's signed in")?;
     let (domain, user) = wire::split_qualified(&qualified);
     let (domain, user) = (HSTRING::from(domain), HSTRING::from(user));
-    let mut wide: Vec<u16> = password.encode_utf16().chain(std::iter::once(0)).collect();
+    let mut wide = Vec::with_capacity(password.len() + 1);
+    wide.extend(password.encode_utf16());
+    wide.push(0);
     let mut last = String::new();
     let mut outcomes = Vec::new();
     // A network check first (no session made); Microsoft accounts may only take
@@ -759,7 +817,7 @@ pub fn password_ok(password: &str) -> Result<bool, String> {
             }
         }
     }
-    wide.fill(0);
+    wire::wipe_u16(&mut wide);
     match password_verdict(&outcomes) {
         PasswordVerdict::Accepted => Ok(true),
         PasswordVerdict::Rejected => Ok(false),
@@ -823,6 +881,38 @@ fn session_info(session: u32) -> (SessionState, i64) {
         _ => SessionState::Unknown,
     };
     (state, level1.LogonTime)
+}
+
+/// One of a session's strings, such as its user's name.
+fn session_string(session: u32, class: WTS_INFO_CLASS) -> Option<String> {
+    let mut buf = PWSTR::null();
+    let mut len = 0u32;
+    // SAFETY: Windows allocates `buf`, freed with WTSFreeMemory below.
+    unsafe {
+        WTSQuerySessionInformationW(Some(WTS_CURRENT_SERVER_HANDLE), session, class, &mut buf, &mut len)
+    }
+    .ok()?;
+    // SAFETY: a NUL-terminated string Windows returned.
+    let s = unsafe { buf.to_string() }.ok();
+    // SAFETY: allocated by WTSQuerySessionInformationW.
+    unsafe { WTSFreeMemory(buf.0.cast()) };
+    s.filter(|s| !s.is_empty())
+}
+
+/// `DOMAIN\user` of the account signed in to `session`, the account the lock
+/// screen's tile is for.
+fn session_account(session: u32) -> Option<String> {
+    let user = session_string(session, WTSUserName)?;
+    Some(match session_string(session, WTSDomainName) {
+        Some(domain) => format!(r"{domain}\{user}"),
+        None => user,
+    })
+}
+
+/// Whether two `DOMAIN\user` names are the same account, as Windows compares
+/// them (without case).
+fn same_account(a: &str, b: &str) -> bool {
+    a.to_lowercase() == b.to_lowercase()
 }
 
 fn session_locked(session: u32) -> bool {
@@ -1159,7 +1249,8 @@ fn run_pipe() -> Result<(), String> {
         lpSecurityDescriptor: descriptor.0,
         bInheritHandle: false.into(),
     };
-    let name = HSTRING::from(wire::pipe_name(session));
+    let instance = rand::random::<u128>();
+    let name = HSTRING::from(wire::pipe_name(session, instance));
     // First instance only: if anything else made a pipe by this name, don't
     // share it. One instance: one unlock at a time.
     // SAFETY: `attributes` and `name` outlive the call; the handle is owned by `Pipe`.
@@ -1178,9 +1269,38 @@ fn run_pipe() -> Result<(), String> {
     // SAFETY: allocated by ConvertStringSecurityDescriptorToSecurityDescriptorW.
     unsafe { LocalFree(Some(HLOCAL(descriptor.0))) };
     if pipe.is_invalid() {
-        return Err("can't create the unlock pipe (another one exists?)".into());
+        let error = windows::core::Error::from_thread();
+        return Err(format!(
+            "can't create the unlock pipe in session {session} (another one exists?): {:#010x}",
+            error.code().0
+        ));
     }
     let pipe = Pipe(pipe);
+    write_volatile(
+        HKEY_CURRENT_USER,
+        wire::PIPE_PARENT,
+        &wire::pipe_key(session),
+        wire::PIPE_VALUE,
+        &format!("{instance:032x}"),
+    )?;
+    // The lock screen only asks this app if it runs as the account signed in
+    // to this session: say so, without names, so a report shows it (#1357).
+    let session_user = match (session_account(session), user_name(NameSamCompatible)) {
+        (Some(session_user), Some(this_user)) => {
+            if same_account(&session_user, &this_user) {
+                "yes"
+            } else {
+                "no"
+            }
+        }
+        _ => "unknown",
+    };
+    tracing::info!(
+        session,
+        elevated = crate::platform::elevated::is_elevated(),
+        session_user,
+        "unlock pipe: serving the lock screen"
+    );
     // Only once there's a pipe to answer on: no watcher left behind otherwise.
     watch_first_unlock(session, &user);
     loop {
@@ -1300,6 +1420,7 @@ fn forget_rejected(user: &str) {
                 silent: false,
                 progress: None,
                 call: false,
+                persistent: false,
             });
         }
     });
@@ -1534,6 +1655,13 @@ mod tests {
         if state != SessionState::Unknown {
             assert!(logon > 0);
         }
+    }
+
+    #[test]
+    fn accounts_match_without_case() {
+        assert!(same_account(r"PC\Jürgen", r"pc\JÜRGEN"));
+        assert!(!same_account(r"PC\Jürgen", r"PC\admin"));
+        assert!(!same_account(r"PC\Jürgen", r"OTHER\Jürgen"));
     }
 
     /// Whether `key` is volatile: Windows refuses a normal key under a volatile one.

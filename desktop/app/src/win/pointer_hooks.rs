@@ -21,6 +21,13 @@
 //! invisible window of ours sits under the held cursor, so that scrolling
 //! comes to it and goes on to the phone like a wheel's.
 //!
+//! That window also hides the held cursor (#1329), with "Hide the PC pointer
+//! while it's on the phone" on: it answers `WM_SETCURSOR` with no cursor at
+//! all. Nothing system-wide changes, so the cursor shows again as soon as it
+//! isn't over that window, whatever the way back (`pointer_flow::hides_cursor`),
+//! and there's nothing to put back after a crash. The mouse comes back on
+//! the edge it went over, as far down as the phone's pointer was.
+//!
 //! The hook procedures only track buttons and queue events: Windows drops a
 //! low-level hook that's slow to answer. OLE file drops use a separate STA.
 
@@ -55,12 +62,13 @@ use windows::Win32::{
             HC_ACTION, HWND_TOPMOST, IDC_ARROW, KBDLLHOOKSTRUCT, LWA_ALPHA, LoadCursorW, MA_NOACTIVATE, MSG,
             MSLLHOOKSTRUCT, PM_NOREMOVE, PeekMessageW, PostThreadMessageW, RegisterClassExW,
             SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SWP_ASYNCWINDOWPOS,
-            SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW,
+            SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW, SetCursor,
             SetCursorPos, SetLayeredWindowAttributes, SetWindowPos, SetWindowsHookExW, UnhookWindowsHookEx,
-            WH_KEYBOARD_LL, WH_MOUSE_LL, WM_KEYDOWN, WM_KEYUP, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN,
-            WM_MBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEHWHEEL, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_QUIT,
-            WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SYSKEYDOWN, WM_SYSKEYUP, WM_XBUTTONDOWN, WM_XBUTTONUP,
-            WNDCLASSEXW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+            WH_KEYBOARD_LL, WH_MOUSE_LL, WINDOWPOS, WM_KEYDOWN, WM_KEYUP, WM_LBUTTONDOWN, WM_LBUTTONUP,
+            WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEHWHEEL, WM_MOUSEMOVE, WM_MOUSEWHEEL,
+            WM_QUIT, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SETCURSOR, WM_SYSKEYDOWN, WM_SYSKEYUP,
+            WM_WINDOWPOSCHANGED, WM_XBUTTONDOWN, WM_XBUTTONUP, WNDCLASSEXW, WS_EX_LAYERED, WS_EX_NOACTIVATE,
+            WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
         },
     },
 };
@@ -323,7 +331,9 @@ fn hook_thread(ready: mpsc::SyncSender<Option<u32>>) {
 /// Makes the window that catches a touchpad's scrolling, hidden, on this
 /// thread, and remembers it in `CATCHER`. Topmost, never active, and all but
 /// see-through (alpha 1 of 255), but not click-through: Windows sends the
-/// touchpad's scrolling to the window under the cursor, and that's it.
+/// touchpad's scrolling to the window under the cursor, and that's it. Being
+/// under the cursor, it also says what the cursor looks like there: nothing,
+/// while it's hidden (#1329).
 fn create_catcher() -> Option<HWND> {
     let class_name = w!("NectarLinkScrollCatcher");
     // SAFETY: the running executable's own module handle.
@@ -402,20 +412,52 @@ fn catch_scroll(at: Option<(i32, i32)>) {
     };
 }
 
+/// Whether the held cursor is hidden now (#1329).
+fn hide_cursor_now() -> bool {
+    pointer_flow::hides_cursor(ON_PHONE.load(Ordering::Acquire), crate::settings::hide_cursor_on_phone())
+}
+
 unsafe extern "system" fn catcher_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
-    match msg {
-        WM_MOUSEWHEEL => {
-            if ON_PHONE.load(Ordering::Acquire) {
-                wheel(i32::from((wparam.0 >> 16) as u16 as i16));
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        match msg {
+            // The cursor over this window: none at all while the mouse is on the
+            // phone. Anywhere else, or once it's back, the window under it sets
+            // it again as usual.
+            WM_SETCURSOR if hide_cursor_now() => {
+                // SAFETY: no cursor is a valid cursor; it only applies while the
+                // cursor is over this thread's window.
+                let _ = unsafe { SetCursor(None) };
+                LRESULT(1)
             }
-            LRESULT(0)
+            // Shown under the cursor that's held still: Windows asks it about
+            // the cursor on the next move it works out, and this hides it now.
+            WM_WINDOWPOSCHANGED => {
+                // SAFETY: for WM_WINDOWPOSCHANGED, lparam points at a WINDOWPOS.
+                let pos = unsafe { &*(lparam.0 as *const WINDOWPOS) };
+                if pos.flags.0 & SWP_SHOWWINDOW.0 != 0 && hide_cursor_now() {
+                    // SAFETY: as above.
+                    let _ = unsafe { SetCursor(None) };
+                }
+                // SAFETY: the rest as any window would.
+                unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
+            }
+            WM_MOUSEWHEEL => {
+                if ON_PHONE.load(Ordering::Acquire) {
+                    wheel(i32::from((wparam.0 >> 16) as u16 as i16));
+                }
+                LRESULT(0)
+            }
+            // The phone takes no sideways scrolling; it doesn't reach the PC either.
+            WM_MOUSEHWHEEL => LRESULT(0),
+            WM_MOUSEACTIVATE => LRESULT(MA_NOACTIVATE as isize),
+            // SAFETY: everything else as any window would.
+            _ => unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) },
         }
-        // The phone takes no sideways scrolling; it doesn't reach the PC either.
-        WM_MOUSEHWHEEL => LRESULT(0),
-        WM_MOUSEACTIVATE => LRESULT(MA_NOACTIVATE as isize),
-        // SAFETY: everything else as any window would.
-        _ => unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) },
-    }
+    }))
+    .unwrap_or_else(|_| {
+        // SAFETY: as any window would if the handling above panicked.
+        unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
+    })
 }
 
 /// The wheel turned by `delta` (120 a notch) while the mouse is on the phone:
@@ -518,15 +560,42 @@ fn track_buttons(msg: u32, data: u32) {
     }
 }
 
+thread_local! {
+    // A hook runs on its installing thread. Keep ownership across a return
+    // to the PC until the matching release, but not across hook lifetimes.
+    static REMOTE_KEYS: [std::cell::Cell<bool>; 256] = const { [const { std::cell::Cell::new(false) }; 256] };
+}
+
+fn swallow_key(remote: &std::cell::Cell<bool>, on_phone: bool, down: bool, held_here: bool) -> bool {
+    if !down {
+        return remote.replace(false);
+    }
+    // A repeat after crossing the edge isn't a new press. Suppress the
+    // repeat over there, but Windows still needs the original release.
+    remote.set(on_phone && !held_here);
+    on_phone
+}
+
 unsafe extern "system" fn keyboard_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        if code == HC_ACTION as i32 && ON_PHONE.load(Ordering::Acquire) {
+        if code == HC_ACTION as i32 {
             // SAFETY: for HC_ACTION, lparam points at a KBDLLHOOKSTRUCT.
             let info = unsafe { &*(lparam.0 as *const KBDLLHOOKSTRUCT) };
             let down = matches!(wparam.0 as u32, WM_KEYDOWN | WM_SYSKEYDOWN);
             let up = matches!(wparam.0 as u32, WM_KEYUP | WM_SYSKEYUP);
-            if down || up {
-                queue(Event::Key { code: info.vkCode as u16, scan: info.scanCode as u16, down });
+            let on_phone = ON_PHONE.load(Ordering::Acquire);
+            // The low-level hook runs before Windows updates async key state.
+            // SAFETY: querying the virtual key supplied by Windows.
+            let held_here = down && on_phone && unsafe { GetAsyncKeyState(info.vkCode as i32) < 0 };
+            if (down || up)
+                && REMOTE_KEYS.with(|keys| {
+                    keys.get(info.vkCode as usize)
+                        .is_some_and(|key| swallow_key(key, on_phone, down, held_here))
+                })
+            {
+                if on_phone && !held_here {
+                    queue(Event::Key { code: info.vkCode as u16, scan: info.scanCode as u16, down });
+                }
                 return LRESULT(1);
             }
         }
@@ -717,6 +786,7 @@ enum State {
         asked_where: bool,
         /// The held cursor was found moved during this handoff (logged once).
         held_again: bool,
+        entry_edge: Option<(i32, i32)>,
     },
 }
 
@@ -845,6 +915,7 @@ impl Flow {
                     buttons: 0,
                     asked_where: false,
                     held_again: false,
+                    entry_edge: Some((x - cx, py - cy)),
                 };
                 ON_PHONE.store(true, Ordering::Release);
                 // A touchpad's scrolling goes to the window under the cursor.
@@ -865,7 +936,10 @@ impl Flow {
                 watch.disarm();
                 self.state = State::Watching(watch);
             }
-            (State::OnPhone { track, out, buttons, asked_where, held_again }, Event::Delta(dx, dy, ms)) => {
+            (
+                State::OnPhone { track, out, buttons, asked_where, held_again, entry_edge },
+                Event::Delta(dx, dy, ms),
+            ) => {
                 // Moves are measured from where the cursor is held: one that
                 // isn't there any more would add its distance to every move.
                 if let Some((off_x, off_y)) = hold_cursor() {
@@ -875,7 +949,7 @@ impl Flow {
                     }
                     return;
                 }
-                if dx == 0 && dy == 0 {
+                if pointer_flow::queued_edge_move(entry_edge, (dx, dy)) || (dx == 0 && dy == 0) {
                     return;
                 }
                 let step = track.moved(dx, dy, ms);
@@ -1062,19 +1136,15 @@ impl Flow {
             let _ = out.send(Out::Leave);
         }
         if ON_PHONE.load(Ordering::Acquire) {
-            let (x, y) = (EDGE_X.load(Ordering::Relaxed), EDGE_Y.load(Ordering::Relaxed));
-            let y = match fraction {
-                Some(f) => {
-                    let screen = screen_at(x, y);
-                    pointer_flow::at_fraction(f, screen.top, screen.bottom)
-                }
-                None => y,
-            };
+            let edge = (EDGE_X.load(Ordering::Relaxed), EDGE_Y.load(Ordering::Relaxed));
+            let (x, y) = pointer_flow::return_point(edge, fraction, screen_at(edge.0, edge.1));
             // The cursor goes to the edge while the hooks still swallow the
             // mouse, and only then do they let it through: a move they then
             // see either started from the edge, or was worked out from the
             // held cursor before it moved, and that one they drop rather
             // than let it land the cursor back in the middle of the screen.
+            // At the edge it's off the window that hid it (#1329), so it
+            // shows there, not in the middle first.
             // SAFETY: SetCursorPos has no preconditions.
             let _ = unsafe { SetCursorPos(x, y) };
             // SAFETY: GetTickCount has no preconditions.
@@ -1165,10 +1235,24 @@ mod tests {
 
     use windows::Win32::{
         System::Threading::GetCurrentProcessId,
-        UI::WindowsAndMessaging::{GetWindowThreadProcessId, SendMessageW, WindowFromPoint},
+        UI::WindowsAndMessaging::{GetWindowThreadProcessId, HTCLIENT, SendMessageW, WindowFromPoint},
     };
 
     use super::*;
+
+    #[test]
+    fn key_release_follows_the_original_press_across_the_edge() {
+        let key = std::cell::Cell::new(false);
+        assert!(!swallow_key(&key, false, true, false));
+        assert!(!swallow_key(&key, true, false, false), "pre-held modifier");
+        assert!(swallow_key(&key, true, true, true), "repeat of a local press");
+        assert!(!swallow_key(&key, true, false, false));
+        assert!(swallow_key(&key, true, true, false));
+        assert!(swallow_key(&key, true, false, false), "remote modifier release");
+        assert!(swallow_key(&key, true, true, false));
+        assert!(swallow_key(&key, false, false, false), "no stray release on return");
+        assert!(!swallow_key(&key, true, false, false), "ownership cleared");
+    }
 
     /// The window under (`x`, `y`) and the process it belongs to.
     fn window_at(x: i32, y: i32) -> (isize, u32) {
@@ -1260,6 +1344,21 @@ mod tests {
         // SAFETY: as above.
         unsafe { SendMessageW(target, WM_MOUSEWHEEL, Some(WPARAM(down)), Some(LPARAM(0))) };
         assert!(matches!(rx.recv_timeout(Duration::from_secs(2)), Ok(Event::Wheel(-1))));
+
+        // The held cursor is hidden: asked about the cursor over it, the
+        // window sets none and says it has (#1329).
+        assert!(crate::settings::hide_cursor_on_phone(), "on by default");
+        let set_cursor = ((WM_MOUSEMOVE as usize) << 16) | HTCLIENT as usize;
+        // SAFETY: as above.
+        let answer = unsafe {
+            SendMessageW(
+                target,
+                WM_SETCURSOR,
+                Some(WPARAM(under as usize)),
+                Some(LPARAM(set_cursor as isize)),
+            )
+        };
+        assert_eq!(answer, LRESULT(1), "no cursor over the window while the mouse is on the phone");
 
         // Back on the PC, the PC's own windows are under the cursor again.
         ON_PHONE.store(false, Ordering::Release);

@@ -14,6 +14,7 @@ use std::{
         Mutex,
         atomic::{AtomicBool, AtomicU8, Ordering},
     },
+    time::{Duration, Instant},
 };
 
 use nectarlink_core::{
@@ -60,7 +61,7 @@ fn ongoing_calls<T>(f: impl FnOnce(&mut HashMap<DeviceId, bool>) -> T) -> T {
 }
 
 fn note_call_ongoing(device: DeviceId, call: &CallState) {
-    let media = call_media();
+    let media = crate::media_interruptions::effective(call_media(), !cfg!(target_os = "macos"));
     let skip_quiet = CALL_MEDIA_SKIP_QUIET.load(Ordering::Relaxed);
     let quiet_ringing = media != CallMedia::Nothing
         && skip_quiet
@@ -363,14 +364,17 @@ fn changed(device: DeviceId, call: &CallState) {
     }
     match call.state.as_str() {
         "ringing" if call.incoming => {
-            if let Some(previous) = ringing(|r| r.insert(device, call.clone()))
+            // Silenced here or on the phone stays silenced while it rings.
+            let previous = ringing(|r| r.get(&device).cloned());
+            let shown = CallState { silenced: ring_silenced(previous.as_ref(), call), ..call.clone() };
+            if let Some(previous) = ringing(|r| r.insert(device, shown.clone()))
                 && previous.id != call.id
             {
                 toast::remove(TOAST_GROUP, &key(device, &previous.id));
             }
             // Quiet on the phone, quiet here: Home still shows it ringing.
             if !dnd_keeps_quiet(device, call) {
-                show_ringing(device, call, false);
+                show_ringing(device, &shown, shown.silenced);
             }
             core_host::host().hub.changed(Changes::CALLS);
         }
@@ -436,6 +440,47 @@ fn finish(device: DeviceId) {
         toast::remove(TOAST_GROUP, &format!("{ACTIVE}{}", key(device, &call.id)));
         core_host::host().hub.changed(Changes::CALLS);
     }
+}
+
+/// Whether a ringing call `now` rings silenced: the phone says its ringer
+/// stopped (its volume key, or a PC's Silence), or this PC silenced the same
+/// call before (the phone may report it again as it learns more).
+fn ring_silenced(previous: Option<&CallState>, now: &CallState) -> bool {
+    now.silenced || previous.is_some_and(|p| p.id == now.id && p.silenced)
+}
+
+/// Silences `device`'s ringing call `id` (or the one ringing, with `None`):
+/// this PC's ring stops at once and the call stays, and the phone is asked
+/// to stop its ringer too where this PC controls its calls. What Silence
+/// does on the call's pop-up and on Nectar Island. The phone then tells
+/// every PC, so the others stop ringing as well.
+pub fn silence(device: DeviceId, id: Option<&str>) {
+    let Some(call) = ringing(|r| {
+        r.get_mut(&device).filter(|c| id.is_none_or(|id| c.id == id)).map(|c| {
+            c.silenced = true;
+            c.clone()
+        })
+    }) else {
+        return;
+    };
+    if !dnd_keeps_quiet(device, &call) {
+        show_ringing(device, &call, true);
+    }
+    core_host::host().hub.changed(Changes::CALLS);
+    // An app plays its own ringtone, which the phone can't silence.
+    if !can_control_call(device, &call) || call.app.is_some() {
+        return;
+    }
+    let Some(node) = core_host::node() else { return };
+    core_host::spawn(async move {
+        match node.call_command(device, call.id, CallCommand::Silence).await {
+            // Answered or over meanwhile: nothing left to silence.
+            Ok(()) | Err(Error::NotFound) => {}
+            Err(e) => {
+                tracing::info!(device = %device.short(), error = %e, "the phone didn't silence its ringer")
+            }
+        }
+    });
 }
 
 fn stop_ringing(device: DeviceId, id: Option<&str>) {
@@ -530,6 +575,7 @@ fn show_ringing(device: DeviceId, call: &CallState, silenced: bool) {
         silent: silenced || crate::pc_audio_stream::is_enabled(),
         progress: None,
         call: true,
+        persistent: false,
     });
 }
 
@@ -570,6 +616,7 @@ fn show_in_progress(device: DeviceId, call: &CallState) {
         silent: true,
         progress: None,
         call: false,
+        persistent: false,
     });
 }
 
@@ -597,14 +644,22 @@ pub fn command(device: DeviceId, call: String, command: CallCommand) {
     note_answered_here(device, &call, command);
     let Some(node) = core_host::node() else { return };
     core_host::spawn(async move {
-        match node.call_command(device, call, command).await {
-            Ok(()) => {}
-            // Hanging up a call that just ended did what was asked.
-            Err(Error::NotFound) if command == CallCommand::Decline => {}
-            Err(Error::NotFound) => show_message(tr!("Calls", "That call is over.")),
-            Err(e) => show_message(describe(&e)),
+        if let Err(e) = node.call_command(device, call, command).await {
+            show_command_error(command, e);
         }
     });
+}
+
+fn show_command_error(command: CallCommand, error: Error) {
+    match error {
+        // Hanging up a call that just ended did what was asked.
+        Error::NotFound if command == CallCommand::Decline => {}
+        Error::NotFound => show_message(tr!("Calls", "That call is over.")),
+        Error::Declined if command == CallCommand::Decline => {
+            show_message(tr!("Calls", "The phone couldn't hang up. End the call on the phone."));
+        }
+        e => show_message(describe(&e)),
+    }
 }
 
 fn show_missed(device: DeviceId, call: &CallState) {
@@ -621,6 +676,7 @@ fn show_missed(device: DeviceId, call: &CallState) {
         silent: false,
         progress: None,
         call: false,
+        persistent: false,
     });
 }
 
@@ -633,7 +689,9 @@ pub fn caller_photo(device: DeviceId, call: &CallState) -> Option<PathBuf> {
 }
 
 fn caller_photo_in(dir: &Path, device: DeviceId, call: &CallState) -> Option<PathBuf> {
-    let path = dir.join(format!("call-{:016x}.jpg", crate::photos::fingerprint(&key(device, &call.id))));
+    // Telecom can switch the active caller without ending this call ID.
+    let caller = format!("{} {}", key(device, &call.id), call.number.as_deref().unwrap_or_default());
+    let path = dir.join(format!("call-{:016x}.jpg", crate::photos::fingerprint(&caller)));
     let Some(photo) = call.photo.as_deref() else {
         return path.exists().then_some(path);
     };
@@ -667,45 +725,29 @@ pub fn on_toast(key: &str, action: &str) {
         ACTION_EARPIECE => CallCommand::Speaker(false),
         _ => return,
     };
-    note_answered_here(device, call, command);
-    if in_call {
-        // A button took the notification away: it comes back (quietly) once
-        // the phone has done it, with the new state, unless the call ended.
-        let Some(node) = core_host::node() else { return };
-        let call = call.to_owned();
-        core_host::spawn(async move {
-            match node.call_command(device, call.clone(), command).await {
-                Ok(()) if command == CallCommand::Decline => {}
-                Ok(()) => {
-                    // The phone's new state comes as its own event, right after.
-                    tokio::time::sleep(std::time::Duration::from_millis(400)).await;
-                    if let Some(active) = active(device).filter(|c| c.id == call) {
-                        show_in_progress(device, &active);
-                    }
-                }
-                // Hanging up a call that just ended did what was asked.
-                Err(Error::NotFound) if command == CallCommand::Decline => {}
-                Err(Error::NotFound) => show_message(tr!("Calls", "That call is over.")),
-                Err(e) => show_message(describe(&e)),
-            }
-        });
+    if command == CallCommand::Silence && !in_call {
+        silence(device, Some(call));
         return;
     }
+    if !in_call || command == CallCommand::Decline {
+        self::command(device, call.to_owned(), command);
+        return;
+    }
+    note_answered_here(device, call, command);
+    // A button took the notification away: it comes back (quietly) once
+    // the phone has done it, with the new state, unless the call ended.
     let Some(node) = core_host::node() else { return };
     let call = call.to_owned();
     core_host::spawn(async move {
         match node.call_command(device, call.clone(), command).await {
-            // Quiet now, but still ringing for the caller: the buttons stay.
-            Ok(()) if command == CallCommand::Silence => {
-                if let Some(ringing) = ringing(|r| r.get(&device).filter(|c| c.id == call).cloned()) {
-                    show_ringing(device, &ringing, true);
+            Ok(()) => {
+                // The phone's new state comes as its own event, right after.
+                tokio::time::sleep(Duration::from_millis(400)).await;
+                if let Some(active) = active(device).filter(|c| c.id == call) {
+                    show_in_progress(device, &active);
                 }
             }
-            Ok(()) => {}
-            // Hanging up a call that just ended did what was asked.
-            Err(Error::NotFound) if command == CallCommand::Decline => {}
-            Err(Error::NotFound) => show_message(tr!("Calls", "That call is over.")),
-            Err(e) => show_message(describe(&e)),
+            Err(e) => show_command_error(command, e),
         }
     });
 }
@@ -1189,10 +1231,27 @@ pub fn dial_problem(error: &Error) -> String {
     }
 }
 
+#[derive(Default)]
+struct DialStarts(Mutex<Vec<(DeviceId, String, Instant)>>);
+
+impl DialStarts {
+    fn claim(&self, device: DeviceId, number: &str, now: Instant) -> bool {
+        let mut starts = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        starts.retain(|(_, _, at)| now.saturating_duration_since(*at) < Duration::from_secs(2));
+        if starts.iter().any(|(d, n, _)| *d == device && n == number) {
+            return false;
+        }
+        starts.push((device, number.to_owned(), now));
+        true
+    }
+}
+
 /// Asks `device` to dial `number`.
 pub fn dial(device: DeviceId, number: String) {
+    static STARTS: DialStarts = DialStarts(Mutex::new(Vec::new()));
     let number = number.trim().to_owned();
-    if number.is_empty() {
+    let Some(node) = core_host::node() else { return };
+    if number.is_empty() || !STARTS.claim(device, &number, Instant::now()) {
         return;
     }
     // The SIM picked on the Calls page, also for a call started elsewhere
@@ -1208,7 +1267,6 @@ pub fn dial(device: DeviceId, number: String) {
         }
     });
     page_changed();
-    let Some(node) = core_host::node() else { return };
     core_host::spawn(async move {
         // Before asking: the phone may report the call before it answers this.
         *DIALED_HERE.lock().unwrap_or_else(|e| e.into_inner()) = Some((device, std::time::Instant::now()));
@@ -1357,6 +1415,22 @@ mod tests {
     use super::*;
 
     #[test]
+    fn concurrent_dials_share_one_start_per_phone_and_number() {
+        let starts = DialStarts::default();
+        let phone = DeviceId([1; 32]);
+        let now = Instant::now();
+        std::thread::scope(|scope| {
+            let first = scope.spawn(|| starts.claim(phone, "123", now));
+            let second = scope.spawn(|| starts.claim(phone, "123", now));
+            assert_ne!(first.join().unwrap(), second.join().unwrap());
+        });
+        assert!(starts.claim(phone, "124", now));
+        assert!(starts.claim(DeviceId([2; 32]), "123", now));
+        assert!(!starts.claim(phone, "123", now + Duration::from_millis(1999)));
+        assert!(starts.claim(phone, "123", now + Duration::from_secs(2)));
+    }
+
+    #[test]
     fn a_calls_clock_starts_on_this_pcs_time() {
         let now = 1_000_000;
         // Just answered, by a phone whose clock runs 4 s ahead: it starts now.
@@ -1381,7 +1455,24 @@ mod tests {
             controls: None,
             app: None,
             quiet: None,
+            silenced: false,
         }
+    }
+
+    #[test]
+    fn a_ring_silenced_on_the_phone_or_here_stays_silenced_until_another_call() {
+        let rang = call(Some("Sam"), Some("+1555"));
+        assert!(!ring_silenced(None, &rang));
+        assert!(!ring_silenced(Some(&rang), &rang));
+        // The phone says its ringer stopped (its volume key, or a PC's Silence).
+        let silenced = CallState { silenced: true, ..rang.clone() };
+        assert!(ring_silenced(Some(&rang), &silenced));
+        // Silenced here, then the phone reports the call again (now with a name).
+        let named = CallState { name: Some("Sam Doe".into()), ..rang.clone() };
+        assert!(ring_silenced(Some(&silenced), &named));
+        // Another call rings out loud.
+        let next = CallState { id: "2".into(), ..rang };
+        assert!(!ring_silenced(Some(&silenced), &next));
     }
 
     #[test]
@@ -1398,6 +1489,8 @@ mod tests {
         // The phone stops sending the photo once the call is answered or over.
         let answered = CallState { state: "active".into(), photo: None, ..ringing.clone() };
         assert_eq!(caller_photo_in(dir.path(), device, &answered), Some(kept.clone()));
+        let switched = CallState { number: Some("+1666".into()), ..answered };
+        assert_eq!(caller_photo_in(dir.path(), device, &switched), None);
         let missed = CallState { state: "ended".into(), missed: true, photo: None, ..ringing.clone() };
         assert_eq!(caller_photo_in(dir.path(), device, &missed), Some(kept));
 

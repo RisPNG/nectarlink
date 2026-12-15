@@ -23,7 +23,7 @@ use tokio_util::sync::CancellationToken;
 use crate::{
     Error, Result,
     error::Side,
-    events::{ConnectionPath, NodeEvent},
+    events::{ConnectionPath, LinkState, NodeEvent},
     node::Shared,
 };
 
@@ -122,6 +122,20 @@ pub(crate) fn gateway_at(ip: std::net::IpAddr, gateways: &[Gateway]) -> Option<G
 pub(crate) fn is_current_gateway(seen: &Gateway, gateways: &[Gateway]) -> bool {
     const UNKNOWN: [u8; 6] = [0; 6];
     gateways.iter().any(|g| g.ip == seen.ip && (g.mac == seen.mac || g.mac == UNKNOWN || seen.mac == UNKNOWN))
+}
+
+/// Whether a peer is this device's router right now, so this device is on its
+/// hotspot with no router in between that could keep the two apart: it
+/// announced the address of one of `gateways` over mDNS (`announced`), or a
+/// connection found it at a gateway (`seen`) that's still the one in use
+/// (#1418).
+pub(crate) fn is_peer_router(
+    announced: &[std::net::SocketAddr],
+    seen: Option<&Gateway>,
+    gateways: &[Gateway],
+) -> bool {
+    announced.iter().any(|a| gateway_at(a.ip(), gateways).is_some())
+        || seen.is_some_and(|g| is_current_gateway(g, gateways))
 }
 
 /// What kind of address a path goes to, for logs, without the address itself.
@@ -296,6 +310,8 @@ static NEXT_EPOCH: AtomicU64 = AtomicU64::new(1);
 
 pub(crate) struct Session {
     pub peer: DeviceId,
+    /// From this connection's hello, not a previous connection's saved capabilities.
+    pub clip_no_history: bool,
     /// This session's number: a session that replaces another, even on the
     /// same path with no "offline" between, has a different one
     /// ([`crate::Node::session_epoch`]).
@@ -323,7 +339,7 @@ pub(crate) struct Session {
     /// got with each notification, by key.
     sent_pictures: crate::notifications::SentPictures,
     /// Serializes media snapshots and remembers the artwork queued for this device.
-    pub(crate) sent_art: tokio::sync::Mutex<HashSet<String>>,
+    pub(crate) sent_art: tokio::sync::Mutex<crate::media::SentArt>,
     /// This peer asked for no notifications for now. Ends with the session: a
     /// PC that's still locked says so again when it reconnects.
     notifications_held: std::sync::atomic::AtomicBool,
@@ -382,6 +398,7 @@ impl Session {
         conn: Connection,
         dialer: DeviceId,
         (send, recv): (SendStream, RecvStream),
+        clip_no_history: bool,
         on_end: impl FnOnce(Arc<Session>) + Send + 'static,
     ) -> Arc<Session> {
         let peer = crate::device_id(&conn.remote_id());
@@ -396,6 +413,7 @@ impl Session {
         let (outbox, outbox_rx) = mpsc::channel(OUTBOX_CAPACITY);
         let session = Arc::new(Session {
             peer,
+            clip_no_history,
             epoch: NEXT_EPOCH.fetch_add(1, Ordering::Relaxed),
             dialer,
             conn,
@@ -524,6 +542,26 @@ impl Session {
                     iroh::TransportAddr::Ip(addr) if addr.port() == port && self.is_tunnel_addr(addr)
                 )
             })
+    }
+
+    /// Whether iroh has a path selected other than the tunnel at `tunnel`, so
+    /// the session goes on without that tunnel.
+    pub(crate) fn selected_path_avoids(&self, tunnel: std::net::SocketAddr) -> bool {
+        self.conn
+            .paths()
+            .iter()
+            .find(|p| p.is_selected())
+            .is_some_and(|p| !is_tunnel_path(p.remote_addr(), tunnel))
+    }
+
+    /// Whether iroh's selected path is the tunnel at `tunnel`. With none
+    /// selected it can't be told, and the answer is no.
+    pub(crate) fn selected_path_uses(&self, tunnel: std::net::SocketAddr) -> bool {
+        self.conn
+            .paths()
+            .iter()
+            .find(|p| p.is_selected())
+            .is_some_and(|p| is_tunnel_path(p.remote_addr(), tunnel))
     }
 
     pub(crate) fn relay_url(&self) -> Option<iroh::RelayUrl> {
@@ -724,6 +762,10 @@ impl Session {
     /// capacity or full, so real-time media never fills the control stream outbox and
     /// starves heartbeats or RPCs. Do not use this for messages that must arrive.
     pub fn try_send_realtime(&self, env: Envelope) -> Result<()> {
+        // The same rule as `send`: a Bluetooth link carries light messages only.
+        if env.re.is_none() && self.on_bluetooth() && !crate::bluetooth::allows(&env.t) {
+            return Err(Error::Unsupported);
+        }
         if self.outbox.capacity() <= OUTBOX_CAPACITY / 2 {
             return Ok(());
         }
@@ -834,6 +876,9 @@ async fn writer(session: &Session, mut send: SendStream, mut outbox: mpsc::Recei
                 tracing::debug!(error = %e, "control stream write failed");
                 return;
             }
+        } else if let Some(answer) = unsent_request_answer(&env) {
+            // The asker hears at once instead of waiting out its timeout.
+            let _ = session.complete(answer);
         }
         if buf.capacity() > FRAME_SCRATCH_SHRINK_CAP {
             buf = Vec::with_capacity(FRAME_SCRATCH_INIT_CAP);
@@ -855,6 +900,15 @@ fn encode_outgoing_into(env: &Envelope, buf: &mut Vec<u8>) -> Option<usize> {
     tracing::warn!(t = %env.t, size, "a message too large to send was left out");
     let reply = Envelope::error(ErrorCode::FrameTooLarge, "the answer is too large").reply_to(Some(env.re?));
     frame_in_place(&reply, buf)
+}
+
+/// What a request left out for being too large is answered with, locally:
+/// the error the other side would give. `None` for anything but a request.
+fn unsent_request_answer(env: &Envelope) -> Option<Envelope> {
+    if env.re.is_some() {
+        return None;
+    }
+    Some(Envelope::error(ErrorCode::FrameTooLarge, "the request is too large").reply_to(Some(env.id?)))
 }
 
 /// Writes `env` into `buf` behind room for the longest length prefix, then
@@ -879,6 +933,16 @@ fn outgoing_frame(env: &Envelope) -> Option<Vec<u8>> {
     let (payload, used) = nectarlink_protocol::decode_frame(&buf[start..]).ok()??;
     assert_eq!(start + used, buf.len(), "exactly one frame");
     Some(payload.to_vec())
+}
+
+/// Whether `addr`, a path's remote address, is the loopback tunnel at `tunnel`.
+fn is_tunnel_path(addr: &iroh::TransportAddr, tunnel: std::net::SocketAddr) -> bool {
+    match addr {
+        iroh::TransportAddr::Ip(addr) => {
+            addr.ip().to_canonical().is_loopback() && addr.port() == tunnel.port()
+        }
+        _ => false,
+    }
 }
 
 fn direct_ip_addr(addr: &iroh::TransportAddr) -> Option<std::net::SocketAddr> {
@@ -966,15 +1030,48 @@ async fn reader(session: &Arc<Session>, recv: RecvStream, shared: &Weak<Shared>)
             };
             let session = session.clone();
             tokio::spawn(async move {
-                if let Err(e) = handle(&shared, &session, env, unlock).await {
-                    tracing::warn!(peer = %session.peer.short(), error = %e, "failed to handle message");
-                }
+                dispatch(&shared, &session, env, unlock).await;
                 drop(permit);
             });
-        } else if let Err(e) = handle(&shared, session, env, None).await {
-            tracing::warn!(peer = %session.peer.short(), error = %e, "failed to handle message");
+        } else {
+            dispatch(&shared, session, env, None).await;
         }
     }
+}
+
+async fn dispatch(
+    shared: &Arc<Shared>,
+    session: &Arc<Session>,
+    env: Envelope,
+    unlock: Option<crate::linux_unlock::Incoming>,
+) {
+    let req_id = env.id;
+    let msg_type = env.t.clone();
+    if let Err(e) = handle(shared, session, env, unlock).await {
+        tracing::warn!(peer = %session.peer.short(), t = %msg_type, error = %e, "failed to handle message");
+        if let Some(reply) = bad_message_reply(req_id, &msg_type, &e) {
+            let _ = session.send(reply).await;
+        }
+    }
+}
+
+/// Builds a `BadMessage` reply only when an identified request failed body
+/// decoding before any handler sent a reply. Non-decode failures (such as a
+/// failed reply write returning `Error::Offline`) never retry or duplicate a
+/// response.
+fn bad_message_reply(req_id: Option<u64>, msg_type: &str, err: &Error) -> Option<Envelope> {
+    let id = req_id?;
+    let Error::Protocol(msg) = err else {
+        return None;
+    };
+    let is_body_decode = msg
+        .strip_prefix("malformed message: ")
+        .and_then(|rest| rest.strip_prefix(msg_type))
+        .is_some_and(|rest| rest.starts_with(": "));
+    if !is_body_decode {
+        return None;
+    }
+    Some(Envelope::error(ErrorCode::BadMessage, format!("malformed {msg_type}")).reply_to(Some(id)))
 }
 
 /// Requests that can take a while (the phone's user or apps, a whole photo
@@ -992,7 +1089,9 @@ fn asks_when_unsure(t: &str) -> bool {
 fn is_background_rpc(t: &str) -> bool {
     matches!(
         t,
-        types::NOTIFY_DISMISS
+        types::DIAG_ASK
+            | types::ELEVATED_USB_START
+            | types::NOTIFY_DISMISS
             | types::NOTIFY_ACTION
             | types::PC_POWER
             | types::LINK_OPEN
@@ -1001,13 +1100,24 @@ fn is_background_rpc(t: &str) -> bool {
             | types::PHOTOS_THUMBS
             | types::PHOTOS_GET
             | types::CALL_LOG
+            | types::CALL_DIAL
+            | types::CALL_SIMS
             | types::CONTACTS_LIST
             | types::SMS_THREADS
             | types::SMS_MESSAGES
             | types::SMS_SEND
             | types::SMS_PART
+            | types::SMS_SIMS
+            | types::SMS_MARK_READ
+            | types::SMS_MARK_UNREAD
+            | types::SMS_DELETE
+            | types::BACKUP_LIST
+            | types::BACKUP_PART
             | types::MIRROR_START
             | types::MIRROR_APPS
+            // A Windows PC captures a preview of each window or screen.
+            | types::MIRROR_WINDOWS
+            | types::MIRROR_DISPLAYS
             // The phone waits up to 8 s for the app to be gone.
             | types::MIRROR_APP_UNINSTALL
             // The phone runs a command and checks it worked.
@@ -1018,6 +1128,7 @@ fn is_background_rpc(t: &str) -> bool {
             | types::STORAGE_MKDIR
             | types::STORAGE_RENAME
             | types::STORAGE_DELETE
+            | types::STORAGE_THUMB
             | types::WAKE_RELAY
             // The phone's owner answers a biometric prompt.
             | types::UNLOCK_ENROLL
@@ -1124,6 +1235,7 @@ async fn handle(
         t if t.starts_with("call.") && crate::calls::handle(shared, session, &env).await? => {}
         t if t.starts_with("contacts.") && crate::contacts::handle(shared, session, &env).await? => {}
         t if t.starts_with("sms.") && crate::sms::handle(shared, session, &env).await? => {}
+        t if t.starts_with("backup.") && crate::backup::handle(shared, session, &env).await? => {}
         t if (t.starts_with("mirror.") || t.starts_with("pointer."))
             && crate::mirror::handle(shared, session, &env).await? => {}
         t if t.starts_with("webcam.") && crate::webcam::handle(shared, session, &env).await? => {}
@@ -1215,7 +1327,14 @@ const MAX_STORAGE_RPCS: usize = 8;
 
 /// Requests about the phone's folders, which share [`MAX_STORAGE_RPCS`].
 fn is_storage_rpc(t: &str) -> bool {
-    matches!(t, types::STORAGE_LIST | types::STORAGE_MKDIR | types::STORAGE_RENAME | types::STORAGE_DELETE)
+    matches!(
+        t,
+        types::STORAGE_LIST
+            | types::STORAGE_MKDIR
+            | types::STORAGE_RENAME
+            | types::STORAGE_DELETE
+            | types::STORAGE_THUMB
+    )
 }
 
 /// The slots one peer's background requests run in.
@@ -1317,7 +1436,14 @@ async fn datagrams(session: &Arc<Session>, shared: &Weak<Shared>) {
     }
 }
 
-pub(crate) async fn probe_after_network_change(shared: &Arc<Shared>, session: &Arc<Session>) {
+/// After a network change: closes `session` if this network no longer allows
+/// it, and with `check_reachable`, if it doesn't answer a ping within 2 s.
+/// A change that only added addresses passes `false` (#1418).
+pub(crate) async fn probe_after_network_change(
+    shared: &Arc<Shared>,
+    session: &Arc<Session>,
+    check_reachable: bool,
+) {
     if !session.is_alive() {
         return;
     }
@@ -1335,7 +1461,7 @@ pub(crate) async fn probe_after_network_change(shared: &Arc<Shared>, session: &A
     // and the answer can be queued behind a larger message. The probe closed
     // a working link each time either device saw a network event, so the
     // heartbeat, which allows for a slow link, watches it instead (#1220).
-    if session.on_bluetooth() {
+    if !check_reachable || session.on_bluetooth() {
         return;
     }
     let probe_start = Instant::now();
@@ -1479,14 +1605,21 @@ async fn probe(session: &Arc<Session>, shared: &Weak<Shared>, started: Instant) 
     }
 }
 
-/// Keeps the round-trip time, and tells the app when it moved by 5 ms or more.
+/// Keeps the round-trip time, and tells the app when it moved by 5 ms or
+/// more, or when the connection moved to another kind of path (Wi-Fi to USB
+/// tethering can keep much the same round trip).
 fn set_rtt(session: &Arc<Session>, shared: &Weak<Shared>, rtt: u32) {
     let previous = session.rtt_ms.swap(rtt, Ordering::Relaxed);
-    if previous.abs_diff(rtt) >= 5
-        && let Some(shared_arc) = shared.upgrade()
-    {
+    let Some(shared_arc) = shared.upgrade() else { return };
+    if link_news(previous, rtt, &shared_arc.link(&session.peer, None), session.path()) {
         shared_arc.publish_online(session);
     }
+}
+
+/// Whether a session with round trip `rtt` (`previous` before) on `path`
+/// has anything to tell over the link last published, `shown`.
+fn link_news(previous: u32, rtt: u32, shown: &LinkState, path: ConnectionPath) -> bool {
+    previous.abs_diff(rtt) >= 5 || !matches!(shown, LinkState::Online { path: shown, .. } if *shown == path)
 }
 
 /// QUIC's smoothed round-trip time on the path in use, end to end over the
@@ -1509,11 +1642,28 @@ fn received_bytes(session: &Session) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::{
-        Gateway, address_kind, asks_when_unsure, encode_outgoing_into, gateway_at, is_background_rpc,
-        is_current_gateway, is_lan_ip, is_lan_peer_ip, is_on_own_link, is_private_lan_ip,
-        is_same_ipv6_subnet, is_same_subnet, is_tailnet_ip, outgoing_frame, pcm_frame_ok,
+        Gateway, address_kind, asks_when_unsure, bad_message_reply, encode_outgoing_into, gateway_at,
+        is_background_rpc, is_current_gateway, is_lan_ip, is_lan_peer_ip, is_on_own_link, is_peer_router,
+        is_private_lan_ip, is_same_ipv6_subnet, is_same_subnet, is_tailnet_ip, is_tunnel_path, link_news,
+        outgoing_frame, pcm_frame_ok, unsent_request_answer,
     };
+    use crate::events::{ConnectionPath, LinkState};
     use std::net::{IpAddr, Ipv6Addr, SocketAddr};
+
+    #[test]
+    fn only_the_tunnels_own_loopback_port_is_its_path() {
+        let tunnel: SocketAddr = "127.0.0.1:40100".parse().unwrap();
+        let ip = |s: &str| iroh::TransportAddr::Ip(s.parse().unwrap());
+        assert!(is_tunnel_path(&ip("127.0.0.1:40100"), tunnel));
+        assert!(is_tunnel_path(&ip("[::1]:40100"), tunnel));
+        assert!(is_tunnel_path(&ip("[::ffff:127.0.0.1]:40100"), tunnel));
+        // The tunnel that replaced it, the LAN on the same port and the relay
+        // are other paths: a session on one of them keeps going.
+        assert!(!is_tunnel_path(&ip("127.0.0.1:40200"), tunnel));
+        assert!(!is_tunnel_path(&ip("192.168.1.20:40100"), tunnel));
+        let relay = iroh::TransportAddr::Relay("https://relay.example/".parse().unwrap());
+        assert!(!is_tunnel_path(&relay, tunnel));
+    }
 
     #[test]
     fn a_relay_address_is_not_a_direct_path_for_phone_unlock() {
@@ -1577,6 +1727,15 @@ mod tests {
     }
 
     #[test]
+    fn a_move_to_another_path_is_news_even_at_the_same_round_trip() {
+        let wifi = LinkState::Online { path: ConnectionPath::Lan, rtt_ms: 12 };
+        assert!(!link_news(12, 14, &wifi, ConnectionPath::Lan), "a small change on the same path");
+        assert!(link_news(12, 20, &wifi, ConnectionPath::Lan), "5 ms or more");
+        assert!(link_news(12, 12, &wifi, ConnectionPath::UsbNetwork), "Wi-Fi to USB tethering");
+        assert!(link_news(12, 12, &LinkState::Connecting, ConnectionPath::Lan));
+    }
+
+    #[test]
     fn a_message_too_large_to_send_fails_alone() {
         use nectarlink_protocol::{Envelope, ErrorCode, messages::types};
         let small = Envelope::empty(types::OK).reply_to(Some(4));
@@ -1588,14 +1747,31 @@ mod tests {
         assert_eq!((error.t.as_str(), error.re), (types::ERROR, Some(7)));
         let body: nectarlink_protocol::messages::ErrorBody = error.body().unwrap();
         assert_eq!(body.code, ErrorCode::FrameTooLarge);
+
+        // A request left out is answered here, so its asker doesn't wait it out.
+        let request = huge.clone().with_id(11);
+        assert_eq!(outgoing_frame(&request), None);
+        let answer = unsent_request_answer(&request).expect("answered");
+        assert_eq!((answer.t.as_str(), answer.re), (types::ERROR, Some(11)));
+        let body: nectarlink_protocol::messages::ErrorBody = answer.body().unwrap();
+        assert_eq!(body.code, ErrorCode::FrameTooLarge);
+        assert!(unsent_request_answer(&huge).is_none(), "nobody waits on a one-way message");
+        assert!(unsent_request_answer(&huge.reply_to(Some(7))).is_none());
     }
 
     #[test]
     fn slow_phone_requests_run_beside_the_control_stream() {
         use nectarlink_protocol::messages::types;
-        for t in
-            [types::MIRROR_APPS, types::MIRROR_APP_UNINSTALL, types::MIRROR_APP_MANAGE, types::UNLOCK_REQUEST]
-        {
+        for t in [
+            types::DIAG_ASK,
+            types::ELEVATED_USB_START,
+            types::MIRROR_APPS,
+            types::MIRROR_APP_UNINSTALL,
+            types::MIRROR_APP_MANAGE,
+            types::MIRROR_WINDOWS,
+            types::MIRROR_DISPLAYS,
+            types::UNLOCK_REQUEST,
+        ] {
             assert!(is_background_rpc(t), "{t}");
         }
         // Order matters for these.
@@ -1628,6 +1804,7 @@ mod tests {
             (0..MAX_STORAGE_RPCS).map(|_| slots.take(types::STORAGE_LIST, false).unwrap()).collect();
         assert!(slots.take(types::STORAGE_LIST, false).is_none(), "the folders' share is full");
         assert!(slots.take(types::STORAGE_DELETE, false).is_none(), "every storage request shares it");
+        assert!(slots.take(types::STORAGE_THUMB, false).is_none(), "thumbnails share the storage budget");
         let others: Vec<_> = (MAX_STORAGE_RPCS..MAX_BACKGROUND_RPCS)
             .map(|_| slots.take(types::MIRROR_START, false).expect("an app window starts"))
             .collect();
@@ -1636,7 +1813,13 @@ mod tests {
         drop(listings);
         assert!(slots.take(types::STORAGE_LIST, false).is_some(), "a slot back once one ends");
         drop(others);
-        for t in [types::STORAGE_LIST, types::STORAGE_MKDIR, types::STORAGE_RENAME, types::STORAGE_DELETE] {
+        for t in [
+            types::STORAGE_LIST,
+            types::STORAGE_MKDIR,
+            types::STORAGE_RENAME,
+            types::STORAGE_DELETE,
+            types::STORAGE_THUMB,
+        ] {
             assert!(is_storage_rpc(t), "{t}");
         }
         for t in [types::MIRROR_START, types::MIRROR_APPS, types::CALL_LOG, types::PHOTOS_LIST] {
@@ -1701,6 +1884,31 @@ mod tests {
         // A link-layer address the OS didn't resolve compares by address alone.
         let unresolved = [Gateway { ip: ip("192.168.43.1"), mac: [0; 6] }];
         assert!(is_current_gateway(&seen, &unresolved));
+    }
+
+    /// The Connection Doctor doesn't blame a router for keeping a PC and a
+    /// phone apart when the phone is the PC's router (#1418).
+    #[test]
+    fn a_peer_announcing_the_gateway_address_is_this_devices_router() {
+        let ip = |s: &str| -> IpAddr { s.parse().unwrap() };
+        let addr = |s: &str| -> SocketAddr { s.parse().unwrap() };
+        let hotspot = [
+            Gateway { ip: ip("192.168.43.1"), mac: [0x2a, 1, 2, 3, 4, 5] },
+            Gateway { ip: ip("fe80::28:1ff:fe02:304"), mac: [0x2a, 1, 2, 3, 4, 5] },
+        ];
+        // The phone announces its hotspot address among its mobile ones.
+        let announced = [addr("[2409:4060:2e8a:51c4::1a]:4242"), addr("192.168.43.1:4242")];
+        assert!(is_peer_router(&announced, None, &hotspot));
+        // A phone on the same Wi-Fi as the PC, at another address: a router sits between them.
+        let home = [Gateway { ip: ip("192.168.1.1"), mac: [0x70, 9, 8, 7, 6, 5] }];
+        assert!(!is_peer_router(&[addr("192.168.1.55:4242")], None, &home));
+        // Announcing nothing that's a gateway, but found at the gateway in use by a connection.
+        let seen = Gateway { ip: ip("192.168.43.1"), mac: [0x2a, 1, 2, 3, 4, 5] };
+        assert!(is_peer_router(&[addr("192.0.0.4:4242")], Some(&seen), &hotspot));
+        // Found there once, but this PC has moved to another network since.
+        assert!(!is_peer_router(&[], Some(&seen), &home));
+        // The OS names no gateway: it can't be told, so it isn't.
+        assert!(!is_peer_router(&announced, Some(&seen), &[]));
     }
 
     #[test]
@@ -1807,5 +2015,27 @@ mod tests {
         assert!(!pcm_frame_ok(4_000_000_000, 2, 4));
         assert!(!pcm_frame_ok(48_000, 3, 6));
         assert!(!pcm_frame_ok(48_000, 0, 4));
+    }
+
+    #[test]
+    fn bad_message_reply_only_triggers_for_identified_decode_failures() {
+        use crate::Error;
+        use nectarlink_protocol::{
+            Envelope, ErrorCode,
+            messages::{ErrorBody, Ping, types},
+        };
+
+        let bad_ping = Envelope::new(types::PING, &"not-a-ping-map").unwrap().with_id(42);
+        let decode_err: Error = bad_ping.body::<Ping>().unwrap_err().into();
+
+        let reply = bad_message_reply(bad_ping.id, &bad_ping.t, &decode_err)
+            .expect("identified decode failure gets a BadMessage reply");
+        assert_eq!((reply.t.as_str(), reply.re), (types::ERROR, Some(42)));
+        assert_eq!(reply.body::<ErrorBody>().unwrap().code, ErrorCode::BadMessage);
+
+        assert_eq!(bad_message_reply(None, types::PING, &decode_err), None);
+        assert_eq!(bad_message_reply(Some(42), types::PING, &Error::Offline), None);
+        assert_eq!(bad_message_reply(Some(42), types::PING, &Error::Storage("db".into())), None);
+        assert_eq!(bad_message_reply(Some(42), types::PING, &Error::Protocol("unrelated".into())), None);
     }
 }

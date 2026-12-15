@@ -98,7 +98,24 @@ class InputServerCommandsTest {
         val reset = listOf("appops", "set", pkg, "android:receive_sensitive_notifications", "default")
         assertTrue(reset in play)
         assertFalse(reset in github)
-        assertEquals(github.filterNot { it == sensitive || it == secure }, play.filterNot { it == reset })
+        // Sharing the screen without Android's prompt: allowed outside Play, set back to
+        // Android's rule in the Play build on every Android, so a GitHub build's goes too.
+        val projectMedia = listOf("appops", "set", pkg, "PROJECT_MEDIA", "allow")
+        val projectMediaReset = listOf("appops", "set", pkg, "PROJECT_MEDIA", "default")
+        assertEquals(projectMediaReset, InputServer.PROJECT_MEDIA_RESET.toList())
+        assertTrue(projectMedia in github)
+        assertFalse(projectMediaReset in github)
+        assertFalse(projectMedia in play)
+        assertTrue(projectMediaReset in play)
+        for (sdk in listOf(26, 30, 34)) {
+            val older = InputServer.startGrants(play = true, sdk = sdk).map { it.toList() }
+            assertTrue(projectMediaReset in older)
+            assertFalse(projectMedia in older)
+        }
+        assertEquals(
+            github.filterNot { it == sensitive || it == secure || it == projectMedia },
+            play.filterNot { it == reset || it == projectMediaReset },
+        )
         // Before Android 15 there's nothing sensitive to grant or reset in either.
         assertFalse(sensitive in InputServer.startGrants(play = false, sdk = 34).map { it.toList() })
         assertFalse(reset in InputServer.startGrants(play = true, sdk = 34).map { it.toList() })
@@ -269,6 +286,83 @@ class InputServerCommandsTest {
         // The phone kept what was there before, or nothing with text (#1049).
         assertFalse(InputServer.clipboardTook("hello", "an older copy"))
         assertFalse(InputServer.clipboardTook("hello", ""))
+    }
+
+    @Test
+    fun aClipboardReadCarriesItsSequenceAndRoundTripsThroughTheAppParser() {
+        assertEquals(12L, InputServer.parseClipboardRead("12"))
+        assertEquals(12L, InputServer.parseClipboardRead(" 12 "))
+        for (bad in listOf("", " ", "x", "-1", "12 34", "1234567890123456789")) {
+            assertNull(bad, InputServer.parseClipboardRead(bad))
+        }
+
+        val emptyLine = InputServer.formatClipboardReadReply(
+            seq = 3L,
+            text = null,
+            html = null,
+            sensitive = false,
+            own = false,
+            timestampMs = 0L,
+        )
+        assertEquals(Pair(3L, Elevated.ClipboardRead.Empty), Elevated.parseClipboardReadReply(emptyLine))
+
+        val blankLine = InputServer.formatClipboardReadReply(
+            seq = 4L,
+            text = "  \n ",
+            html = null,
+            sensitive = false,
+            own = false,
+            timestampMs = 5_000L,
+        )
+        assertEquals(Pair(4L, Elevated.ClipboardRead.Empty), Elevated.parseClipboardReadReply(blankLine))
+
+        val richLine = InputServer.formatClipboardReadReply(
+            seq = 5L,
+            text = "你好, world",
+            html = "<b>你好</b>",
+            sensitive = false,
+            own = false,
+            timestampMs = 1_700_000_123_456L,
+        )
+        assertEquals(
+            Pair(
+                5L,
+                Elevated.ClipboardRead.Clip(
+                    text = "你好, world",
+                    html = "<b>你好</b>",
+                    sensitive = false,
+                    own = false,
+                    timestampMs = 1_700_000_123_456L,
+                ),
+            ),
+            Elevated.parseClipboardReadReply(richLine),
+        )
+
+        val sensitiveOwnLine = InputServer.formatClipboardReadReply(
+            seq = 6L,
+            text = "secret",
+            html = null,
+            sensitive = true,
+            own = true,
+            timestampMs = -5L,
+        )
+        assertEquals(
+            Pair(
+                6L,
+                Elevated.ClipboardRead.Clip(
+                    text = "secret",
+                    html = null,
+                    sensitive = true,
+                    own = true,
+                    timestampMs = 0L,
+                ),
+            ),
+            Elevated.parseClipboardReadReply(sensitiveOwnLine),
+        )
+
+        for (malformed in listOf("", "SW 1 ok", "CR\t1", "CR\tx\tempty", "CR\t1\tclip\tshort", "CR\t1\tclip\t!!!notb64!!!\t\t0\t0\t1")) {
+            assertNull(malformed, Elevated.parseClipboardReadReply(malformed))
+        }
     }
 
     @Test
@@ -559,7 +653,9 @@ class InputServerCommandsTest {
             "MANAGE off com.android.shell",
             "MANAGE clear_data app.nectarlink.android",
             "MANAGE off sn.nectarlink.services",
-            "MANAGE remove com.example.chat",
+            "MANAGE clear_cache com.example.chat",
+            "MANAGE remove com.android.systemui",
+            "MANAGE remove_keep_data app.nectarlink.android",
             "MANAGE off com.example.chat --user 10",
             "MANAGE off com.example.chat;reboot",
             "MANAGE off",
@@ -571,6 +667,27 @@ class InputServerCommandsTest {
         assertTrue(ran.isEmpty())
         // App info opens for a protected app too: it changes nothing.
         assertEquals(InputServer.MANAGE_DONE, answer("MANAGE info com.android.settings"))
+
+        // Removing, keeping the data or not, and restoring (#762): each its one command.
+        ran.clear()
+        assertEquals(InputServer.MANAGE_DONE, answer("MANAGE remove com.example.bloat", output = "Success\n"))
+        assertEquals(InputServer.MANAGE_DONE, answer("MANAGE remove_keep_data com.example.chat", output = "Success\n"))
+        assertEquals(
+            InputServer.MANAGE_DONE,
+            answer("MANAGE restore com.example.bloat", output = "Package com.example.bloat installed for user: 0\n"),
+        )
+        assertEquals(
+            listOf(
+                listOf("pm", "uninstall", "--user", "0", "com.example.bloat"),
+                listOf("pm", "uninstall", "-k", "--user", "0", "com.example.chat"),
+                listOf("cmd", "package", "install-existing", "--user", "0", "com.example.bloat"),
+            ),
+            ran,
+        )
+        assertEquals(
+            InputServer.MANAGE_FAILED,
+            answer("MANAGE remove com.example.bloat", exitCode = 1, output = "Failure [DELETE_FAILED_INTERNAL_ERROR]\n"),
+        )
     }
 
     /** The Play build: a PC doesn't stop, clear or turn off other apps (#762 is GitHub and F-Droid only). */

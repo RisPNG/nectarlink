@@ -42,6 +42,8 @@
     <string name="link_usb_rtt">USB 연결 · %1$d ms</string>
     <string name="link_usb_network">USB 네트워크 연결</string>
     <string name="link_usb_network_rtt">USB 네트워크 연결 · %1$d ms</string>
+    <string name="link_hotspot">핫스팟 연결</string>
+    <string name="link_hotspot_rtt">핫스팟 연결 · %1$d ms</string>
     <string name="link_bluetooth">Bluetooth 연결</string>
     <string name="link_away">외부에서 연결됨</string>
     <string name="link_connecting">연결 중…</string>
@@ -88,7 +90,7 @@
     <string name="action_send_files">파일 보내기</string>
     <string name="action_send_folder">폴더 보내기</string>
     <string name="input_service_label">NectarLink: PC에서 제어</string>
-    <string name="input_service_description">페어링된 PC와 화면을 공유하는 동안 PC의 마우스와 키보드로 이 휴대폰에서 탭, 스와이프, 입력을 할 수 있게 합니다. 그 밖의 내용은 읽지 않습니다.</string>
+    <string name="input_service_description">페어링된 PC와 화면을 공유하거나 PC에서 입력하는 동안 PC의 마우스와 키보드로 이 휴대폰을 탭하고, 스와이프하고, 입력할 수 있게 합니다. 그 밖의 내용은 읽지 않습니다.</string>
     <string name="control_title">PC의 마우스와 키보드 사용</string>
     <string name="control_off">PC에 이 화면이 표시되는 동안 PC에서 탭, 스와이프, 입력을 할 수 있습니다. 접근성에서 NectarLink를 켜세요.</string>
     <string name="control_harmony_blocked">HarmonyOS에서는 사용할 수 없습니다. HarmonyOS는 Android 앱이 화면을 제어하도록 허용하지 않습니다.</string>
@@ -148,6 +150,7 @@
     <string name="mirror_request_title">%1$s에서 내 화면을 보려고 합니다</string>
     <string name="mirror_request_title_sound">%1$s에서 휴대폰 소리를 재생하려고 합니다</string>
     <string name="mirror_request_text">탭하여 공유하세요. 언제든지 중지할 수 있습니다.</string>
+    <string name="mirror_request_explain_sound">Android에서 화면 공유를 요청합니다. PC로는 이 휴대폰에서 재생 중인 소리만 전송되며 화면이나 마이크는 전송되지 않습니다. 공유를 끝내려면 알림에서 중지를 탭하세요.</string>
     <string name="mirror_request_text_sound">탭하여 공유하세요. Android에서 화면 공유를 요청하지만 PC로는 소리만 전송됩니다.</string>
     <string name="mirror_sharing">%1$s와(과) 화면 공유 중</string>
     <string name="mirror_sharing_sound">%1$s와(과) 휴대폰 소리 공유 중</string>
@@ -325,7 +328,7 @@
     <string name="action_hibernate_pc">최대 절전 모드</string>
     <string name="action_phone_sound_on_pc">PC에서 휴대폰 소리 재생</string>
     <string name="action_phone_sound_back">휴대폰에서 다시 소리 재생</string>
-    <string name="phone_sound_on_pc_off">%1$s에서 이 휴대폰의 소리를 재생하지 않습니다. PC의 설정 › 기기에서 이 휴대폰의 화면 미러링을 켜세요.</string>
+    <string name="phone_sound_on_pc_off">%1$s에서 이 휴대폰의 소리를 재생하지 않습니다. PC의 설정 › 화면에서 이 휴대폰의 화면 미러링을 켜세요.</string>
     <string name="action_shutdown_pc">시스템 종료</string>
     <string name="action_restart_pc">다시 시작</string>
     <string name="action_screen_off_pc">화면 끄기</string>
@@ -376,6 +379,8 @@
     </plurals>
     <string name="notification_waiting">PC를 기다리는 중</string>
     <string name="notification_usb_only">USB 전용: 케이블 연결을 기다리는 중</string>
+    <string name="usb_turn_on_debugging">USB 디버깅을 켜세요</string>
+    <string name="usb_waiting_pc">케이블이 연결되었습니다. PC를 기다리는 중입니다. PC에 Android USB 도구가 필요합니다.</string>
     <string name="notification_waiting_network">PC에 연결할 Wi-Fi를 기다리는 중</string>
     <string name="reconnect_known_only_title">PC를 찾은 적이 있는 네트워크에서만</string>
     <string name="reconnect_known_only_body">이전에 PC에 연결했던 Wi-Fi에서만 자동으로 PC를 찾습니다. 다른 네트워크에서도 PC에서는 휴대폰에 연결할 수 있습니다.</string>
@@ -443,6 +448,11 @@
     <string name="remote_mode_air">에어 마우스</string>
     <string name="remote_mode_presentation">프레젠테이션</string>
     <string name="remote_touchpad_hint">드래그하여 이동 · 탭하여 클릭 · 두 손가락으로 오른쪽 클릭 또는 스크롤 · 두 번 탭하고 누른 채로 드래그</string>
+    <string name="remote_magnifier">화면 확대</string>
+    <string name="remote_zoom_in">확대</string>
+    <string name="remote_zoom_out">축소</string>
+    <string name="remote_magnifier_off">돋보기 끄기</string>
+    <string name="remote_magnifier_unavailable">이 PC에서는 확대를 사용할 수 없습니다</string>
     <string name="remote_air_hold">길게 눌러 %1$s 가리키기</string>
     <string name="remote_air_active">%1$s에서 이동 중 · 휴대폰을 기울이거나 탭하여 클릭</string>
     <string name="remote_air_hint">패드를 누른 채로 휴대폰을 기울여 포인터 이동 · 패드를 탭하여 클릭 · 두 손가락으로 드래그하여 스크롤</string>
@@ -480,7 +490,7 @@
     <string name="remote_dictate_error">음성 인식을 완료할 수 없습니다. 음성 입력을 탭하거나 길게 눌러 다시 시도하세요.</string>
     <string name="remote_dictate_permission_needed">%1$s에 음성으로 입력하려면 NectarLink에 마이크 권한이 필요합니다.</string>
     <string name="remote_denied_title">%1$s에서 제어 허용</string>
-    <string name="remote_denied_text">%1$s의 NectarLink 확인 창 또는 설정 › 기기에서 이 휴대폰의 제어를 허용하세요.</string>
+    <string name="remote_denied_text">%1$s의 NectarLink 확인 창 또는 설정 › 제어 › 원격 마우스, 키보드 및 Deck에서 이 휴대폰의 제어를 허용하세요.</string>
     <string name="remote_offline_text">%1$s이(가) 현재 연결되어 있지 않습니다.</string>
     <string name="remote_unsupported_text">이 휴대폰에서 제어하려면 %1$s의 NectarLink를 업데이트하세요.</string>
     <string name="remote_slide_next">다음 슬라이드</string>
@@ -582,7 +592,7 @@
     <string name="mirror_ask_toggle">화면 공유 전에 확인</string>
     <string name="mirror_ask_hint">이 PC에서 화면을 보려고 할 때마다 탭을 기다립니다. 이 설정을 끄면 Elevated가 바로 공유합니다.</string>
     <string name="manage_apps_toggle">이 PC에서 앱 관리</string>
-    <string name="manage_apps_hint">이 PC에서 앱의 저장공간을 지우고 앱을 끄거나 켤 수 있습니다. Elevated가 필요합니다. 앱 정보와 강제 중지는 이 설정 없이도 작동합니다.</string>
+    <string name="manage_apps_hint">이 PC에서 앱의 저장공간을 지우고, 앱을 끄거나 켜고, 앱을 제거하거나 복원할 수 있습니다. Elevated가 필요합니다. 앱 정보와 강제 중지는 이 설정 없이도 작동합니다.</string>
     <string name="clip_share_toggle">내 클립보드 공유</string>
     <string name="clip_share_hint">Elevated가 켜져 있는 동안 복사한 내용이 자동으로 전송됩니다. 직접 보내기도 계속 사용할 수 있습니다.</string>
     <string name="clip_accept_toggle">상대 기기의 클립보드 받기</string>
@@ -623,7 +633,7 @@
     <string name="deck_volume_percent">%1$d%%</string>
     <string name="deck_empty_page">이 페이지에 아직 타일이 없습니다. %1$s의 NectarLink에서 타일을 추가하세요.</string>
     <string name="deck_commands_denied_title">%1$s에서 명령 허용</string>
-    <string name="deck_commands_denied_text">이 휴대폰에서 셸 명령을 실행하려면 %1$s의 NectarLink › 설정 › 기기에서 이 휴대폰의 “Deck 명령 실행”을 켜세요.</string>
+    <string name="deck_commands_denied_text">이 휴대폰에서 셸 명령을 실행하려면 %1$s의 NectarLink › 설정 › 제어에서 이 휴대폰의 “Deck 셸 명령 실행”을 켜세요.</string>
     <string name="deck_hint">%1$s의 Deck에서 타일을 사용자 지정하세요</string>
     <string name="pc_audio_volume">음량</string>
     <string name="pc_audio_mute">음소거</string>
@@ -706,7 +716,7 @@
     <!-- Data & storage -->
     <string name="data_action_clear">지우기</string>
     <string name="data_notifications_title">알림 기록</string>
-    <string name="data_notifications_subtitle">페어링된 PC에 실시간으로 미러링 · 이 휴대폰에는 저장되지 않음(PC는 닫은 알림을 최대 24시간/300개까지 보관)</string>
+    <string name="data_notifications_subtitle">페어링된 PC에 실시간으로 미러링 · 이 휴대폰에는 저장되지 않음(각 PC는 닫은 알림을 하루 동안, 원하면 최대 30일까지 보관)</string>
     <string name="data_clipboard_title">클립보드 기록</string>
     <string name="data_clipboard_subtitle">기기에서 암호화됨(비밀번호 및 OTP 제외) · 7일간 보관, 최대 50개 클립/128 MB</string>
     <plurals name="data_clipboard_count">
@@ -806,6 +816,7 @@
     <string name="deck_default_switch_window">창 전환</string>
     <string name="deck_default_screenshot">스크린샷</string>
     <string name="deck_default_lock_pc">PC 잠금</string>
+    <string name="deck_default_screen_off">화면 끄기</string>
 
     <!-- Remote special keys -->
     <string name="remote_key_ctrl">Ctrl</string>
@@ -842,7 +853,6 @@
     <string name="transfer_receiving_progress">%1$s에서 받는 중 · %2$s / %3$s</string>
     <string name="clipboard_history_meta">%1$s · %2$s</string>
     <string name="clipboard_history_meta_pinned">%1$s · %2$s · 고정됨</string>
-    <string name="timeline_latest_summary">%1$s · %2$s</string>
     <string name="recorder_marker_chip">%1$s · %2$s</string>
 
     <!-- Rich Handoff -->
@@ -889,6 +899,10 @@
     <string name="widget_pc_ring">PC 벨 울리기</string>
     <string name="widget_pc_ringing_toast">%1$s 벨 울리는 중…</string>
     <string name="widget_pc_waking_toast">%1$s 깨우는 중…</string>
+    <string name="widget_unlock_description">한 번 탭으로 PC 잠금을 해제합니다. 매번 지문을 요청합니다.</string>
+    <string name="widget_unlock_pc_named">%1$s 잠금 해제</string>
+    <string name="widget_unlock_asking">%1$s 잠금 해제 중… 요청되면 지문으로 확인하세요.</string>
+    <string name="widget_unlock_offline">%1$s이(가) 연결되어 있지 않아 지금은 잠금을 해제할 수 없습니다.</string>
 
     <!-- Companion Device Manager proximity wake -->
     <string name="companion_wake_title">PC가 근처에 있으면 깨우기(컴패니언 기기)</string>
@@ -947,6 +961,24 @@
     <string name="send_queue_sending">보내는 중…</string>
     <string name="send_queue_failed_reason">실패 · %1$s</string>
     <string name="send_queue_expired_reason">만료됨 · %1$s</string>
+    <string name="queue_label_refused">수신 기기에서 거부함</string>
+    <string name="queue_label_unreachable">기기에 연결할 수 없음</string>
+    <string name="queue_label_space">수신 기기의 저장 공간 부족</string>
+    <string name="queue_label_interrupted">시스템 종료로 중단됨</string>
+    <string name="queue_label_integrity">BLAKE3 무결성 검사 실패</string>
+    <string name="queue_label_disabled">이 기기에서는 파일 공유가 비활성화되어 있습니다</string>
+    <string name="queue_label_read_files">원본 파일을 읽을 수 없음</string>
+    <string name="queue_label_send">전송 실패</string>
+    <string name="queue_label_camera_expiry">카메라 요청은 2분 후 만료됩니다</string>
+    <string name="queue_label_day_expiry">24시간 넘게 대기함</string>
+    <string name="queue_label_week_expiry">7일 넘게 대기함</string>
+    <string name="queue_label_deleted">전송 전에 파일이 삭제됨: %1$s</string>
+    <string name="queue_label_modified">전송 전에 파일이 수정됨: %1$s</string>
+    <string name="queue_label_read">원본 파일을 읽을 수 없음: %1$s</string>
+    <string name="queue_label_photo">휴대폰으로 사진 촬영</string>
+    <string name="queue_label_scan">휴대폰으로 문서 스캔</string>
+    <string name="queue_label_image">복사한 이미지</string>
+    <string name="queue_label_more">%1$s 외 %2$d개</string>
     <string name="send_queue_retry">다시 시도</string>
     <string name="send_queue_dismiss">닫기</string>
     <string name="send_queue_offline_toast">%1$s이(가) 오프라인 상태입니다. 다시 연결되면 전송합니다.</string>
@@ -1007,9 +1039,8 @@
     <string name="walkthrough_perm_calls_requires">Android에서 전화 및 통화 기록 권한이 필요합니다.</string>
 
     <string name="walkthrough_perm_sms_title">메시지</string>
-    <string name="walkthrough_perm_sms_does">PC에서 연락처 이름과 함께 SMS 및 MMS 메시지를 읽고 보냅니다.</string>
-    <string name="walkthrough_perm_sms_requires">Android에서 SMS 및 연락처 권한이 필요합니다.</string>
-
+    <string name="walkthrough_perm_sms_does">PC에서 SMS 및 MMS 메시지를 읽고 보냅니다.</string>
+    <string name="walkthrough_perm_sms_requires">Android에서 SMS 권한이 필요합니다. 연락처 이름에는 따로 허용하는 연락처 권한이 필요합니다.</string>
     <string name="walkthrough_perm_photos_title">사진</string>
     <string name="walkthrough_perm_photos_does">PC에서 휴대폰의 최근 사진을 보고 원본을 저장합니다.</string>
     <string name="walkthrough_perm_photos_requires">Android에서 사진 및 동영상 접근 권한이 필요합니다.</string>
@@ -1117,7 +1148,7 @@
     <string name="guide_req_notification_access">알림 접근 권한</string>
     <string name="guide_req_unrestricted_battery">배터리 제한 없음</string>
     <string name="guide_req_calls">전화 및 통화 기록</string>
-    <string name="guide_req_sms_contacts">SMS 및 연락처</string>
+    <string name="guide_req_sms_contacts">SMS</string>
     <string name="guide_req_photos">사진</string>
     <string name="guide_req_storage">모든 파일 접근 권한</string>
     <string name="guide_req_dnd">방해 금지 접근 권한</string>
@@ -1152,7 +1183,7 @@
     <string name="guide_calls_title">전화</string>
     <string name="guide_calls_summary">PC에서 수신 전화를 확인하고 받거나 거절하며 전화를 걸 수 있습니다.</string>
     <string name="guide_calls_where">설정 › 전화 및 메시지</string>
-    <string name="guide_calls_needs">전화, 통화 기록 및 연락처 권한</string>
+    <string name="guide_calls_needs">전화 및 통화 기록 권한</string>
     <string name="guide_calls_need_1">Android에서 전화 및 통화 기록 권한이 허용되어 있어야 합니다.</string>
     <string name="guide_calls_need_2">발신자 이름과 사진을 표시하려면 연락처 권한이 허용되어 있어야 합니다.</string>
     <string name="guide_calls_phone_1">설정 › 전화 및 메시지를 열고 허용을 탭하세요.</string>
@@ -1183,7 +1214,7 @@
     <string name="guide_sms_title">메시지</string>
     <string name="guide_sms_summary">PC에서 대화 스레드를 읽고, MMS 첨부 파일을 보고, 문자를 보낼 수 있습니다.</string>
     <string name="guide_sms_where">설정 › 전화 및 메시지</string>
-    <string name="guide_sms_needs">SMS 및 연락처 권한</string>
+    <string name="guide_sms_needs">SMS 권한</string>
     <string name="guide_sms_need_1">Android에서 SMS 권한이 허용되어 있어야 합니다.</string>
     <string name="guide_sms_need_2">연락처 이름과 프로필 사진을 표시하려면 연락처 권한이 허용되어 있어야 합니다.</string>
     <string name="guide_sms_phone_1">설정 › 전화 및 메시지를 열고 PC에서 문자 보내기와 연락처를 허용하세요.</string>
@@ -1513,6 +1544,8 @@
     <string name="pair_link_unknown_pc">이 기기</string>
     <string name="data_clear_failed">일부 기록을 삭제하지 못했습니다. 다시 시도하세요.</string>
     <string name="channel_updates">업데이트</string>
+    <string name="channel_update_available">업데이트 있음</string>
+    <string name="update_available_text">탭하여 열고 업데이트하세요.</string>
     <string name="update_ready_title">NectarLink %1$s 준비 완료</string>
     <string name="update_ready_text">탭하여 업데이트를 설치하세요.</string>
     <string name="update_done_title">NectarLink가 %1$s(으)로 업데이트되었습니다</string>
@@ -1520,7 +1553,7 @@
     <string name="update_auto_title">업데이트 자동 설치</string>
     <string name="update_auto_text">GitHub의 새 버전이 백그라운드에서 설치됩니다.</string>
     <string name="update_check_auto_title">업데이트 자동 확인</string>
-    <string name="update_check_auto_text">GitHub에서 하루에 한 번, Nightly에서는 6시간마다 새 버전을 확인합니다.</string>
+    <string name="update_check_auto_text">GitHub에서 하루에 한 번, Nightly에서는 1시간마다 새 버전을 확인합니다.</string>
     <string name="update_nightly">Nightly %1$d</string>
     <string name="update_nightly_named">Nightly %1$d(%2$s)</string>
     <string name="update_channel_title">업데이트 채널</string>
@@ -1536,17 +1569,27 @@
     <string name="home_no_pc_body">Windows, Mac 또는 Linux PC에서 NectarLink를 열고 QR 코드나 로컬 검색으로 페어링하거나, 초기 설정 안내를 다시 여세요.</string>
     <string name="home_background_clipboard_title">백그라운드 클립보드 및 전체 제어</string>
     <string name="home_background_clipboard_body">백그라운드에서 클립보드를 동기화하고 무선 디버깅을 통해 터치 제어를 사용합니다.</string>
-    <string name="home_section_screen">화면, 카메라 및 입력</string>
-    <string name="home_section_transfer">빠른 전송 및 클립보드</string>
-    <string name="home_section_system">시스템 및 전원</string>
-    <string name="home_section_sound">소리 및 미디어</string>
     <string name="settings_theme_artwork_color">미디어 아트워크 색상</string>
     <string name="settings_usb_only_title">USB만 사용</string>
     <string name="settings_usb_only_body">USB 케이블로만 PC에 연결합니다. Wi-Fi, 모바일 데이터, 로컬 검색은 사용하지 않습니다</string>
     <string name="usb_only_tile_label">USB만 사용</string>
-    <string name="settings_mobile_data_body">Wi-Fi가 없는 곳에서도 LTE/5G 또는 릴레이로 연결 유지</string>
+    <string name="power_tile_on">켜짐</string>
+    <string name="power_tile_off">꺼짐</string>
+    <string name="power_tile_connected">연결됨</string>
+    <string name="power_tile_state_on">NectarLink 켜짐</string>
+    <string name="power_tile_state_off">NectarLink 꺼짐</string>
+    <string name="settings_mobile_data_body">Wi-Fi가 없는 곳에서도 LTE/5G 또는 릴레이로 연결 유지. 릴레이 서버는 휴대전화의 IP 주소를 볼 수 있습니다.</string>
     <string name="settings_bluetooth_link_title">네트워크가 없을 때 Bluetooth 사용</string>
     <string name="settings_bluetooth_link_body">Bluetooth 설정에서 이 휴대폰과 페어링한 PC는 Wi-Fi나 데이터 없이도 알림, 문자, 전화, 클립보드를 위해 연결이 유지됩니다</string>
+    <string name="bt_link_status_no_bluetooth">이 휴대전화에는 Bluetooth가 없습니다</string>
+    <string name="bt_link_status_needs_permission">근처 기기 권한이 필요합니다</string>
+    <string name="bt_link_status_bluetooth_off">Bluetooth가 꺼져 있습니다</string>
+    <string name="bt_link_status_not_paired">아직 PC와 페어링되지 않았습니다. Bluetooth로 페어링을 누른 다음 PC의 Bluetooth 설정에서 이 휴대전화를 추가하세요</string>
+    <string name="bt_link_status_ready">네트워크가 없을 때 사용할 준비가 되었습니다</string>
+    <string name="bt_link_status_waiting">PC를 기다리는 중</string>
+    <string name="bt_link_status_connected">Bluetooth로 연결됨</string>
+    <string name="bt_link_fix_turn_on">Bluetooth 켜기</string>
+    <string name="bt_link_fix_pair">Bluetooth로 페어링</string>
     <string name="settings_guide_card_body">모든 기능을 살펴보고 실시간 요구 사항을 확인하거나 해당 설정으로 바로 이동하세요.</string>
     <string name="settings_walkthrough_body">권한, 페어링, 제어 수준을 다루는 초기 설정 안내를 다시 엽니다.</string>
     <string name="desk_customize">사용자 지정</string>
@@ -1594,6 +1637,13 @@
     <string name="desk_limits_both">%1$d%%에서 분리, %2$d%%에서 연결</string>
     <string name="desk_limits_upper">%1$d%%에서 분리</string>
     <string name="desk_limits_lower">%1$d%%에서 연결</string>
+    <string name="desk_auto_return">시계로 돌아가기까지</string>
+    <string name="desk_auto_return_off">끔</string>
+    <string name="desk_auto_return_45s">45초</string>
+    <string name="desk_auto_return_90s">90초</string>
+    <string name="desk_auto_return_3m">3분</string>
+    <string name="desk_auto_return_note">터치가 없으면 Deck이나 원격에서 시계로 돌아가며 주간 또는 야간 상태를 유지합니다.</string>
+    <string name="desk_unlocking">잠금 해제 중…</string>
     <string name="queue_kind_clipboard">클립보드</string>
     <string name="queue_kind_clipboard_image">클립보드 이미지</string>
     <string name="queue_kind_files">파일</string>
@@ -1785,7 +1835,7 @@
     <string name="community_invite_text">NectarLink를 만들고 사용하는 사람들과 함께하는 질문, 아이디어, 미리 보기 빌드.</string>
     <string name="community_invite_join">Discord 참여</string>
     <string name="community_invite_later">나중에</string>
-    <string name="settings_daily_count_title">익명 일일 통계 보내기</string>
+    <string name="settings_daily_count_title">일일 통계 보내기</string>
     <string name="settings_daily_count_body">하루에 한 번 앱 버전, 플랫폼 및 모델, 각 기능의 성공 및 실패 횟수, 설치 수를 세는 데만 쓰는 임의의 ID를 보냅니다. 개인 정보는 포함되지 않습니다.</string>
     <string name="deck_confirm_restart_title">%1$s을(를) 다시 시작할까요?</string>
     <string name="deck_confirm_shut_down_title">%1$s을(를) 종료할까요?</string>
@@ -1842,7 +1892,6 @@
     <string name="pc_radio_wifi_off_title">%1$s의 Wi-Fi를 끌까요?</string>
     <string name="pc_radio_wifi_off_text">이 휴대폰이 Wi-Fi로 PC에 연결되어 있다면 연결이 끊어지며, PC에서 Wi-Fi를 다시 켜야 합니다.</string>
     <string name="pc_radio_wifi_off_confirm">끄기</string>
-    <string name="home_device_page">%1$s, %3$d대 중 %2$d번째. 다른 기기를 보려면 스와이프하세요.</string>
     <string name="channel_device_control">다른 휴대폰에서 제어</string>
     <string name="device_control_request_title">%1$s에서 이 기기를 제어하려고 합니다</string>
     <string name="device_control_request_text">이 기기에서 포인터를 움직이고 해당 기기의 키보드로 입력할 수 있도록 허용합니다. 설정 › 내 기기에서 끌 수 있습니다.</string>
@@ -1911,6 +1960,7 @@
     <string name="proximity_clipboard_hint">이 휴대폰이 근처에 있을 때만 클립보드가 %1$s에 자동으로 전송됩니다. 직접 보내기는 계속 사용할 수 있습니다.</string>
     <string name="proximity_level_title">근처 기준</string>
     <string name="proximity_level_room">같은 방</string>
+    <string name="proximity_level_update_pc">Bluetooth로 확인하려면 PC의 NectarLink를 업데이트하세요. 그전에는 같은 네트워크를 선택하세요.</string>
     <string name="proximity_level_network">같은 네트워크</string>
     <string name="proximity_level_desk">책상 앞</string>
     <string name="proximity_level_pc_no_bluetooth">%1$s에 Bluetooth가 없어 같은 네트워크인지만 확인할 수 있습니다.</string>
@@ -2048,9 +2098,9 @@
     <string name="disclosure_apps_title">PC에서 내 앱</string>
     <string name="disclosure_apps_text">NectarLink는 이 휴대폰에 있는 앱의 이름과 아이콘을 페어링된 PC로 보냅니다. 따라서 알림이 어느 앱에서 왔는지 확인하고, PC에서 앱을 열거나 제거할 수 있습니다. Elevated를 사용하면 업무용 프로필과 복제된 프로필의 앱도 포함됩니다.</string>
     <string name="disclosure_control_title">PC에서 이 휴대폰 제어</string>
-    <string name="disclosure_control_text">NectarLink는 페어링된 PC에서 이 휴대폰을 제어할 수 있도록 Android의 접근성 서비스를 사용합니다. PC의 마우스와 키보드로 탭, 스와이프, 스크롤, 입력을 하고, 입력 중인 텍스트 필드를 읽어 텍스트를 넣고 보내기를 누릅니다. PC에서 사용자가 한 동작에만 반응하고 스스로 동작하지 않으며, 화면에 있는 내용을 수집하거나 공유하지 않습니다.</string>
-    <string name="disclosure_elevated_text">Elevated는 NectarLink에 일반 앱에는 없는 기능을 부여합니다. 이 휴대폰 자체의 무선 디버깅을 사용하거나, 선택한 경우 Shizuku 또는 Root를 사용하며, 이 휴대폰에서만 실행됩니다. 이를 통해 NectarLink는 매번 묻지 않고 화면과 소리를 공유하고, PC의 포인터를 표시하고, PC에서 앱을 별도의 창으로 열고, 통화 소리를 PC로 전달하고(녹음하지 않음), 통화를 제어하고, Wi-Fi, Bluetooth, 핫스팟, 위치를 켜거나 끄고, 밝기와 화면 회전을 설정할 수 있습니다. 또한 방해 금지 및 시스템 설정 변경 권한을 스스로 부여합니다. NectarLink가 백그라운드에 있는 동안에도 이 휴대폰에서 복사한 내용을 읽어 PC로 보낼 수 있습니다. 다시 시작한 후에는 설정에서 해당 옵션을 켠 경우에만 무선 디버깅을 다시 켭니다. Elevated는 사용자가 직접 켜며, 설정에서 언제든지 끌 수 있습니다.</string>
-    <string name="disclosure_elevated_pause">필요할 때만 Assist 또는 금융 앱에서 일시 중지를 켜면, 어떤 앱이 열려 있는지 확인하기 위해 사용 정보 접근 권한을 스스로 부여하고, 해당 앱에서는 자체 접근성 서비스를 껐다가 다시 켭니다. 사용자가 끈 서비스는 절대 켜지 않습니다.</string>
+    <string name="disclosure_control_text">NectarLink는 페어링된 PC에서 이 휴대폰을 제어할 수 있도록 Android의 접근성 서비스를 사용합니다. PC의 마우스와 키보드로 탭, 스와이프, 스크롤, 입력을 하고, 입력 중인 텍스트 필드를 읽어 텍스트를 넣고 보내기를 누릅니다. PC에서 사용자가 한 동작에만 반응하고 스스로 동작하지 않으며, 화면에 있는 내용을 수집하거나 공유하지 않습니다. 또한 PC에서 입력하는 동안 이 휴대폰의 키보드를 숨깁니다. 설정에서 끌 수 있습니다.</string>
+    <string name="disclosure_elevated_text">Elevated는 NectarLink에 일반 앱에는 없는 기능을 부여합니다. 이 휴대폰 자체의 무선 디버깅을 사용하거나, 선택한 경우 Shizuku 또는 Root를 사용하며, 이 휴대폰에서만 실행됩니다. 이를 통해 NectarLink는 매번 묻지 않고 화면과 소리를 공유하고, PC의 포인터를 표시하고, PC에서 앱을 별도의 창으로 열고, 통화 소리를 PC로 전달하고(녹음하지 않음), 통화를 제어하고, Wi-Fi, Bluetooth, 핫스팟, 위치를 켜거나 끄고, 밝기와 화면 회전을 설정할 수 있습니다. 또한 방해 금지 및 시스템 설정 변경 권한을 스스로 부여합니다. NectarLink가 백그라운드에 있는 동안에도 이 휴대폰에서 복사한 내용을 읽어 PC로 보낼 수 있습니다. 다시 시작한 후에는 설정에서 해당 옵션을 켠 경우에만 무선 디버깅을 다시 켭니다. Elevated는 사용자가 직접 켜며, 설정에서 언제든지 끌 수 있습니다. Android 13 이하에서는 Elevated가 루트를 사용하지 않는 한 화면을 공유할 때마다 Android가 묻습니다.</string>
+    <string name="disclosure_elevated_pause">‘PC에서 휴대폰을 사용할 때만 Assist 사용’ 또는 금융 앱에서 일시 중지를 켜면, 어떤 앱이 열려 있는지 확인하기 위해 사용 정보 접근 권한을 스스로 부여하고, 해당 앱에서는 자체 접근성 서비스를 껐다가 다시 켭니다. 사용자가 끈 서비스는 절대 켜지 않습니다.</string>
     <string name="disclosure_usage_title">열려 있는 앱</string>
     <string name="disclosure_usage_text">금융 앱이 열려 있는 동안 일시 중지하려면 NectarLink가 어떤 앱이 화면 앞에 있는지 확인해야 합니다. 이 확인은 휴대폰에서만 이루어지며 어디에도 전송되지 않습니다.</string>
     <string name="disclosure_private">사용자의 페어링된 기기에만 종단 간 암호화되어 전송되며, 저희에게는 절대 전송되지 않습니다.</string>
@@ -2194,11 +2244,19 @@
     <plurals name="settings_limits_on">
         <item quantity="other">%1$d개 켜짐</item>
     </plurals>
+    <string name="settings_device_backup">백업</string>
+    <string name="backup_pc_toggle">이 PC에 문자와 통화 백업</string>
+    <string name="backup_pc_toggle_hint">기본값은 꺼짐입니다. 이 PC가 문자, MMS, 통화 기록의 암호화된 사본을 보관합니다. 읽기만 하며 이 휴대폰에서는 아무것도 바뀌지 않습니다.</string>
+    <string name="connection_notifications_text">NectarLink는 연결 상태, PC의 요청, 페어링 코드 입력을 알림에 표시합니다.</string>
+    <string name="clipboard_startup_title">시작할 때 마지막으로 복사한 내용을 공유할까요?</string>
+    <string name="clipboard_startup_text">NectarLink가 시작되거나 Elevated가 다시 연결될 때, 마지막으로 복사한 텍스트를 클립보드 공유가 켜진 페어링된 PC로 보낼까요? 민감한 정보로 표시된 텍스트는 이 휴대폰에 남습니다.</string>
+    <string name="mirror_request_title_both">%1$s와(과) 화면과 소리를 공유할까요?</string>
+    <string name="mirror_request_text_both">PC는 이 휴대폰의 화면과 재생 중인 소리를 받으며, 마이크는 사용하지 않습니다. 공유를 끝내려면 알림에서 중지를 탭하세요.</string>
+    <string name="settings_phone_sound_keep_on_phone">휴대전화에서도 소리 계속 재생</string>
+    <string name="settings_phone_sound_keep_on_phone_hint">다음에 휴대전화 소리를 PC와 공유할 때 지원되는 앱의 소리가 두 기기에서 모두 재생됩니다.</string>
     <string name="elevated_running_wireless">켜짐(무선 디버깅으로 시작됨).</string>
     <string name="elevated_running_usb">켜짐(USB 디버깅으로 시작됨).</string>
     <string name="home_elevated_on">Elevated 켜짐</string>
     <string name="home_elevated_off">Elevated 꺼짐</string>
     <string name="home_elevated_find_wireless">Android 설정에서 무선 디버깅 찾기</string>
-    <string name="settings_phone_sound_keep_on_phone">휴대전화에서도 소리 계속 재생</string>
-    <string name="settings_phone_sound_keep_on_phone_hint">다음에 휴대전화 소리를 PC와 공유할 때 지원되는 앱의 소리가 두 기기에서 모두 재생됩니다.</string>
 </resources>

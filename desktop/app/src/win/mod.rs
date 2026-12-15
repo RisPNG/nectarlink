@@ -24,6 +24,7 @@ pub mod encoder_pump;
 pub mod fake_encoder_mft;
 pub mod gpu_video;
 pub mod h264;
+mod hdr;
 pub mod http;
 pub mod icon;
 pub mod image;
@@ -31,6 +32,7 @@ pub mod input;
 pub mod install_dir;
 pub mod island_aware;
 pub mod jumplist;
+pub mod magnifier;
 pub mod media_sessions;
 pub mod media_tray;
 pub mod mp4;
@@ -50,6 +52,7 @@ pub mod shortcut;
 pub mod single_instance;
 pub mod smtc;
 pub mod sound;
+pub mod thumb_pipe;
 pub mod toast;
 pub mod tray;
 mod tray_hook;
@@ -204,6 +207,12 @@ pub fn pipe_bytes_waiting(pipe: &std::fs::File) -> std::io::Result<u32> {
         )
     };
     if ok == 0 { Err(std::io::Error::last_os_error()) } else { Ok(available) }
+}
+
+/// Whether Windows says this session is locked (`Some(true)`), unlocked
+/// (`Some(false)`), or unknown (`None`), without counting a UAC prompt as locked.
+pub fn session_lock_state() -> Option<bool> {
+    unlock::this_session_lock_state()
 }
 
 /// Whether the session is locked: another desktop takes the input then.

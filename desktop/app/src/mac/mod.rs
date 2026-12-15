@@ -38,8 +38,21 @@ pub mod vcam;
 pub mod wallpaper;
 pub mod widget;
 pub mod wifi;
-pub mod window_capture;
 pub mod wol;
+
+/// Spawns `cmd` with null stdio and reaps the child in a background thread so
+/// terminated subprocesses never remain as `<defunct>` zombies.
+pub(crate) fn spawn_and_reap(mut cmd: std::process::Command) -> std::io::Result<()> {
+    let mut child = cmd
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()?;
+    let _ = std::thread::Builder::new().name("child-reaper".into()).spawn(move || {
+        let _ = child.wait();
+    });
+    Ok(())
+}
 
 /// Machine GUID on macOS: derived from IOPlatformSerialNumber.
 pub fn machine_guid() -> Option<String> {
@@ -80,27 +93,32 @@ pub fn on_battery() -> bool {
         .is_ok_and(|out| String::from_utf8_lossy(&out.stdout).contains("'Battery Power'"))
 }
 
-/// Whether the session is locked, so nothing the phone sends should pop up on
-/// this Mac.
+/// Whether CoreGraphics says this session is locked, or `None` when the
+/// session dictionary can't be read.
 ///
 /// `CGSessionCopyCurrentDictionary` is the public CoreGraphics view of the
 /// current login session. Measured on macOS 26.6: while the screen is locked the
 /// dictionary carries `CGSSessionScreenIsLocked = true`; when it is unlocked the
 /// key is absent entirely, and `kCGSSessionOnConsoleKey` stays true throughout,
 /// so only the screen-lock key can answer this.
-///
-/// A dictionary that can't be read counts as unlocked, like Linux when
-/// `LockedHint` is missing: better to show a notification than to hide every one.
 #[allow(unsafe_code)]
-pub fn session_locked() -> bool {
+pub fn session_lock_state() -> Option<bool> {
     let dictionary = unsafe { CGSessionCopyCurrentDictionary() };
     if dictionary.is_null() {
-        return false;
+        return None;
     }
     let screen_locked = dictionary_bool(dictionary, "CGSSessionScreenIsLocked");
     // SAFETY: CGSessionCopyCurrentDictionary returns one reference we own.
     unsafe { CFRelease(dictionary) };
-    is_locked(screen_locked)
+    Some(is_locked(screen_locked))
+}
+
+/// Whether the session is locked, so nothing the phone sends should pop up on
+/// this Mac. A dictionary that can't be read counts as unlocked, like Linux
+/// when `LockedHint` is missing: better to show a notification than to hide
+/// every one.
+pub fn session_locked() -> bool {
+    session_lock_state().unwrap_or(false)
 }
 
 /// The lock decision on its own, so it can be tested without CoreFoundation.
@@ -311,5 +329,11 @@ mod tests {
     fn reads_this_machines_session_without_panicking() {
         // Whatever this machine's state, the call must answer, not crash.
         let _ = session_locked();
+    }
+
+    #[test]
+    fn spawn_and_reap_runs_and_reports_missing_binary() {
+        assert!(spawn_and_reap(std::process::Command::new("/usr/bin/true")).is_ok());
+        assert!(spawn_and_reap(std::process::Command::new("/nonexistent/nectarlink/helper")).is_err());
     }
 }

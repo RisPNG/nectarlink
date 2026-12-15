@@ -592,7 +592,8 @@ NativeWindow {
         glowColor: Theme.combGlow
         // The center of the logo mark in the rail; the comb and its pulses
         // carry across the whole window.
-        origin: Qt.point(Theme.railWidth / 2, Theme.topBarHeight / 2)
+        origin: Qt.point(LayoutMirroring.enabled ? width - Theme.railWidth / 2 : Theme.railWidth / 2,
+                         Theme.topBarHeight / 2)
         reach: 2.4
         pulseReach: 1.05
     }
@@ -1338,7 +1339,7 @@ NativeWindow {
                     anchors.verticalCenter: parent.verticalCenter
                     iconPath: Icons.search
                     text: qsTr("Commands")
-                    label: Preferences.commandPaletteHotkey.length > 0
+                    label: Qt.platform.os !== "osx" && Preferences.commandPaletteHotkey.length > 0
                         ? qsTr("Command palette (%1)").arg(Preferences.commandPaletteHotkey)
                         : qsTr("Command palette (Ctrl+K)")
                     onClicked: AppController.openCommandPalette()
@@ -1558,6 +1559,7 @@ NativeWindow {
         folded: deviceStack.active ? deviceStack.foldedIds : []
         onPicked: (index) => window.pickDevice(index)
         onPairRequested: window.openPairing()
+        onShareRequested: window.openWebShare()
     }
     // The rail's badges count for the device shown; the Calls page showing
     // is looking at its missed calls.
@@ -1860,6 +1862,24 @@ NativeWindow {
         }
     }
 
+    // Share by QR code (#1229): from the device menu and the command palette.
+    function openWebShare() {
+        if (webShareLoader.active && webShareLoader.item)
+            webShareLoader.item.open()
+        else
+            webShareLoader.active = true
+    }
+    Loader {
+        id: webShareLoader
+        anchors.fill: parent
+        active: false
+        source: active ? "qrc:/qt/qml/app/nectarlink/qml/components/WebShareSheet.qml" : ""
+        onLoaded: item.open()
+    }
+    Connections {
+        target: AppController
+        function onWebShareRequested() { window.openWebShare() }
+    }
     Loader {
         id: doctorLoader
         anchors.fill: parent
@@ -1979,6 +1999,7 @@ NativeWindow {
 
     Loader {
         id: commandPaletteLoader
+        z: 150
         anchors.fill: parent
         active: AppController.commandPaletteOpen
         source: active ? "qrc:/qt/qml/app/nectarlink/qml/components/CommandPalette.qml" : ""

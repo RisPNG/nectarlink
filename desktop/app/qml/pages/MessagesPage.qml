@@ -166,12 +166,6 @@ Item {
         messageModel.sync(messageRows)
         msgSel.prune(messageOrder)
     }
-    // A conversation opens at its newest message, whatever was read before.
-    function resetMessages() {
-        messageModel.clear()
-        messageModel.sync(messageRows)
-        messageList.positionViewAtBeginning()
-    }
     // Conversations matching the search box. Names (the title and the last
     // sender) also match their pinyin (search.rs); the rest only as typed.
     readonly property string query: search.text.trim()
@@ -548,7 +542,9 @@ Item {
             page.switchDraft()
             page.dropPending(false)
             msgSel.clear()
-            page.resetMessages()
+            // The bridge sends the new messages first. Keep those delegates.
+            messageList.forceLayout()
+            messageList.positionViewAtBeginning()
             if (Messages.thread.length > 0) {
                 page.composing = false
                 page.composeRecipients = []
@@ -911,6 +907,7 @@ Item {
                 }
                 Txt {
                     anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width
                     visible: Theme.hintShown(search)
                     role: "body"
                     muted: true
@@ -1478,6 +1475,7 @@ Item {
                         }
                         Txt {
                             id: toHint
+                            width: parent.width
                             anchors.verticalCenter: parent.verticalCenter
                             visible: Theme.hintShown(toField)
                             role: "body"
@@ -1734,7 +1732,7 @@ Item {
                     elide: Text.ElideRight
                     text: Messages.attachmentError.length > 0
                         ? Messages.attachmentError
-                        : qsTr("%1 · Sent as MMS").arg(Messages.attachmentSize)
+                        : Messages.attachmentSize.length === 0 ? "…" : qsTr("%1 · Sent as MMS").arg(Messages.attachmentSize)
                 }
             }
             IconButton {
@@ -1760,11 +1758,11 @@ Item {
             readonly property bool groupBlocked: groupSms && !Messages.canGroup
             readonly property bool chatReplyDisabled: isChat && !Messages.currentCanReply
             readonly property bool inputDisabled: groupBlocked || chatReplyDisabled
-            readonly property bool validAttachment: !isChat && Messages.hasAttachment && Messages.attachmentError.length === 0
-            readonly property bool hasAttachmentError: !isChat && Messages.hasAttachment && Messages.attachmentError.length > 0
+            readonly property bool validAttachment: !isChat && Messages.hasAttachment && Messages.attachmentError.length === 0 && Messages.attachmentSize.length > 0
+            readonly property bool attachmentBlocked: !isChat && Messages.hasAttachment && !validAttachment
             readonly property bool canSend: !Messages.sending
                 && !inputDisabled
-                && !hasAttachmentError
+                && !attachmentBlocked
                 && (isChat ? Messages.currentCanReply : page.ready)
                 && (input.text.trim().length > 0 || validAttachment)
                 && (!page.composing || page.composeRecipients.length > 0 || toField.text.trim().length > 0)

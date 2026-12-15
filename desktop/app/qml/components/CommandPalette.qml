@@ -5,10 +5,15 @@ import app.nectarlink
 // Fast, keyboard-first Command Palette modal overlay (PLAN.md §3.9 / §3.11 P1).
 // Loaded lazily via a Loader in MainWindow.qml only while open, so it costs
 // zero memory and zero CPU while closed.
-Item {
+ModalLayer {
     id: palette
+    initialFocus: searchInput
     anchors.fill: parent
     z: 150
+    // A sheet opening over the palette (a phone's prompt) closes it: the
+    // sheet is drawn below the palette, so it mustn't take the keyboard unseen.
+    closesWhenCovered: true
+    onCoveredByModal: AppController.closeCommandPalette()
 
     property int selectedIndex: 0
     readonly property var items: {
@@ -59,13 +64,12 @@ Item {
     Component.onCompleted: {
         if (!Theme.reduceMotion)
             openAnim.restart()
-        searchInput.forceActiveFocus()
         Qt.callLater(() => AppController.noteCommandPaletteShown())
     }
 
     Shortcut {
         sequence: "Esc"
-        enabled: palette.visible
+        enabled: palette.topmost
         onActivated: AppController.closeCommandPalette()
     }
 
@@ -143,6 +147,7 @@ Item {
 
                     Txt {
                         anchors.verticalCenter: parent.verticalCenter
+                        width: parent.width
                         visible: Theme.hintShown(searchInput)
                         text: qsTr("Type a command, contact, or app…")
                         role: "body"
@@ -151,6 +156,7 @@ Item {
 
                     TextInput {
                         id: searchInput
+                        objectName: "commandSearch"
                         anchors.fill: parent
                         verticalAlignment: TextInput.AlignVCenter
                         font.family: Theme.fontUi
@@ -160,7 +166,6 @@ Item {
                         color: Theme.surfaceContent
                         selectionColor: Theme.primaryContainer
                         selectedTextColor: Theme.primaryContainerContent
-                        focus: true
                         clip: true
                         Accessible.name: qsTr("Command palette search")
 
@@ -413,7 +418,7 @@ Item {
                     anchors.rightMargin: 16
                     anchors.verticalCenter: parent.verticalCenter
                     text: {
-                        const hk = Preferences.commandPaletteHotkey.length > 0
+                        const hk = Qt.platform.os !== "osx" && Preferences.commandPaletteHotkey.length > 0
                             ? Preferences.commandPaletteHotkey
                             : "Ctrl+K"
                         if (AppController.commandPaletteOpenMs <= 0)

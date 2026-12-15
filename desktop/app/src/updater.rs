@@ -55,9 +55,9 @@ use crate::{
 };
 
 const FIRST_CHECK: Duration = Duration::from_secs(30);
-/// How often a nightly install checks: nightlies are built at most every two
-/// hours. A check is a conditional GET, a few hundred bytes when unchanged.
-const NIGHTLY_EVERY: Duration = Duration::from_secs(2 * 3600);
+/// How often a nightly install checks: hourly. A check is a conditional GET,
+/// a few hundred bytes when unchanged.
+const NIGHTLY_EVERY: Duration = Duration::from_secs(3600);
 const STABLE_EVERY: Duration = Duration::from_secs(12 * 3600);
 /// A check asked for early (a phone heard of a new build, the channel
 /// changed) waits at least this long after the last one.
@@ -74,6 +74,7 @@ const ELEVATED_WAIT: Duration = Duration::from_secs(10 * 60);
 /// The toast "device" for update notices.
 pub const TOAST_GROUP: &str = "update";
 pub const ACTION_UPDATE: &str = "update";
+const AVAILABLE_TOAST_KEY: &str = "available";
 
 /// A newer build.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -124,6 +125,18 @@ static CHECKING: AtomicBool = AtomicBool::new(false);
 /// in the data folder across restarts for Settings (#558).
 static LAST_CHECKED: AtomicU64 = AtomicU64::new(0);
 const LAST_CHECKED_FILE: &str = "last-update-check";
+// Order channel switches and offer publication, never holding this over a fetch or download.
+static CHANNEL_REVISION: Mutex<u64> = Mutex::new(0);
+
+fn revision() -> MutexGuard<'static, u64> {
+    CHANNEL_REVISION.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn eligible(started: u64, current: u64, channel: Channel, update: &Update) -> bool {
+    started == current
+        && (channel == Channel::Nightly || version::channel_of(&update.version) == Channel::Stable)
+}
+
 static FOUND: Mutex<Option<Update>> = Mutex::new(None);
 /// The channel picked in Settings; `None` follows the build's own.
 static CHANNEL: Mutex<Option<Channel>> = Mutex::new(None);
@@ -151,9 +164,15 @@ pub fn channel() -> Channel {
 /// Follows `channel` from now on, and checks it soon. On Windows the update
 /// task reads it too, from a file beside the downloads.
 pub fn set_channel(channel: Channel) {
+    let mut current = revision();
     let changed = CHANNEL.lock().unwrap_or_else(|e| e.into_inner()).replace(channel) != Some(channel);
     write_service_channel(channel);
     if changed {
+        *current += 1;
+        if found().take().is_some() {
+            toast::remove(TOAST_GROUP, AVAILABLE_TOAST_KEY);
+            core_host::host().hub.update(|_| Changes::UPDATE);
+        }
         check_soon();
     }
 }
@@ -307,12 +326,13 @@ fn parse_service_auto(value: &str) -> Option<bool> {
 #[cfg_attr(not(any(windows, test)), allow(dead_code))]
 fn read_small_file(path: &Path) -> Option<String> {
     use std::io::Read;
-    if !is_regular_file(path) {
+    let file = open_staged(path).ok()?;
+    if !is_plain_file(&file).unwrap_or(false) {
         return None;
     }
     const MOST: u64 = 16;
     let mut text = String::new();
-    std::fs::File::open(path).ok()?.take(MOST + 1).read_to_string(&mut text).ok()?;
+    file.take(MOST + 1).read_to_string(&mut text).ok()?;
     (text.len() as u64 <= MOST).then_some(text)
 }
 
@@ -344,11 +364,15 @@ fn wait_for_soon(limit: Duration) -> bool {
 
 /// How long until the next check: by channel, and twice as long on battery.
 fn check_every() -> Duration {
-    let every = match channel() {
+    check_every_for(channel(), crate::platform::on_battery())
+}
+
+fn check_every_for(channel: Channel, on_battery: bool) -> Duration {
+    let every = match channel {
         Channel::Nightly => NIGHTLY_EVERY,
         Channel::Stable => STABLE_EVERY,
     };
-    if crate::platform::on_battery() { every * 2 } else { every }
+    if on_battery { every * 2 } else { every }
 }
 
 pub fn set_auto(on: bool) {
@@ -445,15 +469,26 @@ pub fn start() {
                     && AUTO_INSTALL.load(Ordering::Relaxed)
                     && available().is_some()
                     && quiet()
-                    && task_registered()
                     && task_may_install()
+                    && task_registered()
                 {
                     tracing::info!("installing the update at a quiet moment");
-                    let staged = available().map(|update| stage(&update, |_, _| {}));
-                    if let Some(Err(e)) = staged {
-                        tracing::info!(error = %e, "the automatic update couldn't be downloaded yet");
-                    } else if let Err(e) = install_with_task(false) {
-                        tracing::warn!(error = e, "the automatic update didn't start");
+                    if let Some((started, update)) = prepare_install() {
+                        match stage(&update, |_, _| {}) {
+                            Err(e) => {
+                                tracing::info!(error = %e, "the automatic update couldn't be downloaded yet")
+                            }
+                            Ok(_)
+                                if eligible(started, *revision(), channel(), &update)
+                                    && AUTO.load(Ordering::Relaxed)
+                                    && AUTO_INSTALL.load(Ordering::Relaxed) =>
+                            {
+                                if let Err(e) = install_with_task(false) {
+                                    tracing::warn!(error = e, "the automatic update didn't start");
+                                }
+                            }
+                            Ok(_) => {}
+                        }
                     }
                 }
                 if wait_for_soon(left.min(LOOK_FOR_QUIET)) {
@@ -477,8 +512,13 @@ pub fn check_now(told: bool) -> Option<String> {
     if CHECKING.swap(true, Ordering::AcqRel) {
         return None;
     }
+    let started = *revision();
     let result = latest();
+    let current = revision();
     CHECKING.store(false, Ordering::Release);
+    if *current != started || matches!(&result, Ok(Some(u)) if !eligible(started, *current, channel(), u)) {
+        return None;
+    }
     match result {
         Ok(Some(update)) => {
             mark_checked();
@@ -495,6 +535,7 @@ pub fn check_now(told: bool) -> Option<String> {
             // Nothing newer on this channel now (it may have just changed):
             // what was found before isn't for this install anymore.
             if found().take().is_some() {
+                toast::remove(TOAST_GROUP, AVAILABLE_TOAST_KEY);
                 core_host::host().hub.update(|_| Changes::UPDATE);
             }
             told.then(|| tr!("Updater", "NectarLink is up to date."))
@@ -532,7 +573,7 @@ fn mark_checked() {
 fn announce(update: &Update) {
     toast::show(toast::Toast {
         device: TOAST_GROUP.into(),
-        key: update.version.clone(),
+        key: AVAILABLE_TOAST_KEY.into(),
         title: tr!("Updater", "NectarLink %1 is available", update.title()),
         body: tr!("Updater", "Update now, or later from Settings."),
         attribution: "NectarLink".into(),
@@ -543,6 +584,7 @@ fn announce(update: &Update) {
         silent: true,
         progress: None,
         call: false,
+        persistent: false,
     });
 }
 
@@ -854,7 +896,8 @@ fn quiet() -> bool {
 /// Whether the installer registered [`TASK`] on this PC.
 #[cfg(windows)]
 fn task_registered() -> bool {
-    std::process::Command::new("schtasks.exe")
+    let Some(windows) = crate::platform::admin_folder::windows_dir() else { return false };
+    std::process::Command::new(windows.join(r"System32\schtasks.exe"))
         .args(["/Query", "/TN", TASK])
         .creation_flags(CREATE_NO_WINDOW)
         .stdout(std::process::Stdio::null())
@@ -868,17 +911,57 @@ fn task_registered() -> bool {
     false
 }
 
-/// Installs the update found: downloads it (reporting `progress(done,
-/// total)`), then installs with [`TASK`] when it's there (no prompt),
-/// otherwise by running the installer, which asks for administrator rights.
-/// Blocking. Returns what went wrong, in words for the user. On success the
-/// app is about to quit for the installer.
+/// Re-checks the signed update feeds before downloading, so an install always
+/// takes the newest build instead of a remembered older one. On a fetch error
+/// (offline), falls back to `remembered` silently.
+fn refresh_before_install(
+    remembered: Update,
+    fetch: impl FnOnce() -> Result<Option<Update>, String>,
+) -> (Update, bool) {
+    match fetch() {
+        Ok(Some(fresh)) => (fresh, true),
+        Ok(None) => (remembered, false),
+        Err(e) => {
+            tracing::info!(
+                error = %e,
+                "couldn't re-check for updates before installing; using the remembered build"
+            );
+            (remembered, false)
+        }
+    }
+}
+
+fn prepare_install() -> Option<(u64, Update)> {
+    let started = *revision();
+    let remembered = available()?;
+    let (update, refreshed) = refresh_before_install(remembered, latest);
+    let current = revision();
+    if !eligible(started, *current, channel(), &update) {
+        return None;
+    }
+    if refreshed {
+        *found() = Some(update.clone());
+        mark_checked();
+    }
+    toast::remove(TOAST_GROUP, AVAILABLE_TOAST_KEY);
+    Some((started, update))
+}
+
+/// Installs the update found: re-checks the signed feed so it always downloads
+/// the newest build (reporting `progress(done, total)`), then installs with
+/// [`TASK`] when it's there (no prompt), otherwise by running the installer,
+/// which asks for administrator rights. Blocking. Returns what went wrong, in
+/// words for the user. On success the app is about to quit for the installer.
 pub fn install(progress: impl FnMut(u64, u64)) -> Result<(), String> {
-    let update = available().ok_or_else(|| tr!("Updater", "There's no update to install."))?;
+    let no_update = || tr!("Updater", "There's no update to install.");
+    let (started, update) = prepare_install().ok_or_else(no_update)?;
     let staged = stage(&update, progress).map_err(|e| {
         tracing::warn!(error = %e, "update download failed");
         e.for_user()
     })?;
+    if !eligible(started, *revision(), channel(), &update) {
+        return Err(no_update());
+    }
     // With automatic updates off on this PC (any account's choice) the task
     // installs nothing, so the installer asks for an administrator instead.
     if task_registered() && task_may_install() {
@@ -888,6 +971,9 @@ pub fn install(progress: impl FnMut(u64, u64)) -> Result<(), String> {
                 tracing::warn!(error = e, "the update task didn't start; asking for permission instead")
             }
         }
+    }
+    if !eligible(started, *revision(), channel(), &update) {
+        return Err(no_update());
     }
     install_with_prompt(&update, &staged)
 }
@@ -950,6 +1036,81 @@ fn current_euid() -> u32 {
 }
 
 #[cfg(not(windows))]
+fn is_private_dir(path: &Path, euid: u32) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    std::fs::symlink_metadata(path).is_ok_and(|meta| {
+        !meta.file_type().is_symlink() && meta.is_dir() && meta.uid() == euid && (meta.mode() & 0o077) == 0
+    })
+}
+
+#[cfg(not(windows))]
+fn ensure_private_temp_parent(base: &Path, euid: u32) -> Result<PathBuf, StageError> {
+    use std::os::unix::fs::DirBuilderExt;
+    let parent = base.join(format!("nectarlink-{euid}"));
+    match std::fs::DirBuilder::new().mode(0o700).create(&parent) {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+        Err(e) => return Err(StageError::Disk(e.to_string())),
+    }
+    if !is_private_dir(&parent, euid) {
+        return Err(StageError::Disk("unusable staging directory".into()));
+    }
+    Ok(parent)
+}
+
+#[cfg(not(windows))]
+fn prepare_unix_staging_dir() -> Result<PathBuf, StageError> {
+    use std::os::unix::fs::{DirBuilderExt, MetadataExt};
+    let euid = current_euid();
+    let (dir, from_temp) = if let Some(base) = dirs::cache_dir().filter(|p| p.is_absolute()) {
+        let parent = base.join("nectarlink");
+        std::fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(&parent)
+            .map_err(|e| StageError::Disk(e.to_string()))?;
+        (parent.join("updates"), false)
+    } else {
+        let parent = ensure_private_temp_parent(&std::env::temp_dir(), euid)?;
+        (parent.join("updates"), true)
+    };
+    match std::fs::DirBuilder::new().mode(0o700).create(&dir) {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+        Err(e) => return Err(StageError::Disk(e.to_string())),
+    }
+    let meta = std::fs::symlink_metadata(&dir).map_err(|e| StageError::Disk(e.to_string()))?;
+    if meta.file_type().is_symlink()
+        || !meta.is_dir()
+        || meta.uid() != euid
+        || (from_temp && (meta.mode() & 0o077) != 0)
+    {
+        return Err(StageError::Disk("unusable staging directory".into()));
+    }
+    if from_temp && dir.parent().is_none_or(|p| !is_private_dir(p, euid)) {
+        return Err(StageError::Disk("unusable staging directory".into()));
+    }
+    Ok(dir)
+}
+
+#[cfg(windows)]
+fn existing_staging_dir() -> Option<PathBuf> {
+    Some(staging_dir())
+}
+
+#[cfg(not(windows))]
+fn existing_staging_dir() -> Option<PathBuf> {
+    if let Some(base) = dirs::cache_dir().filter(|p| p.is_absolute()) {
+        Some(base.join("nectarlink").join("updates"))
+    } else {
+        let euid = current_euid();
+        let parent = std::env::temp_dir().join(format!("nectarlink-{euid}"));
+        is_private_dir(&parent, euid).then(|| parent.join("updates"))
+    }
+}
+
+#[cfg(not(windows))]
+#[cfg_attr(not(test), allow(dead_code))]
 fn staging_dir() -> PathBuf {
     if let Some(base) = dirs::cache_dir().filter(|p| p.is_absolute()) {
         base.join("nectarlink").join("updates")
@@ -981,30 +1142,19 @@ fn sha256_read(mut reader: impl std::io::Read) -> std::io::Result<String> {
 /// downloaded and checked.
 pub fn stage(update: &Update, progress: impl FnMut(u64, u64)) -> Result<PathBuf, StageError> {
     let expected = update.sha256.clone();
-    let dir = staging_dir();
-    #[cfg(target_os = "linux")]
-    {
-        use std::os::unix::fs::{DirBuilderExt, MetadataExt};
-        std::fs::DirBuilder::new()
-            .recursive(true)
-            .mode(0o700)
-            .create(&dir)
-            .map_err(|e| StageError::Disk(e.to_string()))?;
-        let meta = std::fs::symlink_metadata(&dir).map_err(|e| StageError::Disk(e.to_string()))?;
-        let euid = current_euid();
-        if meta.file_type().is_symlink() || !meta.is_dir() || meta.uid() != euid {
-            return Err(StageError::Disk("untrusted staging directory".into()));
-        }
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
+    #[cfg(not(windows))]
+    let dir = prepare_unix_staging_dir()?;
+    #[cfg(windows)]
+    let dir = {
+        let dir = staging_dir();
         std::fs::create_dir_all(&dir).map_err(|e| StageError::Disk(e.to_string()))?;
-    }
+        dir
+    };
     // On Windows the folder is shared by every user of the PC, who may each
     // change it: one replaced by a link to another user's folder isn't used,
     // and only our own installers are ever cleared from it.
     if is_link(&dir) || dir.parent().is_some_and(is_link) {
-        return Err(StageError::Disk("untrusted staging directory".into()));
+        return Err(StageError::Disk("unusable staging directory".into()));
     }
     let path = dir.join(&update.installer_name);
     let part = dir.join(format!("{}.part", update.installer_name));
@@ -1037,13 +1187,14 @@ pub fn stage(update: &Update, progress: impl FnMut(u64, u64)) -> Result<PathBuf,
 /// Starts [`TASK`], and quits so the installer can replace this copy; a
 /// hidden relauncher opens the new version afterwards. `shown`: open its
 /// window again (the user asked for the update) rather than start in the tray.
+#[cfg(windows)]
 fn install_with_task(shown: bool) -> Result<(), String> {
+    let windows = crate::platform::admin_folder::windows_dir().ok_or("Windows didn't say where it is")?;
     let update = available().ok_or("no update")?;
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     spawn_relauncher(&exe, env!("CARGO_PKG_VERSION"), shown)?;
-    let mut cmd = std::process::Command::new("schtasks.exe");
+    let mut cmd = std::process::Command::new(windows.join(r"System32\schtasks.exe"));
     cmd.args(["/Run", "/TN", TASK]).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
-    #[cfg(windows)]
     cmd.creation_flags(CREATE_NO_WINDOW);
     let started = cmd.status().map_err(|e| e.to_string())?;
     if !started.success() {
@@ -1052,6 +1203,17 @@ fn install_with_task(shown: bool) -> Result<(), String> {
     tracing::info!(version = update.version, "updating; quitting for the installer");
     crate::bridge::app::request_quit();
     Ok(())
+}
+
+// Only Windows and Linux relaunch after an update; the Mac app doesn't update itself yet.
+#[cfg_attr(target_os = "macos", allow(dead_code))]
+fn relaunch_version_allowed(version: &str) -> bool {
+    version.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '+'))
+}
+
+#[cfg(not(windows))]
+fn install_with_task(_shown: bool) -> Result<(), String> {
+    Err(format!("{TASK} requires Windows"))
 }
 
 /// A hidden PowerShell that waits (up to ten minutes) until something other
@@ -1065,7 +1227,7 @@ fn spawn_relauncher(exe: &Path, version: &str, shown: bool) -> Result<(), String
     // script's quotes.
     let exe =
         exe.to_str().filter(|e| !e.contains('\'') && !e.contains('\n')).ok_or("unusual install path")?;
-    if !version.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-')) {
+    if !relaunch_version_allowed(version) {
         return Err("unusual version".into());
     }
     let arguments = if shown { UPDATED_ARG.to_owned() } else { format!("--minimized {UPDATED_ARG}") };
@@ -1079,7 +1241,11 @@ fn spawn_relauncher(exe: &Path, version: &str, shown: bool) -> Result<(), String
 #[cfg(windows)]
 fn hidden_powershell(script: &str) -> std::process::Command {
     let encoded: Vec<u8> = script.encode_utf16().flat_map(u16::to_le_bytes).collect();
-    let mut cmd = std::process::Command::new("powershell.exe");
+    // From the Windows folder, never whatever comes first on PATH: the update task runs as SYSTEM.
+    let exe = crate::platform::admin_folder::windows_dir()
+        .map(|windows| windows.join(r"System32\WindowsPowerShell\v1.0\powershell.exe"))
+        .unwrap_or_else(|| "powershell.exe".into());
+    let mut cmd = std::process::Command::new(exe);
     cmd.args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-EncodedCommand"])
         .arg(data_encoding::BASE64.encode(&encoded))
         .stdin(std::process::Stdio::null())
@@ -1090,10 +1256,11 @@ fn hidden_powershell(script: &str) -> std::process::Command {
 }
 
 #[cfg(not(windows))]
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 fn spawn_relauncher(exe: &Path, version: &str, shown: bool) -> Result<(), String> {
     let exe =
         exe.to_str().filter(|e| !e.contains('\'') && !e.contains('\n')).ok_or("unusual install path")?;
-    if !version.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-')) {
+    if !relaunch_version_allowed(version) {
         return Err("unusual version".into());
     }
     let mut cmd = std::process::Command::new("sh");
@@ -1564,8 +1731,10 @@ fn open_checked(path: &Path, expected: &str) -> Result<std::fs::File, String> {
 fn download_verified(update: &Update, dir: &Path) -> Result<Verified, String> {
     let path = dir.join(&update.installer_name);
     // Copied first and checked after, so what's checked is what runs.
-    let staged = staging_dir().join(&update.installer_name);
-    if is_regular_file(&staged) {
+    let staged = existing_staging_dir().map(|d| d.join(&update.installer_name));
+    if let Some(staged) = staged
+        && is_regular_file(&staged)
+    {
         match copy_installer(&staged, &path, update.size) {
             Ok(()) => match open_checked(&path, &update.sha256) {
                 Ok(held) => return Ok(Verified { path, _held: held }),
@@ -1640,7 +1809,7 @@ apt-get install -y -- \"$dst\" || dpkg -i -- \"$dst\"\n";
 #[cfg(not(windows))]
 const RPM_INSTALL_COMMAND: &str = "\
 if command -v dnf >/dev/null 2>&1; then dnf install -y --nogpgcheck -- \"$1\"; \
-elif command -v zypper >/dev/null 2>&1; then zypper --non-interactive --no-gpg-checks install -- \"$1\"; \
+elif command -v zypper >/dev/null 2>&1; then zypper --non-interactive install --allow-unsigned-rpm -- \"$1\"; \
 else rpm -U --replacepkgs -- \"$1\"; fi";
 
 /// The `.rpm` counterpart of [`PRIVILEGED_DEB_INSTALL_SCRIPT`].
@@ -1655,7 +1824,7 @@ install -m 0600 -o 0 -g 0 \"$1\" \"$dst\"\n\
 printf '%s  %s\\n' \"$2\" \"$dst\" | sha256sum -c --status -\n\
 set -- \"$dst\"\n\
 if command -v dnf >/dev/null 2>&1; then dnf install -y --nogpgcheck -- \"$1\"; \
-elif command -v zypper >/dev/null 2>&1; then zypper --non-interactive --no-gpg-checks install -- \"$1\"; \
+elif command -v zypper >/dev/null 2>&1; then zypper --non-interactive install --allow-unsigned-rpm -- \"$1\"; \
 else rpm -U --replacepkgs -- \"$1\"; fi\n";
 
 #[cfg(target_os = "linux")]
@@ -1774,7 +1943,7 @@ fn install_with_prompt(update: &Update, staged: &Path) -> Result<(), String> {
     }
 
     if staged_name.ends_with(".tar.gz") {
-        let exe = std::env::current_exe().ok();
+        let exe = installed_exe();
         let resolved_exe = exe.as_ref().map(|p| std::fs::canonicalize(p).unwrap_or_else(|_| p.clone()));
         let needs_root =
             resolved_exe.as_ref().is_some_and(|p| p.starts_with("/opt/") || p.starts_with("/usr/"));
@@ -1790,7 +1959,9 @@ fn install_with_prompt(update: &Update, staged: &Path) -> Result<(), String> {
                 return Err(failed(format!("privileged .tar.gz install exited with status {code}")));
             }
         } else {
-            let extract_dir = staging_dir().join(format!("extract-{}", std::process::id()));
+            let extract_dir = prepare_unix_staging_dir()
+                .map_err(|e| failed(e.to_string()))?
+                .join(format!("extract-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&extract_dir);
             std::fs::DirBuilder::new()
                 .recursive(true)
@@ -1871,6 +2042,7 @@ pub fn new_release_line(previous: &str, current: &str) -> bool {
 pub fn announce_update(previous: String, shown: bool) {
     let current = env!("CARGO_PKG_VERSION");
     tracing::info!(from = previous, to = current, "updated");
+    toast::remove(TOAST_GROUP, AVAILABLE_TOAST_KEY);
     after_start(
         shown,
         tr!("Updater", "NectarLink is updated to %1", current),
@@ -1909,6 +2081,7 @@ fn after_start(shown: bool, title: String, body: String) {
             silent: true,
             progress: None,
             call: false,
+            persistent: false,
         });
     });
 }
@@ -2037,6 +2210,11 @@ mod tests {
     }
 
     #[test]
+    fn the_relauncher_accepts_canary_build_metadata() {
+        assert!(relaunch_version_allowed("0.1.7-nightly.1+canary.abc1234"));
+    }
+
+    #[test]
     fn the_relauncher_refuses_paths_and_versions_that_could_break_its_quotes() {
         let odd = Path::new(r"C:\Program Files\it's\nectarlink-desktop.exe");
         assert!(spawn_relauncher(odd, "0.2.0", false).is_err());
@@ -2121,6 +2299,11 @@ mod tests {
             assert_eq!(pick(&feed9(), LinuxInstallKind::Tarball).unwrap().installer_name, tarball_name);
             assert!(PRIVILEGED_RPM_INSTALL_SCRIPT.contains("sha256sum -c --status -"));
             assert!(PRIVILEGED_RPM_INSTALL_SCRIPT.contains("dnf install -y --nogpgcheck -- \"$1\""));
+            // Only our unsigned file skips the signature check, not the repositories' packages.
+            for script in [PRIVILEGED_RPM_INSTALL_SCRIPT, RPM_INSTALL_COMMAND] {
+                assert!(script.contains("zypper --non-interactive install --allow-unsigned-rpm -- \"$1\""));
+                assert!(!script.contains("--no-gpg-checks"));
+            }
             // An RPM install never falls back to a tarball, a second copy in /opt.
             let mut no_rpm = feed9();
             no_rpm.files.retain(|f| !f.name.ends_with(".rpm"));
@@ -2514,6 +2697,39 @@ mod tests {
         assert!(copy_installer(&link, &copy, 5).is_err());
         assert!(!copy.exists());
         assert!(open_checked(&link, HELLO_SHA256).is_err());
+        assert_eq!(read_small_file(&link), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn temp_staging_parent_requires_private_owned_directory() {
+        use std::os::unix::fs::PermissionsExt;
+        let euid = current_euid();
+
+        let fresh = tempfile::tempdir().unwrap();
+        let created = ensure_private_temp_parent(fresh.path(), euid).unwrap();
+        assert!(is_private_dir(&created, euid));
+
+        // Group/world-accessible parent is rejected.
+        let loose = tempfile::tempdir().unwrap();
+        let loose_parent = loose.path().join(format!("nectarlink-{euid}"));
+        std::fs::create_dir(&loose_parent).unwrap();
+        std::fs::set_permissions(&loose_parent, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(ensure_private_temp_parent(loose.path(), euid).is_err());
+
+        // Symlink parent is rejected even when pointing at a 0700 directory.
+        let linked = tempfile::tempdir().unwrap();
+        let target = linked.path().join("real");
+        std::fs::create_dir(&target).unwrap();
+        std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let link = linked.path().join(format!("nectarlink-{euid}"));
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        assert!(ensure_private_temp_parent(linked.path(), euid).is_err());
+
+        // Regular file in place of the directory is rejected.
+        let file_base = tempfile::tempdir().unwrap();
+        std::fs::write(file_base.path().join(format!("nectarlink-{euid}")), "x").unwrap();
+        assert!(ensure_private_temp_parent(file_base.path(), euid).is_err());
     }
 
     #[test]
@@ -2554,5 +2770,47 @@ mod tests {
         found.files[0].size = 47_240_305;
         let update = feed_update_for(&found, "0.0.1", &["-x64-setup.exe"]).unwrap();
         assert_eq!(update.size, 47_240_305);
+    }
+
+    #[test]
+    fn check_schedule_is_hourly_on_nightly_and_twelve_hours_on_stable() {
+        assert_eq!(check_every_for(Channel::Nightly, false), Duration::from_secs(3600));
+        assert_eq!(check_every_for(Channel::Stable, false), Duration::from_secs(12 * 3600));
+        // Battery doubles the interval on either channel.
+        assert_eq!(check_every_for(Channel::Nightly, true), Duration::from_secs(2 * 3600));
+        assert_eq!(check_every_for(Channel::Stable, true), Duration::from_secs(24 * 3600));
+        // Canary builds carry `+canary.<commit>` metadata on a nightly version and follow Nightly.
+        assert_eq!(version::channel_of("0.1.7-nightly.3+canary.abc"), Channel::Nightly);
+    }
+
+    #[test]
+    fn a_channel_switch_retires_in_flight_checks_and_downloads() {
+        let nightly = service_update("0.1.7-nightly.8");
+        let stable = service_update("0.1.7");
+        assert!(!eligible(1, 2, Channel::Stable, &stable));
+        assert!(!eligible(1, 3, Channel::Nightly, &nightly));
+        for result in [Ok(None), Err("offline".into())] {
+            let (fallback, _) = refresh_before_install(nightly.clone(), || result);
+            assert!(!eligible(1, 1, Channel::Stable, &fallback));
+            assert!(eligible(1, 1, Channel::Nightly, &fallback));
+        }
+        assert!(eligible(1, 1, Channel::Nightly, &stable));
+    }
+
+    #[test]
+    fn install_recheck_takes_newer_build_and_falls_back_on_error() {
+        let old = service_update("0.1.7-nightly.8");
+        let newer = service_update("0.1.7-nightly.9");
+        let (picked, refreshed) = refresh_before_install(old.clone(), || Ok(Some(newer.clone())));
+        assert_eq!(picked, newer);
+        assert!(refreshed);
+
+        let (kept, refreshed) = refresh_before_install(old.clone(), || Err("offline".into()));
+        assert_eq!(kept, old);
+        assert!(!refreshed);
+
+        let (kept_none, refreshed) = refresh_before_install(old.clone(), || Ok(None));
+        assert_eq!(kept_none, old);
+        assert!(!refreshed);
     }
 }

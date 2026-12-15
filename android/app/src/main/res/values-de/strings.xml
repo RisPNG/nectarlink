@@ -38,6 +38,8 @@
     <string name="link_usb_rtt">Über USB · %1$d ms</string>
     <string name="link_usb_network">Über USB-Netzwerk</string>
     <string name="link_usb_network_rtt">Über USB-Netzwerk · %1$d ms</string>
+    <string name="link_hotspot">Über deinen Hotspot</string>
+    <string name="link_hotspot_rtt">Über deinen Hotspot · %1$d ms</string>
     <string name="link_bluetooth">Über Bluetooth</string>
     <string name="link_away">Unterwegs verbunden</string>
     <string name="link_connecting">Wird verbunden…</string>
@@ -84,7 +86,7 @@
     <string name="action_send_files">Dateien senden</string>
     <string name="action_send_folder">Ordner senden</string>
     <string name="input_service_label">NectarLink: Steuerung vom PC</string>
-    <string name="input_service_description">Ermöglicht es Maus und Tastatur deines PCs, auf diesem Gerät zu tippen, zu wischen und zu schreiben, während du den Bildschirm mit einem gekoppelten PC teilst. Es werden keine anderen Inhalte gelesen.</string>
+    <string name="input_service_description">Ermöglicht es Maus und Tastatur deines PCs, auf diesem Gerät zu tippen, zu wischen und zu schreiben, während du den Bildschirm mit einem gekoppelten PC teilst oder vom PC aus darauf schreibst. Es werden keine anderen Inhalte gelesen.</string>
     <string name="control_title">Maus und Tastatur deines PCs verwenden</string>
     <string name="control_off">Tippe, wische und schreibe von deinem PC aus, während er diesen Bildschirm anzeigt. Aktiviere NectarLink in den Bedienungshilfen.</string>
     <string name="control_harmony_blocked">Auf HarmonyOS nicht verfügbar. HarmonyOS lässt Android-Apps den Bildschirm nicht steuern.</string>
@@ -149,6 +151,7 @@
     <string name="mirror_request_title">%1$s möchte deinen Bildschirm sehen</string>
     <string name="mirror_request_title_sound">%1$s möchte den Ton deines Telefons abspielen</string>
     <string name="mirror_request_text">Tippe zum Teilen. Du kannst die Übertragung jederzeit beenden.</string>
+    <string name="mirror_request_explain_sound">Android fragt, ob du deinen Bildschirm teilen willst. Nur der Ton, der auf diesem Telefon läuft, geht an den PC, nicht dein Bildschirm oder Mikrofon. Tippe in der Benachrichtigung auf Stopp, um das Teilen zu beenden.</string>
     <string name="mirror_request_text_sound">Tippe, um ihn zu teilen. Android fragt nach der Bildschirmfreigabe; nur der Ton geht an den PC.</string>
     <string name="mirror_sharing">Bildschirm wird mit %1$s geteilt</string>
     <string name="mirror_sharing_sound">Ton deines Telefons wird mit %1$s geteilt</string>
@@ -327,7 +330,7 @@
     <string name="action_hibernate_pc">Ruhezustand</string>
     <string name="action_phone_sound_on_pc">Smartphone-Ton auf dem PC abspielen</string>
     <string name="action_phone_sound_back">Ton wieder auf dem Smartphone abspielen</string>
-    <string name="phone_sound_on_pc_off">%1$s spielt den Ton dieses Smartphones nicht ab. Schalte am PC unter Einstellungen › Geräte die Bildschirmspiegelung für dieses Smartphone ein.</string>
+    <string name="phone_sound_on_pc_off">%1$s spielt den Ton dieses Smartphones nicht ab. Schalte am PC unter Einstellungen › Bildschirm die Bildschirmspiegelung für dieses Smartphone ein.</string>
     <string name="action_shutdown_pc">Herunterfahren</string>
     <string name="action_restart_pc">Neu starten</string>
     <string name="action_screen_off_pc">Bildschirm aus</string>
@@ -379,6 +382,8 @@
     </plurals>
     <string name="notification_waiting">Warte auf deinen PC</string>
     <string name="notification_usb_only">Nur USB: warte auf ein Kabel</string>
+    <string name="usb_turn_on_debugging">USB-Debugging einschalten</string>
+    <string name="usb_waiting_pc">Kabel angeschlossen, warte auf den PC. Er braucht die USB-Tools von Android.</string>
     <string name="notification_waiting_network">Wartet auf WLAN, um deinen PC zu erreichen</string>
     <string name="reconnect_known_only_title">Nur in Netzwerken mit gefundenem PC</string>
     <string name="reconnect_known_only_body">Sucht nur in WLANs von selbst nach deinen PCs, in denen es schon einen erreicht hat. Anderswo kann ein PC das Handy trotzdem erreichen.</string>
@@ -451,6 +456,11 @@
     <string name="remote_mode_air">Air-Maus</string>
     <string name="remote_mode_presentation">Präsentation</string>
     <string name="remote_touchpad_hint">Ziehen zum Bewegen · Tippen zum Klicken · Zwei Finger für Rechtsklick oder Scrollen · Doppeltippen und halten zum Ziehen</string>
+    <string name="remote_magnifier">Bildschirmzoom</string>
+    <string name="remote_zoom_in">Vergrößern</string>
+    <string name="remote_zoom_out">Verkleinern</string>
+    <string name="remote_magnifier_off">Lupe aus</string>
+    <string name="remote_magnifier_unavailable">Zoomen ist auf diesem PC nicht verfügbar</string>
     <string name="remote_air_hold">Halten, um auf %1$s zu zielen</string>
     <string name="remote_air_active">Bewegt sich auf %1$s · Gerät neigen oder zum Klicken tippen</string>
     <string name="remote_air_hint">Fläche halten und Gerät neigen, um den Zeiger zu bewegen · Zum Klicken tippen · Mit zwei Fingern ziehen zum Scrollen</string>
@@ -488,7 +498,7 @@
     <string name="remote_dictate_error">Die Spracherkennung konnte nicht abgeschlossen werden. Tippe oder halte „Diktieren“, um es erneut zu versuchen.</string>
     <string name="remote_dictate_permission_needed">NectarLink benötigt Mikrofonzugriff, um auf %1$s zu diktieren.</string>
     <string name="remote_denied_title">Steuerung auf %1$s erlauben</string>
-    <string name="remote_denied_text">Erlaube auf %1$s die Steuerung durch dieses Gerät im NectarLink-Hinweis oder unter „Einstellungen › Geräte“.</string>
+    <string name="remote_denied_text">Erlaube auf %1$s die Steuerung durch dieses Gerät im NectarLink-Hinweis oder unter „Einstellungen › Steuerung › Remote-Maus, -Tastatur &amp; Deck“.</string>
     <string name="remote_offline_text">%1$s ist momentan nicht verbunden.</string>
     <string name="remote_unsupported_text">Aktualisiere NectarLink auf %1$s, um ihn von diesem Gerät aus zu steuern.</string>
     <string name="remote_slide_next">Nächste Folie</string>
@@ -590,7 +600,7 @@
     <string name="mirror_ask_toggle">Vor dem Teilen des Bildschirms fragen</string>
     <string name="mirror_ask_hint">Jedes Mal, wenn dieser PC deinen Bildschirm sehen will, wartet er auf deinen Tipp. Ohne diese Option teilt Elevated ihn sofort.</string>
     <string name="manage_apps_toggle">Apps von diesem PC aus verwalten</string>
-    <string name="manage_apps_hint">Erlaubt diesem PC, den Speicher einer App zu löschen und Apps zu deaktivieren oder zu aktivieren. Braucht Elevated. App-Info und Beenden erzwingen gehen auch ohne.</string>
+    <string name="manage_apps_hint">Erlaubt diesem PC, den Speicher einer App zu löschen, Apps zu deaktivieren oder zu aktivieren und sie zu entfernen oder wiederherzustellen. Braucht Elevated. App-Info und Beenden erzwingen gehen auch ohne.</string>
     <string name="clip_share_toggle">Meine Zwischenablage teilen</string>
     <string name="clip_share_hint">Was du kopierst, geht automatisch dorthin, solange Elevated an ist. Von Hand senden geht weiterhin.</string>
     <string name="clip_accept_toggle">Seine Zwischenablage annehmen</string>
@@ -632,7 +642,7 @@
     <string name="deck_volume_percent">%1$d%%</string>
     <string name="deck_empty_page">Noch keine Kacheln auf dieser Seite. Füge Kacheln in NectarLink auf %1$s hinzu.</string>
     <string name="deck_commands_denied_title">Befehle auf %1$s erlauben</string>
-    <string name="deck_commands_denied_text">Um Shell-Befehle von diesem Gerät auszuführen, aktiviere „Deck-Befehle ausführen“ für dieses Gerät unter „NectarLink › Einstellungen › Geräte“ auf %1$s.</string>
+    <string name="deck_commands_denied_text">Um Shell-Befehle von diesem Gerät auszuführen, aktiviere „Deck-Shell-Befehle ausführen“ für dieses Gerät unter „NectarLink › Einstellungen › Steuerung“ auf %1$s.</string>
     <string name="deck_hint">Kacheln im Deck auf %1$s anpassen</string>
     <string name="pc_audio_volume">Lautstärke</string>
     <string name="pc_audio_mute">Stummschalten</string>
@@ -715,7 +725,7 @@
     <!-- Data & storage -->
     <string name="data_action_clear">Löschen</string>
     <string name="data_notifications_title">Benachrichtigungsverlauf</string>
-    <string name="data_notifications_subtitle">Live auf gekoppelte PCs gespiegelt · nicht auf diesem Gerät gespeichert (PCs behalten verworfene Benachrichtigungen für bis zu 24 Stunden / 300 Einträge)</string>
+    <string name="data_notifications_subtitle">Live auf gekoppelte PCs gespiegelt · nicht auf diesem Gerät gespeichert (jeder PC behält verworfene Benachrichtigungen einen Tag lang, auf Wunsch bis zu 30 Tage)</string>
     <string name="data_clipboard_title">Zwischenablageverlauf</string>
     <string name="data_clipboard_subtitle">Auf dem Gerät verschlüsselt (ohne Passwörter und Einmalcodes) · für 7 Tage gespeichert, bis zu 50 Einträge / 128 MB</string>
     <plurals name="data_clipboard_count">
@@ -816,6 +826,7 @@
     <string name="deck_default_switch_window">Fenster wechseln</string>
     <string name="deck_default_screenshot">Screenshot</string>
     <string name="deck_default_lock_pc">PC sperren</string>
+    <string name="deck_default_screen_off">Bildschirme ausschalten</string>
 
     <!-- Remote special keys -->
     <string name="remote_key_ctrl">Strg</string>
@@ -852,7 +863,6 @@
     <string name="transfer_receiving_progress">Empfange von %1$s · %2$s / %3$s</string>
     <string name="clipboard_history_meta">%1$s · %2$s</string>
     <string name="clipboard_history_meta_pinned">%1$s · %2$s · Angeheftet</string>
-    <string name="timeline_latest_summary">%1$s · %2$s</string>
     <string name="recorder_marker_chip">%1$s · %2$s</string>
 
     <!-- Rich Handoff -->
@@ -900,6 +910,10 @@
     <string name="widget_pc_ring">PC klingeln lassen</string>
     <string name="widget_pc_ringing_toast">%1$s klingelt…</string>
     <string name="widget_pc_waking_toast">%1$s wird aufgeweckt…</string>
+    <string name="widget_unlock_description">Entsperre deinen PC mit einem Tippen. Er fragt jedes Mal nach deinem Fingerabdruck.</string>
+    <string name="widget_unlock_pc_named">%1$s entsperren</string>
+    <string name="widget_unlock_asking">%1$s wird entsperrt… Bestätige mit deinem Fingerabdruck, wenn du gefragt wirst.</string>
+    <string name="widget_unlock_offline">%1$s ist nicht verbunden und kann gerade nicht entsperrt werden.</string>
 
     <!-- Companion Device Manager proximity wake -->
     <string name="companion_wake_title">Aufwecken, wenn PC in der Nähe ist (Begleitgerät)</string>
@@ -958,6 +972,24 @@
     <string name="send_queue_sending">Wird gesendet…</string>
     <string name="send_queue_failed_reason">Fehlgeschlagen · %1$s</string>
     <string name="send_queue_expired_reason">Abgelaufen · %1$s</string>
+    <string name="queue_label_refused">Vom Empfangsgerät abgelehnt</string>
+    <string name="queue_label_unreachable">Gerät nicht erreichbar</string>
+    <string name="queue_label_space">Nicht genügend Speicherplatz auf dem Empfangsgerät</string>
+    <string name="queue_label_interrupted">Durch Herunterfahren unterbrochen</string>
+    <string name="queue_label_integrity">BLAKE3-Integritätsprüfung fehlgeschlagen</string>
+    <string name="queue_label_disabled">Dateifreigabe ist für dieses Gerät deaktiviert</string>
+    <string name="queue_label_read_files">Quelldateien können nicht gelesen werden</string>
+    <string name="queue_label_send">Senden fehlgeschlagen</string>
+    <string name="queue_label_camera_expiry">Kameraanfragen laufen nach 2 Minuten ab</string>
+    <string name="queue_label_day_expiry">länger als 24 Stunden gewartet</string>
+    <string name="queue_label_week_expiry">länger als 7 Tage gewartet</string>
+    <string name="queue_label_deleted">Datei wurde vor dem Senden gelöscht: %1$s</string>
+    <string name="queue_label_modified">Datei wurde vor dem Senden geändert: %1$s</string>
+    <string name="queue_label_read">Quelldatei kann nicht gelesen werden: %1$s</string>
+    <string name="queue_label_photo">Foto mit dem Gerät aufnehmen</string>
+    <string name="queue_label_scan">Dokument mit dem Gerät scannen</string>
+    <string name="queue_label_image">Kopiertes Bild</string>
+    <string name="queue_label_more">%1$s (+%2$d weitere)</string>
     <string name="send_queue_retry">Erneut versuchen</string>
     <string name="send_queue_dismiss">Verwerfen</string>
     <string name="send_queue_offline_toast">%1$s ist offline. Wird gesendet, sobald das Gerät wieder erreichbar ist.</string>
@@ -1018,9 +1050,8 @@
     <string name="walkthrough_perm_calls_requires">Android benötigt die Berechtigungen für Telefon und Anrufliste.</string>
 
     <string name="walkthrough_perm_sms_title">Nachrichten</string>
-    <string name="walkthrough_perm_sms_does">SMS- und MMS-Nachrichten mit Kontaktnamen auf deinem PC lesen und senden.</string>
-    <string name="walkthrough_perm_sms_requires">Android benötigt die Berechtigungen für SMS und Kontakte.</string>
-
+    <string name="walkthrough_perm_sms_does">SMS- und MMS-Nachrichten auf deinem PC lesen und senden.</string>
+    <string name="walkthrough_perm_sms_requires">Android benötigt die SMS-Berechtigung. Für Kontaktnamen braucht es Kontakte, die du separat erlaubst.</string>
     <string name="walkthrough_perm_photos_title">Fotos</string>
     <string name="walkthrough_perm_photos_does">Aktuelle Gerätefotos auf deinem PC durchsuchen und Originale speichern.</string>
     <string name="walkthrough_perm_photos_requires">Android benötigt den Zugriff auf Fotos und Videos.</string>
@@ -1128,7 +1159,7 @@
     <string name="guide_req_notification_access">Benachrichtigungszugriff</string>
     <string name="guide_req_unrestricted_battery">Uneingeschränkte Akkunutzung</string>
     <string name="guide_req_calls">Telefon und Anrufliste</string>
-    <string name="guide_req_sms_contacts">SMS und Kontakte</string>
+    <string name="guide_req_sms_contacts">SMS</string>
     <string name="guide_req_photos">Fotos</string>
     <string name="guide_req_storage">Zugriff auf alle Dateien</string>
     <string name="guide_req_dnd">Zugriff auf „Bitte nicht stören“</string>
@@ -1163,7 +1194,7 @@
     <string name="guide_calls_title">Anrufe</string>
     <string name="guide_calls_summary">Eingehende Anrufe auf deinem PC sehen, annehmen oder ablehnen und Rufnummern vom Desktop aus wählen.</string>
     <string name="guide_calls_where">Einstellungen › Anrufe und Nachrichten</string>
-    <string name="guide_calls_needs">Berechtigungen für Telefon, Anrufliste und Kontakte</string>
+    <string name="guide_calls_needs">Berechtigungen für Telefon und Anrufliste</string>
     <string name="guide_calls_need_1">Berechtigungen für Telefon und Anrufliste unter Android erteilt.</string>
     <string name="guide_calls_need_2">Kontakte-Berechtigung für Anrufernamen und Fotos erteilt.</string>
     <string name="guide_calls_phone_1">Öffne Einstellungen › Anrufe und Nachrichten und tippe auf „Erlauben“.</string>
@@ -1194,7 +1225,7 @@
     <string name="guide_sms_title">Nachrichten</string>
     <string name="guide_sms_summary">Unterhaltungen lesen, MMS-Anhänge ansehen und SMS direkt vom PC aus senden.</string>
     <string name="guide_sms_where">Einstellungen › Anrufe und Nachrichten</string>
-    <string name="guide_sms_needs">Berechtigungen für SMS und Kontakte</string>
+    <string name="guide_sms_needs">SMS-Berechtigung</string>
     <string name="guide_sms_need_1">SMS-Berechtigung unter Android erteilt.</string>
     <string name="guide_sms_need_2">Kontakte-Berechtigung für Kontaktnamen und Profilbilder erteilt.</string>
     <string name="guide_sms_phone_1">Öffne Einstellungen › Anrufe und Nachrichten und erlaube „SMS vom PC senden“ und „Kontakte“.</string>
@@ -1524,6 +1555,8 @@
     <string name="pair_link_unknown_pc">diesem Gerät</string>
     <string name="data_clear_failed">Einige Verlaufsdaten konnten nicht gelöscht werden. Versuche es erneut.</string>
     <string name="channel_updates">Updates</string>
+    <string name="channel_update_available">Update verfügbar</string>
+    <string name="update_available_text">Tippe zum Öffnen und Aktualisieren.</string>
     <string name="update_ready_title">NectarLink %1$s ist bereit</string>
     <string name="update_ready_text">Tippe, um das Update zu installieren.</string>
     <string name="update_done_title">NectarLink wurde auf %1$s aktualisiert</string>
@@ -1531,7 +1564,7 @@
     <string name="update_auto_title">Updates automatisch installieren</string>
     <string name="update_auto_text">Neue Versionen von GitHub werden im Hintergrund installiert.</string>
     <string name="update_check_auto_title">Automatisch nach Updates suchen</string>
-    <string name="update_check_auto_text">Sucht einmal am Tag auf GitHub nach einer neuen Version, auf Nightly alle sechs Stunden.</string>
+    <string name="update_check_auto_text">Sucht einmal am Tag auf GitHub nach einer neuen Version, auf Nightly jede Stunde.</string>
     <string name="update_nightly">Nightly %1$d</string>
     <string name="update_nightly_named">Nightly %1$d (%2$s)</string>
     <string name="update_channel_title">Update-Kanal</string>
@@ -1547,17 +1580,27 @@
     <string name="home_no_pc_body">Öffne NectarLink auf deinem Windows-, Mac- oder Linux-PC, um per QR-Code oder lokaler Erkennung zu koppeln, oder starte den Einrichtungsassistenten erneut.</string>
     <string name="home_background_clipboard_title">Hintergrund-Zwischenablage &amp; volle Steuerung</string>
     <string name="home_background_clipboard_body">Synchronisiere die Zwischenablage im Hintergrund und aktiviere die Touch-Steuerung über Kabelloses Debugging.</string>
-    <string name="home_section_screen">Bildschirm, Kamera &amp; Eingabe</string>
-    <string name="home_section_transfer">Schnellübertragung &amp; Zwischenablage</string>
-    <string name="home_section_system">System &amp; Energie</string>
-    <string name="home_section_sound">Ton &amp; Medien</string>
     <string name="settings_usb_only_title">Nur USB</string>
     <string name="settings_usb_only_body">Nur über ein USB-Kabel mit PCs verbinden: kein WLAN, keine mobilen Daten, keine lokale Erkennung</string>
     <string name="usb_only_tile_label">Nur USB</string>
+    <string name="power_tile_on">An</string>
+    <string name="power_tile_off">Aus</string>
+    <string name="power_tile_connected">Verbunden</string>
+    <string name="power_tile_state_on">NectarLink ist an</string>
+    <string name="power_tile_state_off">NectarLink ist aus</string>
     <string name="settings_theme_artwork_color">Farbe aus Mediencover</string>
-    <string name="settings_mobile_data_body">Unterwegs ohne WLAN über LTE/5G oder Relay verbunden bleiben</string>
+    <string name="settings_mobile_data_body">Unterwegs ohne WLAN über LTE/5G oder Relay verbunden bleiben. Relay-Server sehen die IP-Adresse deines Handys.</string>
     <string name="settings_bluetooth_link_title">Bluetooth, wenn kein Netzwerk da ist</string>
     <string name="settings_bluetooth_link_body">Ein PC, der in den Bluetooth-Einstellungen mit diesem Handy gekoppelt ist, bleibt ohne WLAN oder mobile Daten verbunden, für Benachrichtigungen, SMS, Anrufe und die Zwischenablage</string>
+    <string name="bt_link_status_no_bluetooth">Dieses Handy hat kein Bluetooth</string>
+    <string name="bt_link_status_needs_permission">Braucht die Berechtigung Geräte in der Nähe</string>
+    <string name="bt_link_status_bluetooth_off">Bluetooth ist aus</string>
+    <string name="bt_link_status_not_paired">Noch mit keinem PC gekoppelt. Tippe auf Über Bluetooth koppeln und füge dieses Handy dann in den Bluetooth-Einstellungen des PCs hinzu</string>
+    <string name="bt_link_status_ready">Bereit für den Fall, dass kein Netzwerk da ist</string>
+    <string name="bt_link_status_waiting">Wartet auf den PC</string>
+    <string name="bt_link_status_connected">Über Bluetooth verbunden</string>
+    <string name="bt_link_fix_turn_on">Bluetooth einschalten</string>
+    <string name="bt_link_fix_pair">Über Bluetooth koppeln</string>
     <string name="settings_guide_card_body">Durchsuche alle Funktionen, prüfe aktuelle Voraussetzungen oder springe direkt zu den Einstellungen.</string>
     <string name="settings_walkthrough_body">Öffne den Einrichtungsassistenten für Berechtigungen, Kopplung und Funktionsstufen erneut.</string>
     <string name="desk_customize">Anpassen</string>
@@ -1605,6 +1648,13 @@
     <string name="desk_limits_both">Ausstecken bei %1$d%%, einstecken bei %2$d%%</string>
     <string name="desk_limits_upper">Ausstecken bei %1$d%%</string>
     <string name="desk_limits_lower">Einstecken bei %1$d%%</string>
+    <string name="desk_auto_return">Zurück zur Uhr nach</string>
+    <string name="desk_auto_return_off">Aus</string>
+    <string name="desk_auto_return_45s">45 s</string>
+    <string name="desk_auto_return_90s">90 s</string>
+    <string name="desk_auto_return_3m">3 Min.</string>
+    <string name="desk_auto_return_note">Gleitet von Deck oder Fernsteuerung zurück, wenn nichts berührt wird, und behält Tag oder Nacht bei.</string>
+    <string name="desk_unlocking">Wird entsperrt…</string>
     <string name="queue_kind_clipboard">Zwischenablage</string>
     <string name="queue_kind_clipboard_image">Zwischenablage-Bild</string>
     <string name="queue_kind_files">Dateien</string>
@@ -1798,7 +1848,7 @@
     <string name="community_invite_text">Fragen, Ideen und frühe Builds, mit den Leuten, die NectarLink machen und nutzen.</string>
     <string name="community_invite_join">Discord beitreten</string>
     <string name="community_invite_later">Nicht jetzt</string>
-    <string name="settings_daily_count_title">Anonyme tägliche Zählung senden</string>
+    <string name="settings_daily_count_title">Tägliche Zählung senden</string>
     <string name="settings_daily_count_body">Einmal am Tag: App-Version, Plattform und Modell, wie oft jede Funktion geklappt hat oder nicht, und eine zufällige ID nur zum Zählen der Installationen. Nichts Persönliches.</string>
     <string name="deck_confirm_restart_title">%1$s neu starten?</string>
     <string name="deck_confirm_shut_down_title">%1$s herunterfahren?</string>
@@ -1855,7 +1905,6 @@
     <string name="pc_radio_wifi_off_title">WLAN von %1$s ausschalten?</string>
     <string name="pc_radio_wifi_off_text">Wenn dieses Handy den PC über WLAN erreicht, bricht die Verbindung ab, und du musst das WLAN am PC wieder einschalten.</string>
     <string name="pc_radio_wifi_off_confirm">Ausschalten</string>
-    <string name="home_device_page">%1$s, %2$d von %3$d. Für die anderen wischen.</string>
     <string name="channel_device_control">Steuerung von einem anderen Telefon</string>
     <string name="device_control_request_title">%1$s möchte dieses Gerät steuern</string>
     <string name="device_control_request_text">Erlaube ihm, hier einen Zeiger zu bewegen und mit seiner Tastatur zu tippen. Du kannst das unter Einstellungen › Deine Geräte ausschalten.</string>
@@ -1928,6 +1977,7 @@
     <string name="proximity_clipboard_hint">Deine Zwischenablage geht nur automatisch an %1$s, solange dieses Gerät in der Nähe ist. Selbst senden funktioniert weiterhin.</string>
     <string name="proximity_level_title">Wie nah</string>
     <string name="proximity_level_room">Im selben Raum</string>
+    <string name="proximity_level_update_pc">Aktualisiere NectarLink auf dem PC für die Bluetooth-Prüfung. Wähle bis dahin dasselbe Netzwerk.</string>
     <string name="proximity_level_network">Im selben Netzwerk</string>
     <string name="proximity_level_desk">Am Schreibtisch</string>
     <string name="proximity_level_pc_no_bluetooth">%1$s hat kein Bluetooth, daher lässt sich nur dasselbe Netzwerk prüfen.</string>
@@ -2064,8 +2114,8 @@
     <string name="disclosure_apps_title">Deine Apps auf deinem PC</string>
     <string name="disclosure_apps_text">NectarLink sendet die Namen und Symbole der Apps auf diesem Smartphone an deine gekoppelten PCs, damit du siehst, von welcher App eine Benachrichtigung kommt, Apps vom PC aus öffnen und sie dort deinstallieren kannst. Mit Elevated gehören auch Apps in Arbeits- und geklonten Profilen dazu.</string>
     <string name="disclosure_control_title">Dieses Smartphone vom PC aus steuern</string>
-    <string name="disclosure_control_text">NectarLink nutzt den Bedienungshilfendienst von Android, damit ein gekoppelter PC dieses Smartphone steuern kann: Tippen, Wischen, Scrollen und Schreiben mit Maus und Tastatur des PCs, und das Lesen des Textfelds, in dem du schreibst, um dort Text einzufügen und auf Senden zu tippen. Es reagiert nur auf das, was du am PC tust, nie von selbst, und sammelt oder teilt nicht, was auf deinem Bildschirm ist.</string>
-    <string name="disclosure_elevated_text">Elevated gibt NectarLink Möglichkeiten, die normale Apps nicht haben. Es nutzt das kabellose Debugging dieses Smartphones oder Shizuku oder Root, wenn du sie auswählst, und läuft nur auf diesem Smartphone. Damit kann NectarLink den Bildschirm und den Ton teilen, ohne jedes Mal zu fragen, den Mauszeiger des PCs zeigen, Apps in eigenen Fenstern auf dem PC öffnen, den Anrufton zum PC übertragen (nie aufgezeichnet), Anrufe steuern, WLAN, Bluetooth, Hotspot und Standort ein- oder ausschalten sowie Helligkeit und Drehung einstellen. Außerdem gibt es sich selbst Zugriff auf „Bitte nicht stören“ und Systemeinstellungen. Es kann lesen, was du auf diesem Smartphone kopierst, während NectarLink im Hintergrund läuft, um es an deine PCs zu senden. Kabelloses Debugging schaltet es nach einem Neustart nur wieder ein, wenn du das in den Einstellungen aktivierst. Du schaltest Elevated selbst ein und kannst es jederzeit in den Einstellungen ausschalten.</string>
+    <string name="disclosure_control_text">NectarLink nutzt den Bedienungshilfendienst von Android, damit ein gekoppelter PC dieses Smartphone steuern kann: Tippen, Wischen, Scrollen und Schreiben mit Maus und Tastatur des PCs, und das Lesen des Textfelds, in dem du schreibst, um dort Text einzufügen und auf Senden zu tippen. Es reagiert nur auf das, was du am PC tust, nie von selbst, und sammelt oder teilt nicht, was auf deinem Bildschirm ist. Außerdem blendet es die Tastatur dieses Smartphones aus, während du am PC schreibst, außer du schaltest das in den Einstellungen aus.</string>
+    <string name="disclosure_elevated_text">Elevated gibt NectarLink Möglichkeiten, die normale Apps nicht haben. Es nutzt das kabellose Debugging dieses Smartphones oder Shizuku oder Root, wenn du sie auswählst, und läuft nur auf diesem Smartphone. Damit kann NectarLink den Bildschirm und den Ton teilen, ohne jedes Mal zu fragen, den Mauszeiger des PCs zeigen, Apps in eigenen Fenstern auf dem PC öffnen, den Anrufton zum PC übertragen (nie aufgezeichnet), Anrufe steuern, WLAN, Bluetooth, Hotspot und Standort ein- oder ausschalten sowie Helligkeit und Drehung einstellen. Außerdem gibt es sich selbst Zugriff auf „Bitte nicht stören“ und Systemeinstellungen. Es kann lesen, was du auf diesem Smartphone kopierst, während NectarLink im Hintergrund läuft, um es an deine PCs zu senden. Kabelloses Debugging schaltet es nach einem Neustart nur wieder ein, wenn du das in den Einstellungen aktivierst. Du schaltest Elevated selbst ein und kannst es jederzeit in den Einstellungen ausschalten. Unter Android 13 und älter fragt Android trotzdem vor jeder Bildschirmfreigabe, außer Elevated nutzt Root.</string>
     <string name="disclosure_elevated_pause">Wenn du „Assist nur, während ein PC das Smartphone nutzt“ oder „Für Banking-Apps pausieren“ einschaltest, gibt es sich Nutzungszugriff, um zu sehen, welche App geöffnet ist, und schaltet dafür seinen eigenen Bedienungshilfendienst aus und wieder ein. Einen Dienst, den du ausgeschaltet hast, schaltet es nie ein.</string>
     <string name="disclosure_usage_title">Welche App geöffnet ist</string>
     <string name="disclosure_usage_text">Um zu pausieren, während eine Banking-App geöffnet ist, muss NectarLink sehen, welche App im Vordergrund ist. Das prüft es nur auf dem Smartphone und sendet es nie irgendwohin.</string>
@@ -2214,4 +2264,12 @@
         <item quantity="one">%1$d an</item>
         <item quantity="other">%1$d an</item>
     </plurals>
+    <string name="settings_device_backup">Sicherung</string>
+    <string name="backup_pc_toggle">SMS und Anrufe auf diesem PC sichern</string>
+    <string name="backup_pc_toggle_hint">Standardmäßig aus. Dieser PC behält eine verschlüsselte Kopie deiner SMS, MMS und Anrufliste. Er liest sie nur: Auf diesem Telefon ändert sich nichts.</string>
+    <string name="connection_notifications_text">NectarLink zeigt deine Verbindung, Anfragen von deinem PC und die Abfrage des Kopplungscodes in Benachrichtigungen.</string>
+    <string name="clipboard_startup_title">Zuletzt Kopiertes beim Start teilen?</string>
+    <string name="clipboard_startup_text">Wenn NectarLink startet oder Elevated sich neu verbindet, den zuletzt kopierten Text an gekoppelte PCs mit Zwischenablage-Freigabe senden? Als vertraulich markierter Text bleibt auf diesem Telefon.</string>
+    <string name="mirror_request_title_both">Bildschirm und Ton mit %1$s teilen?</string>
+    <string name="mirror_request_text_both">Der PC bekommt deinen Bildschirm und den Ton, der auf diesem Telefon läuft, nicht dein Mikrofon. Tippe in der Benachrichtigung auf Stopp, um das Teilen zu beenden.</string>
 </resources>

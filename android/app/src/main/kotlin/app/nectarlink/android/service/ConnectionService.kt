@@ -16,6 +16,7 @@ import android.os.Build
 import android.os.PowerManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -35,6 +36,7 @@ import app.nectarlink.android.core.CoreState
 import app.nectarlink.android.ui.MainActivity
 import app.nectarlink.android.ui.Preferences
 import app.nectarlink.android.ui.RingActivity
+import app.nectarlink.android.usb.AdbState
 import app.nectarlink.core.countHealth
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -67,12 +69,12 @@ class ConnectionService : LifecycleService() {
         // after every startForegroundService() (a PC's USB wake after Quit is one), and stopping
         // before it crashes the app (#980).
         if (!startInForeground(initialStatus())) {
-            stopSelf()
+            stopAndRestore()
             return
         }
         foregroundStarted = true
         if (Preferences.isAppQuit(this)) {
-            stopSelf()
+            stopAndRestore()
             return
         }
         runningInForeground = true
@@ -101,14 +103,22 @@ class ConnectionService : LifecycleService() {
                     .distinctUntilChanged()
                     .collectLatest { (unpaired, look) ->
                         if (unpaired) {
-                            stopSelf()
+                            stopAndRestore()
                             return@collectLatest
                         }
-                        if (look == postedLook) return@collectLatest
                         if (OngoingLook.waitsBeforeShowing(postedLook, look)) delay(DROP_GRACE_MS)
-                        postedLook = look
-                        getSystemService(NotificationManager::class.java)
-                            .notify(ONGOING_ID, ongoingNotification(look))
+                        fun post(next: OngoingLook) {
+                            if (next == postedLook) return
+                            postedLook = next
+                            postedWhileBlocked = !NotificationManagerCompat.from(this@ConnectionService).areNotificationsEnabled()
+                            getSystemService(NotificationManager::class.java)
+                                ?.notify(ONGOING_ID, ongoingNotification(next))
+                        }
+                        if (look.line == OngoingLook.Line.USB_ONLY) {
+                            AdbState.waitChanges(this@ConnectionService).collect { post(look.copy(usbWait = it)) }
+                        } else {
+                            post(look)
+                        }
                     }
             }
             // USB only: with no PC on the cable there's nothing to keep running or to show. The
@@ -121,7 +131,7 @@ class ConnectionService : LifecycleService() {
                     .collectLatest { idle ->
                         if (!idle) return@collectLatest
                         delay(USB_IDLE_GRACE_MS)
-                        stopSelf()
+                        stopAndRestore()
                         (application as NectarlinkApplication).onUsbIdle()
                     }
             }
@@ -135,16 +145,16 @@ class ConnectionService : LifecycleService() {
                 core.state.map { it.ringingPeer to it.ringingFrom }.distinctUntilChanged().collect { (peer, from) ->
                     val manager = getSystemService(NotificationManager::class.java)
                     if (peer != null) {
-                        manager.notify(RINGING_ID, ringingNotification(from.orEmpty()))
-                        if (!getSystemService(KeyguardManager::class.java).isKeyguardLocked) showRingScreen()
+                        manager?.notify(RINGING_ID, ringingNotification(from.orEmpty()))
+                        if (getSystemService(KeyguardManager::class.java)?.isKeyguardLocked != true) showRingScreen()
                     } else {
-                        manager.cancel(RINGING_ID)
+                        manager?.cancel(RINGING_ID)
                     }
                 }
             }
         }
         // Updates while the app is in the background (they install by themselves when
-        // allowed). AppUpdater checks at most once a day, so waking now and then is cheap.
+        // allowed). AppUpdater checks hourly on Nightly and daily on Stable, so waking hourly is cheap.
         lifecycleScope.launch {
             val updater = (application as NectarlinkApplication).updater
             while (true) {
@@ -155,7 +165,7 @@ class ConnectionService : LifecycleService() {
         // Pause for banking apps: follow the app in front while it's set up.
         // Screen returns end the idle wait and start a fresh resume countdown.
         // With the screen off and nothing paused, it only waits for the screen.
-        lifecycleScope.launch(kotlinx.coroutines.Dispatchers.Default) {
+        if (BuildConfig.BANKING_PAUSE) lifecycleScope.launch(kotlinx.coroutines.Dispatchers.Default) {
             val context = applicationContext
             val power = getSystemService(PowerManager::class.java)
             var decider = PauseDecider()
@@ -169,6 +179,7 @@ class ConnectionService : LifecycleService() {
                     continue
                 }
                 if (!BankingPause.isReady(context)) {
+                    if (BankingPause.isPaused(context)) BankingPause.resume(context)
                     // Chosen, but a permission is missing: wait for Usage Access,
                     // Elevated, a choice change, or a screen return instead of polling,
                     // with a long screen-on fallback for PC `adb shell pm grant`.
@@ -204,6 +215,11 @@ class ConnectionService : LifecycleService() {
         }
     }
 
+    private fun stopAndRestore(startId: Int? = null) {
+        endBankingWatch(this)
+        if (startId == null) stopSelf() else stopSelf(startId)
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
         val requiresForeground = intentRequiresForeground(
@@ -216,24 +232,24 @@ class ConnectionService : LifecycleService() {
             if (foregroundStarted) runningInForeground = true
         }
         if (Preferences.isAppQuit(this)) {
-            stopSelf(startId)
+            stopAndRestore(startId)
             return START_NOT_STICKY
         }
         if (intent?.action == ACTION_STOP_SERVICE) {
             Preferences.setBackgroundServiceEnabled(this, false)
-            stopSelf(startId)
+            stopAndRestore(startId)
             getSystemService(NotificationManager::class.java)?.cancel(ONGOING_ID)
             (application as? NectarlinkApplication)?.onBackgroundServiceDisabled()
             return START_NOT_STICKY
         }
         if (!foregroundStarted) {
-            stopSelf(startId)
+            stopAndRestore(startId)
             return START_NOT_STICKY
         }
         if (intent?.action == ACTION_USB_WAKE) {
             // The PC started this through adb. Settings that want no service here say so.
             if (!Preferences.isUsbOnlyEnabled(this) && !Preferences.isBackgroundServiceEnabled(this)) {
-                stopSelf(startId)
+                stopAndRestore(startId)
                 return START_NOT_STICKY
             }
             (application as NectarlinkApplication).core.start()
@@ -241,12 +257,18 @@ class ConnectionService : LifecycleService() {
         if (intent?.action == ACTION_STOP_RINGING) {
             (application as NectarlinkApplication).core.stopRinging()
         }
+        if (intent?.action == ACTION_REPOST) {
+            postedLook?.let {
+                postedWhileBlocked = false
+                getSystemService(NotificationManager::class.java)?.notify(ONGOING_ID, ongoingNotification(it))
+            }
+        }
         return START_STICKY
     }
 
     override fun onDestroy() {
         runningInForeground = false
-        BankingPause.restoreOtherServicesOnServiceStop(this)
+        if (BuildConfig.BANKING_PAUSE_OTHER_ACCESSIBILITY) BankingPause.restoreOtherServicesOnServiceStop(this)
         foregroundStarted = false
         unregisterScreenWake()
         multicastLock?.runCatching { if (isHeld) release() }
@@ -335,9 +357,12 @@ class ConnectionService : LifecycleService() {
         } else {
             0
         }
-        val look = OngoingLook.of(status)
+        val look = OngoingLook.of(status).let {
+            if (it.line == OngoingLook.Line.USB_ONLY) it.copy(usbWait = AdbState.waitingFor(this)) else it
+        }
         ServiceCompat.startForeground(this, ONGOING_ID, ongoingNotification(look), type)
         postedLook = look
+        postedWhileBlocked = !NotificationManagerCompat.from(this).areNotificationsEnabled()
     }.onFailure {
         android.util.Log.w("ConnectionService", "can't enter foreground", it)
         // Kept in the report's feature counts too: the log is often left out,
@@ -378,7 +403,12 @@ class ConnectionService : LifecycleService() {
      * many are connected. Nothing else about the connection goes in it, so it
      * changes only when its words or buttons do.
      */
-    internal data class OngoingLook(val line: Line, val pc: String = "", val count: Int = 0) {
+    internal data class OngoingLook(
+        val line: Line,
+        val pc: String = "",
+        val count: Int = 0,
+        val usbWait: AdbState.Wait = AdbState.Wait.CABLE,
+    ) {
         enum class Line { CONNECTED, CONNECTED_MANY, NOT_PAIRED, USB_ONLY, NO_NETWORK, STOPPED_LOOKING, UNKNOWN_NETWORK, WAITING }
 
         val connected: Boolean get() = line == Line.CONNECTED || line == Line.CONNECTED_MANY
@@ -414,7 +444,7 @@ class ConnectionService : LifecycleService() {
                 look.count,
             )
             OngoingLook.Line.NOT_PAIRED -> getString(R.string.notification_not_paired)
-            OngoingLook.Line.USB_ONLY -> getString(R.string.notification_usb_only)
+            OngoingLook.Line.USB_ONLY -> getString(look.usbWait.message)
             OngoingLook.Line.NO_NETWORK -> getString(R.string.notification_waiting_network)
             OngoingLook.Line.STOPPED_LOOKING -> getString(R.string.notification_stopped_looking)
             OngoingLook.Line.UNKNOWN_NETWORK -> getString(R.string.notification_unknown_network)
@@ -430,6 +460,9 @@ class ConnectionService : LifecycleService() {
             .setShowWhen(false)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+        if (look.usbWait == AdbState.Wait.PC) {
+            builder.setStyle(NotificationCompat.BigTextStyle().setBigContentTitle(getString(R.string.settings_usb_only_title)).bigText(text))
+        }
         if (look.connected) {
             val sendClip = PendingIntent.getActivity(
                 this, 2, SendActivity.sendClipboardIntent(this), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
@@ -492,7 +525,7 @@ class ConnectionService : LifecycleService() {
 
     companion object {
         private const val TAG = "Nectarlink"
-        private const val UPDATE_WAKE_MS = 6L * 3600 * 1000
+        private const val UPDATE_WAKE_MS = 1L * 3600 * 1000
         /** How often to look at the app in front while the screen is on and Pause for banking apps is set up. */
         private const val BANKING_POLL_MS = 800L
         /** Screen off while a banking pause is on, so the pause still ends after the screen goes off. */
@@ -510,9 +543,23 @@ class ConnectionService : LifecycleService() {
         /** How long a PC that dropped has to come back before the notification says it's gone. */
         internal const val DROP_GRACE_MS = 8_000L
         internal const val ACTION_STOP_SERVICE = "app.nectarlink.action.STOP_SERVICE"
-        private const val EXTRA_FOREGROUND_START = "app.nectarlink.extra.FOREGROUND_START"
+        private const val EXTRA_FOREGROUND_START = ForegroundServiceStart.EXTRA_FOREGROUND_START
         @Volatile
         internal var runningInForeground: Boolean = false
+        private const val ACTION_REPOST = "app.nectarlink.action.REPOST_ONGOING"
+        /**
+         * The ongoing notification last went out while notifications were off, so
+         * Android dropped it: on a first setup the phone pairs before it asks for them.
+         */
+        @Volatile
+        private var postedWhileBlocked: Boolean = false
+
+        /** Back in the app with notifications now allowed: show the ongoing notification Android dropped. */
+        fun repostIfAllowedNow(context: Context) {
+            if (!runningInForeground || !postedWhileBlocked) return
+            if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
+            runCatching { context.startService(Intent(context, ConnectionService::class.java).setAction(ACTION_REPOST)) }
+        }
 
         internal fun intentRequiresForeground(action: String?, foregroundExtra: Boolean): Boolean =
             foregroundExtra || action == ACTION_USB_WAKE
@@ -520,17 +567,44 @@ class ConnectionService : LifecycleService() {
         internal fun shouldPromoteBeforeStop(requiresForeground: Boolean, foregroundStarted: Boolean): Boolean =
             requiresForeground && !foregroundStarted
 
+        /**
+         * Starts the service from the background through [plain] (`startService`), which
+         * arms no timer, and through [foreground] (`startForegroundService`) only when
+         * Android refuses a background start ([IllegalStateException]) and
+         * [allowForegroundFallback] is true. An app that's exempt from battery
+         * optimization, or was just in use, may start a plain service from the
+         * background; [onCreate] then enters the foreground, or stops cleanly if
+         * it can't. A `startForegroundService` must reach `startForeground` within 5 to 10
+         * seconds, or Android ends the app: a busy or throttled phone with battery
+         * optimization or battery saver on missed it (#1111, #1350, #1364). Which call
+         * started it, or why neither did.
+         */
+        internal fun startFromBackground(
+            plain: () -> Unit,
+            foreground: () -> Unit,
+            allowForegroundFallback: Boolean = true,
+        ): Result<StartStrategy> = ForegroundServiceStart.start(
+            plain = plain,
+            foreground = foreground,
+            allowForegroundFallback = allowForegroundFallback,
+        )
+
         internal fun resolveStartStrategy(
             backgroundServiceEnabled: Boolean,
             usbOnlyEnabled: Boolean,
             usbConnected: Boolean,
             fromForeground: Boolean,
             alreadyRunning: Boolean = false,
+            allowForegroundFallback: Boolean = true,
         ): StartStrategy {
             if (alreadyRunning) return StartStrategy.SKIP
             if (!backgroundServiceEnabled) return StartStrategy.SKIP
             if (usbOnlyEnabled && !usbConnected) return StartStrategy.SKIP
-            return if (fromForeground) StartStrategy.START_SERVICE else StartStrategy.START_FOREGROUND_SERVICE
+            return if (fromForeground || !allowForegroundFallback) {
+                StartStrategy.START_SERVICE
+            } else {
+                StartStrategy.START_FOREGROUND_SERVICE
+            }
         }
 
         private fun isProcessInForeground(): Boolean = runCatching {
@@ -544,34 +618,54 @@ class ConnectionService : LifecycleService() {
          * already [Lifecycle.State.STARTED]), uses [Context.startService] so Android does
          * not arm the `ForegroundServiceDidNotStartInTimeException` timeout; [onCreate]
          * still promotes to foreground when allowed and exits cleanly via [stopSelf] if
-         * blocked by OEM or battery-saver rules. From the background, uses
-         * [ContextCompat.startForegroundService] and catches background-start restrictions.
+         * blocked by OEM or battery-saver rules.
+         *
+         * From the background, tries [Context.startService] first too. Only callers with
+         * an explicit Android foreground-service start exemption (a Quick Settings tile
+         * tap, a Companion Device presence wake, or boot/update) pass
+         * [allowForegroundFallback] = true to fall back to
+         * [ContextCompat.startForegroundService] when Android refuses the plain start.
+         * Passive background callers leave it false so a phone with battery optimization
+         * or battery saver on (#1111, #1364) never arms a foreground-service timer it
+         * may not meet.
+         *
+         * Returns whether the service runs or was asked to start: false when the settings
+         * want no service here (Quit, background service off, USB only with no cable) or
+         * Android refused it.
          */
         @JvmOverloads
-        fun start(context: Context, fromForeground: Boolean = isProcessInForeground()) {
-            if (Preferences.isAppQuit(context)) return
+        fun start(
+            context: Context,
+            fromForeground: Boolean = isProcessInForeground(),
+            allowForegroundFallback: Boolean = false,
+        ): Boolean {
+            if (Preferences.isAppQuit(context)) return false
+            if (runningInForeground) return true
             val strategy = resolveStartStrategy(
                 backgroundServiceEnabled = Preferences.isBackgroundServiceEnabled(context),
                 usbOnlyEnabled = Preferences.isUsbOnlyEnabled(context),
                 usbConnected = usbConnected(context),
                 fromForeground = fromForeground,
-                alreadyRunning = runningInForeground,
+                allowForegroundFallback = allowForegroundFallback,
             )
-            if (strategy == StartStrategy.SKIP) return
             val intent = Intent(context, ConnectionService::class.java)
-            when (strategy) {
-                StartStrategy.SKIP -> return
+            return when (strategy) {
+                StartStrategy.SKIP -> false
                 StartStrategy.START_SERVICE -> runCatching {
                     context.startService(intent)
                 }.onFailure {
-                    Log.w("ConnectionService", "can't start in foreground", it)
-                }
-                StartStrategy.START_FOREGROUND_SERVICE -> runCatching {
-                    intent.putExtra(EXTRA_FOREGROUND_START, true)
-                    ContextCompat.startForegroundService(context, intent)
-                }.onFailure {
+                    Log.w("ConnectionService", if (fromForeground) "can't start in foreground" else "can't start in background", it)
+                }.getOrNull() != null
+                StartStrategy.START_FOREGROUND_SERVICE -> startFromBackground(
+                    plain = { context.startService(intent) },
+                    foreground = {
+                        intent.putExtra(EXTRA_FOREGROUND_START, true)
+                        ContextCompat.startForegroundService(context, intent)
+                    },
+                    allowForegroundFallback = true,
+                ).onFailure {
                     Log.w("ConnectionService", "can't start in background", it)
-                }
+                }.isSuccess
             }
         }
 
@@ -579,7 +673,13 @@ class ConnectionService : LifecycleService() {
             (context.applicationContext as? NectarlinkApplication)?.coreIfInitialized()?.state?.value
                 ?.devices?.any { it.online } == true
 
+        private fun endBankingWatch(context: Context) {
+            runningInForeground = false
+            if (BuildConfig.BANKING_PAUSE) BankingPause.restoreOnStop(context)
+        }
+
         fun stop(context: Context) {
+            endBankingWatch(context)
             runCatching {
                 context.stopService(Intent(context, ConnectionService::class.java))
             }
@@ -595,7 +695,7 @@ class ConnectionService : LifecycleService() {
         }
 
         private fun createSecondaryChannels(context: Context) {
-            val manager = context.getSystemService(NotificationManager::class.java)
+            val manager = context.getSystemService(NotificationManager::class.java) ?: return
             manager.createNotificationChannel(
                 NotificationChannel(
                     CHANNEL_RINGING, context.getString(R.string.channel_ringing), NotificationManager.IMPORTANCE_HIGH,

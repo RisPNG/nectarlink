@@ -42,6 +42,10 @@ pub struct ExcludedAppEntry {
     pub name: String,
     /// `data:image/png;base64,...` icon if cheaply available, or empty.
     pub icon: String,
+    /// Exclusion mode for listed apps: `"excluded"` or `"history_only"` (empty
+    /// for running-app picker candidates).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub mode: String,
 }
 
 /// Fallback display name when no executable metadata is available: strips a
@@ -61,6 +65,9 @@ static AUTO_SEND: AtomicBool = AtomicBool::new(true);
 
 /// The "Keep clipboard history" preference.
 static HISTORY_ENABLED: AtomicBool = AtomicBool::new(true);
+
+/// The "Move a copied item to the top" preference (#1293).
+static MOVE_TO_TOP: AtomicBool = AtomicBool::new(true);
 
 /// The "Suggest actions for copied text" preference.
 static SUGGEST_ACTIONS: AtomicBool = AtomicBool::new(true);
@@ -132,8 +139,16 @@ pub fn set_history_enabled(on: bool) {
     core_host::host().hub.changed(Changes::CLIPBOARD);
 }
 
+pub fn set_move_to_top(on: bool) {
+    MOVE_TO_TOP.store(on, Ordering::Relaxed);
+    if let Some(node) = core_host::node() {
+        let _ = node.set_clipboard_history_move_to_top(on);
+    }
+}
+
 pub fn apply_history_setting(node: &Node) {
     let _ = node.set_clipboard_history_enabled(HISTORY_ENABLED.load(Ordering::Relaxed));
+    let _ = node.set_clipboard_history_move_to_top(MOVE_TO_TOP.load(Ordering::Relaxed));
     core_host::host().hub.changed(Changes::CLIPBOARD);
 }
 
@@ -338,7 +353,7 @@ fn receivers() -> Vec<DeviceId> {
 }
 
 /// The user copied text or an image on this PC.
-fn on_copy(clip: Clip) {
+fn on_copy(clip: Clip, no_history: bool) {
     if !AUTO_SEND.load(Ordering::Relaxed) {
         return;
     }
@@ -369,7 +384,7 @@ fn on_copy(clip: Clip) {
         let Some(content) = Content::from_clip(clip).await else { return };
         for device in devices {
             // Automatic: nothing to tell the user if a phone can't take it.
-            if let Err(e) = content.send(&node, device, skip_history).await {
+            if let Err(e) = content.send(&node, device, skip_history, no_history).await {
                 tracing::debug!(device = %device.short(), error = %e, "clipboard not sent");
             }
         }
@@ -399,22 +414,35 @@ impl Content {
         }
     }
 
-    async fn send(&self, node: &Node, device: DeviceId, skip_history: bool) -> Result<(), Error> {
+    async fn send(
+        &self,
+        node: &Node,
+        device: DeviceId,
+        skip_history: bool,
+        no_history: bool,
+    ) -> Result<(), Error> {
         match self {
             Content::Text { text, html, rtf } => {
-                node.send_clipboard_rich_with_history(
+                node.send_clipboard_rich_with_options(
                     device,
                     text.clone(),
                     html.clone(),
                     rtf.clone(),
                     skip_history,
+                    no_history,
                 )
                 .await
             }
             Content::Png(png) if png.len() as u64 > CLIP_MAX_IMAGE_BYTES => Err(Error::TooLarge),
             Content::Png(png) => {
-                node.send_clipboard_image_with_history(device, "image/png".into(), png.clone(), skip_history)
-                    .await
+                node.send_clipboard_image_with_options(
+                    device,
+                    "image/png".into(),
+                    png.clone(),
+                    skip_history,
+                    no_history,
+                )
+                .await
             }
         }
     }
@@ -428,7 +456,7 @@ pub fn send_now(device: DeviceId) {
         let online = s.device(&device).is_some_and(|d| matches!(d.link, LinkState::Online { .. }));
         (name, online)
     });
-    let clip = clipboard::read();
+    let (clip, no_history) = clipboard::read_for_sync();
     let image = matches!(clip, Clip::Image(_));
     match clip {
         Clip::Excluded => {
@@ -473,7 +501,7 @@ pub fn send_now(device: DeviceId) {
         let Some(content) = Content::from_clip(clip).await else {
             return show_message(tr!("Clipboard", "That image can't be read."));
         };
-        match content.send(&node, device, skip_history).await {
+        match content.send(&node, device, skip_history, no_history).await {
             Ok(()) => {
                 if !crate::bridge::app::show_offline_queued_toast(device, None) {
                     show_message(tr!("Clipboard", "Sent to %1.", name));
@@ -552,6 +580,7 @@ pub fn on_event(event: &NodeEvent) {
                 silent: true,
                 progress: None,
                 call: false,
+                persistent: false,
             });
         } else {
             *LAST_SUGGESTION.lock().unwrap_or_else(|e| e.into_inner()) = None;
@@ -603,6 +632,7 @@ mod tests {
             text: text.into(),
             mime: (kind == ClipboardItemKind::Image).then(|| "image/png".into()),
             device_name: "Pixel 9".into(),
+            device_id: None,
             incoming,
             timestamp: 1_700_000_000,
             pinned,

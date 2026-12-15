@@ -130,6 +130,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerHoverIcon
@@ -161,6 +162,8 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
@@ -254,6 +257,66 @@ internal fun decideTwoFingerKind(spreadChange: Float, centroidMove: Float, slop:
         else -> TwoFingerKind.Undecided
     }
 
+/**
+ * Where two fingers started, to tell a scroll from a pinch. Compose's centroid and spread
+ * count only fingers that were already down, so on the event the second finger lands they
+ * see one finger and a spread of 0: measured from there, any two-finger move reads as a
+ * pinch and never scrolls the PC. The start is taken once [steadyFingers] (fingers down
+ * since the last event) holds steady, and again whenever it changes.
+ */
+internal class TwoFingerStart {
+    private var fingers = 0
+    private var spread = 0f
+    private var centroidX = 0f
+    private var centroidY = 0f
+
+    fun kind(
+        steadyFingers: Int,
+        spread: Float,
+        centroidX: Float,
+        centroidY: Float,
+        slop: Float,
+        viewOnly: Boolean,
+    ): TwoFingerKind {
+        if (steadyFingers < 2 || steadyFingers != fingers) {
+            fingers = if (steadyFingers < 2) 0 else steadyFingers
+            this.spread = spread
+            this.centroidX = centroidX
+            this.centroidY = centroidY
+            return TwoFingerKind.Undecided
+        }
+        return decideTwoFingerKind(
+            spreadChange = abs(spread - this.spread),
+            centroidMove = hypot(centroidX - this.centroidX, centroidY - this.centroidY),
+            slop = slop,
+            viewOnly = viewOnly,
+        )
+    }
+}
+
+/** The fingers down since the last event: the ones Compose's centroid and spread count. */
+private fun PointerEvent.steadyFingers(): Int {
+    var n = 0
+    for (i in 0 until changes.size) {
+        val c = changes[i]
+        if (c.pressed && c.previousPressed) n++
+    }
+    return n
+}
+
+/**
+ * Sizes the card to the picture's shape within the room offered, never past it: where
+ * there's no height (a very short split-screen window), it's 0 tall rather than sized from
+ * the width alone and drawn over the controls beside it.
+ */
+private fun Modifier.fitPicture(aspect: Float): Modifier = layout { measurable, constraints ->
+    val fit = PcMirrorMath.fitPicture(constraints.maxWidth, constraints.maxHeight, aspect)
+    val width = constraints.constrainWidth(fit.width)
+    val height = constraints.constrainHeight(fit.height)
+    val placeable = measurable.measure(Constraints.fixed(width, height))
+    layout(width, height) { placeable.place(0, 0) }
+}
+
 /** Which control layout full screen picks from the black space beside the picture. */
 enum class FullScreenControlsLayout { Overlay, IconRails, LabelRails }
 
@@ -274,6 +337,27 @@ object PcMirrorMath {
      * Computes the exact fitted video rectangle inside a container of `(containerWidth, containerHeight)`
      * while preserving `videoAspect` (`width / height`), letterboxing or pillarboxing as needed.
      */
+    /**
+     * The largest [aspect]-shaped size (`width / height`) inside [maxWidth] x [maxHeight]
+     * pixels, never past either: with no height to spare it's 0 tall and 0 wide. An unbounded
+     * side ([Constraints.Infinity]) follows from the other one.
+     */
+    fun fitPicture(maxWidth: Int, maxHeight: Int, aspect: Float): IntSize {
+        val a = if (aspect.isFinite() && aspect > 0f) aspect else DEFAULT_ASPECT
+        val wBounded = maxWidth != Constraints.Infinity
+        val hBounded = maxHeight != Constraints.Infinity
+        if (!wBounded && !hBounded) return IntSize.Zero
+        val w = maxWidth.coerceAtLeast(0)
+        val h = maxHeight.coerceAtLeast(0)
+        // As wide as there's room, unless that's taller than the room.
+        if (wBounded && (!hBounded || w / a <= h)) {
+            return IntSize(w, (w / a).toInt().coerceAtMost(if (hBounded) h else Int.MAX_VALUE))
+        }
+        // As tall as there's room, then as wide as that shape allows.
+        val width = (h * a).toInt()
+        return IntSize(if (wBounded) width.coerceAtMost(w) else width, h)
+    }
+
     fun computeVideoViewport(
         containerWidth: Float,
         containerHeight: Float,
@@ -457,6 +541,9 @@ object PcMirrorMath {
             (!enteredViaButton || sawPhysicalLandscapeSinceEnter) &&
             isPhysicalPortrait(sensorDegrees)
 }
+
+/** A keyframe didn't fit the decoder because the PC's picture got bigger. */
+private class DecoderOutgrown : Exception("the PC's picture outgrew the decoder")
 
 /**
  * Extracts leading H.264 SPS (NAL type 7) and PPS (NAL type 8) parameter sets from an Annex-B
@@ -908,7 +995,7 @@ internal fun PcMirrorView(
     val canView = session != null && (watch != null || pcInfo.online)
     var requestTick by remember(pcId) { mutableIntStateOf(0) }
     val attempt = remember(core, pcId, watch, session, canView, requestTick, sourceSelectionTick) { Any() }
-    var surface by remember { mutableStateOf<Surface?>(null) }
+    var surface by remember { mutableStateOf<DecoderTarget<Surface>?>(null) }
     var hasRenderedFrame by remember(attempt) { mutableStateOf(false) }
     var initialRequestFinished by remember(attempt) { mutableStateOf(false) }
     var reconnectTick by remember { mutableIntStateOf(0) }
@@ -1332,15 +1419,20 @@ internal fun PcMirrorView(
         initialRequestFinished,
     ) {
         if (!canView || !initialRequestFinished || captureFailed) return@LaunchedEffect
-        val targetSurface = surface?.takeIf { it.isValid } ?: return@LaunchedEffect
+        val target = surface ?: return@LaunchedEffect
+        val targetSurface = target.output.takeIf { it.isValid } ?: return@LaunchedEffect
         hasRenderedFrame = false
         val gen = streamGen
         // After a switch, only the new screen's packets, starting at a keyframe.
         val gate = streamGate.takeIf { it.gen == gen }
         val since = gate?.since ?: -1L
         val wantedDisplay = gate?.display
-        val width = (activeConfig?.width ?: 1280).coerceAtLeast(64)
-        val height = (activeConfig?.height ?: 720).coerceAtLeast(64)
+        val width = (activeConfig?.width ?: 1280).coerceAtLeast(PcDecoderFeed.MIN_SIDE)
+        val height = (activeConfig?.height ?: 720).coerceAtLeast(PcDecoderFeed.MIN_SIDE)
+        fun outgrown(): Boolean {
+            val now = core.pcMirrorConfig.value?.takeIf { it.pcId == pcId } ?: return false
+            return PcDecoderFeed.outgrew(width, height, now.width, now.height)
+        }
         val mime = when (effectiveCodec) {
             "h265" -> MediaFormat.MIMETYPE_VIDEO_HEVC
             "av1" -> "video/av01"
@@ -1352,6 +1444,7 @@ internal fun PcMirrorView(
                 ensureActive()
                 var codec: MediaCodec? = null
                 val codecLock = Any()
+                if (!target.begin()) return@withLock
                 try {
                     val created = createVideoDecoder(mime, preferSoftware = useSoftwareDecoder)
                     codec = created
@@ -1384,6 +1477,8 @@ internal fun PcMirrorView(
                             return true
                         } else {
                             created.queueInputBuffer(inIdx, 0, 0, 0L, 0)
+                            // Asking for another keyframe wouldn't help: it won't fit either.
+                            if (inBuf != null && outgrown()) throw DecoderOutgrown()
                             return false
                         }
                     }
@@ -1436,6 +1531,7 @@ internal fun PcMirrorView(
                     val gateStart = SystemClock.uptimeMillis()
                     var needKeyframe = since >= 0
                     var askedKeyframe = false
+                    var lastSeq = 0L
                     fun admit(packet: Core.PcMirrorPacket): Boolean {
                         val waited = SystemClock.uptimeMillis() - gateStart
                         if (!ScreenSwipeMath.freshPacket(packet.configSeq, since, waited, packet.display, wantedDisplay)) {
@@ -1484,6 +1580,13 @@ internal fun PcMirrorView(
                                 .onSubscription { core.latestPcMirrorKeyframe(pcId)?.let { emit(it) } }
                                 .collect { packet ->
                                     if (packet.pcId != pcId || !targetSurface.isValid) return@collect
+                                    // Packets dropped while this fell behind: the next ones lean on
+                                    // them, so wait for a keyframe rather than show a smeared picture.
+                                    if (PcDecoderFeed.missed(lastSeq, packet.seq)) {
+                                        needKeyframe = true
+                                        askedKeyframe = false
+                                    }
+                                    lastSeq = maxOf(lastSeq, packet.seq)
                                     if (!admit(packet)) return@collect
                                     if (queuePacket(packet, renderedLocal)) markRendered()
                                 }
@@ -1494,9 +1597,20 @@ internal fun PcMirrorView(
                     }
                 } catch (e: Throwable) {
                     if (e is CancellationException) throw e
+                    ensureActive()
+                    if (!targetSurface.isValid || surface !== target) return@withLock
+                    if (outgrown()) {
+                        // A shared window grew (#968): set the decoder up again at the new size,
+                        // rather than moving to the software decoder for good.
+                        android.util.Log.i("PcMirrorView", "the PC's picture grew; restarting the decoder", e)
+                        withContext(Dispatchers.Main) { if (surface === target) reconnectTick++ }
+                        return@withLock
+                    }
                     android.util.Log.w("PcMirrorView", "decoder failed (software=$useSoftwareDecoder); retrying", e)
                     if (!useSoftwareDecoder) {
-                        withContext(Dispatchers.Main) { useSoftwareDecoder = true }
+                        withContext(Dispatchers.Main) {
+                            if (surface === target && targetSurface.isValid) useSoftwareDecoder = true
+                        }
                         core.requestPcMirrorKeyframe(pcId)
                     } else {
                         delay(800L)
@@ -1507,6 +1621,7 @@ internal fun PcMirrorView(
                         runCatching { codec?.stop() }
                         runCatching { codec?.release() }
                     }
+                    target.end()
                 }
             }
         }
@@ -1784,14 +1899,19 @@ internal fun PcMirrorView(
     // composition slot across portrait, overlay full-screen, and rail full-screen transitions,
     // while keeping full-screen side rails at full height beside the video and keys row.
     val railTiles = maxOf(startActions.size, endActions.size + if (customFullscreen) 0 else 1)
+    // Outside full screen the card takes the picture's own shape, so no black bars show
+    // above and below it, and the viewer is only as tall as its content: what's left over
+    // goes to whatever sits under it (the touchpad). A failed capture keeps the room its
+    // message and buttons need.
+    val hugPicture = !isFullScreen && !captureFailed
     Box(
         modifier = modifier
-            .then(if (inlineWindow) Modifier.fillMaxWidth() else Modifier.fillMaxSize())
+            .then(if (inlineWindow || hugPicture) Modifier.fillMaxWidth() else Modifier.fillMaxSize())
             .then(if (isFullScreen) Modifier.background(Color.Black) else Modifier)
             .onSizeChanged { fullAreaSize = it }
             .then(if (isFullScreen) Modifier.imePadding() else Modifier),
     ) {
-        Row(modifier = if (inlineWindow) Modifier.fillMaxWidth() else Modifier.fillMaxSize()) {
+        Row(modifier = if (inlineWindow || hugPicture) Modifier.fillMaxWidth() else Modifier.fillMaxSize()) {
             if (useRails && startActions.isNotEmpty()) {
                 FullScreenRail(width = railWidth, tiles = railTiles, modifier = Modifier.palmGuard(pen) { currentPenTaken }) { h ->
                     for (id in startActions) key(id) {
@@ -1803,7 +1923,7 @@ internal fun PcMirrorView(
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .then(if (inlineWindow) Modifier else Modifier.fillMaxHeight())
+                    .then(if (inlineWindow || hugPicture) Modifier else Modifier.fillMaxHeight())
                     .then(if (appHasSideControls) Modifier.padding(horizontal = appVideoPadding) else Modifier),
                 verticalArrangement = Arrangement.spacedBy(if (isFullScreen) 0.dp else 10.dp),
             ) {
@@ -1812,8 +1932,18 @@ internal fun PcMirrorView(
 
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
+                        .then(
+                            if (hugPicture) {
+                                // As wide as the column when the picture's height fits, else as
+                                // tall as the room and narrower (a portrait monitor), centred.
+                                Modifier
+                                    .weight(1f, fill = false)
+                                    .fitPicture(aspect)
+                                    .align(Alignment.CenterHorizontally)
+                            } else {
+                                Modifier.fillMaxWidth().weight(1f)
+                            },
+                        )
                         .clip(outerShape)
                         .background(Color.Black)
                         .onSizeChanged { viewportSize = it },
@@ -1940,8 +2070,7 @@ internal fun PcMirrorView(
                                     // Two fingers: undecided until they spread or close (zoom) or
                                     // move together (scroll) past the touch slop.
                                     var twoFingerKind = TwoFingerKind.Undecided
-                                    var spreadAtStart = 0f
-                                    var centroidAtStart = Offset.Zero
+                                    val twoFingerStart = TwoFingerStart()
                                     // Three fingers landing together: sideways switches the PC's
                                     // screen, anything else does nothing on the PC.
                                     var threeFinger: ThreeFingerKind? = null
@@ -2055,16 +2184,16 @@ internal fun PcMirrorView(
                                                     twoFingerGesture = true
                                                     // Only a press already sent (a drag) needs letting go.
                                                     press.release()
-                                                    spreadAtStart = event.calculateCentroidSize()
-                                                    centroidAtStart = event.calculateCentroid()
                                                 }
                                                 if (twoFingerKind == TwoFingerKind.Undecided) {
                                                     val spread = event.calculateCentroidSize()
                                                     val centroid = event.calculateCentroid()
                                                     // Drawing zoomed in, two fingers move the view, not the canvas.
-                                                    twoFingerKind = decideTwoFingerKind(
-                                                        spreadChange = abs(spread - spreadAtStart),
-                                                        centroidMove = (centroid - centroidAtStart).getDistance(),
+                                                    twoFingerKind = twoFingerStart.kind(
+                                                        steadyFingers = event.steadyFingers(),
+                                                        spread = spread,
+                                                        centroidX = centroid.x,
+                                                        centroidY = centroid.y,
                                                         slop = tapSlop,
                                                         viewOnly = zoom.zoomed && currentPenTaken && penInUse,
                                                     )
@@ -2219,18 +2348,18 @@ internal fun PcMirrorView(
                                 isOpaque = false
                                 surfaceTextureListener = object : TextureView.SurfaceTextureListener {
                                     private var activeSt: SurfaceTexture? = null
+                                    private var activeTarget: DecoderTarget<Surface>? = null
 
                                     override fun onSurfaceTextureAvailable(
                                         st: SurfaceTexture,
                                         width: Int,
                                         height: Int,
                                     ) {
-                                        if (activeSt === st && surface?.isValid == true) {
-                                            return
-                                        }
+                                        if (activeSt === st && activeTarget?.output?.isValid == true) return
+                                        activeTarget?.retire()
                                         activeSt = st
-                                        surface?.release()
-                                        surface = Surface(st)
+                                        activeTarget = DecoderTarget(Surface(st)) { it.release() }
+                                        surface = activeTarget
                                     }
 
                                     override fun onSurfaceTextureSizeChanged(
@@ -2240,12 +2369,14 @@ internal fun PcMirrorView(
                                     ) = Unit
 
                                     override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
-                                        if (activeSt === st) {
-                                            activeSt = null
-                                        }
-                                        surface?.release()
-                                        surface = null
-                                        return true
+                                        if (activeSt !== st) return true
+                                        val old = activeTarget ?: return true
+                                        activeSt = null
+                                        activeTarget = null
+                                        if (surface === old) surface = null
+                                        // TextureView must leave the texture to the last decoder.
+                                        old.retire { st.release() }
+                                        return false
                                     }
 
                                     override fun onSurfaceTextureUpdated(st: SurfaceTexture) = Unit
@@ -3096,8 +3227,7 @@ private suspend fun PointerInputScope.mouseGestures(
         var didTwoFingerScroll = false
         var didPinch = false
         var twoFingerKind = TwoFingerKind.Undecided
-        var spreadAtStart = 0f
-        var centroidAtStart = Offset.Zero
+        val twoFingerStart = TwoFingerStart()
         var scrollAccumX = 0f
         var scrollAccumY = 0f
         var threeFinger: ThreeFingerKind? = null
@@ -3248,16 +3378,16 @@ private suspend fun PointerInputScope.mouseGestures(
                             onHoldingChange(false)
                         }
                         press.release()
-                        spreadAtStart = event.calculateCentroidSize()
-                        centroidAtStart = event.calculateCentroid()
                     }
                     if (twoFingerKind == TwoFingerKind.Undecided) {
                         val spread = event.calculateCentroidSize()
                         val centroid = event.calculateCentroid()
                         // Drawing zoomed in, two fingers move the view, not the canvas.
-                        twoFingerKind = decideTwoFingerKind(
-                            spreadChange = abs(spread - spreadAtStart),
-                            centroidMove = (centroid - centroidAtStart).getDistance(),
+                        twoFingerKind = twoFingerStart.kind(
+                            steadyFingers = event.steadyFingers(),
+                            spread = spread,
+                            centroidX = centroid.x,
+                            centroidY = centroid.y,
                             slop = tapSlop,
                             viewOnly = getZoom().zoomed && penSession(),
                         )

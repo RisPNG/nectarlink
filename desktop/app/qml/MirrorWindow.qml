@@ -621,6 +621,8 @@ Window {
 
     VideoView {
         id: video
+        // The toolbar preference names a physical edge, even in Arabic.
+        LayoutMirroring.enabled: false
         anchors.fill: parent
         anchors.topMargin: win.toolbarBottom ? 0 : win.strip
         anchors.bottomMargin: win.toolbarBottom ? win.strip : 0
@@ -630,7 +632,7 @@ Window {
         keepShape: win.info.app === true && !win.flexible
         fillsNearShape: win.info.app === true
         windowIcon: win.info.icon || ""
-        layer.enabled: win.dark
+        layer.enabled: win.dark && win.visible && win.visibility !== Window.Minimized && frameSize.width > 0
         layer.effect: ShaderEffect {
             fragmentShader: "qrc:/shaders/darken.frag.qsb"
         }
@@ -1395,9 +1397,12 @@ Window {
                     visible: shown && !win.compactToolbar
                     iconPath: Icons.screenOff
                     iconColor: win.info.screenOff === true ? Theme.primary : "white"
+                    // Off for this mirroring only; Settings keeps it off every time (#1424).
                     label: win.info.screenOff === true
-                        ? qsTr("Turn phone screen back on")
-                        : qsTr("Turn phone screen off while mirroring")
+                        ? (win.info.screenOffKept === true
+                            ? qsTr("Turn phone screen back on for now. Keep phone screen off is on for this phone in Settings.")
+                            : qsTr("Turn phone screen back on"))
+                        : qsTr("Turn phone screen off while this mirror is open")
                     onClicked: Mirror.setScreenOff(win.mirrorKey, !(win.info.screenOff === true))
                 }
                 IconButton {
@@ -1518,6 +1523,8 @@ Window {
             }
             IconButton {
                 id: recentsBtn
+                // HDC has no key for it (#541).
+                visible: win.info.hdc !== true
                 iconPath: Icons.apps
                 iconColor: "white"
                 label: qsTr("Recent apps")
@@ -2018,6 +2025,7 @@ Window {
     // How to control it, until the phone allows it.
     Rectangle {
         id: hintBanner
+        LayoutMirroring.enabled: false
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
@@ -2064,6 +2072,8 @@ Window {
                 ? (win.deviceName.length > 0
                     ? qsTr("%1 runs on HarmonyOS, which doesn't let NectarLink control its screen. You can still view it.").arg(win.deviceName)
                     : qsTr("This phone runs on HarmonyOS, which doesn't let NectarLink control its screen. You can still view it."))
+                  // Huawei's HDC tool can do it instead (#541).
+                  + " " + qsTr("To control it through Huawei's HDC tool, see Settings › Control.")
                 : qsTr("To control the phone, turn on Control from your PC in NectarLink's settings on the phone.")
         }
         Button {

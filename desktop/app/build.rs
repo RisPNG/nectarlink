@@ -10,6 +10,8 @@ use std::{
 };
 
 use cxx_qt_build::{CxxQtBuilder, QmlFile, QmlModule};
+#[cfg(windows)]
+use windows::{Win32::Graphics::Direct3D::Fxc::D3DCompile, core::s};
 
 // The mark the app draws at runtime, rendered here for the .exe's icon.
 #[path = "src/mark.rs"]
@@ -50,11 +52,14 @@ const QML: &[&str] = &[
     "qml/components/ContextMenu.qml",
     "qml/components/CodeDigits.qml",
     "qml/components/CommandPalette.qml",
+    "qml/components/ModalLayer.qml",
     "qml/components/DeckBadge.qml",
     "qml/components/Divider.qml",
     "qml/components/GlassRim.qml",
+    "qml/components/HdcControl.qml",
     "qml/components/PageHost.qml",
     "qml/components/DoctorSheet.qml",
+    "qml/components/WebShareSheet.qml",
     "qml/components/WhatsNewPanel.qml",
     "qml/components/HistoryItem.qml",
     "qml/components/HomeCardFrame.qml",
@@ -90,6 +95,7 @@ const QML: &[&str] = &[
     "qml/components/NowPlayingSelection.qml",
     "qml/components/OpenLinkSheet.qml",
     "qml/components/PhoneFilesPane.qml",
+    "qml/components/PhoneFolderBrowser.qml",
     "qml/components/PhoneFront.qml",
     "qml/components/PhonePictureRow.qml",
     "qml/components/PhoneInstallPane.qml",
@@ -172,8 +178,15 @@ const QML: &[&str] = &[
 ];
 
 /// QML singletons.
-const QML_SINGLETONS: &[&str] =
-    &["qml/Tokens.qml", "qml/Theme.qml", "qml/Icons.qml", "qml/StrokeIcons.qml", "qml/Links.qml"];
+const QML_SINGLETONS: &[&str] = &[
+    "qml/Tokens.qml",
+    "qml/Theme.qml",
+    "qml/Icons.qml",
+    "qml/StrokeIcons.qml",
+    "qml/Links.qml",
+    "qml/NotificationList.qml",
+    "qml/ModalStack.qml",
+];
 
 /// Bundled fonts (under `assets`), compiled in under `:/fonts/`: the text
 /// faces, and the icon font `cargo xtask icons` cuts from Material Symbols.
@@ -638,6 +651,40 @@ fn prepare_shelf_focus_grab(out_dir: &Path) -> Option<(PathBuf, pkg_config::Libr
     Some((private_gui, wayland))
 }
 
+#[cfg(windows)]
+#[allow(unsafe_code)]
+fn capture_shaders() {
+    println!("cargo:rerun-if-changed=src/win/hdr.hlsl");
+    let source = include_bytes!("src/win/hdr.hlsl");
+    let out = PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR"));
+    for (entry, profile, file) in
+        [(s!("vertex"), s!("vs_4_0"), "hdr.vs"), (s!("pixel"), s!("ps_4_0"), "hdr.ps")]
+    {
+        let mut code = None;
+        // SAFETY: the compiler reads the static source and writes an owned blob.
+        unsafe {
+            D3DCompile(
+                source.as_ptr().cast(),
+                source.len(),
+                s!("hdr.hlsl"),
+                None,
+                None,
+                entry,
+                profile,
+                0,
+                0,
+                &mut code,
+                None,
+            )
+            .expect("compile HDR capture shader");
+            let code = code.expect("compiled shader");
+            let bytes =
+                std::slice::from_raw_parts(code.GetBufferPointer().cast::<u8>(), code.GetBufferSize());
+            fs::write(out.join(file), bytes).expect("write HDR capture shader");
+        }
+    }
+}
+
 fn main() {
     println!("cargo::rustc-check-cfg=cfg(linux_ffmpeg_video)");
     println!("cargo::rustc-check-cfg=cfg(linux_gst_nvenc)");
@@ -677,6 +724,8 @@ fn main() {
     }
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         windows_resources();
+        #[cfg(windows)]
+        capture_shaders();
     }
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("linux") {
         compile_translations();
@@ -766,8 +815,10 @@ fn main() {
             "src/bridge/prefs.rs",
             "src/bridge/report.rs",
             "src/bridge/setup.rs",
+            "src/bridge/texts_backup.rs",
             "src/bridge/timeline.rs",
             "src/bridge/transfers.rs",
+            "src/bridge/web_share.rs",
             "src/bridge/webcam.rs",
         ])
         .build();
@@ -785,9 +836,11 @@ fn main() {
         }
     }
 
-    // The C++ window code calls DWM, Shell property store, and user32 directly on Windows.
+    // The C++ window code calls DWM, GDI regions, Shell property store, and
+    // user32 directly on Windows.
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         println!("cargo:rustc-link-lib=dwmapi");
+        println!("cargo:rustc-link-lib=gdi32");
         println!("cargo:rustc-link-lib=ole32");
         println!("cargo:rustc-link-lib=shell32");
         println!("cargo:rustc-link-lib=user32");
@@ -852,6 +905,7 @@ fn main() {
     println!("cargo:rerun-if-changed=cpp/frame_stats.h");
     println!("cargo:rerun-if-changed=cpp/input_region.h");
     println!("cargo:rerun-if-changed=cpp/input_region.cpp");
+    println!("cargo:rerun-if-changed=cpp/pill_region.h");
     println!("cargo:rerun-if-changed=cpp/native_window.h");
     println!("cargo:rerun-if-changed=cpp/native_window.cpp");
     println!("cargo:rerun-if-changed=cpp/video_view.h");

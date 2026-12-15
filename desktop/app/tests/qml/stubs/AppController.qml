@@ -91,6 +91,9 @@ QtObject {
     function cancelContinuityCamera() {}
     function triggerHighlight(target) { highlightTarget = target }
     property bool layerShellSupported: false
+    property real laserX: 0
+    property real laserY: 0
+    property bool laserActive: false
     property int styleShelfWindowCalls: 0
     function styleShelfWindow(window) { styleShelfWindowCalls++ }
     function featureState(device, feature) {
@@ -143,7 +146,9 @@ QtObject {
     property string copied: ""
     function copyText(text) { copied = text }
     function checkForUpdates() {}
-    function runDoctor() {}
+    // How many times the Connection Doctor was opened.
+    property int doctorRuns: 0
+    function runDoctor() { doctorRuns += 1 }
     function doctorFix(id) {}
     function testConnection() {}
     // Quitting (#814): what's live, as quit.rs gathers it, and what was asked.
@@ -269,6 +274,7 @@ QtObject {
     }
     signal unlockResult(string device, string result)
     signal phoneToggleFailed(string device, string id)
+    signal phoneSoundPreferenceApplied(string device)
 
     // Open a link on another PC (#731): what's copied, and "<device>|<link>"
     // for each link sent. Web and geo: links count as links here.
@@ -281,6 +287,11 @@ QtObject {
     // What SettingsPage and HomePage read (tst_settingspage, tst_homepage).
     function askProximityOnPhone(deviceId) {}
     function canAskProximityOnPhone(deviceId) { return false }
+    property int turnOnBluetoothLinkCalls: 0
+    property int pairOverBluetoothCalls: 0
+    function turnOnBluetoothLink() { turnOnBluetoothLinkCalls++ }
+    function pairOverBluetooth() { pairOverBluetoothCalls++ }
+    function recheckBluetoothLink() {}
     property bool canInstallUnattended: false
     property bool canUpdate: false
     function checkRelays() {}
@@ -313,6 +324,7 @@ QtObject {
     function networkInterfaces() { return "[]" }
     function openWhatsNew() {}
     property string pcBeacon: ""
+    property string bluetoothLinkStatus: ""
     function pinClipboardHistory(id, pinned) {}
     function readLog(filter) { return "" }
     function refreshDataRetention() {}
@@ -337,8 +349,10 @@ QtObject {
     function refreshShelf() {}
     function setShelfDevice(device) { recordShelfCall("setShelfDevice", [device]) }
     function dropToShelf(device, urls, text) { recordShelfCall("dropToShelf", [device, urls, text]) }
-    function startShelfDrag(kind, id, text) { return false }
-    function activateShelfItem(kind, action, idOrPath) {}
+    function startShelfDrag(kind, id, text) { recordShelfCall("startShelfDrag", [kind, id, text]); return false }
+    function activateShelfItem(kind, action, idOrPath) {
+        recordShelfCall("activateShelfItem", [kind, action, idOrPath])
+    }
     function movePinnedClipboardHistory(id, beforeId) { recordShelfCall("movePinned", [id, beforeId]) }
     function editClipboardHistoryText(id, text) { recordShelfCall("editText", [id, text]) }
     property string clipboardHistoryPolicy: '{"incognito":false,"items":50,"seconds":604800}'

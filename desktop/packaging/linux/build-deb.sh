@@ -28,18 +28,23 @@ esac
 
 # Locate Qt 6 qmake if available so we can bundle a private Qt 6.12+ runtime
 # when built against a non-system Qt SDK (e.g. aqtinstall on Ubuntu 24.04).
+# Qt's folder for this architecture, as aqtinstall names it.
+case "${DEB_ARCH}" in
+    aarch64|arm64) QT_ARCH_DIR=gcc_arm64 ;;
+    *) QT_ARCH_DIR=gcc_64 ;;
+esac
 if [[ -z "${QMAKE:-}" ]]; then
     if [[ -n "${QT_ROOT_DIR:-}" && -x "${QT_ROOT_DIR}/bin/qmake" ]]; then
         export QMAKE="${QT_ROOT_DIR}/bin/qmake"
-    elif [[ -x "${REPO_ROOT}/.qt6-sysroot/6.12.0/gcc_64/bin/qmake" ]]; then
-        export QMAKE="${REPO_ROOT}/.qt6-sysroot/6.12.0/gcc_64/bin/qmake"
+    elif [[ -x "${REPO_ROOT}/.qt6-sysroot/6.12.0/${QT_ARCH_DIR}/bin/qmake" ]]; then
+        export QMAKE="${REPO_ROOT}/.qt6-sysroot/6.12.0/${QT_ARCH_DIR}/bin/qmake"
     fi
 fi
 
 BIN_PATH="${BIN_PATH:-${REPO_ROOT}/target/release/nectarlink-desktop}"
 if [[ ! -f "${BIN_PATH}" ]]; then
     echo "Building nectarlink-desktop (release)..."
-    (cd "${REPO_ROOT}" && cargo build --release -p nectarlink-desktop -p nectarlink-mcp)
+    (cd "${REPO_ROOT}" && cargo build --release -p nectarlink-desktop -p nectarlink-mcp -p nectarlink-cli)
 fi
 
 STAGE_DIR="$(mktemp -d -t nectarlink-deb-XXXXXX)"
@@ -60,6 +65,15 @@ install -m 0755 "${BIN_PATH}" "${PKG_ROOT}/usr/lib/nectarlink/nectarlink-desktop
 # What AI agents run (Settings > AI agents), next to the app so its setup lines find it.
 AGENT_PATH="${AGENT_PATH:-$(dirname "${BIN_PATH}")/nectarlink-agent}"
 [[ ! -f "${AGENT_PATH}" ]] || install -m 0755 "${AGENT_PATH}" "${PKG_ROOT}/usr/lib/nectarlink/nectarlink-agent"
+# The command-line client, which also runs NectarLink on a computer without a
+# screen (`nectarlink daemon`, #731), and its systemd units (not enabled).
+CLI_PATH="${CLI_PATH:-$(dirname "${BIN_PATH}")/nectarlink}"
+if [[ -f "${CLI_PATH}" ]]; then
+    install -m 0755 "${CLI_PATH}" "${PKG_ROOT}/usr/bin/nectarlink"
+    install -Dm 0644 "${SCRIPT_DIR}/nectarlink-node.service" "${PKG_ROOT}/usr/lib/systemd/user/nectarlink-node.service"
+    install -Dm 0644 "${SCRIPT_DIR}/nectarlink-node.system.service" "${PKG_ROOT}/usr/lib/systemd/system/nectarlink-node.service"
+    install -Dm 0644 "${SCRIPT_DIR}/node.toml.example" "${PKG_ROOT}/usr/share/doc/nectarlink/node.toml.example"
+fi
 for adapter in "$(dirname "${BIN_PATH}")"/libnectarlink-video-ffmpeg*.so; do
     [[ ! -f "${adapter}" ]] || install -m 0755 "${adapter}" "${PKG_ROOT}/usr/lib/nectarlink/"
 done
@@ -129,10 +143,11 @@ bundle_private_qt_if_needed
 bash "${SCRIPT_DIR}/write-notices.sh" "${PKG_ROOT}/usr/share/doc/nectarlink" "${DEB_ARCH}" "${QT_NOTICES[@]}"
 
 # What the app and a bundled Qt load from the system: Qt itself needs EGL,
-# GLib and Kerberos (Qt Network), its X11 plugin the xcb libraries, its
+# GLib and Kerberos (Qt Network), its X11 plugin the xcb libraries (and on
+# arm64 libSM and libICE), its
 # Wayland plugin the Wayland ones. CI installs the .deb in a clean Ubuntu and
 # checks the bundled libraries and these plugins find everything.
-BASE_DEPENDS="libc6, libgcc-s1, libstdc++6, zlib1g, libzstd1, libbrotli1, libglib2.0-0t64 | libglib2.0-0, libgssapi-krb5-2, libdbus-1-3, libfontconfig1, libfreetype6, libgl1, libegl1, libxkbcommon0, libxkbcommon-x11-0, libx11-6, libx11-xcb1, libxcb1, libxcb-cursor0, libxcb-glx0, libxcb-icccm4, libxcb-image0, libxcb-keysyms1, libxcb-randr0, libxcb-render0, libxcb-render-util0, libxcb-shape0, libxcb-shm0, libxcb-sync1, libxcb-util1, libxcb-xfixes0, libxcb-xkb1, libwayland-client0, libwayland-cursor0, libwayland-egl1"
+BASE_DEPENDS="libc6, libgcc-s1, libstdc++6, zlib1g, libzstd1, libbrotli1, libglib2.0-0t64 | libglib2.0-0, libgssapi-krb5-2, libdbus-1-3, libfontconfig1, libfreetype6, libgl1, libegl1, libxkbcommon0, libxkbcommon-x11-0, libx11-6, libx11-xcb1, libxcb1, libxcb-cursor0, libxcb-glx0, libxcb-icccm4, libxcb-image0, libxcb-keysyms1, libxcb-randr0, libxcb-render0, libxcb-render-util0, libxcb-shape0, libxcb-shm0, libxcb-sync1, libxcb-util1, libxcb-xfixes0, libxcb-xkb1, libsm6, libice6, libwayland-client0, libwayland-cursor0, libwayland-egl1"
 if [[ -n "${QT_DEPENDS}" ]]; then
     # The system's Qt packages bring their own.
     BASE_DEPENDS="libc6, libgcc-s1, libstdc++6, libgl1, libx11-6, libxcb1, libxkbcommon0, libwayland-client0, libfontconfig1, libfreetype6, libdbus-1-3"
@@ -148,7 +163,7 @@ Priority: optional
 Architecture: ${DEB_ARCH}
 Installed-Size: ${INSTALLED_SIZE}
 Depends: ${BASE_DEPENDS}${QT_DEPENDS}
-Recommends: fuse3, curl | wget, libavcodec62 | libavcodec61 | libavcodec60, libopenh264-8 | libopenh264-7 | libopenh264-6, gstreamer1.0-tools, gstreamer1.0-pipewire, gstreamer1.0-plugins-base, pulseaudio-utils, pipewire-bin, libxtst6, wl-clipboard, xclip, xdg-utils, bluez, pkexec | policykit-1
+Recommends: fuse3, curl | wget, libavcodec63 | libavcodec62 | libavcodec61 | libavcodec60, libopenh264-8 | libopenh264-7 | libopenh264-6, gstreamer1.0-tools, gstreamer1.0-pipewire, gstreamer1.0-plugins-base, pulseaudio-utils, pipewire-bin, libxtst6, wl-clipboard, xclip, xdg-utils, bluez, pkexec | policykit-1
 Suggests: v4l2loopback-dkms, ffmpeg, network-manager
 Maintainer: thtbee <https://github.com/thtbee/nectarlink>
 Homepage: https://github.com/thtbee/nectarlink

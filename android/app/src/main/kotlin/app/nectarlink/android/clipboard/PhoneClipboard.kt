@@ -39,8 +39,21 @@ object PhoneClipboard {
     private const val ECHO_WINDOW_MS = 6_000L
 
     private const val PREFS = "clipboard"
+    private const val STARTUP_SYNC = "startup_sync"
+
+    fun startupSync(context: Context): Boolean? =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).let {
+            if (it.contains(STARTUP_SYNC)) it.getBoolean(STARTUP_SYNC, false) else null
+        }
+
+    fun setStartupSync(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(STARTUP_SYNC, enabled).apply()
+    }
     private const val SYNC_PASSWORDS = "sync_passwords"
     private const val SCREENSHOT_SYNC_SINCE = "screenshot_sync_since"
+    private const val LAST_SYNCED_AT_MS = "last_synced_at_ms"
+    private const val LAST_SYNCED_HASH = "last_synced_hash"
+    private val lastSyncedLock = Any()
 
     private fun normalizeClipText(s: String): String = s.replace("\r\n", "\n").replace('\r', '\n')
 
@@ -234,8 +247,64 @@ object PhoneClipboard {
             }
         }
     }.getOrElse {
-        Log.w(TAG, "can't read the copied image", it)
+        Log.w(TAG, "can't read the copied image: ${it.javaClass.name}")
         ImageResult.Unreadable
+    }
+
+    /**
+     * Converts a shell-helper clipboard read ([app.nectarlink.android.elevated.Elevated.ClipboardRead])
+     * into a [Read] value matching [read], respecting [syncPasswords] (#1315).
+     */
+    internal fun fromElevatedRead(
+        read: app.nectarlink.android.elevated.Elevated.ClipboardRead,
+        syncPasswords: Boolean,
+    ): Read = when (read) {
+        is app.nectarlink.android.elevated.Elevated.ClipboardRead.Clip -> when {
+            read.text.isBlank() -> Read.Empty
+            read.sensitive && !syncPasswords -> Read.Private
+            read.sensitive -> Read.Sensitive(read.text)
+            else -> Read.Text(read.text, read.html?.takeIf(String::isNotBlank))
+        }
+        app.nectarlink.android.elevated.Elevated.ClipboardRead.Empty,
+        app.nectarlink.android.elevated.Elevated.ClipboardRead.Unavailable,
+        -> Read.Empty
+    }
+
+    /** What was last synced between this phone and a paired device (#1315). */
+    fun lastSynced(context: Context): StartupClipboardSync.LastSynced = synchronized(lastSyncedLock) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        StartupClipboardSync.LastSynced(
+            timestampMs = prefs.getLong(LAST_SYNCED_AT_MS, 0L),
+            contentHash = prefs.getString(LAST_SYNCED_HASH, null)?.takeIf(String::isNotEmpty),
+        )
+    }
+
+    /**
+     * Records a synced text/HTML clip (in either direction) as a SHA-256 hash and
+     * timestamp so startup sync never loops or re-sends older clips (#1315).
+     * Plaintext is never written to preferences.
+     */
+    fun recordSyncedText(
+        context: Context,
+        text: String,
+        html: String?,
+        timestampMs: Long = System.currentTimeMillis(),
+    ) = synchronized(lastSyncedLock) {
+        val hash = StartupClipboardSync.contentHash(text, html)
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putLong(LAST_SYNCED_AT_MS, timestampMs.coerceAtLeast(0L))
+            .putString(LAST_SYNCED_HASH, hash)
+            .apply()
+    }
+
+    /**
+     * Advances the last-synced timestamp for a non-text clip (image or screenshot)
+     * without discarding the last text hash, so older text won't sync over it (#1315).
+     */
+    fun recordSyncedNonText(context: Context, timestampMs: Long = System.currentTimeMillis()) = synchronized(lastSyncedLock) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putLong(LAST_SYNCED_AT_MS, timestampMs.coerceAtLeast(0L))
+            .apply()
     }
 
     /** Puts text (and optional HTML) a PC sent on the clipboard. */
@@ -352,7 +421,7 @@ object PhoneClipboard {
         val clip = ClipData.newUri(context.contentResolver, "Nectarlink", uri)
         manager(context)?.setPrimaryClip(clip) != null
     }.getOrElse {
-        Log.w(TAG, "can't put an image on the clipboard", it)
+        Log.w(TAG, "can't put an image on the clipboard: ${it.javaClass.name}")
         false
     }
 
@@ -372,7 +441,7 @@ object PhoneClipboard {
         mgr.setPrimaryClip(clip)
         true
     }.getOrElse {
-        Log.w(TAG, "can't put a file URI on the clipboard", it)
+        Log.w(TAG, "can't put a file URI on the clipboard: ${it.javaClass.name}")
         false
     }
 

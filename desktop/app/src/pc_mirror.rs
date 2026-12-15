@@ -38,10 +38,10 @@ mod imp {
             CODECAPI_AVEncVideoForceKeyFrame, CODECAPI_AVLowLatencyMode, ICodecAPI, IMF2DBuffer,
             IMF2DBuffer2, IMFActivate, IMFAsyncCallback, IMFAsyncCallback_Impl, IMFAsyncResult,
             IMFAttributes, IMFDXGIDeviceManager, IMFMediaBuffer, IMFMediaEventGenerator, IMFMediaType,
-            IMFSample, IMFShutdown, IMFTransform, MEError, METransformHaveOutput, METransformNeedInput,
-            MF_E_NOTACCEPTING, MF_E_OPERATION_CANCELLED, MF_E_SHUTDOWN, MF_E_TRANSFORM_NEED_MORE_INPUT,
-            MF_E_TRANSFORM_STREAM_CHANGE, MF_LOW_LATENCY, MF_MT_AVG_BITRATE, MF_MT_DEFAULT_STRIDE,
-            MF_MT_FRAME_RATE, MF_MT_FRAME_SIZE, MF_MT_INTERLACE_MODE, MF_MT_MAJOR_TYPE,
+            IMFSample, IMFShutdown, IMFTransform, MEError, METransformDrainComplete, METransformHaveOutput,
+            METransformNeedInput, MF_E_NOTACCEPTING, MF_E_OPERATION_CANCELLED, MF_E_SHUTDOWN,
+            MF_E_TRANSFORM_NEED_MORE_INPUT, MF_E_TRANSFORM_STREAM_CHANGE, MF_LOW_LATENCY, MF_MT_AVG_BITRATE,
+            MF_MT_DEFAULT_STRIDE, MF_MT_FRAME_RATE, MF_MT_FRAME_SIZE, MF_MT_INTERLACE_MODE, MF_MT_MAJOR_TYPE,
             MF_MT_MPEG_SEQUENCE_HEADER, MF_MT_PIXEL_ASPECT_RATIO, MF_MT_SUBTYPE, MF_SA_D3D11_AWARE,
             MF_TRANSFORM_ASYNC, MF_TRANSFORM_ASYNC_UNLOCK, MF2DBuffer_LockFlags_Write, MFCreate2DMediaBuffer,
             MFCreateAlignedMemoryBuffer, MFCreateAttributes, MFCreateDXGIDeviceManager,
@@ -49,13 +49,13 @@ mod imp {
             MFCreateTrackedSample, MFMediaType_Video, MFSampleExtension_CleanPoint,
             MFT_CATEGORY_VIDEO_ENCODER, MFT_ENUM_ADAPTER_LUID, MFT_ENUM_FLAG_ASYNCMFT,
             MFT_ENUM_FLAG_HARDWARE, MFT_ENUM_FLAG_LOCALMFT, MFT_ENUM_FLAG_SORTANDFILTER,
-            MFT_ENUM_FLAG_SYNCMFT, MFT_FRIENDLY_NAME_Attribute, MFT_MESSAGE_COMMAND_FLUSH,
-            MFT_MESSAGE_NOTIFY_BEGIN_STREAMING, MFT_MESSAGE_NOTIFY_END_STREAMING,
-            MFT_MESSAGE_NOTIFY_START_OF_STREAM, MFT_MESSAGE_SET_D3D_MANAGER, MFT_OUTPUT_DATA_BUFFER,
-            MFT_OUTPUT_STREAM_CAN_PROVIDE_SAMPLES, MFT_OUTPUT_STREAM_PROVIDES_SAMPLES,
-            MFT_REGISTER_TYPE_INFO, MFT_TRANSFORM_CLSID_Attribute, MFTEnum2, MFVideoFormat_H264,
-            MFVideoFormat_HEVC, MFVideoFormat_NV12, MFVideoInterlace_Progressive,
-            eAVEncCommonRateControlMode_LowDelayVBR,
+            MFT_ENUM_FLAG_SYNCMFT, MFT_FRIENDLY_NAME_Attribute, MFT_MESSAGE_COMMAND_DRAIN,
+            MFT_MESSAGE_COMMAND_FLUSH, MFT_MESSAGE_NOTIFY_BEGIN_STREAMING, MFT_MESSAGE_NOTIFY_END_OF_STREAM,
+            MFT_MESSAGE_NOTIFY_END_STREAMING, MFT_MESSAGE_NOTIFY_START_OF_STREAM,
+            MFT_MESSAGE_SET_D3D_MANAGER, MFT_OUTPUT_DATA_BUFFER, MFT_OUTPUT_STREAM_CAN_PROVIDE_SAMPLES,
+            MFT_OUTPUT_STREAM_PROVIDES_SAMPLES, MFT_REGISTER_TYPE_INFO, MFT_TRANSFORM_CLSID_Attribute,
+            MFTEnum2, MFVideoFormat_H264, MFVideoFormat_HEVC, MFVideoFormat_NV12,
+            MFVideoInterlace_Progressive, eAVEncCommonRateControlMode_LowDelayVBR,
         },
         System::{Com::CoTaskMemFree, Variant::VARIANT},
         UI::WindowsAndMessaging::{
@@ -69,7 +69,7 @@ mod imp {
     #[cfg(windows)]
     use crate::platform::{
         encoder_memory::{self, Adapter, EncoderKey, Skip, Surface},
-        encoder_pump::{Event, Pump, Stage, output_wait},
+        encoder_pump::{Event, Pump, Stage, TEARDOWN_DRAIN, TEARDOWN_EVENT, output_wait},
         h264::{ensure_mf_started, video_adapters},
         screen_capture::{DxgiScreenCapture, GpuFrameConverter, PooledFrame, cursor_hotspot},
     };
@@ -289,7 +289,7 @@ mod imp {
         let (resolution, fps) = crate::settings::pc_screen_quality();
         apply_screen_quality(&mut options, resolution, fps);
         #[cfg(target_os = "linux")]
-        let use_portal = options.watch.is_none() && wayland_session();
+        let use_portal = options.watch.is_none() && pipewire_screen();
         let (previous, stop, force_keyframe) = {
             let mut guard = ACTIVE.lock().unwrap_or_else(|e| e.into_inner());
             #[cfg(target_os = "linux")]
@@ -355,10 +355,16 @@ mod imp {
         }
 
         let stop_on_failure = Arc::clone(&stop);
-        if let Err(e) = std::thread::Builder::new()
-            .name("nectarlink-pc-mirror".into())
-            .spawn(move || run_capture_loop(peer, options, stop, force_keyframe))
-        {
+        if let Err(e) = std::thread::Builder::new().name("nectarlink-pc-mirror".into()).spawn(move || {
+            run_capture_loop(
+                peer,
+                options,
+                stop,
+                force_keyframe,
+                #[cfg(target_os = "linux")]
+                use_portal,
+            )
+        }) {
             // Not a session that claims to share with nothing behind it.
             tracing::warn!(error = %e, "can't start sharing this PC's screen");
             cleanup_session(&stop_on_failure);
@@ -1134,6 +1140,17 @@ mod imp {
             self.arm()?;
             Ok(Some(kind))
         }
+
+        /// Waits up to `timeout` for the request still out to come back, as
+        /// it does once the encoder is shut down. Its callback then has left
+        /// the encoder and let go of it, so the encoder isn't called from a
+        /// work queue thread while it's released here (#1449).
+        fn settle(&mut self, timeout: Duration) {
+            if self.pending {
+                let _ = self.receiver.recv_timeout(timeout);
+                self.pending = false;
+            }
+        }
     }
 
     #[cfg(windows)]
@@ -1176,6 +1193,14 @@ mod imp {
     #[cfg(windows)]
     impl Drop for ScreenEncoder {
         fn drop(&mut self) {
+            // An asynchronous encoder first finishes the frames its own
+            // thread works on (#1449).
+            if !self.finish_async() {
+                tracing::debug!(
+                    backend = self.info.name,
+                    "video encoder didn't finish its frames before shutdown"
+                );
+            }
             // SAFETY: flushes, ends streaming and shuts down the MFT once, before
             // its interfaces are released. A hardware encoder keeps its GPU
             // session and the events asked for until it's shut down.
@@ -1184,6 +1209,9 @@ mod imp {
                 let _ = self.transform.ProcessMessage(MFT_MESSAGE_NOTIFY_END_STREAMING, 0);
                 if let Ok(shutdown) = self.transform.cast::<IMFShutdown>() {
                     let _ = shutdown.Shutdown();
+                }
+                if let Some(events) = self.async_events.as_mut() {
+                    events.settle(TEARDOWN_EVENT);
                 }
                 if let Some(activation) = self.activation.take() {
                     let _ = activation.ShutdownObject();
@@ -1726,6 +1754,47 @@ mod imp {
                 }
             }
             Ok(())
+        }
+
+        /// Lets an asynchronous encoder that's going away finish the frames
+        /// it has in hand: the end of the stream, a drain, and each output it
+        /// then announces taken, until it says the drain is complete. Its own
+        /// work queue thread works on those frames, and shutting it down and
+        /// releasing it under that work crashed inside NVIDIA's (#1449).
+        /// False if it didn't finish within `TEARDOWN_DRAIN`.
+        fn finish_async(&mut self) -> bool {
+            if self.async_events.is_none() {
+                return true;
+            }
+            // SAFETY: messages an asynchronous MFT takes at any time; after the
+            // first it asks for no more frames.
+            let asked = unsafe {
+                self.transform.ProcessMessage(MFT_MESSAGE_NOTIFY_END_OF_STREAM, 0).is_ok()
+                    && self.transform.ProcessMessage(MFT_MESSAGE_COMMAND_DRAIN, 0).is_ok()
+            };
+            if !asked {
+                return false;
+            }
+            let deadline = Instant::now() + TEARDOWN_DRAIN;
+            let mut discarded = Vec::new();
+            loop {
+                // SAFETY: one ProcessOutput per HaveOutput event.
+                if unsafe { self.serve_outputs(&mut discarded) }.is_err() {
+                    return false;
+                }
+                discarded.clear();
+                let Some(events) = self.async_events.as_mut() else {
+                    return false;
+                };
+                match events.receive(deadline.saturating_duration_since(Instant::now())) {
+                    Ok(Some(kind)) if kind == METransformDrainComplete.0 as u32 => return true,
+                    Ok(Some(kind)) if kind == METransformHaveOutput.0 as u32 => {
+                        self.pump.on_event(Event::HaveOutput)
+                    }
+                    Ok(Some(_)) => {}
+                    Ok(None) | Err(_) => return false,
+                }
+            }
         }
 
         /// A synchronous encoder (Microsoft's software one): feed, then drain
@@ -3188,6 +3257,80 @@ mod imp {
         .unwrap_or((1920, 1080))
     }
 
+    /// Where X has the pointer, and the size of its screen. In Gamescope's
+    /// session Xwayland's pointer follows Gamescope's own.
+    #[cfg(target_os = "linux")]
+    fn x11_pointer() -> Option<((i32, i32), (u32, u32))> {
+        with_x11_display(|api, dpy| unsafe {
+            let root = (api.default_root_window)(dpy);
+            let mut attrs: XWindowAttributes = std::mem::zeroed();
+            if (api.get_window_attributes)(dpy, root, &mut attrs) == 0
+                || attrs.width <= 0
+                || attrs.height <= 0
+            {
+                return None;
+            }
+            let mut root_ret: std::ffi::c_ulong = 0;
+            let mut child_ret: std::ffi::c_ulong = 0;
+            let mut root_x: std::ffi::c_int = 0;
+            let mut root_y: std::ffi::c_int = 0;
+            let mut win_x: std::ffi::c_int = 0;
+            let mut win_y: std::ffi::c_int = 0;
+            let mut mask_ret: std::ffi::c_uint = 0;
+            let on_screen = (api.query_pointer)(
+                dpy,
+                root,
+                &mut root_ret,
+                &mut child_ret,
+                &mut root_x,
+                &mut root_y,
+                &mut win_x,
+                &mut win_y,
+                &mut mask_ret,
+            ) != 0;
+            (on_screen && root_x >= 0 && root_y >= 0)
+                .then_some(((root_x, root_y), (attrs.width as u32, attrs.height as u32)))
+        })
+    }
+
+    /// The pointer drawn into a picture that comes without one (Gamescope's):
+    /// shown while it moves, and hidden a while after it stops, as Gamescope
+    /// hides its own. A pointer that hasn't moved since sharing began stays
+    /// hidden, so a game played with a controller gets no arrow on top.
+    #[cfg(target_os = "linux")]
+    #[derive(Default)]
+    struct DrawnPointer {
+        last: Option<(i32, i32)>,
+        moved: Option<Instant>,
+    }
+
+    #[cfg(target_os = "linux")]
+    impl DrawnPointer {
+        const HIDE_AFTER: Duration = Duration::from_secs(3);
+
+        /// Where to draw the pointer in a `dst`-sized picture, given where it
+        /// is on its screen and that screen's size, if it shows at all.
+        fn place(
+            &mut self,
+            pointer: Option<((i32, i32), (u32, u32))>,
+            (dst_w, dst_h): (u32, u32),
+            now: Instant,
+        ) -> Option<(i32, i32)> {
+            let ((x, y), (screen_w, screen_h)) = pointer?;
+            if self.last != Some((x, y)) {
+                if self.last.is_some() {
+                    self.moved = Some(now);
+                }
+                self.last = Some((x, y));
+            }
+            self.moved.filter(|&moved| now.saturating_duration_since(moved) < Self::HIDE_AFTER)?;
+            let scale = |at: i32, screen: u32, dst: u32| {
+                (i64::from(at) * i64::from(dst) / i64::from(screen.max(1))) as i32
+            };
+            Some((scale(x, screen_w, dst_w), scale(y, screen_h, dst_h)))
+        }
+    }
+
     #[cfg(target_os = "linux")]
     fn draw_cursor_pointer(bgra: &mut [u8], dst_w: u32, dst_h: u32, cx: i32, cy: i32) {
         // 12x16 arrow cursor bitmap (1 = black border, 2 = white fill).
@@ -3263,6 +3406,14 @@ mod imp {
     #[cfg(target_os = "linux")]
     pub(crate) fn wayland_session() -> bool {
         std::env::var_os("WAYLAND_DISPLAY").is_some_and(|v| !v.is_empty())
+    }
+
+    /// Whether the screen is shared from PipeWire rather than X11: through the
+    /// portal on Wayland, or from Gamescope's own node in its session (Steam's
+    /// Game Mode), where the X11 root is black but for the cursor.
+    #[cfg(target_os = "linux")]
+    fn pipewire_screen() -> bool {
+        wayland_session() || platform::gamescope::screen_source().is_some()
     }
 
     #[cfg(target_os = "linux")]
@@ -3648,17 +3799,25 @@ mod imp {
             if img.is_null() {
                 return None;
             }
-            if (*img).data.is_null() {
+            let bytes_per_line = (*img).bytes_per_line.max(0) as usize;
+            let bits = (*img).bits_per_pixel;
+            let bpp = bits.max(0) as usize / 8;
+            let min_stride = (src_w as usize).checked_mul(bpp);
+            if (*img).data.is_null()
+                || !matches!(bits, 24 | 32)
+                || min_stride.is_none_or(|stride| bytes_per_line < stride)
+            {
                 if let Some(destroy) = (*img).f.destroy_image {
                     let _ = destroy(img);
                 } else {
+                    if !(*img).data.is_null() {
+                        libc::free((*img).data.cast());
+                    }
                     let _ = (api.free)(img.cast());
                 }
                 return None;
             }
 
-            let bytes_per_line = (*img).bytes_per_line.max(0) as usize;
-            let bpp = ((*img).bits_per_pixel.max(24) as usize) / 8;
             let needed = (dst_w as usize) * (dst_h as usize) * 4;
             bgra.resize(needed, 0);
 
@@ -3723,6 +3882,7 @@ mod imp {
         options: MirrorStart,
         stop: Arc<AtomicBool>,
         force_keyframe: Arc<AtomicBool>,
+        #[cfg(target_os = "linux")] pipewire: bool,
     ) {
         let Some(node) = core_host::node() else {
             cleanup_session(&stop);
@@ -3735,7 +3895,7 @@ mod imp {
         #[cfg(target_os = "linux")]
         let _runtime_guard = runtime.enter();
         #[cfg(target_os = "linux")]
-        if options.watch.is_none() && wayland_session() {
+        if pipewire {
             if let Err(error) = run_wayland_session(runtime, &node, peer, options, &stop, &force_keyframe) {
                 finish_failed_capture(peer, &stop, &error);
             } else {
@@ -3780,11 +3940,21 @@ mod imp {
             pipewire_capture_installed(),
             "sharing the screen on Wayland needs GStreamer's PipeWire plugin (gst-launch-1.0 and pipewiresrc)"
         );
-        let mut portal = runtime.block_on(ScreenPortal::open(
-            remote_input_allowed(peer),
-            &core_host::host().data_dir,
-            || stop.load(Ordering::Acquire),
-        ))?;
+        let mut portal = match platform::gamescope::screen_source() {
+            Some(source) => {
+                tracing::info!(node = source.node_id, serial = ?source.serial, size = ?source.size,
+                    "sharing Gamescope's screen");
+                if remote_input_allowed(peer) {
+                    platform::input::prepare_gamescope_pointer();
+                }
+                ScreenPortal::gamescope(source)
+            }
+            None => runtime.block_on(ScreenPortal::open(
+                remote_input_allowed(peer),
+                &core_host::host().data_dir,
+                || stop.load(Ordering::Acquire),
+            ))?,
+        };
         let result = share_wayland(node, peer, options, stop, force_keyframe, &mut portal);
         runtime.block_on(portal.close());
         result
@@ -4021,6 +4191,8 @@ mod imp {
         let mut stream_dims: Option<(u32, u32)> = None;
         #[cfg(target_os = "linux")]
         let mut stream_dims = wayland_dims;
+        #[cfg(target_os = "linux")]
+        let mut drawn_pointer = DrawnPointer::default();
         let mut encoder: Option<ScreenEncoder> = None;
         // The stream's config goes to the phone with the encoder's first
         // packet, not before: an encoder that fails to start, and the next
@@ -4316,6 +4488,13 @@ mod imp {
             if let (Some(caster), Some(portal)) = (wayland.as_mut(), portal.as_deref()) {
                 match caster.capture(runtime, portal, &mut bgra) {
                     Ok(true) => {
+                        if portal.draws_pointer() {
+                            let (w, h) = caster.size;
+                            if let Some((cx, cy)) = drawn_pointer.place(x11_pointer(), (w, h), Instant::now())
+                            {
+                                draw_cursor_pointer(&mut bgra, w, h, cx, cy);
+                            }
+                        }
                         if last_video.is_none() && encoder.is_some() {
                             force_keyframe.store(true, Ordering::Relaxed);
                         }
@@ -4554,8 +4733,11 @@ mod imp {
                 let wayland_captured = wayland.is_some();
                 let captured = wayland_captured
                     || match (place, window_capture.as_mut()) {
+                        // Stopping cancels a slow `import` grab at once.
                         (Some(place), Some(capture)) => {
-                            capture.capture(place.in_window, dst_w, dst_h, &mut bgra)
+                            capture.capture_until(place.in_window, dst_w, dst_h, &mut bgra, || {
+                                stop.load(Ordering::Relaxed)
+                            })
                         }
                         (Some(place), None) => {
                             capture_screen(Some(place.on_screen), dst_w, dst_h, &mut bgra).is_some()
@@ -5699,6 +5881,36 @@ mod imp {
             assert!(log.lock().unwrap().violations.is_empty());
         }
 
+        /// An encoder going away first finishes the frames its own thread
+        /// still works on, is shut down only then, and is released here,
+        /// not on a work queue thread (#1449).
+        #[cfg(windows)]
+        #[test]
+        fn an_encoder_finishes_its_work_before_it_is_shut_down() {
+            use crate::platform::fake_encoder_mft::FakeConfig;
+            // Each frame is still being worked on after its tick, which waits
+            // 25 ms for its output at 30 fps.
+            let (mut encoder, log) =
+                fake_encoder(FakeConfig { output_delay: Duration::from_millis(45), ..FakeConfig::default() });
+            let nv12 = vec![128u8; 320 * 240 * 3 / 2];
+            let stop = AtomicBool::new(false);
+            let mut tick = 0i64;
+            while encoder.pump.counts().inputs < 3 {
+                assert!(tick < 40, "only {} frames went in", encoder.pump.counts().inputs);
+                encoder.encode(&nv12, tick * 333_333, 333_333, &stop).unwrap();
+                tick += 1;
+            }
+            drop(encoder);
+            let log = log.lock().unwrap();
+            assert!(log.violations.is_empty(), "{:?}", log.violations);
+            let at = |name: &str| log.calls.iter().position(|c| c == name).unwrap_or(usize::MAX);
+            assert!(at("end_of_stream") < at("drain"), "{:?}", log.calls);
+            assert!(at("drain") < at("drain_complete"), "{:?}", log.calls);
+            assert!(at("drain_complete") < at("shutdown"), "{:?}", log.calls);
+            assert!(at("shutdown") < at("released"), "{:?}", log.calls);
+            assert_eq!(log.released_on, Some(std::thread::current().id()));
+        }
+
         /// An error the encoder reports as an event stops it, at that step.
         #[cfg(windows)]
         #[test]
@@ -5880,6 +6092,26 @@ mod imp {
             assert_eq!(RetryPipeWire.fallback(), Some(LastOpenGl));
             assert!(LastOpenGl.uses_gl());
             assert_eq!(LastOpenGl.fallback(), None);
+        }
+
+        #[cfg(target_os = "linux")]
+        #[test]
+        fn the_drawn_pointer_shows_while_it_moves() {
+            let mut pointer = DrawnPointer::default();
+            let start = Instant::now();
+            let screen = (1280, 800);
+            let dst = (640, 400);
+            // Parked since before sharing: not drawn, nor without a pointer.
+            assert_eq!(pointer.place(Some(((100, 100), screen)), dst, start), None);
+            assert_eq!(pointer.place(None, dst, start), None);
+            // Moved: drawn where it is, scaled to the picture.
+            assert_eq!(pointer.place(Some(((640, 400), screen)), dst, start), Some((320, 200)));
+            let later = start + Duration::from_secs(2);
+            assert_eq!(pointer.place(Some(((640, 400), screen)), dst, later), Some((320, 200)));
+            // Still for as long as Gamescope waits: hidden, until it moves again.
+            let still = start + DrawnPointer::HIDE_AFTER;
+            assert_eq!(pointer.place(Some(((640, 400), screen)), dst, still), None);
+            assert_eq!(pointer.place(Some(((1279, 799), screen)), dst, still), Some((639, 399)));
         }
 
         #[cfg(target_os = "linux")]

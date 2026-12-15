@@ -30,6 +30,8 @@ pub mod qobject {
         #[qproperty(bool, active)]
         /// Whether the call is currently ringing (incoming).
         #[qproperty(bool, ringing)]
+        /// The ringing call was silenced, here or on the phone: it still rings for the caller.
+        #[qproperty(bool, silenced)]
         /// Who's on the call, as well as the phone knows.
         #[qproperty(QString, caller)]
         /// The number, when there's a name to show above it.
@@ -129,6 +131,9 @@ pub mod qobject {
         /// Hangs up or declines.
         #[qinvokable]
         fn end(self: &PhoneCall);
+        /// Stops the ringing call's ring here and on the phone; the call stays.
+        #[qinvokable]
+        fn silence(self: &PhoneCall);
         #[qinvokable]
         #[cxx_name = "setMute"]
         fn set_mute(self: &PhoneCall, on: bool);
@@ -206,6 +211,7 @@ pub struct PhoneCallRust {
     device: QString,
     active: bool,
     ringing: bool,
+    silenced: bool,
     caller: QString,
     number: QString,
     caller_photo: QString,
@@ -370,6 +376,7 @@ impl qobject::PhoneCall {
         self.as_mut().set_held(controls.held);
         self.as_mut().set_can_hold(controls.can_hold);
         self.as_mut().set_ringing(is_ringing);
+        self.as_mut().set_silenced(is_ringing && call.as_ref().is_some_and(|c| c.silenced));
         self.as_mut().set_active(call.is_some());
 
         let here = call_device.is_some_and(|d| crate::call_audio::device() == Some(d));
@@ -391,20 +398,22 @@ impl qobject::PhoneCall {
 
         let view = calls::view();
         if self.rust().last_view.as_ref() != Some(&view) {
-            let last = self.rust().last_view.clone();
-            let differs = |f: fn(&calls::View) -> String| last.as_ref().is_none_or(|l| f(l) != f(&view));
+            let last = self.rust().last_view.as_ref();
+            let log_changed = last.is_none_or(|v| v.call_log != view.call_log);
+            let contacts_changed = last.is_none_or(|v| v.contacts != view.contacts);
+            let sims_changed = last.is_none_or(|v| v.sims != view.sims);
             self.as_mut().set_log_status(QString::from(view.log_status.as_str()));
-            if differs(|v| v.call_log.to_string()) {
+            if log_changed {
                 self.as_mut().set_call_log(QString::from(&view.call_log.to_string()));
             }
             self.as_mut().set_more_log(view.more_log);
             self.as_mut().set_loading_older(view.loading_older);
             self.as_mut().set_contacts_status(QString::from(view.contacts_status.as_str()));
-            if differs(|v| v.contacts.to_string()) {
+            if contacts_changed {
                 self.as_mut().set_contacts(QString::from(&view.contacts.to_string()));
             }
             self.as_mut().set_dialing(view.dialing);
-            if differs(|v| v.sims.to_string()) {
+            if sims_changed {
                 self.as_mut().set_sims(QString::from(&view.sims.to_string()));
             }
             self.as_mut().set_sim(QString::from(&view.sim));
@@ -424,6 +433,12 @@ impl qobject::PhoneCall {
 
     pub fn end(&self) {
         self.send(CallCommand::Decline);
+    }
+
+    pub fn silence(&self) {
+        if let Some((device, call)) = self.rust().call.clone() {
+            calls::silence(device, Some(&call));
+        }
     }
 
     pub fn set_mute(&self, on: bool) {

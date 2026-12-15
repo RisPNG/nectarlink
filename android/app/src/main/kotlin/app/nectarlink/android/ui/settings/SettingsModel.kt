@@ -135,11 +135,12 @@ internal sealed interface RowPlace {
 internal enum class DeviceKinds { ANY, PC, PEER }
 
 /** What a build or phone must have for a row to be there. */
-internal enum class RowGate { ALL, NOT_PLAY, PLAY, BANKING_PAUSE, OTHER_SERVICES, UPDATES, ALL_FILES, LANGUAGE, UNLOCK, ELEVATED_SETUP, PRIVACY_PAGE, STYLUS, PHONE_PLAYBACK }
+internal enum class RowGate { ALL, NOT_PLAY, PLAY, BACKUP, BANKING_PAUSE, OTHER_SERVICES, UPDATES, ALL_FILES, LANGUAGE, UNLOCK, ELEVATED_SETUP, PRIVACY_PAGE, STYLUS, PHONE_PLAYBACK }
 
 /** What the running build and phone offer, for [RowGate]. */
 internal data class RowContext(
     val play: Boolean,
+    val backup: Boolean,
     val bankingPause: Boolean,
     val updates: Boolean,
     val allFilesOffered: Boolean,
@@ -151,6 +152,7 @@ internal data class RowContext(
     val otherServices: Boolean = false,
     /** The phone has a stylus, or had one (#1247). */
     val stylus: Boolean = false,
+    val hiddenRows: Set<SettingRow> = emptySet(),
     /** The phone can keep sound playing on itself while sharing it (Android 10 and newer). */
     val phonePlayback: Boolean = true,
 ) {
@@ -158,6 +160,7 @@ internal data class RowContext(
         RowGate.ALL -> true
         RowGate.NOT_PLAY -> !play
         RowGate.PLAY -> play
+        RowGate.BACKUP -> backup
         RowGate.BANKING_PAUSE -> bankingPause
         RowGate.OTHER_SERVICES -> bankingPause && otherServices
         RowGate.UPDATES -> updates
@@ -211,6 +214,7 @@ internal enum class SettingRow(
 
     // Clipboard
     CLIP_BACKGROUND("clip.bg", sec(SettingsSection.CLIPBOARD), R.string.settings_background_sync, R.string.settings_background_sync_off),
+    CLIP_STARTUP("clip.startup", sec(SettingsSection.CLIPBOARD), R.string.clipboard_startup_title, R.string.clipboard_startup_text, gate = RowGate.PLAY),
     CLIP_PASSWORDS("clip.pw", sec(SettingsSection.CLIPBOARD), R.string.settings_clipboard_passwords, R.string.settings_clipboard_passwords_hint),
     CLIP_SCREENSHOTS("clip.shots", sec(SettingsSection.CLIPBOARD), R.string.settings_clipboard_screenshots, R.string.settings_clipboard_screenshots_hint),
     CLIP_SUGGEST("clip.suggest", sec(SettingsSection.CLIPBOARD), R.string.settings_clipboard_suggestions, R.string.settings_clipboard_suggestions_hint),
@@ -303,6 +307,7 @@ internal enum class SettingRow(
     DEV_CLIP_SHARE("dev.share", dev(DeviceKinds.ANY), R.string.clip_share_toggle, R.string.clip_share_hint),
     DEV_CLIP_ACCEPT("dev.accept", dev(DeviceKinds.ANY), R.string.clip_accept_toggle, R.string.clip_accept_hint),
     DEV_LINKS("dev.links", dev(DeviceKinds.ANY), R.string.links_device_toggle),
+    DEV_BACKUP("dev.backup", dev(DeviceKinds.PC), R.string.backup_pc_toggle, R.string.backup_pc_toggle_hint, "SMS MMS", RowGate.BACKUP),
     DEV_UNLOCK("dev.unlock", dev(DeviceKinds.PC), R.string.unlock_pc_toggle, R.string.unlock_pc_toggle_hint, gate = RowGate.UNLOCK),
     DEV_AWAY("dev.away", dev(DeviceKinds.PC), R.string.settings_away_page_title),
     DEV_UNPAIR("dev.unpair", dev(DeviceKinds.ANY), R.string.action_unpair),
@@ -376,7 +381,7 @@ internal fun searchRows(
         if (words.all { it in text }) hits += rank to SearchHit(row, link, title, crumb)
     }
     for (row in SettingRow.entries) {
-        if (!context.allows(row.gate)) continue
+        if (!context.allows(row.gate) || row in context.hiddenRows) continue
         when (val place = row.place) {
             RowPlace.Home -> consider(row, SettingsLink(SettingsPage.Home, row.key), label(R.string.settings_group_devices), 1)
             is RowPlace.InSection -> consider(

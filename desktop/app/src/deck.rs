@@ -10,7 +10,7 @@ use std::{
         Mutex, MutexGuard,
         atomic::{AtomicBool, Ordering},
     },
-    time::{Duration, SystemTime},
+    time::{Duration, Instant, SystemTime},
 };
 
 use nectarlink_core::{
@@ -24,6 +24,12 @@ const FILE_NAME: &str = "deck.json";
 /// How often Wi-Fi and Bluetooth are looked at for a change made on the PC.
 #[cfg(not(target_os = "macos"))]
 const RADIO_CHECK: Duration = Duration::from_secs(5);
+/// How often the session's lock state is looked at while a phone is connected.
+const LOCK_CHECK: Duration = Duration::from_secs(5);
+/// Follow-up interval after a lock/unlock notification or lock command.
+const LOCK_FOLLOW_UP_EVERY: Duration = Duration::from_millis(400);
+/// How long to follow up after a reported lock or unlock before settling back to [`LOCK_CHECK`].
+const LOCK_FOLLOW_UP_FOR: Duration = Duration::from_secs(4);
 
 struct RuntimeState {
     config: DeckConfig,
@@ -37,6 +43,8 @@ static MEDIA_PLAYING: AtomicBool = AtomicBool::new(false);
 static HAS_MEDIA_SESSION: AtomicBool = AtomicBool::new(false);
 static PAGE_ACTIVE: AtomicBool = AtomicBool::new(false);
 static PAGE_WAKE: tokio::sync::Notify = tokio::sync::Notify::const_new();
+static LOCK_CHANGED: AtomicBool = AtomicBool::new(false);
+static LOCK_WAKE: tokio::sync::Notify = tokio::sync::Notify::const_new();
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
@@ -51,6 +59,7 @@ fn sample_live_state() -> DeckState {
     let mic_muted = platform::audio::mic_muted();
     let playing = MEDIA_PLAYING.load(Ordering::Relaxed);
     let (wifi, bluetooth) = platform::radios::read();
+    let locked = platform::session_lock_state();
     let mut output_devices = platform::audio::output_devices();
     if crate::pc_audio_stream::is_enabled() {
         output_devices.push(nectarlink_core::AudioOutputDevice {
@@ -59,7 +68,31 @@ fn sample_live_state() -> DeckState {
             is_default: false,
         });
     }
-    DeckState { volume, muted, mic_muted, playing, output_devices, toggles_on: Vec::new(), wifi, bluetooth }
+    DeckState {
+        volume,
+        muted,
+        mic_muted,
+        playing,
+        output_devices,
+        toggles_on: Vec::new(),
+        wifi,
+        bluetooth,
+        locked,
+    }
+}
+
+/// Notes that this PC's session was locked or unlocked so connected phones get
+/// the updated `deck.state` right away (#1341).
+pub fn session_lock_changed() {
+    LOCK_CHANGED.store(true, Ordering::Release);
+    LOCK_WAKE.notify_one();
+}
+
+fn next_lock_check(follow_up_until: Option<Instant>, now: Instant) -> Duration {
+    match follow_up_until {
+        Some(until) if now < until => LOCK_CHECK.min(LOCK_FOLLOW_UP_EVERY),
+        _ => LOCK_CHECK,
+    }
 }
 
 /// Immediately re-samples and broadcasts `deck.state` to connected phones when
@@ -105,8 +138,9 @@ pub fn init(data_dir: &Path) {
         toggles_on: config.toggles_on_list(),
         wifi: None,
         bluetooth: None,
+        locked: None,
     };
-    let wire_layout = config.to_wire_layout();
+    let wire_layout = phone_layout(&config, platform::shell::can_screen_off());
     {
         let mut guard = lock(&DECK);
         *guard = Some(RuntimeState { config, state: initial_state, path: Some(path), last_mtime: mtime });
@@ -123,6 +157,7 @@ pub fn init(data_dir: &Path) {
             toggles_on: Vec::new(),
             wifi: None,
             bluetooth: None,
+            locked: None,
         });
         {
             let mut guard = lock(&DECK);
@@ -170,6 +205,39 @@ pub fn init(data_dir: &Path) {
                 }
             }
         });
+        // Session lock state (#1341): wakes immediately on Windows session events or
+        // a lock command, and checks periodically while a phone is connected.
+        core_host::spawn(async {
+            let mut follow_up_until = None;
+            loop {
+                let wake = LOCK_WAKE.notified();
+                tokio::pin!(wake);
+                wake.as_mut().enable();
+                if !core_host::has_online_device() {
+                    follow_up_until = None;
+                    tokio::select! {
+                        () = &mut wake => {}
+                        () = core_host::wait_for_online_device() => {}
+                    }
+                    continue;
+                }
+                if LOCK_CHANGED.swap(false, Ordering::AcqRel) {
+                    follow_up_until = Some(Instant::now() + LOCK_FOLLOW_UP_FOR);
+                }
+                if let Ok(now_locked) = tokio::task::spawn_blocking(platform::session_lock_state).await {
+                    let known = lock(&DECK).as_ref().map(|rt| rt.state.locked);
+                    if known.is_some_and(|known| known != now_locked) {
+                        refresh_live_state().await;
+                        follow_up_until = None;
+                    }
+                }
+                let wait = next_lock_check(follow_up_until, Instant::now());
+                tokio::select! {
+                    () = tokio::time::sleep(wait) => {}
+                    () = &mut wake => {}
+                }
+            }
+        });
         // Edits to deck.json, while the Deck page is open; asleep while it's closed.
         loop {
             core_host::wait_until(&PAGE_WAKE, || PAGE_ACTIVE.load(Ordering::Relaxed)).await;
@@ -213,12 +281,33 @@ fn reload_from_disk_if_modified() {
             return;
         }
         rt.config = fresh;
-        Some(rt.config.to_wire_layout())
+        Some(phone_layout(&rt.config, platform::shell::can_screen_off()))
     };
     if let Some(wire) = updated_wire {
         core_host::host().hub.update(|_| Changes::DECK);
         publish(wire);
     }
+}
+
+fn needs_screen_off(action: &DeckAction) -> bool {
+    match action {
+        DeckAction::ScreenOff => true,
+        DeckAction::Macro { steps } => steps.iter().any(|s| needs_screen_off(&s.action)),
+        DeckAction::Toggle { on, off } => needs_screen_off(on) || needs_screen_off(off),
+        _ => false,
+    }
+}
+
+// A Deck copied from another PC can contain actions this PC can't run.
+// Keep those tiles and their pictures on disk, but don't offer a partial macro or toggle.
+fn phone_layout(config: &DeckConfig, can_screen_off: bool) -> DeckLayout {
+    let mut layout = config.to_wire_layout();
+    if !can_screen_off {
+        for page in &mut layout.pages {
+            page.tiles.retain(|t| config.tile(&t.id).is_some_and(|tile| !needs_screen_off(&tile.action)));
+        }
+    }
+    layout
 }
 
 /// The folder deck.json and the tile pictures are in.
@@ -333,7 +422,7 @@ pub fn state() -> DeckState {
 }
 
 fn commit_config(mutate: impl FnOnce(&mut DeckConfig)) {
-    let (wire, dir) = {
+    let (wire, dir, pictures) = {
         let mut guard = lock(&DECK);
         let rt = guard.get_or_insert_with(|| RuntimeState {
             config: DeckConfig::default_deck(),
@@ -351,11 +440,16 @@ fn commit_config(mutate: impl FnOnce(&mut DeckConfig)) {
             }
             rt.last_mtime = file_mtime(path);
         }
-        (rt.config.to_wire_layout(), rt.path.as_deref().and_then(Path::parent).map(Path::to_path_buf))
+        let pictures =
+            rt.config.pages.iter().flat_map(|p| &p.tiles).filter_map(|t| t.image.clone()).collect();
+        let dir = rt.path.as_deref().and_then(Path::parent).map(Path::to_path_buf);
+        (phone_layout(&rt.config, platform::shell::can_screen_off()), dir, pictures)
     };
     // Pictures no tile names any more go.
-    if let Some(dir) = dir {
-        deck_images::prune(&dir, &named_images(&wire));
+    if let Some(dir) = dir
+        && !DeckConfig::has_unreadable_entries(&dir.join(FILE_NAME))
+    {
+        deck_images::prune(&dir, &pictures);
     }
     core_host::host().hub.update(|_| Changes::DECK);
     publish(wire);
@@ -492,6 +586,9 @@ fn run_tile(tile_id: &str, peer: Option<&DeviceId>) -> Result<(), String> {
             None => local_tile(&rt.config, tile_id),
         }
         .ok_or_else(|| format!("unknown tile {tile_id:?}"))?;
+        if needs_screen_off(&tile.action) && !platform::shell::can_screen_off() {
+            return Err(tr!("Deck", "Turning the screens off isn't available on this PC."));
+        }
         let (action, toggled) = match rt.config.toggle_press(&tile.id) {
             Some((action, on_after)) => (action, Some(on_after)),
             None => (tile.action.clone(), None),
@@ -504,7 +601,7 @@ fn run_tile(tile_id: &str, peer: Option<&DeviceId>) -> Result<(), String> {
     {
         return Err("Deck commands are turned off for this device".to_owned());
     }
-    let res = execute_action(&action);
+    let res = execute_action(&action, peer.copied());
     // A toggle turns over only when its action ran (#640).
     if let (Ok(()), Some(on)) = (&res, toggled) {
         set_toggle(&id, on);
@@ -529,7 +626,7 @@ fn set_toggle(tile_id: &str, on: bool) {
     }
 }
 
-fn execute_action(action: &DeckAction) -> Result<(), String> {
+fn execute_action(action: &DeckAction, peer: Option<DeviceId>) -> Result<(), String> {
     match action {
         DeckAction::MediaPlayPause => {
             platform::input::press_key("play_pause", &[]);
@@ -552,6 +649,7 @@ fn execute_action(action: &DeckAction) -> Result<(), String> {
         DeckAction::VolumeMute => platform::audio::toggle_speaker_mute().map(|_| ()),
         DeckAction::MicMute => platform::audio::toggle_mic_mute().map(|_| ()),
         DeckAction::LockPc => platform::shell::lock(),
+        DeckAction::ScreenOff => platform::shell::screen_off(),
         DeckAction::ShowDesktop => {
             platform::input::press_key("d", &[KeyMod::Win]);
             Ok(())
@@ -560,6 +658,9 @@ fn execute_action(action: &DeckAction) -> Result<(), String> {
             platform::input::press_key("tab", &[KeyMod::Alt]);
             Ok(())
         }
+        DeckAction::ZoomIn => crate::magnifier::apply(peer, nectarlink_core::MagnifyAction::In),
+        DeckAction::ZoomOut => crate::magnifier::apply(peer, nectarlink_core::MagnifyAction::Out),
+        DeckAction::MagnifierOff => crate::magnifier::apply(peer, nectarlink_core::MagnifyAction::Off),
         DeckAction::Screenshot => {
             #[cfg(target_os = "linux")]
             {
@@ -605,7 +706,7 @@ fn execute_action(action: &DeckAction) -> Result<(), String> {
             let steps = steps.clone();
             std::thread::Builder::new()
                 .name("deck-macro".into())
-                .spawn(move || run_macro(&steps))
+                .spawn(move || run_macro(&steps, peer))
                 .map(|_| ())
                 .map_err(|e| format!("macro: {e}"))
         }
@@ -614,9 +715,9 @@ fn execute_action(action: &DeckAction) -> Result<(), String> {
 
 /// Runs a macro's steps in order, pausing after each as set. A step that
 /// fails is logged and the rest still run, as with keys pressed by hand.
-fn run_macro(steps: &[nectarlink_core::deck::MacroStep]) {
+fn run_macro(steps: &[nectarlink_core::deck::MacroStep], peer: Option<DeviceId>) {
     for (i, step) in steps.iter().enumerate() {
-        if let Err(e) = execute_action(&step.action) {
+        if let Err(e) = execute_action(&step.action, peer) {
             tracing::info!(step = i, kind = step.action.kind(), error = %e, "a macro step didn't run");
         }
         if step.delay_ms > 0 && i + 1 < steps.len() {
@@ -785,9 +886,13 @@ pub fn build_action(
         deck_kinds::VOLUME_MUTE => DeckAction::VolumeMute,
         deck_kinds::MIC_MUTE => DeckAction::MicMute,
         deck_kinds::LOCK_PC => DeckAction::LockPc,
+        deck_kinds::SCREEN_OFF => DeckAction::ScreenOff,
         deck_kinds::SHOW_DESKTOP => DeckAction::ShowDesktop,
         deck_kinds::SWITCH_WINDOW => DeckAction::SwitchWindow,
         deck_kinds::SCREENSHOT => DeckAction::Screenshot,
+        deck_kinds::ZOOM_IN => DeckAction::ZoomIn,
+        deck_kinds::ZOOM_OUT => DeckAction::ZoomOut,
+        deck_kinds::MAGNIFIER_OFF => DeckAction::MagnifierOff,
         deck_kinds::SHORTCUT => {
             let key = p.to_ascii_lowercase();
             if key.is_empty() {
@@ -842,7 +947,7 @@ pub fn build_action(
         deck_kinds::SHUT_DOWN_PC => DeckAction::ShutDownPc,
         deck_kinds::MACRO => DeckAction::Macro { steps: build_macro_steps(param)? },
         deck_kinds::TOGGLE => build_toggle(param)?,
-        _ => return Err(format!("Unknown action type {kind:?}.")),
+        _ => return Err(tr!("Deck", "Unknown action type: %1", kind)),
     };
     if !action.is_valid() {
         return Err(match kind {
@@ -1026,6 +1131,34 @@ mod tests {
     use super::*;
 
     #[test]
+    fn unavailable_screen_off_hides_whole_tiles_without_changing_the_deck() {
+        let mut config = DeckConfig::default_deck();
+        let off = build_action("screen_off", "", false, false, false, false).unwrap();
+        let tiles = &mut config.pages[0].tiles;
+        tiles[0].action = off.clone();
+        tiles[1].action = DeckAction::Macro {
+            steps: vec![nectarlink_core::MacroStep { action: off.clone(), delay_ms: 0 }],
+        };
+        tiles[2].action = DeckAction::Toggle { on: Box::new(DeckAction::MicMute), off: Box::new(off) };
+        let filtered = phone_layout(&config, false);
+        assert_eq!(filtered.pages[0].tiles, config.to_wire_layout().pages[0].tiles[3..]);
+        assert_eq!(phone_layout(&config, true), config.to_wire_layout());
+    }
+
+    #[test]
+    fn the_magnifier_tiles_build_from_the_editor() {
+        for (kind, action) in [
+            (deck_kinds::ZOOM_IN, DeckAction::ZoomIn),
+            (deck_kinds::ZOOM_OUT, DeckAction::ZoomOut),
+            (deck_kinds::MAGNIFIER_OFF, DeckAction::MagnifierOff),
+        ] {
+            let built = build_action(kind, "", false, false, false, false).unwrap();
+            assert_eq!(built, action);
+            assert_eq!(built.kind(), kind);
+        }
+    }
+
+    #[test]
     fn builds_and_validates_editor_actions() {
         let sc = build_action("shortcut", "K", true, false, true, false).unwrap();
         assert_eq!(sc, DeckAction::Shortcut { key: "k".into(), mods: vec![KeyMod::Ctrl, KeyMod::Shift] });
@@ -1145,5 +1278,13 @@ mod tests {
         assert!(update_local_media_playing(&[player(false)]));
         assert!(!update_local_media_playing(&[]));
         assert!(!HAS_MEDIA_SESSION.load(Ordering::Relaxed));
+    }
+
+    #[test]
+    fn lock_check_follows_up_briefly_then_settles() {
+        let now = Instant::now();
+        assert_eq!(next_lock_check(None, now), LOCK_CHECK);
+        assert_eq!(next_lock_check(Some(now + Duration::from_secs(2)), now), LOCK_FOLLOW_UP_EVERY);
+        assert_eq!(next_lock_check(Some(now), now), LOCK_CHECK);
     }
 }

@@ -66,6 +66,17 @@ Item {
             verify(listRow.description.indexOf("2 on the list") >= 0)
         }
 
+        function test_late_scan_respects_an_app_added_while_loading() {
+            sheet.runningApps = []
+            sheet.show()
+            sheet.openPicker()
+            verify(sheet.scanning)
+            Preferences.addClipboardExcludedApp("chrome.exe")
+            tryCompare(sheet, "scanning", false)
+            compare(sheet.availableRunningApps.length, 1)
+            compare(sheet.availableRunningApps[0].exe, "KeePassXC.exe")
+        }
+
         function test_add_from_running_apps_and_remove() {
             const manageBtn = findChild(rowLoader, "manageExcludedAppsButton")
             verify(manageBtn !== null)
@@ -79,7 +90,7 @@ Item {
             waitForPolish(sheet)
             mouseClick(addBtn)
             verify(sheet.picking)
-            compare(sheet.availableRunningApps.length, 2)
+            tryVerify(() => sheet.availableRunningApps.length === 2)
 
             tryVerify(() => findChild(sheet, "pickRunningApp:KeePassXC.exe") !== null)
             const pickKeepass = findChild(sheet, "pickRunningApp:KeePassXC.exe")
@@ -119,6 +130,96 @@ Item {
             mouseClick(removeBtn)
             compare(sheet.excludedApps.length, 1)
             compare(sheet.excludedApps[0].exe, "Bitwarden.exe")
+        }
+
+        function findSegmentLabel(parentItem, text) {
+            if (!parentItem)
+                return null
+            if (parentItem.objectName === "segmentedLabel" && parentItem.text === text)
+                return parentItem
+            const kids = parentItem.children || []
+            for (let i = 0; i < kids.length; i++) {
+                const hit = findSegmentLabel(kids[i], text)
+                if (hit !== null)
+                    return hit
+            }
+            return null
+        }
+
+        function test_per_app_mode_toggle_between_excluded_and_history_only() {
+            // Open first: adding apps rewords the row, which moves its button.
+            // The button itself is covered by test_add_from_running_apps_and_remove;
+            // here the row was just reloaded, so open the sheet the way it does.
+            rowLoader.openEditor()
+            tryVerify(() => sheet.opened)
+            Preferences.addClipboardExcludedApp("KeePassXC.exe")
+            Preferences.addClipboardExcludedApp("chrome.exe")
+            compare(sheet.excludedApps.length, 2)
+            compare(sheet.excludedApps[0].mode, "excluded")
+            compare(sheet.excludedApps[1].mode, "excluded")
+
+            tryVerify(() => findChild(sheet, "excludedAppMode:chrome.exe") !== null)
+            const chromeToggle = findChild(sheet, "excludedAppMode:chrome.exe")
+            compare(chromeToggle.value, "excluded")
+
+            waitForPolish(findChild(sheet, "excludedAppsList"))
+            const historyOnlyLabel = findSegmentLabel(chromeToggle, "History only")
+            verify(historyOnlyLabel !== null)
+            // Segmented's own tests cover clicks; here pick as its tap does.
+            chromeToggle.picked("history_only")
+            // A new mode rebuilds the list, so look the toggle up again.
+            tryVerify(() => findChild(sheet, "excludedAppMode:chrome.exe")?.value === "history_only")
+            compare(sheet.excludedApps[1].mode, "history_only")
+            // Other apps keep their own mode.
+            compare(sheet.excludedApps[0].mode, "excluded")
+
+            const toggleAgain = findChild(sheet, "excludedAppMode:chrome.exe")
+            verify(findSegmentLabel(toggleAgain, "Excluded") !== null)
+            toggleAgain.picked("excluded")
+            tryVerify(() => findChild(sheet, "excludedAppMode:chrome.exe")?.value === "excluded")
+            compare(sheet.excludedApps[1].mode, "excluded")
+        }
+
+        function test_app_icons_load_asynchronously_with_placeholder() {
+            const tinyPng = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAEUlEQVR4nGP4v4DhPwgzwBgAX4oKeUfxrOMAAAAASUVORK5CYII="
+            Preferences.stubRunningClipboardApps = [
+                { exe: "KeePassXC.exe", name: "KeePassXC", icon: tinyPng },
+                { exe: "chrome.exe", name: "Google Chrome", icon: "" }
+            ]
+            Preferences.clipboardExcludedApps = JSON.stringify([
+                { exe: "Bitwarden.exe", name: "Bitwarden", icon: tinyPng, mode: "excluded" },
+                { exe: "notepad.exe", name: "Notepad", icon: "", mode: "excluded" }
+            ])
+
+            sheet.show()
+            tryVerify(() => sheet.opened)
+            tryVerify(() => findChild(sheet, "excludedAppIconImage:Bitwarden.exe") !== null
+                      && findChild(sheet, "excludedAppIconImage:notepad.exe") !== null)
+            const excludedImg = findChild(sheet, "excludedAppIconImage:Bitwarden.exe")
+            const excludedPlaceholder = findChild(sheet, "excludedAppIconPlaceholder:Bitwarden.exe")
+            const emptyExcludedImg = findChild(sheet, "excludedAppIconImage:notepad.exe")
+            const emptyExcludedPlaceholder = findChild(sheet, "excludedAppIconPlaceholder:notepad.exe")
+            verify(excludedImg && excludedPlaceholder && emptyExcludedImg && emptyExcludedPlaceholder)
+            compare(excludedImg.asynchronous, true)
+            compare(emptyExcludedImg.asynchronous, true)
+            verify(!emptyExcludedImg.visible && emptyExcludedPlaceholder.visible)
+            tryVerify(() => excludedImg.status === Image.Ready)
+            verify(excludedImg.visible && !excludedPlaceholder.visible)
+
+            sheet.openPicker()
+            tryVerify(() => sheet.picking)
+            tryVerify(() => findChild(sheet, "pickAppIconImage:KeePassXC.exe") !== null
+                      && findChild(sheet, "pickAppIconImage:chrome.exe") !== null)
+            const pickImg = findChild(sheet, "pickAppIconImage:KeePassXC.exe")
+            const pickPlaceholder = findChild(sheet, "pickAppIconPlaceholder:KeePassXC.exe")
+            const emptyPickImg = findChild(sheet, "pickAppIconImage:chrome.exe")
+            const emptyPickPlaceholder = findChild(sheet, "pickAppIconPlaceholder:chrome.exe")
+            verify(pickImg && pickPlaceholder && emptyPickImg && emptyPickPlaceholder)
+            compare(pickImg.asynchronous, true)
+            compare(emptyPickImg.asynchronous, true)
+            verify(!emptyPickImg.visible && emptyPickPlaceholder.visible)
+            tryVerify(() => pickImg.status === Image.Ready)
+            verify(pickImg.visible && !pickPlaceholder.visible)
         }
     }
 }

@@ -31,6 +31,7 @@ Window {
     // Without focus, losing it can't close the Shelf: the app watches for a click
     // outside it instead.
     readonly property bool watchOutside: visible && !closing && !active && !heldAway
+        && !autoClosePending
         && (noActivate || focusRefused || keptByDrop)
         && !keepOpen && !nativeDragActive && !nativeFocusGrabSupported
     onWatchOutsideChanged: outsideWatchSync.restart()
@@ -48,6 +49,20 @@ Window {
     property bool trackingGeometry: false
     property bool geometryDirty: false
     readonly property var controls: JSON.parse(Preferences.shelfControls || "{}")
+    // Overrideable in tests so the timer fires in milliseconds instead of seconds (#1344).
+    property int autoCloseMs: Math.max(0, Number(controls.autoCloseSeconds) || 0) * 1000
+    readonly property bool autoClosePending: autoCloseTimer.running
+    readonly property bool showClipDevice: controls.showClipDevice !== false
+    onAutoCloseMsChanged: {
+        if (!autoCloseTimer.running)
+            return
+        if (autoCloseMs <= 0) {
+            autoCloseTimer.stop()
+            dismiss()
+        } else {
+            autoCloseTimer.restart()
+        }
+    }
 
     readonly property int preferredMinWidth: 300
     readonly property int preferredMinHeight: 420
@@ -150,6 +165,7 @@ Window {
     }
 
     function copyHistoryClip(id) {
+        cancelAutoClose()
         if (AppController.copyClipboardHistory(id) && controls.closeOnCopy && !keepOpen)
             dismiss()
     }
@@ -226,7 +242,7 @@ Window {
     function clipMatches(clip) {
         const type = clipType(clip)
         return (filter === "all" || filter === type)
-            && (matches(clip.text) || matches(clip.deviceName)
+            && (matches(clip.text) || (showClipDevice && matches(clip.deviceName))
                 || (type === "images" && matches(qsTranslate("HomePage", "Image"))))
     }
 
@@ -254,6 +270,19 @@ Window {
         activate()
     }
 
+    function cancelAutoClose() {
+        autoCloseTimer.stop()
+    }
+
+    function closeOnFocusLoss() {
+        if (closing || keepOpen || nativeDragActive)
+            return
+        if (autoCloseMs > 0)
+            autoCloseTimer.restart()
+        else
+            dismiss()
+    }
+
     // Focus went elsewhere, or a click outside it while it had none. With a
     // button still down it waits to see where that press lets go.
     function pressedAway() {
@@ -263,7 +292,7 @@ Window {
             droppedWhileHeld = false
             heldAway = true
         } else {
-            dismiss()
+            closeOnFocusLoss()
         }
     }
 
@@ -278,12 +307,17 @@ Window {
         if (droppedWhileHeld)
             keptByDrop = true
         else
-            dismiss()
+            closeOnFocusLoss()
     }
 
     function acceptDrop(urls, text) {
         if (heldAway)
             droppedWhileHeld = true
+        else if (autoClosePending) {
+            cancelAutoClose()
+            if (!active && !keepOpen)
+                keptByDrop = true
+        }
         if (urls.length > 0 || text.trim().length > 0)
             queueSendToPhone(urls, text, "")
     }
@@ -291,6 +325,7 @@ Window {
     function dismiss() {
         if (closing)
             return
+        cancelAutoClose()
         closing = true
         saveGeometry()
         commitPendingSend()
@@ -298,10 +333,26 @@ Window {
     }
 
     function nativeDrag(kind, id, text) {
+        if (closing || nativeDragActive)
+            return
+        // Unwind MouseArea/DragHandler pointer delivery before starting the
+        // nested OS drag loop so a concurrent Shelf refresh cannot destroy the
+        // delegate mid-delivery (#1143, #1354). Mark active immediately so a
+        // focus change or second drag cannot slip in before the deferred call.
         nativeDragActive = true
-        const started = AppController.startShelfDrag(kind, id, text)
-        nativeDragActive = false
-        return started
+        Qt.callLater(shelfWin.runNativeDrag, kind, id, text)
+    }
+
+    function runNativeDrag(kind, id, text) {
+        if (closing) {
+            nativeDragActive = false
+            return
+        }
+        try {
+            AppController.startShelfDrag(kind, id, text)
+        } finally {
+            nativeDragActive = false
+        }
     }
 
     function moveClip(clipId, offset) {
@@ -474,15 +525,38 @@ Window {
         }
     }
 
-    onFilterChanged: if (contentFlick) contentFlick.contentY = 0
-    onKeepOpenChanged: AppController.styleShelfWindow()
-    onNativeDragActiveChanged: AppController.styleShelfWindow()
+    onFilterChanged: {
+        cancelAutoClose()
+        if (contentFlick)
+            contentFlick.contentY = 0
+    }
+    onKeepOpenChanged: {
+        if (keepOpen)
+            cancelAutoClose()
+        AppController.styleShelfWindow()
+    }
+    onNativeDragActiveChanged: {
+        if (nativeDragActive)
+            cancelAutoClose()
+        else if (visible && wasActive && !active && !keepOpen)
+            Qt.callLater(() => {
+                if (visible && !active)
+                    pressedAway()
+            })
+        AppController.styleShelfWindow()
+    }
 
     onActiveChanged: {
         if (active) {
+            // Opened to be used: typing searches straight away.
+            if (!wasActive && !search.activeFocus)
+                search.forceActiveFocus()
             wasActive = true
             heldAway = false
             keptByDrop = false
+            cancelAutoClose()
+            if (nativeFocusGrabSupported)
+                AppController.styleShelfWindow()
         } else if (wasActive && !keepOpen && !nativeDragActive && !nativeFocusGrabSupported) {
             Qt.callLater(() => {
                 if (visible && !active)
@@ -513,9 +587,27 @@ Window {
     }
 
     Shortcut {
+        objectName: "shelfCancelShortcut"
         sequences: [StandardKey.Cancel]
         enabled: !deviceMenu.opened && !clipMenu.opened && !editSheet.opened && !clearSheet.opened && !clearMenu.opened
         onActivated: shelfWin.dismiss()
+    }
+
+    // Waits out the configured auto-close delay after focus leaves an unpinned Shelf (#1344).
+    Timer {
+        id: autoCloseTimer
+        interval: shelfWin.autoCloseMs
+        repeat: false
+        onTriggered: {
+            if (shelfWin.closing || shelfWin.keepOpen || shelfWin.active
+                || shelfWin.nativeDragActive || shelfWin.heldAway)
+                return
+            // Keep the countdown pending so a drop can still cancel it.
+            if (shelfDropArea.containsDrag)
+                restart()
+            else
+                shelfWin.dismiss()
+        }
     }
 
     // Windows can refuse a window focus (another app is busy in front); then
@@ -617,6 +709,7 @@ Window {
             DropArea {
                 id: shelfDropArea
                 anchors.fill: parent
+                enabled: !shelfWin.nativeDragActive
                 onDropped: (drop) => {
                     const urls = []
                     if (drop.urls) {
@@ -727,6 +820,7 @@ Window {
                         }
 
                         IconButton {
+                            objectName: "shelfClose"
                             iconPath: Icons.close
                             label: qsTr("Close Shelf")
                             onClicked: shelfWin.dismiss()
@@ -854,6 +948,7 @@ Window {
                         ]
                         delegate: Chip {
                             required property var modelData
+                            objectName: "shelfFilterChip_" + modelData.key
                             text: modelData.label
                             selected: shelfWin.filter === modelData.key
                             interactive: true
@@ -1281,6 +1376,9 @@ Window {
 
                                         Item {
                                             id: clipPreview
+                                            objectName: historyRow.clip
+                                                ? ("shelfClipPreview_" + (historyRow.clip.id || "live"))
+                                                : ""
                                             anchors.left: reorderHandle.right
                                             anchors.leftMargin: reorderHandle.visible ? 0 : 10
                                             anchors.right: clipActions.left
@@ -1319,13 +1417,15 @@ Window {
                                                 }
                                                 Txt {
                                                     id: clipDetails
+                                                    objectName: "shelfClipDetails"
                                                     width: parent.width
+                                                    visible: text.length > 0
                                                     role: "caption"
                                                     muted: true
                                                     textFormat: Text.PlainText
                                                     elide: Text.ElideRight
                                                     text: historyRow.clip ? [
-                                                        shelfWin.clipSource(historyRow.clip),
+                                                        shelfWin.showClipDevice ? shelfWin.clipSource(historyRow.clip) : "",
                                                         historyRow.clip.timestamp > 0
                                                             ? new Date(historyRow.clip.timestamp * 1000).toLocaleString(Qt.locale(), Locale.ShortFormat)
                                                             : ""
@@ -1333,6 +1433,17 @@ Window {
                                                 }
                                             }
 
+                                            TapHandler {
+                                                enabled: Boolean(historyRow.clip)
+                                                onDoubleTapped: {
+                                                    if (!historyRow.clip)
+                                                        return
+                                                    if (historyRow.clip.id)
+                                                        shelfWin.copyHistoryClip(historyRow.clip.id)
+                                                    else
+                                                        AppController.activateShelfItem("clip", "copy", "")
+                                                }
+                                            }
                                             DragHandler {
                                                 target: null
                                                 grabPermissions: PointerHandler.CanTakeOverFromItems

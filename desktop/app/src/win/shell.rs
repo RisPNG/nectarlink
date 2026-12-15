@@ -33,13 +33,31 @@ pub fn open_url(url: &str) -> Result<(), String> {
     if result.0 as isize > 32 { Ok(()) } else { Err(format!("ShellExecute returned {}", result.0 as isize)) }
 }
 
-/// Opens a `mailto:` link in the default mail client.
-pub fn open_mailto(email: &str) -> Result<(), String> {
+fn mailto_uri(email: &str) -> Result<String, String> {
     let trimmed = email.trim();
     if trimmed.is_empty() {
         return Err("empty email address".into());
     }
-    open_url(&format!("mailto:{trimmed}"))
+    let addr =
+        trimmed.get(..7).filter(|p| p.eq_ignore_ascii_case("mailto:")).map_or(trimmed, |_| &trimmed[7..]);
+    let lower = addr.to_ascii_lowercase();
+    if addr.is_empty()
+        || addr.starts_with('-')
+        || !addr.contains('@')
+        || addr.contains(['?', '&'])
+        || addr.chars().any(|c| c.is_whitespace() || c.is_control())
+        || lower.contains("%0a")
+        || lower.contains("%0d")
+    {
+        return Err("invalid email address".into());
+    }
+    Ok(format!("mailto:{addr}"))
+}
+
+/// Opens a `mailto:` link in the default mail client.
+pub fn open_mailto(email: &str) -> Result<(), String> {
+    let uri = mailto_uri(email)?;
+    open_url(&uri)
 }
 
 /// Opens a street address in the registered Windows maps handler if one is
@@ -388,7 +406,47 @@ pub fn launch_app(path: &std::path::Path) -> Result<(), String> {
 
 /// Opens a directory in File Explorer.
 pub fn open_folder(path: &std::path::Path) -> Result<(), String> {
-    std::process::Command::new("explorer.exe").arg(path).spawn().map(|_| ()).map_err(|e| e.to_string())
+    let windows = super::admin_folder::windows_dir().ok_or("Windows didn't say where it is")?;
+    std::process::Command::new(windows.join("explorer.exe"))
+        .arg(path)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+/// Opens `folder` in File Explorer with `files` (items inside it) selected,
+/// through `SHOpenFolderAndSelectItems`, or just opens it when none of them
+/// can be resolved (#1342).
+pub fn select_in_folder(folder: &std::path::Path, files: &[&std::path::Path]) -> Result<(), String> {
+    use windows::Win32::UI::Shell::{
+        Common::ITEMIDLIST, ILCreateFromPathW, ILFree, SHOpenFolderAndSelectItems,
+    };
+    // Explorer's item lookup wants backslashes.
+    let native = |path: &std::path::Path| HSTRING::from(path.to_string_lossy().replace('/', "\\"));
+    super::with_com(|| {
+        // SAFETY: a valid wide string; a path that can't be resolved gives null.
+        let folder_id = unsafe { ILCreateFromPathW(&native(folder)) };
+        if folder_id.is_null() {
+            return open_folder(folder);
+        }
+        let items: Vec<*mut ITEMIDLIST> = files
+            .iter()
+            // SAFETY: as above.
+            .map(|file| unsafe { ILCreateFromPathW(&native(file)) })
+            .filter(|item| !item.is_null())
+            .collect();
+        let selected: Vec<*const ITEMIDLIST> = items.iter().map(|item| item.cast_const()).collect();
+        // SAFETY: every ID list is non-null and stays alive until freed below;
+        // an empty selection just opens the folder.
+        let result = unsafe { SHOpenFolderAndSelectItems(folder_id, Some(&selected), 0) };
+        for item in items {
+            // SAFETY: each came from ILCreateFromPathW and is freed once.
+            unsafe { ILFree(Some(item.cast_const())) };
+        }
+        // SAFETY: as above.
+        unsafe { ILFree(Some(folder_id.cast_const())) };
+        result.map_err(|e| e.to_string())
+    })
 }
 
 /// Runs a PC-configured shell command (`cmd.exe /C <command>`) without flashing
@@ -402,7 +460,8 @@ pub fn run_command(command: &str) -> Result<(), String> {
     }
     // Exactly as typed: Rust's usual argument quoting is for programs that
     // parse their command line like C programs do, which cmd.exe doesn't.
-    std::process::Command::new("cmd.exe")
+    let windows = super::admin_folder::windows_dir().ok_or("Windows didn't say where it is")?;
+    std::process::Command::new(windows.join(r"System32\cmd.exe"))
         .raw_arg("/C ")
         .raw_arg(trimmed)
         .creation_flags(CREATE_NO_WINDOW)
@@ -553,5 +612,26 @@ mod tests {
         assert!(!lock_turned_off(Some(0), Some(0)));
         assert!(lock_turned_off(Some(1), None));
         assert!(lock_turned_off(None, Some(1)));
+    }
+
+    #[test]
+    fn mailto_uri_validates_address() {
+        assert_eq!(mailto_uri("  alice@example.com  ").as_deref(), Ok("mailto:alice@example.com"));
+        assert_eq!(mailto_uri("MAILTO:alice+tag@example.com").as_deref(), Ok("mailto:alice+tag@example.com"));
+        for bad in [
+            "",
+            "   ",
+            "mailto:",
+            "not-an-email",
+            "-alice@example.com",
+            "alice@example.com?subject=hi",
+            "alice@example.com&cc=bob@example.com",
+            "alice @example.com",
+            "alice@example.com\r\nbcc:bob@example.com",
+            "alice@example.com%0Abcc:bob@example.com",
+            "alice@example.com%0d%0a",
+        ] {
+            assert!(mailto_uri(bad).is_err(), "{bad:?}");
+        }
     }
 }

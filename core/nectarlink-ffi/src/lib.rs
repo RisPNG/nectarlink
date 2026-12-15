@@ -22,12 +22,35 @@ const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(3);
 
 // ---- Records and enums ----
 
+/// Why a phone lit its own screen, turned off while mirroring, on the phone
+/// (#1424): what the PC showing it is told (`mirror.notice`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum ScreenLit {
+    /// Someone touched the phone or pressed a volume key, or it went to
+    /// sleep while dark (its power button, say).
+    PickedUp,
+    /// A call rang or an alarm went off.
+    Alert,
+}
+
+impl ScreenLit {
+    /// The `mirror.notice` code that says so.
+    fn code(self) -> &'static str {
+        match self {
+            Self::PickedUp => core::MIRROR_NOTICE_SCREEN_LIT_HERE,
+            Self::Alert => core::MIRROR_NOTICE_SCREEN_LIT_ALERT,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum DeviceKind {
     Phone,
     Tablet,
     Desktop,
     Laptop,
+    /// A computer without a screen running `nectarlink daemon` (#731).
+    Server,
     Unknown,
 }
 
@@ -207,7 +230,7 @@ pub enum FeatureStatus {
         upgrade: Upgrade,
     },
     /// `reason`: "deviceKinds", "android:<release>", "windows:<build>",
-    /// "notOnThisDevice" or "harmonyos".
+    /// "notOnThisDevice", "harmonyos" or "headless".
     Unsupported {
         reason: String,
     },
@@ -911,6 +934,8 @@ pub struct DeckTile {
     /// The picture shown instead of the icon (#490), by ID: read it with
     /// `deck_image` once the phone has it.
     pub image: Option<String>,
+    #[uniffi(default = false)]
+    pub needs_commands: bool,
 }
 
 impl std::fmt::Debug for DeckTile {
@@ -926,7 +951,15 @@ impl std::fmt::Debug for DeckTile {
 
 impl From<core::DeckTile> for DeckTile {
     fn from(t: core::DeckTile) -> Self {
-        DeckTile { id: t.id, label: t.label, icon: t.icon, color: t.color, kind: t.kind, image: t.image }
+        DeckTile {
+            id: t.id,
+            label: t.label,
+            icon: t.icon,
+            color: t.color,
+            kind: t.kind,
+            image: t.image,
+            needs_commands: t.needs_commands,
+        }
     }
 }
 
@@ -999,6 +1032,8 @@ pub struct DeckState {
     pub wifi: Option<bool>,
     /// Whether the PC's Bluetooth is on; `None` when it has none or can't tell (#636).
     pub bluetooth: Option<bool>,
+    /// Whether the PC's session is locked; `None` when the PC can't tell (#1341).
+    pub locked: Option<bool>,
 }
 
 impl From<core::DeckState> for DeckState {
@@ -1012,6 +1047,7 @@ impl From<core::DeckState> for DeckState {
             toggles_on: s.toggles_on,
             wifi: s.wifi,
             bluetooth: s.bluetooth,
+            locked: s.locked,
         }
     }
 }
@@ -1575,6 +1611,15 @@ pub fn bluetooth_service_uuid() -> String {
     core::bluetooth::SERVICE_UUID.to_owned()
 }
 
+/// Writes a change in this phone's Bluetooth link to the activity log at info
+/// level, so a report shows what happened without a debug log. `state` is a
+/// fixed word from the app: `off`, `no_adapter`, `no_permission`, `bt_off`,
+/// `not_paired`, `ready`, `waiting` or `connected`.
+#[uniffi::export]
+pub fn log_bluetooth_link_state(state: String) {
+    tracing::info!(state = %state, "Bluetooth link");
+}
+
 /// The update feed inside a signed envelope (`<channel>.sig.json`), or `None`
 /// unless its Ed25519 and ML-DSA-65 signatures hold against the keys built
 /// into the app.
@@ -1702,6 +1747,17 @@ pub struct PhoneApp {
     /// asked for these, to turn them on again (#762).
     #[uniffi(default = false)]
     pub off: bool,
+    /// Came with the phone (a system app): only in [`Platform::all_phone_apps`].
+    #[uniffi(default = false)]
+    pub system: bool,
+    /// Removed for the phone's user, still known to it (a preinstalled app,
+    /// or one uninstalled with its data kept): only in
+    /// [`Platform::all_phone_apps`].
+    #[uniffi(default = false)]
+    pub removed: bool,
+    /// Has no icon on the home screen: only in [`Platform::all_phone_apps`].
+    #[uniffi(default = false)]
+    pub no_launcher: bool,
 }
 
 impl std::fmt::Debug for PhoneApp {
@@ -1711,6 +1767,9 @@ impl std::fmt::Debug for PhoneApp {
             .field("user_id", &self.user_id)
             .field("profile_kind", &self.profile_kind)
             .field("off", &self.off)
+            .field("system", &self.system)
+            .field("removed", &self.removed)
+            .field("no_launcher", &self.no_launcher)
             .finish_non_exhaustive()
     }
 }
@@ -1738,6 +1797,21 @@ pub fn mirror_audio_config(rate: u32, channels: u8) -> Vec<u8> {
         .to_cbor()
 }
 
+/// The config packet for standalone phone sound, including the backend that started it.
+#[uniffi::export]
+pub fn mirror_sound_config(rate: u32, channels: u8, opus: bool, capture: String) -> Vec<u8> {
+    let capture = matches!(
+        capture.as_str(),
+        core::MIRROR_AUDIO_CAPTURE_COPY
+            | core::MIRROR_AUDIO_CAPTURE_MEDIA_ONLY
+            | core::MIRROR_AUDIO_CAPTURE_DEVICE
+    )
+    .then_some(capture);
+    let (codec, rate) =
+        if opus { (core::MIRROR_OPUS, core::MIRROR_OPUS_RATE) } else { (core::MIRROR_PCM, rate) };
+    core::MirrorAudioConfig { codec: codec.into(), rate, channels, routes: None, capture }.to_cbor()
+}
+
 /// The bytes of a config packet for separate sound-only capture.
 #[uniffi::export]
 pub fn mirror_routed_sound_config(rate: u32, channels: u8, nonce: u64, slots: Vec<u8>) -> Vec<u8> {
@@ -1751,18 +1825,18 @@ pub fn mirror_routed_sound_config(rate: u32, channels: u8, nonce: u64, slots: Ve
     .to_cbor()
 }
 
-/// The config packet for standalone phone sound, including the backend that started it.
+/// The bytes of a config packet for Opus sound at 48 kHz, for a PC that
+/// offers `mirror.audio.opus` (#1043): each frame packet is then one Opus packet.
 #[uniffi::export]
-pub fn mirror_sound_config(rate: u32, channels: u8, capture: String) -> Vec<u8> {
-    let capture = matches!(
-        capture.as_str(),
-        core::MIRROR_AUDIO_CAPTURE_COPY
-            | core::MIRROR_AUDIO_CAPTURE_MEDIA_ONLY
-            | core::MIRROR_AUDIO_CAPTURE_DEVICE
-    )
-    .then_some(capture);
-    core::MirrorAudioConfig { codec: core::MIRROR_PCM.into(), rate, channels, routes: None, capture }
-        .to_cbor()
+pub fn mirror_opus_config(channels: u8) -> Vec<u8> {
+    core::MirrorAudioConfig {
+        codec: core::MIRROR_OPUS.into(),
+        rate: core::MIRROR_OPUS_RATE,
+        channels,
+        routes: None,
+        capture: None,
+    }
+    .to_cbor()
 }
 
 /// The bytes of a config packet for an H.264 webcam stream
@@ -1871,6 +1945,85 @@ impl std::fmt::Debug for PhoneWallpaper {
 pub struct SmsPartData {
     pub mime: String,
     pub data: Vec<u8>,
+}
+
+/// What a PC's backup reads (docs/protocol/backup.md, #755).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum BackupSet {
+    /// Texts (`content://sms`).
+    Sms,
+    /// Picture messages (`content://mms`), with their addresses and parts.
+    Mms,
+    /// The call history (`CallLog.Calls`).
+    Calls,
+}
+
+/// A picture message's part, for a backup: its number (`_id`) and columns.
+#[derive(Clone, PartialEq, Eq, uniffi::Record)]
+pub struct BackupPartRow {
+    pub id: i64,
+    pub cols: std::collections::HashMap<String, String>,
+}
+
+/// One text, picture message or call, for a backup: its number (`_id`) and
+/// every column Android has for it that isn't empty, as text.
+#[derive(Clone, PartialEq, Eq, uniffi::Record)]
+pub struct BackupRow {
+    pub id: i64,
+    pub cols: std::collections::HashMap<String, String>,
+    /// Picture messages: its address rows (`content://mms/<id>/addr`).
+    pub addrs: Vec<std::collections::HashMap<String, String>>,
+    /// Picture messages: its part rows (`content://mms/part`).
+    pub parts: Vec<BackupPartRow>,
+}
+
+/// A page of rows for a backup. `readable` is false when Android doesn't
+/// let this app read that set (no permission): `rows` is empty then.
+#[derive(Clone, PartialEq, Eq, uniffi::Record)]
+pub struct BackupPage {
+    pub readable: bool,
+    pub rows: Vec<BackupRow>,
+}
+
+/// A piece of a picture message's part: its whole size, and bytes from the
+/// asked offset.
+#[derive(Clone, PartialEq, Eq, uniffi::Record)]
+pub struct BackupPartChunk {
+    pub size: u64,
+    pub data: Vec<u8>,
+}
+
+// Rows carry message content: their Debug output names sizes only.
+impl std::fmt::Debug for BackupPartRow {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("BackupPartRow").field("id", &self.id).field("cols", &self.cols.len()).finish()
+    }
+}
+
+impl std::fmt::Debug for BackupRow {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("BackupRow")
+            .field("id", &self.id)
+            .field("cols", &self.cols.len())
+            .field("addrs", &self.addrs.len())
+            .field("parts", &self.parts.len())
+            .finish()
+    }
+}
+
+impl std::fmt::Debug for BackupPage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("BackupPage")
+            .field("readable", &self.readable)
+            .field("rows", &self.rows.len())
+            .finish()
+    }
+}
+
+impl std::fmt::Debug for BackupPartChunk {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("BackupPartChunk").field("size", &self.size).field("data", &self.data.len()).finish()
+    }
 }
 
 /// An outgoing MMS image attachment (`image/jpeg` or `image/png`).
@@ -1988,6 +2141,11 @@ pub struct Call {
     /// rings through. PCs following the phone's DND show no pop-up for it.
     #[uniffi(default = None)]
     pub quiet: Option<bool>,
+    /// With `Ringing`: this phone stopped ringing for the call (its volume
+    /// key, or a PC's Silence) while it still rings for the caller. PCs stop
+    /// their own ring and keep showing the call.
+    #[uniffi(default = false)]
+    pub silenced: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
@@ -2569,6 +2727,7 @@ impl From<core::DeviceKind> for DeviceKind {
             core::DeviceKind::Tablet => DeviceKind::Tablet,
             core::DeviceKind::Desktop => DeviceKind::Desktop,
             core::DeviceKind::Laptop => DeviceKind::Laptop,
+            core::DeviceKind::Server => DeviceKind::Server,
             core::DeviceKind::Unknown => DeviceKind::Unknown,
         }
     }
@@ -2581,6 +2740,7 @@ impl From<DeviceKind> for core::DeviceKind {
             DeviceKind::Tablet => core::DeviceKind::Tablet,
             DeviceKind::Desktop => core::DeviceKind::Desktop,
             DeviceKind::Laptop => core::DeviceKind::Laptop,
+            DeviceKind::Server => core::DeviceKind::Server,
             DeviceKind::Unknown => core::DeviceKind::Unknown,
         }
     }
@@ -3478,6 +3638,8 @@ pub trait Platform: Send + Sync {
     fn photo_thumbs(&self, ids: Vec<String>) -> Vec<PhotoThumb>;
     /// A PC asked to move these gallery items to the trash. Returns how many went.
     fn photo_delete(&self, ids: Vec<String>) -> u32;
+    /// Check for a missed idle broadcast before replaying a cellular call.
+    fn end_call_if_idle(&self, id: String) -> bool;
     /// A PC asked to answer, decline or silence call `id` (the call in
     /// progress). False if the phone couldn't.
     fn call_command(&self, id: String, command: CallCommand) -> bool;
@@ -3576,6 +3738,11 @@ pub trait Platform: Send + Sync {
     /// A PC asked for the apps it may open in windows (launchable ones);
     /// with `with_off`, also the launchable ones turned off, marked `off`.
     fn phone_apps(&self, with_off: bool) -> Vec<PhoneApp>;
+    /// A PC asked for every app of the phone's main user (#762), only when
+    /// this phone offers `mirror.apps.all`: preinstalled ones and ones
+    /// without an icon too, turned off and removed ones, each marked. No
+    /// icons needed.
+    fn all_phone_apps(&self) -> Vec<PhoneApp>;
     /// A PC asked for the latest conversations, newest first.
     fn sms_threads(&self, limit: u32) -> Vec<SmsThread>;
     /// A PC asked for a conversation's messages before `before` (Unix ms;
@@ -3628,6 +3795,14 @@ pub trait Platform: Send + Sync {
     fn sms_delete(&self, thread: String, messages: Vec<String>, before: Option<i64>) -> bool;
     /// A PC asked for a message's attachment; null when it's gone.
     fn sms_part(&self, id: String) -> Option<SmsPartData>;
+    /// A PC's backup asked for up to `limit` whole rows of `set` whose number
+    /// (`_id`) is greater than `after`, in increasing order (#755). Only reads.
+    /// `readable` false without the permission; null when reading failed.
+    fn backup_rows(&self, set: BackupSet, after: i64, limit: u32) -> Option<BackupPage>;
+    /// A PC's backup asked for a picture message part's bytes: its whole size
+    /// and at most `max` bytes from `offset` (none past the end); null when
+    /// it's gone or can't be read.
+    fn backup_part(&self, id: i64, offset: u64, max: u32) -> Option<BackupPartChunk>;
     /// A PC asked to change one of this phone's quick settings (`id`: `"dnd"`,
     /// `"ringer"`, `"flashlight"`, `"volume"`, `"brightness"`, `"wifi"`,
     /// `"bluetooth"`). False if the phone couldn't.
@@ -3705,6 +3880,9 @@ pub trait Platform: Send + Sync {
     /// A PC asked to delete `path` in this phone's storage (`confirmed`: the
     /// PC user confirmed permanent deletion if trash isn't available).
     fn storage_delete(&self, path: String, confirmed: bool) -> Result<(), StorageFailure>;
+    /// A PC asked for a small JPEG thumbnail (<= 32 KiB, ~256 px) of a photo or
+    /// video at `path` in this phone's storage (`storage.thumb`).
+    fn storage_thumb(&self, path: String) -> Result<Vec<u8>, StorageFailure>;
     /// A paired phone this device lets in uses it as its touchpad and
     /// keyboard target (#651). False when it couldn't take it (no Elevated).
     fn device_input(&self, peer: String, input: DeviceInput) -> bool;
@@ -3734,9 +3912,22 @@ impl std::fmt::Debug for FfiMirrorSink {
     }
 }
 
+impl FfiMirrorSink {
+    /// Called on the core's own task, not the event thread: an exception the
+    /// app's listener throws comes back as a panic, and must not end the task
+    /// before it tidies up after the stream.
+    fn deliver(&self, event: Event) {
+        let delivered =
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.listener.on_event(event)));
+        if delivered.is_err() {
+            tracing::error!("the app's event listener failed on a screen view event; carrying on");
+        }
+    }
+}
+
 impl core::MirrorSink for FfiMirrorSink {
     fn config(&self, config: core::MirrorConfig) {
-        self.listener.on_event(Event::PcMirrorConfig {
+        self.deliver(Event::PcMirrorConfig {
             id: self.id.clone(),
             codec: config.codec,
             width: config.width,
@@ -3746,11 +3937,11 @@ impl core::MirrorSink for FfiMirrorSink {
     }
 
     fn packet(&self, keyframe: bool, time_us: u64, data: Vec<u8>) {
-        self.listener.on_event(Event::PcMirrorFrame { id: self.id.clone(), keyframe, time_us, data });
+        self.deliver(Event::PcMirrorFrame { id: self.id.clone(), keyframe, time_us, data });
     }
 
     fn ended(&self) {
-        self.listener.on_event(Event::PcMirrorEnded { id: self.id.clone() });
+        self.deliver(Event::PcMirrorEnded { id: self.id.clone() });
     }
 }
 
@@ -3759,6 +3950,20 @@ struct PlatformAdapter(Arc<dyn Platform>, Arc<dyn EventListener>);
 impl std::fmt::Debug for PlatformAdapter {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("PlatformAdapter")
+    }
+}
+
+/// A backup row from the phone, its columns in name order.
+fn backup_row_to_core(row: BackupRow) -> core::backup::BackupRow {
+    core::backup::BackupRow {
+        id: row.id,
+        cols: row.cols.into_iter().collect(),
+        addrs: row.addrs.into_iter().map(|a| a.into_iter().collect()).collect(),
+        parts: row
+            .parts
+            .into_iter()
+            .map(|p| core::backup::BackupPartRow { id: p.id, cols: p.cols.into_iter().collect() })
+            .collect(),
     }
 }
 
@@ -4015,6 +4220,28 @@ impl core::Platform for PlatformAdapter {
                 user_id: a.user_id.filter(|&u| u > 0),
                 profile_kind: a.profile_kind,
                 off: with_off && a.off,
+                system: false,
+                removed: false,
+                no_launcher: false,
+            })
+            .collect())
+    }
+    fn all_phone_apps(&self) -> Result<Vec<core::PhoneApp>, String> {
+        Ok(self
+            .0
+            .all_phone_apps()
+            .into_iter()
+            .filter(|a| a.user_id.is_none_or(|u| u == 0))
+            .map(|a| core::PhoneApp {
+                pkg: a.pkg,
+                label: a.label,
+                icon: None,
+                user_id: None,
+                profile_kind: None,
+                off: a.off,
+                system: a.system,
+                removed: a.removed,
+                no_launcher: a.no_launcher,
             })
             .collect())
     }
@@ -4140,6 +4367,32 @@ impl core::Platform for PlatformAdapter {
     fn sms_part(&self, id: &str) -> Result<(String, Vec<u8>), String> {
         let part = self.0.sms_part(id.to_owned()).ok_or("it's gone")?;
         Ok((part.mime, part.data))
+    }
+    fn backup_rows(
+        &self,
+        set: core::backup::BackupSet,
+        after: i64,
+        limit: u32,
+    ) -> Result<Option<Vec<core::backup::BackupRow>>, String> {
+        let set = match set {
+            core::backup::BackupSet::Sms => BackupSet::Sms,
+            core::backup::BackupSet::Mms => BackupSet::Mms,
+            core::backup::BackupSet::Calls => BackupSet::Calls,
+        };
+        let page = self.0.backup_rows(set, after, limit).ok_or("couldn't read the rows")?;
+        if !page.readable {
+            return Ok(None);
+        }
+        Ok(Some(page.rows.into_iter().map(backup_row_to_core).collect()))
+    }
+    fn backup_part(&self, id: i64, offset: u64, max: u32) -> Result<(u64, Vec<u8>), String> {
+        let chunk = self.0.backup_part(id, offset, max).ok_or("it's gone")?;
+        let mut data = chunk.data;
+        data.truncate(max as usize);
+        Ok((chunk.size, data))
+    }
+    fn end_call_if_idle(&self, id: &str) -> bool {
+        self.0.end_call_if_idle(id.to_owned())
     }
     fn call_command(&self, id: &str, command: core::CallCommand) -> Result<(), String> {
         let command = match command {
@@ -4364,6 +4617,9 @@ impl core::Platform for PlatformAdapter {
     }
     fn storage_delete(&self, path: &str, confirmed: bool) -> Result<(), core::StorageError> {
         Ok(self.0.storage_delete(path.to_owned(), confirmed)?)
+    }
+    fn storage_thumb(&self, path: &str) -> Result<Vec<u8>, core::StorageError> {
+        Ok(self.0.storage_thumb(path.to_owned())?)
     }
     fn remote_input(&self, peer: &DeviceId, input: core::RemoteInput) -> Result<(), String> {
         let input = DeviceInput::from_core(input).ok_or("this device doesn't take that input")?;
@@ -5665,6 +5921,25 @@ impl NectarlinkNode {
             .await
     }
 
+    /// Steps the screen magnifier of a paired PC that offers
+    /// `input.magnifier`: `"in"`, `"out"` or `"off"`. `Unsupported` when that
+    /// PC can't zoom right now (a Mac with its zoom shortcuts off).
+    pub async fn remote_magnify(&self, id: String, action: String) -> Result<()> {
+        let id = parse_id(&id)?;
+        let action = match action.as_str() {
+            "in" => core::MagnifyAction::In,
+            "out" => core::MagnifyAction::Out,
+            "off" => core::MagnifyAction::Off,
+            _ => {
+                return Err(NectarlinkError::Internal {
+                    reason: format!("invalid magnifier step: {action}"),
+                });
+            }
+        };
+        let node = self.node.clone();
+        self.run(async move { Ok(node.remote_input(id, core::RemoteInput::Magnify { action }).await?) }).await
+    }
+
     /// Sends a presentation slide command (`"next"`, `"previous"`, `"start"`,
     /// `"stop"` or `"black"`) to a paired PC.
     pub async fn remote_slide(&self, id: String, action: String) -> Result<()> {
@@ -5828,6 +6103,18 @@ impl NectarlinkNode {
         self.run(async move {
             node.mirror_notice(id, session, core::MIRROR_NOTICE_INPUT_BLOCKED).await.map_err(Into::into)
         })
+        .await
+    }
+
+    /// This phone lit its own screen, which `pc_id` had turned off while it
+    /// mirrors it, on the phone (#1424): tells that PC why, so it shows the
+    /// screen on for the rest of this mirroring.
+    pub async fn mirror_screen_lit(&self, pc_id: String, why: ScreenLit) -> Result<()> {
+        let id = parse_id(&pc_id)?;
+        let node = self.node.clone();
+        self.run(
+            async move { node.mirror_notice(id, core::MIRROR_SCREEN, why.code()).await.map_err(Into::into) },
+        )
         .await
     }
 
@@ -6025,11 +6312,13 @@ impl NectarlinkNode {
 
     /// The phone's system stopped letting it reach the call's sound while the
     /// call went on: the sound is back on the phone, and the PC is told why.
-    pub async fn call_audio_lost(&self, pc_id: String) -> Result<()> {
+    /// `detail` is what the phone saw of it (which way failed and how), for
+    /// both devices' logs.
+    pub async fn call_audio_lost(&self, pc_id: String, detail: Option<String>) -> Result<()> {
         let id = parse_id(&pc_id)?;
         let node = self.node.clone();
         self.run(async move {
-            node.call_audio_lost(id).await;
+            node.call_audio_lost(id, detail).await;
             Ok(())
         })
         .await
@@ -6121,6 +6410,7 @@ impl NectarlinkNode {
             }),
             app: call.app,
             quiet: call.quiet,
+            silenced: call.silenced,
         };
         self.run(async move { Ok(node.call_changed(call).await?) }).await
     }
@@ -7227,6 +7517,20 @@ mod conversion_tests;
 mod tests {
     use super::*;
 
+    #[test]
+    fn deck_toggle_keeps_its_command_requirement() {
+        let tile = DeckTile::from(core::DeckTile {
+            id: "lights".into(),
+            label: "Lights".into(),
+            icon: "bolt".into(),
+            color: "amber".into(),
+            kind: "toggle".into(),
+            image: None,
+            needs_commands: true,
+        });
+        assert!(tile.needs_commands);
+    }
+
     /// Records what reaches it, and throws (as an app's exception would) on
     /// the thread change it's told to.
     struct Recorder {
@@ -7259,6 +7563,33 @@ mod tests {
         drop(tx);
         thread.join().unwrap();
         assert_eq!(*recorder.seen.lock().unwrap(), vec![sms("a"), Event::QueueChanged, sms("b"), sms("c")]);
+    }
+
+    #[test]
+    fn a_screen_view_sink_survives_an_exception_and_still_ends() {
+        struct ThrowsOnFrames(std::sync::Mutex<Vec<Event>>);
+        impl EventListener for ThrowsOnFrames {
+            fn on_event(&self, event: Event) {
+                if matches!(event, Event::PcMirrorFrame { .. }) {
+                    panic!("the app threw");
+                }
+                self.0.lock().unwrap().push(event);
+            }
+        }
+        let listener = Arc::new(ThrowsOnFrames(std::sync::Mutex::default()));
+        let sink = FfiMirrorSink { id: "pc".into(), listener: listener.clone() };
+        core::MirrorSink::packet(&sink, true, 1, vec![1, 2, 3]);
+        core::MirrorSink::ended(&sink);
+        assert_eq!(*listener.0.lock().unwrap(), vec![Event::PcMirrorEnded { id: "pc".into() }]);
+    }
+
+    #[test]
+    fn sound_configs_name_their_codec() {
+        let pcm = core::MirrorAudioConfig::from_cbor(&mirror_audio_config(48_000, 2)).unwrap();
+        assert!(pcm.is_valid());
+        let opus = core::MirrorAudioConfig::from_cbor(&mirror_opus_config(2)).unwrap();
+        assert!(opus.is_opus());
+        assert_eq!((opus.rate, opus.channels), (48_000, 2));
     }
 
     #[test]

@@ -57,6 +57,12 @@ Item {
         return list
     }
 
+    // An item by its objectName, also one a Repeater made: findChild walks
+    // the QObject tree, which doesn't hold a Repeater's delegates.
+    function named(item, name) {
+        return findAll(item.contentItem || item, it => it.objectName === name)[0] || null
+    }
+
     Window {
         id: other
         width: 80
@@ -102,6 +108,21 @@ Item {
             loader.active = false
             AppController.shelfNoActivate = false
             AppController.pointerHeld = false
+            Preferences.theme = "bloom"
+            Preferences.colorMode = "light"
+            Preferences.seed = ""
+        }
+
+        // Two quick taps on an item, so its TapHandler sees a double tap. Not
+        // mouseDoubleClickSequence: QtTest moves its mouse clock on by 500 ms
+        // after every release, past the double-click interval, so a TapHandler
+        // never counts a second mouse tap (it ignores the synthetic DblClick).
+        // Touch events carry real timestamps.
+        function doubleTap(item) {
+            for (let i = 0; i < 2; i++) {
+                touchEvent(item).press(0, item, item.width / 2, item.height / 2).commit()
+                touchEvent(item).release(0, item, item.width / 2, item.height / 2).commit()
+            }
         }
 
         function lastWatch() {
@@ -311,6 +332,11 @@ Item {
             tryVerify(() => root.calls("closeShelf").length === 1)
         }
 
+        function test_opening_the_shelf_puts_typing_in_search() {
+            const field = root.findAll(shelf.contentItem, item => item.objectName === "shelfSearch")[0]
+            tryVerify(() => field.activeFocus)
+        }
+
         function test_opens_without_focus_over_a_full_screen_app() {
             loader.active = false
             AppController.shelfCalls = []
@@ -436,6 +462,280 @@ Item {
             compare(root.calls("closeShelf").length, 0)
             AppController.pointerHeld = false
             tryVerify(() => root.calls("closeShelf").length === 1)
+        }
+
+        // Turning off the device label hides it under clips while keeping the time (#1280).
+        function test_device_label_setting_hides_device_but_keeps_time() {
+            const expectedTime = new Date(1765000000 * 1000).toLocaleString(Qt.locale(), Locale.ShortFormat)
+            verify(shelf.showClipDevice, "shown by default")
+            let details = root.findAll(shelf.contentItem, item => item.objectName === "shelfClipDetails" && item.visible)
+            compare(details.length, 6)
+            verify(details.every(item => item.text.indexOf("From Pixel") === 0 && item.text.indexOf(expectedTime) >= 0))
+
+            Preferences.shelfControls = '{"showClipDevice":false}'
+            verify(!shelf.showClipDevice)
+            details = root.findAll(shelf.contentItem, item => item.objectName === "shelfClipDetails" && item.visible)
+            compare(details.length, 6, "timestamp keeps every row visible")
+            for (let i = 0; i < details.length; i++)
+                compare(details[i].text, expectedTime)
+
+            const field = root.findAll(shelf.contentItem, item => item.objectName === "shelfSearch")[0]
+            field.text = "Pixel"
+            compare(shelf.historyRows.length, 0, "hidden device names don't match search")
+            Preferences.shelfControls = '{"showClipDevice":true}'
+            verify(shelf.historyRows.length > 0)
+            field.text = ""
+        }
+
+        // The configured delay maps to milliseconds; 0 (default) closes immediately (#1344).
+        function test_auto_close_delay_reads_configured_seconds() {
+            compare(shelf.autoCloseMs, 0)
+            const offered = [0, 5, 15, 30, 60, 300, 900]
+            for (let i = 0; i < offered.length; i++) {
+                Preferences.shelfControls = JSON.stringify({ autoCloseSeconds: offered[i] })
+                compare(shelf.autoCloseMs, offered[i] * 1000)
+            }
+        }
+
+        // During the auto-close delay the Shelf stays open and usable; coming back cancels it (#1344).
+        function test_auto_close_delay_waits_and_cancels_when_returning() {
+            shelf.keepOpen = false
+            shelf.autoCloseMs = 150
+            shelf.requestActivate()
+            tryVerify(() => shelf.active)
+
+            other.requestActivate()
+            tryVerify(() => other.active && !shelf.active)
+            tryVerify(() => shelf.autoClosePending)
+            compare(root.calls("closeShelf").length, 0, "stays open during the delay")
+
+            // Returning focus cancels the countdown.
+            shelf.requestActivate()
+            tryVerify(() => shelf.active)
+            verify(!shelf.autoClosePending)
+            wait(220)
+            compare(root.calls("closeShelf").length, 0)
+
+            // Leaving again restarts it and closes once it runs out.
+            other.requestActivate()
+            tryVerify(() => other.active && !shelf.active)
+            tryVerify(() => shelf.autoClosePending)
+            tryVerify(() => root.calls("closeShelf").length === 1, 1000)
+        }
+
+        function test_focus_lost_during_native_drag_closes_after_drag() {
+            shelf.keepOpen = false
+            shelf.nativeDragActive = true
+            other.requestActivate()
+            tryVerify(() => other.active && !shelf.active)
+            compare(root.calls("closeShelf").length, 0)
+            shelf.nativeDragActive = false
+            tryVerify(() => root.calls("closeShelf").length === 1)
+        }
+
+        function test_cancelled_hover_drag_keeps_the_close_delay() {
+            const drag = Qt.createQmlObject('import QtQuick; Item { x: 30; y: 30; width: 5; height: 5 }',
+                                           shelf.contentItem)
+            shelf.keepOpen = false
+            shelf.autoCloseMs = 150
+            other.requestActivate()
+            tryVerify(() => shelf.autoClosePending)
+            drag.Drag.active = true
+            tryVerify(() => drag.Drag.target !== null)
+            wait(210)
+            verify(shelf.autoClosePending)
+            drag.Drag.cancel()
+            tryVerify(() => root.calls("closeShelf").length === 1, 1000)
+        }
+
+        // A pinned Shelf ignores the auto-close delay, and pinning during a countdown cancels it (#1344).
+        function test_pinned_shelf_ignores_auto_close_delay() {
+            shelf.keepOpen = true
+            shelf.autoCloseMs = 100
+            shelf.requestActivate()
+            tryVerify(() => shelf.active)
+            other.requestActivate()
+            tryVerify(() => other.active && !shelf.active)
+            wait(180)
+            verify(!shelf.autoClosePending)
+            compare(root.calls("closeShelf").length, 0)
+
+            shelf.keepOpen = false
+            shelf.requestActivate()
+            tryVerify(() => shelf.active)
+            other.requestActivate()
+            tryVerify(() => shelf.autoClosePending)
+            shelf.keepOpen = true
+            verify(!shelf.autoClosePending)
+            wait(180)
+            compare(root.calls("closeShelf").length, 0)
+        }
+
+        // Esc and the Close button still close the Shelf at once even with a long delay (#1344).
+        function test_close_button_and_esc_close_immediately_during_delay() {
+            shelf.keepOpen = false
+            Preferences.shelfControls = '{"autoCloseSeconds":900}'
+            compare(shelf.autoCloseMs, 900000)
+            const closeBtn = findChild(shelf, "shelfClose")
+            verify(closeBtn)
+            closeBtn.clicked()
+            compare(root.calls("closeShelf").length, 1)
+
+            loader.active = false
+            AppController.shelfCalls = []
+            loader.active = true
+            tryVerify(() => loader.item && loader.item.visible)
+            shelf.keepOpen = false
+            compare(shelf.autoCloseMs, 900000)
+            const cancel = findChild(shelf, "shelfCancelShortcut")
+            verify(cancel && cancel.enabled)
+            cancel.activated()
+            compare(root.calls("closeShelf").length, 1)
+        }
+
+        // Over a full-screen app (noActivate), clicking outside starts the delay without
+        // restarting it on later outside clicks; interacting cancels it and resumes watching (#1344).
+        function test_no_activate_shelf_uses_auto_close_delay() {
+            loader.active = false
+            AppController.shelfCalls = []
+            AppController.shelfNoActivate = true
+            loader.active = true
+            tryVerify(() => loader.item && loader.item.visible)
+            leaveShelfUnfocused()
+            shelf.autoCloseMs = 150
+            shelf.keepOpen = false
+            tryVerify(() => lastWatch() === true)
+
+            AppController.shelfPressedAway()
+            verify(shelf.autoClosePending)
+            tryVerify(() => lastWatch() === false, 500, "stops watching outside clicks during countdown")
+            compare(root.calls("closeShelf").length, 0)
+
+            // Using the Shelf cancels the countdown and resumes watching.
+            shelf.copyHistoryClip("r1")
+            verify(!shelf.autoClosePending)
+            tryVerify(() => lastWatch() === true)
+            wait(220)
+            compare(root.calls("closeShelf").length, 0)
+
+            // A later click outside runs the delay to completion.
+            AppController.shelfPressedAway()
+            verify(shelf.autoClosePending)
+            tryVerify(() => root.calls("closeShelf").length === 1, 1000)
+        }
+
+        // External drags unwind pointer delivery via Qt.callLater before running the nested OS
+        // drag loop, refuse re-entrant drags, and skip starting if the Shelf closes first (#1354).
+        function test_native_drag_defers_past_pointer_delivery() {
+            shelf.nativeDrag("clip", "r1", "a plain note")
+            verify(shelf.nativeDragActive, "marks drag active before unwinding")
+            compare(root.calls("startShelfDrag").length, 0, "does not enter OS drag synchronously")
+
+            // A second drag queued while the first is pending is ignored.
+            shelf.nativeDrag("clip", "r2", "https://example.com/page")
+            tryVerify(() => root.calls("startShelfDrag").length === 1, 1000)
+            compare(root.calls("startShelfDrag")[0].args, ["clip", "r1", "a plain note"])
+            verify(!shelf.nativeDragActive, "clears active flag after drag ends")
+
+            // Closing before the deferred callback runs cancels the drag cleanly.
+            AppController.shelfCalls = []
+            shelf.nativeDrag("file", "/tmp/a.txt", "a.txt")
+            verify(shelf.nativeDragActive)
+            shelf.dismiss()
+            tryVerify(() => !shelf.nativeDragActive, 1000)
+            compare(root.calls("startShelfDrag").length, 0)
+        }
+
+        // Double-clicking a clipboard history item copies it (text, link, image and live clip),
+        // while single-clicking leaves it alone (#1285).
+        function test_double_click_copies_clipboard_history_item() {
+            const pinnedRow = root.named(shelf, "shelfClipPreview_p1")
+            const textRow = root.named(shelf, "shelfClipPreview_r1")
+            verify(pinnedRow && textRow)
+            waitForRendering(textRow)
+
+            // Single click does not copy (click a different row so the next double-click stays separate).
+            mouseClick(pinnedRow)
+            compare(root.calls("copyClip").length, 0)
+
+            // Double-click copies a text clip.
+            doubleTap(textRow)
+            compare(root.calls("copyClip").map(call => call.args), [["r1"]])
+
+            // Filter to images so the image clip sits at the top of the viewport, then double-click it.
+            shelf.filter = "images"
+            const imageRow = root.named(shelf, "shelfClipPreview_r3")
+            verify(imageRow)
+            waitForRendering(imageRow)
+            doubleTap(imageRow)
+            compare(root.calls("copyClip").map(call => call.args), [["r1"], ["r3"]])
+
+            // Respects closeOnCopy when the Shelf is not pinned open.
+            shelf.filter = "all"
+            const closeRow = root.named(shelf, "shelfClipPreview_p1")
+            verify(closeRow)
+            waitForRendering(closeRow)
+            Preferences.shelfControls = '{"closeOnCopy":true}'
+            shelf.keepOpen = false
+            doubleTap(closeRow)
+            compare(root.calls("closeShelf").length, 1)
+
+            // With history empty, double-clicking the live clipboard item copies it too.
+            loader.active = false
+            AppController.shelfCalls = []
+            Preferences.shelfControls = "{}"
+            AppController.clipboardHistory = "[]"
+            const live = JSON.parse(root.shelfJson("d1"))
+            live.currentClip = { id: "", kind: "text", text: "live clip", imageDataUrl: "", deviceName: "This PC" }
+            AppController.shelfItems = JSON.stringify(live)
+            loader.active = true
+            tryVerify(() => loader.item && loader.item.visible)
+            shelf.keepOpen = true
+            const liveRow = root.named(shelf, "shelfClipPreview_live")
+            verify(liveRow)
+            waitForRendering(liveRow)
+            doubleTap(liveRow)
+            compare(root.calls("activateShelfItem").map(call => call.args), [["clip", "copy", ""]])
+        }
+
+        // The active filter pill has a clear selected look on every theme (#1296).
+        function test_active_filter_pill_shows_selected_state_across_themes() {
+            const allChip = root.named(shelf, "shelfFilterChip_all")
+            const textChip = root.named(shelf, "shelfFilterChip_text")
+            verify(allChip && textChip)
+
+            const cases = [
+                { theme: "bloom", mode: "light", seed: "honey" },
+                { theme: "bloom", mode: "dark", seed: "honey" },
+                { theme: "bloom", mode: "light", seed: "black" },
+                { theme: "bloom", mode: "dark", seed: "black" },
+                { theme: "hive", mode: "light", seed: "" },
+                { theme: "hive", mode: "dark", seed: "" },
+                { theme: "fluent", mode: "light", seed: "" },
+                { theme: "fluent", mode: "dark", seed: "" },
+                { theme: "graphite", mode: "light", seed: "" },
+                { theme: "graphite", mode: "dark", seed: "" },
+                { theme: "glass", mode: "dark", seed: "" }
+            ]
+            for (const c of cases) {
+                Preferences.theme = c.theme
+                Preferences.colorMode = c.mode
+                Preferences.seed = c.seed
+                shelf.filter = "all"
+                verify(allChip.selected && !textChip.selected)
+                verify(!Qt.colorEqual(allChip.color, textChip.color),
+                    c.theme + " " + c.mode + " " + c.seed + ": selected chip fill differs from unselected")
+                if (c.theme !== "glass") {
+                    verify(allChip.border.width > 0,
+                        c.theme + " " + c.mode + ": selected chip has a visible border")
+                }
+
+                // Clicking another filter pill moves the selected look to it.
+                textChip.clicked()
+                compare(shelf.filter, "text")
+                verify(textChip.selected && !allChip.selected)
+                verify(!Qt.colorEqual(textChip.color, allChip.color))
+            }
         }
     }
 }

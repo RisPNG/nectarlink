@@ -65,6 +65,11 @@ pub mod qobject {
         #[qproperty(i32, untrashable)]
         /// Why the path typed in the path bar wasn't opened ("" for nothing to say).
         #[qproperty(QString, path_problem, cxx_name = "pathProblem")]
+        /// Bumped whenever loaded thumbnails for the folder shown change.
+        #[qproperty(i32, thumb_revision, cxx_name = "thumbRevision")]
+        /// The phone's paths whose copies are here to drag onto the PC, as a
+        /// JSON list (#1389).
+        #[qproperty(QString, drag_ready, cxx_name = "dragReady")]
         type PhoneFiles = super::PhoneFilesRust;
     }
 
@@ -147,6 +152,30 @@ pub mod qobject {
         /// Stops the job running.
         #[qinvokable]
         fn stop(self: &PhoneFiles);
+        /// The loaded `file:` URL for a thumbnail in the folder shown, or `""`.
+        #[qinvokable]
+        #[cxx_name = "thumbFor"]
+        fn thumb_for(self: &PhoneFiles, path: &QString) -> QString;
+        /// Requests a thumbnail for a visible photo or video row (`""` while loading,
+        /// or a `file:` URL right away when already loaded).
+        #[qinvokable]
+        #[cxx_name = "needThumb"]
+        fn need_thumb(self: &PhoneFiles, path: &QString) -> QString;
+        /// Cancels any queued or in-flight thumbnail request for a row leaving view.
+        #[qinvokable]
+        #[cxx_name = "dropThumb"]
+        fn drop_thumb(self: &PhoneFiles, path: &QString);
+        /// Brings the files and folders at `paths` over, so they can be
+        /// dragged onto the PC (a job, with its progress and Stop).
+        #[qinvokable]
+        #[cxx_name = "prepareDrag"]
+        fn prepare_drag(self: &PhoneFiles, paths: &QStringList);
+        /// The system drag of `paths`, once they're here: whether they were
+        /// dropped somewhere. Call it outside a pointer event's delivery
+        /// (`Qt.callLater`): it runs its own event loop until the drop.
+        #[qinvokable]
+        #[cxx_name = "startDrag"]
+        fn start_drag(self: &PhoneFiles, paths: &QStringList) -> bool;
     }
 }
 
@@ -177,6 +206,8 @@ pub struct PhoneFilesRust {
     job_bytes_done: f64,
     untrashable: i32,
     path_problem: QString,
+    thumb_revision: i32,
+    drag_ready: QString,
     /// What was last shown, to skip refreshes that change nothing.
     last: Option<phone_files::View>,
 }
@@ -207,6 +238,7 @@ impl cxx_qt::Initialize for qobject::PhoneFiles {
         self.as_mut().set_crumbs(QString::from("[]"));
         self.as_mut().set_places(QString::from("[]"));
         self.as_mut().set_rows(QString::from("[]"));
+        self.as_mut().set_drag_ready(QString::from("[]"));
         self.as_mut().set_sort(QString::from("name"));
         super::subscribe(self.qt_thread(), Changes::PHONE_FILES | Changes::CAPABILITIES, Self::update_view);
         self.update_view();
@@ -253,6 +285,11 @@ impl qobject::PhoneFiles {
         self.as_mut().set_job_bytes_done(view.job_bytes_done as f64);
         self.as_mut().set_untrashable(count(view.untrashable));
         self.as_mut().set_path_problem(QString::from(&view.path_problem));
+        self.as_mut().set_thumb_revision((view.thumb_revision & 0x7fff_ffff) as i32);
+        if last.as_ref().is_none_or(|l| l.drag_ready != view.drag_ready) {
+            let ready = serde_json::to_string(&view.drag_ready).unwrap_or_else(|_| "[]".into());
+            self.as_mut().set_drag_ready(QString::from(&ready));
+        }
         self.as_mut().rust_mut().last = Some(view);
     }
 
@@ -338,5 +375,32 @@ impl qobject::PhoneFiles {
 
     pub fn stop(&self) {
         phone_files::stop();
+    }
+
+    pub fn thumb_for(&self, path: &QString) -> QString {
+        QString::from(&phone_files::thumb_for(&String::from(path)))
+    }
+
+    pub fn need_thumb(&self, path: &QString) -> QString {
+        QString::from(&phone_files::need_thumb(String::from(path)))
+    }
+
+    pub fn drop_thumb(&self, path: &QString) {
+        phone_files::drop_thumb(&String::from(path));
+    }
+
+    pub fn prepare_drag(&self, paths: &QStringList) {
+        phone_files::prepare_drag(strings(paths));
+    }
+
+    pub fn start_drag(&self, paths: &QStringList) -> bool {
+        let Some(copies) = phone_files::drag_copies(&strings(paths)) else { return false };
+        let copies: Vec<String> = copies.iter().map(|p| p.to_string_lossy().into_owned()).collect();
+        // The drag runs its own event loop until the drop: the list's
+        // refreshes wait for it to end.
+        phone_files::set_dragging(true);
+        let dropped = crate::bridge::native::ffi::start_external_drag_files(&copies);
+        phone_files::set_dragging(false);
+        dropped
     }
 }

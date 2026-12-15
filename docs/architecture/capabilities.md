@@ -93,6 +93,7 @@ pub enum UnsupportedReason {
     WindowsTooOld { needs_build: u32 },
     NotOnThisDevice,                   // right power level, still not offered (hardware/OEM)
     HarmonyOs,                         // Assist needed, and the phone says its system won't run it
+    Headless,                          // the PC is a server without a screen (#731)
 }
 ```
 
@@ -104,6 +105,9 @@ pub enum UnsupportedReason {
   upgrade. `Power(Assist)` on a phone that announces
   `input.assist_blocked` (HarmonyOS 5 and later, #541) is impossible:
   `HarmonyOs`.
+- `Cap`, `Peer`, `Here` on a server (`DeviceKind::Server`, #731): what it
+  doesn't announce is impossible, `Headless`. Nothing installs or turns it
+  on there, so the apps hide it instead of offering an update or an add-on.
 - `AndroidAtLeast` / `WindowsBuildAtLeast`: an older OS can't be fixed, so the
   requirement is impossible. An unparseable version doesn't block anything.
 - `Path`, `DeviceToggle`, `PowerAtLeast`: give the matching upgrade.
@@ -131,7 +135,15 @@ pub enum UnsupportedReason {
 
 A pair that isn't one phone (or tablet) and one desktop (or laptop) has every
 feature Unsupported (`DeviceKinds`). An `Unknown` device kind falls back to
-the OS (`android` → phone, `windows`/`macos` → desktop).
+the OS (`android` → phone, `windows`/`macos`/`linux` → desktop).
+
+A server (`nectarlink daemon`, #731) counts as a desktop. With a phone, only
+the features in `HEADLESS_FEATURES` apply: `device.find_phone`,
+`device.battery`, `device.links_to_phone`, `clipboard.pc_to_phone`,
+`files.send`, and `clipboard.auto_phone_to_pc` when the server announces
+`clip.write`. Every other phone and PC feature is Unsupported (`Headless`),
+whatever is announced. Apps before 0.1.7 read `server` as `Unknown` and so
+treat it as a PC, gated by what it announces.
 
 Two Android devices (a phone and a tablet, or two phones) get the features
 of `ANDROID_PAIR_FEATURES` instead, from this device's side: `pair.battery`
@@ -164,11 +176,17 @@ a message of its own. A core test keeps the list in step with `FEATURES`.
 
 ## Per-device toggles
 
-`notifications`, `messages`, `calls`, `contacts`, `clipboard`, `files`,
+`DEVICE_TOGGLES` (`core/nectarlink-core/src/features.rs`) defines 24 per-device
+policy toggles — 17 on by default (`notifications`, `messages`, `calls`,
+`call_audio`, `contacts`, `clipboard`, `clipboard_receive`, `files`, `links`,
 `media`, `photos`, `recordings`, `toggles`, `pc_actions`, `mirroring`,
-`webcam` (on by default) and `storage`, `remote_input`, `commands`, `remote_files` (off by default). Toggles are this
-device's policy for that peer and are stored locally, so a feature the PC
-user switched off is Locked on the PC while the phone may still show it as
+`webcam`, `mic`) and 7 off by default (`storage`, `pc_mirror`, `remote_input`,
+`commands`, `remote_files`, `unlock`, `backup`). Toggles are this device's
+local policy settings for a peer (distinct from wire capabilities in
+`hello.caps`, which declare what a device can technically provide) and are
+stored locally in `peer_toggles` (with enabled switches shared via
+`hello.update.allows` where `PhoneAllows` applies). A feature the PC user
+switched off is Locked on the PC while the phone may still show it as
 Available. Everything else in the matrix is identical on both devices.
 
 ## Examples (phone at Basic, all Basic permissions granted)
@@ -181,8 +199,10 @@ Available. Everything else in the matrix is identical on both devices.
 | `mirroring.control` | phone `mirror.capture`, `mirror.input` (Assist) | None | Locked → Assist · ~1 min |
 | `mirroring.app_windows` | phone `mirror.virtual_display` (Elevated), Elevated, Android ≥ 11 | None | Locked → Elevated |
 | `mirroring.app_manage` | phone `mirror.apps.manage` (Elevated), toggle `mirroring` | None | Locked → Elevated |
+| `mirroring.app_list_all` | phone `mirror.apps.all` (Elevated), toggle `mirroring` | None | Locked → Elevated |
 | `mirroring.key_mapping` | phone `mirror.capture`, `mirror.touch.multi` (Elevated), desktop `mirror.view`, toggle `mirroring` | None | Locked → Elevated |
 | `camera.webcam` | phone `camera.stream` (camera permission), desktop `camera.virtual`, desktop `addon.vcam`, Windows build ≥ 22000, toggle `webcam` | None | Locked → install virtual camera · ~1 min |
+| `camera.webcam_screen` | phone `mirror.capture`, desktop `camera.screen`, `camera.virtual`, `mirror.view`, toggles `webcam` and `mirroring` | None | Available |
 | `media.play_on_phone` | desktop `media.stream`, phone `media.watch`, toggle `media` | None | Available |
 | `media.phone_mic` | phone `mic.stream`, desktop `mic.listen`, toggle `mic` | None | Available |
 

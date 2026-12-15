@@ -91,6 +91,10 @@ Item {
             Preferences.nectarIslandSize = 100
             Preferences.textSize = 100
             Preferences.nectarIslandStepAside = true
+            Preferences.nectarIslandShow = "activity"
+            Preferences.nectarIslandSmall = false
+            island.briefMs = 5000
+            island.briefShown = false
             AppController.workAreaForTest = null
             island.workArea = AppController.workArea()
             AppController.islandAwareForTest = false
@@ -203,6 +207,35 @@ Item {
                 verify(!island.visible, "the banner rings instead")
                 compare(AppController.menuBarLive.kind, "ringing")
             } finally {
+                ring(false)
+            }
+        }
+
+        function test_a_ringing_call_can_be_silenced_from_the_island_until_it_is() {
+            PhoneCall.caller = "Ana"
+            PhoneCall.silences = 0
+            ring(true)
+            try {
+                tryVerify(() => island.visible)
+                tryCompare(island, "expanded", true, 1500)
+                waitForRendering(island.contentItem)
+                const silence = root.findByObjectName(island.contentItem, "islandSilence")
+                verify(silence, "a Silence button beside Answer")
+                tryVerify(() => silence.visible && silence.width > 0)
+                compare(silence.Accessible.name, "Silence")
+                waitForRendering(silence)
+                mouseClick(silence)
+                compare(PhoneCall.silences, 1)
+                // Silenced here or on the phone: still ringing for the caller, nothing more to silence.
+                PhoneCall.silenced = true
+                verify(!silence.visible)
+                PhoneCall.silenced = false
+                // A call in an app rings with the app's own sound, which the phone can't silence.
+                PhoneCall.app = "WhatsApp"
+                verify(!silence.visible)
+            } finally {
+                PhoneCall.app = ""
+                PhoneCall.silenced = false
                 ring(false)
             }
         }
@@ -639,13 +672,16 @@ Item {
 
         // On Windows the window is cut tight to the pill (no clear halo band
         // around it), so a PC that draws clear pixels black shows no ring.
+        // The pill itself is solid there, so its own smooth edge is the
+        // Island's edge (#1349).
         function test_the_window_is_cut_to_the_pill_on_windows() {
             const pill = root.findByObjectName(island.contentItem, "islandPill")
             const halo = root.findByObjectName(island.contentItem, "islandHalo")
-            const back = root.findByObjectName(island.contentItem, "islandBack")
             const region = regionOf(island)
             verify(region, "the InputRegion")
-            verify(halo !== null && back !== null)
+            verify(halo !== null)
+            verify(root.findByObjectName(island.contentItem, "islandBack") === null,
+                   "no square backing behind the pill to show past its round ends")
             for (const open of [false, true]) {
                 ring(open)
                 const cut = island.pillCut
@@ -657,15 +693,12 @@ Item {
                     compare(region.rect, cut, "follows the pill, open: " + open)
                     compare(region.radius, cut.height / 2, "a pill's round ends")
                     verify(!halo.visible, "outer clear halo is hidden on Windows")
-                    if (open)
-                        verify(back.visible, "opaque backing sits behind the pill on Windows")
+                    compare(pill.color.a, 1, "the pill is solid where the window is cut to it")
                 } else {
                     compare(region.rect, island.inputRect)
                     compare(region.radius, 0)
-                    if (open) {
+                    if (open)
                         verify(halo.visible)
-                        verify(!back.visible)
-                    }
                 }
             }
             ring(false)
@@ -748,7 +781,14 @@ Item {
                     const tag = size + " " + where
                     fuzzyCompare(br.x - tl.x, pill.width * size / 100, 0.01, tag + ": the pill is scaled")
                     verify(containsRect(island.inputRect, tl.x, tl.y, br.x - tl.x, br.y - tl.y), tag + ": takes clicks")
-                    verify(containsRect(island.pillCut, tl.x, tl.y, br.x - tl.x, br.y - tl.y), tag + ": not cut away")
+                    // Exactly the scaled pill, not rounded out to whole
+                    // pixels: the cut leaves room for its smooth edge in the
+                    // screen's own pixels (#1349).
+                    const cut = island.pillCut
+                    fuzzyCompare(cut.x, tl.x, 0.001, tag + ": cut at the pill's left")
+                    fuzzyCompare(cut.y, tl.y, 0.001, tag + ": cut at the pill's top")
+                    fuzzyCompare(cut.width, br.x - tl.x, 0.001, tag + ": cut to the pill's width")
+                    fuzzyCompare(cut.height, br.y - tl.y, 0.001, tag + ": cut to the pill's height")
                 }
             }
         }
@@ -1241,10 +1281,8 @@ Item {
                 mouseMove(pill, pill.width / 2, pill.height / 2)
                 tryCompare(island, "expanded", true, 1500)
 
-                // Wait well past the normal toast timeout while hovering: stays visible.
-                wait(180)
+                tryCompare(island, "notificationToastExpired", true, 1500)
                 compare(island.mode, "notification", "notification stays while hovered")
-                verify(island.notificationToastExpired)
 
                 // Leaving hover dismisses it cleanly after the short leave grace.
                 mouseMove(island.contentItem, 0, 0)
@@ -1272,9 +1310,8 @@ Item {
                 mouseMove(pill, pill.width / 2, pill.height / 2)
                 tryCompare(island, "expanded", true, 1500)
 
-                wait(180)
+                tryCompare(island, "transferDoneExpired", true, 1500)
                 compare(island.mode, "transfer", "finished transfer banner stays while hovered")
-                verify(island.transferDoneExpired)
 
                 mouseMove(island.contentItem, 0, 0)
                 tryCompare(island, "mode", "idle", 1500)
@@ -1303,6 +1340,22 @@ Item {
             } finally {
                 NotificationList.alertCount = 0
                 NotificationList.count = 0
+            }
+        }
+
+        function test_rtl_marquee_starts_at_the_right_edge() {
+            island.LayoutMirroring.enabled = true
+            AppController.reduceMotion = false
+            try {
+                player("phone", "spotify", "Song ".repeat(30))
+                island.recomputeMedia()
+                const title = root.findByObjectName(island.contentItem, "compactTitleTxt")
+                tryVerify(() => title.parent.shouldMarquee && title.parent.width > 0)
+                fuzzyCompare(title.x + title.width, title.parent.width, 1)
+                tryVerify(() => title.x + title.width > title.parent.width + 1, 4000)
+            } finally {
+                island.LayoutMirroring.enabled = Qt.application.layoutDirection === Qt.RightToLeft
+                AppController.reduceMotion = true
             }
         }
 
@@ -1435,6 +1488,272 @@ Item {
                 island.layerShellActive = false
                 Preferences.nectarIslandEdge = "top"
                 Preferences.nectarIslandPosition = "center"
+            }
+        }
+        // #1310: when it shows. "Always" waits with the phone's name and takes
+        // clicks; back on "while something's on" it goes with nothing on.
+        function test_set_to_always_it_waits_with_nothing_on() {
+            compare(island.mode, "idle")
+            verify(!island.visible)
+            Preferences.nectarIslandShow = "always"
+            compare(island.mode, "ready")
+            tryCompare(island, "visible", true)
+            verify(!passesClicks(), "a click on it opens NectarLink")
+            compare(island.peeking, false, "waiting isn't news")
+            player("phone", "spotify", "Song")
+            island.recomputeMedia()
+            compare(island.mode, "media", "what's on comes first")
+            MediaList.clear()
+            island.pausedKeepMs = 0
+            island.recomputeMedia()
+            tryCompare(island, "mode", "ready")
+            Preferences.nectarIslandShow = "activity"
+            compare(island.mode, "idle")
+            tryCompare(island, "visible", false)
+        }
+
+        // In the menu bar the card opens on its own terms: never "ready".
+        function test_always_doesnt_apply_in_the_menu_bar() {
+            inTheMenuBar()
+            Preferences.nectarIslandShow = "always"
+            compare(island.showWhen, "activity")
+            compare(island.mode, "idle")
+        }
+
+        // "Briefly": a new song shows it for a moment, then it's out of sight
+        // until the next one.
+        function test_briefly_pauses_cover_checks_and_bars_until_the_next_song() {
+            AppController.islandAwareForTest = true
+            AppController.reduceMotion = false
+            try {
+                Preferences.nectarIslandShow = "brief"
+                player("phone", "spotify", "Song")
+                island.recomputeMedia()
+                tryCompare(island, "eqRunning", true)
+                tryVerify(() => AppController.lastIslandCoverArea !== null)
+                island.briefShown = false
+                AppController.lastIslandCoverArea = null
+                wait(300)
+                compare(AppController.lastIslandCoverArea, null)
+                verify(!island.eqRunning)
+                MediaList.setProperty(0, "title", "Next Song")
+                island.recomputeMedia()
+                tryVerify(() => AppController.lastIslandCoverArea !== null)
+                tryCompare(island, "eqRunning", true)
+            } finally {
+                AppController.reduceMotion = true
+            }
+        }
+
+        function test_briefly_shows_a_new_song_for_a_moment() {
+            island.briefMs = 150
+            Preferences.nectarIslandShow = "brief"
+            tryCompare(island, "briefHidden", false)
+            tryCompare(island, "briefHidden", true, 2000)
+            player("phone", "spotify", "Song")
+            island.recomputeMedia()
+            compare(island.mode, "media")
+            compare(island.briefHidden, false, "a song starting shows it")
+            tryCompare(island, "visible", true)
+            verify(!passesClicks())
+            tryCompare(island, "briefHidden", true, 2000)
+            verify(passesClicks(), "out of sight, it lets clicks through")
+            if (!island.keepsPlace)
+                tryCompare(island, "visible", false)
+            MediaList.setProperty(0, "title", "Next Song")
+            island.recomputeMedia()
+            compare(island.briefHidden, false, "the next song shows it again")
+            tryCompare(island, "visible", true)
+            tryCompare(island, "briefHidden", true, 2000)
+            // Playing again after a pause shows it too.
+            MediaList.setProperty(0, "playing", false)
+            island.recomputeMedia()
+            MediaList.setProperty(0, "playing", true)
+            island.recomputeMedia()
+            compare(island.briefHidden, false, "playing again shows it")
+        }
+
+        function test_briefly_keeps_a_call_shown() {
+            island.briefMs = 100
+            Preferences.nectarIslandShow = "brief"
+            tryCompare(island, "briefHidden", true, 2000)
+            ring(true)
+            try {
+                compare(island.mode, "call")
+                compare(island.briefHidden, false)
+                tryCompare(island, "visible", true)
+                PhoneCall.ringing = false
+                wait(300)
+                compare(island.briefHidden, false, "an answered call stays shown")
+                verify(island.visible)
+            } finally {
+                ring(false)
+            }
+        }
+
+        function test_briefly_waits_for_the_pointer_to_leave() {
+            island.briefMs = 100
+            Preferences.nectarIslandShow = "brief"
+            player("phone", "spotify", "Song")
+            island.recomputeMedia()
+            // Claimed with the pointer on it, as over a window (#949).
+            island.claimed = true
+            island.awayMs = 0
+            verify(island.pointerOnPill)
+            wait(400)
+            compare(island.briefHidden, false, "not taken away while in use")
+            island.claimed = false
+            tryCompare(island, "briefHidden", true, 2000)
+        }
+
+        // "Small pill": small on any system, taking clicks where the small pill
+        // is; something new shows it whole for a moment.
+        function test_small_pill_all_the_time() {
+            Preferences.nectarIslandSmall = true
+            island.peekMs = 200
+            player("phone", "spotify", "Song")
+            island.recomputeMedia()
+            tryCompare(island, "peeking", false, 2000)
+            verify(island.small)
+            compare(island.cover, 0, "nothing under it")
+            verify(!passesClicks(), "it takes clicks")
+            const pill = root.findByObjectName(island.contentItem, "islandPill")
+            tryCompare(pill, "width", island.smallPill.width)
+            compare(island.inputRect, island.toWindow(island.pillInputRect("center", 400, 104, false, false, true)),
+                    "clicks only where the small pill is")
+            MediaList.setProperty(0, "title", "Next Song")
+            island.recomputeMedia()
+            compare(island.peeking, true)
+            verify(!island.small, "a new song shows it whole")
+            tryCompare(island, "small", true, 2000)
+            ring(true)
+            try {
+                verify(!island.small, "a ringing call is whole")
+                verify(island.expanded)
+            } finally {
+                ring(false)
+            }
+            Preferences.nectarIslandSmall = false
+            verify(!island.small)
+        }
+
+        function test_compact_and_expanded_media_controls_are_accessible() {
+            Preferences.nectarIslandPcMedia = true
+            player("local", "spotify", "On the PC")
+            player("phone1", "music", "On the phone")
+            island.recomputeMedia()
+            tryVerify(() => island.visible)
+            compare(island.mode, "media")
+            compare(island.expanded, false)
+
+            const cPlay = root.findByObjectName(island.contentItem, "compactMediaPlayPauseButton")
+            const cNext = root.findByObjectName(island.contentItem, "compactMediaNextButton")
+            const eSwitch = root.findByObjectName(island.contentItem, "islandSwitchSource")
+            const ePrev = root.findByObjectName(island.contentItem, "expandedMediaPrevButton")
+            const ePlay = root.findByObjectName(island.contentItem, "expandedMediaPlayPauseButton")
+            const eNext = root.findByObjectName(island.contentItem, "expandedMediaNextButton")
+            verify(cPlay && cNext && eSwitch && ePrev && ePlay && eNext)
+
+            // Compact media controls: state-aware names and press actions.
+            compare(cPlay.Accessible.role, Accessible.Button)
+            compare(cPlay.Accessible.name, "Pause")
+            compare(cNext.Accessible.role, Accessible.Button)
+            compare(cNext.Accessible.name, "Next track")
+
+            // Expanded buttons ignore pressAction while collapsed.
+            ePlay.Accessible.pressAction()
+            compare(MediaList.lastCommands.length, 0)
+
+            cPlay.Accessible.pressAction()
+            cNext.Accessible.pressAction()
+            compare(MediaList.lastCommands.length, 2)
+            compare(MediaList.lastCommands[0].action, "pause")
+            compare(MediaList.lastCommands[1].action, "next")
+
+            // Expanded media controls via the menu-bar card (expanded = true).
+            MediaList.lastCommands = []
+            inTheMenuBar()
+            AppController.islandPanelToggled()
+            verify(island.visible && island.expanded)
+
+            compare(eSwitch.Accessible.role, Accessible.Button)
+            compare(eSwitch.Accessible.name, "Switch to the next player")
+            compare(ePrev.Accessible.role, Accessible.Button)
+            compare(ePrev.Accessible.name, "Previous track")
+            compare(ePlay.Accessible.role, Accessible.Button)
+            compare(ePlay.Accessible.name, "Pause")
+            compare(eNext.Accessible.role, Accessible.Button)
+            compare(eNext.Accessible.name, "Next track")
+
+            // Compact buttons ignore pressAction while expanded.
+            cPlay.Accessible.pressAction()
+            compare(MediaList.lastCommands.length, 0)
+
+            ePrev.Accessible.pressAction()
+            ePlay.Accessible.pressAction()
+            eNext.Accessible.pressAction()
+            compare(MediaList.lastCommands.length, 3)
+            compare(MediaList.lastCommands[0].action, "previous")
+            compare(MediaList.lastCommands[1].action, "pause")
+            compare(MediaList.lastCommands[2].action, "next")
+
+            compare(island.primaryLabel, "On the phone")
+            eSwitch.Accessible.pressAction()
+            compare(island.primaryLabel, "On the PC")
+
+            // Pausing every player flips Play/Pause labels to "Play" and hides source switch.
+            MediaList.lastCommands = []
+            MediaList.setProperty(0, "playing", false)
+            MediaList.setProperty(1, "playing", false)
+            island.recomputeMedia()
+            compare(cPlay.Accessible.name, "Play")
+            compare(ePlay.Accessible.name, "Play")
+            verify(!eSwitch.visible)
+            ePlay.Accessible.pressAction()
+            compare(MediaList.lastCommands.length, 1)
+            compare(MediaList.lastCommands[0].action, "play")
+        }
+
+        function test_call_controls_expose_state_aware_accessible_names() {
+            const answer = root.findByObjectName(island.contentItem, "islandAnswer")
+            const mute = root.findByObjectName(island.contentItem, "islandMute")
+            const audio = root.findByObjectName(island.contentItem, "islandCallAudio")
+            const endCall = root.findByObjectName(island.contentItem, "islandEndCall")
+            verify(answer && mute && audio && endCall)
+
+            try {
+                PhoneCall.caller = "Ana"
+                PhoneCall.canEnd = true
+                PhoneCall.controls = true
+                PhoneCall.callAudioAvailable = true
+                PhoneCall.muted = false
+                PhoneCall.callAudio = false
+                ring(true)
+                tryVerify(() => island.visible && island.expanded)
+
+                compare(answer.Accessible.role, Accessible.Button)
+                compare(answer.Accessible.name, "Answer call")
+                compare(endCall.Accessible.role, Accessible.Button)
+                compare(endCall.Accessible.name, "Decline call")
+
+                PhoneCall.ringing = false
+                compare(endCall.Accessible.name, "End call")
+                compare(mute.Accessible.role, Accessible.Button)
+                compare(mute.Accessible.name, "Mute microphone")
+                compare(audio.Accessible.role, Accessible.Button)
+                compare(audio.Accessible.name, "On PC")
+
+                PhoneCall.muted = true
+                PhoneCall.callAudio = true
+                compare(mute.Accessible.name, "Unmute microphone")
+                compare(audio.Accessible.name, "Back to phone")
+            } finally {
+                PhoneCall.canEnd = false
+                PhoneCall.controls = false
+                PhoneCall.callAudioAvailable = false
+                PhoneCall.muted = false
+                PhoneCall.callAudio = false
+                ring(false)
             }
         }
     }

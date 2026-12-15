@@ -77,8 +77,10 @@ impl Os {
                 "nectarlink-vcam",
                 "nectarlink-credprov",
                 "nectarlink-shellmenu",
+                "nectarlink-thumbprov",
             ],
-            Os::Linux | Os::Mac => &["nectarlink-desktop", "nectarlink-mcp"],
+            Os::Linux => &["nectarlink-desktop", "nectarlink-mcp", "nectarlink-cli"],
+            Os::Mac => &["nectarlink-desktop", "nectarlink-mcp"],
         }
     }
 }
@@ -127,7 +129,8 @@ fn parse_args<'a>(args: &[&'a str]) -> Result<Args<'a>> {
 }
 
 pub fn run(args: &[&str]) -> Result<()> {
-    let Args { out, targets, qt } = parse_args(args)?;
+    let cli = args.first() == Some(&"--cli");
+    let Args { out, targets, qt } = parse_args(if cli { &args[1..] } else { args })?;
     let os = Os::from_target(targets[0])?;
     for &target in &targets {
         if Os::from_target(target)? != os {
@@ -135,6 +138,7 @@ pub fn run(args: &[&str]) -> Result<()> {
         }
     }
     let root = crate::repo_root();
+    let packages = if cli { &["nectarlink-cli"][..] } else { os.shipped_packages() };
     // Every crate any of the targets builds in, once.
     let mut by_name: BTreeMap<(String, String), Crate> = BTreeMap::new();
     for &target in &targets {
@@ -147,11 +151,16 @@ pub fn run(args: &[&str]) -> Result<()> {
             bail!("cargo metadata failed: {}", String::from_utf8_lossy(&output.stderr));
         }
         let metadata: Value = serde_json::from_slice(&output.stdout).context("parsing cargo metadata")?;
-        for c in shipped_crates(&metadata, os.shipped_packages())? {
+        for c in shipped_crates(&metadata, packages)? {
             by_name.entry((c.name.clone(), c.version.clone())).or_insert(c);
         }
     }
     let crates: Vec<Crate> = by_name.into_values().collect();
+    if cli {
+        let mut text = String::from("NectarLink CLI: third-party notices\n");
+        write_crates(&mut text, &crates)?;
+        return fs::write(out, text).with_context(|| format!("writing {out}"));
+    }
     let qt_code = match qt {
         Some((qt, shipped)) => Some(qt_third_party(Path::new(qt), Path::new(shipped))?),
         None => None,
@@ -187,6 +196,7 @@ pub fn run(args: &[&str]) -> Result<()> {
             writeln!(text, "{}", line.trim_start())?;
         }
     }
+    write_libopus(&mut text)?;
     write_fonts(&mut text, &root)?;
     write_icons(&mut text, &root)?;
     if os == Os::Windows {
@@ -522,6 +532,21 @@ fn write_ffmpeg(text: &mut String, root: &Path) -> Result<()> {
     Ok(())
 }
 
+/// The phone's sound is decoded with libopus (#1043), which the
+/// opusic-sys crate builds from its own copy of the source and links into
+/// the app: the crate's license files don't carry libopus' own, so it's here.
+fn write_libopus(text: &mut String) -> Result<()> {
+    let copying = include_str!("../../../third_party/libopus/COPYING");
+    writeln!(text, "\nlibopus\n-------")?;
+    writeln!(
+        text,
+        "The phone's sound is decoded with libopus (https://opus-codec.org), version\n\
+         1.6.1, built into the app, under the license below.\n"
+    )?;
+    writeln!(text, "{}\n", normalized(copying))?;
+    Ok(())
+}
+
 fn write_fonts(text: &mut String, root: &Path) -> Result<()> {
     writeln!(text, "\nFonts\n-----")?;
     writeln!(text, "Figtree, Instrument Serif and Space Mono, under the SIL Open Font License 1.1:")?;
@@ -579,6 +604,11 @@ mod tests {
     }
 
     #[test]
+    fn linux_packages_include_the_command_line_program() {
+        assert!(Os::Linux.shipped_packages().contains(&"nectarlink-cli"));
+    }
+
+    #[test]
     fn linux_notices_carry_icu_and_ffmpeg() {
         let root = crate::repo_root();
         let mut text = String::new();
@@ -587,6 +617,14 @@ mod tests {
         assert!(text.contains("libicu*.so") && text.contains("UNICODE, INC. LICENSE AGREEMENT"));
         assert!(text.contains("ICU License - ICU 1.8.1 to ICU 57.1"));
         assert!(text.contains("libnectarlink-video-ffmpeg") && text.contains("Version 2.1, February 1999"));
+    }
+
+    #[test]
+    fn every_package_carries_the_libopus_license() {
+        let mut text = String::new();
+        write_libopus(&mut text).unwrap();
+        assert!(text.contains("libopus") && text.contains("Xiph.Org, Skype Limited"));
+        assert!(text.contains("Redistributions in binary form must reproduce the above copyright"));
     }
 
     #[test]

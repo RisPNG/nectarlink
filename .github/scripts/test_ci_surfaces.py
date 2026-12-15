@@ -62,6 +62,11 @@ class PullRequests(unittest.TestCase):
         self.assertTrue({"core", "desktop", "android"} <= ran(result))
         self.assertEqual(result["core_os"], ["ubuntu-latest", "windows-latest"])
 
+    def test_feed_signature_reaches_both_apps(self):
+        result = pr("core/nectarlink-feed-signature/src/lib.rs")
+        self.assertTrue({"core", "desktop", "android"} <= ran(result))
+        self.assertEqual(result["core_os"], ["ubuntu-latest", "windows-latest"])
+
     def test_ffi_reaches_android_not_desktop(self):
         result = pr("core/nectarlink-ffi/src/lib.rs")
         self.assertIn("android", ran(result))
@@ -78,7 +83,13 @@ class PullRequests(unittest.TestCase):
         self.assertNotIn("desktop", ran(result))
 
     def test_mac_code_runs_the_macos_release_build(self):
-        for path in ("desktop/app/src/mac/share.rs", "desktop/app/cpp/mac_window.mm", "desktop/packaging/macos/build-dmg.sh"):
+        for path in (
+            "desktop/app/src/mac/share.rs",
+            "desktop/app/cpp/mac_window.mm",
+            "desktop/packaging/macos/build-dmg.sh",
+            "desktop/vcam/macos/NectarLinkCamera/main.swift",
+            "desktop/vcam/macos/HostApp.entitlements",
+        ):
             self.assertIn("macos_release", ran(pr(path)), path)
         self.assertNotIn("macos_release", ran(pr("desktop/app/src/main.rs")))
 
@@ -138,11 +149,9 @@ class PullRequests(unittest.TestCase):
 
     def test_the_changelog_runs_the_core_tests(self):
         # whats_new.rs embeds CHANGELOG.md and tests it.
-        result = pr("CHANGELOG.md", "android/app/build.gradle.kts")
-        self.assertTrue({"core", "android"} <= ran(result))
-        self.assertNotIn("desktop", ran(result))
-        self.assertIn("core", ran(pr("CHANGELOG.md")))
-        self.assertEqual(ran(classify(["CHANGELOG.md"], "push")), set())
+        for paths in (["CHANGELOG.md"], ["CHANGELOG.md", "android/app/build.gradle.kts"]):
+            self.assertTrue({"core", "android", "desktop"} <= ran(pr(*paths)))
+        self.assertEqual(classify(["CHANGELOG.md"], "push"), classify([], "all"))
 
     def test_checks_only(self):
         for path in ("docs/design/README-colors.txt", ".github/dependabot.yml", "deny.toml", "rustfmt.toml"):

@@ -34,6 +34,8 @@
     <string name="link_usb_rtt">USB连接 · %1$d 毫秒</string>
     <string name="link_usb_network">USB网络连接</string>
     <string name="link_usb_network_rtt">USB网络连接 · %1$d 毫秒</string>
+    <string name="link_hotspot">热点连接</string>
+    <string name="link_hotspot_rtt">热点连接 · %1$d 毫秒</string>
     <string name="link_bluetooth">通过蓝牙</string>
     <string name="link_away">远程已连接</string>
     <string name="link_connecting">正在连接…</string>
@@ -78,7 +80,7 @@
     <string name="action_send_files">发送文件</string>
     <string name="action_send_folder">发送文件夹</string>
     <string name="input_service_label">NectarLink：从电脑控制</string>
-    <string name="input_service_description">在你将本手机屏幕共享给已配对电脑时，允许电脑的鼠标和键盘在本手机上点按、滑动和输入。它不会读取其他内容。</string>
+    <string name="input_service_description">在你与已配对的电脑共享此手机屏幕或从电脑向其输入时，让电脑的鼠标和键盘在此手机上点按、滑动和输入。不读取其他任何内容。</string>
     <string name="control_title">使用电脑的鼠标和键盘</string>
     <string name="control_off">在电脑显示本手机屏幕时，从电脑上点按、滑动和输入。请在无障碍设置中启用NectarLink。</string>
     <string name="control_harmony_blocked">在 HarmonyOS 上不可用。HarmonyOS 不允许 Android 应用控制屏幕。</string>
@@ -143,6 +145,7 @@
     <string name="mirror_request_title">%1$s 想要查看你的屏幕</string>
     <string name="mirror_request_title_sound">%1$s 想播放你手机的声音</string>
     <string name="mirror_request_text">点按即可共享，随时可以停止。</string>
+    <string name="mirror_request_explain_sound">Android 会请求共享屏幕。发送到电脑的只有这部手机正在播放的声音，不包括屏幕和麦克风。点按通知中的“停止”即可结束共享。</string>
     <string name="mirror_request_text_sound">点按即可共享。Android 会请求共享屏幕；只有声音会发送到电脑。</string>
     <string name="mirror_sharing">正在与 %1$s 共享屏幕</string>
     <string name="mirror_sharing_sound">正在与 %1$s 共享手机声音</string>
@@ -319,7 +322,7 @@
     <string name="action_hibernate_pc">休眠</string>
     <string name="action_phone_sound_on_pc">在电脑上播放手机声音</string>
     <string name="action_phone_sound_back">在手机上重新播放声音</string>
-    <string name="phone_sound_on_pc_off">%1$s 不播放此手机的声音。请在电脑的 设置 › 设备 中为此手机开启屏幕镜像。</string>
+    <string name="phone_sound_on_pc_off">%1$s 不播放此手机的声音。请在电脑的 设置 › 屏幕 中为此手机开启屏幕镜像。</string>
     <string name="action_shutdown_pc">关机</string>
     <string name="action_restart_pc">重启</string>
     <string name="action_screen_off_pc">关闭屏幕</string>
@@ -368,6 +371,8 @@
     </plurals>
     <string name="notification_waiting">正在等待电脑</string>
     <string name="notification_usb_only">仅 USB：正在等待数据线</string>
+    <string name="usb_turn_on_debugging">开启 USB 调试</string>
+    <string name="usb_waiting_pc">已插入数据线，正在等待电脑。电脑需要安装 Android USB 工具。</string>
     <string name="notification_waiting_network">正在等待 Wi-Fi 以连接你的电脑</string>
     <string name="reconnect_known_only_title">仅在找到过电脑的网络中</string>
     <string name="reconnect_known_only_body">仅在曾连接到电脑的 Wi-Fi 中自动寻找你的电脑。在其他网络中，电脑仍可连接到手机。</string>
@@ -437,6 +442,11 @@
     <string name="remote_mode_air">空中鼠标</string>
     <string name="remote_mode_presentation">演示</string>
     <string name="remote_touchpad_hint">拖动以移动 · 点按以单击 · 双指右键或滚动 · 双击并按住以拖拽</string>
+    <string name="remote_magnifier">屏幕缩放</string>
+    <string name="remote_zoom_in">放大</string>
+    <string name="remote_zoom_out">缩小</string>
+    <string name="remote_magnifier_off">关闭放大镜</string>
+    <string name="remote_magnifier_unavailable">这台电脑无法使用缩放</string>
     <string name="remote_air_hold">按住以对准 %1$s</string>
     <string name="remote_air_active">正在 %1$s 上移动 · 倾斜手机或点按以单击</string>
     <string name="remote_air_hint">按住触控区并倾斜手机以移动指针 · 点按触控区以单击 · 双指拖动即可滚动</string>
@@ -474,7 +484,7 @@
     <string name="remote_dictate_error">语音识别未能完成。请点按或按住“语音输入”重试。</string>
     <string name="remote_dictate_permission_needed">NectarLink 需要麦克风权限才能向 %1$s 语音输入。</string>
     <string name="remote_denied_title">在 %1$s 上允许控制</string>
-    <string name="remote_denied_text">请在 %1$s 上通过 NectarLink 的提示或“设置 › 设备”允许本手机进行控制。</string>
+    <string name="remote_denied_text">请在 %1$s 上通过 NectarLink 的提示或“设置 › 控制 › 远程鼠标、键盘与 Deck”允许本手机进行控制。</string>
     <string name="remote_offline_text">%1$s 当前未连接。</string>
     <string name="remote_unsupported_text">请更新 %1$s 上的 NectarLink，以便用本手机控制它。</string>
     <string name="remote_slide_next">下一张</string>
@@ -573,7 +583,7 @@
     <string name="mirror_ask_toggle">共享屏幕前先询问</string>
     <string name="mirror_ask_hint">每次这台电脑想查看你的屏幕时，都会等你点按。关闭后，Elevated 会立即共享。</string>
     <string name="manage_apps_toggle">允许此电脑管理应用</string>
-    <string name="manage_apps_hint">允许此电脑清除应用的存储空间，以及停用或启用应用。需要 Elevated。应用信息和强行停止无需开启此项。</string>
+    <string name="manage_apps_hint">允许此电脑清除应用的存储空间、停用或启用应用，以及移除或恢复应用。需要 Elevated。应用信息和强行停止无需开启此项。</string>
     <string name="clip_share_toggle">共享我的剪贴板</string>
     <string name="clip_share_hint">开启 Elevated 时，你复制的内容会自动发送过去。仍可手动发送。</string>
     <string name="clip_accept_toggle">接收它的剪贴板</string>
@@ -613,7 +623,7 @@
     <string name="deck_volume_percent">%1$d%%</string>
     <string name="deck_empty_page">此页面还没有磁贴。请在 %1$s 上的 NectarLink 中添加磁贴。</string>
     <string name="deck_commands_denied_title">在 %1$s 上允许执行命令</string>
-    <string name="deck_commands_denied_text">要从本手机运行 shell 命令，请在 %1$s 上的 NectarLink › 设置 › 设备中为本手机开启“运行 Deck 命令”。</string>
+    <string name="deck_commands_denied_text">要从本手机运行 shell 命令，请在 %1$s 上的 NectarLink › 设置 › 控制中为本手机开启“运行 Deck shell 命令”。</string>
     <string name="deck_hint">在 %1$s 的 Deck 中自定义磁贴</string>
     <string name="pc_audio_volume">音量</string>
     <string name="pc_audio_mute">静音</string>
@@ -688,7 +698,7 @@
     <string name="timeline_yesterday">昨天</string>
     <string name="data_action_clear">清除</string>
     <string name="data_notifications_title">通知历史记录</string>
-    <string name="data_notifications_subtitle">实时镜像到已配对的电脑 · 不存储在此手机上（电脑最多保留已清除的通知 24 小时 / 300 条）</string>
+    <string name="data_notifications_subtitle">实时镜像到已配对的电脑 · 不存储在此手机上（每台电脑会保留已清除的通知一天，也可设为最多 30 天）</string>
     <string name="data_clipboard_title">剪贴板历史记录</string>
     <string name="data_clipboard_subtitle">在设备上加密（不含密码和一次性验证码）· 保留 7 天，最多 50 条 / 128 MB</string>
     <plurals name="data_clipboard_count">
@@ -777,6 +787,7 @@
     <string name="deck_default_switch_window">切换窗口</string>
     <string name="deck_default_screenshot">截屏</string>
     <string name="deck_default_lock_pc">锁定电脑</string>
+    <string name="deck_default_screen_off">关闭屏幕</string>
     <string name="remote_key_ctrl">Ctrl</string>
     <string name="remote_key_alt">Alt</string>
     <string name="remote_key_shift">Shift</string>
@@ -807,7 +818,6 @@
     <string name="transfer_receiving_progress">正在从 %1$s 接收 · %2$s / %3$s</string>
     <string name="clipboard_history_meta">%1$s · %2$s</string>
     <string name="clipboard_history_meta_pinned">%1$s · %2$s · 已固定</string>
-    <string name="timeline_latest_summary">%1$s · %2$s</string>
     <string name="recorder_marker_chip">%1$s · %2$s</string>
     <string name="handoff_map_from">来自 %1$s 的地图</string>
     <string name="handoff_video_from">来自 %1$s 的视频</string>
@@ -848,6 +858,10 @@
     <string name="widget_pc_ring">电脑响铃</string>
     <string name="widget_pc_ringing_toast">正在让 %1$s 响铃…</string>
     <string name="widget_pc_waking_toast">正在唤醒 %1$s…</string>
+    <string name="widget_unlock_description">轻点一下即可解锁电脑。每次都需要验证指纹。</string>
+    <string name="widget_unlock_pc_named">解锁 %1$s</string>
+    <string name="widget_unlock_asking">正在解锁 %1$s… 出现提示时请验证指纹。</string>
+    <string name="widget_unlock_offline">%1$s 未连接，现在无法解锁。</string>
     <string name="companion_wake_title">电脑在附近时唤醒（配套设备）</string>
     <string name="companion_wake_on">已关联 · 电脑在附近时 Android 会唤醒 NectarLink</string>
     <string name="companion_wake_off">关联你的电脑，让 Android 在其 BLE 信标进入范围时唤醒 NectarLink</string>
@@ -896,6 +910,24 @@
     <string name="send_queue_sending">正在发送…</string>
     <string name="send_queue_failed_reason">失败 · %1$s</string>
     <string name="send_queue_expired_reason">已过期 · %1$s</string>
+    <string name="queue_label_refused">接收设备已拒绝</string>
+    <string name="queue_label_unreachable">无法连接到设备</string>
+    <string name="queue_label_space">接收设备存储空间不足</string>
+    <string name="queue_label_interrupted">因关机而中断</string>
+    <string name="queue_label_integrity">BLAKE3 完整性检查失败</string>
+    <string name="queue_label_disabled">此设备已禁用文件共享</string>
+    <string name="queue_label_read_files">无法读取源文件</string>
+    <string name="queue_label_send">发送失败</string>
+    <string name="queue_label_camera_expiry">相机请求在 2 分钟后过期</string>
+    <string name="queue_label_day_expiry">已等待超过 24 小时</string>
+    <string name="queue_label_week_expiry">已等待超过 7 天</string>
+    <string name="queue_label_deleted">文件在发送前已被删除：%1$s</string>
+    <string name="queue_label_modified">文件在发送前已被修改：%1$s</string>
+    <string name="queue_label_read">无法读取源文件：%1$s</string>
+    <string name="queue_label_photo">用手机拍照</string>
+    <string name="queue_label_scan">用手机扫描文档</string>
+    <string name="queue_label_image">已复制的图片</string>
+    <string name="queue_label_more">%1$s（另有 %2$d 项）</string>
     <string name="send_queue_retry">重试</string>
     <string name="send_queue_dismiss">忽略</string>
     <string name="send_queue_offline_toast">%1$s 已离线。它恢复在线后将自动发送。</string>
@@ -948,8 +980,8 @@
     <string name="walkthrough_perm_calls_does">在电脑上查看来电，并从桌面接听、拒接或拨号。</string>
     <string name="walkthrough_perm_calls_requires">Android 需要电话和通话记录权限。</string>
     <string name="walkthrough_perm_sms_title">消息</string>
-    <string name="walkthrough_perm_sms_does">在电脑上读取和发送短信与彩信，并显示联系人姓名。</string>
-    <string name="walkthrough_perm_sms_requires">Android 需要短信和联系人权限。</string>
+    <string name="walkthrough_perm_sms_does">在电脑上读取和发送短信与彩信。</string>
+    <string name="walkthrough_perm_sms_requires">Android 需要短信权限。显示联系人姓名需要通讯录权限，需另外允许。</string>
     <string name="walkthrough_perm_photos_title">照片</string>
     <string name="walkthrough_perm_photos_does">在电脑上浏览手机近期照片并保存原图。</string>
     <string name="walkthrough_perm_photos_requires">Android 需要照片和视频访问权限。</string>
@@ -1047,7 +1079,7 @@
     <string name="guide_req_notification_access">通知使用权</string>
     <string name="guide_req_unrestricted_battery">电池不受限制</string>
     <string name="guide_req_calls">电话与通话记录</string>
-    <string name="guide_req_sms_contacts">短信与联系人</string>
+    <string name="guide_req_sms_contacts">短信</string>
     <string name="guide_req_photos">照片</string>
     <string name="guide_req_storage">所有文件访问权限</string>
     <string name="guide_req_dnd">勿扰模式访问权限</string>
@@ -1076,7 +1108,7 @@
     <string name="guide_calls_title">通话</string>
     <string name="guide_calls_summary">在电脑上查看来电，接听或拒接，并可直接拨号。</string>
     <string name="guide_calls_where">设置 › 通话与消息</string>
-    <string name="guide_calls_needs">电话、通话记录和联系人权限</string>
+    <string name="guide_calls_needs">电话和通话记录权限</string>
     <string name="guide_calls_need_1">已在 Android 上授予电话和通话记录权限。</string>
     <string name="guide_calls_need_2">已授予联系人权限，用于显示来电者姓名和照片。</string>
     <string name="guide_calls_phone_1">打开设置 › 通话与消息，然后点按允许。</string>
@@ -1103,7 +1135,7 @@
     <string name="guide_sms_title">消息</string>
     <string name="guide_sms_summary">在电脑上阅读会话记录、查看彩信附件并发送短信。</string>
     <string name="guide_sms_where">设置 › 通话与消息</string>
-    <string name="guide_sms_needs">短信和联系人权限</string>
+    <string name="guide_sms_needs">短信权限</string>
     <string name="guide_sms_need_1">已在 Android 上授予短信权限。</string>
     <string name="guide_sms_need_2">已授予联系人权限，用于显示联系人姓名和头像。</string>
     <string name="guide_sms_phone_1">打开设置 › 通话与消息，并允许从电脑发短信和联系人权限。</string>
@@ -1385,6 +1417,8 @@
     <string name="pair_link_unknown_pc">此设备</string>
     <string name="data_clear_failed">部分历史记录无法清除。请重试。</string>
     <string name="channel_updates">更新</string>
+    <string name="channel_update_available">有可用更新</string>
+    <string name="update_available_text">点击打开并更新。</string>
     <string name="update_ready_title">NectarLink %1$s 已就绪</string>
     <string name="update_ready_text">点击安装更新。</string>
     <string name="update_done_title">NectarLink 已更新至 %1$s</string>
@@ -1392,7 +1426,7 @@
     <string name="update_auto_title">自动安装更新</string>
     <string name="update_auto_text">来自 GitHub 的新版本会在后台安装。</string>
     <string name="update_check_auto_title">自动检查更新</string>
-    <string name="update_check_auto_text">每天在 GitHub 上查找一次新版本，Nightly 渠道每六小时一次。</string>
+    <string name="update_check_auto_text">每天在 GitHub 上查找一次新版本，Nightly 渠道每小时一次。</string>
     <string name="update_nightly">Nightly %1$d</string>
     <string name="update_nightly_named">Nightly %1$d（%2$s）</string>
     <string name="update_channel_title">更新渠道</string>
@@ -1408,17 +1442,27 @@
     <string name="home_no_pc_body">在 Windows、Mac 或 Linux 电脑上打开 NectarLink，用二维码或本地发现来配对，也可以重新打开设置向导。</string>
     <string name="home_background_clipboard_title">后台剪贴板与完全控制</string>
     <string name="home_background_clipboard_body">在后台同步剪贴板，并通过无线调试启用触控。</string>
-    <string name="home_section_screen">屏幕、摄像头与输入</string>
-    <string name="home_section_transfer">快速传输与剪贴板</string>
-    <string name="home_section_system">系统与电源</string>
-    <string name="home_section_sound">声音与媒体</string>
     <string name="settings_usb_only_title">仅 USB</string>
     <string name="settings_usb_only_body">仅通过 USB 线缆连接电脑：不使用 Wi-Fi、移动数据或本地发现</string>
     <string name="usb_only_tile_label">仅 USB</string>
+    <string name="power_tile_on">开启</string>
+    <string name="power_tile_off">关闭</string>
+    <string name="power_tile_connected">已连接</string>
+    <string name="power_tile_state_on">NectarLink 已开启</string>
+    <string name="power_tile_state_off">NectarLink 已关闭</string>
     <string name="settings_theme_artwork_color">跟随封面取色</string>
-    <string name="settings_mobile_data_body">离开 Wi-Fi 时通过 LTE/5G 或中继保持连接</string>
+    <string name="settings_mobile_data_body">离开 Wi-Fi 时通过 LTE/5G 或中继保持连接。中继服务器可以看到手机的 IP 地址。</string>
     <string name="settings_bluetooth_link_title">没有网络时使用蓝牙</string>
     <string name="settings_bluetooth_link_body">在蓝牙设置中与此手机配对的电脑，在没有 Wi-Fi 或移动数据时仍保持连接，用于通知、短信、通话和剪贴板</string>
+    <string name="bt_link_status_no_bluetooth">这部手机没有蓝牙</string>
+    <string name="bt_link_status_needs_permission">需要“附近的设备”权限</string>
+    <string name="bt_link_status_bluetooth_off">蓝牙已关闭</string>
+    <string name="bt_link_status_not_paired">还没有与电脑配对。点按“通过蓝牙配对”，然后在电脑的蓝牙设置中添加这部手机</string>
+    <string name="bt_link_status_ready">没有网络时可用</string>
+    <string name="bt_link_status_waiting">正在等待电脑</string>
+    <string name="bt_link_status_connected">已通过蓝牙连接</string>
+    <string name="bt_link_fix_turn_on">打开蓝牙</string>
+    <string name="bt_link_fix_pair">通过蓝牙配对</string>
     <string name="settings_guide_card_body">浏览全部功能、查看实时要求，或直接跳到对应开关。</string>
     <string name="settings_walkthrough_body">重新打开设置向导，处理权限、配对和省电级别。</string>
     <string name="desk_customize">自定义</string>
@@ -1466,6 +1510,13 @@
     <string name="desk_limits_both">%1$d%% 时拔掉，%2$d%% 时接上</string>
     <string name="desk_limits_upper">%1$d%% 时拔掉</string>
     <string name="desk_limits_lower">%1$d%% 时接上</string>
+    <string name="desk_auto_return">自动回到时钟</string>
+    <string name="desk_auto_return_off">关闭</string>
+    <string name="desk_auto_return_45s">45 秒</string>
+    <string name="desk_auto_return_90s">90 秒</string>
+    <string name="desk_auto_return_3m">3 分钟</string>
+    <string name="desk_auto_return_note">无操作时会从 Deck 或远程控制滑回时钟，并保持白天或夜间状态。</string>
+    <string name="desk_unlocking">正在解锁…</string>
     <string name="queue_kind_clipboard">剪贴板</string>
     <string name="queue_kind_clipboard_image">剪贴板图片</string>
     <string name="queue_kind_files">文件</string>
@@ -1656,7 +1707,7 @@
     <string name="community_invite_text">提问、想法和抢先版本，和制作及使用 NectarLink 的人一起。</string>
     <string name="community_invite_join">加入 Discord</string>
     <string name="community_invite_later">以后再说</string>
-    <string name="settings_daily_count_title">发送匿名每日计数</string>
+    <string name="settings_daily_count_title">发送每日计数</string>
     <string name="settings_daily_count_body">每天一次：应用版本、平台和机型，各项功能成功或失败的次数，以及一个仅用于统计安装数的随机 ID。不含任何个人信息。</string>
     <string name="deck_confirm_restart_title">要重启 %1$s 吗？</string>
     <string name="deck_confirm_shut_down_title">要关闭 %1$s 吗？</string>
@@ -1713,7 +1764,6 @@
     <string name="pc_radio_wifi_off_title">关闭 %1$s 的 WLAN？</string>
     <string name="pc_radio_wifi_off_text">如果这部手机通过 WLAN 连接电脑，连接会断开，需要在电脑上重新打开 WLAN。</string>
     <string name="pc_radio_wifi_off_confirm">关闭</string>
-    <string name="home_device_page">%1$s，第 %2$d 个，共 %3$d 个。滑动查看其他设备。</string>
     <string name="channel_device_control">来自另一部手机的控制</string>
     <string name="device_control_request_title">%1$s 想要控制此设备</string>
     <string name="device_control_request_text">允许它在这里移动指针并用它的键盘输入。可在“设置 › 你的设备”中关闭。</string>
@@ -1786,6 +1836,7 @@
     <string name="proximity_clipboard_hint">只有当此手机在附近时，你的剪贴板才会自动发送到 %1$s。手动发送仍然可用。</string>
     <string name="proximity_level_title">多近</string>
     <string name="proximity_level_room">在同一房间</string>
+    <string name="proximity_level_update_pc">请更新电脑上的 NectarLink 以通过蓝牙检测。在此之前，请选择同一网络。</string>
     <string name="proximity_level_network">在同一网络</string>
     <string name="proximity_level_desk">在桌前</string>
     <string name="proximity_level_pc_no_bluetooth">%1$s 没有蓝牙，因此只能检查是否在同一网络。</string>
@@ -1922,8 +1973,8 @@
     <string name="disclosure_apps_title">电脑上的应用</string>
     <string name="disclosure_apps_text">NectarLink 会把此手机上应用的名称和图标发送到已配对的电脑，让你看到通知来自哪个应用，在电脑上打开应用以及卸载应用。使用 Elevated 时，也包括工作资料和应用分身中的应用。</string>
     <string name="disclosure_control_title">从电脑控制此手机</string>
-    <string name="disclosure_control_text">NectarLink 使用 Android 的无障碍服务，让已配对的电脑可以控制此手机：用电脑的鼠标和键盘点击、滑动、滚动和输入，并读取你正在输入的文本框，以便填入文字并点按发送。它只响应你在电脑上的操作，绝不会自行操作，也不会收集或分享你屏幕上的内容。</string>
-    <string name="disclosure_elevated_text">Elevated 让 NectarLink 拥有普通应用没有的能力。它使用此手机自带的无线调试，或你选择的 Shizuku 或 root，并且只在此手机上运行。有了它，NectarLink 可以共享屏幕和声音而无需每次询问、显示电脑的指针、在电脑上以独立窗口打开应用、把通话声音传到电脑（绝不录音）、控制通话、开关 Wi-Fi、蓝牙、热点和位置信息，以及设置亮度和屏幕旋转。它还会为自己授予勿扰模式和修改系统设置的权限。它可以在 NectarLink 位于后台时读取你在此手机上复制的内容，以便发送到你的电脑。只有当你在设置中打开相应选项时，它才会在重启后重新开启无线调试。Elevated 由你自己开启，你可以随时在设置中关闭它。</string>
+    <string name="disclosure_control_text">NectarLink 使用 Android 的无障碍服务，让已配对的电脑可以控制此手机：用电脑的鼠标和键盘点击、滑动、滚动和输入，并读取你正在输入的文本框，以便填入文字并点按发送。它只响应你在电脑上的操作，绝不会自行操作，也不会收集或分享你屏幕上的内容。在你从电脑输入时，它还会隐藏此手机的键盘，除非你在设置中关闭此功能。</string>
+    <string name="disclosure_elevated_text">Elevated 让 NectarLink 拥有普通应用没有的能力。它使用此手机自带的无线调试，或你选择的 Shizuku 或 root，并且只在此手机上运行。有了它，NectarLink 可以共享屏幕和声音而无需每次询问、显示电脑的指针、在电脑上以独立窗口打开应用、把通话声音传到电脑（绝不录音）、控制通话、开关 Wi-Fi、蓝牙、热点和位置信息，以及设置亮度和屏幕旋转。它还会为自己授予勿扰模式和修改系统设置的权限。它可以在 NectarLink 位于后台时读取你在此手机上复制的内容，以便发送到你的电脑。只有当你在设置中打开相应选项时，它才会在重启后重新开启无线调试。Elevated 由你自己开启，你可以随时在设置中关闭它。在 Android 13 及更早版本上，除非 Elevated 使用 root，否则每次共享屏幕前 Android 仍会询问。</string>
     <string name="disclosure_elevated_pause">如果你开启“仅在电脑使用手机时开启 Assist”或“为银行应用暂停”，它会为自己授予使用情况访问权限以查看哪个应用处于打开状态，并为此关闭再重新开启它自己的无障碍服务。它绝不会开启你已关闭的服务。</string>
     <string name="disclosure_usage_title">哪个应用处于打开状态</string>
     <string name="disclosure_usage_text">为了在银行应用打开时暂停，NectarLink 需要知道哪个应用在前台。它只在手机上检查，绝不会发送到任何地方。</string>
@@ -2072,4 +2123,12 @@
         <item quantity="one">%1$d 项开启</item>
         <item quantity="other">%1$d 项开启</item>
     </plurals>
+    <string name="settings_device_backup">备份</string>
+    <string name="backup_pc_toggle">在这台电脑上备份短信和通话</string>
+    <string name="backup_pc_toggle_hint">默认关闭。让这台电脑保存你的短信、彩信和通话记录的加密副本。只读取：这部手机上的内容不会改变。</string>
+    <string name="connection_notifications_text">NectarLink 会在通知中显示连接状态、来自电脑的请求以及输入配对码的提示。</string>
+    <string name="clipboard_startup_title">启动时分享最后复制的内容？</string>
+    <string name="clipboard_startup_text">在 NectarLink 启动或 Elevated 重新连接时，是否将最后复制的文本发送到已开启剪贴板共享的已配对电脑？标记为敏感的文本会留在这部手机上。</string>
+    <string name="mirror_request_title_both">与 %1$s 共享屏幕和声音？</string>
+    <string name="mirror_request_text_both">电脑会收到你的屏幕和这部手机正在播放的声音，不包括麦克风。点按通知中的“停止”即可结束共享。</string>
 </resources>

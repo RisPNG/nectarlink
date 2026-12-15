@@ -13,6 +13,7 @@ import app.nectarlink.core.recordCrash
 import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
+import java.util.Locale
 
 /**
  * The phone's crash records, kept with the core's in `diag/crashes`
@@ -172,7 +173,8 @@ object Crashes {
      * though nothing closed.
      */
     fun caught(context: Context, where: String, error: Throwable) {
-        android.util.Log.w("NectarLink", "caught in $where", error)
+        val frames = error.stackTrace.take(20).joinToString("\n") { "  at $it" }
+        android.util.Log.w("NectarLink", "caught in $where: ${error.javaClass.name}\n$frames")
         if (systemDying(error)) return
         runCatching {
             val record = exceptionRecord(
@@ -221,7 +223,14 @@ object Crashes {
      * and what (the exception's class; its message is left out, since it
      * may hold anything).
      */
-    internal fun exceptionRecord(error: Throwable, thread: String?, version: String, at: Long, build: Long? = null): Record {
+    internal fun exceptionRecord(
+        error: Throwable,
+        thread: String?,
+        version: String,
+        at: Long,
+        build: Long? = null,
+        timeoutClass: String = FGS_TIMEOUT_EXCEPTION,
+    ): Record {
         val root = generateSequence(error) { it.cause }.last()
         val ours = (error.stackTrace.asSequence() + root.stackTrace.asSequence())
             .filter { it.className.startsWith("app.nectarlink.") }
@@ -231,12 +240,46 @@ object Crashes {
             .ifEmpty { error.stackTrace.take(1) }
         val location = ours.joinToString(" < ") { "${it.className}.${it.methodName}" }.ifEmpty { "<unknown>" }
         val message = if (root === error) error.javaClass.name else "${error.javaClass.name} from ${root.javaClass.name}"
+        val baseFrames = framesWithLines(ours)
+        val timedOutService = foregroundTimeoutService(error, timeoutClass)
+        val frames = if (timedOutService != null && ours.none { it.className.startsWith("app.nectarlink.") }) {
+            cut(if (baseFrames == null) "service:$timedOutService" else "service:$timedOutService < $baseFrames")
+        } else {
+            baseFrames
+        }
         return Record(
             "exception", cut(location), cut(message), thread?.let(::cut), version, at,
-            frames = framesWithLines(ours),
+            frames = frames,
             cause = framesWithLines(root.stackTrace.asList()),
             build = build,
         )
+    }
+
+    private const val FGS_TIMEOUT_EXCEPTION =
+        "android.app.RemoteServiceException\$ForegroundServiceDidNotStartInTimeException"
+
+    /** Our own foreground services: fixed names only, so an exception message never leaks values. */
+    private val FOREGROUND_SERVICES = listOf(
+        "ConnectionService",
+        "MirrorService",
+        "CallAudioService",
+        "MicService",
+        "RecorderService",
+        "WebcamService",
+    )
+
+    /**
+     * Which of our foreground services Android named in a
+     * `ForegroundServiceDidNotStartInTimeException` message, when it did; null
+     * otherwise. Matches only fixed names in [FOREGROUND_SERVICES] (#1111, #1364).
+     */
+    internal fun foregroundTimeoutService(error: Throwable, timeoutClass: String = FGS_TIMEOUT_EXCEPTION): String? {
+        val hit = generateSequence(error) { it.cause }.take(16).firstOrNull { it.javaClass.name == timeoutClass }
+            ?: return null
+        val text = hit.message ?: return null
+        return FOREGROUND_SERVICES.firstOrNull { name ->
+            text.contains(".$name") || text.contains("/$name") || text.contains(" $name")
+        }
     }
 
     /**
@@ -265,8 +308,30 @@ object Crashes {
             digest.update(part.toByteArray(Charsets.UTF_8))
             digest.update(0)
         }
-        return digest.digest().take(6).joinToString("") { "%02x".format(it) }
+        return digest.digest().take(6).joinToString("") { "%02x".format(Locale.ROOT, it) }
     }
+
+    /**
+     * Parses the leading decimal timestamp from a crash record filename (`<at>-<sig>.json`),
+     * accepting localized Unicode decimal digits (such as Arabic-Indic) from earlier builds.
+     * Returns null if the filename has no valid decimal prefix before `-`.
+     */
+    internal fun recordTimestamp(name: String): Long? {
+        val dash = name.indexOf('-')
+        if (dash <= 0) return null
+        var value = 0L
+        for (i in 0 until dash) {
+            val digit = Character.digit(name[i], 10)
+            if (digit < 0) return null
+            if (value > (Long.MAX_VALUE - digit) / 10L) return null
+            value = value * 10L + digit
+        }
+        return value
+    }
+
+    private val NEWEST_FIRST = compareByDescending<File> { recordTimestamp(it.name) != null }
+        .thenByDescending { recordTimestamp(it.name) ?: Long.MIN_VALUE }
+        .thenByDescending { it.name }
 
     internal fun save(crashes: File, record: Record) {
         crashes.mkdirs()
@@ -282,9 +347,9 @@ object Crashes {
         record.cause?.let { json.put("cause", it) }
         record.build?.let { json.put("build", it) }
         record.memory?.let { json.put("memory", it) }
-        crashes.resolve("%011d-%s.json".format(record.at, record.sig)).writeText(json.toString())
+        crashes.resolve("%011d-%s.json".format(Locale.ROOT, record.at, record.sig)).writeText(json.toString())
         crashes.listFiles { f -> f.name.endsWith(".json") }
-            ?.sortedByDescending { it.name }
+            ?.sortedWith(NEWEST_FIRST)
             ?.drop(KEEP)
             ?.forEach { it.delete() }
     }

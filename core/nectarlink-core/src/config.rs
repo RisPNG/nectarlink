@@ -227,6 +227,19 @@ pub trait Platform: Send + Sync + 'static {
         self.set_clipboard(text)
     }
 
+    /// Put text the sender keeps out of clipboard history
+    /// (`ClipSet::no_history`) on this device's clipboard. Defaults to
+    /// [`Platform::set_clipboard_rich`]; a device whose clipboard is itself a
+    /// record (a server's clipboard file) refuses it.
+    fn set_clipboard_no_history(
+        &self,
+        text: &str,
+        html: Option<&str>,
+        rtf: Option<&str>,
+    ) -> Result<(), String> {
+        self.set_clipboard_rich(text, html, rtf)
+    }
+
     /// Put a password or the like on this device's clipboard, marked private so
     /// clipboard tools leave it alone. Defaults to [`Platform::set_clipboard`].
     fn set_clipboard_private(&self, text: &str) -> Result<(), String> {
@@ -241,6 +254,11 @@ pub trait Platform: Send + Sync + 'static {
     /// `mime` is `image/png` or `image/jpeg`.
     fn set_clipboard_image(&self, _mime: &str, _bytes: &[u8]) -> Result<(), String> {
         Err("this device has no clipboard".into())
+    }
+
+    /// Put an image on the active clipboard without adding it to history.
+    fn set_clipboard_image_no_history(&self, mime: &str, bytes: &[u8]) -> Result<(), String> {
+        self.set_clipboard_image(mime, bytes)
     }
 
     /// Requests a fresh biometric prompt for an already locked, signed-in
@@ -488,6 +506,15 @@ pub trait Platform: Send + Sync + 'static {
         Err("this device doesn't open apps in windows".into())
     }
 
+    /// Every app of the phone's main user, for a PC that looks after them
+    /// (`mirror.apps.all`, #762): preinstalled ones and ones without an icon
+    /// too, turned off and removed ones, each marked (`system`, `off`,
+    /// `removed`, `no_launcher`). No icons needed. Only a phone that offers
+    /// `mirror.apps.all` is asked.
+    fn all_phone_apps(&self) -> Result<Vec<crate::PhoneApp>, String> {
+        Err("this device doesn't list all its apps".into())
+    }
+
     /// This phone's latest conversations, newest first (a PC asked).
     fn sms_threads(&self, _limit: u32) -> Result<Vec<crate::SmsThread>, String> {
         Err("this device has no messages".into())
@@ -586,8 +613,34 @@ pub trait Platform: Send + Sync + 'static {
         Err("this device has no messages".into())
     }
 
+    /// Up to `limit` whole rows of `set` (texts, picture messages or the call
+    /// history) whose phone number for the row (Android's `_id`) is greater
+    /// than `after`, in increasing order, for a PC's backup
+    /// (docs/protocol/backup.md). `Ok(None)` when this phone may not read that
+    /// set (Android doesn't allow it). The core checks the switches first.
+    fn backup_rows(
+        &self,
+        _set: crate::backup::BackupSet,
+        _after: i64,
+        _limit: u32,
+    ) -> Result<Option<Vec<crate::backup::BackupRow>>, String> {
+        Ok(None)
+    }
+
+    /// A picture message part's whole size, and at most `max` of its bytes
+    /// from `offset` (none past the end), for a PC's backup.
+    fn backup_part(&self, _id: i64, _offset: u64, _max: u32) -> Result<(u64, Vec<u8>), String> {
+        Err("this device has no messages".into())
+    }
+
+    /// Before replaying an active cellular call, report its end if the phone
+    /// is idle. Return false if the state can't be checked.
+    fn end_call_if_idle(&self, _id: &str) -> bool {
+        false
+    }
+
     /// Answer, decline or silence this phone's call `id` (a PC asked; the
-    /// core checked it's the call in progress). `Err` holds a reason for logs.
+    /// core checked it's the call in progress).
     fn call_command(&self, _id: &str, _command: crate::CallCommand) -> Result<(), String> {
         Err("this device doesn't take calls".into())
     }
@@ -834,6 +887,12 @@ pub trait Platform: Send + Sync + 'static {
     /// items move to the phone's trash where supported; otherwise deletion
     /// requires `confirmed == true`.
     fn storage_delete(&self, _path: &str, _confirmed: bool) -> Result<(), crate::StorageError> {
+        Err(crate::StorageError::Unsupported)
+    }
+
+    /// Return a small JPEG thumbnail (<= 32 KiB, ~256 px) for a photo or video
+    /// at `path` in this phone's shared storage (`storage.thumb`).
+    fn storage_thumb(&self, _path: &str) -> Result<Vec<u8>, crate::StorageError> {
         Err(crate::StorageError::Unsupported)
     }
 

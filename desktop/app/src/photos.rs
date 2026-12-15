@@ -159,12 +159,14 @@ pub fn on_event(event: &NodeEvent) {
             if Some(*device) == page_device {
                 gallery_state(|g| {
                     let download = g.download.take();
+                    let finished_download = g.finished_download.take();
                     let save_folder = g.save_folder.take();
                     let generation = g.generation.wrapping_add(1);
                     let in_flight_thumbs = g.in_flight_thumbs;
                     let active_thumb_rpcs = g.active_thumb_rpcs;
                     *g = GalleryState {
                         download,
+                        finished_download,
                         save_folder,
                         generation,
                         in_flight_thumbs,
@@ -226,6 +228,7 @@ fn show(device: DeviceId, photo: &Photo) {
         silent: true,
         progress: None,
         call: false,
+        persistent: false,
     });
 }
 
@@ -506,6 +509,7 @@ fn complete_gallery_batch(
     // though which file is which item isn't known then.
     let whole = saved.len() == batch_size;
     let mut final_paths = Vec::with_capacity(saved.len());
+    let mut placed_paths = Vec::with_capacity(saved.len());
     // Files that cannot be placed in the chosen folder stay where they were received.
     let mut not_moved = 0usize;
     let received_in =
@@ -517,16 +521,16 @@ fn complete_gallery_batch(
             let target = dir.canonicalize().ok();
             for src in saved {
                 // An item already received in the chosen folder has its final name.
-                if let (Some(parent), Some(target)) = (src.parent(), &target)
-                    && (parent == dir || parent.canonicalize().is_ok_and(|path| path == *target))
-                {
+                if already_in_folder(src, dir, target.as_deref()) {
                     final_paths.push(src.clone());
+                    placed_paths.push(src.clone());
                     continue;
                 }
                 let dst = free_path(dir, &file_name_of(src));
                 let placed = if job.moving { save_for_move(src, &dst) } else { move_or_copy(src, &dst) };
                 if placed.is_ok() {
-                    final_paths.push(dst);
+                    final_paths.push(dst.clone());
+                    placed_paths.push(dst);
                 } else {
                     not_moved += 1;
                     final_paths.push(src.clone());
@@ -536,9 +540,11 @@ fn complete_gallery_batch(
         }
         None => {
             final_paths.extend(saved.iter().cloned());
+            placed_paths.extend(saved.iter().cloned());
             received_label.clone()
         }
     };
+    core_host::host().hub.update(|s| s.update_transfer_saved(transfer_id, final_paths.clone()));
     if let Some(node) = core_host::node() {
         let target =
             final_paths.iter().map(|p| p.to_string_lossy().into_owned()).collect::<Vec<_>>().join("\n");
@@ -566,6 +572,7 @@ fn complete_gallery_batch(
     });
     job.processed = end;
     job.completed += saved.len() - not_moved;
+    job.saved_paths.extend(placed_paths);
     if !job.moving {
         continue_gallery_save(job);
         return;
@@ -574,15 +581,14 @@ fn complete_gallery_batch(
         stop_gallery_download(&job);
         return;
     }
-    job.moved_paths.extend(final_paths);
     if !job.next_batch().is_empty() {
         request_gallery_batch(job);
-    } else if job.moved_paths.iter().any(|path| sync_photo(path).is_err()) {
+    } else if job.saved_paths.iter().any(|path| sync_photo(path).is_err()) {
         stop_gallery_download(&job);
     } else {
         gallery_state(|s| s.download = Some(job.progress("")));
         gallery_changed();
-        trash_after_save(job.phone, job.ids, dest_label);
+        trash_after_save(job, dest_label);
     }
 }
 
@@ -592,14 +598,21 @@ fn continue_gallery_save(job: GalleryDownload) {
     } else if job.completed != job.ids.len() {
         stop_gallery_download(&job);
     } else {
-        let folder = job.folder.unwrap_or_else(core_host::downloads_dir);
+        let folder = job.destination_folder();
         let label = core_host::folder_label(&folder);
-        finish_gallery_download(if job.completed == 1 {
+        let message = if job.completed == 1 {
             tr!("Photos", "Saved 1 item to %1.", label)
         } else {
             tr!("Photos", "Saved %1 items to %2.", job.completed, label)
-        });
+        };
+        finish_gallery_download(&job, false, None, message);
     }
+}
+
+fn already_in_folder(src: &Path, dir: &Path, canonical_dir: Option<&Path>) -> bool {
+    src.parent().is_some_and(|parent| {
+        parent == dir || canonical_dir.is_some_and(|target| parent.canonicalize().is_ok_and(|p| p == target))
+    })
 }
 
 fn sync_photo(path: &Path) -> std::io::Result<()> {
@@ -624,9 +637,15 @@ pub(crate) fn move_or_copy(src: &Path, dst: &Path) -> std::io::Result<()> {
     if std::fs::rename(src, dst).is_ok() {
         return Ok(());
     }
-    std::fs::copy(src, dst)?;
+    copy_into_place(dst, |part| std::fs::copy(src, part).map(|_| ()))?;
     let _ = std::fs::remove_file(src);
     Ok(())
+}
+
+fn copy_into_place(dst: &Path, copy: impl FnOnce(&Path) -> std::io::Result<()>) -> std::io::Result<()> {
+    let part = tempfile::NamedTempFile::new_in(dst.parent().unwrap_or(Path::new(".")))?.into_temp_path();
+    copy(&part)?;
+    part.persist(dst).map_err(|e| e.error)
 }
 
 pub(crate) fn free_path(dir: &Path, name: &str) -> PathBuf {
@@ -789,7 +808,16 @@ struct GalleryState {
     clipboard_ready: Option<GalleryClipboard>,
     save_folder: Option<PathBuf>,
     download: Option<Value>,
+    /// Destination folder and saved paths for a finished download card (#1342),
+    /// kept until the user closes the card or starts another save.
+    finished_download: Option<(PathBuf, Vec<PathBuf>)>,
     generation: u64,
+}
+
+impl GalleryState {
+    fn has_active_download(&self) -> bool {
+        self.download.as_ref().is_some_and(|d| !d["done"].as_bool().unwrap_or(false))
+    }
 }
 
 static GALLERY: Mutex<Option<GalleryState>> = Mutex::new(None);
@@ -808,7 +836,7 @@ pub fn release_idle_resources() {
     let mut released = false;
     gallery_state(|g| {
         if !g.saving
-            && g.download.is_none()
+            && !g.has_active_download()
             && (g.device.is_some() || !g.items.is_empty() || !g.albums.is_empty())
         {
             let save_folder = g.save_folder.take();
@@ -941,6 +969,7 @@ pub fn clear_cache_at(data_dir: &Path) {
 /// Immediately deletes all cached photo thumbnails and viewer files on disk
 /// and resets in-memory thumbnail state.
 pub fn clear_cache() {
+    crate::phone_files::clear_thumbnails(None);
     clear_cache_at(&core_host::host().data_dir);
     gallery_state(|s| {
         s.generation = s.generation.wrapping_add(1);
@@ -1038,6 +1067,7 @@ pub fn clear_offline_devices_cache() {
     let drag_dir = photos_drag_dir();
     let _ = std::thread::Builder::new().name("photos-clear-offline".into()).spawn(move || {
         for (idx, device) in offline.into_iter().enumerate() {
+            crate::phone_files::clear_thumbnails(Some(device));
             let clear_drag = (!any_online && idx == 0).then_some(drag_dir.as_path());
             clear_device_disk_cache_at(&cache_root, &images_dir, clear_drag, device);
         }
@@ -1049,8 +1079,9 @@ pub fn clear_offline_devices_cache() {
 pub fn cache_stats() -> (usize, u64) {
     let mut files = Vec::new();
     collect_cache_files(&photos_cache_root(), &mut files);
-    let mut count = files.len();
-    let mut bytes: u64 = files.iter().map(|(_, len, _)| *len).sum();
+    let (mut count, mut bytes) = crate::storage_thumbs::cache_stats();
+    count += files.len();
+    bytes += files.iter().map(|(_, len, _)| *len).sum::<u64>();
     if let Ok(entries) = std::fs::read_dir(crate::notifications::images_dir()) {
         for entry in entries.flatten() {
             let path = entry.path();
@@ -1169,7 +1200,7 @@ pub fn view_since(shown: &[ItemRow]) -> View {
             photo_count: s.items.len(),
             more: s.more,
             loading_older: s.loading_older,
-            saving: s.saving || s.download.is_some(),
+            saving: s.saving || s.has_active_download(),
             download: s.download.clone().unwrap_or(Value::Null),
             busy_item: s.busy_item.clone().unwrap_or_default(),
             save_folder,
@@ -1336,12 +1367,14 @@ pub fn open_device(device: DeviceId) {
         let same = s.device == Some(device);
         if !same {
             let download = s.download.take();
+            let finished_download = s.finished_download.take();
             let save_folder = s.save_folder.take();
             let in_flight_thumbs = s.in_flight_thumbs;
             let active_thumb_rpcs = s.active_thumb_rpcs;
             *s = GalleryState {
                 device: Some(device),
                 download,
+                finished_download,
                 save_folder,
                 generation: s.generation + 1,
                 in_flight_thumbs,
@@ -2077,7 +2110,7 @@ pub fn copy_items(ids: Vec<String>) {
         return;
     }
     let Some(phone) = gallery_state(|g| {
-        let phone = g.device.filter(|_| !g.saving && g.download.is_none())?;
+        let phone = g.device.filter(|_| !g.saving && !g.has_active_download())?;
         g.saving = true;
         Some(phone)
     }) else {
@@ -2310,7 +2343,7 @@ struct GalleryDownload {
     processed: usize,
     folder: Option<PathBuf>,
     moving: bool,
-    moved_paths: Vec<PathBuf>,
+    saved_paths: Vec<PathBuf>,
 }
 
 impl GalleryDownload {
@@ -2319,9 +2352,13 @@ impl GalleryDownload {
         &self.ids[self.processed..(self.processed + limit).min(self.ids.len())]
     }
 
+    fn destination_folder(&self) -> PathBuf {
+        self.folder.clone().unwrap_or_else(core_host::downloads_dir)
+    }
+
     fn progress(&self, transfer: &str) -> Value {
         let limit = nectarlink_protocol::messages::photos::MAX_GET_ITEMS;
-        let folder = self.folder.clone().unwrap_or_else(core_host::downloads_dir);
+        let folder = self.destination_folder();
         json!({
             "device": self.phone.to_string(),
             "id": transfer,
@@ -2332,6 +2369,29 @@ impl GalleryDownload {
             "total": self.ids.len(),
             "moving": self.moving,
             "queued": self.ids.len() - self.processed - self.next_batch().len(),
+            "done": false,
+        })
+    }
+
+    fn finished(&self, stopped: bool, status_text: Option<&str>) -> Value {
+        let limit = nectarlink_protocol::messages::photos::MAX_GET_ITEMS;
+        let folder = self.destination_folder();
+        let batches = self.ids.len().div_ceil(limit);
+        let can_show_files = self.completed > 0 || !self.saved_paths.is_empty();
+        json!({
+            "device": self.phone.to_string(),
+            "id": "",
+            "folder": core_host::folder_label(&folder),
+            "batch": batches,
+            "batches": batches,
+            "completed": self.completed,
+            "total": self.ids.len(),
+            "moving": self.moving,
+            "queued": 0,
+            "done": true,
+            "stopped": stopped,
+            "statusText": status_text.unwrap_or(""),
+            "canShowFiles": can_show_files,
         })
     }
 }
@@ -2351,7 +2411,7 @@ fn download_items(ids: Vec<String>, folder: Option<PathBuf>, move_from: Option<D
     }
     let Some(job) = gallery_state(|s| {
         let phone = s.device?;
-        if s.saving || s.download.is_some() || move_from.is_some_and(|expected| expected != phone) {
+        if s.saving || s.has_active_download() || move_from.is_some_and(|expected| expected != phone) {
             return None;
         }
         let job = GalleryDownload {
@@ -2361,8 +2421,9 @@ fn download_items(ids: Vec<String>, folder: Option<PathBuf>, move_from: Option<D
             processed: 0,
             folder: folder.or_else(|| s.save_folder.clone()),
             moving: move_from.is_some(),
-            moved_paths: Vec::new(),
+            saved_paths: Vec::new(),
         };
+        s.finished_download = None;
         s.download = Some(job.progress(""));
         Some(job)
     }) else {
@@ -2408,17 +2469,51 @@ fn stop_gallery_download(job: &GalleryDownload) {
             job.ids.len() - job.processed
         )
     };
-    finish_gallery_download(message);
+    finish_gallery_download(job, true, Some(&message), message.clone());
 }
 
-fn finish_gallery_download(message: String) {
-    gallery_state(|s| s.download = None);
+fn finish_gallery_download(job: &GalleryDownload, stopped: bool, status_text: Option<&str>, message: String) {
+    let finished = job.finished(stopped, status_text);
+    let destination = job.destination_folder();
+    let saved_paths = job.saved_paths.clone();
+    gallery_state(|s| {
+        s.download = Some(finished);
+        s.finished_download = Some((destination, saved_paths));
+    });
     gallery_changed();
     show_message(message);
 }
 
-fn trash_after_save(phone: DeviceId, ids: Vec<String>, folder: String) {
+fn dismiss_finished_download(s: &mut GalleryState) -> bool {
+    if s.download.as_ref().is_some_and(|d| d["done"].as_bool().unwrap_or(false)) {
+        s.download = None;
+        s.finished_download = None;
+        true
+    } else {
+        false
+    }
+}
+
+/// Closes a finished Photos copy/move progress card (#1342).
+pub fn dismiss_download() {
+    if gallery_state(dismiss_finished_download) {
+        gallery_changed();
+    }
+}
+
+/// Opens the folder the finished Photos batch was saved to, selecting the
+/// copied files where the platform allows it (#1342).
+pub fn show_downloaded_files() {
+    let target = gallery_state(|s| s.finished_download.clone());
+    if let Some((folder, files)) = target {
+        crate::transfers::show_files_in_folder(&folder, &files);
+    }
+}
+
+fn trash_after_save(job: GalleryDownload, folder: String) {
     core_host::spawn(async move {
+        let phone = job.phone;
+        let ids = job.ids.clone();
         let asked = ids.len();
         let asks = core_host::node()
             .is_some_and(|node| node.peer_offers(phone, nectarlink_protocol::messages::photos::DELETE_ASKS));
@@ -2426,34 +2521,44 @@ fn trash_after_save(phone: DeviceId, ids: Vec<String>, folder: String) {
             Some(node) => node.photos_delete(phone, ids.clone()).await,
             None => Err(Error::Offline),
         };
-        let message = match result {
-            Ok(0) if asks => tr!(
-                "Photos",
-                "Saved to %1. Confirm on your phone to move the originals to the trash.",
-                folder
-            ),
+        let (status_text, message) = match result {
+            Ok(0) if asks => {
+                let msg = tr!(
+                    "Photos",
+                    "Saved to %1. Confirm on your phone to move the originals to the trash.",
+                    folder
+                );
+                (Some(msg.clone()), msg)
+            }
             Ok(count) if count as usize == asked => {
                 remove_trashed_from_gallery(phone, &ids);
-                if count == 1 {
+                let msg = if count == 1 {
                     tr!("Photos", "Moved 1 item to %1.", folder)
                 } else {
                     tr!("Photos", "Moved %1 items to %2.", count, folder)
-                }
+                };
+                (None, msg)
             }
-            Ok(count) => tr!(
-                "Photos",
-                "Saved to %1. Moved %2 of %3 originals to the phone's trash.",
-                folder,
-                count,
-                asked
-            ),
-            Err(_) => tr!(
-                "Photos",
-                "Saved to %1. Check the phone's trash to confirm which originals were moved.",
-                folder
-            ),
+            Ok(count) => {
+                let msg = tr!(
+                    "Photos",
+                    "Saved to %1. Moved %2 of %3 originals to the phone's trash.",
+                    folder,
+                    count,
+                    asked
+                );
+                (Some(msg.clone()), msg)
+            }
+            Err(_) => {
+                let msg = tr!(
+                    "Photos",
+                    "Saved to %1. Check the phone's trash to confirm which originals were moved.",
+                    folder
+                );
+                (Some(msg.clone()), msg)
+            }
         };
-        finish_gallery_download(message);
+        finish_gallery_download(&job, false, status_text.as_deref(), message);
         if gallery_state(|s| s.device == Some(phone)) {
             reload_quiet();
         }
@@ -2768,7 +2873,7 @@ mod tests {
             processed: 0,
             folder: None,
             moving: false,
-            moved_paths: Vec::new(),
+            saved_paths: Vec::new(),
         };
         assert_eq!(job.next_batch(), &job.ids[..200]);
         // A failed placement does not change the next request's starting point.
@@ -2779,6 +2884,28 @@ mod tests {
         job.completed = 349;
         job.processed = 350;
         assert!(job.next_batch().is_empty());
+    }
+
+    #[test]
+    fn interrupted_copy_leaves_no_partial_photo() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("photo.jpg");
+        for existing in [false, true] {
+            if existing {
+                std::fs::write(&target, b"original").unwrap();
+            }
+            assert!(
+                copy_into_place(&target, |part| {
+                    std::fs::write(part, b"partial")?;
+                    Err(std::io::Error::other("copy stopped"))
+                })
+                .is_err()
+            );
+            assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), usize::from(existing));
+            if existing {
+                assert_eq!(std::fs::read(&target).unwrap(), b"original");
+            }
+        }
     }
 
     #[test]
@@ -3009,6 +3136,27 @@ mod tests {
 
         let second = free_path(dir.path(), "IMG_1.jpg");
         assert_eq!(second, dir.path().join("IMG_1 (2).jpg"));
+    }
+
+    #[test]
+    fn already_in_folder_recognises_direct_and_canonical_matches() {
+        let dir = tempfile::tempdir().unwrap();
+        let sub = dir.path().join("sub");
+        std::fs::create_dir(&sub).unwrap();
+        let file = dir.path().join("video.mp4");
+        std::fs::write(&file, b"v").unwrap();
+        let canonical = dir.path().canonicalize().ok();
+        assert!(already_in_folder(&file, dir.path(), canonical.as_deref()));
+        assert!(already_in_folder(&file, dir.path(), None));
+
+        // Lexically different parent (`dir/sub/..`) forces the canonical path branch.
+        let via_parent = sub.join("..").join("video.mp4");
+        assert!(!already_in_folder(&via_parent, dir.path(), None));
+        assert!(already_in_folder(&via_parent, dir.path(), canonical.as_deref()));
+
+        let other = tempfile::tempdir().unwrap();
+        let other_canonical = other.path().canonicalize().ok();
+        assert!(!already_in_folder(&file, other.path(), other_canonical.as_deref()));
     }
 
     #[test]
@@ -3348,5 +3496,48 @@ mod tests {
         assert!(startup_data.join("cache").join("images").join("app-icon.png").exists());
 
         gallery_state(|s| *s = GalleryState::default());
+    }
+
+    #[test]
+    fn finished_download_stays_visible_until_dismissed_and_never_blocks_new_work() {
+        let phone = DeviceId([7; 32]);
+        let dir = PathBuf::from("/tmp/nectarlink-photos-test");
+        let saved = vec![dir.join("IMG_1.jpg"), dir.join("IMG_2.jpg")];
+        let job = GalleryDownload {
+            phone,
+            ids: vec!["media:1".into(), "media:2".into()],
+            completed: 2,
+            processed: 2,
+            folder: Some(dir.clone()),
+            moving: false,
+            saved_paths: saved.clone(),
+        };
+
+        // While running, the download is active and cannot be dismissed.
+        let mut state = GalleryState { download: Some(job.progress("tx-1")), ..GalleryState::default() };
+        assert!(state.has_active_download());
+        assert_eq!(state.download.as_ref().unwrap()["done"], false);
+        assert!(!dismiss_finished_download(&mut state));
+        assert!(state.download.is_some());
+
+        // When finished, the card payload remains populated with done=true and
+        // canShowFiles=true, while has_active_download() becomes false so new
+        // saves/copies aren't blocked.
+        state.download = Some(job.finished(false, None));
+        state.finished_download = Some((dir, saved));
+        assert!(!state.has_active_download());
+        let done = state.download.as_ref().unwrap();
+        assert_eq!(done["done"], true);
+        assert_eq!(done["stopped"], false);
+        assert_eq!(done["completed"], 2);
+        assert_eq!(done["total"], 2);
+        assert_eq!(done["canShowFiles"], true);
+        assert_eq!(done["statusText"], "");
+
+        // Dismissing clears both the card payload and saved file paths.
+        assert!(dismiss_finished_download(&mut state));
+        assert!(state.download.is_none());
+        assert!(state.finished_download.is_none());
+        assert!(!dismiss_finished_download(&mut state));
     }
 }

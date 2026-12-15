@@ -42,9 +42,10 @@ CHECKS_ONLY = re.compile(
     r"|rustfmt\.toml|flake\.(nix|lock))$)"
 )
 
-# Core crates, by who builds them. The desktop app links protocol, core, adb
-# and actions, and its installers ship mcp; the Android app links ffi, which
-# links core. Files outside a part's directories that it reads go with it:
+# Core crates, by who builds them. The desktop app links protocol, core, adb,
+# actions and feed-signature, and its installers ship mcp; the Android app
+# links ffi, which links core and feed-signature. Files outside a part's
+# directories that it reads go with it:
 # the core embeds the design tokens and the changelog (its tests check both),
 # the Linux app embeds its tray icon from the Linux packaging, and the Windows
 # installers run `cargo xtask notices`.
@@ -52,11 +53,14 @@ CORE = re.compile(r"^(core/|tools/xtask/|docs/design/tokens\.json$|CHANGELOG\.md
 DESKTOP = re.compile(
     r"^(desktop/(?!packaging/)|scripts/|assets/|tools/xtask/"
     r"|desktop/packaging/linux/nectarlink-symbolic\.svg$"
-    r"|core/nectarlink-(protocol|core|adb|actions|mcp)/)"
+    r"|core/nectarlink-(protocol|core|adb|actions|mcp|feed-signature)/)"
 )
 # The F-Droid recipe (metadata/) and store texts (fastlane/) go with the Android
 # app, whose store builds CI checks.
-ANDROID = re.compile(r"^(android/|assets/|metadata/|fastlane/|core/nectarlink-(protocol|core|adb|ffi)/)")
+ANDROID = re.compile(
+    r"^(android/|assets/|metadata/|fastlane/"
+    r"|core/nectarlink-(protocol|core|adb|ffi|feed-signature)/)"
+)
 # build-translations.sh reads the offered languages from i18n.rs.
 LINUX_PACKAGES = re.compile(
     r"^(desktop/packaging/linux/|desktop/app/i18n/|desktop/app/src/i18n\.rs$|assets/)"
@@ -69,16 +73,16 @@ POWERTOYS = re.compile(r"^tools/powertoys-extension/")
 # The DMG's icon comes from assets/brand. The notices read the bundled Qt's
 # bill of materials, which differs by OS.
 MACOS_DESKTOP = re.compile(
-    r"^(desktop/(packaging/macos/|app/src/mac/|app/cpp/mac_|.*\.mm$)|assets/brand/"
+    r"^(desktop/(packaging/macos/|vcam/macos/|app/src/mac/|app/cpp/mac_|.*\.mm$)|assets/brand/"
     r"|tools/xtask/src/(notices|qt_sbom)\.rs$)"
 )
 LINUX_DESKTOP = re.compile(
     r"^desktop/(app/src/linux/|app/cpp/linux_|app/tests/linux_|pam-unlock/"
     r"|packaging/linux/nectarlink-symbolic\.svg$)"
 )
-# What the Linux release build (x64) packages the real app with: the copy of
-# Qt, its notices and the check that every library finds what it links. Not
-# Linux code, so no ARM64 build.
+# What the Linux release builds (x64 and arm64) package the real app with: the
+# copy of Qt, its notices and the check that every library finds what it links.
+# Not Linux code, so no ARM64 debug build and tests.
 LINUX_BUNDLE = re.compile(
     r"^(desktop/packaging/linux/(qt-bundle|write-notices|check-libraries|build-deb|build-tarball)\.sh$"
     r"|tools/xtask/src/(notices|qt_sbom)\.rs$)"
@@ -150,12 +154,9 @@ def classify(paths, mode, root=Path(".")):
     paths = [p for p in paths if p]
     if mode == "all":
         return everything(fast_profile=False)
-    if paths and all(is_docs(p) for p in paths):
-        # A pull request that only edits the changelog still runs the core
-        # tests that read it. A push to main that only changes docs still
-        # builds nothing.
-        if mode == "push" or not any(CORE.match(p) for p in paths):
-            return nothing()
+    # The changelog is docs for publishing, but compiled into both apps.
+    if paths and all(is_docs(p) and not CORE.match(p) for p in paths):
+        return nothing()
     if mode == "push":
         return everything(fast_profile=False)
 
@@ -185,8 +186,8 @@ def classify(paths, mode, root=Path(".")):
     out = {
         "code": True,
         "core": touched(CORE),
-        "desktop": touched(DESKTOP),
-        "android": touched(ANDROID),
+        "desktop": touched(DESKTOP) or "CHANGELOG.md" in code,
+        "android": touched(ANDROID) or "CHANGELOG.md" in code,
         "linux_pkg": touched(LINUX_PACKAGES),
         "worker": touched(REPORT_SERVICE),
         "powertoys": touched(POWERTOYS),

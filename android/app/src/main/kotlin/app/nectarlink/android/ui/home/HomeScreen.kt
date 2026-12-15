@@ -39,6 +39,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyItemScope
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
@@ -68,6 +70,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -114,6 +117,7 @@ import app.nectarlink.android.contacts.PhoneContacts
 import app.nectarlink.android.core.BackgroundAccess
 import app.nectarlink.android.core.CoreState
 import app.nectarlink.android.core.Device
+import app.nectarlink.android.core.LocalLinks
 import app.nectarlink.android.core.PcFolder
 import app.nectarlink.android.core.LocalNetwork
 import app.nectarlink.android.core.WakeState
@@ -133,6 +137,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.nectarlink.android.BuildConfig
 import app.nectarlink.android.sms.PhoneSms
 import app.nectarlink.android.ui.Disclosures
+import app.nectarlink.android.ui.rememberNotificationRequest
 import app.nectarlink.android.ui.guide.GuideHighlightTarget
 import app.nectarlink.android.ui.launchDisclosed
 import app.nectarlink.android.ui.theme.HIVE_AMOLED_HERO
@@ -182,6 +187,32 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+// Count the actual Home items, including banners and the setup rows between card groups.
+// Only used while the guide is pointing at a row.
+private class GuideItems(
+    private val list: LazyListScope,
+    private val indices: MutableMap<Any, Int>,
+) : LazyListScope by list {
+    private var next = 0
+
+    override fun item(key: Any?, contentType: Any?, content: @Composable LazyItemScope.() -> Unit) {
+        if (key != null) indices[key] = next
+        next++
+        list.item(key, contentType, content)
+    }
+
+    override fun items(
+        count: Int,
+        key: ((Int) -> Any)?,
+        contentType: (Int) -> Any?,
+        itemContent: @Composable LazyItemScope.(Int) -> Unit,
+    ) {
+        if (key != null) repeat(count) { indices[key(it)] = next + it }
+        next += count
+        list.items(count, key, contentType, itemContent)
+    }
+}
 
 /**
  * Home: each paired PC with its connection and quick actions. When a PC
@@ -372,11 +403,11 @@ fun HomeScreen(
 
     fun enterEditMode() {
         val current = activeLayout ?: return
-        HomeLayoutStore.markEditOpened(context)
         editState.enterEdit(current)
     }
 
     fun finishEditMode() {
+        HomeLayoutStore.markEditOpened(context)
         val revertTo = editState.exitEdit()
         val dev = activeDevice
         if (revertTo != null && dev != null) {
@@ -411,9 +442,13 @@ fun HomeScreen(
         editState.clearFlash()
     }
 
+    val guideIndices = remember { mutableMapOf<Any, Int>() }
     LaunchedEffect(highlightTarget) {
         val target = highlightTarget ?: return@LaunchedEffect
         pulsingTarget = target
+    }
+    LaunchedEffect(pulsingTarget) {
+        val target = pulsingTarget ?: return@LaunchedEffect
         onHighlightConsumed()
         if (target == GuideHighlightTarget.HOME_CLIPBOARD_HISTORY && state.clipboardHistory.isEmpty() && state.clipboardHistoryEnabled) {
             showClipboardHistory = true
@@ -436,9 +471,8 @@ fun HomeScreen(
             GuideHighlightTarget.HOME_TIMELINE -> "home_card_${HomeCardIds.TIMELINE}"
             else -> "home_header"
         }
-        val visibleMatch = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == targetKey }
-        if (visibleMatch != null) {
-            runCatching { listState.animateScrollToItem(visibleMatch.index) }
+        guideIndices[targetKey]?.let { index ->
+            if (index < listState.layoutInfo.totalItemsCount) listState.animateScrollToItem(index)
         }
         delay(2200)
         if (pulsingTarget == target) {
@@ -487,25 +521,15 @@ fun HomeScreen(
     // Home moves when one comes or goes (#1197). The list gets that much more room at its end.
     val pendingClips = remember(state.sendQueue) { pendingClipsNewestFirst(state.sendQueue) }
     val clipsPending = pendingClips.isNotEmpty() && !editState.editing
+    val autoHidden = remember(activeLayout, mediaEntries.isNotEmpty(), state.localsendEnabled,
+        state.clipboardHistoryEnabled, state.sendQueue, state.transfers.size) {
+        activeLayout?.let { computeAutoHiddenIds(it, state, hasMedia = mediaEntries.isNotEmpty()) }.orEmpty()
+    }
     var clipNoticeHeight by remember { mutableStateOf(0.dp) }
     val density = androidx.compose.ui.platform.LocalDensity.current
 
     Box(modifier = modifier) {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                start = 16.dp,
-                top = 16.dp,
-                end = 16.dp,
-                bottom = when {
-                    editState.editing -> 32.dp
-                    clipsPending -> 104.dp + clipNoticeHeight
-                    else -> 104.dp
-                },
-            ),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
+        val homeItems: LazyListScope.() -> Unit = {
             item(key = "home_header", contentType = "header") {
                 if (editState.editing && activeDevice != null) {
                     HomeEditBar(
@@ -636,12 +660,12 @@ fun HomeScreen(
             }
 
             if (activeDevice != null && activeLayout != null) {
-                val autoHidden = computeAutoHiddenIds(activeLayout, state, hasMedia = mediaEntries.isNotEmpty())
                 val effectiveAutoHidden = if (editState.editing) emptySet() else autoHidden
                 homeCardsList(
                     device = activeDevice,
                     kind = activeKind,
                     layout = activeLayout,
+                    autoHiddenIds = autoHidden,
                     state = state,
                     editing = editState.editing,
                     reducedMotion = reducedMotion,
@@ -779,6 +803,28 @@ fun HomeScreen(
                         }
                     }
                 }
+            }
+        }
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                start = 16.dp,
+                top = 16.dp,
+                end = 16.dp,
+                bottom = when {
+                    editState.editing -> 32.dp
+                    clipsPending -> 104.dp + clipNoticeHeight
+                    else -> 104.dp
+                },
+            ),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (pulsingTarget == null) {
+                homeItems()
+            } else {
+                guideIndices.clear()
+                homeItems(GuideItems(this, guideIndices))
             }
         }
         PendingClipNoticeHost(
@@ -1131,7 +1177,7 @@ private fun openWirelessDebuggingSettings(context: android.content.Context) {
     openDeveloperOptions(context, highlight = "toggle_adb_wireless")
 }
 
-private fun openDeveloperOptions(context: android.content.Context, highlight: String? = null) {
+internal fun openDeveloperOptions(context: android.content.Context, highlight: String? = null) {
     val devIntent = Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     if (highlight != null) {
@@ -1316,6 +1362,13 @@ internal fun PermissionsSetupCard(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val requestNotifications = rememberNotificationRequest {
+        scope.launch {
+            Disclosures.startingElevated(context)
+            app.nectarlink.android.elevated.PairingNotification.show(context)
+            if (!app.nectarlink.android.elevated.Elevated.start()) openDeveloperOptions(context)
+        }
+    }
     val isGlass = LocalGlassTheme.current
     var expanded by remember { mutableStateOf(false) }
     val hideLabel = stringResource(R.string.permissions_setup_hide)
@@ -1401,19 +1454,19 @@ internal fun PermissionsSetupCard(
         ) {
             val smsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
                 onAccessChanged()
-                if (grants.values.none { it }) openAppDetailsSettings(context)
+                if (grants.isNotEmpty() && grants.values.none { it }) openAppDetailsSettings(context)
             }
             val callsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
                 onAccessChanged()
-                if (grants.values.none { it }) openAppDetailsSettings(context)
+                if (grants.isNotEmpty() && grants.values.none { it }) openAppDetailsSettings(context)
             }
             val contactsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
                 onAccessChanged()
-                if (grants.values.none { it }) openAppDetailsSettings(context)
+                if (grants.isNotEmpty() && grants.values.none { it }) openAppDetailsSettings(context)
             }
             val photosLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
                 onAccessChanged()
-                if (grants.values.none { it }) openAppDetailsSettings(context)
+                if (grants.isNotEmpty() && grants.values.none { it }) openAppDetailsSettings(context)
             }
             Column(
                 modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
@@ -1444,15 +1497,12 @@ internal fun PermissionsSetupCard(
                         title = stringResource(R.string.home_background_clipboard_title),
                         text = stringResource(R.string.home_background_clipboard_body),
                         secondaryLabel = stringResource(R.string.elevated_open_developer),
-                        onSecondary = { openDeveloperOptions(context) },
+                        onSecondary = {
+                            Disclosures.before(context, Disclosures.Kind.Elevated) { openDeveloperOptions(context) }
+                        },
                     ) {
                         Disclosures.before(context, Disclosures.Kind.Elevated) {
-                            scope.launch {
-                                app.nectarlink.android.elevated.PairingNotification.show(context)
-                                if (!app.nectarlink.android.elevated.Elevated.start()) {
-                                    openDeveloperOptions(context)
-                                }
-                            }
+                            requestNotifications()
                         }
                     }
                 }
@@ -2248,6 +2298,38 @@ internal fun MoreRowsNote(count: Int) {
 }
 
 @Composable
+internal fun queueReason(reason: String): String = when {
+    reason == "Refused by receiving device" -> stringResource(R.string.queue_label_refused)
+    reason == "Device unreachable" -> stringResource(R.string.queue_label_unreachable)
+    reason == "Not enough storage space on receiving device" -> stringResource(R.string.queue_label_space)
+    reason == "Interrupted by shutdown" -> stringResource(R.string.queue_label_interrupted)
+    reason == "BLAKE3 integrity check failed" -> stringResource(R.string.queue_label_integrity)
+    reason == "File sharing is disabled for this device" -> stringResource(R.string.queue_label_disabled)
+    reason == "Cannot read source files" -> stringResource(R.string.queue_label_read_files)
+    reason == "Failed to send" -> stringResource(R.string.queue_label_send)
+    reason == "Expired (camera requests expire after 2 minutes)" -> stringResource(R.string.queue_label_camera_expiry)
+    reason == "Expired (waited more than 24 hours)" -> stringResource(R.string.queue_label_day_expiry)
+    reason == "Expired (waited more than 7 days)" -> stringResource(R.string.queue_label_week_expiry)
+    reason.startsWith("File was deleted before sending: ") -> stringResource(R.string.queue_label_deleted, reason.substringAfter(": "))
+    reason.startsWith("File was modified before sending: ") -> stringResource(R.string.queue_label_modified, reason.substringAfter(": "))
+    reason.startsWith("Cannot read source file: ") -> stringResource(R.string.queue_label_read, reason.substringAfter(": "))
+    else -> reason
+}
+
+@Composable
+internal fun queueTitle(item: QueueItemUi, fallback: String): String {
+    val title = when {
+        item.kind == FfiQueueKind.CLIPBOARD_IMAGE -> stringResource(R.string.queue_label_image)
+        item.kind == FfiQueueKind.CAMERA_REQUEST && item.title == "Take photo with phone" -> stringResource(R.string.queue_label_photo)
+        item.kind == FfiQueueKind.CAMERA_REQUEST && item.title == "Scan document with phone" -> stringResource(R.string.queue_label_scan)
+        item.kind == FfiQueueKind.FILES && item.filesTotal > 1 && item.title.endsWith(" (+${item.filesTotal - 1} more)") ->
+            stringResource(R.string.queue_label_more, item.title.substringBeforeLast(" (+"), item.filesTotal - 1)
+        else -> item.title
+    }
+    return remember(title, fallback) { formatQueueItemTitle(title, fallback) }
+}
+
+@Composable
 private fun SendQueueRow(
     item: QueueItemUi,
     transfers: List<Transfer>,
@@ -2292,7 +2374,7 @@ private fun SendQueueRow(
         null
     }
     val queueFallback = stringResource(queueKindLabel(item.kind))
-    val displayTitle = remember(item.title, queueFallback) { formatQueueItemTitle(item.title, queueFallback) }
+    val displayTitle = queueTitle(item, queueFallback)
     val statusText = when (status) {
         is FfiQueueStatus.Waiting -> stringResource(R.string.send_queue_waiting_for, item.peerName)
         is FfiQueueStatus.Sending -> if (progressPercent != null) {
@@ -2300,8 +2382,8 @@ private fun SendQueueRow(
         } else {
             stringResource(R.string.send_queue_sending)
         }
-        is FfiQueueStatus.Failed -> stringResource(R.string.send_queue_failed_reason, status.error)
-        is FfiQueueStatus.Expired -> stringResource(R.string.send_queue_expired_reason, status.error)
+        is FfiQueueStatus.Failed -> stringResource(R.string.send_queue_failed_reason, queueReason(status.error))
+        is FfiQueueStatus.Expired -> stringResource(R.string.send_queue_expired_reason, queueReason(status.error))
     }
     val statusColor = when (status) {
         is FfiQueueStatus.Failed -> MaterialTheme.colorScheme.error
@@ -2606,8 +2688,17 @@ private fun TransferRow(
     }
 }
 
+/** Whether the phone serves its own hotspot and is on no other network ([CoreState.onOwnHotspot]), for [linkText]. */
+internal val LocalOnOwnHotspot = compositionLocalOf { false }
+
 @Composable
-internal fun linkText(link: Link): String = when (link) {
+internal fun linkText(link: Link): String {
+    val onOwnHotspot = LocalOnOwnHotspot.current
+    return linkText(link, onOwnHotspot)
+}
+
+@Composable
+private fun linkText(link: Link, onOwnHotspot: Boolean): String = when (link) {
     is Link.Online -> when {
         link.relayed -> stringResource(R.string.link_away)
         link.bluetooth -> stringResource(R.string.link_bluetooth)
@@ -2616,6 +2707,12 @@ internal fun linkText(link: Link): String = when (link) {
             stringResource(R.string.link_usb_network_rtt, link.rttMs.toInt())
         } else {
             stringResource(R.string.link_usb_network)
+        }
+        // The phone isn't on Wi-Fi, but the PC is on its hotspot (#1351).
+        LocalLinks.overOwnHotspot(link, onOwnHotspot) -> if (link.rttMs >= 1u) {
+            stringResource(R.string.link_hotspot_rtt, link.rttMs.toInt())
+        } else {
+            stringResource(R.string.link_hotspot)
         }
         link.rttMs >= 1u -> stringResource(R.string.link_online_rtt, link.rttMs.toInt())
         else -> stringResource(R.string.link_online)
@@ -3406,4 +3503,3 @@ private fun queueKindLabel(kind: FfiQueueKind): Int = when (kind) {
     FfiQueueKind.TASK_NOTIFY -> R.string.queue_kind_task_alert
     FfiQueueKind.CAMERA_REQUEST -> R.string.queue_kind_camera_request
 }
-

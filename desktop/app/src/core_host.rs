@@ -198,6 +198,11 @@ pub fn start(data_dir: PathBuf, platform: Arc<dyn Platform>) -> std::io::Result<
     Ok(host)
 }
 
+// The capabilities below offer the phone's sound as Opus (#1043): the core
+// must be built with its decoder (the `opus` feature in Cargo.toml).
+const _: () =
+    assert!(nectarlink_core::PLAYS_OPUS, "the desktop app offers mirror.audio.opus without the decoder");
+
 /// Computes the PC's advertised capabilities, advertising capture (`mirror.capture`)
 /// and input injection (`mirror.input`, `input.inject`) only when enabled for at
 /// least one paired device (or actively sharing).
@@ -211,12 +216,18 @@ pub fn compute_capabilities(
         nectarlink_core::PHOTOS_SHOW.into(),
         nectarlink_core::CAMERA_CONTINUITY.into(),
         nectarlink_core::CALLS_SHOW.into(),
+        nectarlink_core::CALLS_SILENCED.into(),
         nectarlink_core::CONTACTS_SHOW.into(),
         nectarlink_core::SMS_SHOW.into(),
+        // Keeps a backup of a phone's texts and calls, once both allow it (#755).
+        nectarlink_core::backup::SHOW.into(),
         nectarlink_core::TOGGLES_SHOW.into(),
         nectarlink_core::MIRROR_VIEW.into(),
         nectarlink_core::MIRROR_APP_PROFILES.into(),
         nectarlink_core::MIRROR_LISTEN.into(),
+        // The phone's sound may come as Opus, about a tenth of PCM's data (#1043);
+        // the core's decoder is built in (PLAYS_OPUS, checked above).
+        nectarlink_core::MIRROR_AUDIO_OPUS.into(),
         nectarlink_core::MIRROR_LISTEN_ASK.into(),
         nectarlink_core::MIRROR_VOLUME.into(),
         nectarlink_core::MIC_LISTEN.into(),
@@ -260,6 +271,7 @@ pub fn compute_capabilities(
         #[cfg(windows)]
         {
             caps.push(nectarlink_core::WEBCAM_VIRTUAL.into());
+            caps.push(nectarlink_core::WEBCAM_SCREEN.into());
             if crate::webcam::supports_hevc() {
                 caps.push(nectarlink_core::WEBCAM_HEVC.into());
                 caps.push(nectarlink_core::MIRROR_HEVC.into());
@@ -275,6 +287,7 @@ pub fn compute_capabilities(
             }
             if crate::platform::vcam::dll_path().is_some() || crate::platform::vcam::is_registered() {
                 caps.push(nectarlink_core::WEBCAM_VIRTUAL.into());
+                caps.push(nectarlink_core::WEBCAM_SCREEN.into());
             }
             if crate::platform::window_capture::is_available() && crate::pc_mirror::is_capture_available() {
                 caps.push(nectarlink_core::MEDIA_STREAM.into());
@@ -285,6 +298,7 @@ pub fn compute_capabilities(
     {
         if crate::platform::vcam::is_available() {
             caps.push(nectarlink_core::WEBCAM_VIRTUAL.into());
+            caps.push(nectarlink_core::WEBCAM_SCREEN.into());
         }
     }
     #[cfg(any(windows, target_os = "linux"))]
@@ -337,6 +351,9 @@ pub fn compute_capabilities(
             caps.push(nectarlink_core::INPUT_GAMEPAD.into());
         }
         caps.push(nectarlink_core::INPUT_GESTURES.into());
+        if crate::magnifier::is_available() {
+            caps.push(nectarlink_core::INPUT_MAGNIFIER.into());
+        }
         // The phone's stylus as a pen tablet, while it views this PC's screen.
         if crate::pen_player::is_available() {
             caps.push(nectarlink_core::MIRROR_PEN.into());
@@ -386,7 +403,7 @@ async fn run(data_dir: PathBuf, platform: Arc<dyn Platform>) {
         // The core can start before the settings are applied: its name is read here.
         crate::settings::set_own_name(settings.own_name.clone());
         crate::settings::set_received_folder(settings.received_folder.clone());
-        refresh_downloads_dir();
+        use_received_folder();
         let mut config = NodeConfig::new(&data_dir, this_device(), env!("CARGO_PKG_VERSION"));
         config.downloads_dir = Some(downloads_dir());
         config.adb_server = adb_enabled().then(nectarlink_core::configured_adb_server);
@@ -434,7 +451,6 @@ async fn run(data_dir: PathBuf, platform: Arc<dyn Platform>) {
     }
     node.set_wake_info(wake.info.clone()).await;
     crate::pc_battery::spawn(node.clone());
-    spawn(watch_received_folder());
     // Subscribe before reading the initial state so no event is missed.
     let mut events = node.events();
     let devices = node.paired_devices().unwrap_or_else(|e| {
@@ -469,6 +485,8 @@ async fn run(data_dir: PathBuf, platform: Arc<dyn Platform>) {
         max_entries: nectarlink_core::DEFAULT_TIMELINE_MAX_ENTRIES,
     });
     let _ = host.node.set(node);
+    use_received_folder();
+    spawn(watch_received_folder());
     spawn(async {
         loop {
             tokio::time::sleep(Duration::from_secs(60 * 60)).await;
@@ -716,6 +734,7 @@ fn dispatch(host: &CoreHost, links: &mut LinkTracker, event: &nectarlink_core::N
     crate::clipboard::on_event(event);
     crate::photos::on_event(event);
     crate::photo_backup::on_event(event);
+    crate::texts_backup::on_event(event);
     crate::folder_sync::on_event(event);
     crate::continuity_camera::on_event(event);
     crate::phone_sound::on_event(event);
@@ -733,6 +752,7 @@ fn dispatch(host: &CoreHost, links: &mut LinkTracker, event: &nectarlink_core::N
     crate::transfers::on_event(event);
     crate::send_to::on_event(event);
     crate::battery::on_event(event);
+    crate::disconnect_alerts::on_event(event);
     crate::update_relay::on_event(event);
     crate::storage::on_event(event);
     crate::webcam::on_event(event);
@@ -741,6 +761,9 @@ fn dispatch(host: &CoreHost, links: &mut LinkTracker, event: &nectarlink_core::N
     crate::automations::on_event(event);
     if let Some(change) = change {
         crate::automations::on_link_change(change);
+        if let nectarlink_core::NodeEvent::LinkChanged { device, .. } = event {
+            crate::disconnect_alerts::on_link_change(*device, change);
+        }
     }
     crate::agents::on_event(event);
     #[cfg(windows)]
@@ -771,23 +794,21 @@ static TOLD_PASSED_OVER: AtomicBool = AtomicBool::new(false);
 /// `Downloads\Nectarlink`. Every receive path asks here.
 pub fn downloads_dir() -> PathBuf {
     let known = DOWNLOADS.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|(dir, _)| dir.clone());
-    known.unwrap_or_else(|| {
-        refresh_downloads_dir();
-        DOWNLOADS
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .as_ref()
-            .map_or_else(default_downloads_dir, |(dir, _)| dir.clone())
-    })
+    known.unwrap_or_else(|| crate::settings::received_folder().unwrap_or_else(default_downloads_dir))
 }
 
-/// Checks the chosen folder again and sends files there from now on (or to
-/// `Downloads\Nectarlink` when it can't take them). Transfers already under
-/// way keep their folder. Returns whether the chosen folder was passed over.
-pub fn refresh_downloads_dir() -> bool {
-    let chosen = crate::settings::received_folder();
-    let (dir, passed_over) =
-        crate::settings::pick_received_folder(chosen.as_deref(), default_downloads_dir());
+/// Use the saved or newly validated choice without probing a network drive
+/// on the caller's thread. The watcher checks it as soon as the node starts.
+pub fn use_received_folder() {
+    publish_folder(crate::settings::received_folder(), false);
+}
+
+fn publish_folder(chosen: Option<PathBuf>, passed_over: bool) {
+    let mut current = DOWNLOADS.lock().unwrap_or_else(|e| e.into_inner());
+    if chosen != crate::settings::received_folder() {
+        return;
+    }
+    let dir = received_destination(chosen, passed_over);
     if passed_over {
         tracing::warn!("the folder chosen for received files can't take files; using the default");
     } else {
@@ -796,8 +817,19 @@ pub fn refresh_downloads_dir() -> bool {
     if let Some(node) = node() {
         node.set_downloads_dir(dir.clone());
     }
-    *DOWNLOADS.lock().unwrap_or_else(|e| e.into_inner()) = Some((dir, passed_over));
-    passed_over
+    *current = Some((dir, passed_over));
+}
+
+fn received_destination(chosen: Option<PathBuf>, passed_over: bool) -> PathBuf {
+    chosen.filter(|_| !passed_over).unwrap_or_else(default_downloads_dir)
+}
+
+#[test]
+fn a_saved_folder_is_used_until_the_watcher_reports_it_unavailable() {
+    let missing = tempfile::tempdir().unwrap().path().join("received");
+    assert_eq!(received_destination(Some(missing.clone()), false), missing);
+    assert_eq!(received_destination(Some(missing), true), default_downloads_dir());
+    assert_eq!(received_destination(None, false), default_downloads_dir());
 }
 
 /// How often the folder chosen for received files is looked at again.
@@ -856,14 +888,11 @@ async fn look_at_received_folder(chosen: PathBuf, looks: u32, last: &mut Option<
     } else {
         there && last.as_ref().is_some_and(|(_, _, usable)| *usable)
     };
-    *last = Some((chosen, there, usable));
+    *last = Some((chosen.clone(), there, usable));
     // Something to do only when it no longer matches where files go now.
     if usable == downloads_dir_passed_over() {
-        let was = downloads_dir_passed_over();
-        let passed_over = tokio::task::spawn_blocking(refresh_downloads_dir).await.unwrap_or(was);
-        if passed_over != was {
-            host().hub.changed(Changes::PREFS);
-        }
+        publish_folder(Some(chosen), !usable);
+        host().hub.changed(Changes::PREFS);
     }
 }
 
@@ -1146,11 +1175,20 @@ mod tests {
         // Ensure unsupported features on macOS are never advertised
         assert!(caps.contains(&nectarlink_core::MIRROR_VIEW.into()), "macOS must advertise mirror.view");
         assert!(caps.contains(&nectarlink_core::MIRROR_LISTEN.into()), "macOS must advertise mirror.listen");
+        assert!(
+            caps.contains(&nectarlink_core::MIRROR_AUDIO_OPUS.into()),
+            "macOS plays the phone's sound as Opus too"
+        );
         assert!(!caps.contains(&"media.control".into()), "macOS must not advertise media.control");
         assert_eq!(
             caps.contains(&nectarlink_core::WEBCAM_VIRTUAL.into()),
             crate::platform::vcam::is_available(),
             "macOS must advertise camera.virtual only when the virtual camera extension is available"
+        );
+        assert_eq!(
+            caps.contains(&nectarlink_core::WEBCAM_SCREEN.into()),
+            crate::platform::vcam::is_available(),
+            "macOS must advertise camera.screen whenever camera.virtual is available"
         );
         assert!(caps.contains(&nectarlink_core::RECORDER.into()), "macOS must advertise recorder");
         assert!(
@@ -1177,6 +1215,7 @@ mod tests {
         assert!(caps.contains(&nectarlink_core::PHOTOS_SHOW.into()));
         assert!(caps.contains(&nectarlink_core::CAMERA_CONTINUITY.into()));
         assert!(caps.contains(&nectarlink_core::CALLS_SHOW.into()));
+        assert!(caps.contains(&nectarlink_core::CALLS_SILENCED.into()));
         assert!(caps.contains(&nectarlink_core::CONTACTS_SHOW.into()));
         assert!(caps.contains(&nectarlink_core::SMS_SHOW.into()));
         assert!(caps.contains(&nectarlink_core::TOGGLES_SHOW.into()));

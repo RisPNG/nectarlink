@@ -13,8 +13,10 @@ by the `Release` workflow's draft job:
 | `Nectarlink-<version>-x64-setup.exe` | The `windows` job: `scripts/package.ps1`, then checks that it updates the last release and installs and uninstalls |
 | `Nectarlink-<version>-arm64-setup.exe` | The `windows-arm64` job: cross-compiled and packaged via `scripts/package.ps1 -Arch arm64` |
 | `Nectarlink-<version>-macos-universal.dmg` | The `macos` job: `desktop/packaging/macos/build-dmg.sh`, for Apple silicon and Intel in one app, signed and notarized when the Apple secrets are set (see Signing), then checks that it launches |
-| `nectarlink_<version>_amd64.deb`, `nectarlink-<version>-1.x86_64.rpm`, `Nectarlink-<version>-x86_64.AppImage`, its `.AppImage.zsync`, `Nectarlink-<version>-linux-x86_64.tar.gz` | The `linux` job, which checks that each package starts and that `install.sh` installs and removes it |
-| `Nectarlink-<version>-linux-aarch64-cli.tar.xz` | The `linux-arm64-cli` job runs `desktop/packaging/linux/build-cli-tarball.sh` on Ubuntu 24.04 ARM, checks the extracted binary, and includes its GPL-3.0-or-later license |
+| `nectarlink_<version>_amd64.deb`, `nectarlink-<version>-1.x86_64.rpm`, `Nectarlink-<version>-x86_64.AppImage`, its `.AppImage.zsync`, `Nectarlink-<version>-linux-x86_64.tar.gz` | The `linux` job's x86_64 build (Ubuntu 24.04), which checks that each package starts and that `install.sh` installs and removes it |
+| `nectarlink_<version>_arm64.deb`, `nectarlink-<version>-1.aarch64.rpm`, `Nectarlink-<version>-aarch64.AppImage`, its `.AppImage.zsync`, `Nectarlink-<version>-linux-aarch64.tar.gz` | The `linux` job's aarch64 build, the same steps and checks on a native Ubuntu 24.04 ARM runner with Qt's `linux_gcc_arm64` (#356) |
+| `Nectarlink-<version>-linux-aarch64-cli.tar.xz` | The `linux-arm64-cli` job runs `desktop/packaging/linux/build-cli-tarball.sh` on Ubuntu 24.04 ARM, checks the extracted binary and the example `node.toml`, and includes its GPL-3.0-or-later license and the headless node's systemd units |
+| `Nectarlink-<version>-linux-x86_64-cli.tar.xz` | The same archive for x86_64, made by the `linux` job's x86_64 build after the packages (the .deb and .rpm also carry `/usr/bin/nectarlink` and the units) |
 | `install.sh` | The one-line Linux install, from `desktop/packaging/linux/install.sh` |
 | `Nectarlink-<version>-android.apk` | The `android` job: a release build for 64-bit and 32-bit ARM, signed with the release key and checked with `apksigner verify` |
 | `SHA256SUMS.txt` | The draft job, over every file above |
@@ -69,21 +71,29 @@ Linux install takes its own kind of package.
    within half a day, sooner when a paired PC tells its phone.
 6. **README.** Once the release is out, point its download table at the
    new files. It links straight to each one: the two Windows installers,
-   the four Linux desktop packages, the ARM64 CLI archive, the APK, and the
+   the four Linux desktop packages for x86_64 and the four for ARM64, the ARM64 CLI archive, the APK, and the
    Mac DMG on a row of its own.
    Change the version in every link.
 
 ## Channels and nightlies
 
 Installs follow a channel, picked in Settings: **Stable** (releases) or
-**Nightly**. Each channel has a feed, a small JSON file on the `channels`
-branch (`stable.json`, `nightly.json`), with the newest build's version,
-name, notes page, and each file's download address and SHA-256
-(`.github/scripts/write-feed.py`; the format is in
-`desktop/app/src/feed.rs`). The apps read it with a conditional request, so
-an unchanged feed costs a few hundred bytes; until a feed exists they fall
-back to GitHub's latest release. A Nightly install reads both feeds, so it
-takes a release that's newer than its nightly.
+**Nightly**. Each channel has a signed feed on the `channels` branch
+(`stable.sig.json`, `nightly.sig.json`), carrying the newest build's version,
+name, notes page, each file's download address and SHA-256, and its monotonic
+`seq` and `signed_at` timestamp (`.github/scripts/write-feed.py`; the format
+and verification are in `desktop/app/src/feed.rs` and
+`core/nectarlink-feed-signature`). Current apps read only the signed
+`<channel>.sig.json` feed with a conditional request (`If-None-Match`), so an
+unchanged feed costs a few hundred bytes; they verify both Ed25519 and ML-DSA-65
+signatures and the feed's `seq`/freshness, and never fall back to the GitHub
+Releases API (which would bypass the signature). The unsigned `stable.json` and
+`nightly.json` files are still published beside them for legacy 0.1.6 and older
+installs, which read the unsigned feed and fell back to GitHub's latest release.
+See the [security model](security-model.md#automatic-updates-and-release-verification)
+for signing, key pinning, `seq`, and freshness details. A Nightly install reads
+both channels' signed feeds, so it takes a release that's newer than its
+nightly.
 
 `nightly.yml` runs only when started by hand (Actions, or
 `gh workflow run Nightly`, with `-f summary="..."` for the paragraph that
@@ -184,7 +194,7 @@ Signing. Either plugs in after `package.ps1` builds the installer, before
 ## How the apps update
 
 - **Windows** (`desktop/app/src/updater.rs`): checks its channel's feed 30
-  seconds after start, then every 12 hours on Stable and every 2 hours on
+  seconds after start, then every 12 hours on Stable and every hour on
   Nightly (twice as long on battery), and sooner when a phone tells it of a
   build (`update_relay.rs`, `event.update`); it tells its phones when it sees
   one. The **Nectarlink Update** task reads the channel from
@@ -198,7 +208,7 @@ Signing. Either plugs in after `package.ps1` builds the installer, before
   install folder. Details and the security reasoning:
   [security model](security-model.md#automatic-updates-and-release-verification).
 - **Android** (`update/AppUpdater.kt`): hears of new builds from its PC
-  (`onHint`), and checks on its own daily on Stable or every six hours on
+  (`onHint`), and checks on its own daily on Stable or every hour on
   Nightly, and when the app opens; installs through `PackageInstaller`.
   Android 12 and later skip the confirmation once NectarLink installed the
   running version itself; the first update after a manual install asks once.

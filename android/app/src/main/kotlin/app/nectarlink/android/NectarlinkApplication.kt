@@ -64,8 +64,11 @@ class NectarlinkApplication : Application(), DefaultLifecycleObserver {
         // Before the core starts: its network code reads the phone's DNS servers.
         app.nectarlink.android.core.AndroidContext.install(this)
         // Before Elevated: it waits while paused for a banking app.
-        BankingPause.init(this)
-        BankingPause.restoreIfStranded(this)
+        if (BuildConfig.BANKING_PAUSE) {
+            BankingPause.init(this)
+            BankingPause.restoreIfStranded(this)
+        }
+        // The media volume, left at zero by an earlier version of sound sharing.
         app.nectarlink.android.mirror.PhoneQuiet.restore(this)
         // The call volume, if it stopped while a call's sound was on a PC (#133).
         app.nectarlink.android.calls.CallEarpiece.end(this)
@@ -80,11 +83,14 @@ class NectarlinkApplication : Application(), DefaultLifecycleObserver {
         // What the phone offers PCs follows Elevated starting and stopping.
         Elevated.onChange = {
             core.refreshNotificationAccess()
+            core.onElevatedChanged()
             app.nectarlink.android.banking.AssistOnDemand.reconcile(this)
         }
-        Elevated.onClipboardChanged = { text, html -> core.onElevatedClipboardChanged(text, html) }
-        Elevated.onSensitiveCopied = { text -> core.onElevatedSensitiveCopied(text) }
+        Elevated.onClipboardChanged = { text, html, timestampMs -> core.onElevatedClipboardChanged(text, html, timestampMs) }
+        Elevated.onSensitiveCopied = { text, timestampMs -> core.onElevatedSensitiveCopied(text, timestampMs) }
         Elevated.onInputBlocked = { core.onElevatedInputBlocked() }
+        // The phone's screen, dark for PCs, lit again on the phone (#1424).
+        Elevated.onScreenLitHere = { core.screenLitHere(app.nectarlink.core.ScreenLit.PICKED_UP) }
 
         // A build the phone sees in a feed is passed on to its PCs.
         updater.onFeedSeen = { channel, version -> core.announceUpdate(channel, version) }
@@ -95,13 +101,17 @@ class NectarlinkApplication : Application(), DefaultLifecycleObserver {
         getSharedPreferences("appearance", Context.MODE_PRIVATE)
             .registerOnSharedPreferenceChangeListener(prefListener)
 
-        if (Preferences.isBackgroundServiceEnabled(this)) {
+        // USB-only starts through UsbWakeReceiver or a visible activity, not a widget redraw.
+        fun startInBackground() {
+            if (Preferences.canReconnectInBackground(this)) core.start()
+        }
+        if (Preferences.canReconnectInBackground(this)) {
             android.view.Choreographer.getInstance().postFrameCallback {
-                scope.launch { core.start() }
+                scope.launch { startInBackground() }
             }
             scope.launch {
                 delay(120)
-                core.start()
+                startInBackground()
             }
         }
     }

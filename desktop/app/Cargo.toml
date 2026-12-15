@@ -26,7 +26,7 @@ material-colors.workspace = true
 # Inflates Google's platform-tools zip (Settings > Install on a phone).
 miniz_oxide = "0.9"
 nectarlink-adb.workspace = true
-nectarlink-core.workspace = true
+nectarlink-core = { workspace = true, features = ["opus"] }
 nectarlink-feed-signature.workspace = true
 nectarlink-actions.workspace = true
 # Protocol names the core doesn't re-export (the chat's capability, Linux messages).
@@ -42,13 +42,13 @@ serde.workspace = true
 serde_json.workspace = true
 sha1_smol = "1"
 sha2.workspace = true
+tempfile.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 unicode-normalization.workspace = true
 
 [target.'cfg(windows)'.dependencies]
-tempfile.workspace = true
 # A phone's Gamepad as an Xbox 360 controller, through the ViGEmBus driver.
 vigem-client = "0.1.4"
 # For the COM callbacks that `windows::core::implement` generates.
@@ -85,6 +85,7 @@ windows = { workspace = true, features = [
     "Graphics_DirectX_Direct3D11",
     "UI_Notifications",
     "Win32_Devices_DeviceAndDriverInstallation",
+    "Win32_Devices_Display",
     "Win32_Foundation",
     "Win32_UI_Input_XboxController",
     "Win32_Graphics_Direct3D",
@@ -133,6 +134,8 @@ windows = { workspace = true, features = [
     "Win32_UI_Input_Ime",
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_Input_Pointer",
+    # The screen magnifier a phone steps (`win/magnifier.rs`).
+    "Win32_UI_Magnification",
     "Win32_UI_Shell",
     "Win32_UI_Shell_Common",
     "Win32_UI_Shell_PropertiesSystem",
@@ -161,6 +164,9 @@ anyhow.workspace = true
 zbus.workspace = true
 wayland-client = "0.31"
 wayland-protocols = { version = "0.32", features = ["client", "staging"] }
+
+[target.'cfg(windows)'.build-dependencies]
+windows = { workspace = true, features = ["Win32_Graphics_Direct3D_Fxc"] }
 
 [build-dependencies]
 cc = "1"

@@ -16,11 +16,23 @@ object PhoneQuiet {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val volume = prefs.getInt(KEY_VOLUME, -1)
         if (volume < 0) return
-        prefs.edit(commit = true) { remove(KEY_VOLUME) }
         val audio = context.getSystemService(AudioManager::class.java) ?: return
-        if (audio.getStreamVolume(AudioManager.STREAM_MUSIC) == 0) {
-            runCatching { audio.setStreamVolume(AudioManager.STREAM_MUSIC, volume, 0) }
-                .onFailure { Log.w(TAG, "can't give the media volume back", it) }
+        val done = giveBack(audio.getStreamVolume(AudioManager.STREAM_MUSIC)) {
+            audio.setStreamVolume(AudioManager.STREAM_MUSIC, volume, 0)
         }
+        // Kept when it couldn't go back, so the next end (or app start) tries again.
+        if (done) prefs.edit(commit = true) { remove(KEY_VOLUME) }
+    }
+
+    /**
+     * Puts the saved volume back with [setVolume] when the media volume is
+     * still 0 ([current]); the user's own stays otherwise. Whether the saved
+     * volume can be forgotten: not while putting it back failed.
+     */
+    internal fun giveBack(current: Int, setVolume: () -> Unit): Boolean {
+        if (current != 0) return true
+        return runCatching(setVolume)
+            .onFailure { Log.w(TAG, "can't give the media volume back", it) }
+            .isSuccess
     }
 }

@@ -6,6 +6,7 @@ import android.content.Context
 import android.os.Build
 import android.os.LocaleList
 import androidx.annotation.RequiresApi
+import java.util.Locale
 
 /**
  * The app's own language, kept by Android (13 and newer) as the per-app language: it shows
@@ -30,6 +31,7 @@ object AppLanguage {
         "id" to "Bahasa Indonesia",
         "ko" to "한국어",
         "ar" to "العربية",
+        "fr" to "Français",
     )
 
     /** Whether the phone lets the app pick its own language. */
@@ -56,7 +58,8 @@ object AppLanguage {
      */
     internal fun normalize(tag: String): String {
         languages.firstOrNull { it.first.equals(tag, ignoreCase = true) }?.let { return it.first }
-        val lower = tag.lowercase()
+        val lower = tag.lowercase(Locale.ROOT)
+        val locale = Locale.forLanguageTag(tag)
         return when {
             lower.startsWith("zh") && ("hans" in lower || "-cn" in lower || "-sg" in lower) -> "zh-CN"
             // Traditional: Taiwan, Hong Kong, Macau, or written as Hant.
@@ -65,7 +68,7 @@ object AppLanguage {
             lower == "en" || lower.startsWith("en-") -> "en"
             lower == "ja" || lower.startsWith("ja-") -> "ja"
             lower == "tr" || lower.startsWith("tr-") -> "tr"
-            lower == "pt" || (lower.startsWith("pt-") && lower.endsWith("-br")) -> "pt-BR"
+            lower == "pt" || (locale.language.equals("pt", ignoreCase = true) && locale.country.equals("BR", ignoreCase = true)) -> "pt-BR"
             lower == "vi" || lower.startsWith("vi-") -> "vi"
             lower == "es" || lower.startsWith("es-") -> "es"
             lower == "ru" || lower.startsWith("ru-") -> "ru"
@@ -75,6 +78,7 @@ object AppLanguage {
             lower == "id" || lower == "in" || lower.startsWith("id-") || lower.startsWith("in-") -> "id"
             lower == "ko" || lower.startsWith("ko-") -> "ko"
             lower == "ar" || lower.startsWith("ar-") -> "ar"
+            lower == "fr" || lower.startsWith("fr-") -> "fr"
             else -> ""
         }
     }

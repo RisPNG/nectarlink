@@ -229,6 +229,8 @@ pub enum QueuePayload {
         rtf: Option<String>,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         skip_history: bool,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        no_history: bool,
     },
     ClipboardImage {
         mime: String,
@@ -236,6 +238,8 @@ pub enum QueuePayload {
         height: u32,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         skip_history: bool,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        no_history: bool,
     },
     Link {
         url: String,
@@ -1044,7 +1048,8 @@ impl Store {
     ) -> Result<()> {
         let screen = encode_screen(info.screen.as_ref());
         self.with(|c| {
-            c.execute(
+            let tx = c.unchecked_transaction()?;
+            tx.execute(
                 "INSERT INTO peers (id, name, kind, os, os_ver, model, accent, paired_at, screen, install_id)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
                  ON CONFLICT(id) DO UPDATE SET
@@ -1067,7 +1072,8 @@ impl Store {
                     valid_install_id(info)
                 ],
             )?;
-            cleanup_peers(c, Some(id), skip_ids)?;
+            cleanup_peers_in_tx(&tx, Some(id), skip_ids)?;
+            tx.commit()?;
             // A stale copy of this device may be gone, toggles and all, and
             // with it any other identity of the same install: the next read
             // loads every device again.
@@ -1526,15 +1532,7 @@ impl Store {
         })?;
         // Its toggles went with it.
         self.toggle_cache().remove(id);
-        let dropped: Vec<(String, QueuePayload)> = rows
-            .into_iter()
-            .filter_map(|(id, json)| self.queue_seal.payload(&json).map(|p| (id, p)))
-            .collect();
-        // After the commit: files are only removed once nothing refers to them.
-        for (id, payload) in &dropped {
-            cleanup_staged_payload(self.data_dir.as_deref(), id, Some(payload));
-        }
-        Ok((existed, dropped))
+        Ok((existed, self.drop_staged(rows)))
     }
 
     pub fn get_peer(&self, id: &DeviceId) -> Result<Option<PeerRecord>> {
@@ -2920,7 +2918,7 @@ impl Store {
     /// Removes all `'failed'` and `'expired'` items (for `peer` when `Some`, or all peers when `None`),
     /// cleans up their staged files, and returns their `(id, payload)` pairs.
     pub fn clear_finished_queue_items(&self, peer: Option<&DeviceId>) -> Result<Vec<(String, QueuePayload)>> {
-        let removed: Vec<(String, QueuePayload)> = self.with(|c| {
+        let rows: Vec<(String, String)> = self.with(|c| {
             let rows: Vec<(String, String)> = if let Some(p) = peer {
                 let peer_str = p.to_string();
                 let mut stmt = c.prepare_cached(
@@ -2948,15 +2946,25 @@ impl Store {
             } else {
                 c.execute("DELETE FROM send_queue WHERE status IN ('failed', 'expired')", [])?;
             }
-            Ok(rows
-                .into_iter()
-                .filter_map(|(id, json)| self.queue_seal.payload(&json).map(|p| (id, p)))
-                .collect())
+            Ok(rows)
         })?;
-        for (id, payload) in &removed {
-            cleanup_staged_payload(self.data_dir.as_deref(), id, Some(payload));
+        Ok(self.drop_staged(rows))
+    }
+
+    /// The payloads of queue rows just deleted, `(id, payload_json)`, once
+    /// their staged copies are removed. Each row's staging folder goes even
+    /// when its payload can't be read back; that row is left out of the list.
+    fn drop_staged(&self, rows: Vec<(String, String)>) -> Vec<(String, QueuePayload)> {
+        let mut dropped = Vec::with_capacity(rows.len());
+        // After the commit: files are only removed once nothing refers to them.
+        for (id, json) in rows {
+            let payload = self.queue_seal.payload(&json);
+            cleanup_staged_payload(self.data_dir.as_deref(), &id, payload.as_ref());
+            if let Some(payload) = payload {
+                dropped.push((id, payload));
+            }
         }
-        Ok(removed)
+        dropped
     }
 }
 
@@ -3570,6 +3578,7 @@ fn kind_to_str(kind: DeviceKind) -> &'static str {
         DeviceKind::Tablet => "tablet",
         DeviceKind::Desktop => "desktop",
         DeviceKind::Laptop => "laptop",
+        DeviceKind::Server => "server",
         DeviceKind::Unknown => "unknown",
     }
 }
@@ -3580,6 +3589,7 @@ fn kind_from_str(kind: &str) -> DeviceKind {
         "tablet" => DeviceKind::Tablet,
         "desktop" => DeviceKind::Desktop,
         "laptop" => DeviceKind::Laptop,
+        "server" => DeviceKind::Server,
         _ => DeviceKind::Unknown,
     }
 }
@@ -3611,6 +3621,16 @@ fn migrate(conn: &Connection) -> Result<()> {
 /// never do: two family phones of the same model often share a default name, and
 /// merging them would silently unpair one.
 fn cleanup_peers(
+    conn: &Connection,
+    keep_id: Option<&DeviceId>,
+    skip_ids: &[DeviceId],
+) -> rusqlite::Result<()> {
+    let tx = conn.unchecked_transaction()?;
+    cleanup_peers_in_tx(&tx, keep_id, skip_ids)?;
+    tx.commit()
+}
+
+fn cleanup_peers_in_tx(
     conn: &Connection,
     keep_id: Option<&DeviceId>,
     skip_ids: &[DeviceId],
@@ -3674,21 +3694,25 @@ fn cleanup_peers(
             let stale_str = row.id.to_string();
             // Unlocking with the phone is never carried over: the new identity is turned
             // on for it again by hand (ADR 0009).
-            let _ = conn.execute(
+            conn.execute(
                 "INSERT OR IGNORE INTO peer_toggles (peer, toggle, enabled)
                  SELECT ?1, toggle, enabled FROM peer_toggles WHERE peer = ?2 AND toggle <> 'unlock'",
                 params![winner_id.as_bytes().as_slice(), row.id.as_bytes().as_slice()],
-            );
-            let _ = conn.execute(
+            )?;
+            conn.execute(
                 "UPDATE timeline SET device_id = ?1 WHERE device_id = ?2",
                 params![winner_id.as_bytes().as_slice(), row.id.as_bytes().as_slice()],
-            );
-            let _ = conn.execute(
+            )?;
+            conn.execute(
                 "UPDATE send_queue SET peer_id = ?1 WHERE peer_id = ?2",
                 params![&winner_str, &stale_str],
-            );
-            let _ = conn.execute("DELETE FROM chat_messages WHERE peer = ?1", [&stale_str]);
-            let _ = conn.execute("DELETE FROM chat_threads WHERE peer = ?1", [&stale_str]);
+            )?;
+            conn.execute("DELETE FROM chat_messages WHERE peer = ?1", [&stale_str])?;
+            conn.execute("DELETE FROM chat_threads WHERE peer = ?1", [&stale_str])?;
+            // What unpairing removes of its settings too.
+            conn.execute("DELETE FROM meta WHERE key = ?1", [notify_hidden_key(&row.id)])?;
+            conn.execute("DELETE FROM meta WHERE key = ?1", [beacon_key_key(&row.id)])?;
+            conn.execute("DELETE FROM meta WHERE key = ?1", [crate::proximity::settings_key(&row.id)])?;
             conn.execute("DELETE FROM peers WHERE id = ?1", [row.id.as_bytes().as_slice()])?;
         }
     }
@@ -4937,9 +4961,27 @@ mod tests {
                 params![old_phone.as_bytes().as_slice(), now - 250],
             )
             .unwrap();
+            // Settings kept for the old entry go with it, as when unpairing.
+            for key in [
+                notify_hidden_key(&old_phone),
+                beacon_key_key(&old_phone),
+                crate::proximity::settings_key(&old_phone),
+                notify_hidden_key(&new_phone),
+            ] {
+                conn.execute("INSERT INTO meta (key, value) VALUES (?1, 'x')", [key]).unwrap();
+            }
         }
 
         let store = Store::open(dir.path()).unwrap();
+        let meta_keys: Vec<String> = store
+            .with(|c| {
+                let mut stmt = c.prepare("SELECT key FROM meta ORDER BY key")?;
+                let mapped = stmt.query_map([], |r| r.get(0))?;
+                mapped.collect()
+            })
+            .unwrap();
+        assert!(!meta_keys.iter().any(|k| k.ends_with(&old_phone.to_string())), "{meta_keys:?}");
+        assert!(meta_keys.contains(&notify_hidden_key(&new_phone)), "the current entry's stay");
         let mut ids: Vec<DeviceId> = store.list_peers().unwrap().into_iter().map(|p| p.id).collect();
         ids.sort_by_key(|id| id.0);
         assert_eq!(
@@ -4992,6 +5034,63 @@ mod tests {
         store.upsert_peer(&DeviceId([0x03; 32]), &bad, 300).unwrap();
         store.upsert_peer(&DeviceId([0x04; 32]), &bad, 400).unwrap();
         assert_eq!(store.list_peers().unwrap().len(), 3);
+    }
+
+    #[test]
+    fn failed_peer_cleanup_rolls_back_without_deleting_stale_peer() {
+        let store = Store::in_memory().unwrap();
+        let (old, new) = (DeviceId([0x91; 32]), DeviceId([0x92; 32]));
+        let mut phone = info("Test Phone");
+        phone.install_id = Some("fedcba9876543210fedcba9876543210".into());
+        store.upsert_peer(&old, &phone, 100).unwrap();
+        store.set_toggle(&old, "clipboard", false).unwrap();
+        store
+            .with(|c| {
+                c.execute(
+                    "INSERT INTO timeline (kind, device_id, device_name, incoming, timestamp, title)
+                     VALUES ('file', ?1, 'Test Phone', 1, 150, 'report.pdf')",
+                    params![old.as_bytes().as_slice()],
+                )?;
+                c.execute_batch(
+                    "CREATE TRIGGER fail_timeline_move BEFORE UPDATE ON timeline
+                     BEGIN SELECT RAISE(ABORT, 'timeline locked'); END;",
+                )
+            })
+            .unwrap();
+
+        assert!(
+            store.upsert_peer(&new, &phone, 200).is_err(),
+            "failed timeline migration must propagate instead of deleting the stale peer"
+        );
+        assert_eq!(store.list_peers().unwrap().into_iter().map(|p| p.id).collect::<Vec<_>>(), vec![old]);
+        assert_cache_matches(&store, &[old, new]);
+        assert_eq!(store.toggle(&old, "clipboard").unwrap(), Some(false));
+        let page = store.query_timeline(&TimelineQuery { limit: 10, ..Default::default() }, &[]).unwrap();
+        assert_eq!(page.total, 1);
+        assert_eq!(page.entries[0].device_id, old);
+
+        // Standalone cleanup_peers (used on startup after migrations) also rolls back completely.
+        store.upsert_peer_skipping(&new, &phone, 200, &[old]).unwrap();
+        store
+            .with(|c| {
+                assert!(cleanup_peers(c, None, &[]).is_err());
+                let peers_count: i64 = c.query_row("SELECT COUNT(*) FROM peers", [], |r| r.get(0))?;
+                assert_eq!(peers_count, 2, "stale peer must survive a failed merge");
+                let new_toggles: i64 = c.query_row(
+                    "SELECT COUNT(*) FROM peer_toggles WHERE peer = ?1",
+                    [new.as_bytes().as_slice()],
+                    |r| r.get(0),
+                )?;
+                assert_eq!(new_toggles, 0, "copied toggles must roll back with the failed merge");
+                let old_toggles: i64 = c.query_row(
+                    "SELECT COUNT(*) FROM peer_toggles WHERE peer = ?1",
+                    [old.as_bytes().as_slice()],
+                    |r| r.get(0),
+                )?;
+                assert_eq!(old_toggles, 1, "stale peer toggles must remain intact");
+                Ok(())
+            })
+            .unwrap();
     }
 
     #[test]
@@ -5126,6 +5225,7 @@ mod tests {
                     html: None,
                     rtf: None,
                     skip_history: false,
+                    no_history: false,
                 },
                 None,
                 now_ms,
@@ -5142,6 +5242,7 @@ mod tests {
                     html: None,
                     rtf: None,
                     skip_history: false,
+                    no_history: false,
                 },
                 None,
                 now_ms + 10,
@@ -5167,6 +5268,7 @@ mod tests {
                     html: None,
                     rtf: None,
                     skip_history: false,
+                    no_history: false,
                 },
                 None,
                 now_ms + 30,
@@ -5185,6 +5287,7 @@ mod tests {
                     width: 100,
                     height: 80,
                     skip_history: false,
+                    no_history: false,
                 },
                 Some(&[1, 2, 3, 4]),
                 now_ms + 40,
@@ -5204,6 +5307,7 @@ mod tests {
                     html: None,
                     rtf: None,
                     skip_history: false,
+                    no_history: false,
                 },
                 None,
                 now_ms + 50,
@@ -5346,6 +5450,49 @@ mod tests {
             matches!(over_cap, Err(Error::QueueFull(_))),
             "expected QueueFull at 201st item: {over_cap:?}"
         );
+    }
+
+    #[test]
+    fn a_staged_copy_goes_even_when_its_queue_row_cant_be_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path()).unwrap();
+        let peer = DeviceId([0x45; 32]);
+        store.upsert_peer(&peer, &info("Pixel 9"), 100).unwrap();
+        for id in ["q-unreadable", "q-unpair-unreadable"] {
+            let stage_dir = dir.path().join("queue_staging").join(id);
+            std::fs::create_dir_all(&stage_dir).unwrap();
+            let path = stage_dir.join("0_doc.txt");
+            std::fs::write(&path, b"staged-bytes").unwrap();
+            let meta = std::fs::metadata(&path).unwrap();
+            let spec = QueuedFileSpec {
+                path,
+                name: "doc.txt".into(),
+                folder: None,
+                size: meta.len(),
+                mtime_ms: file_mtime_ms(&meta),
+                staged: true,
+                blake3: None,
+            };
+            store
+                .enqueue_send_item(
+                    id,
+                    &peer,
+                    &QueuePayload::Files { share_on_arrival: false, files: vec![spec] },
+                    None,
+                    1_760_000_000_000,
+                )
+                .unwrap();
+        }
+        // Damaged, or sealed with a key this install no longer has.
+        store.with(|c| c.execute("UPDATE send_queue SET payload_json = 'not a payload'", [])).unwrap();
+
+        store.mark_queue_failed("q-unreadable", "Denied").unwrap();
+        assert!(store.clear_finished_queue_items(Some(&peer)).unwrap().is_empty());
+        assert!(!dir.path().join("queue_staging").join("q-unreadable").exists());
+
+        let (existed, dropped) = store.remove_peer_with_queue(&peer).unwrap();
+        assert!(existed && dropped.is_empty());
+        assert!(!dir.path().join("queue_staging").join("q-unpair-unreadable").exists());
     }
 
     #[test]
@@ -5550,8 +5697,13 @@ mod tests {
             )
             .unwrap();
         assert!(!store.has_active_messages_for_peer(&peer).unwrap(), "a file holds up no clip");
-        let clip =
-            QueuePayload::Clipboard { text: "copied".into(), html: None, rtf: None, skip_history: false };
+        let clip = QueuePayload::Clipboard {
+            text: "copied".into(),
+            html: None,
+            rtf: None,
+            skip_history: false,
+            no_history: false,
+        };
         store.enqueue_send_item("q-clip", &peer, &clip, None, 1_001).unwrap();
         let link = QueuePayload::Link { url: "https://example.com".into(), title: None };
         store.enqueue_send_item("q-link", &peer, &link, None, 1_002).unwrap();
@@ -5587,6 +5739,7 @@ mod tests {
                 width: 100,
                 height: 100,
                 skip_history: false,
+                no_history: false,
             },
             Some(&oversized),
             now_ms,
@@ -5623,6 +5776,7 @@ mod tests {
                 width: 10,
                 height: 10,
                 skip_history: false,
+                no_history: false,
             },
             Some(&[0u8; 20]),
             now_ms + 1,
@@ -5705,8 +5859,13 @@ mod tests {
         let peer = DeviceId([7; 32]);
         store.upsert_peer(&peer, &info("Phone"), 1).unwrap();
         let secret = "hunter2-the-password";
-        let payload =
-            QueuePayload::Clipboard { text: secret.into(), html: None, rtf: None, skip_history: false };
+        let payload = QueuePayload::Clipboard {
+            text: secret.into(),
+            html: None,
+            rtf: None,
+            skip_history: false,
+            no_history: false,
+        };
         let item = store.enqueue_send_item("c1", &peer, &payload, None, 1000).unwrap();
         assert_eq!(item.title, secret, "the caller still sees what it queued");
 
@@ -5734,6 +5893,7 @@ mod tests {
             width: 1,
             height: 1,
             skip_history: false,
+            no_history: false,
         };
         store.enqueue_send_item("i1", &peer, &image, Some(&bytes), 1000).unwrap();
         assert_ne!(raw_queue_columns(&store)[0].3.as_deref(), Some(bytes.as_slice()));
@@ -5747,8 +5907,13 @@ mod tests {
         let peer = DeviceId([7; 32]);
         store.upsert_peer(&peer, &info("Phone"), 1).unwrap();
         let secret = "from-an-older-version";
-        let payload =
-            QueuePayload::Clipboard { text: secret.into(), html: None, rtf: None, skip_history: false };
+        let payload = QueuePayload::Clipboard {
+            text: secret.into(),
+            html: None,
+            rtf: None,
+            skip_history: false,
+            no_history: false,
+        };
         // No protector yet, and written the way an older version did.
         store.enqueue_send_item("old", &peer, &payload, None, 1000).unwrap();
         store
@@ -5772,7 +5937,13 @@ mod tests {
         store.seal_queue_with(Arc::new(Flip)).unwrap();
         let peer = DeviceId([7; 32]);
         store.upsert_peer(&peer, &info("Phone"), 1).unwrap();
-        let clip = QueuePayload::Clipboard { text: "x".into(), html: None, rtf: None, skip_history: false };
+        let clip = QueuePayload::Clipboard {
+            text: "x".into(),
+            html: None,
+            rtf: None,
+            skip_history: false,
+            no_history: false,
+        };
         store.enqueue_send_item("c", &peer, &clip, None, 1000).unwrap();
         assert_eq!(store.expire_stale_queue_items(i64::MAX).unwrap(), 1);
         assert!(!store.has_queue_item("c"));
@@ -5783,7 +5954,13 @@ mod tests {
         let store = Store::in_memory().unwrap();
         let peer = DeviceId([7; 32]);
         store.upsert_peer(&peer, &info("Phone"), 1).unwrap();
-        let clip = QueuePayload::Clipboard { text: "x".into(), html: None, rtf: None, skip_history: false };
+        let clip = QueuePayload::Clipboard {
+            text: "x".into(),
+            html: None,
+            rtf: None,
+            skip_history: false,
+            no_history: false,
+        };
         let link = QueuePayload::Link { url: "https://example.com".into(), title: None };
         store.enqueue_send_item("c", &peer, &clip, None, 1000).unwrap();
         store.enqueue_send_item("l", &peer, &link, None, 1000).unwrap();
@@ -5802,7 +5979,13 @@ mod tests {
             .enqueue_send_item(
                 "clip-failed",
                 &peer,
-                &QueuePayload::Clipboard { text: "old".into(), html: None, rtf: None, skip_history: false },
+                &QueuePayload::Clipboard {
+                    text: "old".into(),
+                    html: None,
+                    rtf: None,
+                    skip_history: false,
+                    no_history: false,
+                },
                 None,
                 now_ms,
             )
@@ -5813,7 +5996,13 @@ mod tests {
             .enqueue_send_item(
                 "clip-waiting",
                 &peer,
-                &QueuePayload::Clipboard { text: "new".into(), html: None, rtf: None, skip_history: false },
+                &QueuePayload::Clipboard {
+                    text: "new".into(),
+                    html: None,
+                    rtf: None,
+                    skip_history: false,
+                    no_history: false,
+                },
                 None,
                 now_ms + 1,
             )

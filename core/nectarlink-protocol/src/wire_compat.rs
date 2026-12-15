@@ -34,9 +34,9 @@ use crate::{
     Envelope, ErrorCode, MAX_FRAME_LEN, MAX_VIDEO_PACKET, PacketKind, ProtocolError, decode_frame,
     encode_frame,
     messages::{
-        ButtonAction, ClipSet, ErrorBody, FilesOffer, Hello, KeyMod, MirrorInput, MouseButton, Notification,
-        PadState, PeerIdentity, PhoneToggleSet, PhoneToggleValue, Ping, RemoteInput, SlideAction,
-        TouchAction, TouchGesture, mirror, mirror_input_envelope, toggle_ids, types,
+        ButtonAction, ClipSet, ErrorBody, FilesOffer, Hello, KeyMod, MagnifyAction, MirrorInput, MouseButton,
+        Notification, PadState, PeerIdentity, PhoneToggleSet, PhoneToggleValue, Ping, RemoteInput,
+        SlideAction, TouchAction, TouchGesture, mirror, mirror_input_envelope, toggle_ids, types,
     },
     read_frame, read_frame_buf, read_video_packet, video_packet_header, write_frame,
 };
@@ -580,8 +580,9 @@ fn remote_inputs(rng: &mut Rng) -> Result<Vec<RemoteInput>, String> {
         out.push(RemoteInput::Pad { pad: arb::<PadState>(rng)? });
         out.push(RemoteInput::PadOff);
         out.push(RemoteInput::Gesture { gesture: arb::<TouchGesture>(rng)? });
+        out.push(RemoteInput::Magnify { action: arb::<MagnifyAction>(rng)? });
     }
-    let mut seen = [false; 10];
+    let mut seen = [false; 11];
     for input in &out {
         seen[match input {
             RemoteInput::Move { .. } => 0,
@@ -594,6 +595,7 @@ fn remote_inputs(rng: &mut Rng) -> Result<Vec<RemoteInput>, String> {
             RemoteInput::Pad { .. } => 7,
             RemoteInput::PadOff => 8,
             RemoteInput::Gesture { .. } => 9,
+            RemoteInput::Magnify { .. } => 10,
         }] = true;
     }
     if seen.contains(&false) {
@@ -624,13 +626,17 @@ fn toggle_values(rng: &mut Rng) -> Result<Vec<PhoneToggleValue>, String> {
     Ok(out)
 }
 
-/// Calls with and without `quiet` (#1058): a phone from before it sends
-/// none, a newer one `true` or `false`, and both kinds of PC read either.
+/// Calls with and without `quiet` (#1058) and `silenced`: a phone from before
+/// them sends neither, a newer one either, and both kinds of PC read them.
+/// And a phone's "no call" on connecting (#1348), which an older PC reads
+/// as a call it ignores.
 fn call_states(rng: &mut Rng) -> Result<Vec<crate::messages::CallState>, String> {
     let mut out = generated::<crate::messages::CallState>(rng)?;
     for (i, call) in out.iter_mut().enumerate() {
         call.quiet = [None, Some(false), Some(true)][i % 3];
+        call.silenced = i % 2 == 1;
     }
+    out.push(crate::messages::CallState::no_call());
     Ok(out)
 }
 
@@ -704,7 +710,8 @@ fn registry() -> Vec<(&'static str, Check, Typed)> {
         MirrorAudioConfig, MirrorAudioRouteConfig, MirrorAudioRoutes, ElevatedUsbStart, ElevatedUsbReady, WebcamStart, WebcamConfig, CameraCaptureMode,
         CameraCaptureRequest, CameraCaptureOk, CameraCaptureCancel, CameraCaptureResultMeta, SmsThread, SmsPart,
         SmsMessage, SmsThreadsGet, SmsThreads, SmsMessagesGet, SmsMessages, SmsAttachment, SmsSend, SmsPartGet,
-        SmsPartData, SmsMarkRead, SmsMarkUnread, SmsDelete, SmsChanged, CallControls,
+        SmsPartData, SmsMarkRead, SmsMarkUnread, SmsDelete, SmsChanged, BackupSet, BackupListGet, BackupPartRow,
+        BackupRow, BackupList, BackupPartGet, BackupPartData, CallControls,
         CallState => call_states,
         CallAction, CallLogEntry, CallLogGet,
         CallLog, CallLogChanged, CallDial, CallAudioStart, CallAudioStop, CallSim, CallSims, ContactNumber,
@@ -712,7 +719,7 @@ fn registry() -> Vec<(&'static str, Check, Typed)> {
         PhotoAlbumsList, PhotoListGet, PhotoItem, PhotoItems, PhotoThumbsGet, PhotoDelete, PhotosDeleted,
         PhotoThumb, PhotoThumbsList, PhotoGet, PhotoSending, PhotosChanged, UpdateHint, LinkOpen, TaskNotify,
         RecordingMarker, FileEntry, FilesOffer, FilesAccept, FilesControl, ClipSet, ClipImage, PeerIdentity,
-        PadState, MouseButton, ButtonAction, KeyMod, SlideAction, TouchGesture,
+        PadState, MouseButton, ButtonAction, KeyMod, SlideAction, TouchGesture, MagnifyAction,
         RemoteInput => remote_inputs,
         PhoneToggles,
         PhoneToggleValue => toggle_values,
@@ -720,7 +727,7 @@ fn registry() -> Vec<(&'static str, Check, Typed)> {
         DeckTile, DeckPage, DeckLayout, AudioOutputDevice, DeckState,
         DeckImageGet, DeckImage, DeckPress, PcAudioSet, PcRadioSet, StorageList, StorageEntry, StorageEntries,
         StorageRead, StorageReadMeta, StorageWriteOffer, StorageWriteAccept, StorageWriteDone, StorageMkdir,
-        StorageRename, StorageDelete, StorageChanged, DiagAsk, DiagFacts, DiagDay, DiagCrash, DiagLogState,
+        StorageRename, StorageDelete, StorageChanged, StorageThumb, StorageThumbData, DiagAsk, DiagFacts, DiagDay, DiagCrash, DiagLogState,
         DiagPart, DiagLog, UnlockEnroll, UnlockWrapped, UnlockRequest, UnlockRelease, UnlockForget,
         LinuxUnlockEnroll, LinuxUnlockEnrolled, LinuxUnlockChallenge, LinuxUnlockSigned, LinuxUnlockForget,
         ProximityGates, ProximityState, ProximityWatch, PcBeaconState, LinkTestAsk, LinkTestDone,
@@ -1885,9 +1892,13 @@ async fn video_packets_round_trip_at_the_size_limits() {
         video_packet_header(PacketKind::Frame, 0, max_data + 1),
         Err(ProtocolError::FrameTooLarge(_))
     ));
-    let mut bad_lengths: Vec<u32> = (0..counted as u32).collect();
-    bad_lengths.extend([MAX_VIDEO_PACKET as u32 + 1, u32::MAX]);
-    for bad in bad_lengths {
+    for bad in 0..counted as u32 {
+        let mut bytes = bad.to_be_bytes().to_vec();
+        bytes.extend_from_slice(&[2, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3]);
+        let got = read_video_packet(&mut Trickle { data: &bytes, step: 1 }).await;
+        assert!(matches!(got, Err(ProtocolError::BadLength)), "length {bad}: {got:?}");
+    }
+    for bad in [MAX_VIDEO_PACKET as u32 + 1, u32::MAX] {
         let mut bytes = bad.to_be_bytes().to_vec();
         bytes.extend_from_slice(&[2, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3]);
         let got = read_video_packet(&mut Trickle { data: &bytes, step: 1 }).await;

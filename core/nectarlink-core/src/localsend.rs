@@ -256,6 +256,7 @@ fn device_kind_str(kind: DeviceKind) -> &'static str {
         DeviceKind::Phone => "mobile",
         DeviceKind::Tablet => "tablet",
         DeviceKind::Desktop | DeviceKind::Laptop | DeviceKind::Unknown => "desktop",
+        DeviceKind::Server => "server",
     }
 }
 
@@ -2305,11 +2306,12 @@ async fn read_http_body<S: AsyncRead + Unpin>(stream: &mut S, head: &HttpHead) -
     if head.chunked {
         return read_chunked_vec(stream, &head.prefetched_body, MAX_JSON_BODY_BYTES).await;
     }
-    let expected = head.content_length.unwrap_or(0) as usize;
-    if expected > MAX_JSON_BODY_BYTES {
+    let expected_u64 = head.content_length.unwrap_or(0);
+    if expected_u64 > MAX_JSON_BODY_BYTES as u64 {
         return Err(std::io::Error::new(ErrorKind::InvalidData, "HTTP JSON body too large"));
     }
-    let mut out = Vec::with_capacity(expected);
+    let expected = expected_u64 as usize;
+    let mut out = Vec::with_capacity(expected.min(16 * 1024));
     let take_pre = head.prefetched_body.len().min(expected);
     out.extend_from_slice(&head.prefetched_body[..take_pre]);
     while out.len() < expected {
@@ -2425,6 +2427,7 @@ where
     // accepted: more could fill the disk, less is a broken file.
     if head.chunked {
         let mut buf = head.prefetched_body.clone();
+        let mut scratch = Vec::new();
         let mut written: u64 = 0;
         loop {
             while find_crlf(&buf).is_none() {
@@ -2477,10 +2480,13 @@ where
                     left_in_chunk -= take;
                     on_progress(take as u64);
                 } else {
-                    let mut tmp = vec![0u8; UPLOAD_CHUNK.min(left_in_chunk)];
+                    let want = UPLOAD_CHUNK.min(left_in_chunk);
+                    if scratch.len() < want {
+                        scratch.resize(want, 0u8);
+                    }
                     let n = tokio::select! {
                         _ = cancel.cancelled() => return Err(TransferState::Cancelled),
-                        r = tokio::time::timeout(IO_TIMEOUT, stream.read(&mut tmp)) => {
+                        r = tokio::time::timeout(IO_TIMEOUT, stream.read(&mut scratch[..want])) => {
                             match r {
                                 Ok(Ok(n)) => n,
                                 _ => return Err(TransferState::Failed(TransferFailure::Other("upload read error".into()))),
@@ -2490,7 +2496,7 @@ where
                     if n == 0 {
                         return Err(TransferState::Failed(TransferFailure::Other("unexpected EOF".into())));
                     }
-                    out.write_all(&tmp[..n])
+                    out.write_all(&scratch[..n])
                         .await
                         .map_err(|e| TransferState::Failed(TransferFailure::Other(e.to_string())))?;
                     left_in_chunk -= n;
@@ -3101,6 +3107,22 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn chunked_upload_stops_each_read_at_the_current_chunk() {
+        let mut body = Vec::new();
+        let mut expected = Vec::new();
+        for (len, byte) in [(UPLOAD_CHUNK * 2 + 1, b'a'), (9500, b'b'), (UPLOAD_CHUNK + 13, b'c')] {
+            body.extend_from_slice(format!("{len:x}\r\n").as_bytes());
+            body.resize(body.len() + len, byte);
+            body.extend_from_slice(b"\r\n");
+            expected.resize(expected.len() + len, byte);
+        }
+        body.extend_from_slice(b"0\r\n\r\n");
+        let (result, saved) = stream_upload(upload_head(None, true), &body, expected.len() as u64).await;
+        assert!(result.is_ok());
+        assert_eq!(saved, expected);
+    }
+
+    #[tokio::test]
     async fn chunked_upload_must_match_the_offered_size() {
         let (res, saved) =
             stream_upload(upload_head(None, true), b"3\r\nhel\r\n2\r\nlo\r\n0\r\n\r\n", 5).await;
@@ -3452,5 +3474,31 @@ mod tests {
         }
         assert!(limiter.try_allow(Ipv4Addr::new(10, 1, 0, 1).into(), LOCALSEND_DEFAULT_PORT, start));
         assert!(limiter.recent_targets.len() <= MAX_CALLBACK_TRACKED);
+    }
+
+    #[tokio::test]
+    async fn read_http_body_rejects_oversized_content_length() {
+        for oversized in [MAX_JSON_BODY_BYTES as u64 + 1, u32::MAX as u64 + 2, u64::MAX] {
+            let head = HttpHead {
+                method: "POST".into(),
+                target: "/api/localsend/v2/prepare-upload".into(),
+                content_length: Some(oversized),
+                chunked: false,
+                prefetched_body: b"{}".to_vec(),
+            };
+            let mut stream = tokio::io::empty();
+            let err = read_http_body(&mut stream, &head).await.unwrap_err();
+            assert_eq!(err.kind(), ErrorKind::InvalidData, "content_length={oversized}");
+        }
+
+        let head = HttpHead {
+            method: "POST".into(),
+            target: "/api/localsend/v2/register".into(),
+            content_length: Some(2),
+            chunked: false,
+            prefetched_body: b"{}".to_vec(),
+        };
+        let mut stream = tokio::io::empty();
+        assert_eq!(read_http_body(&mut stream, &head).await.unwrap(), b"{}");
     }
 }

@@ -160,6 +160,8 @@ data class Device(
     val unlockEnabled: Boolean = false,
     /** Whether this device may use this one as its touchpad and keyboard target (#651, off by default). */
     val controlAllowed: Boolean = false,
+    /** Whether this PC may keep a backup of this phone's texts and calls (#755, off by default). */
+    val backupAllowed: Boolean = false,
 ) {
     /** A paired phone or tablet rather than a PC. */
     val isAndroid: Boolean
@@ -289,9 +291,15 @@ data class CoreState(
     val usbOnly: Boolean = false,
     /** Whether PCs may reach this phone over Bluetooth when nothing else does (#313). */
     val bluetoothLink: Boolean = false,
+    /** Where the Bluetooth link stands, for the line under its switch in Settings. */
+    val bluetoothLinkStatus: app.nectarlink.android.bluetooth.BluetoothLinkStatus =
+        app.nectarlink.android.bluetooth.BluetoothLinkStatus.OFF,
     /** Whether the phone has Wi-Fi, Ethernet, USB or a VPN; without one (and without
      *  [awayMode]) it waits for one rather than trying to reach PCs (#397). */
     val hasNetwork: Boolean = true,
+    /** Whether the phone serves its own hotspot or tethering and is on no Wi-Fi, Ethernet or USB
+     *  network itself: a PC it reaches directly is on that hotspot (#1351). */
+    val onOwnHotspot: Boolean = false,
     /** Why the phone isn't looking for its PCs on the network it has, if it isn't (#397). */
     val dialingPause: DialingPause? = null,
     /** Nearby LocalSend devices discovered on the LAN. */
@@ -341,6 +349,7 @@ data class CoreState(
         unlockAllowed: Set<String> = emptySet(),
         controlAllowed: Set<String> = emptySet(),
         linksOff: Set<String> = emptySet(),
+        backupAllowed: Set<String> = emptySet(),
     ): CoreState {
         val prevById = devices.associateBy { it.id }
         return copy(
@@ -354,6 +363,7 @@ data class CoreState(
                     linksAllowed = p.id !in linksOff,
                     unlockEnabled = p.id in unlockAllowed,
                     controlAllowed = p.id in controlAllowed,
+                    backupAllowed = p.id in backupAllowed,
                 )
             }.sortedWith(deviceOrder),
         ).withConnectedOrder()
@@ -375,6 +385,9 @@ data class CoreState(
 
     fun withControlAllowed(id: String, allowed: Boolean): CoreState =
         update(id) { it.copy(controlAllowed = allowed) }
+
+    fun withBackupAllowed(id: String, allowed: Boolean): CoreState =
+        update(id) { it.copy(backupAllowed = allowed) }
 
     fun withProximitySettings(id: String, settings: app.nectarlink.core.ProximitySettings): CoreState =
         copy(proximitySettings = proximitySettings + (id to settings))

@@ -364,10 +364,13 @@ pub fn for_app_windows(device: DeviceId, open: bool) {
             let Some((_, name)) = phone(device) else { return };
             start(device, name, true, None);
         }
-        Some(session) if session.device == device && !open && session.for_apps => {
-            if clear_current(session, None, None).is_some() {
-                stop_remote(session);
-            }
+        Some(session)
+            if session.device == device
+                && !open
+                && session.for_apps
+                && clear_current(session, None, None).is_some() =>
+        {
+            stop_remote(session);
         }
         _ => {}
     }

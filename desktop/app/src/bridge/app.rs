@@ -98,6 +98,10 @@ pub mod qobject {
         /// "broadcasting", "no_adapter", "bt_off", "cant_advertise", or ""
         /// before it's known.
         #[qproperty(QString, pc_beacon)]
+        /// Where the Bluetooth link stands (#313): "off", "no_adapter",
+        /// "bt_off", "not_paired", "ready", "waiting", "connected", or ""
+        /// before it's known.
+        #[qproperty(QString, bluetooth_link_status)]
         /// A newer version that's available ("" when none).
         #[qproperty(QString, update_version)]
         /// Checking for or installing an update.
@@ -416,6 +420,19 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "askProximityOnPhone"]
         fn ask_proximity_on_phone(self: &AppController, device_id: &QString);
+        /// The Bluetooth link was turned on, or "Turn on Bluetooth": turns
+        /// this PC's Bluetooth on if it's off, and looks for phones now.
+        #[qinvokable]
+        #[cxx_name = "turnOnBluetoothLink"]
+        fn turn_on_bluetooth_link(self: &AppController);
+        /// "Pair over Bluetooth": opens the system's Bluetooth settings.
+        #[qinvokable]
+        #[cxx_name = "pairOverBluetooth"]
+        fn pair_over_bluetooth(self: &AppController);
+        /// Settings is back in front: the Bluetooth link looks again.
+        #[qinvokable]
+        #[cxx_name = "recheckBluetoothLink"]
+        fn recheck_bluetooth_link(self: &AppController);
         /// Shows phone `device_id`'s signal while Settings is open ("At the
         /// desk"); "" stops.
         #[qinvokable]
@@ -790,6 +807,9 @@ pub mod qobject {
         /// Show the Connection Doctor.
         #[qsignal]
         fn doctor_requested(self: Pin<&mut AppController>);
+        /// Show Share by QR code (#1229).
+        #[qsignal]
+        fn web_share_requested(self: Pin<&mut AppController>);
         /// Show What's new.
         #[qsignal]
         #[cxx_name = "whatsNewRequested"]
@@ -844,6 +864,7 @@ pub struct AppControllerRust {
     can_install_unattended: bool,
     update_version: QString,
     pc_beacon: QString,
+    bluetooth_link_status: QString,
     update_busy: bool,
     update_progress: f64,
     update_status: QString,
@@ -883,6 +904,7 @@ pub struct AppControllerRust {
     command_palette_results: QString,
     command_palette_open_ms: f64,
     data_retention_summary: QString,
+    retention_refresh: RetentionRefresh,
     relay_probes: QString,
     relay_check_busy: bool,
     relay_check_generation: u64,
@@ -1378,13 +1400,42 @@ fn spawn_update_support_refresh(qt: CxxQtThread<qobject::AppController>) {
     });
 }
 
+#[derive(Default)]
+struct RetentionRefresh {
+    scheduled: bool,
+    running: bool,
+    pending: bool,
+}
+
+impl RetentionRefresh {
+    fn schedule(&mut self) -> bool {
+        !std::mem::replace(&mut self.scheduled, true)
+    }
+
+    fn start(&mut self) -> bool {
+        self.pending = self.running;
+        self.running = true;
+        !self.pending
+    }
+
+    fn finish(&mut self) -> bool {
+        self.running = false;
+        std::mem::take(&mut self.pending)
+    }
+}
+
 fn spawn_data_retention_refresh(qt: CxxQtThread<qobject::AppController>) {
-    core_host::host().runtime.spawn_blocking(move || {
-        let summary = compute_data_retention_json();
+    core_host::spawn(async move {
+        let summary = tokio::task::spawn_blocking(compute_data_retention_json).await;
         let _ = qt.queue(move |mut object| {
-            let q = QString::from(&summary);
-            if *object.data_retention_summary() != q {
-                object.as_mut().set_data_retention_summary(q);
+            if let Ok(summary) = summary {
+                let q = QString::from(&summary);
+                if *object.data_retention_summary() != q {
+                    object.as_mut().set_data_retention_summary(q);
+                }
+            }
+            if object.as_mut().rust_mut().retention_refresh.finish() {
+                object.refresh_data_retention();
             }
         });
     });
@@ -1441,6 +1492,9 @@ impl cxx_qt::Initialize for qobject::AppController {
         self.as_mut().set_shelf_items(QString::default());
         let initial_phone_colors = core_host::host().hub.read(|s| phone_colors_json(&s.devices));
         self.as_mut().set_phone_colors(QString::from(&initial_phone_colors));
+        // On Linux, whether notifications show is asked off this thread:
+        // until it's answered, they're taken to, so no warning flashes up.
+        self.as_mut().set_toasts_enabled(true);
         self.as_mut().refresh_appearance();
         self.as_mut().refresh_localsend_state();
         let qt = self.qt_thread();
@@ -1465,6 +1519,9 @@ impl cxx_qt::Initialize for qobject::AppController {
         // Round trips, battery and proximity change often and only show in the
         // tray's tooltip here, so they don't run the whole refresh.
         super::subscribe(qt.clone(), Changes::DEVICE_METRICS, Self::refresh_tray_tooltip);
+        // Laser pointer moves arrive at display refresh rate and only drive the
+        // laser overlay, so they don't fan out into the full controller refresh.
+        super::subscribe(qt.clone(), Changes::LASER, Self::refresh_laser);
         super::subscribe(qt.clone(), Changes::UPDATE, |mut object| {
             // Its name for people: "0.1.5", or "Nightly 7 (Amber Clover)".
             let version = crate::updater::available().map(|u| u.title()).unwrap_or_default();
@@ -1521,9 +1578,20 @@ impl cxx_qt::Initialize for qobject::AppController {
                 | Changes::HISTORY
                 | Changes::MESSAGES
                 | Changes::PHOTOS,
-            |object| {
-                if String::from(&object.current_page) == "settings" {
-                    spawn_data_retention_refresh(object.qt_thread());
+            |mut object| {
+                if String::from(&object.current_page) == "settings"
+                    && object.as_mut().rust_mut().retention_refresh.schedule()
+                {
+                    let qt = object.qt_thread();
+                    core_host::spawn(async move {
+                        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+                        let _ = qt.queue(|mut object| {
+                            object.as_mut().rust_mut().retention_refresh.scheduled = false;
+                            if String::from(&object.current_page) == "settings" {
+                                object.refresh_data_retention();
+                            }
+                        });
+                    });
                 }
             },
         );
@@ -2231,6 +2299,34 @@ impl qobject::AppController {
         QString::from(action)
     }
 
+    /// The laser pointer overlay alone, for high-rate pointer moves, hides and
+    /// disconnects without running the full controller refresh.
+    fn refresh_laser(self: Pin<&mut Self>) {
+        let laser = core_host::host().hub.read(|s| s.laser);
+        self.apply_laser(laser);
+    }
+
+    fn apply_laser(mut self: Pin<&mut Self>, laser: Option<(DeviceId, f32, f32)>) {
+        match laser {
+            Some((_, x, y)) => {
+                if self.laser_x.to_bits() != x.to_bits() {
+                    self.as_mut().set_laser_x(x);
+                }
+                if self.laser_y.to_bits() != y.to_bits() {
+                    self.as_mut().set_laser_y(y);
+                }
+                if !self.laser_active {
+                    self.as_mut().set_laser_active(true);
+                }
+            }
+            None => {
+                if self.laser_active {
+                    self.as_mut().set_laser_active(false);
+                }
+            }
+        }
+    }
+
     /// The tray's tooltip alone, for changes to round trips, battery and
     /// proximity that nothing else here shows.
     fn refresh_tray_tooltip(self: Pin<&mut Self>) {
@@ -2277,6 +2373,8 @@ impl qobject::AppController {
         let hub = &core_host::host().hub;
         let pc_beacon = hub.read(|s| s.own_beacon.map_or("", |b| b.as_str()));
         self.as_mut().set_pc_beacon(QString::from(pc_beacon));
+        let bluetooth_link = hub.read(|s| s.bluetooth_link.map_or("", |b| b.as_str()));
+        self.as_mut().set_bluetooth_link_status(QString::from(bluetooth_link));
         let current_idx = *self.current_device();
         let (
             status,
@@ -2393,16 +2491,7 @@ impl qobject::AppController {
         self.as_mut().set_pc_audio_prompt_device_name(QString::from(&audio_prompt_name));
         self.as_mut().set_pc_mirror_active(pc_mirror_peer_name.is_some());
         self.as_mut().set_pc_mirror_device_name(QString::from(&pc_mirror_peer_name.unwrap_or_default()));
-        match laser {
-            Some((_, x, y)) => {
-                self.as_mut().set_laser_x(x);
-                self.as_mut().set_laser_y(y);
-                self.as_mut().set_laser_active(true);
-            }
-            None => {
-                self.as_mut().set_laser_active(false);
-            }
-        }
+        self.as_mut().apply_laser(laser);
         self.as_mut().set_wake_adapter(QString::from(&wake_adapter));
         self.as_mut().set_wake_state(QString::from(wake_state));
         // Truncation is fine: QML only compares revisions for equality.
@@ -2714,6 +2803,10 @@ impl qobject::AppController {
             PaletteUiAction::OpenDoctor => {
                 self.run_doctor();
             }
+            PaletteUiAction::OpenWebShare => {
+                self.as_mut().activate_requested();
+                self.web_share_requested();
+            }
             PaletteUiAction::CustomizeHome => {
                 self.as_mut().set_current_page(QString::from("home"));
                 self.as_mut().activate_requested();
@@ -2730,6 +2823,14 @@ impl qobject::AppController {
         // Also when the window comes back to the front: battery saver may
         // have changed meanwhile.
         self.as_mut().set_power_saver(platform::power_saver());
+        #[cfg(target_os = "linux")]
+        {
+            let qt = self.qt_thread();
+            platform::toast::refresh_enabled(move |enabled| {
+                let _ = qt.queue(move |object| object.set_toasts_enabled(enabled));
+            });
+        }
+        #[cfg(not(target_os = "linux"))]
         self.set_toasts_enabled(platform::toast::enabled());
         core_host::spawn(core_host::refresh_wake());
     }
@@ -2756,6 +2857,18 @@ impl qobject::AppController {
     pub fn can_ask_proximity_on_phone(&self, device_id: &QString) -> bool {
         let Ok(device) = String::from(device_id).parse::<DeviceId>() else { return false };
         core_host::node().is_some_and(|node| node.can_ask_proximity_on_phone(device))
+    }
+
+    pub fn turn_on_bluetooth_link(&self) {
+        crate::bluetooth_link::turn_on();
+    }
+
+    pub fn pair_over_bluetooth(&self) {
+        crate::bluetooth_link::pair();
+    }
+
+    pub fn recheck_bluetooth_link(&self) {
+        crate::bluetooth_link::poke();
     }
 
     pub fn ask_proximity_on_phone(&self, device_id: &QString) {
@@ -3125,7 +3238,7 @@ impl qobject::AppController {
         if name_str == "remote_input" && !on {
             #[cfg(target_os = "linux")]
             crate::pc_mirror::release_screencast_pointer(&id);
-            crate::remote::stop_all();
+            crate::remote::stop_all(id);
         }
         if name_str == "pc_mirror" && !on {
             crate::pc_mirror::stop_for(&id);
@@ -3144,6 +3257,11 @@ impl qobject::AppController {
                     object.as_mut().set_toggles_revision(revision);
                 });
                 return;
+            }
+            #[cfg(windows)]
+            if name_str == "remote_input" && !on {
+                // Cover steps accepted between the switch moving and the write.
+                crate::platform::magnifier::reset_for(id);
             }
             #[cfg(windows)]
             if name_str == nectarlink_core::unlock::TOGGLE {
@@ -3381,8 +3499,10 @@ impl qobject::AppController {
         super::native::ffi::trim_memory_caches();
     }
 
-    pub fn refresh_data_retention(self: Pin<&mut Self>) {
-        spawn_data_retention_refresh(self.qt_thread());
+    pub fn refresh_data_retention(mut self: Pin<&mut Self>) {
+        if self.as_mut().rust_mut().retention_refresh.start() {
+            spawn_data_retention_refresh(self.qt_thread());
+        }
     }
 
     pub fn relay_snapshot(&self) -> QString {
@@ -3573,7 +3693,8 @@ impl qobject::AppController {
     pub fn shelf_edge_sample(&self) -> QString {
         #[cfg(windows)]
         if !platform::edge_drop::shelf_edge_guarded() {
-            let sample = super::native::ffi::shelf_edge_sample();
+            let sample =
+                platform::edge_drop::shelf_edge_pointer_on_screen(super::native::ffi::shelf_edge_sample());
             return QString::from(&serde_json::to_string(&sample).unwrap_or_default());
         }
         QString::default()
@@ -3782,7 +3903,7 @@ impl qobject::AppController {
         let s = String::from(id_or_path).trim().to_owned();
         let t = String::from(text);
 
-        if !s.is_empty() && std::path::Path::new(&s).exists() {
+        if kind_str != "clip" && !s.is_empty() && std::path::Path::new(&s).exists() {
             return super::native::ffi::start_external_drag(&s, &t);
         }
         if (kind_str == "photo" || kind_str == "screenshot")
@@ -3811,7 +3932,7 @@ impl qobject::AppController {
             && !s.is_empty()
             && t.is_empty()
             && let Some(node) = core_host::node()
-            && let Some((_, bytes)) = node.clipboard_history_image(&s)
+            && let Some((mime, bytes)) = node.clipboard_history_image(&s)
         {
             // A file per drag: the app it's dropped on may read it later, after
             // another drag. Ones from more than an hour ago go.
@@ -3829,7 +3950,8 @@ impl qobject::AppController {
             let nanos = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(0, |d| d.as_nanos());
-            let tmp = cache.join(format!("shelf-clip-{nanos}.png"));
+            let ext = shelf_clip_image_extension(&mime);
+            let tmp = cache.join(format!("shelf-clip-{nanos}.{ext}"));
             if std::fs::write(&tmp, &bytes).is_ok() {
                 return super::native::ffi::start_external_drag(&tmp.to_string_lossy(), "");
             }
@@ -4240,7 +4362,7 @@ fn load_guide_doc_content(raw_key: &str) -> (String, String) {
             tr!(
                 "Guide",
                 "If your phone and PC do not see each other:\n\n\
-             1. Open Connection Doctor from Settings › Connection & About or the Command Palette.\n\
+             1. Open Connection Doctor from Settings › Connection or the Command Palette.\n\
              2. Check that your Wi-Fi network profile in Windows is set to Private rather than Public, or click Fix in Connection Doctor to allow NectarLink through Windows Firewall.\n\
              3. Verify that both devices are on the same subnet and that guest Wi-Fi client isolation is turned off on your router.\n\
              4. You can also connect over a USB cable with USB debugging enabled; NectarLink automatically sets up a local tunnel."
@@ -4267,7 +4389,7 @@ fn load_guide_doc_content(raw_key: &str) -> (String, String) {
              Where to find it\n\
              - Home › Notifications.\n\
              - Settings › Notifications for per-app rules (Show, Silent, or Hidden) and Do Not Disturb sync.\n\
-             - Settings › General › Copy one-time codes.\n\n\
+             - Settings › Clipboard › Copy one-time codes.\n\n\
              What it needs\n\
              - Notification Access permission enabled for NectarLink on your Android phone.\n\
              - The per-device Notifications toggle enabled on your PC."
@@ -4281,7 +4403,7 @@ fn load_guide_doc_content(raw_key: &str) -> (String, String) {
              Lets you read and send SMS and MMS conversations, plus reply to notification-backed chat threads from messaging apps such as WhatsApp, Signal, and Telegram.\n\n\
              Where to find it\n\
              - Left navigation rail › Messages.\n\
-             - Command Palette (Ctrl+Alt+Space) › type Text followed by a contact name.\n\n\
+             - Command Palette (Ctrl+K) › type Text followed by a contact name.\n\n\
              What it needs\n\
              - SMS and Contacts permissions on your phone for SMS/MMS threads.\n\
              - Notification Access on your phone for messaging app conversations."
@@ -4309,7 +4431,7 @@ fn load_guide_doc_content(raw_key: &str) -> (String, String) {
              Shares copied text, rich HTML/RTF text, images, and small copied file sets between your PC and phone. Keeps an encrypted local history of up to 50 items with pinning and smart context chips for links, phone numbers, addresses, and tracking codes.\n\n\
              Where to find it\n\
              - Home › Send clipboard.\n\
-             - Settings › General › Sync clipboard to phone.\n\n\
+             - Settings › Clipboard › Sync clipboard.\n\n\
              What it needs\n\
              - Automatic PC-to-phone clipboard send works whenever your phone is connected.\n\
              - Background phone-to-PC clipboard sync on Android 10+ uses notifications, the NectarLink quick tile, or Elevated mode."
@@ -4336,7 +4458,7 @@ fn load_guide_doc_content(raw_key: &str) -> (String, String) {
              Browses recent photos, camera shots, and screenshots on your phone without copying your entire library first. You can view full-resolution images, copy them to the clipboard, save them to disk, or drag them directly into other Windows apps.\n\n\
              Where to find it\n\
              - Left navigation rail › Photos.\n\
-             - Shelf edge panel (Ctrl+Alt+S) › Latest photo and screenshot.\n\n\
+             - Shelf › Latest photo and screenshot.\n\n\
              What it needs\n\
              - Photos and Media permission granted on your Android phone."
             ),
@@ -4364,7 +4486,7 @@ fn load_guide_doc_content(raw_key: &str) -> (String, String) {
              Streams your PC's screen to your phone so you can view your desktop from across the room and use your phone as a trackpad or laser pointer.\n\n\
              Where to find it\n\
              - Started from the NectarLink app on your phone.\n\
-             - Settings › Devices › Share PC screen to phone.\n\n\
+             - Settings › Screen › Share PC screen to phone.\n\n\
              What it needs\n\
              - The per-device Share PC screen to phone switch on your PC, or one-time approval when your phone requests to view your screen."
             ),
@@ -4377,10 +4499,10 @@ fn load_guide_doc_content(raw_key: &str) -> (String, String) {
              Streams your phone camera into the NectarLink Virtual Camera on Windows so Zoom, Teams, Meet, Discord, and OBS can use your phone's rear or front camera at up to 4K.\n\n\
              Where to find it\n\
              - Home › Phone as webcam.\n\
-             - Settings › Camera & Audio › Start webcam.\n\n\
+             - Settings › Camera › Start webcam.\n\n\
              What it needs\n\
              - Camera permission on your phone.\n\
-             - For other apps to see it: Virtual camera add-on in Settings › Camera & Audio."
+             - For other apps to see it: Virtual camera add-on in Settings › Camera."
             ),
         ),
         "continuity-camera" => (
@@ -4390,7 +4512,6 @@ fn load_guide_doc_content(raw_key: &str) -> (String, String) {
                 "What it does\n\
              Triggers your phone camera from any Windows app to snap a photo or scan a document, then copies the result to the Windows clipboard and pastes it into the active window.\n\n\
              Where to find it\n\
-             - Global hotkeys Ctrl+Alt+C (Take photo with phone) and Ctrl+Alt+D (Scan document with phone).\n\
              - Home › Continuity Camera.\n\n\
              What it needs\n\
              - Camera permission on your phone."
@@ -4404,7 +4525,7 @@ fn load_guide_doc_content(raw_key: &str) -> (String, String) {
              Streams your PC system audio to your connected phone in real time over the encrypted connection so you can listen through your phone speakers or headphones.\n\n\
              Where to find it\n\
              - Home › Phone as speaker.\n\
-             - Settings › Camera & Audio › Stream PC audio to phone.\n\n\
+             - Settings › Sound and media › Stream PC audio to phone.\n\n\
              What it needs\n\
              - Paired phone connected over local Wi-Fi or USB."
             ),
@@ -4417,7 +4538,7 @@ fn load_guide_doc_content(raw_key: &str) -> (String, String) {
              Receives voice notes recorded on your phone and saves them to your PC in your chosen audio format (M4A, MP3, WAV, or FLAC).\n\n\
              Where to find it\n\
              - On your phone: Home › Record.\n\
-             - Settings › Files & Sync › Voice recordings.\n\n\
+             - Settings › Files › Voice recordings.\n\n\
              What it needs\n\
              - Microphone permission on your phone when recording a voice note."
             ),
@@ -4442,7 +4563,7 @@ fn load_guide_doc_content(raw_key: &str) -> (String, String) {
              Lets your phone act as a wireless trackpad, keyboard, presentation clicker, and on-screen laser pointer for your PC.\n\n\
              Where to find it\n\
              - On your phone: Home › Control PC.\n\
-             - Settings › Devices › Remote mouse, keyboard & Deck.\n\n\
+             - Settings › Control › Remote mouse, keyboard & Deck.\n\n\
              What it needs\n\
              - The per-device Remote mouse, keyboard & Deck switch on your PC (or approved from the one-time prompt when your phone requests control)."
             ),
@@ -4474,15 +4595,14 @@ fn load_guide_doc_content(raw_key: &str) -> (String, String) {
             ),
         ),
         "shelf" => (
-            tr!("Guide", "Drop shelf"),
+            tr!("Guide", "Shelf"),
             tr!(
                 "Guide",
                 "What it does\n\
-             Opens a lightweight slide-out panel at the edge of your monitor showing your phone's latest photo, latest screenshot, recent clipboard items, and recent received files. Drag items out into any app, or drop files onto the Shelf to send them to your phone.\n\n\
+             Clipboard history, photos and files. On Windows, you can open the Shelf from the left or right screen edge.\n\n\
              Where to find it\n\
-             - Global hotkey Ctrl+Alt+S.\n\
              - Command Palette › Open Shelf.\n\
-             - Settings › Shortcuts & Rules › File shelf, to change the hotkey.\n\n\
+             - Settings › Clipboard › Shelf.\n\n\
              What it needs\n\
              - Paired phone; Photos permission on your phone for the latest photo and screenshot tiles."
             ),
@@ -4509,7 +4629,7 @@ fn load_guide_doc_content(raw_key: &str) -> (String, String) {
              - Top bar › Timeline.\n\
              - Home › Timeline.\n\n\
              What it needs\n\
-             - Works automatically for all paired devices; retention period can be adjusted in Settings › Storage & Privacy."
+             - Works automatically for all paired devices; retention period can be adjusted in Settings › Storage and privacy."
             ),
         ),
         "command-palette" => (
@@ -4519,7 +4639,7 @@ fn load_guide_doc_content(raw_key: &str) -> (String, String) {
                 "What it does\n\
              Opens a keyboard-first search bar over actions, contacts, message threads, mirrorable apps, phone quick toggles, clipboard history, and navigation pages.\n\n\
              Where to find it\n\
-             - Global hotkey Ctrl+Alt+Space (or Ctrl+K inside the NectarLink window).\n\
+             - Ctrl+K.\n\
              - Commands in the top bar.\n\n\
              What it needs\n\
              - Works at any time with zero background memory cost when closed."
@@ -4544,7 +4664,7 @@ fn load_guide_doc_content(raw_key: &str) -> (String, String) {
                 "What it does\n\
              Lets your paired phone wake this PC from sleep or soft power-off over your local network using a Wake-on-LAN packet.\n\n\
              Where to find it\n\
-             - Settings › Connection & About › Wake from your phone.\n\
+             - Settings › Lock, unlock and wake › Wake from your phone.\n\
              - On your phone: Home › Wake, shown while the PC is offline.\n\n\
              What it needs\n\
              - A network adapter with Wake-on-LAN enabled in Windows Device Manager and BIOS/UEFI (wired Ethernet is most reliable)."
@@ -4557,8 +4677,8 @@ fn load_guide_doc_content(raw_key: &str) -> (String, String) {
                 "What it does\n\
              Keeps selected folders on your phone (such as DCIM/Camera or Download) and folders on your PC in sync in one-way or two-way mode, and lets your phone browse shared PC folders.\n\n\
              Where to find it\n\
-             - Settings › Files & Sync › Synced folders.\n\
-             - Settings › Devices › Remote PC file access, for browsing PC folders from the phone.\n\n\
+             - Settings › Files › Synced folders.\n\
+             - Settings › Files › Your PC in your pocket.\n\n\
              What it needs\n\
              - Files and media access on your phone and at least one folder sync rule configured in Settings."
             ),
@@ -4570,7 +4690,7 @@ fn load_guide_doc_content(raw_key: &str) -> (String, String) {
                 "What it does\n\
              Runs automatic trigger-action rules such as locking your PC when your phone disconnects, pausing media when a call arrives, or running a command when your phone connects.\n\n\
              Where to find it\n\
-             - Settings › Shortcuts & Rules › Trigger-action rules.\n\n\
+             - Settings › Shortcuts and rules › Trigger-action rules.\n\n\
              What it needs\n\
              - Add and turn on one or more rules there."
             ),
@@ -4583,9 +4703,9 @@ fn load_guide_doc_content(raw_key: &str) -> (String, String) {
              Discovers and exchanges files with nearby devices running LocalSend v2 on your local network without requiring pairing.\n\n\
              Where to find it\n\
              - Home › LocalSend nearby, while LocalSend is on.\n\
-             - Settings › Files & Sync › LocalSend on local network.\n\n\
+             - Settings › Files › LocalSend on local network.\n\n\
              What it needs\n\
-             - LocalSend on local network turned on in Settings › Files & Sync, and both devices on the same local network."
+             - LocalSend on local network turned on in Settings › Files, and both devices on the same local network."
             ),
         ),
         "local-api" => (
@@ -4595,9 +4715,9 @@ fn load_guide_doc_content(raw_key: &str) -> (String, String) {
                 "What it does\n\
              Exposes an opt-in localhost HTTP/JSON and Server-Sent Events API on 127.0.0.1 (default port 53320) protected by a bearer token so scripts, CLI tools, and Stream Deck plugins can trigger NectarLink actions.\n\n\
              Where to find it\n\
-             - Settings › Connection & About › Local automation API.\n\n\
+             - Settings › Connection › Local automation API.\n\n\
              What it needs\n\
-             - Turn on Local automation API in Settings › Connection & About and read the bearer token from api-token.json."
+             - Turn on Local automation API in Settings › Connection and read the bearer token from api-token.json."
             ),
         ),
         "doctor" => (
@@ -4607,7 +4727,7 @@ fn load_guide_doc_content(raw_key: &str) -> (String, String) {
                 "What it does\n\
              Inspects Windows Firewall rules, network profile type (Private vs Public), UDP discovery sockets, and paired phone reachability, and offers one-click fixes.\n\n\
              Where to find it\n\
-             - Settings › Connection & About › Connection Doctor.\n\
+             - Settings › Connection › Connection Doctor.\n\
              - Command Palette › Connection Doctor.\n\n\
              What it needs\n\
              - Always available on your PC."
@@ -4707,6 +4827,16 @@ fn shelf_transfers_changed() -> bool {
     });
     let now = hasher.finish();
     SEEN.swap(now, Ordering::Relaxed) != now
+}
+
+/// File extension for a temporary clipboard image dragged out of the Shelf (#1295).
+fn shelf_clip_image_extension(mime: &str) -> &'static str {
+    let base = mime.split(';').next().unwrap_or(mime).trim();
+    if base.eq_ignore_ascii_case("image/jpeg") || base.eq_ignore_ascii_case("image/jpg") {
+        "jpg"
+    } else {
+        "png"
+    }
 }
 
 fn compute_shelf_items_json(current_device_idx: i32) -> String {
@@ -6015,6 +6145,20 @@ mod tests {
         assert_eq!(localsend_peers_json(Vec::new()), "[]");
     }
 
+    #[test]
+    fn retention_bursts_schedule_one_walk_and_one_catch_up() {
+        let mut refresh = RetentionRefresh::default();
+        assert!(refresh.schedule());
+        assert!(refresh.start());
+        for _ in 0..100 {
+            assert!(!refresh.schedule());
+            assert!(!refresh.start());
+        }
+        assert!(refresh.finish());
+        assert!(refresh.start());
+        assert!(!refresh.finish());
+    }
+
     // Settings' Storage and privacy reads AppController.dataRetentionSummary.
     #[test]
     fn data_retention_keeps_the_shape_qml_reads() {
@@ -6100,5 +6244,13 @@ mod tests {
                 { "url": url, "rtt_ms": null, "timed_out": true },
             ])
         );
+    }
+
+    #[test]
+    fn shelf_clip_image_extension_picks_jpg_for_jpeg_and_png_otherwise() {
+        assert_eq!(shelf_clip_image_extension("image/jpeg"), "jpg");
+        assert_eq!(shelf_clip_image_extension("IMAGE/JPEG; charset=binary"), "jpg");
+        assert_eq!(shelf_clip_image_extension("image/png"), "png");
+        assert_eq!(shelf_clip_image_extension(""), "png");
     }
 }

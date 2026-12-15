@@ -157,7 +157,11 @@ android {
             buildConfigField("boolean", "BANKING_PAUSE_OTHER_ACCESSIBILITY", "true")
             buildConfigField("boolean", "DAILY_COUNT_DEFAULT", "true")
             proguardFiles("proguard-services.pro")
-            signingConfig = if (keystore != null) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
+            signingConfig = when {
+                providers.gradleProperty("nectarlink.unsigned").orNull == "true" -> null
+                keystore != null -> signingConfigs.getByName("release")
+                else -> signingConfigs.getByName("debug")
+            }
         }
         create("play") {
             dimension = "store"
@@ -168,7 +172,7 @@ android {
             buildConfigField("boolean", "SERVICES_ADDON", "false")
             buildConfigField("boolean", "BANKING_PAUSE", playBankingPause.toString())
             buildConfigField("boolean", "BANKING_PAUSE_OTHER_ACCESSIBILITY", "false")
-            buildConfigField("boolean", "DAILY_COUNT_DEFAULT", "true")
+            buildConfigField("boolean", "DAILY_COUNT_DEFAULT", "false")
             signingConfig = if (playUploadKeystore != null) signingConfigs.getByName("playUpload") else null
         }
         create("fdroid") {
@@ -185,6 +189,13 @@ android {
             // F-Droid signs what it builds: unsigned unless our own key is there.
             signingConfig = if (keystore != null) signingConfigs.getByName("release") else null
         }
+    }
+    for (flavor in listOf("github", "fdroid")) {
+        sourceSets.getByName(flavor).apply {
+            kotlin.srcDir("src/servicesAddon/kotlin")
+            aidl.srcDir("src/servicesAddon/aidl")
+        }
+        sourceSets.getByName("test${flavor.replaceFirstChar { it.uppercase() }}").kotlin.srcDir("src/testServicesAddon/kotlin")
     }
     // Play and F-Droid update the app themselves, so both builds share the
     // update card that shows nothing (src/storeUpdates).
@@ -288,7 +299,7 @@ object CargoPath {
 /** Builds the Rust core into `<outputDir>/<abi>/libnectarlink_ffi.so`. */
 abstract class CargoNdkBuild : DefaultTask() {
     @get:Inject abstract val exec: ExecOperations
-    @get:Internal abstract val cargoBinary: Property<String>
+    @get:Input abstract val cargoBinary: Property<String>
     @get:Input abstract val abis: ListProperty<String>
     @get:InputDirectory @get:PathSensitive(PathSensitivity.RELATIVE) abstract val crates: DirectoryProperty
     @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val lockFile: RegularFileProperty
@@ -322,7 +333,7 @@ abstract class CargoNdkBuild : DefaultTask() {
 /** Generates the Kotlin bindings from a built core library. */
 abstract class UniffiBindgen : DefaultTask() {
     @get:Inject abstract val exec: ExecOperations
-    @get:Internal abstract val cargoBinary: Property<String>
+    @get:Input abstract val cargoBinary: Property<String>
     @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val library: RegularFileProperty
     @get:Internal abstract val workspace: DirectoryProperty
     @get:OutputDirectory abstract val outputDir: DirectoryProperty
@@ -369,15 +380,26 @@ androidComponents {
         val cargo = tasks.register<CargoNdkBuild>("cargoNdkBuild$suffix") {
             description = "Builds the Rust core for Android."
             cargoBinary.set(cargoCommand)
+            inputs.files(workspaceDir.file("Cargo.toml"), workspaceDir.file("rust-toolchain.toml"))
+                .withPathSensitivity(PathSensitivity.RELATIVE)
+            inputs.dir(workspaceDir.dir("third_party/iroh-mdns-address-lookup"))
+                .withPathSensitivity(PathSensitivity.RELATIVE)
             abis.set(rustAbis)
             crates.set(workspaceDir.dir("core"))
             lockFile.set(workspaceDir.file("Cargo.lock"))
             workspace.set(workspaceDir)
             ndk.set(androidComponents.sdkComponents.ndkDirectory)
+            inputs.file(ndk.file("source.properties")).withPathSensitivity(PathSensitivity.ABSOLUTE)
         }
         val bindgen = tasks.register<UniffiBindgen>("uniffiBindgen$suffix") {
             description = "Generates the Kotlin bindings for the Rust core."
             cargoBinary.set(cargoCommand)
+            inputs.files(workspaceDir.file("Cargo.toml"), workspaceDir.file("rust-toolchain.toml"))
+                .withPathSensitivity(PathSensitivity.RELATIVE)
+            inputs.dir(workspaceDir.dir("third_party/iroh-mdns-address-lookup"))
+                .withPathSensitivity(PathSensitivity.RELATIVE)
+            inputs.file(workspaceDir.file("Cargo.lock")).withPathSensitivity(PathSensitivity.NONE)
+            inputs.dir(workspaceDir.dir("core/nectarlink-ffi")).withPathSensitivity(PathSensitivity.RELATIVE)
             library.set(cargo.flatMap { it.outputDir.file("${rustAbis.first()}/libnectarlink_ffi.so") })
             workspace.set(workspaceDir)
         }

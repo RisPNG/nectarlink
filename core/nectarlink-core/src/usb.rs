@@ -546,6 +546,9 @@ fn bind_phone_listener(preferred_port: u16) -> Option<std::net::TcpListener> {
     listener
 }
 
+/// Maximum concurrent accepted connections on the phone loopback listener.
+const MAX_PHONE_LISTENER_CONNECTIONS: usize = 16;
+
 /// Starts the phone-side loopback TCP listener (`127.0.0.1:<preferred_port>`,
 /// falling back to an ephemeral port if busy). Returns the bound TCP port.
 pub(crate) fn start_phone_listener(shared: &Arc<Shared>, preferred_port: u16) -> Option<u16> {
@@ -557,6 +560,7 @@ pub(crate) fn start_phone_listener(shared: &Arc<Shared>, preferred_port: u16) ->
 
     let weak = Arc::downgrade(shared);
     let cancel = shared.cancel.clone();
+    let permits = Arc::new(tokio::sync::Semaphore::new(MAX_PHONE_LISTENER_CONNECTIONS));
     tokio::spawn(async move {
         loop {
             let accepted = tokio::select! {
@@ -574,9 +578,15 @@ pub(crate) fn start_phone_listener(shared: &Arc<Shared>, preferred_port: u16) ->
             if !peer_addr.ip().to_canonical().is_loopback() {
                 continue;
             }
+            let Ok(permit) = Arc::clone(&permits).try_acquire_owned() else {
+                tracing::debug!("USB listener at connection limit; dropping excess connection");
+                drop(stream);
+                continue;
+            };
             let _ = stream.set_nodelay(true);
             let Some(node) = weak.upgrade() else { return };
             tokio::spawn(async move {
+                let _permit = permit;
                 let local_name = node.local.read().unwrap_or_else(|e| e.into_inner()).device.name.clone();
                 let Ok(Ok(hello)) = tokio::time::timeout(HELLO_TIMEOUT, read_hello(&mut stream)).await else {
                     return;
@@ -778,6 +788,23 @@ pub(crate) fn start_adb_watcher(shared: &Arc<Shared>, adb_addr: SocketAddr) {
     });
 }
 
+/// How long a phone port's worker waits before trying again, after waiting
+/// `previous`. The usual port is kept up; the others usually have nobody
+/// listening (one profile), so they're tried less and less often until
+/// something answers. While adb itself won't forward (its server is gone,
+/// or the phone went offline in it), the usual port backs off too, until a
+/// poke says adb is back.
+fn next_port_delay(previous: Duration, answered: bool, default_port: bool, forward_failed: bool) -> Duration {
+    if forward_failed {
+        let most = if default_port { ADB_RETRY_MAX_DELAY } else { SPARE_PORT_MAX_DELAY };
+        (previous * 2).clamp(ADB_RETRY_DELAY, most)
+    } else if answered || default_port {
+        ADB_RETRY_DELAY
+    } else {
+        (previous * 2).min(SPARE_PORT_MAX_DELAY)
+    }
+}
+
 /// How long to wait before watching adb again, after waiting `previous`:
 /// soon after a watch that worked and ended, and longer each time while no
 /// adb server answers at all.
@@ -943,6 +970,7 @@ async fn run_port_worker(
         }
         let mut answered = false;
         let forward = nectarlink_adb::forward_tcp(adb_addr, &serial, 0, phone_port).await;
+        let forward_failed = forward.is_err();
         if let Err(e) = &forward {
             tracing::debug!(serial = %shown_serial(&serial), phone_port, error = %e, "adb wouldn't forward the tunnel port");
         }
@@ -1003,13 +1031,7 @@ async fn run_port_worker(
                 delay = ADB_RETRY_DELAY;
             }
         }
-        // The usual port is kept up; the others usually have nobody listening (one
-        // profile), so they're tried less and less often until something answers.
-        delay = if answered || phone_port == DEFAULT_USB_PORT {
-            ADB_RETRY_DELAY
-        } else {
-            (delay * 2).min(SPARE_PORT_MAX_DELAY)
-        };
+        delay = next_port_delay(delay, answered, phone_port == DEFAULT_USB_PORT, forward_failed);
         tokio::select! {
             _ = cancel.cancelled() => return,
             _ = shared.usb_poke.notified() => delay = ADB_RETRY_DELAY,
@@ -1458,6 +1480,31 @@ mod tests {
             ADB_RETRY_DELAY,
             "soon again after a watch that worked"
         );
+    }
+
+    #[test]
+    fn a_phone_port_backs_off_while_adb_wont_forward() {
+        let mut wait = ADB_RETRY_DELAY;
+        let waits: Vec<u64> = (0..6)
+            .map(|_| {
+                wait = next_port_delay(wait, false, true, true);
+                wait.as_secs()
+            })
+            .collect();
+        assert_eq!(waits, [4, 8, 16, 16, 16, 16], "the usual port, with no adb server");
+        assert_eq!(
+            next_port_delay(wait, false, true, false),
+            ADB_RETRY_DELAY,
+            "forwarded again: back to 2 s"
+        );
+        assert_eq!(
+            next_port_delay(ADB_RETRY_DELAY, false, true, false),
+            ADB_RETRY_DELAY,
+            "nobody listening yet"
+        );
+        assert_eq!(next_port_delay(Duration::from_secs(16), false, false, true), SPARE_PORT_MAX_DELAY);
+        assert_eq!(next_port_delay(Duration::from_secs(16), false, false, false), SPARE_PORT_MAX_DELAY);
+        assert_eq!(next_port_delay(Duration::from_secs(16), true, false, false), ADB_RETRY_DELAY);
     }
 
     #[tokio::test]

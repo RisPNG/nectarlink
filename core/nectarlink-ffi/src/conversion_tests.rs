@@ -50,7 +50,14 @@ fn enums_round_trip_every_variant() {
         T::Message,
     ]);
     use DeviceKind as D;
-    assert_round_trips::<_, core::DeviceKind>([D::Phone, D::Tablet, D::Desktop, D::Laptop, D::Unknown]);
+    assert_round_trips::<_, core::DeviceKind>([
+        D::Phone,
+        D::Tablet,
+        D::Desktop,
+        D::Laptop,
+        D::Server,
+        D::Unknown,
+    ]);
     use PowerLevel as L;
     assert_round_trips::<_, core::PowerLevel>([L::Basic, L::Assist, L::Elevated, L::NotApplicable]);
 }
@@ -464,6 +471,7 @@ fn records_for_the_app_keep_every_field() {
         text: String::new(),
         mime: Some("image/png".into()),
         device_name: "Desk".into(),
+        device_id: Some(id),
         incoming: true,
         timestamp: 1_700_000_000,
         pinned: true,
@@ -639,4 +647,24 @@ fn an_exception_in_the_app_maps_to_a_safe_failure() {
     );
     assert_eq!(MediaFailure::from(unexpected()), MediaFailure::Failed { reason: "boom".into() });
     assert_eq!(StorageFailure::from(unexpected()), StorageFailure::Failed { reason: "boom".into() });
+}
+
+#[test]
+fn a_backup_row_from_the_phone_keeps_every_column_address_and_part() {
+    let map = |pairs: &[(&str, &str)]| -> std::collections::HashMap<String, String> {
+        pairs.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect()
+    };
+    let row = BackupRow {
+        id: 12,
+        cols: map(&[("date", "1700000000"), ("msg_box", "1")]),
+        addrs: vec![map(&[("address", "+15550100"), ("type", "137")])],
+        parts: vec![BackupPartRow { id: 3, cols: map(&[("ct", "image/png"), ("_data", "/x")]) }],
+    };
+    let core = backup_row_to_core(row);
+    assert_eq!(core.id, 12);
+    assert_eq!(core.cols.keys().map(String::as_str).collect::<Vec<_>>(), vec!["date", "msg_box"]);
+    assert_eq!(core.addrs[0].get("type").map(String::as_str), Some("137"));
+    assert_eq!(core.parts[0].id, 3);
+    assert_eq!(core.parts[0].cols.get("ct").map(String::as_str), Some("image/png"));
+    assert!(core.is_valid());
 }

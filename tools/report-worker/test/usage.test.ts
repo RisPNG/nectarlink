@@ -24,6 +24,12 @@ function ping(over: Record<string, unknown> = {}): Record<string, unknown> {
   };
 }
 
+it("counts Canary separately from the Nightly it was built on", () => {
+  const app = "0.1.7-nightly.12+canary.ab123ef";
+  expect(parsePing(ping({ app, channel: "nightly" }))).toMatchObject({ app, channel: "canary" });
+  expect(parsePing(ping({ app: app + "x" }))).toBe("app");
+});
+
 async function send(value: unknown, ip = "198.51.100.7", now = NOW, to: Env = env): Promise<Response> {
   const text = JSON.stringify(value);
   const proof = await solve(hex(await sha256(text)), BITS, now);
@@ -85,6 +91,43 @@ describe("the daily count", () => {
       expect(typeof parsePing(ping(bad)), JSON.stringify(bad)).toBe("string");
     }
     expect((await send(ping({ os: "<b>" }))).status).toBe(400);
+  });
+
+  it("checks size and proof before touching storage", async () => {
+    const declaredBig = await handle(
+      new Request("https://r.example/v1/ping", {
+        method: "POST",
+        headers: { "content-type": "application/json", "content-length": String(9 * 1024) },
+      }),
+      env,
+      github,
+      NOW,
+    );
+    expect(declaredBig.status).toBe(413);
+    const big = await handle(
+      new Request("https://r.example/v1/ping", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: "x".repeat(9 * 1024),
+      }),
+      env,
+      github,
+      NOW,
+    );
+    expect(big.status).toBe(413);
+    const unproven = await handle(
+      new Request("https://r.example/v1/ping", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(ping()),
+      }),
+      env,
+      github,
+      NOW,
+    );
+    expect(unproven.status).toBe(403);
+    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM salts").first<{ n: number }>())?.n).toBe(0);
+    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM pingers").first<{ n: number }>())?.n).toBe(0);
   });
 
   it("counts at most 20 a day from one address", async () => {

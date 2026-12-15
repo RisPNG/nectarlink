@@ -161,6 +161,11 @@ pub mod types {
     pub const SMS_MARK_READ: &str = "sms.mark_read";
     pub const SMS_MARK_UNREAD: &str = "sms.mark_unread";
     pub const SMS_DELETE: &str = "sms.delete";
+    /// PC → phone: a page of the phone's texts, picture messages or call
+    /// history, whole rows, for a backup on the PC (#755).
+    pub const BACKUP_LIST: &str = "backup.list";
+    /// PC → phone: a piece of a picture message's attachment, for a backup.
+    pub const BACKUP_PART: &str = "backup.part";
     pub const MIRROR_START: &str = "mirror.start";
     pub const MIRROR_STOP: &str = "mirror.stop";
     pub const MIRROR_POWER: &str = "mirror.power";
@@ -213,6 +218,8 @@ pub mod types {
     pub const STORAGE_RENAME: &str = "storage.rename";
     pub const STORAGE_DELETE: &str = "storage.delete";
     pub const STORAGE_CHANGED: &str = "storage.changed";
+    pub const STORAGE_THUMB: &str = "storage.thumb";
+    pub const STORAGE_THUMB_DATA: &str = "storage.thumb.data";
     pub const ELEVATED_USB_START: &str = "elevated.usb.start";
     pub const ELEVATED_USB_READY: &str = "elevated.usb.ready";
     pub const MIC_START: &str = "mic.start";
@@ -249,6 +256,10 @@ pub enum DeviceKind {
     Tablet,
     Desktop,
     Laptop,
+    /// A computer without a screen running `nectarlink daemon` (#731): it
+    /// offers only what it really does. Apps before 0.1.7 read it as
+    /// `Unknown` and, by its `os`, treat it as a PC.
+    Server,
     #[serde(other)]
     Unknown,
 }
@@ -1154,10 +1165,17 @@ pub mod chat {
 }
 
 /// Body of `chat.message`: a note, by the ID its writer gave it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ChatMessage {
     pub id: String,
     pub text: String,
+}
+
+/// Never prints the note's text (protocol v0 §11).
+impl std::fmt::Debug for ChatMessage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ChatMessage").field("id", &self.id).finish_non_exhaustive()
+    }
 }
 
 impl ChatMessage {
@@ -1167,10 +1185,17 @@ impl ChatMessage {
 }
 
 /// Body of `chat.edit`: a note's new text.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ChatEdit {
     pub id: String,
     pub text: String,
+}
+
+/// Never prints the note's text (protocol v0 §11).
+impl std::fmt::Debug for ChatEdit {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ChatEdit").field("id", &self.id).finish_non_exhaustive()
+    }
 }
 
 impl ChatEdit {
@@ -1222,9 +1247,16 @@ pub struct NotifyHold {
 }
 
 /// Body of `notify.removed` and `notify.dismiss`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NotifyKey {
     pub key: String,
+}
+
+/// Never prints the key, which names the app and its conversation (protocol v0 §11).
+impl std::fmt::Debug for NotifyKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("NotifyKey").finish_non_exhaustive()
+    }
 }
 
 /// Body of `notify.action`.
@@ -1690,6 +1722,13 @@ pub mod mirror {
     pub const OP_AUDIO_ROUTES: &str = "audio_routes";
     /// 16-bit little-endian PCM, channels interleaved.
     pub const PCM: &str = "pcm_s16le";
+    /// Offered by PCs that play a phone's sound sent as Opus ([`OPUS`], #1043).
+    /// A phone sends Opus only to a PC that offers it; any other PC gets PCM.
+    pub const AUDIO_OPUS: &str = "mirror.audio.opus";
+    /// Opus: each frame packet is one Opus packet (RFC 6716), at [`OPUS_RATE`].
+    pub const OPUS: &str = "opus";
+    /// The rate an Opus sound stream declares and plays at.
+    pub const OPUS_RATE: u32 = 48_000;
     pub const AUDIO_CAPTURE_COPY: &str = "copy";
     pub const AUDIO_CAPTURE_MEDIA_ONLY: &str = "media_only";
     pub const AUDIO_CAPTURE_DEVICE: &str = "device";
@@ -1723,6 +1762,16 @@ pub mod mirror {
     /// #762): `mirror.apps.manage`, and turned-off apps in `mirror.apps`
     /// when a PC asks for them (`AppsQuery::off`).
     pub const APP_MANAGE: &str = "mirror.apps.manage";
+    /// Offered with [`APP_MANAGE`] by phones that list every app of their
+    /// main user when a PC asks (`AppsQuery::all`): preinstalled ones and
+    /// ones without an icon too, and ones removed for the user. They also
+    /// take the [`super::app_manage::NEEDS_ALL`] actions: removing an app
+    /// for the user, with or without its data, and restoring a preinstalled
+    /// one (#762).
+    pub const APP_LIST_ALL: &str = "mirror.apps.all";
+    /// Apps in a `mirror.apps` answer to a PC that asked for all of them
+    /// (`AppsQuery::all`), at most.
+    pub const MAX_ALL_APPS: usize = 2000;
     /// Offered by phones that hold several of the PC's fingers down at once
     /// (`pointer` on a `mirror.input` touch, #739): only with the Elevated
     /// shell helper, which injects them as one multi-touch gesture.
@@ -1759,6 +1808,22 @@ pub mod mirror {
     pub const NOTICE_PC_DESKTOP_BACK: &str = "pc_desktop_back";
     /// `mirror.notice`: the phone's user stopped standalone sound sharing.
     pub const NOTICE_PHONE_SOUND_STOPPED: &str = "phone_sound_stopped";
+    /// `mirror.notice` for session 0: the phone's own screen, turned off for
+    /// this mirroring (`MirrorStart::screen_off`, `mirror.power`), lit again
+    /// because someone touched the phone or pressed a volume key. It stays
+    /// on for the rest of this mirroring unless the PC turns it off again
+    /// (#1424). The phone also sends it when it went to sleep while dark (its
+    /// power button, say): it lights as usual when it wakes. Only from phones
+    /// offering [`SCREEN_PICKUP`].
+    pub const NOTICE_SCREEN_LIT_HERE: &str = "screen_lit_here";
+    /// `mirror.notice` for session 0: as `screen_lit_here`, because a call
+    /// rang or an alarm went off on the phone.
+    pub const NOTICE_SCREEN_LIT_ALERT: &str = "screen_lit_alert";
+    /// Offered by phones whose screen, turned off while mirroring, lights
+    /// again when it's touched (or a volume key is pressed), and that say
+    /// so with `screen_lit_here` (#1424). A PC tells its user how to get the
+    /// phone back only when the phone offers it.
+    pub const SCREEN_PICKUP: &str = "mirror.screen.pickup";
     /// Offered by PCs that list their screens (`mirror.displays`) and share
     /// the one a phone picks (`MirrorStart::display`).
     pub const DISPLAYS: &str = "mirror.displays";
@@ -1802,8 +1867,19 @@ pub mod app_manage {
     pub const OFF: &str = "off";
     /// Turns a turned-off app on again.
     pub const ON: &str = "on";
+    /// Removes the app for the phone's user and its data with it. A
+    /// preinstalled app stays on the phone, so [`RESTORE`] brings it back.
+    pub const REMOVE: &str = "remove";
+    /// Uninstalls the app but keeps its data on the phone: installing it
+    /// again (or [`RESTORE`] for a preinstalled one) brings it back as it was.
+    pub const REMOVE_KEEP_DATA: &str = "remove_keep_data";
+    /// Puts a preinstalled app removed for the phone's user back.
+    pub const RESTORE: &str = "restore";
     /// Every action this version knows. A phone answers others `UNSUPPORTED`.
-    pub const ACTIONS: [&str; 5] = [INFO, FORCE_STOP, CLEAR_DATA, OFF, ON];
+    pub const ACTIONS: [&str; 8] = [INFO, FORCE_STOP, CLEAR_DATA, OFF, ON, REMOVE, REMOVE_KEEP_DATA, RESTORE];
+    /// The actions only phones offering [`super::mirror::APP_LIST_ALL`] take;
+    /// phones before it answer them `UNSUPPORTED`.
+    pub const NEEDS_ALL: [&str; 3] = [REMOVE, REMOVE_KEEP_DATA, RESTORE];
 
     /// Error code: the phone's "Manage apps from this PC" switch is off for
     /// that PC (it's needed for every action but [`INFO`] and [`FORCE_STOP`]).
@@ -1821,6 +1897,12 @@ pub mod app_manage {
     /// all but opening App info and stopping the app, which lose nothing.
     pub fn needs_switch(action: &str) -> bool {
         !matches!(action, INFO | FORCE_STOP)
+    }
+
+    /// Whether `action` is one only phones offering
+    /// [`super::mirror::APP_LIST_ALL`] take.
+    pub fn needs_all(action: &str) -> bool {
+        NEEDS_ALL.contains(&action)
     }
 }
 
@@ -1890,7 +1972,7 @@ impl MirrorAudioRoutes {
 }
 
 /// Body of `mirror.start`: show me your screen.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MirrorStart {
     /// The longer side, in pixels, at most (the phone scales down).
     pub max_size: u32,
@@ -1954,6 +2036,29 @@ pub struct MirrorStart {
     /// Separate audio from selected apps in a sound-only session.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub audio_routes: Option<MirrorAudioRoutes>,
+}
+
+/// Never prints the notification key (protocol v0 §11).
+impl std::fmt::Debug for MirrorStart {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MirrorStart")
+            .field("max_size", &self.max_size)
+            .field("fps", &self.fps)
+            .field("bitrate", &self.bitrate)
+            .field("audio", &self.audio)
+            .field("session", &self.session)
+            .field("app", &self.app)
+            .field("stay_awake", &self.stay_awake)
+            .field("screen_off", &self.screen_off)
+            .field("watch", &self.watch)
+            .field("sound_only", &self.sound_only)
+            .field("display", &self.display)
+            .field("app_user", &self.app_user)
+            .field("window", &self.window)
+            .field("no_prompt", &self.no_prompt)
+            .field("notification_key", &self.notification_key.is_some())
+            .finish()
+    }
 }
 
 impl MirrorStart {
@@ -2136,12 +2241,22 @@ impl MirrorDisplays {
 }
 
 /// A selectable window on a paired PC.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MirrorWindow {
     pub id: String,
     pub title: String,
     #[serde(default, with = "serde_bytes", skip_serializing_if = "Vec::is_empty")]
     pub preview: Vec<u8>,
+}
+
+/// Never prints the window's title or picture (protocol v0 §11).
+impl std::fmt::Debug for MirrorWindow {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MirrorWindow")
+            .field("id", &self.id)
+            .field("preview", &self.preview.len())
+            .finish_non_exhaustive()
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -2237,6 +2352,21 @@ pub struct PhoneApp {
     /// in answers to a PC that asked for them (`AppsQuery::off`, #762).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub off: bool,
+    /// Came with the phone (a system app): it can't be uninstalled, only
+    /// removed for the user and restored. Only in answers to a PC that asked
+    /// for all apps (`AppsQuery::all`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub system: bool,
+    /// Removed for the phone's user: a preinstalled app the phone keeps a
+    /// copy of, or an app uninstalled with its data kept. It can't open or be
+    /// turned on. Only with `AppsQuery::all`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub removed: bool,
+    /// Has no icon on the phone's home screen, so it doesn't open in a
+    /// window. Only with `AppsQuery::all`: the other lists hold only apps
+    /// with one.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub no_launcher: bool,
 }
 
 impl std::fmt::Debug for PhoneApp {
@@ -2246,6 +2376,9 @@ impl std::fmt::Debug for PhoneApp {
             .field("user_id", &self.user_id)
             .field("profile_kind", &self.profile_kind)
             .field("off", &self.off)
+            .field("system", &self.system)
+            .field("removed", &self.removed)
+            .field("no_launcher", &self.no_launcher)
             .field("icon", &self.icon.as_ref().map(Vec::len))
             .finish_non_exhaustive()
     }
@@ -2292,6 +2425,12 @@ pub struct AppsQuery {
     /// [`mirror::APP_MANAGE`] do.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub off: bool,
+    /// List every app of the phone's main user instead, without icons, up
+    /// to [`mirror::MAX_ALL_APPS`]: preinstalled ones, ones without an icon,
+    /// turned off and removed ones, each marked. Only phones offering
+    /// [`mirror::APP_LIST_ALL`] do; others answer the usual list.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub all: bool,
 }
 
 /// Body of a `mirror.apps` answer: the phone's apps, by name.
@@ -2563,18 +2702,18 @@ impl MirrorConfig {
 /// packet, in CBOR).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MirrorAudioConfig {
-    /// `pcm_s16le`.
+    /// `pcm_s16le`, or `opus` to a PC that offers [`mirror::AUDIO_OPUS`].
     pub codec: String,
     /// Samples per second.
     pub rate: u32,
     pub channels: u8,
-    /// Present only on the routed sound stream.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub routes: Option<MirrorAudioRouteConfig>,
     /// How standalone phone sound was captured, when the phone reports it.
     /// Receivers may ignore unrecognized values and still play the PCM.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub capture: Option<String>,
+    /// Present only on the routed sound stream.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub routes: Option<MirrorAudioRouteConfig>,
 }
 
 /// The result of setting up separate capture for the requested Android apps.
@@ -2615,6 +2754,13 @@ impl MirrorAudioConfig {
             && (8_000..=96_000).contains(&self.rate)
             && (1..=2).contains(&self.channels)
             && self.routes.as_ref().is_none_or(MirrorAudioRouteConfig::is_valid)
+    }
+
+    /// Opus sound a PC that offers [`mirror::AUDIO_OPUS`] can play: 48 kHz,
+    /// mono or stereo (#1043). Only a phone's sound comes as Opus; the
+    /// microphone and calls stay PCM ([`Self::is_valid`]).
+    pub fn is_opus(&self) -> bool {
+        self.codec == mirror::OPUS && self.rate == mirror::OPUS_RATE && (1..=2).contains(&self.channels)
     }
 
     /// Bytes in one sample frame (a sample for each channel).
@@ -2737,6 +2883,10 @@ pub mod mic {
 pub mod webcam {
     /// Offered by phones that stream their camera as a webcam.
     pub const STREAM: &str = "camera.stream";
+    /// Offered by PCs that can feed a phone's screen mirroring stream into
+    /// their virtual webcam (#1351). Phones don't offer it: the PC asks any
+    /// phone that offers `mirror.capture` for its screen as usual.
+    pub const SCREEN: &str = "camera.screen";
     /// Offered by PCs that receive and decode a phone's webcam stream.
     pub const VIRTUAL: &str = "camera.virtual";
     /// Receiver can decode HEVC webcam streams. Absence means H.264 only.
@@ -2933,7 +3083,7 @@ pub struct CameraCaptureCancel {
 }
 
 /// `camera.capture.meta`: Header frame sent on a `camera` / `result` stream before the raw image bytes.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CameraCaptureResultMeta {
     pub request_id: String,
     pub mode: CameraCaptureMode,
@@ -2945,6 +3095,20 @@ pub struct CameraCaptureResultMeta {
     pub width: u32,
     #[serde(default)]
     pub height: u32,
+}
+
+/// Never prints the file name (protocol v0 §11).
+impl std::fmt::Debug for CameraCaptureResultMeta {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CameraCaptureResultMeta")
+            .field("request_id", &self.request_id)
+            .field("mode", &self.mode)
+            .field("mime", &self.mime)
+            .field("size", &self.size)
+            .field("width", &self.width)
+            .field("height", &self.height)
+            .finish_non_exhaustive()
+    }
 }
 
 // ---- Messages (docs/protocol/sms.md) ----
@@ -3283,6 +3447,174 @@ pub struct SmsChanged {
     pub thread: Option<String>,
 }
 
+// ---- Backup (docs/protocol/backup.md) ----
+
+pub mod backup {
+    /// Offered by phones that let a PC read their texts, picture messages and
+    /// call history whole, for a backup (`backup.list`, `backup.part`).
+    pub const READ: &str = "backup.read";
+    /// Offered by PCs that keep such a backup.
+    pub const SHOW: &str = "backup.show";
+    /// Most rows asked for in one `backup.list`.
+    pub const MAX_PAGE: u32 = 500;
+    /// Most columns in one row.
+    pub const MAX_COLUMNS: usize = 128;
+    /// A column's name: at most this many bytes.
+    pub const MAX_COLUMN_NAME: usize = 64;
+    /// A column's value: at most this many bytes.
+    pub const MAX_VALUE_BYTES: usize = 256 * 1024;
+    /// Most addresses or parts in one picture message.
+    pub const MAX_ENTRIES: usize = 64;
+    /// Most bytes of an attachment in one `backup.part` answer.
+    pub const MAX_CHUNK: usize = 512 * 1024;
+    /// An attachment larger than this isn't backed up.
+    pub const MAX_PART_BYTES: u64 = 64 * 1024 * 1024;
+}
+
+/// What a backup reads: the phone's texts, its picture messages, or its call history.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum BackupSet {
+    Sms,
+    Mms,
+    Calls,
+}
+
+impl BackupSet {
+    pub const ALL: [BackupSet; 3] = [BackupSet::Sms, BackupSet::Mms, BackupSet::Calls];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            BackupSet::Sms => "sms",
+            BackupSet::Mms => "mms",
+            BackupSet::Calls => "calls",
+        }
+    }
+}
+
+/// One row of the phone's messages or call history: each column Android has
+/// for it, as text, by the column's name. Empty columns are left out.
+pub type BackupColumns = std::collections::BTreeMap<String, String>;
+
+fn columns_valid(cols: &BackupColumns) -> bool {
+    cols.len() <= backup::MAX_COLUMNS
+        && cols.iter().all(|(name, value)| {
+            (1..=backup::MAX_COLUMN_NAME).contains(&name.len())
+                && !name.chars().any(char::is_control)
+                && value.len() <= backup::MAX_VALUE_BYTES
+        })
+}
+
+/// Body of `backup.list`: up to `limit` rows of `set` whose phone number for
+/// the row is greater than `after`, in that order.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BackupListGet {
+    pub set: BackupSet,
+    #[serde(default)]
+    pub after: i64,
+    pub limit: u32,
+}
+
+impl BackupListGet {
+    pub fn is_valid(&self) -> bool {
+        self.after >= 0 && (1..=backup::MAX_PAGE).contains(&self.limit)
+    }
+}
+
+/// A picture message's attachment (or text, or slide layout), as a row.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BackupPartRow {
+    /// The phone's number for the part: its bytes come with `backup.part`.
+    pub id: i64,
+    pub cols: BackupColumns,
+}
+
+/// Never prints what the part holds (protocol v0 §11).
+impl std::fmt::Debug for BackupPartRow {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("BackupPartRow").field("id", &self.id).field("columns", &self.cols.len()).finish()
+    }
+}
+
+/// One text, picture message or call.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BackupRow {
+    /// The phone's number for the row (Android's `_id`), increasing: the
+    /// next page starts after the last one. Not the same on another phone.
+    pub id: i64,
+    pub cols: BackupColumns,
+    /// Picture messages: who sent it and who it went to, as rows.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub addrs: Vec<BackupColumns>,
+    /// Picture messages: its parts.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub parts: Vec<BackupPartRow>,
+}
+
+/// Never prints numbers or text (protocol v0 §11).
+impl std::fmt::Debug for BackupRow {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("BackupRow")
+            .field("id", &self.id)
+            .field("columns", &self.cols.len())
+            .field("addrs", &self.addrs.len())
+            .field("parts", &self.parts.len())
+            .finish()
+    }
+}
+
+impl BackupRow {
+    pub fn is_valid(&self) -> bool {
+        self.id > 0
+            && columns_valid(&self.cols)
+            && self.addrs.len() <= backup::MAX_ENTRIES
+            && self.parts.len() <= backup::MAX_ENTRIES
+            && self.addrs.iter().all(columns_valid)
+            && self.parts.iter().all(|p| p.id > 0 && columns_valid(&p.cols))
+    }
+}
+
+/// Answer to `backup.list`: rows in increasing `id`. None left: an empty list.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BackupList {
+    pub rows: Vec<BackupRow>,
+}
+
+/// Body of `backup.part`: an attachment's bytes from `offset` on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BackupPartGet {
+    pub id: i64,
+    #[serde(default)]
+    pub offset: u64,
+}
+
+impl BackupPartGet {
+    pub fn is_valid(&self) -> bool {
+        self.id > 0 && self.offset <= backup::MAX_PART_BYTES
+    }
+}
+
+/// Answer to `backup.part`: the attachment's whole `size`, and its bytes
+/// from the asked offset (at most [`backup::MAX_CHUNK`]; none at the end).
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BackupPartData {
+    pub size: u64,
+    #[serde(with = "serde_bytes")]
+    pub data: Vec<u8>,
+}
+
+impl std::fmt::Debug for BackupPartData {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("BackupPartData").field("size", &self.size).field("bytes", &self.data.len()).finish()
+    }
+}
+
+impl BackupPartData {
+    pub fn is_valid(&self) -> bool {
+        self.size <= backup::MAX_PART_BYTES && self.data.len() <= backup::MAX_CHUNK
+    }
+}
+
 // ---- Calls (docs/protocol/calls.md) ----
 
 pub mod calls {
@@ -3292,6 +3624,8 @@ pub mod calls {
     pub const CONTROL: &str = "call.control";
     /// Offered by PCs that show calls.
     pub const SHOW: &str = "call.show";
+    /// Shows a silenced ringing call without playing the ringtone again.
+    pub const SILENCED: &str = "call.silenced";
     /// Offered by phones that control a call in progress (mute, speaker,
     /// hold, keypad) when a PC asks.
     pub const IN_CALL: &str = "call.incall";
@@ -3326,6 +3660,8 @@ pub mod calls {
     /// call's sound by itself while the call went on: the phone's system
     /// stopped letting it reach the sound, not its user moving it back.
     pub const AUDIO_STOP_LOST: &str = "lost";
+    /// The longest `detail` of a `call.audio.stop`, in bytes.
+    pub const MAX_AUDIO_STOP_DETAIL_BYTES: usize = 512;
     /// Most SIMs (phone accounts that place calls) in one answer.
     pub const MAX_SIMS: usize = 8;
     /// A caller's photo: a JPEG of at most this many bytes.
@@ -3340,6 +3676,9 @@ pub mod calls {
     pub const RINGING: &str = "ringing";
     pub const ACTIVE: &str = "active";
     pub const ENDED: &str = "ended";
+    /// A phone's `call.state` on connecting while no call is going on: a call
+    /// the PC still shows from before (its end lost with the link) is over.
+    pub const NONE: &str = "none";
 
     pub const DIR_INCOMING: &str = "incoming";
     pub const DIR_OUTGOING: &str = "outgoing";
@@ -3381,7 +3720,8 @@ pub struct CallControls {
 pub struct CallState {
     /// The phone's ID for this call, the same in each of its messages.
     pub id: String,
-    /// `ringing`, `active` or `ended`.
+    /// `ringing`, `active` or `ended`; or `none`, with no ID, from a phone
+    /// that has no call ([`CallState::no_call`]).
     pub state: String,
     /// Incoming (false: the phone's user made the call).
     #[serde(default = "yes")]
@@ -3417,6 +3757,12 @@ pub struct CallState {
     /// phone that doesn't say (0.1.6 and older).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub quiet: Option<bool>,
+    /// With `ringing`: the phone stopped ringing for it while it still rings
+    /// for the caller, silenced on the phone (its volume key) or from a PC.
+    /// PCs stop their own ring and keep showing the call. Left out when
+    /// false, and from phones before it, which PCs read as still ringing.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub silenced: bool,
 }
 
 fn yes() -> bool {
@@ -3431,11 +3777,37 @@ impl std::fmt::Debug for CallState {
             .field("state", &self.state)
             .field("incoming", &self.incoming)
             .field("missed", &self.missed)
+            .field("silenced", &self.silenced)
             .finish_non_exhaustive()
     }
 }
 
 impl CallState {
+    /// What a phone with no call going on sends a PC that connects (protocol
+    /// calls.md §2.1). A PC from before it finds it invalid and ignores it.
+    pub fn no_call() -> CallState {
+        CallState {
+            id: String::new(),
+            state: calls::NONE.into(),
+            incoming: true,
+            number: None,
+            name: None,
+            photo: None,
+            missed: false,
+            since: None,
+            controls: None,
+            app: None,
+            quiet: None,
+            silenced: false,
+        }
+    }
+
+    /// Whether it's [`CallState::no_call`]: the phone has no call.
+    pub fn says_no_call(&self) -> bool {
+        self.state == calls::NONE
+    }
+
+    /// A call's `ringing`, `active` or `ended`; never [`CallState::no_call`].
     pub fn is_valid(&self) -> bool {
         let text_ok = |t: &Option<String>| t.as_ref().is_none_or(|t| t.len() <= calls::MAX_TEXT_BYTES);
         (1..=calls::MAX_ID_BYTES).contains(&self.id.len())
@@ -3560,12 +3932,40 @@ pub struct CallAudioStop {
     /// call ended.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+    /// With [`calls::AUDIO_STOP_LOST`], what the phone saw of it (which way
+    /// to the sound failed and how), for the PC's log only. Older devices
+    /// neither send nor read it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
 }
 
 impl CallAudioStop {
+    /// The phone lost the call's sound while the call went on, `detail` saying
+    /// what it saw: on one line, cut to [`calls::MAX_AUDIO_STOP_DETAIL_BYTES`].
+    pub fn lost_because(detail: Option<String>) -> Self {
+        let detail =
+            detail.map(|d| d.trim().replace(char::is_control, " ")).filter(|d| !d.is_empty()).map(|mut d| {
+                let mut end = d.len().min(calls::MAX_AUDIO_STOP_DETAIL_BYTES);
+                while !d.is_char_boundary(end) {
+                    end -= 1;
+                }
+                d.truncate(end);
+                d
+            });
+        CallAudioStop { reason: Some(calls::AUDIO_STOP_LOST.into()), detail }
+    }
+
     /// Whether the phone lost the call's sound while the call went on.
     pub fn lost(&self) -> bool {
         self.reason.as_deref() == Some(calls::AUDIO_STOP_LOST)
+    }
+
+    /// The detail, when it's one line within [`calls::MAX_AUDIO_STOP_DETAIL_BYTES`]
+    /// and not empty; a sender's other text never reaches a log.
+    pub fn detail(&self) -> Option<&str> {
+        self.detail.as_deref().filter(|d| {
+            !d.is_empty() && d.len() <= calls::MAX_AUDIO_STOP_DETAIL_BYTES && !d.chars().any(char::is_control)
+        })
     }
 }
 
@@ -3711,14 +4111,18 @@ pub mod photos {
     /// A preview or thumbnail: a JPEG of at most this many bytes.
     pub const MAX_THUMB_BYTES: usize = 96 * 1024;
     /// A new-photo preview is at most 512 pixels a side. Batch thumbnails are
-    /// documented as about 256; 512 is the hard compatibility ceiling receivers
-    /// use before decoding either kind.
+    /// documented as about 256.
     pub const MAX_THUMB_SIDE: u32 = 512;
+    /// The most pixels a side a receiver takes before decoding either kind.
+    /// Larger than [`MAX_THUMB_SIDE`] because phones before 0.1.7 sent
+    /// Android's thumbnails as they came: `loadThumbnail` samples down by whole
+    /// steps, so a tall screenshot comes back 270x600 and a 4:3 photo 1000x750.
+    pub const MAX_RECEIVED_THUMB_SIDE: u32 = 2048;
 
     /// Whether `jpeg` is a photo preview/thumbnail within the protocol's byte
-    /// and pixel bounds.
+    /// bound and the pixel bound receivers take.
     pub fn is_valid_thumb(jpeg: &[u8]) -> bool {
-        super::valid_jpeg_within(jpeg, MAX_THUMB_BYTES, MAX_THUMB_SIDE)
+        super::valid_jpeg_within(jpeg, MAX_THUMB_BYTES, MAX_RECEIVED_THUMB_SIDE)
     }
     /// Most items in one `photos.list` answer.
     pub const MAX_PAGE: u32 = 200;
@@ -3767,17 +4171,16 @@ impl PhotoNew {
             // Empty is deliberate on phones that can't make a preview; a
             // preview that is present must still be the bounded JPEG the
             // protocol describes.
-            && (self.thumb.is_empty() || valid_jpeg_within(&self.thumb, photos::MAX_THUMB_BYTES, photos::MAX_THUMB_SIDE))
+            && (self.thumb.is_empty() || photos::is_valid_thumb(&self.thumb))
     }
 
     /// The photo with a preview that breaks the bounds dropped rather than the
     /// whole photo: phones before 0.1.7 sent previews as Android made them,
-    /// which can be larger than [`photos::MAX_THUMB_SIDE`]. `None` when the ID
-    /// or name itself is invalid.
+    /// which can be larger than [`photos::MAX_THUMB_SIDE`] (kept up to
+    /// [`photos::MAX_RECEIVED_THUMB_SIDE`]). `None` when the ID or name itself
+    /// is invalid.
     pub fn with_valid_thumb(mut self) -> Option<Self> {
-        if !self.thumb.is_empty()
-            && !valid_jpeg_within(&self.thumb, photos::MAX_THUMB_BYTES, photos::MAX_THUMB_SIDE)
-        {
+        if !self.thumb.is_empty() && !photos::is_valid_thumb(&self.thumb) {
             self.thumb = Vec::new();
         }
         self.is_valid().then_some(self)
@@ -4332,6 +4735,10 @@ pub struct ClipSet {
     /// keeps no record of it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub sensitive: bool,
+    /// Kept out of clipboard history on both devices while still landing on the
+    /// receiver's clipboard (#1279).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub no_history: bool,
 }
 
 impl ClipSet {
@@ -4353,6 +4760,7 @@ impl std::fmt::Debug for ClipSet {
             .field("bytes", &self.text.len())
             .field("has_html", &self.html.is_some())
             .field("has_rtf", &self.rtf.is_some())
+            .field("no_history", &self.no_history)
             .finish()
     }
 }
@@ -4375,6 +4783,10 @@ pub struct ClipImage {
     /// `image/png` or `image/jpeg`.
     pub mime: String,
     pub size: u64,
+    /// Kept out of clipboard history on both devices while still landing on the
+    /// receiver's clipboard (#1279).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub no_history: bool,
 }
 
 impl ClipImage {
@@ -4603,6 +5015,19 @@ pub enum TouchGesture {
     ZoomOut,
 }
 
+/// A step for the PC's screen magnifier (`input.magnifier`,
+/// `docs/protocol/remote.md` §3.3): the whole screen zoomed around the pointer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MagnifyAction {
+    /// Zoom in one step, turning the magnifier on if it's off.
+    In,
+    /// Zoom out one step; the last step turns it off.
+    Out,
+    /// Back to the normal size at once.
+    Off,
+}
+
 /// An input event sent from a phone to a PC (`docs/protocol/remote.md`).
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
@@ -4642,6 +5067,8 @@ pub enum RemoteInput {
     PadOff,
     /// A touchpad gesture. Only to PCs that offer `input.gestures`.
     Gesture { gesture: TouchGesture },
+    /// The PC's screen magnifier. Only to PCs that offer `input.magnifier`.
+    Magnify { action: MagnifyAction },
 }
 
 /// Never prints typed text (protocol v0 §11).
@@ -4660,6 +5087,7 @@ impl std::fmt::Debug for RemoteInput {
             RemoteInput::Pad { pad } => write!(f, "Pad({pad:?})"),
             RemoteInput::PadOff => f.write_str("PadOff"),
             RemoteInput::Gesture { gesture } => write!(f, "Gesture({gesture:?})"),
+            RemoteInput::Magnify { action } => write!(f, "Magnify({action:?})"),
         }
     }
 }
@@ -4694,7 +5122,7 @@ impl RemoteInput {
             }
             RemoteInput::Pad { pad } => pad.is_valid(),
             RemoteInput::PadOff => true,
-            RemoteInput::Gesture { .. } => true,
+            RemoteInput::Gesture { .. } | RemoteInput::Magnify { .. } => true,
         }
     }
 
@@ -4717,7 +5145,9 @@ impl RemoteInput {
 
     /// Encodes a datagram prefixed with [`remote::DATAGRAM_TAG`].
     pub fn to_datagram(&self) -> Vec<u8> {
-        let mut out = vec![remote::DATAGRAM_TAG];
+        // Room for the largest one up front: no regrowing for each move.
+        let mut out = Vec::with_capacity(1 + remote::MAX_DATAGRAM_BYTES);
+        out.push(remote::DATAGRAM_TAG);
         let _ = ciborium::into_writer(self, &mut out);
         out
     }
@@ -4728,7 +5158,10 @@ impl RemoteInput {
             return Err(crate::ProtocolError::BadMessage("unknown datagram channel tag".into()));
         }
         let body = &bytes[1..];
-        if body.is_empty() || body.len() > remote::MAX_DATAGRAM_BYTES {
+        if body.is_empty() {
+            return Err(crate::ProtocolError::BadMessage("empty remote input datagram".into()));
+        }
+        if body.len() > remote::MAX_DATAGRAM_BYTES {
             return Err(crate::ProtocolError::FrameTooLarge(body.len()));
         }
         let input: Self =
@@ -4923,6 +5356,7 @@ pub mod deck_kinds {
     pub const VOLUME_MUTE: &str = "volume_mute";
     pub const MIC_MUTE: &str = "mic_mute";
     pub const LOCK_PC: &str = "lock_pc";
+    pub const SCREEN_OFF: &str = "screen_off";
     pub const SHOW_DESKTOP: &str = "show_desktop";
     pub const SWITCH_WINDOW: &str = "switch_window";
     pub const SCREENSHOT: &str = "screenshot";
@@ -4940,6 +5374,10 @@ pub mod deck_kinds {
     /// On and off in turn: one action turns it on, another off, and the
     /// tile shows which it is (`DeckState::toggles_on`, #640).
     pub const TOGGLE: &str = "toggle";
+    /// The PC's screen magnifier one step in, one step out, or off.
+    pub const ZOOM_IN: &str = "zoom_in";
+    pub const ZOOM_OUT: &str = "zoom_out";
+    pub const MAGNIFIER_OFF: &str = "magnifier_off";
 
     /// Kinds a phone asks about before pressing: they end what's running on the PC.
     pub fn needs_confirmation(kind: &str) -> bool {
@@ -4955,6 +5393,7 @@ pub mod deck_kinds {
         VOLUME_MUTE,
         MIC_MUTE,
         LOCK_PC,
+        SCREEN_OFF,
         SHOW_DESKTOP,
         SWITCH_WINDOW,
         SCREENSHOT,
@@ -4967,6 +5406,9 @@ pub mod deck_kinds {
         SHUT_DOWN_PC,
         MACRO,
         TOGGLE,
+        ZOOM_IN,
+        ZOOM_OUT,
+        MAGNIFIER_OFF,
     ];
 
     /// Default icon for an action kind.
@@ -4981,7 +5423,7 @@ pub mod deck_kinds {
             VOLUME_MUTE => VOLUME_OFF,
             MIC_MUTE => MIC,
             LOCK_PC => LOCK,
-            SHOW_DESKTOP => DESKTOP,
+            SCREEN_OFF | SHOW_DESKTOP => DESKTOP,
             SWITCH_WINDOW => SWITCH_WINDOW,
             SCREENSHOT => SCREENSHOT,
             SHORTCUT => SHORTCUT,
@@ -4993,6 +5435,9 @@ pub mod deck_kinds {
             SHUT_DOWN_PC => POWER,
             MACRO => BOLT,
             TOGGLE => super::deck_icons::TOGGLE,
+            ZOOM_IN => super::deck_icons::ZOOM_IN,
+            ZOOM_OUT => super::deck_icons::ZOOM_OUT,
+            MAGNIFIER_OFF => super::deck_icons::MAGNIFIER_OFF,
             _ => SPARKLE,
         }
     }
@@ -5006,7 +5451,7 @@ pub mod deck_kinds {
             VOLUME_UP | VOLUME_DOWN | VOLUME_MUTE => TEAL,
             MIC_MUTE => CORAL,
             LOCK_PC => RED,
-            SHOW_DESKTOP | SWITCH_WINDOW => BLUE,
+            SCREEN_OFF | SHOW_DESKTOP | SWITCH_WINDOW => BLUE,
             SCREENSHOT => VIOLET,
             SHORTCUT => AMBER,
             OPEN_URL => BLUE,
@@ -5017,6 +5462,7 @@ pub mod deck_kinds {
             SHUT_DOWN_PC => RED,
             MACRO => VIOLET,
             TOGGLE => GREEN,
+            ZOOM_IN | ZOOM_OUT | MAGNIFIER_OFF => SLATE,
             _ => AMBER,
         }
     }
@@ -5032,6 +5478,7 @@ pub mod deck_kinds {
             VOLUME_MUTE => "Mute audio",
             MIC_MUTE => "Mic mute",
             LOCK_PC => "Lock PC",
+            SCREEN_OFF => "Turn the screens off",
             SHOW_DESKTOP => "Show desktop",
             SWITCH_WINDOW => "Switch window",
             SCREENSHOT => "Screenshot",
@@ -5044,6 +5491,9 @@ pub mod deck_kinds {
             SHUT_DOWN_PC => "Shut down",
             MACRO => "Macro",
             TOGGLE => "On / off",
+            ZOOM_IN => "Zoom in",
+            ZOOM_OUT => "Zoom out",
+            MAGNIFIER_OFF => "Magnifier off",
             _ => "Action",
         }
     }
@@ -5076,6 +5526,10 @@ pub mod deck_icons {
     pub const BOLT: &str = "bolt";
     /// A switch: for on/off tiles (#640).
     pub const TOGGLE: &str = "toggle";
+    /// A magnifying glass with a plus, with a minus, and struck through.
+    pub const ZOOM_IN: &str = "zoom_in";
+    pub const ZOOM_OUT: &str = "zoom_out";
+    pub const MAGNIFIER_OFF: &str = "magnifier_off";
 
     pub const ALL: &[&str] = &[
         PLAY,
@@ -5102,6 +5556,9 @@ pub mod deck_icons {
         RESTART,
         BOLT,
         TOGGLE,
+        ZOOM_IN,
+        ZOOM_OUT,
+        MAGNIFIER_OFF,
     ];
 }
 
@@ -5423,6 +5880,9 @@ pub struct DeckState {
     /// Whether the PC's Bluetooth is on; left out when it has none or can't tell (#636).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bluetooth: Option<bool>,
+    /// Whether the PC's session is locked; left out when the PC can't tell (#1341).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub locked: Option<bool>,
 }
 
 impl DeckState {
@@ -5623,6 +6083,8 @@ pub mod storage {
     pub const READ: &str = "storage.read";
     /// Offered by phones that create folders, write/upload files, rename and delete entries.
     pub const WRITE: &str = "storage.write";
+    /// Offered by phones that return small JPEG thumbnails for photos and videos in shared storage.
+    pub const THUMB: &str = "storage.thumb";
     /// Offered by PCs that mount phone storage in File Explorer.
     pub const MOUNT: &str = "storage.mount";
     pub const SERVICE: &str = "storage";
@@ -5637,6 +6099,10 @@ pub mod storage {
     pub const MAX_NAME_BYTES: usize = 255;
     /// Maximum bytes in a write upload ID.
     pub const MAX_ID_BYTES: usize = 64;
+    /// Target longest side of a storage thumbnail, in pixels.
+    pub const THUMB_PX: u32 = 256;
+    /// Maximum bytes in a `storage.thumb.data` JPEG payload.
+    pub const MAX_THUMB_BYTES: usize = 32 * 1024;
 }
 
 /// Whether `name` is a valid single storage entry name (`1..=255` UTF-8 bytes,
@@ -5911,6 +6377,46 @@ impl std::fmt::Debug for StorageChanged {
 impl StorageChanged {
     pub fn is_valid(&self) -> bool {
         is_valid_storage_dir_path(&self.path)
+    }
+}
+
+/// Body of `storage.thumb` (`docs/protocol/storage.md` §3.6).
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StorageThumb {
+    pub path: String,
+}
+
+impl std::fmt::Debug for StorageThumb {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("StorageThumb").finish_non_exhaustive()
+    }
+}
+
+impl StorageThumb {
+    pub fn is_valid(&self) -> bool {
+        is_valid_storage_path(&self.path)
+    }
+}
+
+/// Body of `storage.thumb.data`: small JPEG thumbnail of a photo or video.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StorageThumbData {
+    #[serde(with = "serde_bytes")]
+    pub data: Vec<u8>,
+}
+
+/// Never prints thumbnail bytes (protocol v0 §11).
+impl std::fmt::Debug for StorageThumbData {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("StorageThumbData").field("bytes", &self.data.len()).finish()
+    }
+}
+
+impl StorageThumbData {
+    /// A JPEG within the byte bound and [`storage::THUMB_PX`] a side, checked
+    /// from its header before anything decodes it.
+    pub fn is_valid(&self) -> bool {
+        valid_jpeg_within(&self.data, storage::MAX_THUMB_BYTES, storage::THUMB_PX)
     }
 }
 
@@ -6666,6 +7172,68 @@ impl Wallpaper {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn backup_rows_and_pages_are_bounded() {
+        use super::*;
+        let cols = |pairs: &[(&str, &str)]| -> BackupColumns {
+            pairs.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect()
+        };
+        let row = BackupRow {
+            id: 7,
+            cols: cols(&[("address", "+15550100"), ("body", "hi"), ("date", "1700000000000")]),
+            addrs: vec![cols(&[("address", "+15550100"), ("type", "137")])],
+            parts: vec![BackupPartRow { id: 3, cols: cols(&[("ct", "image/jpeg")]) }],
+        };
+        assert!(row.is_valid());
+        let env = crate::Envelope::new(types::BACKUP_LIST, &BackupList { rows: vec![row.clone()] }).unwrap();
+        let back = crate::Envelope::from_cbor(&env.to_cbor()).unwrap();
+        assert_eq!(back.expect_body::<BackupList>(types::BACKUP_LIST).unwrap().rows, vec![row.clone()]);
+        // Texts don't carry addresses or parts on the wire.
+        let text = BackupRow { addrs: Vec::new(), parts: Vec::new(), ..row.clone() };
+        let wire =
+            crate::Envelope::new(types::BACKUP_LIST, &BackupList { rows: vec![text] }).unwrap().to_cbor();
+        assert!(!wire.windows(5).any(|w| w == b"addrs") && !wire.windows(5).any(|w| w == b"parts"));
+
+        assert!(!BackupRow { id: 0, ..row.clone() }.is_valid());
+        assert!(!BackupRow { cols: cols(&[("", "x")]), ..row.clone() }.is_valid());
+        assert!(!BackupRow { cols: cols(&[("a\nb", "x")]), ..row.clone() }.is_valid());
+        let long = "x".repeat(backup::MAX_VALUE_BYTES + 1);
+        assert!(!BackupRow { cols: cols(&[("body", &long)]), ..row.clone() }.is_valid());
+        let many: BackupColumns =
+            (0..=backup::MAX_COLUMNS).map(|i| (format!("c{i}"), String::new())).collect();
+        assert!(!BackupRow { cols: many, ..row.clone() }.is_valid());
+        assert!(
+            !BackupRow { parts: vec![BackupPartRow { id: -1, cols: BackupColumns::new() }], ..row }
+                .is_valid()
+        );
+
+        assert!(BackupListGet { set: BackupSet::Calls, after: 0, limit: 500 }.is_valid());
+        assert!(!BackupListGet { set: BackupSet::Calls, after: 0, limit: 501 }.is_valid());
+        assert!(!BackupListGet { set: BackupSet::Sms, after: 0, limit: 0 }.is_valid());
+        assert!(!BackupListGet { set: BackupSet::Mms, after: -1, limit: 10 }.is_valid());
+        assert!(BackupPartGet { id: 1, offset: 0 }.is_valid());
+        assert!(!BackupPartGet { id: 0, offset: 0 }.is_valid());
+        assert!(BackupPartData { size: 10, data: vec![0; 10] }.is_valid());
+        assert!(!BackupPartData { size: 10, data: vec![0; backup::MAX_CHUNK + 1] }.is_valid());
+        assert!(!BackupPartData { size: backup::MAX_PART_BYTES + 1, data: Vec::new() }.is_valid());
+
+        // The set travels as a short word, and an older body without `after` starts at the beginning.
+        let get = crate::Envelope::new(
+            types::BACKUP_LIST,
+            &BackupListGet { set: BackupSet::Mms, after: 0, limit: 5 },
+        );
+        let wire = get.unwrap().to_cbor();
+        assert!(wire.windows(3).any(|w| w == b"mms"));
+        #[derive(Serialize)]
+        struct Bare {
+            set: BackupSet,
+            limit: u32,
+        }
+        let bare = crate::Envelope::new(types::BACKUP_LIST, &Bare { set: BackupSet::Sms, limit: 3 }).unwrap();
+        let read: BackupListGet = bare.body().unwrap();
+        assert_eq!(read, BackupListGet { set: BackupSet::Sms, after: 0, limit: 3 });
+    }
+
+    #[test]
     fn a_permission_ask_names_power_a_permission_or_a_switch() {
         for ok in [
             "power",
@@ -6966,6 +7534,50 @@ name"
         assert!(!MirrorVolume { level: 101 }.is_valid());
         let env = crate::Envelope::new(types::MIRROR_VOLUME, &MirrorVolume { level: 40 }).unwrap();
         assert_eq!(env.body::<MirrorVolume>().unwrap(), MirrorVolume { level: 40 });
+    }
+
+    #[test]
+    fn content_bearing_bodies_hide_text_and_keys_in_debug() {
+        let note = ChatMessage { id: "n1".into(), text: "meet at noon".into() };
+        assert!(!format!("{note:?}").contains("noon"));
+        let edit = ChatEdit { id: "n1".into(), text: "meet at one".into() };
+        assert!(!format!("{edit:?}").contains("meet"));
+        let key = NotifyKey { key: "0|com.example.chat|7|alice|1000".into() };
+        assert!(!format!("{key:?}").contains("alice"));
+        let window =
+            MirrorWindow { id: "1a2b".into(), title: "Bank statement.pdf".into(), preview: vec![9; 4] };
+        assert!(!format!("{window:?}").contains("Bank"));
+        let meta = CameraCaptureResultMeta {
+            request_id: "r1".into(),
+            mode: CameraCaptureMode::Photo,
+            file_name: "Passport scan.jpg".into(),
+            mime: "image/jpeg".into(),
+            size: 10,
+            width: 1,
+            height: 1,
+        };
+        assert!(!format!("{meta:?}").contains("Passport"));
+        let start = MirrorStart {
+            max_size: 0,
+            fps: 0,
+            bitrate: 0,
+            audio: false,
+            session: 2,
+            app: Some("com.example.chat".into()),
+            stay_awake: false,
+            screen_off: false,
+            watch: None,
+            sound_only: false,
+            display: None,
+            app_user: None,
+            window: None,
+            no_prompt: false,
+            notification_key: Some("0|com.example.chat|7|alice|1000".into()),
+            audio_routes: None,
+        };
+        let printed = format!("{start:?}");
+        assert!(!printed.contains("alice"));
+        assert!(printed.contains("notification_key: true"));
     }
 
     #[test]
@@ -7565,6 +8177,36 @@ name"
         assert_eq!(parsed.power.effective(), PowerLevel::Basic);
     }
 
+    #[test]
+    fn a_server_round_trips_and_older_apps_read_it_as_unknown() {
+        #[derive(Serialize, Deserialize)]
+        struct Raw {
+            kind: DeviceKind,
+        }
+        let env = Envelope::new("x", &Raw { kind: DeviceKind::Server }).unwrap();
+        let back: Raw = Envelope::from_cbor(&env.to_cbor()).unwrap().body().unwrap();
+        assert_eq!(back.kind, DeviceKind::Server);
+
+        // What a 0.1.6 app has: the same enum without `Server`.
+        #[allow(dead_code)]
+        #[derive(Deserialize, Debug, PartialEq)]
+        #[serde(rename_all = "lowercase")]
+        enum OldKind {
+            Phone,
+            Tablet,
+            Desktop,
+            Laptop,
+            #[serde(other)]
+            Unknown,
+        }
+        #[derive(Deserialize)]
+        struct Old {
+            kind: OldKind,
+        }
+        let old: Old = env.body().unwrap();
+        assert_eq!(old.kind, OldKind::Unknown);
+    }
+
     fn notification() -> Notification {
         Notification {
             key: "0|com.example|1|null|10123".into(),
@@ -8112,6 +8754,7 @@ name"
             controls: None,
             app: None,
             quiet: None,
+            silenced: false,
         };
         assert!(call.is_valid());
         let shown = format!("{call:?}");
@@ -8145,6 +8788,7 @@ name"
             controls: None,
             app: Some("WhatsApp".into()),
             quiet: None,
+            silenced: false,
         };
         assert!(call.is_valid());
         let back: CallState = Envelope::new("x", &call).unwrap().body().unwrap();
@@ -8166,6 +8810,7 @@ name"
             controls: None,
             app: None,
             quiet: None,
+            silenced: false,
         };
         // Not said: the same bytes as before `quiet` existed (#1058).
         #[derive(Serialize, Deserialize)]
@@ -8198,6 +8843,88 @@ name"
             // A 0.1.6 PC reads the rest of it.
             let old: Before = env.body().unwrap();
             assert_eq!((old.id, old.number), (call.id.clone(), call.number.clone()));
+        }
+    }
+
+    #[test]
+    fn a_silenced_ring_reaches_new_pcs_and_older_peers_read_the_rest() {
+        let call = CallState {
+            id: "1".into(),
+            state: calls::RINGING.into(),
+            incoming: true,
+            number: Some("+15550100".into()),
+            name: None,
+            photo: None,
+            missed: false,
+            since: None,
+            controls: None,
+            app: None,
+            quiet: Some(false),
+            silenced: false,
+        };
+        // Not silenced: the same bytes as before `silenced` existed.
+        #[derive(Serialize, Deserialize)]
+        struct Before {
+            id: String,
+            state: String,
+            incoming: bool,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            number: Option<String>,
+            #[serde(default)]
+            missed: bool,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            quiet: Option<bool>,
+        }
+        let before = Before {
+            id: call.id.clone(),
+            state: call.state.clone(),
+            incoming: true,
+            number: call.number.clone(),
+            missed: false,
+            quiet: Some(false),
+        };
+        let ringing = Envelope::new(types::CALL_STATE, &call).unwrap();
+        assert_eq!(ringing.to_cbor(), Envelope::new(types::CALL_STATE, &before).unwrap().to_cbor());
+        // A phone from before it: still ringing.
+        let from_old: CallState = Envelope::new(types::CALL_STATE, &before).unwrap().body().unwrap();
+        assert!(!from_old.silenced);
+        // Silenced: a new PC reads it, an older one reads the rest and ignores it.
+        let silenced = CallState { silenced: true, ..call.clone() };
+        assert!(silenced.is_valid());
+        let env = Envelope::new(types::CALL_STATE, &silenced).unwrap();
+        assert!(env.body::<CallState>().unwrap().silenced);
+        let old: Before = env.body().unwrap();
+        assert_eq!((old.id, old.state, old.number), (call.id, call.state, call.number));
+    }
+
+    #[test]
+    fn a_magnifier_step_is_a_plain_control_input() {
+        for (action, name) in
+            [(MagnifyAction::In, "in"), (MagnifyAction::Out, "out"), (MagnifyAction::Off, "off")]
+        {
+            let input = RemoteInput::Magnify { action };
+            assert!(input.is_valid() && input.is_control_allowed() && !input.is_datagram_allowed());
+            let env = Envelope::new(types::REMOTE_INPUT, &input).unwrap();
+            let body = env.body_value().unwrap().unwrap();
+            assert_eq!(
+                body,
+                ciborium::Value::Map(vec![
+                    (ciborium::Value::Text("type".into()), ciborium::Value::Text("magnify".into())),
+                    (ciborium::Value::Text("action".into()), ciborium::Value::Text(name.into())),
+                ])
+            );
+            assert_eq!(env.body::<RemoteInput>().unwrap(), input);
+            assert_eq!(format!("{input:?}"), format!("Magnify({action:?})"));
+        }
+        // An unknown step is refused, as an older PC refuses the whole input.
+        let odd = ciborium::Value::Map(vec![
+            (ciborium::Value::Text("type".into()), ciborium::Value::Text("magnify".into())),
+            (ciborium::Value::Text("action".into()), ciborium::Value::Text("sideways".into())),
+        ]);
+        assert!(ciborium::Value::deserialized::<RemoteInput>(&odd).is_err());
+        for kind in [deck_kinds::ZOOM_IN, deck_kinds::ZOOM_OUT, deck_kinds::MAGNIFIER_OFF] {
+            assert!(deck_kinds::ALL.contains(&kind));
+            assert!(deck_icons::ALL.contains(&deck_kinds::default_icon(kind)));
         }
     }
 
@@ -8235,8 +8962,14 @@ name"
         assert!(photo.is_valid());
         assert!(PhotoNew { thumb: jpeg(512, 512), ..photo.clone() }.is_valid());
         assert!(PhotoNew { thumb: Vec::new(), ..photo.clone() }.is_valid(), "empty previews are intentional");
-        assert!(!PhotoNew { thumb: jpeg(513, 320), ..photo.clone() }.is_valid());
-        assert!(!PhotoNew { thumb: jpeg(320, 513), ..photo.clone() }.is_valid());
+        // What phones before 0.1.7 sent: Android's thumbnails as they came.
+        assert!(PhotoNew { thumb: jpeg(270, 600), ..photo.clone() }.is_valid());
+        assert!(PhotoNew { thumb: jpeg(1000, 750), ..photo.clone() }.is_valid());
+        assert!(photos::is_valid_thumb(&jpeg(270, 600)));
+        assert!(photos::is_valid_thumb(&jpeg(1000, 750)));
+        assert!(!PhotoNew { thumb: jpeg(2049, 320), ..photo.clone() }.is_valid());
+        assert!(!PhotoNew { thumb: jpeg(320, 2049), ..photo.clone() }.is_valid());
+        assert!(!photos::is_valid_thumb(&jpeg(6000, 6000)));
         assert!(!PhotoNew { thumb: vec![0xff, 0xd8], ..photo.clone() }.is_valid());
         assert!(!format!("{photo:?}").contains("Screenshot_"));
         assert!(!PhotoNew { id: String::new(), ..photo.clone() }.is_valid());
@@ -8248,11 +8981,13 @@ name"
         assert!(!PhotoNew { name: "../x.png".into(), ..photo.clone() }.is_valid());
         assert!(!PhotoNew { thumb: vec![0; photos::MAX_THUMB_BYTES + 1], ..photo.clone() }.is_valid());
 
-        // A preview over the bounds costs the preview, never the photo: phones
-        // before 0.1.7 sent Android's thumbnails as they came, often 600 px tall.
+        // A preview over the bounds costs the preview, never the photo.
+        let kept =
+            PhotoNew { thumb: jpeg(3000, 600), ..photo.clone() }.with_valid_thumb().expect("photo kept");
+        assert!(kept.thumb.is_empty());
         let kept =
             PhotoNew { thumb: jpeg(270, 600), ..photo.clone() }.with_valid_thumb().expect("photo kept");
-        assert!(kept.thumb.is_empty());
+        assert_eq!(kept.thumb, jpeg(270, 600), "an older phone's 600 px preview stays");
         assert_eq!(kept.id, photo.id);
         let kept =
             PhotoNew { thumb: vec![0xff, 0xd8], ..photo.clone() }.with_valid_thumb().expect("photo kept");
@@ -8290,13 +9025,46 @@ name"
         // `call.audio.stop`: no body from older devices, a reason from newer phones.
         let plain = Envelope::empty(types::CALL_AUDIO_STOP);
         assert!(!plain.body::<CallAudioStop>().unwrap().lost());
-        let lost = CallAudioStop { reason: Some(calls::AUDIO_STOP_LOST.into()) };
+        let lost = CallAudioStop::lost_because(None);
         let env = Envelope::new(types::CALL_AUDIO_STOP, &lost).unwrap();
         let read = Envelope::from_cbor(&env.to_cbor()).unwrap().body::<CallAudioStop>().unwrap();
         assert_eq!(read, lost);
         assert!(read.lost());
-        assert!(!CallAudioStop { reason: Some("later".into()) }.lost());
+        assert_eq!(read.detail(), None);
+        assert!(!CallAudioStop { reason: Some("later".into()), detail: None }.lost());
         assert!(!CallAudioStop::default().lost());
+        // #1429: why the phone lost it, for the PC's log. On one line and cut to size
+        // when sent; refused for the log when it isn't.
+        let why = CallAudioStop::lost_because(Some(
+            " nothing left to hear the call with:\nREDIRECTED: read error -6 ".into(),
+        ));
+        assert_eq!(why.detail(), Some("nothing left to hear the call with: REDIRECTED: read error -6"));
+        let env = Envelope::new(types::CALL_AUDIO_STOP, &why).unwrap();
+        let read = Envelope::from_cbor(&env.to_cbor()).unwrap().body::<CallAudioStop>().unwrap();
+        assert_eq!(read, why);
+        assert!(read.lost());
+        let long = CallAudioStop::lost_because(Some("é".repeat(calls::MAX_AUDIO_STOP_DETAIL_BYTES)));
+        let cut = long.detail().unwrap();
+        assert!(
+            cut.len() <= calls::MAX_AUDIO_STOP_DETAIL_BYTES
+                && cut.len() >= calls::MAX_AUDIO_STOP_DETAIL_BYTES - 1
+        );
+        assert_eq!(CallAudioStop::lost_because(Some(" \n ".into())).detail, None);
+        let hostile = CallAudioStop { detail: Some("a\nb".into()), ..CallAudioStop::lost_because(None) };
+        assert_eq!(hostile.detail(), None);
+        let oversized = CallAudioStop {
+            detail: Some("a".repeat(calls::MAX_AUDIO_STOP_DETAIL_BYTES + 1)),
+            ..CallAudioStop::lost_because(None)
+        };
+        assert_eq!(oversized.detail(), None);
+        // A PC from before the detail reads the same stop: the detail is skipped.
+        #[derive(Debug, serde::Deserialize)]
+        struct OlderStop {
+            #[serde(default)]
+            reason: Option<String>,
+        }
+        let older = Envelope::from_cbor(&env.to_cbor()).unwrap().body::<OlderStop>().unwrap();
+        assert_eq!(older.reason.as_deref(), Some(calls::AUDIO_STOP_LOST));
         let old = Envelope::new(types::CALL_DIAL, &CallDial { number: "555".into(), sim: None }).unwrap();
         assert_eq!(old.body::<CallDial>().unwrap().sim, None);
         let sims = CallSims {
@@ -8484,6 +9252,15 @@ name"
         let click = RemoteInput::Button { button: MouseButton::Left, action: ButtonAction::Click };
         assert!(click.is_valid() && click.is_control_allowed() && !click.is_datagram_allowed());
         assert!(RemoteInput::from_datagram(&click.to_datagram()).is_err());
+        // An empty datagram is malformed, not too large.
+        assert!(matches!(
+            RemoteInput::from_datagram(&[remote::DATAGRAM_TAG]),
+            Err(crate::ProtocolError::BadMessage(_))
+        ));
+        assert!(matches!(
+            RemoteInput::from_datagram(&[remote::DATAGRAM_TAG; remote::MAX_DATAGRAM_BYTES + 2]),
+            Err(crate::ProtocolError::FrameTooLarge(_))
+        ));
 
         // Bounds checks.
         assert!(!RemoteInput::Move { dx: 5000.0, dy: 0.0 }.is_valid());
@@ -8842,6 +9619,7 @@ name"
             toggles_on: vec!["mon".into()],
             wifi: None,
             bluetooth: None,
+            locked: Some(false),
         };
         assert!(state.is_valid());
         assert_eq!(state.default_output_name(), Some("Speakers (Realtek Audio)"));
@@ -8853,6 +9631,15 @@ name"
         let env = Envelope::new(types::DECK_STATE, &state).unwrap();
         let back: DeckState = Envelope::from_cbor(&env.to_cbor()).unwrap().body().unwrap();
         assert_eq!(back, state);
+
+        // Lock state is optional on the wire: older PCs omit it and deserialize as None.
+        let locked_state = DeckState { locked: Some(true), ..DeckState::default() };
+        let env = Envelope::new(types::DECK_STATE, &locked_state).unwrap();
+        let back: DeckState = Envelope::from_cbor(&env.to_cbor()).unwrap().body().unwrap();
+        assert_eq!(back.locked, Some(true));
+        let omitted = Envelope::new(types::DECK_STATE, &DeckState::default()).unwrap();
+        let back_default: DeckState = Envelope::from_cbor(&omitted.to_cbor()).unwrap().body().unwrap();
+        assert_eq!(back_default.locked, None);
 
         // PC audio set validation and round-trip.
         let audio_set = PcAudioSet { volume: Some(65), muted: Some(false), output: None, keys: false };
@@ -9157,6 +9944,9 @@ name"
                     user_id: None,
                     profile_kind: None,
                     off: false,
+                    system: false,
+                    removed: false,
+                    no_launcher: false,
                 },
                 PhoneApp {
                     pkg: "com.example.chat".into(),
@@ -9165,6 +9955,9 @@ name"
                     user_id: Some(10),
                     profile_kind: Some("work".into()),
                     off: false,
+                    system: false,
+                    removed: false,
+                    no_launcher: false,
                 },
                 PhoneApp {
                     pkg: "com.example.chat".into(),
@@ -9173,6 +9966,9 @@ name"
                     user_id: Some(999),
                     profile_kind: Some("clone".into()),
                     off: false,
+                    system: false,
+                    removed: false,
+                    no_launcher: false,
                 },
             ],
         };
@@ -9229,7 +10025,7 @@ name"
         assert_eq!(back, ask);
 
         // A newer PC's action is still a message: the phone says UNSUPPORTED.
-        let newer = AppManage { pkg: "com.example.chat".into(), action: "remove".into() };
+        let newer = AppManage { pkg: "com.example.chat".into(), action: "clear_cache".into() };
         assert!(newer.is_valid());
         assert!(!app_manage::is_action(&newer.action));
         for action in app_manage::ACTIONS {
@@ -9251,13 +10047,13 @@ name"
         // Only opening App info and stopping an app go without the phone's switch.
         assert!(!app_manage::needs_switch(app_manage::INFO));
         assert!(!app_manage::needs_switch(app_manage::FORCE_STOP));
-        for action in [app_manage::CLEAR_DATA, app_manage::OFF, app_manage::ON, "remove"] {
+        for action in [app_manage::CLEAR_DATA, app_manage::OFF, app_manage::ON, "clear_cache"] {
             assert!(app_manage::needs_switch(action), "{action}");
         }
 
         // A request without a body (a PC before 0.1.7) asks for no turned-off apps.
         assert_eq!(Envelope::empty(types::MIRROR_APPS).body::<AppsQuery>().unwrap(), AppsQuery::default());
-        let with_off = Envelope::new(types::MIRROR_APPS, &AppsQuery { off: true }).unwrap();
+        let with_off = Envelope::new(types::MIRROR_APPS, &AppsQuery { off: true, all: false }).unwrap();
         assert!(Envelope::from_cbor(&with_off.to_cbor()).unwrap().body::<AppsQuery>().unwrap().off);
         // ...and an empty query stays an empty map on the wire.
         let plain = Envelope::new(types::MIRROR_APPS, &AppsQuery::default()).unwrap();
@@ -9271,6 +10067,9 @@ name"
             user_id: None,
             profile_kind: None,
             off: false,
+            system: false,
+            removed: false,
+            no_launcher: false,
         };
         let turned_off = PhoneApp { off: true, ..on.clone() };
         let env =
@@ -9282,7 +10081,26 @@ name"
         ciborium::into_writer(&on, &mut bytes).unwrap();
         let fields: ciborium::Value = ciborium::from_reader(bytes.as_slice()).unwrap();
         let keys: Vec<_> = fields.as_map().unwrap().iter().filter_map(|(k, _)| k.as_text()).collect();
-        assert!(!keys.contains(&"off"), "{keys:?}");
+        for field in ["off", "system", "removed", "no_launcher"] {
+            assert!(!keys.contains(&field), "{keys:?}");
+        }
+
+        // Removing and restoring (#762 phase 2) need the switch, and a phone
+        // offering the full list: older phones answer them UNSUPPORTED.
+        for action in app_manage::NEEDS_ALL {
+            assert!(app_manage::is_action(action), "{action}");
+            assert!(app_manage::needs_switch(action), "{action}");
+            assert!(app_manage::needs_all(action), "{action}");
+        }
+        for action in [
+            app_manage::INFO,
+            app_manage::FORCE_STOP,
+            app_manage::CLEAR_DATA,
+            app_manage::OFF,
+            app_manage::ON,
+        ] {
+            assert!(!app_manage::needs_all(action), "{action}");
+        }
 
         // The refusals are codes a PC can tell apart, not prose.
         for code in [app_manage::SWITCH_OFF, app_manage::PROTECTED] {
@@ -9290,6 +10108,50 @@ name"
             let body: ErrorBody = Envelope::from_cbor(&env.to_cbor()).unwrap().body().unwrap();
             assert_eq!(body.code.as_str(), code);
         }
+    }
+
+    #[test]
+    fn the_full_app_list_is_asked_for_and_marked_without_troubling_older_peers() {
+        // Asking for every app: `all` travels only when set.
+        let all = AppsQuery { all: true, ..AppsQuery::default() };
+        let env = Envelope::new(types::MIRROR_APPS, &all).unwrap();
+        assert_eq!(Envelope::from_cbor(&env.to_cbor()).unwrap().body::<AppsQuery>().unwrap(), all);
+        let off_only = Envelope::new(types::MIRROR_APPS, &AppsQuery { off: true, all: false }).unwrap();
+        let ciborium::Value::Map(fields) = off_only.body_value().unwrap().unwrap() else { panic!("a map") };
+        assert_eq!(fields.len(), 1, "only `off`");
+
+        // An app of the full list, marked, reads back as itself...
+        let removed = PhoneApp {
+            pkg: "com.example.bloat".into(),
+            label: "Bloat".into(),
+            icon: None,
+            user_id: None,
+            profile_kind: None,
+            off: false,
+            system: true,
+            removed: true,
+            no_launcher: true,
+        };
+        let env = Envelope::new(types::MIRROR_APPS, &PhoneApps { apps: vec![removed.clone()] }).unwrap();
+        let back: PhoneApps = Envelope::from_cbor(&env.to_cbor()).unwrap().body().unwrap();
+        assert_eq!(back.apps, vec![removed.clone()]);
+
+        // ...and a PC before it reads the same answer without the marks.
+        #[derive(Deserialize)]
+        struct OlderApp {
+            pkg: String,
+            #[allow(dead_code)]
+            label: String,
+            #[serde(default)]
+            off: bool,
+        }
+        #[derive(Deserialize)]
+        struct OlderApps {
+            apps: Vec<OlderApp>,
+        }
+        let older: OlderApps = Envelope::from_cbor(&env.to_cbor()).unwrap().body().unwrap();
+        assert_eq!(older.apps[0].pkg, "com.example.bloat");
+        assert!(!older.apps[0].off);
     }
 
     #[test]
@@ -9478,12 +10340,14 @@ name"
 
     #[test]
     fn clip_set_rich_text_validates_and_round_trips() {
-        let plain = ClipSet { text: "Hello".into(), html: None, rtf: None, sensitive: false };
+        let plain =
+            ClipSet { text: "Hello".into(), html: None, rtf: None, sensitive: false, no_history: false };
         assert!(plain.is_valid());
         let env_plain = Envelope::new(types::CLIP_SET, &plain).unwrap();
         let debug_b = format!("{:?}", env_plain.body_value().unwrap());
         assert!(!debug_b.contains("html"));
         assert!(!debug_b.contains("rtf"));
+        assert!(!debug_b.contains("no_history"));
         let back_plain: ClipSet = Envelope::from_cbor(&env_plain.to_cbor()).unwrap().body().unwrap();
         assert_eq!(back_plain, plain);
 
@@ -9492,6 +10356,7 @@ name"
             html: Some("<b>Hello</b> world".into()),
             rtf: Some(r"{\rtf1\ansi\b Hello\b0  world}".into()),
             sensitive: false,
+            no_history: false,
         };
         assert!(rich.is_valid());
         assert!(!format!("{rich:?}").contains("Hello"));
@@ -9504,13 +10369,35 @@ name"
             html: Some("<b>a</b>".into()),
             rtf: None,
             sensitive: false,
+            no_history: false,
         };
         assert!(!oversized.is_valid());
 
-        let secret = ClipSet { text: "x".into(), html: None, rtf: None, sensitive: true };
+        let secret = ClipSet { text: "x".into(), html: None, rtf: None, sensitive: true, no_history: false };
         let env_secret = Envelope::new(types::CLIP_SET, &secret).unwrap();
         let back_secret: ClipSet = Envelope::from_cbor(&env_secret.to_cbor()).unwrap().body().unwrap();
         assert!(back_secret.sensitive);
+        assert!(!back_secret.no_history);
+
+        let no_hist =
+            ClipSet { text: "sync me".into(), html: None, rtf: None, sensitive: false, no_history: true };
+        let env_no_hist = Envelope::new(types::CLIP_SET, &no_hist).unwrap();
+        let back_no_hist: ClipSet = Envelope::from_cbor(&env_no_hist.to_cbor()).unwrap().body().unwrap();
+        assert!(back_no_hist.no_history);
+        assert!(!back_no_hist.sensitive);
+
+        let img_default = ClipImage { mime: "image/png".into(), size: 128, no_history: false };
+        let env_img_default = Envelope::new(clip::IMAGE, &img_default).unwrap();
+        assert!(!format!("{:?}", env_img_default.body_value().unwrap()).contains("no_history"));
+        let back_img_default: ClipImage =
+            Envelope::from_cbor(&env_img_default.to_cbor()).unwrap().body().unwrap();
+        assert_eq!(back_img_default, img_default);
+
+        let img_no_hist = ClipImage { mime: "image/png".into(), size: 128, no_history: true };
+        let env_img_no_hist = Envelope::new(clip::IMAGE, &img_no_hist).unwrap();
+        let back_img_no_hist: ClipImage =
+            Envelope::from_cbor(&env_img_no_hist.to_cbor()).unwrap().body().unwrap();
+        assert_eq!(back_img_no_hist, img_no_hist);
     }
 
     #[test]
@@ -9761,6 +10648,35 @@ name"
     }
 
     #[test]
+    fn opus_sound_is_its_own_format() {
+        let opus = MirrorAudioConfig {
+            codec: mirror::OPUS.into(),
+            rate: mirror::OPUS_RATE,
+            channels: 2,
+            routes: None,
+            capture: None,
+        };
+        assert!(opus.is_opus());
+        assert_eq!(MirrorAudioConfig::from_cbor(&opus.to_cbor()).unwrap(), opus);
+        // The microphone and calls check `is_valid`: they never take Opus.
+        assert!(!opus.is_valid());
+        assert!(MirrorAudioConfig { channels: 1, ..opus.clone() }.is_opus());
+        assert!(!MirrorAudioConfig { channels: 3, ..opus.clone() }.is_opus());
+        assert!(!MirrorAudioConfig { channels: 0, ..opus.clone() }.is_opus());
+        // Opus plays at 48 kHz here, whatever its source rate was.
+        assert!(!MirrorAudioConfig { rate: 44_100, ..opus.clone() }.is_opus());
+        let pcm = MirrorAudioConfig {
+            codec: mirror::PCM.into(),
+            rate: 48_000,
+            channels: 2,
+            routes: None,
+            capture: None,
+        };
+        assert!(pcm.is_valid());
+        assert!(!pcm.is_opus());
+    }
+
+    #[test]
     fn mirror_config_display_is_optional_both_ways() {
         let config =
             MirrorConfig { codec: "h264".into(), width: 1920, height: 1080, session: 0, display: Some(2) };
@@ -9848,6 +10764,14 @@ name"
         for code in
             [mirror::NOTICE_PC_SECURE_SCREEN, mirror::NOTICE_PC_LOCKED, mirror::NOTICE_PC_DESKTOP_BACK]
         {
+            let notice = MirrorNotice { session: mirror::SCREEN, code: code.into() };
+            assert!(notice.is_valid(), "{code}");
+            let env = crate::Envelope::new(types::MIRROR_NOTICE, &notice).unwrap();
+            let decoded: MirrorNotice = crate::Envelope::from_cbor(&env.to_cbor()).unwrap().body().unwrap();
+            assert_eq!(decoded, notice);
+        }
+        // The phone's screen lit again on the phone (#1424).
+        for code in [mirror::NOTICE_SCREEN_LIT_HERE, mirror::NOTICE_SCREEN_LIT_ALERT] {
             let notice = MirrorNotice { session: mirror::SCREEN, code: code.into() };
             assert!(notice.is_valid(), "{code}");
             let env = crate::Envelope::new(types::MIRROR_NOTICE, &notice).unwrap();
@@ -10112,5 +11036,60 @@ name"
             Envelope::new(types::WALLPAPER_IMAGE, &Wallpaper::without(wallpaper::LIVE)).unwrap().to_cbor();
         let value = Envelope::from_cbor(&bytes).unwrap().body_value().unwrap().unwrap();
         assert_eq!(value, Value::Map(vec![(Value::Text("why".into()), Value::Text("live".into()))]));
+    }
+
+    #[test]
+    fn storage_thumb_round_trips_and_validates() {
+        let req = StorageThumb { path: "DCIM/Camera/IMG_001.jpg".into() };
+        assert!(req.is_valid());
+        assert!(!format!("{req:?}").contains("IMG_001"), "never prints the path");
+        assert!(!StorageThumb { path: String::new() }.is_valid());
+        assert!(!StorageThumb { path: "../secret.jpg".into() }.is_valid());
+        assert!(!StorageThumb { path: "/DCIM/IMG_001.jpg".into() }.is_valid());
+
+        let env = Envelope::new(types::STORAGE_THUMB, &req).unwrap().with_id(7);
+        let decoded: StorageThumb =
+            Envelope::from_cbor(&env.to_cbor()).unwrap().expect_body(types::STORAGE_THUMB).unwrap();
+        assert_eq!(decoded, req);
+
+        let jpeg = |width: u16, height: u16| {
+            let mut out = vec![
+                0xff,
+                0xd8,
+                0xff,
+                0xc0,
+                0x00,
+                0x0b,
+                8,
+                (height >> 8) as u8,
+                height as u8,
+                (width >> 8) as u8,
+                width as u8,
+                1,
+                1,
+                0x11,
+                0,
+            ];
+            out.extend_from_slice(&[0xff, 0xd9]);
+            out
+        };
+        let resp = StorageThumbData { data: jpeg(256, 144) };
+        assert!(resp.is_valid());
+        assert!(!format!("{resp:?}").contains("255, 216"), "never prints thumbnail bytes");
+        assert!(!StorageThumbData { data: Vec::new() }.is_valid());
+        assert!(StorageThumbData { data: jpeg(144, 256) }.is_valid());
+        assert!(!StorageThumbData { data: jpeg(257, 144) }.is_valid());
+        assert!(!StorageThumbData { data: jpeg(6000, 6000) }.is_valid(), "small bytes, huge picture");
+        assert!(!StorageThumbData { data: vec![0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10] }.is_valid());
+        let mut padded = jpeg(256, 256);
+        padded.resize(storage::MAX_THUMB_BYTES, 0);
+        assert!(StorageThumbData { data: padded.clone() }.is_valid());
+        padded.push(0);
+        assert!(!StorageThumbData { data: padded }.is_valid());
+
+        let reply = Envelope::new(types::STORAGE_THUMB_DATA, &resp).unwrap().reply_to(Some(7));
+        let back: StorageThumbData =
+            Envelope::from_cbor(&reply.to_cbor()).unwrap().expect_body(types::STORAGE_THUMB_DATA).unwrap();
+        assert_eq!(back, resp);
     }
 }

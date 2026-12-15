@@ -174,6 +174,80 @@ fn picker_problem(outcome: &str) -> Option<String> {
     }
 }
 
+// Old queue rows carry the original English messages. Match only generated
+// labels, keeping file names, links and other user text as supplied.
+fn queue_reason(reason: &str) -> String {
+    if let Some(name) = reason.strip_prefix("File was deleted before sending: ") {
+        return tr!("Transfers", "File was deleted before sending: %1", name);
+    }
+    if let Some(name) = reason.strip_prefix("File was modified before sending: ") {
+        return tr!("Transfers", "File was modified before sending: %1", name);
+    }
+    if let Some(name) = reason.strip_prefix("Cannot read source file: ") {
+        return tr!("Transfers", "Cannot read source file: %1", name);
+    }
+    match reason {
+        "Refused by receiving device" => tr!("Transfers", "Refused by receiving device"),
+        "Device unreachable" => tr!("Transfers", "Device unreachable"),
+        "Not enough storage space on receiving device" => {
+            tr!("Transfers", "Not enough storage space on receiving device")
+        }
+        "Interrupted by shutdown" => tr!("Transfers", "Interrupted by shutdown"),
+        "BLAKE3 integrity check failed" => tr!("Transfers", "BLAKE3 integrity check failed"),
+        "File sharing is disabled for this device" => {
+            tr!("Transfers", "File sharing is disabled for this device")
+        }
+        "Cannot read source files" => tr!("Transfers", "Cannot read source files"),
+        "Failed to send" => tr!("Transfers", "Failed to send"),
+        "Expired (camera requests expire after 2 minutes)" => {
+            tr!("Transfers", "Expired (camera requests expire after 2 minutes)")
+        }
+        "Expired (waited more than 24 hours)" => tr!("Transfers", "Expired (waited more than 24 hours)"),
+        "Expired (waited more than 7 days)" => tr!("Transfers", "Expired (waited more than 7 days)"),
+        _ => reason.to_owned(),
+    }
+}
+
+fn queue_labels(item: &nectarlink_core::QueueItem) -> (String, String) {
+    use nectarlink_core::QueueKind;
+    let title = match item.kind {
+        QueueKind::Files if item.files.len() > 1 => {
+            tr!("Transfers", "%1 (+%2 more)", item.files[0].name, item.files.len() - 1)
+        }
+        QueueKind::ClipboardImage => tr!("Transfers", "Copied image"),
+        QueueKind::CameraRequest if item.title == "Take photo with phone" => {
+            tr!("Transfers", "Take photo with phone")
+        }
+        QueueKind::CameraRequest if item.title == "Scan document with phone" => {
+            tr!("Transfers", "Scan document with phone")
+        }
+        _ => item.title.clone(),
+    };
+    let detail = match item.kind {
+        QueueKind::Files if item.files.len() == 1 => tr!("Transfers", "1 file"),
+        QueueKind::Files => tr!("Transfers", "%1 files", item.files.len()),
+        QueueKind::Folder if item.files.len() == 1 => tr!("Transfers", "Folder · 1 file"),
+        QueueKind::Folder => tr!("Transfers", "Folder · %1 files", item.files.len()),
+        QueueKind::Clipboard => tr!("Transfers", "Clipboard text"),
+        QueueKind::HandoffDocument => tr!("Transfers", "Document handoff"),
+        QueueKind::CameraRequest => tr!("Transfers", "Camera request"),
+        QueueKind::TaskNotify if item.detail == "Task started" => tr!("Transfers", "Task started"),
+        QueueKind::TaskNotify if item.detail == "Task finished" => tr!("Transfers", "Task finished"),
+        QueueKind::Recording if item.detail == "Voice recording" => tr!("Transfers", "Voice recording"),
+        QueueKind::Recording if item.detail == "Voice recording · 1 marker" => {
+            tr!("Transfers", "Voice recording · 1 marker")
+        }
+        QueueKind::Recording => item
+            .detail
+            .strip_prefix("Voice recording · ")
+            .and_then(|s| s.strip_suffix(" markers"))
+            .map(|count| tr!("Transfers", "Voice recording · %1 markers", count))
+            .unwrap_or_else(|| item.detail.clone()),
+        _ => item.detail.clone(),
+    };
+    (title, detail)
+}
+
 /// Serializes the current `send_queue` into `(json, waiting_count, has_failed_or_expired)`.
 pub fn send_queue_snapshot() -> (String, i32, bool) {
     use nectarlink_core::{QueueKind, QueueStatus};
@@ -202,6 +276,7 @@ pub fn send_queue_snapshot() -> (String, i32, bool) {
                     ("expired", error.as_str())
                 }
             };
+            let (title, subtitle) = queue_labels(item);
             let icon = match item.kind {
                 QueueKind::Folder => "folder",
                 QueueKind::Files | QueueKind::HandoffDocument | QueueKind::Recording => "file",
@@ -236,10 +311,10 @@ pub fn send_queue_snapshot() -> (String, i32, bool) {
                 "deviceName": device_name,
                 "kind": item.kind.as_str(),
                 "icon": icon,
-                "title": item.title,
-                "subtitle": item.detail,
+                "title": title,
+                "subtitle": subtitle,
                 "status": status_str,
-                "reason": reason,
+                "reason": queue_reason(reason),
                 "totalBytes": item.bytes_total,
                 "doneBytes": item.bytes_done,
                 "progress": progress,
@@ -296,8 +371,12 @@ pub fn open(path: &Path) {
         tracing::warn!(error = %e, "can't open a received file");
     }
     #[cfg(target_os = "macos")]
-    if let Err(e) = std::process::Command::new("open").arg(path).spawn() {
-        tracing::warn!(error = %e, "can't open a received file");
+    {
+        let mut cmd = std::process::Command::new("open");
+        cmd.arg(path);
+        if let Err(e) = crate::platform::spawn_and_reap(cmd) {
+            tracing::warn!(error = %e, "can't open a received file");
+        }
     }
     #[cfg(target_os = "linux")]
     if let Err(e) = crate::platform::shell::open_file(path) {
@@ -321,13 +400,46 @@ pub fn show_in_folder(path: &Path) {
         }
     }
     #[cfg(target_os = "macos")]
-    if let Err(e) = std::process::Command::new("open").arg("-R").arg(path).spawn() {
-        tracing::warn!(error = %e, "can't show a received file");
+    {
+        let mut cmd = std::process::Command::new("open");
+        cmd.arg("-R").arg(path);
+        if let Err(e) = crate::platform::spawn_and_reap(cmd) {
+            tracing::warn!(error = %e, "can't show a received file");
+        }
     }
     #[cfg(target_os = "linux")]
     if let Err(e) = crate::platform::shell::select_in_explorer(path) {
         tracing::warn!(error = %e, "can't show a received file");
     }
+}
+
+/// Most files selected at once by [`show_files_in_folder`]; a bigger batch
+/// still opens its folder with this many picked out.
+const MAX_SHOWN_FILES: usize = 200;
+
+/// Shows copied files in their destination folder, selecting them where the
+/// platform allows it (`SHOpenFolderAndSelectItems` on Windows, `open -R` on
+/// macOS, `FileManager1.ShowItems` on Linux), or just opens `folder` when
+/// none of them is there any more (#1342). Runs off the calling thread.
+pub fn show_files_in_folder(folder: &Path, files: &[PathBuf]) {
+    let folder = folder.to_path_buf();
+    let files = files.to_vec();
+    let _ = std::thread::Builder::new().name("show-files".into()).spawn(move || {
+        let existing: Vec<&Path> =
+            files.iter().map(PathBuf::as_path).filter(|p| p.exists()).take(MAX_SHOWN_FILES).collect();
+        // Files a failed placement left elsewhere: show where they are.
+        let target = match existing.first().and_then(|first| first.parent()) {
+            Some(parent) if existing.iter().all(|p| p.parent() == Some(parent)) => parent.to_path_buf(),
+            Some(_) => return show_in_folder(existing[0]),
+            None => folder,
+        };
+        if !target.exists() {
+            return;
+        }
+        if let Err(e) = crate::platform::shell::select_in_folder(&target, &existing) {
+            tracing::warn!(error = %e, "can't show copied files");
+        }
+    });
 }
 
 /// Converts forward slashes in `path` to Windows backslashes (Explorer opens
@@ -410,6 +522,7 @@ pub fn on_event(event: &NodeEvent) {
             silent: false,
             progress: None,
             call: false,
+            persistent: false,
         });
         return;
     }
@@ -443,7 +556,7 @@ pub fn on_event(event: &NodeEvent) {
     if core_host::take_passed_over_notice() {
         show_message(tr!(
             "Transfers",
-            "The folder chosen for received files isn't available, so they're saved in %1. Check Settings › Files & Sync.",
+            "The folder chosen for received files isn't available, so they're saved in %1. Check Settings › Files.",
             folder
         ));
     }
@@ -467,6 +580,7 @@ pub fn on_event(event: &NodeEvent) {
         silent: false,
         progress: None,
         call: false,
+        persistent: false,
     });
 }
 

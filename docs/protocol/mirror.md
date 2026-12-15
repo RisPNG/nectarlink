@@ -26,7 +26,9 @@ windows of their own (§6).
 | `mirror.virtual_display` | phone | Runs apps on displays of their own, shown in windows on the PC (Elevated, Android 11+) |
 | `mirror.notification_link` | phone | Opens a notification's own screen in its app's window (`notification_key`, `mirror.open_notification`, §6; Elevated, Android 12+) |
 | `mirror.apps.manage` | phone | Looks after its apps for a PC: App info, Force stop, Clear storage, Turn off and on (Elevated, the main user only; §6.1) |
+| `mirror.apps.all` | phone | With `mirror.apps.manage`: lists every app of its main user when asked (`all`), and removes (keeping the data or not) and restores them (§6.1) |
 | `mirror.touch.multi` | phone | Holds several of the PC's fingers down at once (`pointer` on `touch`, §4): Elevated through the shell helper, not the system service or Assist |
+| `mirror.screen.pickup` | phone | Lights its own screen, turned off while mirroring, when it's touched (or a volume key is pressed), and says so with `mirror.notice` `screen_lit_here`: Elevated through the shell helper, where it can read the phone's touchscreen |
 | `mirror.app_profiles` | phone and PC | Distinguishes owned secondary Android profile apps (`user_id`, `profile_kind`, and `app_user`) |
 | `mirror.listen` | PC | Plays a mirrored phone's sound |
 | `mirror.volume` | PC or phone | Plays the phone's sound at its own volume, and shares that volume both ways (`mirror.volume`) |
@@ -57,9 +59,9 @@ t = "mirror.keyframe"           b = { ? session: uint }
 t = "mirror.resize"             b = { session: uint, width: uint, height: uint, ? zoom: uint }
 t = "mirror.open_notification"  b = { session: uint, key: text }
 t = "mirror.notice"             b = { ? session: uint, code: text }
-t = "mirror.apps"      id = n   b = { ? off: bool }
+t = "mirror.apps"      id = n   b = { ? off: bool, ? all: bool }
 t = "mirror.apps"      re = n   b = { apps: [{ pkg: text, label: text, ? icon: bytes, ? user_id: uint, ? profile_kind: text,
-                                                ? off: bool }] }
+                                                ? off: bool, ? system: bool, ? removed: bool, ? no_launcher: bool }] }
 t = "mirror.apps.manage" id = n b = { pkg: text, action: text }
 t = "mirror.displays"  id = n   b = { ? want_previews: bool }
 t = "mirror.displays"  re = n   b = { displays: [{ id: uint, width: uint, height: uint,
@@ -145,8 +147,17 @@ means 0, so PCs and phones that predate sessions work as before.
   desktop returns. When the phone's user explicitly stops standalone sound
   sharing, the phone sends `phone_sound_stopped` for session 0. The PC turns
   its phone-sound switch off. This is separate from the audio stream ending
-  by itself, which can leave the PC ready to play calls. Viewers ignore
-  unknown codes and send no reply.
+  by itself, which can leave the PC ready to play calls.
+  A phone offering `mirror.screen.pickup` sends, for
+  session 0, `screen_lit_here` when its own screen, turned off for this
+  mirroring (`screen_off`), lit because someone touched the phone or pressed a
+  volume key, or went to sleep while dark (its power button) and so wakes lit;
+  and `screen_lit_alert` when it lit for a call or an alarm. The PC then shows
+  the screen on for the rest of that mirroring, sends `mirror.power` with
+  `screen_off: false` (an app window's `mirror.power` may have crossed the
+  notice), and sends no `screen_off: true` for it unless its user turns it off
+  again.
+  Viewers ignore unknown codes and send no reply.
 - `mirror.displays` (phone → PC): up to 16 screens available to this phone,
   default first. Only to a PC offering `mirror.displays` that shares its
   screen with this phone. The phone names one in `mirror.start`'s `display`
@@ -393,6 +404,18 @@ When the PC asked for it, the phone opens a second stream with the header
 - **frame**: a few milliseconds of sound (Android sends 10 ms of 48 kHz
   stereo, 1,920 bytes), whole sample frames only.
 
+To a PC that offers `mirror.audio.opus` (since 0.1.7, #1043), the phone may
+send Opus instead: the config is `{ codec: "opus", rate: 48000, channels:
+1 or 2 }`, and each frame is one Opus packet (RFC 6716, no Ogg framing).
+Android encodes 20 ms packets at 128 kbit/s, about 16 KB/s against PCM's
+190 KB/s, with its own Opus encoder (Android 10 and later). A phone without
+one, and any PC that doesn't offer `mirror.audio.opus`, keeps PCM. Each
+packet's time is when its first sample was captured, as with PCM, so the
+silences the phone leaves out still show as gaps. The PC decodes Opus with
+libopus and plays it like PCM; a packet it can't decode is skipped. A PC that
+gets an Opus config without offering `mirror.audio.opus` ends the stream. The
+microphone and calls always stay PCM.
+
 A PC that doesn't offer `mirror.listen` resets the stream. The stream ends
 with the video: when either side stops mirroring, or the connection drops.
 With `sound_only` there's no video: the sound stream is all there is, and
@@ -510,6 +533,16 @@ it then answers `mirror.apps` for this alone.
   phone sends them only when asked, and a PC never opens one. Without
   `off`, or from a phone that predates it, the answer is as before. Turned-off
   apps of other profiles are never listed.
+- `mirror.apps` with `all: true` (PC → phone, only to a phone offering
+  `mirror.apps.all`) lists every app of the main user instead: preinstalled
+  ones and ones without a home screen icon too, turned off and removed ones,
+  at most 2000, without icons (the usual list has them). Each is marked:
+  `system` (it came with the phone), `removed` (removed for the user: a
+  preinstalled app the phone keeps a copy of, or an app uninstalled with its
+  data kept), `off` and `no_launcher` (no home screen icon, so it doesn't
+  open in a window). The PC sends `off: true` with it, so a phone that
+  ignores `all` still answers a list the PC can use. The marks travel only
+  when set; older PCs ignore them, and get none, since they never ask.
 - `mirror.apps.manage` (PC → phone) does `action` to the app `pkg` of the
   main user. Actions:
 
@@ -520,23 +553,32 @@ it then answers `mirror.apps` for this alone.
   | `clear_data` | Clears the app's storage: its accounts, settings and files | Yes |
   | `off` | Turns the app off (`pm disable-user`) | Yes |
   | `on` | Turns it on again | Yes |
+  | `remove` | Removes the app for the main user, data and all (`pm uninstall --user 0`); a preinstalled app stays on the phone to restore. Only with `mirror.apps.all` | Yes |
+  | `remove_keep_data` | The same, keeping the app's data (`pm uninstall -k --user 0`): installing the app again (or restoring a preinstalled one) brings it back as it was. Only with `mirror.apps.all` | Yes |
+  | `restore` | Puts back a preinstalled app removed for the main user (`cmd package install-existing --user 0`). Only with `mirror.apps.all` | Yes |
 
   The switch is **Manage apps from this PC**, in the phone's settings for
   that PC, off by default. The phone answers `ok` once Android confirms the
   change, which the PC waits up to 20 seconds for. Errors: `DENIED`
   (`mirroring` is off for the PC), `UNSUPPORTED` (no `mirror.apps.manage`,
-  or an action the phone doesn't know), `BAD_MESSAGE` (`pkg` isn't a package
+  an action the phone doesn't know, or `remove`, `remove_keep_data` or
+  `restore` without `mirror.apps.all`), `BAD_MESSAGE` (`pkg` isn't a package
   name), `APP_PROTECTED` (an app the phone and NectarLink need; see below),
   `APP_MANAGE_OFF` (the switch is off for this PC) and `INTERNAL` (Android
   refused or the command failed). A phone answers `APP_PROTECTED` before
   `APP_MANAGE_OFF`, since turning the switch on wouldn't help.
 
-Some apps are never stopped, cleared or turned off: Android itself, System
+Some apps are never stopped, cleared, turned off or removed: Android itself, System
 UI, Settings, the shell (Elevated runs as it), the phone app, the settings
 storage, the permission controller, WebView, the package installer,
 NectarLink, and, as the phone reads them for each request, the home screen,
 keyboard, SMS and phone apps in use. `info` opens for any app, since it
-changes nothing.
+changes nothing, and `restore` works for any, since it only puts back what
+Android shipped.
+
+A PC offers **Uninstall** (`mirror.apps.uninstall`) only for apps that
+didn't come with the phone: for a preinstalled app Android would only take
+its updates away. Those get `remove` instead.
 
 On Android, the Elevated helper runs each request on a connection of its own
 as one fixed command for user 0, never as a general shell command, and checks
@@ -571,7 +613,7 @@ the screen is being shared (in the status bar), and the user can stop it
 there, from the phone's notification, or from the PC.
 
 The phone's app list goes only to a PC that asks for it, with `mirroring`
-on. Turned-off apps go only to a PC that may look after them (§6.1), only
-when it asks, and the PC never saves them. Neither side logs package names
+on. Turned-off apps, and the full list (`all`), go only to a PC that may
+look after them (§6.1), only when it asks, and the PC never saves them. Neither side logs package names
 for `mirror.apps.manage`, only the action, the answer and how many apps were
 listed.

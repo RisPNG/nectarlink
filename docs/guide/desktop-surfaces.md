@@ -6,6 +6,9 @@ Beyond the main window, NectarLink integrates into your desktop on Windows, Linu
   <img src="images/command-palette.png" alt="Global Command Palette open over the NectarLink window on Windows 11" width="760">
 </p>
 
+In a dialog, use **Tab** and **Shift+Tab** to move between controls. **Escape** closes the
+top dialog unless it needs an answer. Focus returns to the control that opened it.
+
 ## What You Need
 
 | Feature | Requirements |
@@ -32,10 +35,10 @@ The `Shelf` is a lightweight edge panel on your PC with your clipboard history a
 
 1. Press **`Ctrl+Alt+S`** from any application (or flick a file toward the screen edge) to slide out the `Shelf`. It takes the keyboard, so you can type a search straight away (`Ctrl+F` goes back to the search box).
 2. The top row has the device the `Shelf` sends to and the search box. Under it, **All**, **Text**, **Links**, **Images** and **Files** show one kind of item at a time. Search looks at a clip's text and the device it came from.
-3. **Clips**: **Pinned** clips stay at the top, in the order you give them, and **Recent** clips follow, newest first. **Copy** puts a clip back on the clipboard. The clip's menu pins or unpins it, sends it, edits its text, moves a pinned clip up or down, or deletes it. An edit changes the clip on this PC only. In **All**, with nothing in the search box, drag a pinned clip by its handle to reorder; the order stays after a restart.
+3. **Clips**: **Pinned** clips stay at the top, in the order you give them, and **Recent** clips follow, newest first. **Copy** or double-clicking a clip puts it back on the clipboard. The clip's menu pins or unpins it, sends it, edits its text, moves a pinned clip up or down, or deletes it. An edit changes the clip on this PC only. In **All**, with nothing in the search box, drag a pinned clip by its handle to reorder; the order stays after a restart.
 4. **Clear history** offers four time ranges that preserve pins, plus **Clear all history**, which asks before deleting every saved clip.
 5. **Files** shows the **Latest photo** and **Latest screenshot** from your phone and your **Recent received files**.
-6. **Drag out to any app**: Drag any item out of the `Shelf` directly into an email, document, browser upload box, chat window, or File Explorer folder.
+6. **Drag out to any app**: Drag any item out of the `Shelf` directly into a browser text field, email, document, upload box, chat window, or File Explorer folder.
 7. **Drop or Flick in to send**: Drag any file, folder, image, or text selection from your PC into the `Shelf` (or flick a file toward the `Shelf` screen edge) to send it straight to your phone, with a 3-second **Undo** option.
 8. **Pick where it sends**: The name next to the search box is the device it sends to. With more than one device paired, click it, or press `Enter` or `Down` with it focused, for a list of your devices, and pick another. The `Shelf` remembers your pick on this PC, and sends there even while that device is offline: what you drop waits for it. A send waiting out its **Undo** goes to the device you picked when you sent it, even if you pick another meanwhile. Until you pick one, it sends to the device the window shows when it's connected, or else to one that is.
 9. Press **Escape**, click **Close**, or click outside the `Shelf` to hide it. To keep it open while you work in another window, for example to drag files in from File Explorer, click the pin at its top; click it again to let a click outside close it. When hidden, the `Shelf` unloads its QML surface completely so it uses zero background GPU or memory overhead.
@@ -46,7 +49,13 @@ one is unplugged or its scaling changes. On Wayland the desktop decides where it
 size is kept, and with layer-shell it stays docked at the right edge.
 
 Under **Settings › Clipboard › Shelf**, **Close Shelf after copying** hides the `Shelf` after you
-copy a saved clip, unless it's pinned open. On Windows, **Open Shelf at screen edge** opens it
+copy a saved clip, unless it's pinned open. **Close Shelf after leaving it** sets how long an
+unpinned `Shelf` waits before closing after you click away: **Immediately** (the default),
+**5 seconds**, **15 seconds**, **30 seconds**, **1 minute**, **5 minutes** or **15 minutes**.
+During the delay the `Shelf` stays open and usable, and coming back to it cancels the countdown; a
+pinned `Shelf` ignores the delay, and **Escape** and **Close** still hide it at once. Turn off
+**Show which device each clip came from** (on by default) to hide the device label under clips in
+the `Shelf` while keeping the time. On Windows, **Open Shelf at screen edge** opens it
 when the pointer reaches the left or right edge of the main screen. Pick where on the edge the
 trigger sits, how tall and how thick it is, and whether a neutral or accent line marks it. Move
 the pointer away from the trigger and the `Shelf` to close it, or pin it to keep it open; once
@@ -69,6 +78,8 @@ To set it up:
    - **Alerts** (off by default): Phone notifications, one-time verification codes, active timers/Live Updates, and incoming voice recordings.
 3. Hover over or click `Nectar Island` to expand its interactive controls, or let it collapse back into a minimal pill when idle.
 4. Pick where it sits under **Island edge** (**Top** or **Bottom**, just above the taskbar) and **Island position** (**Left**, **Center** or **Right**). On Wayland without layer-shell, such as GNOME, drag the pill instead.
+
+To choose when the pill shows, use **Island shows** in **Settings › General**: **Always** (with nothing on it shows your phone's name, and a click opens NectarLink), **While something's on** (the default), or **Briefly**, which shows it for a few seconds when a song, transfer or notification starts and then hides it until the next one. Calls stay shown with **Briefly** too. To keep it small on any system, turn on **Small pill**: it shows only what's on, opens whole when you point at it, and shows whole for a few seconds when something new starts. **Island size** makes the whole pill **Small**, **Normal** or **Large**.
 
 On Windows, `Nectar Island` keeps out of the way, like the Dynamic Island on a phone. When a window sits under it, the pill gets small, showing only what's on (the album art, a transfer's progress, a call's time), and clicks go straight through it to the window, so the buttons under it keep working. To use the Island, rest the pointer on it for a moment: it comes back whole and stays until the pointer leaves. A new song, call, transfer or notification shows it whole for a few seconds, still letting clicks through. In front of a full-screen game, video or presentation it hides, except for calls. Turn this off with **Keep out of the way** in **Settings › General**.
 

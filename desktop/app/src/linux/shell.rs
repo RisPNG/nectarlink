@@ -105,21 +105,27 @@ pub fn open_url(url: &str) -> Result<(), String> {
     spawn_detached("xdg-open", &[validated])
 }
 
-/// Opens the default mail client for an email address (`mailto:<email>`).
-pub fn open_mailto(email: &str) -> Result<(), String> {
+fn mailto_uri(email: &str) -> Result<String, String> {
     let trimmed = email.trim();
-    if trimmed.is_empty()
-        || trimmed.starts_with('-')
-        || !trimmed.contains('@')
-        || trimmed.chars().any(|c| c.is_whitespace() || c.is_control())
+    let addr =
+        trimmed.get(..7).filter(|p| p.eq_ignore_ascii_case("mailto:")).map_or(trimmed, |_| &trimmed[7..]);
+    let lower = addr.to_ascii_lowercase();
+    if addr.is_empty()
+        || addr.starts_with('-')
+        || !addr.contains('@')
+        || addr.contains(['?', '&'])
+        || addr.chars().any(|c| c.is_whitespace() || c.is_control())
+        || lower.contains("%0a")
+        || lower.contains("%0d")
     {
         return Err("invalid email address".into());
     }
-    let uri = if trimmed.get(..7).is_some_and(|p| p.eq_ignore_ascii_case("mailto:")) {
-        trimmed.to_owned()
-    } else {
-        format!("mailto:{trimmed}")
-    };
+    Ok(format!("mailto:{addr}"))
+}
+
+/// Opens the default mail client for an email address (`mailto:<email>`).
+pub fn open_mailto(email: &str) -> Result<(), String> {
+    let uri = mailto_uri(email)?;
     open_url(&uri)
 }
 
@@ -257,12 +263,27 @@ pub fn open_folder(path: &Path) -> Result<(), String> {
 /// falling back to opening the parent directory with [`open_folder`].
 pub fn select_in_explorer(path: &Path) -> Result<(), String> {
     let abs = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-    let file_uri = format_file_uri(&abs);
-    if !cfg!(test)
+    let folder = abs.parent().unwrap_or(&abs).to_path_buf();
+    select_in_folder(&folder, &[abs.as_path()])
+}
+
+/// Opens `folder` in the file manager with `files` selected, through
+/// `org.freedesktop.FileManager1.ShowItems`, or just opens `folder` with
+/// [`open_folder`] when no file manager offers it (#1342).
+pub fn select_in_folder(folder: &Path, files: &[&Path]) -> Result<(), String> {
+    let all: Vec<String> = files
+        .iter()
+        .map(|file| format_file_uri(&fs::canonicalize(file).unwrap_or_else(|_| file.to_path_buf())))
+        .collect();
+    let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
+    let uris = items_to_show(all, &desktop);
+    if !uris.is_empty()
+        && !cfg!(test)
         && super::non_tokio(|| {
             let Ok(conn) = zbus::blocking::Connection::session() else {
                 return false;
             };
+            let items: Vec<&str> = uris.iter().map(String::as_str).collect();
             super::dbus_name_has_owner(&conn, "org.freedesktop.FileManager1")
                 && conn
                     .call_method(
@@ -270,15 +291,25 @@ pub fn select_in_explorer(path: &Path) -> Result<(), String> {
                         "/org/freedesktop/FileManager1",
                         Some("org.freedesktop.FileManager1"),
                         "ShowItems",
-                        &(vec![file_uri.as_str()], ""),
+                        &(items, ""),
                     )
                     .is_ok()
         })
     {
         return Ok(());
     }
-    let folder = abs.parent().unwrap_or(&abs);
     open_folder(folder)
+}
+
+/// The files to hand to `ShowItems`. GNOME's Files opens a window for every item
+/// it's given, so there it gets only the first, which opens the folder once with that
+/// file selected (#1342). Other file managers select them all in one window.
+fn items_to_show(mut uris: Vec<String>, desktop: &str) -> Vec<String> {
+    let gnome = desktop.split(':').any(|d| d.eq_ignore_ascii_case("gnome"));
+    if gnome {
+        uris.truncate(1);
+    }
+    uris
 }
 
 fn split_args(arguments: &str) -> Vec<String> {
@@ -514,20 +545,14 @@ fn decode_file_uri(uri: &str) -> Option<PathBuf> {
     }
 }
 
-fn screenshot_via_portal(save_path: &Path) -> bool {
-    let Ok(conn) = zbus::blocking::Connection::session() else {
-        return false;
-    };
-    let Ok(rule) = zbus::MatchRule::builder()
-        .msg_type(zbus::message::Type::Signal)
-        .interface("org.freedesktop.portal.Request")
-        .and_then(|b| b.member("Response"))
-        .map(|b| b.build())
+fn screenshot_via_portal(save_path: &Path) -> Result<bool, String> {
+    let Ok(conn) = zbus::blocking::connection::Builder::session()
+        .and_then(|b| b.method_timeout(std::time::Duration::from_secs(5)).build())
     else {
-        return false;
+        return Ok(false);
     };
-    let Ok(iter) = zbus::blocking::MessageIterator::for_match_rule(rule, &conn, None) else {
-        return false;
+    let Some(mut iter) = super::portal_responses(&conn) else {
+        return Ok(false);
     };
 
     let mut options: HashMap<&str, zbus::zvariant::Value<'_>> = HashMap::new();
@@ -540,45 +565,33 @@ fn screenshot_via_portal(save_path: &Path) -> bool {
         "Screenshot",
         &("", &options),
     ) else {
-        return false;
+        return Ok(false);
     };
 
-    let expected_handle =
-        reply.body().deserialize::<zbus::zvariant::OwnedObjectPath>().ok().map(|p| p.to_string());
-
-    for msg in iter.take(16) {
-        let Ok(msg) = msg else {
-            break;
-        };
-        if let Some(ref handle) = expected_handle
-            && msg.header().path().map(|p| p.as_str()) != Some(handle.as_str())
-        {
-            continue;
+    let Some((code, results)) = super::portal_response(&conn, &mut iter, &reply) else {
+        return Err(CAPTURE_STOPPED.into());
+    };
+    if code == 1 {
+        return Err(CAPTURE_STOPPED.into());
+    }
+    if code == 0
+        && let Some(uri_val) = results.get("uri")
+        && let Ok(uri_str) = <&str>::try_from(uri_val)
+        && let Some(src_path) = decode_file_uri(uri_str)
+        && src_path.is_file()
+    {
+        if src_path == save_path {
+            return Ok(true);
         }
-        if let Ok((code, results)) =
-            msg.body().deserialize::<(u32, HashMap<String, zbus::zvariant::OwnedValue>)>()
-        {
-            if code != 0 {
-                return false;
-            }
-            if let Some(uri_val) = results.get("uri")
-                && let Ok(uri_str) = <&str>::try_from(uri_val)
-                && let Some(src_path) = decode_file_uri(uri_str)
-                && src_path.is_file()
-            {
-                if src_path == save_path {
-                    return true;
-                }
-                if fs::copy(&src_path, save_path).is_ok() {
-                    let _ = fs::remove_file(&src_path);
-                    return true;
-                }
-            }
-            return false;
+        if fs::copy(&src_path, save_path).is_ok() {
+            let _ = fs::remove_file(&src_path);
+            return Ok(true);
         }
     }
-    false
+    Ok(false)
 }
+
+const CAPTURE_STOPPED: &str = "screenshot cancelled or timed out";
 
 /// Captures a screenshot to `save_path` using `org.freedesktop.portal.Screenshot`,
 /// `grim`, `gnome-screenshot`, `spectacle`, or ImageMagick `import`, and verifies
@@ -592,7 +605,7 @@ pub fn take_screenshot_to(save_path: &Path) -> Result<(), String> {
 
     let check_saved = || save_path.exists() && save_path.metadata().is_ok_and(|m| m.len() > 0);
 
-    if screenshot_via_portal(save_path) && check_saved() {
+    if super::non_tokio(|| screenshot_via_portal(save_path))? && check_saved() {
         return Ok(());
     }
 
@@ -605,13 +618,8 @@ pub fn take_screenshot_to(save_path: &Path) -> Result<(), String> {
     ];
 
     for (prog, args) in cli_candidates {
-        if Command::new(prog)
-            .args(*args)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .is_ok_and(|s| s.success())
+        if super::run_cmd_timeout(prog, args, std::time::Duration::from_secs(10))
+            .is_some_and(|out| out.status.success())
             && check_saved()
         {
             return Ok(());
@@ -627,8 +635,10 @@ pub fn take_screenshot() -> Result<(), String> {
     let dir = dirs::picture_dir().or_else(dirs::home_dir).unwrap_or_else(std::env::temp_dir);
     let stamp = format_deletion_date(SystemTime::now()).replace(':', "-");
     let save_path = dir.join(format!("Screenshot_{stamp}.png"));
-    if take_screenshot_to(&save_path).is_ok() {
-        return Ok(());
+    match take_screenshot_to(&save_path) {
+        Ok(()) => return Ok(()),
+        Err(reason) if reason == CAPTURE_STOPPED => return Err(reason),
+        Err(_) => {}
     }
 
     let candidates: &[(&str, &[&str])] = &[
@@ -949,6 +959,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn gnome_files_gets_one_item_so_it_opens_one_window() {
+        let uris = vec!["file:///a/1.jpg".to_owned(), "file:///a/2.jpg".to_owned()];
+        assert_eq!(items_to_show(uris.clone(), "GNOME"), ["file:///a/1.jpg"]);
+        assert_eq!(items_to_show(uris.clone(), "ubuntu:GNOME"), ["file:///a/1.jpg"]);
+        assert_eq!(items_to_show(uris.clone(), "KDE"), uris);
+        assert_eq!(items_to_show(uris.clone(), ""), uris);
+    }
+
+    #[test]
     fn screens_go_off_only_where_the_session_turns_them_back_on() {
         let session = |niri, wayland, x11, desktop| Session { niri, wayland, x11, desktop };
         let all = |_: &str| true;
@@ -1054,5 +1073,26 @@ Exec=/usr/lib/firefox/firefox --private-window %u
         );
         fs::write(&desktop_path, desktop_contents).unwrap();
         assert!(launch_app(&desktop_path).is_ok());
+    }
+
+    #[test]
+    fn mailto_uri_validates_address() {
+        assert_eq!(mailto_uri("  alice@example.com  ").as_deref(), Ok("mailto:alice@example.com"));
+        assert_eq!(mailto_uri("MAILTO:alice+tag@example.com").as_deref(), Ok("mailto:alice+tag@example.com"));
+        for bad in [
+            "",
+            "   ",
+            "mailto:",
+            "not-an-email",
+            "-alice@example.com",
+            "alice@example.com?subject=hi",
+            "alice@example.com&cc=bob@example.com",
+            "alice @example.com",
+            "alice@example.com\r\nbcc:bob@example.com",
+            "alice@example.com%0Abcc:bob@example.com",
+            "alice@example.com%0d%0a",
+        ] {
+            assert!(mailto_uri(bad).is_err(), "{bad:?}");
+        }
     }
 }

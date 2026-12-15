@@ -4,9 +4,9 @@ version = 4
 
 [[package]]
 name = "ab_glyph"
-version = "0.2.32"
+version = "0.2.33"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "01c0457472c38ea5bd1c3b5ada5e368271cb550be7a4ca4a0b4634e9913f6cc2"
+checksum = "b197ad61b81eb8cd7e6feaab2e6c3bbca6c3a6f0ab37555c193658a7ff2bffe9"
 dependencies = [
  "ab_glyph_rasterizer",
  "owned_ttf_parser",
@@ -2510,7 +2510,7 @@ dependencies = [
 
 [[package]]
 name = "nectarlink-actions"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "data-encoding",
  "nectarlink-core",
@@ -2529,7 +2529,7 @@ dependencies = [
 
 [[package]]
 name = "nectarlink-adb"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "thiserror 2.0.21",
  "tokio",
@@ -2539,7 +2539,7 @@ dependencies = [
 
 [[package]]
 name = "nectarlink-cli"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "anyhow",
  "clap",
@@ -2553,6 +2553,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tokio",
+ "toml",
  "tracing",
  "tracing-subscriber",
  "windows 0.101.0",
@@ -2560,7 +2561,7 @@ dependencies = [
 
 [[package]]
 name = "nectarlink-core"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "blake3",
  "bytes",
@@ -2576,6 +2577,8 @@ dependencies = [
  "nectarlink-protocol",
  "netdev 0.48.1",
  "noq-proto",
+ "opus",
+ "opusic-sys",
  "rand",
  "ring",
  "rusqlite",
@@ -2594,19 +2597,21 @@ dependencies = [
  "tracing-subscriber",
  "url",
  "windows 0.101.0",
+ "zeroize",
 ]
 
 [[package]]
 name = "nectarlink-credprov"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
+ "embed-resource",
  "windows 0.101.0",
  "windows-core 0.101.0",
 ]
 
 [[package]]
 name = "nectarlink-desktop"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "anyhow",
  "blake3",
@@ -2653,7 +2658,7 @@ dependencies = [
 
 [[package]]
 name = "nectarlink-feed-signature"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "aws-lc-rs",
  "data-encoding",
@@ -2663,7 +2668,7 @@ dependencies = [
 
 [[package]]
 name = "nectarlink-ffi"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "jni-sys 0.4.1",
  "nectarlink-core",
@@ -2678,7 +2683,7 @@ dependencies = [
 
 [[package]]
 name = "nectarlink-mcp"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "anyhow",
  "clap",
@@ -2691,7 +2696,7 @@ dependencies = [
 
 [[package]]
 name = "nectarlink-pam-unlock"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "libc",
  "nectarlink-protocol",
@@ -2704,7 +2709,7 @@ dependencies = [
 
 [[package]]
 name = "nectarlink-protocol"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "ciborium",
  "data-encoding",
@@ -2719,7 +2724,16 @@ dependencies = [
 
 [[package]]
 name = "nectarlink-shellmenu"
-version = "0.1.6"
+version = "0.1.7"
+dependencies = [
+ "tempfile",
+ "windows 0.101.0",
+ "windows-core 0.101.0",
+]
+
+[[package]]
+name = "nectarlink-thumbprov"
+version = "0.1.7"
 dependencies = [
  "windows 0.101.0",
  "windows-core 0.101.0",
@@ -2727,7 +2741,7 @@ dependencies = [
 
 [[package]]
 name = "nectarlink-vcam"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "ab_glyph",
  "cc",
@@ -3171,6 +3185,25 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "04744f49eae99ab78e0d5c0b603ab218f515ea8cfe5a456d7629ad883a3b6e7d"
 
 [[package]]
+name = "opus"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "33718946cc77d4032911d4efe03a66dbcbfbd2bb16c3da06aaeadcc637c32216"
+dependencies = [
+ "opusic-sys",
+]
+
+[[package]]
+name = "opusic-sys"
+version = "0.7.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7c7b752cb64088a92cecccb3de3a6f23db8c237faa3ed2191f3ba4479af91532"
+dependencies = [
+ "cmake",
+ "pkg-config",
+]
+
+[[package]]
 name = "ordered-stream"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3182,9 +3215,9 @@ dependencies = [
 
 [[package]]
 name = "owned_ttf_parser"
-version = "0.25.1"
+version = "0.25.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "36820e9051aca1014ddc75770aab4d68bc1e9e632f0f5627c4086bc216fb583b"
+checksum = "9940e65afd456f5d960fb31337ddc19f3ab0d29683527145bde9b68d6a1cf17f"
 dependencies = [
  "ttf-parser",
 ]
@@ -5752,7 +5785,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "anyhow",
  "miniz_oxide",
@@ -5891,9 +5924,9 @@ dependencies = [
 
 [[package]]
 name = "zeroize"
-version = "1.9.0"
+version = "1.9.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e13c156562582aa81c60cb29407084cdb54c4164760106ab78e6c5b0858cf64e"
+checksum = "85ccff8a4805aba1eaa4cd4afcd49f7557dd2cf5fd79ffc37f8959466effc5aa"
 dependencies = [
  "zeroize_derive",
 ]

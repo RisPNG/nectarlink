@@ -168,6 +168,7 @@ internal class GuardedPlatform internal constructor(
 
     override fun photoDelete(ids: List<String>): UInt = guard("photoDelete", 0u) { inner.photoDelete(ids) }
 
+    override fun endCallIfIdle(id: String): Boolean = guard("endCallIfIdle", false) { inner.endCallIfIdle(id) }
     override fun callCommand(id: String, command: CallCommand): Boolean = guard("callCommand", false) { inner.callCommand(id, command) }
 
     override fun callLog(before: Long?, limit: UInt): List<CallLogEntry> = guard("callLog", emptyList()) { inner.callLog(before, limit) }
@@ -238,6 +239,7 @@ internal class GuardedPlatform internal constructor(
     override fun cameraCaptureCancelled(pcId: String, requestId: String) = guard("cameraCaptureCancelled", Unit) { inner.cameraCaptureCancelled(pcId, requestId) }
 
     override fun phoneApps(withOff: Boolean): List<PhoneApp> = guard("phoneApps", emptyList()) { inner.phoneApps(withOff) }
+    override fun allPhoneApps(): List<PhoneApp> = guard("allPhoneApps", emptyList()) { inner.allPhoneApps() }
 
     override fun smsThreads(limit: UInt): List<SmsThread> = guard("smsThreads", emptyList()) { inner.smsThreads(limit) }
 
@@ -262,6 +264,12 @@ internal class GuardedPlatform internal constructor(
         guard("smsDelete", false) { inner.smsDelete(thread, messages, before) }
 
     override fun smsPart(id: String): SmsPartData? = guard("smsPart", null) { inner.smsPart(id) }
+
+    override fun backupRows(set: app.nectarlink.core.BackupSet, after: Long, limit: UInt): app.nectarlink.core.BackupPage? =
+        guard("backupRows", null) { inner.backupRows(set, after, limit) }
+
+    override fun backupPart(id: Long, offset: ULong, max: UInt): app.nectarlink.core.BackupPartChunk? =
+        guard("backupPart", null) { inner.backupPart(id, offset, max) }
 
     override fun setPhoneToggle(id: String, value: PhoneToggleValue): Boolean = guard("setPhoneToggle", false) { inner.setPhoneToggle(id, value) }
 
@@ -326,5 +334,9 @@ internal class GuardedPlatform internal constructor(
 
     override fun storageDelete(path: String, confirmed: Boolean) = guardStorage("storageDelete") {
         inner.storageDelete(path, confirmed)
+    }
+
+    override fun storageThumb(path: String): ByteArray = guardStorage("storageThumb") {
+        inner.storageThumb(path)
     }
 }

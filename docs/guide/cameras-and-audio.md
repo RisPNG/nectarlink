@@ -10,7 +10,7 @@ NectarLink lets your PC use your phone's cameras and audio hardware in five ways
 
 | Feature | Requirements |
 | :--- | :--- |
-| **Phone as webcam** | `Standard` power level. Android **Camera** permission (`CAMERA`, requested when you start the webcam). **Webcam** switch on the phone's card in PC **Settings › Camera** (on by default). To use the camera in other apps, click **Set up** next to **Virtual camera add-on** in PC **Settings › Camera** and approve the administrator prompt. |
+| **Phone as webcam** | `Standard` power level. Android **Camera** permission (`CAMERA`, requested when you start the webcam) for the phone's camera, or **Screen mirroring** on for **Phone screen**. **Webcam** switch on the phone's card in PC **Settings › Camera** (on by default). Local PC sources (**Video file**, **PC window**) work without a phone. To use the camera in other apps, click **Set up** next to **Virtual camera add-on** in PC **Settings › Camera** and approve the administrator prompt. |
 | **Continuity Camera (Take photo / Scan document)** | `Standard` power level. Android **Camera** permission. **Webcam** toggle enabled. |
 | **Phone as speaker (Stream PC audio to phone)** | `Standard` power level. **Media controls** switch on the phone's card in PC **Settings › Sound and media** (on by default). |
 | **Phone as microphone** | `Standard` power level. Android **Microphone** permission (`RECORD_AUDIO`, requested the first time). **Phone as microphone** switch on the phone's card in PC **Settings › Sound and media** (on by default). On Windows, a virtual audio cable such as VB-CABLE, so other apps can pick it as a microphone. |
@@ -38,18 +38,32 @@ On a Mac, the add-on is the **NectarLink Webcam** camera extension inside Nectar
 
 1. Start the webcam from either side:
    - **From your phone**: Tap **Webcam** on the Android Home screen and tap **Start webcam**.
-   - **From your PC**: Open **Settings › Camera** (or click the webcam control on Home) and click **Start webcam**. For your privacy, **starting the webcam from the PC posts a confirmation request on your phone** (`<PC> wants to use your camera`) so your phone's camera never opens without your consent on the phone. To skip the tap for a PC you trust, turn on **Start the camera and microphone without asking** on that PC's page in the phone's **Settings › Your devices** (`Elevated`; off by default). Its webcam and microphone requests then start right away, even with the phone locked, and the **Stop** notification and Android's camera dot still show.
-2. While streaming, you can adjust the camera from either your phone or your PC:
-   - **Camera lens**: Switch between **Back** and **Front** cameras.
-   - **Resolution**: Choose **720p** (`1280 x 720`), **1080p** (`1920 x 1080`), or **4K** (`3840 x 2160` on phones whose camera sensor supports 4K at 30 fps).
-   - **Zoom**: Tap `1x` or `2x` presets or drag the continuous zoom slider on your phone.
-   - **Flashlight (Torch)**: Toggle the rear LED flash on or off for fill lighting.
+   - **From your PC**: Click **Phone as webcam** in the quick actions on the phone's Home, or open **Settings › Camera** and click **Start webcam**. The tile starts the source you chose last; its corner button (**Webcam source**) picks another and starts it, from the phone's camera or screen, a window on this PC, or a video file (see [Switching the source from Home](#switching-the-source-from-home)). For your privacy, **starting the webcam from the PC posts a confirmation request on your phone** (`<PC> wants to use your camera`) so your phone's camera never opens without your consent on the phone. To skip the tap for a PC you trust, turn on **Start the camera and microphone without asking** on that PC's page in the phone's **Settings › Your devices** (`Elevated`; off by default). Its webcam and microphone requests then start right away, even with the phone locked, and the **Stop** notification and Android's camera dot still show.
+2. While streaming, you can adjust the webcam from either your phone or your PC:
+   - **Source** (`Settings › Camera` on PC): Choose what feeds **NectarLink Webcam**:
+     - **Camera**: Your phone's back or front camera (default).
+     - **Phone screen**: Your phone's screen, as screen mirroring shows it (shown when **Webcam** and **Screen mirroring** are both on for that phone). If a mirror window is already open for that phone, the webcam uses it without asking on the phone again, and stopping the webcam leaves the window open. Otherwise the phone asks you to share its screen, as it does for mirroring. Opening a mirror window later moves the webcam onto that window.
+     - **Video file**: Loops a local video file from your PC (Windows).
+     - **PC window**: Captures an open desktop window (Windows, and Linux under X11). Pick a window from the list and click **Refresh** if you opened a new one.
+   - **Camera lens** (**Camera** source only): Switch between **Back** and **Front** cameras.
+   - **Resolution**: Choose **720p** (`1280 x 720`), **1080p** (`1920 x 1080`), or **4K** (`3840 x 2160` on phones whose camera sensor supports 4K at 30 fps, or for non-camera sources).
+   - **Zoom** (**Camera** source only): Tap `1x` or `2x` presets or drag the continuous zoom slider on your phone.
+   - **Flashlight (Torch)** (**Camera** source only): Toggle the rear LED flash on or off for fill lighting.
    - **Mirror image**: Horizontally flip the video feed in PC **Settings › Camera**.
-3. Open your video conferencing app on Windows and select **NectarLink Webcam** as your camera.
+3. Open your video conferencing app and select **NectarLink Webcam** as your camera.
+
+#### Switching the Source from Home
+
+Home has the quick controls; **Settings › Camera** keeps all of them.
+
+- The **Phone as webcam** tile in the quick actions starts and stops the webcam. While it's off, the tile says which source it starts: the one you chose last (**Phone camera**, **Phone screen**, **Window: *title*** or **Video: *file***). If that source can't start from this phone (a window or video file with none picked yet, or the phone's screen on a phone that can't share it as a webcam), it starts the phone's camera and keeps your choice in Settings.
+- The tile's corner button, **Webcam source**, opens a menu: **Phone camera**, **Phone screen** (when the phone can share its screen as a webcam), **A window on this PC…** (Windows, and Linux under X11), which lists the windows open now, and **Choose a video file…** (Windows), with the file you picked last above it. Picking one starts the webcam on it, or switches to it while the webcam runs. The menu also has **Open in a window** and **Webcam settings**. From the keyboard, `Tab` to the button and press `Space` or `Enter`: the arrow keys move through the menu, and focus goes back to the button when it closes.
+- While the webcam runs, the **Webcam** card on Home shows it, with the same menu on its source button (such as **Phone camera**), next to **Back**/**Front**, the resolution and **Mirror**. A window or video file shows on the Home of every phone, since it belongs to none of them.
+- A phone's camera or screen picked on a phone's Home comes from that phone.
 
 #### The Camera in Its Own Window
 
-To see the camera bigger than the preview on Home, click **Open in a window** (the small window icon) on the **Phone as webcam** tile or on the webcam card on Home. The window shows the same picture apps get from **NectarLink Webcam**, so a video call keeps its camera while the window is open.
+To see the camera bigger than the preview on Home, click **Open in a window** (the small window icon) on the webcam card on Home, or choose it from the **Phone as webcam** tile's **Webcam source** menu. It's for the phone's camera or screen; with a window or video file streaming, the card doesn't offer it. The window shows the same picture apps get from **NectarLink Webcam**, so a video call keeps its camera while the window is open.
 
 - Drag the picture to move the window, and drag its edges to resize it. It keeps the picture's shape.
 - Point at the window to show its buttons: switch between the front and back cameras, turn the picture a quarter (`Ctrl+R`; only the window turns, not what apps see), keep it on top (on by default), minimize it, and close it. On macOS there's no minimize button.
@@ -70,7 +84,7 @@ When you need to insert a photo of a physical object, whiteboard, or multi-corne
    - Capture the page or receipt.
    - Drag the four corner handles (**Adjust corners**) to match the edges of the document. NectarLink corrects the perspective geometry into a flat rectangle.
    - Toggle **Enhance document** to apply high-contrast black-and-white document enhancement for crisp, readable text.
-   - Tap **Send scan**.
+   - You can turn the phone without losing your crop or edits. Tap **Send scan** when ready.
 5. The captured photo or enhanced scan arrives on your PC in the folder chosen in **Settings › Files › Save received files in** (`Downloads\Nectarlink` by default) and is automatically placed onto your Windows clipboard so you can press `Ctrl+V` straight into Word, Notion, Slack, email, or any image editor.
 
 ### 3. Phone as Speaker: Listening to PC Audio on Your Phone
@@ -99,6 +113,7 @@ To hear what your phone plays (music, videos, app sounds) through your PC's spea
 - If several phones are connected, select the phone’s tab on Home first. The toggle shows and controls that phone’s sound. Turning it on for another phone stops the previous phone’s sound.
 - With `Elevated` and the default playback setting, sharing usually starts right away. Otherwise your phone asks first, as it does for mirroring: tap the notification, then allow it. Android's prompt talks about sharing your screen, but only the sound goes to the PC.
 - It's the same sound mirroring sends: on Android 10 and newer, apps that allow their audio to be captured (most media and games). Calls aren't included.
+- The sound goes compressed (Opus), about 16 KB/s instead of 190 KB/s, when both apps are 0.1.7 or later and the phone runs Android 10 or later. That keeps it smooth over a slow connection or the relay. With an older app on either side, it goes uncompressed as before.
 - On Linux, the PC plays it with `pacat`, `pw-play` or `aplay` (in `pulseaudio-utils`, `pipewire-bin` or `alsa-utils`). With none of them, the PC says so and stops, rather than leave the phone sharing into nothing.
 - The phone's own volume buttons stay with the phone. With `Elevated` the PC's level doesn't follow the phone's volume, and without it the phone keeps playing the sound aloud.
 - Use **Volume** next to **Stop** in the phone's sharing banner to change the PC playback level. The chevron folds the slider, and the banner follows the PC's **Phone sound volume** slider.
@@ -153,8 +168,11 @@ Use your phone's microphone to record voice notes, interviews, or meeting memos 
 - **Phone as microphone** (`Settings › Sound and media` on PC): **Start** asks the phone for its microphone. **Output** picks where its sound plays: a virtual audio cable's input (picked by itself when there is one), or speakers to listen in.
 - **Microphone volume** (`Settings › Sound and media` on PC): How loud the phone's microphone plays. Phones come in quieter than a headset, so it starts at 150%.
 - **Virtual camera add-on** (`Settings › Camera` on PC): Registers or removes the `NectarLink Webcam` virtual camera on Windows (Media Foundation on Windows 11, DirectShow on Windows 10), or on a Mac installs or removes the `NectarLink Webcam` camera extension (needs a signed copy of NectarLink).
-- **Phone** (`Settings › Camera` on PC, shown when multiple phones are paired): Selects which paired phone is used for the webcam.
-- **Camera** (`Settings › Camera` on PC, default: **Back**): Selects the **Back** or **Front** phone lens.
+- **Source** (`Settings › Camera` on PC, default: **Camera**): Picks what streams to `NectarLink Webcam`: **Camera**, **Phone screen** (when **Screen mirroring** is on for the selected phone), **Video file** (Windows), or **PC window** (Windows and Linux X11).
+- **Phone** (`Settings › Camera` on PC, shown when multiple phones are paired and a phone source is selected): Selects which paired phone is used for the webcam.
+- **Camera** (`Settings › Camera` on PC, default: **Back**, shown for **Camera** source): Selects the **Back** or **Front** phone lens.
+- **Video file** (`Settings › Camera` on PC, shown for **Video file** source): Picks the local video file to loop into the webcam.
+- **Window** (`Settings › Camera` on PC, shown for **PC window** source): Picks an open desktop window to stream, with a **Refresh** button to update the list.
 - **Mirror image** (`Settings › Camera` on PC, default: **Off**): Flips the webcam video horizontally.
 - **Resolution** (`Settings › Camera` on PC, default: **720p**): Selects **720p**, **1080p**, or **4K** (`2160p`) webcam output.
 - **Voice recordings** (`Settings › Files` on PC, default format: **M4A**): Sets the destination folder (**Choose folder** / **Reset**; a folder that can't take files isn't saved, and NectarLink says why) and output format (**M4A**, **MP3**, **WAV**, or **FLAC**) for incoming voice recordings.
@@ -170,5 +188,6 @@ Use your phone's microphone to record voice notes, interviews, or meeting memos 
 
 - **4K Webcam Hardware Support**: 4K (`3840 x 2160`) webcam streaming requires a phone camera sensor and hardware encoder that support 4K 30 fps output, plus sufficient Wi-Fi or USB bandwidth. If a phone camera only supports up to 1080p, it streams at its highest supported resolution.
 - **8-Bit SDR Webcam Pipeline**: The webcam pipeline uses 8-bit SDR color (`NV12` / `RGB32` Media Foundation media types) for broad compatibility across Zoom, Teams, Meet, Chrome, and OBS; 10-bit HDR video is not used.
+- **Platform availability for local webcam sources**: **Video file** works on Windows (via Media Foundation), not on Linux or macOS. **PC window** works on Windows and Linux X11 sessions (not Wayland or macOS yet). Individual browser tab capture is not built in; share the browser window with **PC window** instead.
 - Windows asks for administrator approval when you register or remove the virtual camera add-on. The preview inside NectarLink runs with standard user permissions.
 - **Continuity Camera Request Expiry**: If you trigger **Take photo** or **Scan document** while your phone is offline, the queued request expires after **2 minutes** so your phone does not unexpectedly prompt for a photo hours later.

@@ -16,7 +16,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use super::image::{self, Bitmap};
@@ -29,7 +29,7 @@ pub enum Fingerprint {
     Image(u64),
 }
 
-type OnCopy = Box<dyn Fn(Clip) + Send + Sync>;
+type OnCopy = Box<dyn Fn(Clip, bool) + Send + Sync>;
 type WrittenRich = (String, Option<String>, Option<String>);
 
 static ON_COPY: OnceLock<OnCopy> = OnceLock::new();
@@ -179,7 +179,7 @@ pub(crate) fn seed_initial_clipboard() {
 /// written by NectarLink are passed to `on_copy`.
 pub fn start<F>(on_copy: F)
 where
-    F: Fn(Clip) + Send + Sync + 'static,
+    F: Fn(Clip, bool) + Send + Sync + 'static,
 {
     if ON_COPY.set(Box::new(on_copy)).is_err() {
         return;
@@ -210,7 +210,7 @@ where
 fn on_data_control_change() {
     let _ = std::thread::Builder::new().name("clipboard-changed".into()).spawn(|| {
         if let Some(on_copy) = ON_COPY.get() {
-            let _ = report_if_changed(read(), on_copy);
+            let _ = report_if_changed(read(), |clip| on_copy(clip, false));
         }
     });
 }
@@ -239,7 +239,7 @@ fn wayland_watch_loop() {
         if let Some(stdout) = child.stdout.take() {
             for _ in BufReader::new(stdout).lines().map_while(Result::ok) {
                 if let Some(on_copy) = ON_COPY.get() {
-                    let _ = report_if_changed(read(), on_copy);
+                    let _ = report_if_changed(read(), |clip| on_copy(clip, false));
                 }
             }
         }
@@ -284,7 +284,7 @@ fn watcher_loop() {
         last_seq = next_seq;
         let clip = read();
         if let Some(on_copy) = ON_COPY.get() {
-            let _ = report_if_changed(clip, on_copy);
+            let _ = report_if_changed(clip, |c| on_copy(c, false));
         }
     }
 }
@@ -337,6 +337,77 @@ fn is_gnome_wayland() -> bool {
 
 static NO_DATA_CONTROL: AtomicBool = AtomicBool::new(false);
 
+/// Maximum wall-clock wait for clipboard target listing or tool version checks.
+const CLIPBOARD_TARGETS_TIMEOUT: Duration = Duration::from_secs(3);
+/// Maximum wall-clock wait for clipboard MIME/text reads (large images included).
+const CLIPBOARD_READ_TIMEOUT: Duration = Duration::from_secs(5);
+/// Maximum wall-clock wait for clipboard write helpers (`wl-copy`, `xclip`, `xsel`).
+const CLIPBOARD_WRITE_TIMEOUT: Duration = Duration::from_secs(5);
+/// Upper bound on clipboard read output, matching `data_control::MAX_READ`.
+const MAX_CLIPBOARD_READ: usize = 64 << 20;
+
+/// Runs a clipboard read/probe CLI helper with `PR_SET_PDEATHSIG(SIGTERM)`, a
+/// bounded stdout read, and a wall-clock timeout, killing and reaping the child
+/// if it stalls or exceeds [`MAX_CLIPBOARD_READ`].
+fn run_clipboard_cmd(program: &str, args: &[&str], timeout: Duration) -> Option<Vec<u8>> {
+    use std::io::Read;
+    use std::os::unix::process::CommandExt;
+
+    let mut cmd = Command::new(program);
+    cmd.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
+    // SAFETY: `prctl(PR_SET_PDEATHSIG, SIGTERM)` is async-signal-safe.
+    unsafe {
+        cmd.pre_exec(|| {
+            let _ = libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM);
+            Ok(())
+        });
+    }
+    let mut child = cmd.spawn().ok()?;
+    let mut stdout = child.stdout.take()?;
+    let too_large = Arc::new(AtomicBool::new(false));
+    let reader_too_large = Arc::clone(&too_large);
+    let reader = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        let limit = (MAX_CLIPBOARD_READ as u64).saturating_add(1);
+        if (&mut stdout).take(limit).read_to_end(&mut buf).is_err() {
+            return None;
+        }
+        if buf.len() > MAX_CLIPBOARD_READ {
+            reader_too_large.store(true, Ordering::Release);
+            return None;
+        }
+        Some(buf)
+    });
+
+    let deadline = Instant::now() + timeout;
+    loop {
+        if too_large.load(Ordering::Acquire) {
+            let _ = child.kill();
+            let _ = child.wait();
+            return None;
+        }
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                let out = reader.join().ok().flatten()?;
+                return status.success().then_some(out);
+            }
+            Ok(None) => {
+                if Instant::now() >= deadline {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return None;
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            Err(_) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+        }
+    }
+}
+
 /// Whether wl-clipboard handles the clipboard. On Wayland only the focused
 /// window can use it through Qt, which still reports success for a write from
 /// the background that goes nowhere. wl-clipboard works from the background
@@ -349,14 +420,9 @@ fn wayland_helpers() -> bool {
         && !super::data_control::active()
         && !NO_DATA_CONTROL.load(Ordering::Acquire)
         && *INSTALLED.get_or_init(|| {
-            ["wl-copy", "wl-paste"].iter().all(|tool| {
-                Command::new(tool)
-                    .arg("--version")
-                    .stdout(Stdio::null())
-                    .stderr(Stdio::null())
-                    .status()
-                    .is_ok_and(|s| s.success())
-            })
+            ["wl-copy", "wl-paste"]
+                .iter()
+                .all(|tool| run_clipboard_cmd(tool, &["--version"], CLIPBOARD_TARGETS_TIMEOUT).is_some())
         })
 }
 
@@ -368,31 +434,33 @@ fn query_os_targets() -> Option<(bool, String)> {
     // and `wl-paste` maps a transient surface that steals window focus.
     if is_wayland()
         && !is_gnome_wayland()
-        && let Ok(out) = Command::new("wl-paste").arg("--list-types").output()
-        && out.status.success()
+        && let Some(out) = run_clipboard_cmd("wl-paste", &["--list-types"], CLIPBOARD_TARGETS_TIMEOUT)
     {
-        return Some((true, String::from_utf8_lossy(&out.stdout).into_owned()));
+        return Some((true, String::from_utf8_lossy(&out).into_owned()));
     }
     if std::env::var_os("DISPLAY").is_some()
-        && let Ok(out) =
-            Command::new("xclip").args(["-selection", "clipboard", "-t", "TARGETS", "-o"]).output()
-        && out.status.success()
+        && let Some(out) = run_clipboard_cmd(
+            "xclip",
+            &["-selection", "clipboard", "-t", "TARGETS", "-o"],
+            CLIPBOARD_TARGETS_TIMEOUT,
+        )
     {
-        return Some((false, String::from_utf8_lossy(&out.stdout).into_owned()));
+        return Some((false, String::from_utf8_lossy(&out).into_owned()));
     }
     None
 }
 
 fn read_os_mime(wayland: bool, mime: &str) -> Option<Vec<u8>> {
     if super::data_control::active() {
-        return super::data_control::read(mime);
+        let res = super::data_control::read(mime);
+        if res.is_some() || super::data_control::active() {
+            return res;
+        }
     }
     if wayland {
-        let out = Command::new("wl-paste").args(["--no-newline", "--type", mime]).output().ok()?;
-        out.status.success().then_some(out.stdout)
+        run_clipboard_cmd("wl-paste", &["--no-newline", "--type", mime], CLIPBOARD_READ_TIMEOUT)
     } else {
-        let out = Command::new("xclip").args(["-selection", "clipboard", "-t", mime, "-o"]).output().ok()?;
-        out.status.success().then_some(out.stdout)
+        run_clipboard_cmd("xclip", &["-selection", "clipboard", "-t", mime, "-o"], CLIPBOARD_READ_TIMEOUT)
     }
 }
 
@@ -417,32 +485,35 @@ fn clean_valid_utf8_text(bytes: Vec<u8>) -> Option<String> {
 
 fn read_os_plain_text(wayland: bool) -> Option<String> {
     if super::data_control::active() {
-        return ["text/plain;charset=utf-8", "text/plain", "UTF8_STRING"]
+        let res = ["text/plain;charset=utf-8", "text/plain", "UTF8_STRING"]
             .into_iter()
             .find_map(|mime| clean_valid_utf8_text(super::data_control::read(mime)?));
+        if res.is_some() || super::data_control::active() {
+            return res;
+        }
     }
     if wayland {
         for mime in ["text/plain;charset=utf-8", "text/plain", "UTF8_STRING"] {
-            if let Ok(out) = Command::new("wl-paste").args(["--no-newline", "--type", mime]).output()
-                && out.status.success()
-                && let Some(text) = clean_valid_utf8_text(out.stdout)
+            if let Some(out) =
+                run_clipboard_cmd("wl-paste", &["--no-newline", "--type", mime], CLIPBOARD_READ_TIMEOUT)
+                && let Some(text) = clean_valid_utf8_text(out)
             {
                 return Some(text);
             }
         }
     } else {
         for mime in ["UTF8_STRING", "text/plain;charset=utf-8", "text/plain", "STRING"] {
-            if let Ok(out) =
-                Command::new("xclip").args(["-selection", "clipboard", "-t", mime, "-o"]).output()
-                && out.status.success()
-                && let Some(text) = clean_valid_utf8_text(out.stdout)
+            if let Some(out) = run_clipboard_cmd(
+                "xclip",
+                &["-selection", "clipboard", "-t", mime, "-o"],
+                CLIPBOARD_READ_TIMEOUT,
+            ) && let Some(text) = clean_valid_utf8_text(out)
             {
                 return Some(text);
             }
         }
-        if let Ok(out) = Command::new("xsel").args(["--clipboard", "--output"]).output()
-            && out.status.success()
-            && let Some(text) = clean_valid_utf8_text(out.stdout)
+        if let Some(out) = run_clipboard_cmd("xsel", &["--clipboard", "--output"], CLIPBOARD_READ_TIMEOUT)
+            && let Some(text) = clean_valid_utf8_text(out)
         {
             return Some(text);
         }
@@ -484,6 +555,21 @@ pub(crate) fn is_copied_file_uri_text(text: &str) -> bool {
         }
     }
     found_file_uri
+}
+
+fn read_plain_text_fallback(
+    check_privacy: bool,
+    gnome_wayland: bool,
+    read_plain: impl FnOnce() -> Option<String>,
+) -> Option<Clip> {
+    if check_privacy || gnome_wayland {
+        return None;
+    }
+    let text = read_plain()?;
+    if is_copied_file_uri_text(&text) {
+        return Some(Clip::Empty);
+    }
+    Some(enrich_with_last_written_rich(text, None, None))
 }
 
 fn read_from_os(check_privacy: bool) -> Option<Clip> {
@@ -601,15 +687,10 @@ fn read_from_os(check_privacy: bool) -> Option<Clip> {
         return Some(Clip::Empty);
     }
 
-    if !is_gnome_wayland()
-        && let Some(text) = read_os_plain_text(is_wayland())
-    {
-        if is_copied_file_uri_text(&text) {
-            return Some(Clip::Empty);
-        }
-        return Some(enrich_with_last_written_rich(text, None, None));
-    }
-    None
+    // When privacy checks are enabled and MIME targets could not be queried,
+    // fail closed rather than falling back to a plain-text read without
+    // inspecting password-manager hints.
+    read_plain_text_fallback(check_privacy, is_gnome_wayland(), || read_os_plain_text(is_wayland()))
 }
 
 /// Empties the clipboard if `text` is still what's on it.
@@ -680,6 +761,12 @@ pub fn read() -> Clip {
     }
 }
 
+/// Like [`read`], also reporting whether the clip should skip clipboard
+/// history (always `false` on Linux, where clipboard owners aren't exposed).
+pub fn read_for_sync() -> (Clip, bool) {
+    (read(), false)
+}
+
 /// Like [`read`], but for an explicit paste (Ctrl+V in a mirror window),
 /// where the user asked to send whatever is on the clipboard right now,
 /// including items marked excluded from automatic clipboard monitoring.
@@ -727,6 +814,16 @@ fn write_text_marked(
     rtf: Option<&str>,
     private: bool,
 ) -> Result<Option<u64>, String> {
+    write_text_with(text, html, rtf, private, write_to_desktop)
+}
+
+fn write_text_with(
+    text: &str,
+    html: Option<&str>,
+    rtf: Option<&str>,
+    private: bool,
+    write: impl FnOnce(&str, Option<&str>, Option<&str>, bool) -> Result<Option<u64>, String>,
+) -> Result<Option<u64>, String> {
     let mut html_owned = html.filter(|s| !s.trim().is_empty()).map(str::to_owned);
     let mut rtf_owned = rtf.filter(|s| !s.trim().is_empty()).map(str::to_owned);
 
@@ -743,8 +840,19 @@ fn write_text_marked(
 
     let text_clip = Clip::Text { text: text.to_owned(), html: html_owned.clone(), rtf: rtf_owned.clone() };
 
-    // Update LAST_REPORTED and LAST_WRITTEN_RICH BEFORE touching the OS
-    // clipboard so the background watcher never echoes our own write back.
+    // The watcher ignores marked copies. For ordinary text it needs the
+    // fingerprint before the desktop announces our own write.
+    if private {
+        let mark = write(text, None, None, true)?;
+        *LAST_REPORTED.lock().unwrap_or_else(|e| e.into_inner()) = fingerprint(&text_clip);
+        *LAST_WRITTEN_RICH.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        *LAST_PRIVATE_TEXT.lock().unwrap_or_else(|e| e.into_inner()) = Some(text.to_owned());
+        *LAST_CLIP.lock().unwrap_or_else(|e| e.into_inner()) = Clip::Private;
+        if !cfg!(test) {
+            crate::mirror::note_remote_clipboard(text);
+        }
+        return Ok(mark);
+    }
     let previous = std::mem::replace(
         &mut *LAST_REPORTED.lock().unwrap_or_else(|e| e.into_inner()),
         fingerprint(&text_clip),
@@ -754,11 +862,7 @@ fn write_text_marked(
         *MAYBE_STALE.lock().unwrap_or_else(|e| e.into_inner()) = previous;
     }
 
-    if private {
-        *LAST_WRITTEN_RICH.lock().unwrap_or_else(|e| e.into_inner()) = None;
-        *LAST_PRIVATE_TEXT.lock().unwrap_or_else(|e| e.into_inner()) = Some(text.to_owned());
-        *LAST_CLIP.lock().unwrap_or_else(|e| e.into_inner()) = Clip::Private;
-    } else {
+    {
         *LAST_PRIVATE_TEXT.lock().unwrap_or_else(|e| e.into_inner()) = None;
         *LAST_WRITTEN_RICH.lock().unwrap_or_else(|e| e.into_inner()) =
             if html_owned.is_some() || rtf_owned.is_some() {
@@ -773,14 +877,18 @@ fn write_text_marked(
         crate::mirror::note_remote_clipboard(text);
     }
 
+    write(text, html_owned.as_deref(), rtf_owned.as_deref(), false)
+}
+
+fn write_to_desktop(
+    text: &str,
+    html: Option<&str>,
+    rtf: Option<&str>,
+    private: bool,
+) -> Result<Option<u64>, String> {
     if !cfg!(test)
         && super::data_control::active()
-        && let Some(mark) = super::data_control::write_owned(text_offers(
-            text,
-            html_owned.as_deref(),
-            rtf_owned.as_deref(),
-            private,
-        ))
+        && let Some(mark) = super::data_control::write_owned(text_offers(text, html, rtf, private))
     {
         return Ok(Some(mark));
     }
@@ -793,57 +901,108 @@ fn write_text_marked(
     }
 
     if !cfg!(test) && has_display_server() {
-        let html_str = html_owned.as_deref().unwrap_or("");
-        let rtf_str = rtf_owned.as_deref().unwrap_or("");
+        let html_str = html.unwrap_or("");
+        let rtf_str = rtf.unwrap_or("");
         if !crate::bridge::native::ffi::linux_clipboard_write_text(text, html_str, rtf_str, private) {
-            if private {
-                let _ = pipe_to_cmd("wl-copy", &["--sensitive"], text.as_bytes())
-                    .or_else(|_| pipe_to_cmd("wl-copy", &[], text.as_bytes()))
-                    .or_else(|_| pipe_to_cmd("xclip", &["-selection", "clipboard"], text.as_bytes()))
-                    .or_else(|_| pipe_to_cmd("xsel", &["--clipboard", "--input"], text.as_bytes()));
-            } else {
-                let _ = pipe_to_cmd("wl-copy", &[], text.as_bytes())
-                    .or_else(|_| pipe_to_cmd("xclip", &["-selection", "clipboard"], text.as_bytes()))
-                    .or_else(|_| pipe_to_cmd("xsel", &["--clipboard", "--input"], text.as_bytes()));
+            let written = fallback_writers(private)
+                .iter()
+                .any(|(program, args)| pipe_to_cmd(program, args, text.as_bytes()).is_ok());
+            if !written && private {
+                return Err("can't mark the clipboard copy as private".into());
             }
         }
+    } else if private && !cfg!(test) {
+        return Err("no clipboard available for a private copy".into());
     }
     Ok(None)
 }
 
+/// Command-line tools to try when the marked writes fail. Only `wl-copy --sensitive` can mark a
+/// password, so a private copy never falls back to a plain one that history managers keep.
+fn fallback_writers(private: bool) -> &'static [(&'static str, &'static [&'static str])] {
+    if private {
+        &[("wl-copy", &["--sensitive"])]
+    } else {
+        &[("wl-copy", &[]), ("xclip", &["-selection", "clipboard"]), ("xsel", &["--clipboard", "--input"])]
+    }
+}
+
+/// Longest edge (in pixels) for the `image/png` clipboard offer when the
+/// user opts into smaller PNG copies on Linux (#1352).
+const MAX_SMALLER_PNG_EDGE: u32 = 2048;
+
 pub fn write_image(mime: &str, bytes: &[u8]) -> Result<(), String> {
-    let bitmap: Bitmap = image::decode(bytes).map_err(|e| e.to_string())?;
-    let png = if mime == "image/png" && bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+    write_image_with_options(mime, bytes, crate::settings::smaller_copied_photo_png())
+}
+
+fn prepare_image_png(
+    mime: &str,
+    bytes: &[u8],
+    bitmap: &Bitmap,
+    smaller_png: bool,
+) -> Result<(Vec<u8>, u64), String> {
+    if smaller_png && bitmap.width.max(bitmap.height) > MAX_SMALLER_PNG_EDGE {
+        let scaled = image::scale_to(bitmap, MAX_SMALLER_PNG_EDGE);
+        let png = image::encode_png(&scaled).map_err(|e| e.to_string())?;
+        return Ok((png, fnv(&scaled.bgra)));
+    }
+    let png = if mime == "image/png" && bytes.starts_with(PNG_MAGIC) {
         bytes.to_vec()
     } else {
-        image::encode_png(&bitmap).map_err(|e| e.to_string())?
+        image::encode_png(bitmap).map_err(|e| e.to_string())?
     };
+    Ok((png, fnv(&bitmap.bgra)))
+}
+
+fn write_image_with_options(mime: &str, bytes: &[u8], smaller_png: bool) -> Result<(), String> {
+    let bitmap: Bitmap = image::decode(bytes).map_err(|e| e.to_string())?;
+    let (png, fingerprint_hash) = prepare_image_png(mime, bytes, &bitmap, smaller_png)?;
+    // A phone photo as PNG is many times bigger than its JPEG, and some apps
+    // stall pulling tens of megabytes over X11 (#1352). Apps that take JPEG
+    // get the original bytes instead: same pixels, nothing re-encoded.
+    let jpeg = original_jpeg(bytes);
 
     // Record fingerprint BEFORE updating the system clipboard.
-    *LAST_REPORTED.lock().unwrap_or_else(|e| e.into_inner()) = Some(Fingerprint::Image(fnv(&bitmap.bgra)));
+    *LAST_REPORTED.lock().unwrap_or_else(|e| e.into_inner()) = Some(Fingerprint::Image(fingerprint_hash));
     *LAST_WRITTEN_RICH.lock().unwrap_or_else(|e| e.into_inner()) = None;
     *LAST_PRIVATE_TEXT.lock().unwrap_or_else(|e| e.into_inner()) = None;
     *LAST_CLIP.lock().unwrap_or_else(|e| e.into_inner()) = Clip::Image(Image::Png(png.clone()));
 
-    if !cfg!(test)
-        && super::data_control::active()
-        && super::data_control::write(vec![("image/png".to_owned(), png.clone())])
-    {
+    if !cfg!(test) && super::data_control::active() && super::data_control::write(image_offers(&png, jpeg)) {
         return Ok(());
     }
 
+    // wl-copy offers one type per copy, so it gets the PNG every app takes.
     if !cfg!(test) && wayland_helpers() && pipe_to_cmd("wl-copy", &["--type", "image/png"], &png).is_ok() {
         return Ok(());
     }
 
     if !cfg!(test)
         && has_display_server()
-        && !crate::bridge::native::ffi::linux_clipboard_write_image_png(&png)
+        && !crate::bridge::native::ffi::linux_clipboard_write_image_png(&png, jpeg.unwrap_or_default())
     {
         let _ = pipe_to_cmd("wl-copy", &["--type", "image/png"], &png)
             .or_else(|_| pipe_to_cmd("xclip", &["-selection", "clipboard", "-t", "image/png"], &png));
     }
     Ok(())
+}
+
+const PNG_MAGIC: &[u8] = b"\x89PNG\r\n\x1a\n";
+
+/// `bytes` when they're a JPEG file, whatever type the caller named.
+fn original_jpeg(bytes: &[u8]) -> Option<&[u8]> {
+    bytes.starts_with(&[0xFF, 0xD8, 0xFF]).then_some(bytes)
+}
+
+/// An image as the types other apps ask for. The original JPEG comes first,
+/// so an app that takes the first image type it knows gets the small one.
+fn image_offers(png: &[u8], jpeg: Option<&[u8]>) -> Vec<(String, Vec<u8>)> {
+    let mut offers = Vec::with_capacity(2);
+    if let Some(jpeg) = jpeg {
+        offers.push(("image/jpeg".to_owned(), jpeg.to_vec()));
+    }
+    offers.push(("image/png".to_owned(), png.to_vec()));
+    offers
 }
 
 /// A text clip as the types other apps ask for, with the same privacy hints as
@@ -872,18 +1031,56 @@ fn text_offers(text: &str, html: Option<&str>, rtf: Option<&str>, private: bool)
     offers
 }
 
-fn pipe_to_cmd(program: &str, args: &[&str], bytes: &[u8]) -> std::io::Result<()> {
+fn pipe_to_cmd_timeout(program: &str, args: &[&str], bytes: &[u8], timeout: Duration) -> std::io::Result<()> {
     let mut child = Command::new(program)
         .args(args)
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()?;
-    if let Some(mut stdin) = child.stdin.take() {
-        stdin.write_all(bytes)?;
+    let mut stdin = child.stdin.take();
+    let payload = bytes.to_vec();
+    let writer =
+        std::thread::spawn(
+            move || {
+                if let Some(mut pipe) = stdin.take() { pipe.write_all(&payload) } else { Ok(()) }
+            },
+        );
+    let deadline = Instant::now() + timeout;
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                let write_res =
+                    writer.join().unwrap_or_else(|_| Err(std::io::Error::other("clipboard writer panicked")));
+                if status.success() && write_res.is_ok() {
+                    return Ok(());
+                }
+                return Err(write_res
+                    .err()
+                    .unwrap_or_else(|| std::io::Error::other("clipboard helper exited with error")));
+            }
+            Ok(None) => {
+                if Instant::now() >= deadline {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::TimedOut,
+                        "clipboard helper timed out",
+                    ));
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            Err(e) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(e);
+            }
+        }
     }
-    let status = child.wait()?;
-    if status.success() { Ok(()) } else { Err(std::io::Error::other("clipboard helper exited with error")) }
+}
+
+fn pipe_to_cmd(program: &str, args: &[&str], bytes: &[u8]) -> std::io::Result<()> {
+    pipe_to_cmd_timeout(program, args, bytes, CLIPBOARD_WRITE_TIMEOUT)
 }
 
 /// Converts a filesystem path into a percent-encoded `file:///...` URI suitable
@@ -1080,6 +1277,14 @@ pub(crate) fn decode_cf_rtf(bytes: &[u8]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn a_private_copy_never_falls_back_to_an_unmarked_tool() {
+        assert_eq!(super::fallback_writers(true), [("wl-copy", ["--sensitive"].as_slice())]);
+        let plain: Vec<_> = super::fallback_writers(false).iter().map(|(program, _)| *program).collect();
+        assert_eq!(plain, ["wl-copy", "xclip", "xsel"]);
+        assert!(super::fallback_writers(false).iter().all(|(_, args)| !args.contains(&"--sensitive")));
+    }
+
+    #[test]
     fn text_offers_carry_rich_types_and_private_hints() {
         let names = |offers: Vec<(String, Vec<u8>)>| offers.into_iter().map(|(m, _)| m).collect::<Vec<_>>();
         let plain = names(super::text_offers("hi", None, None, false));
@@ -1120,6 +1325,16 @@ mod tests {
         let encoded = encode_cf_rtf(rtf);
         assert_eq!(decode_cf_rtf(&encoded).as_deref(), Some(rtf));
         assert!(decode_cf_rtf(b"not rtf\0").is_none());
+    }
+
+    #[test]
+    fn failed_private_write_keeps_the_previous_copy() {
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        write("previous").unwrap();
+        let before = read();
+        assert!(write_text_with("new", None, None, true, |_, _, _, _| Err("busy".into())).is_err());
+        assert_eq!(read(), before);
+        assert!(!report_if_changed(before, |_| panic!("previous copy echoed")));
     }
 
     #[test]
@@ -1175,6 +1390,94 @@ mod tests {
         let read_png = read_image_png().expect("read_image_png");
         let decoded = image::decode(&read_png).expect("decode round-trip png");
         assert_eq!(decoded, bmp);
+    }
+
+    #[test]
+    fn a_jpeg_goes_out_as_its_own_bytes_before_the_png() {
+        let bmp = Bitmap { width: 4, height: 4, bgra: [0x42, 0x84, 0xC6, 0xFF].repeat(16) };
+        let jpeg = image::encode_jpeg(&bmp, 90).expect("encode jpeg");
+        let png = image::encode_png(&bmp).expect("encode png");
+
+        let offers = image_offers(&png, original_jpeg(&jpeg));
+        let types: Vec<&str> = offers.iter().map(|(mime, _)| mime.as_str()).collect();
+        assert_eq!(types, ["image/jpeg", "image/png"]);
+        assert_eq!(offers[0].1, jpeg);
+        assert_eq!(offers[1].1, png);
+    }
+
+    #[test]
+    fn a_png_or_other_image_goes_out_as_png_only() {
+        let bmp = Bitmap { width: 4, height: 4, bgra: [0x42, 0x84, 0xC6, 0xFF].repeat(16) };
+        let png = image::encode_png(&bmp).expect("encode png");
+        assert_eq!(original_jpeg(&png), None);
+        // A HEIC or WebP named image/jpeg by its caller isn't a JPEG.
+        assert_eq!(original_jpeg(b"\0\0\0\x18ftypheic"), None);
+        assert_eq!(original_jpeg(b"RIFF\0\0\0\0WEBPVP8 "), None);
+        assert_eq!(image_offers(&png, None), [("image/png".to_owned(), png.clone())]);
+    }
+
+    #[test]
+    fn a_jpeg_written_reads_back_as_png() {
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let bmp = Bitmap { width: 8, height: 8, bgra: [0x42, 0x84, 0xC6, 0xFF].repeat(64) };
+        let jpeg = image::encode_jpeg(&bmp, 90).expect("encode jpeg");
+        write_image("image/jpeg", &jpeg).expect("write image");
+        let read_png = read_image_png().expect("read_image_png");
+        assert!(read_png.starts_with(PNG_MAGIC));
+        let decoded = image::decode(&read_png).expect("decode png");
+        assert_eq!((decoded.width, decoded.height), (8, 8));
+    }
+
+    #[test]
+    fn smaller_png_option_scales_only_png_offer_and_keeps_original_jpeg() {
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        // Wide strip exceeding 2048 px on the longest edge while keeping encode fast.
+        let wide = Bitmap { width: 2400, height: 16, bgra: [0x30, 0x60, 0x90, 0xFF].repeat(2400 * 16) };
+        let jpeg = image::encode_jpeg(&wide, 90).expect("encode jpeg");
+        let decoded_wide = image::decode(&jpeg).expect("decode jpeg");
+
+        // Off (default): full-size PNG and original JPEG.
+        let (full_png, _) = prepare_image_png("image/jpeg", &jpeg, &decoded_wide, false).expect("full png");
+        let full_decoded = image::decode(&full_png).expect("decode full png");
+        assert_eq!((full_decoded.width, full_decoded.height), (2400, 16));
+
+        // On: only image/png is scaled to longest edge <= 2048 px; JPEG stays exact original bytes.
+        let (small_png, small_fp) =
+            prepare_image_png("image/jpeg", &jpeg, &decoded_wide, true).expect("small png");
+        let small_decoded = image::decode(&small_png).expect("decode small png");
+        assert_eq!(small_decoded.width, MAX_SMALLER_PNG_EDGE);
+        assert_eq!(small_decoded.height, 13);
+        assert_eq!(small_fp, fnv(&small_decoded.bgra));
+
+        let offers = image_offers(&small_png, original_jpeg(&jpeg));
+        assert_eq!(offers[0].0, "image/jpeg");
+        assert_eq!(offers[0].1, jpeg, "JPEG offer stays the original full-resolution bytes");
+        assert_eq!(offers[1].0, "image/png");
+        assert_eq!(offers[1].1, small_png);
+
+        // Portrait photo exceeding 2048 px scales height to 2048 px.
+        let tall = Bitmap { width: 16, height: 2400, bgra: [0x20, 0x40, 0x80, 0xFF].repeat(16 * 2400) };
+        let tall_png = image::encode_png(&tall).expect("encode tall png");
+        let (scaled_tall_png, _) =
+            prepare_image_png("image/png", &tall_png, &tall, true).expect("scaled tall png");
+        let scaled_tall = image::decode(&scaled_tall_png).expect("decode scaled tall png");
+        assert_eq!((scaled_tall.width, scaled_tall.height), (13, MAX_SMALLER_PNG_EDGE));
+
+        // Already at or below 2048 px: untouched even when the setting is on.
+        let exact = Bitmap { width: 2048, height: 16, bgra: [0x10, 0x20, 0x30, 0xFF].repeat(2048 * 16) };
+        let exact_png = image::encode_png(&exact).expect("encode exact png");
+        let (kept_png, _) = prepare_image_png("image/png", &exact_png, &exact, true).expect("kept png");
+        assert_eq!(kept_png, exact_png);
+
+        // Full write_image_with_options records the scaled PNG fingerprint so the watcher won't echo it.
+        write_image_with_options("image/jpeg", &jpeg, true).expect("write smaller image");
+        let read_png = read_image_png().expect("read_image_png");
+        let read_bmp = image::decode(&read_png).expect("decode read png");
+        assert_eq!((read_bmp.width, read_bmp.height), (MAX_SMALLER_PNG_EDGE, 13));
+        assert_eq!(
+            *LAST_REPORTED.lock().unwrap_or_else(|e| e.into_inner()),
+            Some(Fingerprint::Image(fnv(&read_bmp.bgra)))
+        );
     }
 
     #[test]
@@ -1247,6 +1550,32 @@ mod tests {
 
         let gnome_targets = "text/plain\nx-gnome-privacy-hint\n";
         assert!(is_private_offer(gnome_targets));
+    }
+
+    #[test]
+    fn plain_text_fallback_skips_read_when_privacy_check_required() {
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let mut called = false;
+        let clip = read_plain_text_fallback(true, false, || {
+            called = true;
+            Some("fallback secret".into())
+        });
+        assert_eq!(clip, None);
+        assert!(!called, "plain-text fallback must not read when MIME targets are unavailable");
+
+        let mut called_gnome = false;
+        let gnome_clip = read_plain_text_fallback(false, true, || {
+            called_gnome = true;
+            Some("fallback plain".into())
+        });
+        assert_eq!(gnome_clip, None);
+        assert!(!called_gnome);
+
+        let allowed = read_plain_text_fallback(false, false, || Some("fallback plain".into()));
+        assert_eq!(allowed, Some(Clip::Text { text: "fallback plain".into(), html: None, rtf: None }));
+
+        let file_uri = read_plain_text_fallback(false, false, || Some("file:///tmp/example.txt".into()));
+        assert_eq!(file_uri, Some(Clip::Empty));
     }
 
     #[test]
@@ -1340,5 +1669,29 @@ mod tests {
         out.extend_from_slice(rtf.as_bytes());
         out.push(0);
         out
+    }
+
+    #[test]
+    fn clipboard_helper_reads_large_output_and_bounds_hanging_tools() {
+        // Large output (> 128 KiB pipe buffer) must succeed without deadlocking.
+        let large = run_clipboard_cmd(
+            "/bin/sh",
+            &["-c", "dd if=/dev/zero bs=4096 count=40 2>/dev/null"],
+            Duration::from_secs(3),
+        )
+        .expect("large helper output");
+        assert_eq!(large.len(), 4096 * 40);
+
+        // Hanging read helper times out promptly and is killed/reaped.
+        let started = Instant::now();
+        assert!(run_clipboard_cmd("/bin/sh", &["-c", "sleep 30"], Duration::from_millis(80)).is_none());
+        assert!(started.elapsed() < Duration::from_secs(2));
+
+        // Hanging write helper times out promptly and is killed/reaped.
+        let started = Instant::now();
+        let err = pipe_to_cmd_timeout("/bin/sh", &["-c", "sleep 30"], b"payload", Duration::from_millis(80))
+            .unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::TimedOut);
+        assert!(started.elapsed() < Duration::from_secs(2));
     }
 }

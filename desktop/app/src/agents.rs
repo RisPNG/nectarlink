@@ -23,7 +23,10 @@ use nectarlink_actions::{
 };
 use nectarlink_core::{DeviceId, MediaPlayer, NodeEvent, Notification, PowerAction};
 use serde_json::{Value, json};
-use tokio::{net::TcpListener, sync::oneshot};
+use tokio::{
+    net::TcpListener,
+    sync::{Semaphore, oneshot},
+};
 
 use crate::{
     core_host,
@@ -36,8 +39,12 @@ use crate::{
 pub const DEFAULT_PORT: u16 = 53321;
 /// How long reading a request may take.
 const READ_TIMEOUT: Duration = Duration::from_secs(5);
+/// How long writing a response may take.
+const WRITE_TIMEOUT: Duration = Duration::from_secs(5);
 /// How long a call may take, confirmation included.
 const CALL_TIMEOUT: Duration = Duration::from_secs(60);
+/// Maximum concurrent accepted connections handled at once.
+const MAX_CONCURRENT_CONNECTIONS: usize = 64;
 
 struct Agents {
     gateway: Arc<Gateway>,
@@ -282,6 +289,7 @@ fn serve(listener: std::net::TcpListener, gateway: Arc<Gateway>) -> std::io::Res
     listener.set_nonblocking(true)?;
     let port = listener.local_addr()?.port();
     let (stop_tx, mut stop_rx) = oneshot::channel::<()>();
+    let permits = Arc::new(Semaphore::new(MAX_CONCURRENT_CONNECTIONS));
     core_host::spawn(async move {
         let listener = match TcpListener::from_std(listener) {
             Ok(l) => l,
@@ -295,8 +303,13 @@ fn serve(listener: std::net::TcpListener, gateway: Arc<Gateway>) -> std::io::Res
                 _ = &mut stop_rx => break,
                 accepted = listener.accept() => {
                     let Ok((mut stream, _)) = accepted else { continue };
+                    let Ok(permit) = permits.clone().try_acquire_owned() else {
+                        drop(stream);
+                        continue;
+                    };
                     let gateway = gateway.clone();
                     tokio::spawn(async move {
+                        let _permit = permit;
                         let Ok(Ok(Some(req))) = tokio::time::timeout(READ_TIMEOUT, read_http_request(&mut stream)).await else {
                             return;
                         };
@@ -304,7 +317,11 @@ fn serve(listener: std::net::TcpListener, gateway: Arc<Gateway>) -> std::io::Res
                             Ok(r) => r,
                             Err(_) => (504, "Gateway Timeout", ActionError::new(Code::Timeout, "It took too long.").to_json()),
                         };
-                        let _ = write_json_response(&mut stream, status, reason, &body).await;
+                        let _ = tokio::time::timeout(
+                            WRITE_TIMEOUT,
+                            write_json_response(&mut stream, status, reason, &body),
+                        )
+                        .await;
                     });
                 }
             }
@@ -486,7 +503,7 @@ impl ActionHost for DesktopHost {
         let client = request.client.clone();
         lock(&self.pending).push(Pending { request, answer: tx });
         core_host::host().hub.changed(Changes::REMOTE);
-        notify_user(&client, &title);
+        crate::platform::toast::show(confirm_toast(&id, &client, &title));
         let pending = self.pending.clone();
         Box::pin(async move {
             let answer = tokio::time::timeout(Duration::from_secs(expires_s), rx).await;
@@ -499,6 +516,8 @@ impl ActionHost for DesktopHost {
             if lock(&pending).len() != before {
                 core_host::host().hub.changed(Changes::REMOTE);
             }
+            // Answered, expired or closed: its toast has nothing left to ask.
+            crate::platform::toast::remove(TOAST_GROUP, &confirm_toast_key(&id));
             decision
         })
     }
@@ -672,22 +691,44 @@ impl ActionHost for DesktopHost {
     }
 }
 
-/// A toast, so the user notices a request while the window is hidden.
-fn notify_user(client: &str, title: &str) {
-    crate::platform::toast::show(crate::platform::toast::Toast {
-        device: String::new(),
-        key: "agent-confirm".into(),
+/// The toast group of agent confirmations. A device ID is 52 characters, so
+/// it can't be one.
+pub const TOAST_GROUP: &str = "agents";
+
+/// Action button on a confirmation toast: opens NectarLink to the confirmation
+/// window. Allowing and denying stay in the app, never on the toast.
+pub const ACTION_OPEN: &str = "open";
+
+/// The toast key of confirmation `id`: one toast per request, so each goes
+/// when its own request ends.
+fn confirm_toast_key(id: &str) -> String {
+    format!("confirm:{id}")
+}
+
+/// A toast, so the user notices a request while the window is hidden. It
+/// only points to the app: allowing stays in the confirmation window.
+fn confirm_toast(id: &str, client: &str, title: &str) -> crate::platform::toast::Toast {
+    crate::platform::toast::Toast {
+        device: TOAST_GROUP.into(),
+        key: confirm_toast_key(id),
         title: crate::i18n::tr!("Agents", "%1 is asking", client),
         body: crate::i18n::tr!("Agents", "%1. Open NectarLink to allow or deny it.", title),
         attribution: "NectarLink".into(),
         icon: None,
         image: None,
-        actions: Vec::new(),
+        // Linux servers already offer an "Open" default action for every
+        // notification; a second one would show twice.
+        actions: if cfg!(target_os = "linux") {
+            Vec::new()
+        } else {
+            vec![(ACTION_OPEN.into(), crate::i18n::tr!("Notifications", "Open"))]
+        },
         reply: None,
         silent: false,
         progress: None,
         call: false,
-    });
+        persistent: true,
+    }
 }
 
 // ---- For Settings and the confirmation window ----
@@ -917,9 +958,36 @@ mod tests {
     use crate::state::{AppRule, AppState};
 
     use super::{
-        Gate, HiddenKeys, agent_may_run, bind, filter_event, tile_details, visible_notification_history,
-        visible_notifications,
+        ACTION_OPEN, Gate, HiddenKeys, TOAST_GROUP, agent_may_run, bind, confirm_toast, filter_event,
+        tile_details, visible_notification_history, visible_notifications,
     };
+
+    /// #1347: the toast had no group, so Linux dropped it, and nothing took
+    /// it down once the request ended. It now stays on screen until answered
+    /// or ended, with only an Open button pointing back to the app.
+    #[test]
+    fn confirmation_toast_has_its_own_group_and_key() {
+        let first = confirm_toast("cf_1", "Claude", "Lock the PC");
+        let second = confirm_toast("cf_2", "Claude", "Lock the PC");
+        assert_eq!(first.device, TOAST_GROUP);
+        assert!(!first.device.trim().is_empty() && !first.key.trim().is_empty());
+        assert!(first.device.parse::<DeviceId>().is_err(), "can't be taken for a device");
+        assert_ne!(first.key, second.key, "each request has its own toast");
+        assert!(first.persistent, "stays on screen until answered or ended");
+        assert!(!first.call);
+        if cfg!(target_os = "linux") {
+            assert!(first.actions.is_empty(), "the server's default action opens the app");
+        } else {
+            assert_eq!(
+                first.actions.len(),
+                1,
+                "only opens the app; allowing stays in the confirmation window"
+            );
+            assert_eq!(first.actions[0].0, ACTION_OPEN);
+            assert!(!first.actions[0].1.is_empty());
+        }
+        assert!(first.reply.is_none(), "allowing stays in the app");
+    }
 
     /// #1277: Windows can hold 53321 for Hyper-V, WSL or Docker, or another
     /// app can; agent access then takes any free port instead of none.

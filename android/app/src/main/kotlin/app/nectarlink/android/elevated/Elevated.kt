@@ -121,6 +121,10 @@ object Elevated {
     private const val WIRELESS_DECLINED = "wireless_debugging_declined"
     /** Stopped on purpose ([held]), kept so a restart of the app doesn't undo it. */
     private const val HELD = "held"
+    /** What Elevated gave that the user may also give in Android's settings ([GiveBack.Shared] keys). */
+    private const val GAVE = "gave"
+    /** How long the helper may take over one command that turning Elevated off gives back. */
+    private const val GIVE_BACK_MS = 5_000L
     /** How long after the helper starts the compile waits, so Android has recorded which code starting up uses. */
     private const val COMPILE_AFTER_MS = 2 * 60_000L
 
@@ -218,7 +222,7 @@ object Elevated {
     private fun fileExists(path: String) = runCatching { java.io.File(path).exists() }.getOrDefault(false)
 
     /** Whether the user set Elevated up through root. */
-    private fun usesRoot() = isRootAvailable() && prefs().getBoolean(ROOT, false)
+    private fun usesRoot() = prefs().getBoolean(ROOT, false) && isRootAvailable()
 
     /** Whether the user set Elevated up through Shizuku. */
     fun usesShizuku(): Boolean = prefs().getBoolean(SHIZUKU, false)
@@ -336,9 +340,9 @@ object Elevated {
         scope.launch {
             client.clipboardEvents.collect { event ->
                 if (event.isSensitive) {
-                    onSensitiveCopied(event.text)
+                    onSensitiveCopied(event.text, 0L)
                 } else {
-                    onClipboardChanged(event.text, event.html)
+                    onClipboardChanged(event.text, event.html, 0L)
                 }
             }
         }
@@ -1177,9 +1181,14 @@ object Elevated {
         return start()
     }
 
-    /** What the shell grants NectarLink once, before the helper starts (however it starts). */
+    /**
+     * What the shell grants NectarLink once, before the helper starts (however it starts).
+     * Notes what of it the user could have given in Android's settings but hadn't
+     * ([noteGiven]), which the helper gives as it starts too ([InputServer.startGrants]).
+     */
     private fun grants(): List<String> = buildList {
         val pkg = context.packageName
+        val giving = mutableListOf<GiveBack.Shared>()
         // Turning wireless debugging back on later is NectarLink's to do (in the Play build,
         // only once the user turned on something that writes secure settings).
         if (needsSecureSettings() &&
@@ -1210,13 +1219,43 @@ object Elevated {
         // Lets PCs toggle Do Not Disturb / silent mode and screen brightness without extra prompts.
         if (context.getSystemService(android.app.NotificationManager::class.java)?.isNotificationPolicyAccessGranted == false) {
             add("cmd notification allow_dnd $pkg")
+            giving += GiveBack.Shared.DoNotDisturb
         }
         if (!Settings.System.canWrite(context)) {
             add("appops set $pkg WRITE_SETTINGS allow")
+            giving += GiveBack.Shared.WriteSettings
         }
         // Pause for banking apps sees which app is in front; only for those using it.
-        if (BankingPause.apps(context).isNotEmpty() && !BankingPause.hasUsageAccess(context)) {
+        if (BuildConfig.BANKING_PAUSE && BankingPause.apps(context).isNotEmpty() && !BankingPause.hasUsageAccess(context)) {
             add("appops set $pkg GET_USAGE_STATS allow")
+            giving += GiveBack.Shared.UsageAccess
+        }
+        noteGiven(giving)
+    }
+
+    /** Notes [given] as Elevated's to give back when the user turns it off ([giveBack]). */
+    private fun noteGiven(given: Collection<GiveBack.Shared>) {
+        if (given.isEmpty()) return
+        val noted = prefs().getStringSet(GAVE, null).orEmpty()
+        prefs().edit { putStringSet(GAVE, noted + given.map { it.key }) }
+    }
+
+    /**
+     * Gives back, through the running helper, what Elevated granted NectarLink
+     * ([GiveBack.commands]): the user turned Elevated off. Each command waits for the
+     * helper to say it ran, so the helper stops only after the last. True when the
+     * helper was there for all of them (one that didn't work, such as an app-op an older
+     * Android lacks, goes to the log); false without it, when nothing can run them: see [forget].
+     */
+    private suspend fun giveBack(): Boolean = withContext(Dispatchers.IO) {
+        lock.withLock {
+            val writer = input ?: return@withLock false
+            val given = prefs().getStringSet(GAVE, null).orEmpty()
+            for (cmd in GiveBack.commands(context.packageName, Build.VERSION.SDK_INT, given)) {
+                if (!ackedWriteTo(writer, GIVE_BACK_MS) { seq -> "CW $seq $cmd" }) Log.i(TAG, "giving back didn't work: $cmd")
+            }
+            // The helper went away on the way: what's noted stays noted.
+            input === writer
         }
     }
 
@@ -1283,8 +1322,41 @@ object Elevated {
                         helperHeard = android.os.SystemClock.uptimeMillis()
                         return@forEach
                     }
+                    if (line.startsWith("CR\t")) {
+                        // `CR\t<seq>\tempty|clip\t...`: one-shot clipboard read (#1315).
+                        parseClipboardReadReply(line)?.let { (seq, result) ->
+                            clipReads.remove(seq)?.complete(result)
+                        }
+                        helperHeard = android.os.SystemClock.uptimeMillis()
+                        return@forEach
+                    }
+                    if (line.startsWith(CallAudio.SAYS)) {
+                        // What happens to a call's sound, at info: the helper's own output
+                        // doesn't reach this log on every phone or way of starting it (#1428).
+                        Log.i(TAG, "helper: ${line.removePrefix(CallAudio.SAYS)}")
+                        return@forEach
+                    }
+                    if (line.startsWith(CallAudio.ENDED)) {
+                        val why = line.removePrefix(CallAudio.ENDED)
+                        callAudioEnded.set(why)
+                        Log.i(TAG, "the helper ended the call's sound: $why")
+                        return@forEach
+                    }
                     if (line.startsWith("FI ") || line.startsWith("FP ")) {
                         pointerReplies.offer(line)
+                        return@forEach
+                    }
+                    if (line == InputServer.PICKUP) {
+                        // Picking the phone up lights its screen, dark for a PC (#1424).
+                        // Never in the Play build, whose helper doesn't say it.
+                        if (!BuildConfig.PLAY) pickupSocket = local
+                        notifyChange()
+                        return@forEach
+                    }
+                    if (line == InputServer.LIT) {
+                        // Picked up, or put to sleep, while dark: the helper won't darken it again.
+                        screenOffRequested = false
+                        onScreenLitHere()
                         return@forEach
                     }
                     if (line == "BLOCKED") {
@@ -1305,8 +1377,13 @@ object Elevated {
                         } else {
                             null
                         }
+                        val timestampMs = parts.getOrNull(4)?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
                         if (text.isNotBlank()) {
-                            if (parts.getOrNull(3) == "1") onSensitiveCopied(text) else onClipboardChanged(text, html)
+                            if (parts.getOrNull(3) == "1") {
+                                onSensitiveCopied(text, timestampMs)
+                            } else {
+                                onClipboardChanged(text, html, timestampMs)
+                            }
                         }
                     }
                 }
@@ -1314,7 +1391,9 @@ object Elevated {
             if (socket === local) {
                 input = null
                 helper = null
+                pickupSocket = null
                 shizukuActive = false
+                clipReads.values.forEach { it.complete(ClipboardRead.Unavailable) }
                 runCatching { local.close() }
                 helperEnded()
                 if (_state.value is State.Running) _state.value = idleState()
@@ -1504,14 +1583,23 @@ object Elevated {
         notifyChange()
     }
 
-    /** Forgets the pairing (the user turned Elevated off). */
+    /**
+     * Forgets the pairing (the user turned Elevated off), after giving back what Elevated
+     * granted while its helper still runs ([giveBack]). With no helper running nothing can
+     * run it, and none starts while Elevated is off, except, outside Play, one a PC on USB
+     * starts, which grants it all again as it starts. What Elevated noted it gave stays
+     * noted until it's given back.
+     */
     suspend fun forget() {
+        app.nectarlink.android.ui.Disclosures.forgetElevated(context)
         cancelRetry()
+        val gaveBack = giveBack()
         stop()
         prefs().edit {
             putBoolean(PAIRED, false)
             putBoolean(ROOT, false)
             putBoolean(SHIZUKU, false)
+            if (gaveBack) remove(GAVE)
         }
         runCatching { adb?.close() }
         adb = null
@@ -1535,12 +1623,32 @@ object Elevated {
         _changes.tryEmit(Unit)
     }
 
-    /** Told when the shell helper observes a primary clipboard change in the background: `(text, html)`. */
-    @Volatile var onClipboardChanged: (String, String?) -> Unit = { _, _ -> }
-    @Volatile var onSensitiveCopied: (String) -> Unit = {}
+    /** Told when the shell helper observes a primary clipboard change in the background: `(text, html, timestampMs)`. */
+    @Volatile var onClipboardChanged: (String, String?, Long) -> Unit = { _, _, _ -> }
+    @Volatile var onSensitiveCopied: (String, Long) -> Unit = { _, _ -> }
 
     /** The phone refuses the helper's taps and keys (Xiaomi, until USB debugging (Security settings) is on). */
     @Volatile var onInputBlocked: () -> Unit = {}
+
+    /** Told when the phone was picked up while its screen was dark for a PC, and the helper lit it (#1424). */
+    @Volatile var onScreenLitHere: () -> Unit = {}
+
+    /** The helper's connection that said picking the phone up lights its screen ([InputServer.PICKUP]). */
+    @Volatile private var pickupSocket: java.net.Socket? = null
+
+    /**
+     * Whether touching the phone lights its screen while it's dark for a PC
+     * (#1424): the shell helper runs, connected, and can read the phone's
+     * touchscreen. Not through the system service, which doesn't watch for
+     * it, nor in the Play build ([HelperOffers.screenPickup]).
+     */
+    val watchesPickup: Boolean
+        get() = HelperOffers.screenPickup(
+            play = BuildConfig.PLAY,
+            connected = input != null,
+            helperSaid = pickupSocket.let { it != null && it === socket },
+            serviceDarkens = activeService(NectarlinkServiceContract.CAP_DISPLAY_POWER) != null,
+        )
 
     /** Whether it did, since the helper started. */
     private val inputRefusal = InputRefusal()
@@ -1847,6 +1955,7 @@ object Elevated {
      * call. Null, with the helper's reason logged, if it can't.
      */
     fun openCallAudio(): ElevatedCallAudioStream? {
+        callAudioEnded.set(null)
         val client = activeService(NectarlinkServiceContract.CAP_CALL_AUDIO)
         if (client != null) {
             val pfd = client.openCallAudio() ?: return null
@@ -1871,6 +1980,15 @@ object Elevated {
      */
     @Volatile var callAudioSupported: Boolean = false
         private set
+
+    /** Why the helper last ended a call's sound by itself ([CallAudio.ENDED]), until the next opens. */
+    private val callAudioEnded = java.util.concurrent.atomic.AtomicReference<String?>()
+
+    /**
+     * Why the helper ended the call's sound it carried by itself, once: null when
+     * it didn't say (the connection closed, or the system service carried it).
+     */
+    fun takeCallAudioEnded(): String? = callAudioEnded.getAndSet(null)
 
     private fun checkCallAudio() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
@@ -1911,11 +2029,15 @@ object Elevated {
 
     /** Lets NectarLink see which app is in front (for Pause for banking apps); false if Elevated isn't running. */
     fun grantUsageAccess(): Boolean {
+        if (!BuildConfig.BANKING_PAUSE) return false
         val client = activeService()
         if (client != null) {
             return client.provisionAppPermissions(context.packageName)
         }
-        return runCommand("appops set ${context.packageName} GET_USAGE_STATS allow")
+        val had = BankingPause.hasUsageAccess(context)
+        return runCommand("appops set ${context.packageName} GET_USAGE_STATS allow").also { sent ->
+            if (sent && !had) noteGiven(listOf(GiveBack.Shared.UsageAccess))
+        }
     }
 
     /**
@@ -1933,6 +2055,49 @@ object Elevated {
 
     private val ackedWriteSeq = java.util.concurrent.atomic.AtomicLong()
     private val ackedWrites = java.util.concurrent.ConcurrentHashMap<Long, java.util.concurrent.CompletableFuture<Boolean>>()
+    private val clipReads = java.util.concurrent.ConcurrentHashMap<Long, java.util.concurrent.CompletableFuture<ClipboardRead>>()
+
+    /** Result of a one-shot clipboard read through the shell helper (#1315). */
+    sealed interface ClipboardRead {
+        data class Clip(
+            val text: String,
+            val html: String?,
+            val sensitive: Boolean,
+            val own: Boolean,
+            val timestampMs: Long,
+        ) : ClipboardRead
+
+        data object Empty : ClipboardRead
+        data object Unavailable : ClipboardRead
+    }
+
+    /** Parses a `CR\t<seq>\t...` reply from [InputServer], or null when malformed. */
+    internal fun parseClipboardReadReply(line: String): Pair<Long, ClipboardRead>? {
+        val parts = line.split('\t')
+        if (parts.size < 3 || parts[0] != "CR") return null
+        val seq = parts[1].toLongOrNull() ?: return null
+        return when (parts[2]) {
+            "empty" -> seq to ClipboardRead.Empty
+            "clip" -> {
+                if (parts.size < 8) return null
+                val decoder = java.util.Base64.getDecoder()
+                val text = runCatching {
+                    String(decoder.decode(parts[3]), Charsets.UTF_8)
+                }.getOrNull() ?: return null
+                if (text.isBlank()) return seq to ClipboardRead.Empty
+                val html = parts[4].takeIf(String::isNotEmpty)?.let { b64 ->
+                    runCatching { String(decoder.decode(b64), Charsets.UTF_8) }
+                        .getOrNull()
+                        ?.takeIf(String::isNotBlank)
+                }
+                val sensitive = parts[5] == "1"
+                val own = parts[6] == "1"
+                val timestampMs = parts[7].toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+                seq to ClipboardRead.Clip(text, html, sensitive, own, timestampMs)
+            }
+            else -> null
+        }
+    }
 
     /**
      * Sends [line] (with the number of this change first) to the helper and waits up to
@@ -1972,7 +2137,7 @@ object Elevated {
         val local = socket ?: return@withContext
         val writer = input ?: return@withContext
         val now = android.os.SystemClock.uptimeMillis()
-        if (!HelperLiveness.due(now, helperHeard, awaiting = ackedWrites.isNotEmpty())) return@withContext
+        if (!HelperLiveness.due(now, helperHeard, awaiting = ackedWrites.isNotEmpty() || clipReads.isNotEmpty())) return@withContext
         if (!checkingHelper.compareAndSet(false, true)) return@withContext
         try {
             var missed = 0
@@ -2030,10 +2195,12 @@ object Elevated {
 
     /** Runs an allowed shell command through the Elevated helper or system service. */
     fun runCommand(command: String): Boolean {
-        val requiredCap = SystemServiceBridge.requiredCapability(command, context.packageName)
-        val client = activeService(requiredCap)
-        if (client != null && SystemServiceBridge.executeCommand(client, command, context.packageName)) {
-            return true
+        if (BuildConfig.SERVICES_ADDON) {
+            val requiredCap = SystemServiceBridge.requiredCapability(command, context.packageName)
+            val client = activeService(requiredCap)
+            if (client != null && SystemServiceBridge.executeCommand(client, command, context.packageName)) {
+                return true
+            }
         }
         val writer = input ?: return false
         return send(writer, "C $command")
@@ -2053,6 +2220,26 @@ object Elevated {
         val writer = input ?: return false
         val b64 = android.util.Base64.encodeToString(text.toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP)
         return send(writer, "X $b64")
+    }
+
+    /**
+     * Reads the phone's current clipboard once through the shell helper (#1315).
+     * Returns [ClipboardRead.Unavailable] when the helper isn't running, doesn't
+     * answer within [CLIPBOARD_READ_MS], or on the main thread.
+     */
+    fun readClipboard(): ClipboardRead {
+        val writer = input ?: return ClipboardRead.Unavailable
+        if (Looper.myLooper() == Looper.getMainLooper()) return ClipboardRead.Unavailable
+        val seq = ackedWriteSeq.incrementAndGet()
+        val done = java.util.concurrent.CompletableFuture<ClipboardRead>()
+        clipReads[seq] = done
+        try {
+            if (!sendNow(writer, "BR $seq")) return ClipboardRead.Unavailable
+            return runCatching { done.get(CLIPBOARD_READ_MS, java.util.concurrent.TimeUnit.MILLISECONDS) }
+                .getOrDefault(ClipboardRead.Unavailable)
+        } finally {
+            clipReads.remove(seq)
+        }
     }
 
     /**
@@ -2194,6 +2381,59 @@ object Elevated {
         InputServer.MANAGE_DONE -> ManageReply.DONE
         InputServer.MANAGE_REFUSED -> ManageReply.REFUSED
         else -> ManageReply.FAILED
+    }
+
+    /** One of the main user's apps as the helper lists them for a PC's System apps (#762). */
+    data class AllApp(
+        val pkg: String,
+        val label: String,
+        val system: Boolean,
+        val removed: Boolean,
+        val off: Boolean,
+        val noLauncher: Boolean,
+    )
+
+    /** An `ALLAPPS` line ([InputServer.allAppLine]), or null when it isn't one. */
+    internal fun parseAllAppLine(line: String): AllApp? {
+        val parts = line.split('\t', limit = 3)
+        if (parts.size < 2) return null
+        val pkg = parts[0].takeIf { PACKAGE.matches(it) } ?: return null
+        val marks = parts[1].takeIf { it == "-" || it.all { c -> c in "sron" } } ?: return null
+        return AllApp(
+            pkg = pkg,
+            label = parts.getOrNull(2)?.trim().orEmpty(),
+            system = 's' in marks,
+            removed = 'r' in marks,
+            off = 'o' in marks,
+            noLauncher = 'n' in marks,
+        )
+    }
+
+    /**
+     * Every app of the phone's main user, through the shell helper (#762):
+     * preinstalled ones, ones without an icon, turned off and removed ones.
+     * Null when the helper isn't running or didn't answer.
+     */
+    fun listAllApps(): List<AllApp>? {
+        if (BuildConfig.PLAY) return null
+        val (port, token) = helper ?: return null
+        return runCatching {
+            HelperProof.open(port, token, "ALLAPPS", PROOF_MS)
+                .apply { soTimeout = ALL_APPS_TIMEOUT_MS }
+                .use { socket ->
+                    val out = ArrayList<AllApp>()
+                    val seen = HashSet<String>()
+                    val reader = socket.getInputStream().bufferedReader(Charsets.UTF_8)
+                    while (out.size < InputServer.MAX_ALL_APPS) {
+                        val line = reader.readLine() ?: break
+                        parseAllAppLine(line)?.takeIf { seen.add(it.pkg) }?.let(out::add)
+                    }
+                    out
+                }
+        }.onFailure {
+            // Never a package: which apps a phone has is the user's business.
+            Log.w(TAG, "can't list every app: ${it.javaClass.simpleName}")
+        }.getOrNull()
     }
 
     /** Monotonic counter incremented each time a helper process connects. */
@@ -2344,12 +2584,16 @@ object Elevated {
     private const val POINTER_START_MS = 5_000L
     private const val POINTER_WHERE_MS = 2_000L
     private const val SECONDARY_APPS_TIMEOUT_MS = 5_000
+    /** How long the helper gets to list and name every app (#762); the PC waits 30 s. */
+    private const val ALL_APPS_TIMEOUT_MS = 25_000
     private const val MAX_APP_USER = 100_000
     private const val MAX_SECONDARY_APPS_LINES = 4096
     /** Changing the phone's messages is a few shell commands, and a long conversation takes a while. */
     private const val SMS_WRITE_MS = 30_000L
     /** Setting the clipboard is one call; a helper that takes longer is stuck or gone. */
     private const val CLIPBOARD_WRITE_MS = 2_000L
+    /** Reading the clipboard is one call; a helper that takes longer is stuck or gone. */
+    private const val CLIPBOARD_READ_MS = 2_000L
 
     private val keys = mapOf(
         "back" to KeyEvent.KEYCODE_BACK,

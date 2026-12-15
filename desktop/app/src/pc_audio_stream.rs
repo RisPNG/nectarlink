@@ -18,6 +18,18 @@ fn pick_target(
     }
 }
 
+/// Whether a running capture for `wanted` should stop so the worker can
+/// switch to a newly requested target `current` that is currently online.
+/// Offline and unknown devices never displace working playback.
+#[cfg_attr(not(any(windows, target_os = "linux", target_os = "macos")), allow(dead_code))]
+fn should_switch_target(
+    wanted: Option<nectarlink_core::DeviceId>,
+    current: Option<nectarlink_core::DeviceId>,
+    online: &[nectarlink_core::DeviceId],
+) -> bool {
+    current != wanted && current.is_some_and(|t| online.contains(&t))
+}
+
 /// The recorders tried in turn for this PC's sound on Linux: PulseAudio's
 /// `parec`, then PipeWire's `pw-record`.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
@@ -102,6 +114,10 @@ mod mixer {
     pub(super) const DEFAULT_QUANTUM_TICKS: u64 = 100_000;
     const ALIGN_WAIT: Duration = Duration::from_millis(20);
     pub(super) const MAX_SUBTRACTORS: usize = 8;
+    /// The most packets a subtracted stream keeps waiting for the main one,
+    /// about 640 ms: while the main stream sends nothing (silent or stalled),
+    /// nothing drains them, and older ones would be passed over anyway.
+    const MAX_REF_PACKETS: usize = 64;
 
     /// Returns whether `pid` equals `ancestor` or descends from it through `parents`.
     pub(super) fn is_self_or_descendant(mut pid: u32, ancestor: u32, parents: &HashMap<u32, u32>) -> bool {
@@ -208,6 +224,14 @@ mod mixer {
             let entry = self.refs.entry(pid).or_default();
             entry.seen_any = true;
             entry.packets.push_back(QuantumPacket { qpc, arrived: now, samples });
+            while entry.packets.len() > MAX_REF_PACKETS {
+                entry.packets.pop_front();
+            }
+        }
+
+        #[cfg(test)]
+        pub(super) fn waiting_refs(&self, pid: u32) -> usize {
+            self.refs.get(&pid).map_or(0, |queue| queue.packets.len())
         }
 
         pub(super) fn retain_refs(&mut self, active_pids: &HashSet<u32>) {
@@ -273,6 +297,22 @@ mod tests {
         assert_eq!(pick_target(Some(a), &[b]), None);
         assert_eq!(pick_target(None, &[b, a]), Some(b));
         assert_eq!(pick_target(None, &[]), None);
+    }
+
+    #[test]
+    fn target_switch_requires_changed_and_currently_online_peer() {
+        use super::should_switch_target;
+        let (a, b, unknown) = (DeviceId([1; 32]), DeviceId([2; 32]), DeviceId([9; 32]));
+        // Newly online phone requesting audio switches even if it wasn't in the initial peer list.
+        assert!(should_switch_target(Some(a), Some(b), &[a, b]));
+        assert!(should_switch_target(None, Some(b), &[a, b]));
+        // Offline or unknown requested target must not displace working playback.
+        assert!(!should_switch_target(Some(a), Some(b), &[a]));
+        assert!(!should_switch_target(Some(a), Some(unknown), &[a]));
+        // Unchanged or cleared target does not trigger a switch.
+        assert!(!should_switch_target(Some(a), Some(a), &[a, b]));
+        assert!(!should_switch_target(Some(a), None, &[a, b]));
+        assert!(!should_switch_target(None, None, &[a, b]));
     }
 
     #[test]
@@ -371,6 +411,23 @@ mod tests {
         mixer.push_ref(42, 1_300_000, vec![0.1], t0 + Duration::from_millis(50));
         assert_eq!(mixer.pop_ready(t0 + Duration::from_millis(50)), Some(vec![0.2, -0.2]));
     }
+
+    #[test]
+    fn a_silent_main_stream_leaves_a_bounded_queue_of_subtracted_sound() {
+        use super::mixer::QuantumMixer;
+        use std::{collections::HashSet, time::Instant};
+
+        let mut mixer = QuantumMixer::new();
+        let t0 = Instant::now();
+        mixer.retain_refs(&HashSet::from([42]));
+        for n in 0..10_000u64 {
+            mixer.push_ref(42, n * 100_000, vec![0.1, -0.1], t0);
+        }
+        assert_eq!(mixer.waiting_refs(42), 64);
+        // The main stream comes back: the newest subtracted sound still lines up.
+        mixer.push_main(9_999 * 100_000, vec![0.5, -0.5], t0);
+        assert_eq!(mixer.pop_ready(t0), Some(vec![0.4, -0.4]));
+    }
 }
 
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
@@ -421,8 +478,8 @@ mod imp {
 
     /// Enables or disables PC-to-phone audio loopback streaming.
     pub fn set_enabled(enabled: bool) {
-        let prev = ENABLED.swap(enabled, Ordering::SeqCst);
-        if enabled && !prev && core_host::node().is_some() {
+        ENABLED.store(enabled, Ordering::SeqCst);
+        if enabled && core_host::node().is_some() {
             ensure_worker();
         }
     }
@@ -580,17 +637,71 @@ mod imp {
         }
     }
 
+    /// Clears the worker latch when dropped so an unwinding worker never
+    /// leaves PC audio streaming permanently wedged.
+    struct WorkerRunningGuard(&'static AtomicBool);
+
+    impl Drop for WorkerRunningGuard {
+        fn drop(&mut self) {
+            self.0.store(false, Ordering::SeqCst);
+        }
+    }
+
     fn ensure_worker() {
         if WORKER_RUNNING.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst).is_err() {
             return;
         }
-        std::thread::Builder::new()
-            .name("nectarlink-pc-audio-loopback".into())
-            .spawn(|| {
-                run_loopback_worker();
-                WORKER_RUNNING.store(false, Ordering::SeqCst);
-            })
-            .ok();
+        let spawned = std::thread::Builder::new().name("nectarlink-pc-audio-loopback".into()).spawn(|| {
+            let _running = WorkerRunningGuard(&WORKER_RUNNING);
+            run_loopback_worker();
+        });
+        if let Err(e) = spawned {
+            WORKER_RUNNING.store(false, Ordering::SeqCst);
+            tracing::warn!(error = %e, "can't start PC audio loopback worker");
+        }
+    }
+
+    fn online_peers(node: &nectarlink_core::Node) -> Vec<nectarlink_core::DeviceId> {
+        node.paired_devices()
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|d| matches!(d.link, nectarlink_core::LinkState::Online { .. }))
+            .map(|d| d.id)
+            .collect()
+    }
+
+    /// Watches for requested target changes and checks current online
+    /// eligibility so a newly online phone can take over while offline or
+    /// unknown requests never displace working playback.
+    struct TargetWatch {
+        wanted: Option<nectarlink_core::DeviceId>,
+        last_checked: Option<nectarlink_core::DeviceId>,
+        checked_at: std::time::Instant,
+    }
+
+    impl TargetWatch {
+        fn new(wanted: Option<nectarlink_core::DeviceId>) -> Self {
+            Self { wanted, last_checked: wanted, checked_at: std::time::Instant::now() }
+        }
+
+        fn should_switch(&mut self, node: &nectarlink_core::Node) -> bool {
+            let current = target();
+            if current == self.wanted {
+                self.last_checked = current;
+                return false;
+            }
+            let Some(next) = current else {
+                self.last_checked = None;
+                return false;
+            };
+            if self.last_checked == Some(next) && self.checked_at.elapsed() < Duration::from_secs(1) {
+                return false;
+            }
+            self.last_checked = Some(next);
+            self.checked_at = std::time::Instant::now();
+            let online = online_peers(node);
+            super::should_switch_target(self.wanted, Some(next), &online)
+        }
     }
 
     /// Formats a PulseAudio/PipeWire sink name into its monitor source name.
@@ -701,18 +812,13 @@ mod imp {
             std::thread::sleep(Duration::from_millis(500));
             return Run::NoPhone;
         };
-        let peers: Vec<_> = node
-            .paired_devices()
-            .unwrap_or_default()
-            .into_iter()
-            .filter(|d| matches!(d.link, nectarlink_core::LinkState::Online { .. }))
-            .map(|d| d.id)
-            .collect();
-        let wanted = *TARGET.lock().unwrap_or_else(|e| e.into_inner());
+        let peers = online_peers(&node);
+        let wanted = target();
         let Some(peer) = super::pick_target(wanted, &peers) else {
             std::thread::sleep(Duration::from_millis(500));
             return Run::NoPhone;
         };
+        let mut target_watch = TargetWatch::new(wanted);
 
         let monitor = resolve_default_monitor_source();
         let rate: u32 = 48_000;
@@ -774,7 +880,7 @@ mod imp {
         let mut run = Run::Failed;
 
         while is_enabled() {
-            if target() != wanted && target().is_some_and(|t| peers.contains(&t)) {
+            if target_watch.should_switch(&node) {
                 run = Run::Done;
                 break;
             }
@@ -997,18 +1103,13 @@ mod imp {
     fn capture_and_stream_once(permission_warned: bool) -> Result<(), MacLoopbackError> {
         let node =
             core_host::node().ok_or_else(|| MacLoopbackError::Other("core node not running".into()))?;
-        let peers: Vec<_> = node
-            .paired_devices()
-            .unwrap_or_default()
-            .into_iter()
-            .filter(|d| matches!(d.link, nectarlink_core::LinkState::Online { .. }))
-            .map(|d| d.id)
-            .collect();
-        let wanted = *TARGET.lock().unwrap_or_else(|e| e.into_inner());
+        let peers = online_peers(&node);
+        let wanted = target();
         let Some(peer) = super::pick_target(wanted, &peers) else {
             std::thread::sleep(Duration::from_millis(500));
             return Ok(());
         };
+        let mut target_watch = TargetWatch::new(wanted);
 
         // Avoid repeatedly invoking ScreenCaptureKit while Screen Recording permission is still missing.
         // SAFETY: `CGPreflightScreenCaptureAccess` is thread-safe and takes no arguments.
@@ -1074,7 +1175,7 @@ mod imp {
         let _guard = MacStreamGuard(handle);
 
         while is_enabled() && !stopped.load(Ordering::Acquire) {
-            if target() != wanted && target().is_some_and(|t| peers.contains(&t)) {
+            if target_watch.should_switch(&node) {
                 break;
             }
             std::thread::sleep(Duration::from_millis(50));
@@ -1296,6 +1397,25 @@ mod imp {
                 return Err("GetMixFormat returned null".into());
             }
             let mix = *mix_ptr;
+            // The phone plays up to 96 kHz, and the samples go as captured: a
+            // faster output (a 192 kHz DAC) would play slow and low there. Ask
+            // Windows to convert to 48 kHz instead; as before if it can't.
+            if converts_to_48k(mix.nSamplesPerSec) {
+                match loopback_48k_float(&device) {
+                    Ok((client, capture)) => {
+                        CoTaskMemFree(Some(mix_ptr.cast()));
+                        return Ok(CaptureStream {
+                            client,
+                            capture,
+                            rate: 48_000,
+                            channels: 2,
+                            bits_per_sample: 32,
+                            is_process_loopback: false,
+                        });
+                    }
+                    Err(e) => tracing::info!(error = %e, "can't capture the output at 48 kHz"),
+                }
+            }
             let rate = mix.nSamplesPerSec.clamp(8_000, 96_000);
             let channels = mix.nChannels.max(1) as usize;
             let bits_per_sample = mix.wBitsPerSample;
@@ -1313,6 +1433,49 @@ mod imp {
             let capture: IAudioCaptureClient = client.GetService().map_err(|e| e.to_string())?;
             client.Start().map_err(|e| e.to_string())?;
             Ok(CaptureStream { client, capture, rate, channels, bits_per_sample, is_process_loopback: false })
+        }
+    }
+
+    /// Whether an output playing at `native_rate` is captured converted to
+    /// 48 kHz: more than the phone's 96 kHz.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    fn converts_to_48k(native_rate: u32) -> bool {
+        native_rate > 96_000
+    }
+
+    /// A loopback capture of `device` that Windows converts to 48 kHz float stereo.
+    #[cfg(windows)]
+    fn loopback_48k_float(
+        device: &windows::Win32::Media::Audio::IMMDevice,
+    ) -> windows::core::Result<(IAudioClient, IAudioCaptureClient)> {
+        use windows::Win32::Media::Audio::{
+            AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM, AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY,
+        };
+        let format = WAVEFORMATEX {
+            wFormatTag: WAVE_FORMAT_IEEE_FLOAT_TAG,
+            nChannels: 2,
+            nSamplesPerSec: 48_000,
+            nAvgBytesPerSec: 48_000 * 8,
+            nBlockAlign: 8,
+            wBitsPerSample: 32,
+            cbSize: 0,
+        };
+        // SAFETY: shared-mode loopback capture of a format we own, on a client of its own.
+        unsafe {
+            let client: IAudioClient = device.Activate(CLSCTX_ALL, None)?;
+            client.Initialize(
+                AUDCLNT_SHAREMODE_SHARED,
+                AUDCLNT_STREAMFLAGS_LOOPBACK
+                    | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM
+                    | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY,
+                100_000,
+                0,
+                &format,
+                None,
+            )?;
+            let capture: IAudioCaptureClient = client.GetService()?;
+            client.Start()?;
+            Ok((client, capture))
         }
     }
 
@@ -1608,20 +1771,15 @@ mod imp {
     #[cfg(windows)]
     fn capture_and_stream_once() -> Result<(), String> {
         let node = core_host::node().ok_or_else(|| "core node not running".to_owned())?;
-        let peers: Vec<_> = node
-            .paired_devices()
-            .unwrap_or_default()
-            .into_iter()
-            .filter(|d| matches!(d.link, nectarlink_core::LinkState::Online { .. }))
-            .map(|d| d.id)
-            .collect();
-        let wanted = *TARGET.lock().unwrap_or_else(|e| e.into_inner());
+        let peers = online_peers(&node);
+        let wanted = target();
         let Some(peer) = super::pick_target(wanted, &peers) else {
             // No phone plays it: this PC's speakers do (#1082).
             crate::pc_mute::release();
             std::thread::sleep(Duration::from_millis(500));
             return Ok(());
         };
+        let mut target_watch = TargetWatch::new(wanted);
 
         let without_own = crate::platform::audio_out::playing();
         // This PC goes quiet while the phone plays its sound (#1082), unless
@@ -1668,8 +1826,8 @@ mod imp {
         'capture: while is_enabled() {
             std::thread::sleep(Duration::from_millis(2));
             // Another phone asked for the sound (it watches the PC's playback):
-            // start over for that one.
-            if target() != wanted && target().is_some_and(|t| peers.contains(&t)) {
+            // start over for that one once it is online.
+            if target_watch.should_switch(&node) {
                 break 'capture;
             }
             // NectarLink started or stopped playing a phone's sound here: capture
@@ -1781,6 +1939,14 @@ mod imp {
     #[cfg(test)]
     mod tests {
         use super::*;
+
+        #[test]
+        fn outputs_faster_than_the_phone_plays_are_captured_at_48k() {
+            assert!(converts_to_48k(192_000));
+            assert!(converts_to_48k(176_400));
+            assert!(!converts_to_48k(96_000));
+            assert!(!converts_to_48k(48_000));
+        }
 
         /// Plays a tone too quiet to hear and checks what each capture picks up:
         /// everything sees it, the one for Phone as speaker doesn't. Needs a sound
@@ -1925,6 +2091,25 @@ mod imp {
             let encoded_i16 = enhancer.encode_stereo_i16(&i16s, 2);
             assert_eq!(encoded_i16.len(), 2 * 4);
             assert!(encoded_i16.iter().any(|&b| b != 0));
+        }
+
+        #[test]
+        fn worker_running_guard_clears_latch_on_normal_return_and_unwind() {
+            static TEST_LATCH: AtomicBool = AtomicBool::new(false);
+            TEST_LATCH.store(true, Ordering::SeqCst);
+            {
+                let _guard = WorkerRunningGuard(&TEST_LATCH);
+                assert!(TEST_LATCH.load(Ordering::SeqCst));
+            }
+            assert!(!TEST_LATCH.load(Ordering::SeqCst));
+
+            TEST_LATCH.store(true, Ordering::SeqCst);
+            let unwound = std::panic::catch_unwind(|| {
+                let _guard = WorkerRunningGuard(&TEST_LATCH);
+                panic!("simulated worker panic");
+            });
+            assert!(unwound.is_err());
+            assert!(!TEST_LATCH.load(Ordering::SeqCst));
         }
     }
 }

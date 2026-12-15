@@ -20,6 +20,7 @@ const KEEP_DAYS = 400;
 
 const PLATFORMS = ["windows", "linux", "macos", "android"];
 const CHANNELS = ["stable", "nightly", "dev"];
+const CANARY = /^\d{1,3}\.\d{1,3}\.\d{1,4}-nightly\.\d{1,10}\+canary\.[a-f0-9]{7}$/;
 const VERSION = /^\d{1,3}\.\d{1,3}\.\d{1,4}(-[0-9A-Za-z.]{1,20})?$/;
 const TEXT = /^[0-9A-Za-z ._()+/-]{0,60}$/;
 const NAME = /^[a-z][a-z0-9_]{0,23}$/;
@@ -43,7 +44,7 @@ export function parsePing(value: unknown): Ping | string {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return "not an object";
   const v = value as Record<string, unknown>;
   if (v.v !== 1) return "v";
-  if (typeof v.app !== "string" || !VERSION.test(v.app)) return "app";
+  if (typeof v.app !== "string" || (!VERSION.test(v.app) && !CANARY.test(v.app))) return "app";
   if (typeof v.channel !== "string" || !CHANNELS.includes(v.channel)) return "channel";
   if (typeof v.platform !== "string" || !PLATFORMS.includes(v.platform)) return "platform";
   if (typeof v.os !== "string" || !TEXT.test(v.os)) return "os";
@@ -65,7 +66,7 @@ export function parsePing(value: unknown): Ping | string {
       features[feature][code] = n;
     }
   }
-  const ping: Ping = { app: v.app, channel: v.channel, platform: v.platform, os: v.os.trim(), hardware: hardware.trim(), features };
+  const ping: Ping = { app: v.app, channel: CANARY.test(v.app) ? "canary" : v.channel, platform: v.platform, os: v.os.trim(), hardware: hardware.trim(), features };
   if (typeof v.id === "string") ping.id = v.id;
   return ping;
 }
@@ -77,7 +78,17 @@ export async function installHash(key: string, id: string): Promise<string> {
   return hex(new Uint8Array(await crypto.subtle.sign("HMAC", hmac, encode(id))));
 }
 
-export async function receivePing(request: Request, env: Env, now: number, sender: string): Promise<Response> {
+/** The sender's address hashed with today's random salt, which is deleted tomorrow. */
+export async function senderHash(env: Env, day: string, ip: string): Promise<string> {
+  const fresh = hex(crypto.getRandomValues(new Uint8Array(32)));
+  await env.DB.prepare("INSERT OR IGNORE INTO salts (day, salt) VALUES (?1, ?2)").bind(day, fresh).run();
+  const row = await env.DB.prepare("SELECT salt FROM salts WHERE day = ?1").bind(day).first<{ salt: string }>();
+  return hex(await sha256(`${row?.salt ?? fresh}|${ip}`));
+}
+
+export async function receivePing(request: Request, env: Env, now: number): Promise<Response> {
+  const declared = Number(request.headers.get("content-length") ?? "0");
+  if (declared > MAX_PING) return json(413, { error: "size" });
   const raw = new Uint8Array(await request.arrayBuffer());
   if (raw.length > MAX_PING) return json(413, { error: "size" });
   const proofBits = Math.min(PING_BITS, Number(env.POW_BITS));
@@ -86,7 +97,7 @@ export async function receivePing(request: Request, env: Env, now: number, sende
   }
   let value: unknown;
   try {
-    value = JSON.parse(new TextDecoder().decode(raw));
+    value = JSON.parse(new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(raw));
   } catch {
     return json(400, { error: "json" });
   }
@@ -94,6 +105,7 @@ export async function receivePing(request: Request, env: Env, now: number, sende
   if (typeof ping === "string") return json(400, { error: ping });
 
   const day = new Date(now * 1000).toISOString().slice(0, 10);
+  const sender = await senderHash(env, day, request.headers.get("cf-connecting-ip") ?? "");
   const seen = await env.DB.prepare("SELECT count FROM pingers WHERE day = ?1 AND hash = ?2")
     .bind(day, sender)
     .first<{ count: number }>();

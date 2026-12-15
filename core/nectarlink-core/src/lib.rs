@@ -7,6 +7,7 @@
 //! `docs/architecture/core-api.md` for the design.
 
 mod actions;
+pub mod backup;
 pub mod beacon;
 pub mod bluetooth;
 mod call_audio;
@@ -65,6 +66,7 @@ pub mod unlock;
 pub mod usb;
 mod usb_net;
 pub mod wallpaper;
+pub mod web_share;
 pub mod webcam;
 pub mod whats_new;
 
@@ -77,6 +79,10 @@ pub const PC_SHUTDOWN: &str = nectarlink_protocol::messages::pc_power::SHUTDOWN;
 pub const PC_RESTART: &str = nectarlink_protocol::messages::pc_power::RESTART;
 /// A PC can turn its screens off on a paired phone's request.
 pub const PC_SCREEN_OFF: &str = nectarlink_protocol::messages::pc_power::SCREEN_OFF;
+/// Whether this build plays a phone's sound sent as Opus: the `opus` feature,
+/// which brings the decoder (#1043). An app offers [`MIRROR_AUDIO_OPUS`] only
+/// when it does, or the phone's Opus sound would end as a format it can't play.
+pub const PLAYS_OPUS: bool = cfg!(feature = "opus");
 pub use calls::CallCommand;
 pub use clip_kind::{
     ClipKind, ClipSuggestion, classify_clip, maps_web_url, percent_encode, tracking_search_url,
@@ -135,13 +141,13 @@ pub use nectarlink_protocol::{
         PhoneToggles, PhotoAlbum, PhotoItem, PhotoNew as Photo, PhotoThumb, PointerAt, PointerEdge,
         PointerMove, PointerScreen, PowerLevel, ScreenCorners, ScreenRect, ScreenShape, SmsAttachment,
         SmsMessage, SmsPart, SmsThread, StorageChanged, StorageDelete, StorageEntries, StorageEntry,
-        StorageList, StorageMkdir, StorageRead, StorageReadMeta, StorageRename, StorageWriteAccept,
-        StorageWriteDone, StorageWriteOffer, TaskNotify, TouchAction, WatchFile, WebcamConfig, WebcamStart,
-        app_key, app_manage,
+        StorageList, StorageMkdir, StorageRead, StorageReadMeta, StorageRename, StorageThumb,
+        StorageThumbData, StorageWriteAccept, StorageWriteDone, StorageWriteOffer, TaskNotify, TouchAction,
+        WatchFile, WebcamConfig, WebcamStart, app_key, app_manage,
         calls::{
             AUDIO as CALLS_AUDIO, AUDIO_RATE as CALLS_AUDIO_RATE, AUDIO_TEST as CALLS_AUDIO_TEST,
             CONTROL as CALLS_CONTROL, DIAL as CALLS_DIAL, IN_CALL as CALLS_IN_CALL, LOG as CALLS_LOG,
-            SHOW as CALLS_SHOW, SIMS as CALLS_SIMS, STATE as CALLS_STATE,
+            SHOW as CALLS_SHOW, SILENCED as CALLS_SILENCED, SIMS as CALLS_SIMS, STATE as CALLS_STATE,
         },
         contacts::{READ as CONTACTS_READ, SHOW as CONTACTS_SHOW},
         continuity_camera::{
@@ -153,10 +159,11 @@ pub use nectarlink_protocol::{
         media_watch::{MAX_READ as MEDIA_WATCH_MAX_READ, STREAM as MEDIA_STREAM, WATCH as MEDIA_WATCH},
         mic::{LISTEN as MIC_LISTEN, STREAM as MIC_STREAM},
         mirror::{
-            APP_MANAGE as MIRROR_APP_MANAGE, APP_PROFILES as MIRROR_APP_PROFILES, AUDIO as MIRROR_AUDIO,
+            APP_LIST_ALL as MIRROR_APP_LIST_ALL, APP_MANAGE as MIRROR_APP_MANAGE,
+            APP_PROFILES as MIRROR_APP_PROFILES, AUDIO as MIRROR_AUDIO,
             AUDIO_CAPTURE_COPY as MIRROR_AUDIO_CAPTURE_COPY,
             AUDIO_CAPTURE_DEVICE as MIRROR_AUDIO_CAPTURE_DEVICE,
-            AUDIO_CAPTURE_MEDIA_ONLY as MIRROR_AUDIO_CAPTURE_MEDIA_ONLY,
+            AUDIO_CAPTURE_MEDIA_ONLY as MIRROR_AUDIO_CAPTURE_MEDIA_ONLY, AUDIO_OPUS as MIRROR_AUDIO_OPUS,
             AUDIO_PLAYBACK as MIRROR_AUDIO_PLAYBACK, AV1 as MIRROR_AV1, CAPTURE as MIRROR_CAPTURE,
             CAPTURE_SOUND as MIRROR_CAPTURE_SOUND, DISPLAYS as MIRROR_DISPLAYS, H264 as MIRROR_H264,
             H265 as MIRROR_H265, HEVC as MIRROR_HEVC, INPUT as MIRROR_INPUT, LISTEN as MIRROR_LISTEN,
@@ -168,8 +175,11 @@ pub use nectarlink_protocol::{
             NOTICE_PC_LOCKED as MIRROR_NOTICE_PC_LOCKED,
             NOTICE_PC_SECURE_SCREEN as MIRROR_NOTICE_PC_SECURE_SCREEN,
             NOTICE_PHONE_SOUND_STOPPED as MIRROR_NOTICE_PHONE_SOUND_STOPPED,
-            NOTIFICATION_LINK as MIRROR_NOTIFICATION_LINK, PCM as MIRROR_PCM, PEN as MIRROR_PEN,
-            POINTER as MIRROR_POINTER, SCREEN as MIRROR_SCREEN, SOUND as MIRROR_SOUND,
+            NOTICE_SCREEN_LIT_ALERT as MIRROR_NOTICE_SCREEN_LIT_ALERT,
+            NOTICE_SCREEN_LIT_HERE as MIRROR_NOTICE_SCREEN_LIT_HERE,
+            NOTIFICATION_LINK as MIRROR_NOTIFICATION_LINK, OPUS as MIRROR_OPUS,
+            OPUS_RATE as MIRROR_OPUS_RATE, PCM as MIRROR_PCM, PEN as MIRROR_PEN, POINTER as MIRROR_POINTER,
+            SCREEN as MIRROR_SCREEN, SCREEN_PICKUP as MIRROR_SCREEN_PICKUP, SOUND as MIRROR_SOUND,
             SOUND_ROUTES as MIRROR_SOUND_ROUTES, TOUCH_MULTI as MIRROR_TOUCH_MULTI, VIEW as MIRROR_VIEW,
             VIRTUAL_DISPLAY as MIRROR_VIRTUAL_DISPLAY, VOLUME as MIRROR_VOLUME, WINDOWS as MIRROR_WINDOWS,
         },
@@ -187,7 +197,10 @@ pub use nectarlink_protocol::{
             MAX_ATTACHMENTS as SMS_MAX_ATTACHMENTS, MAX_DELETE as SMS_MAX_DELETE, READ as SMS_READ,
             SEND as SMS_SEND, SHOW as SMS_SHOW, SIMS as SMS_SIMS,
         },
-        storage::{MOUNT as STORAGE_MOUNT, READ as STORAGE_READ, WRITE as STORAGE_WRITE},
+        storage::{
+            MAX_THUMB_BYTES as STORAGE_MAX_THUMB_BYTES, MOUNT as STORAGE_MOUNT, READ as STORAGE_READ,
+            THUMB as STORAGE_THUMB, THUMB_PX as STORAGE_THUMB_PX, WRITE as STORAGE_WRITE,
+        },
         task_notify, toggle_ids,
         toggles::{
             BLUETOOTH as TOGGLES_BLUETOOTH, BRIGHTNESS as TOGGLES_BRIGHTNESS, DND as TOGGLES_DND,
@@ -199,7 +212,7 @@ pub use nectarlink_protocol::{
         webcam::{
             ADDON_VCAM as WEBCAM_ADDON_VCAM, CAMERA_BACK as WEBCAM_CAMERA_BACK,
             CAMERA_FRONT as WEBCAM_CAMERA_FRONT, H264 as WEBCAM_H264, H265 as WEBCAM_H265,
-            HEVC as WEBCAM_HEVC, STREAM as WEBCAM_STREAM, VIRTUAL as WEBCAM_VIRTUAL,
+            HEVC as WEBCAM_HEVC, SCREEN as WEBCAM_SCREEN, STREAM as WEBCAM_STREAM, VIRTUAL as WEBCAM_VIRTUAL,
         },
     },
     pairing::PairingUri,
@@ -219,8 +232,9 @@ pub use proximity::{
     State as ProximityState, View as ProximityView,
 };
 pub use remote::{
-    ButtonAction, INPUT_GAMEPAD, INPUT_GESTURES, INPUT_INJECT, KeyMod, MouseButton, PAD_DRIVER_MISSING,
-    PadState, RemoteInput, SlideAction, TouchGesture, remote_keys,
+    ButtonAction, INPUT_GAMEPAD, INPUT_GESTURES, INPUT_INJECT, INPUT_MAGNIFIER, KeyMod,
+    MAGNIFIER_UNAVAILABLE, MagnifyAction, MouseButton, PAD_DRIVER_MISSING, PadState, RemoteInput,
+    SlideAction, TouchGesture, remote_keys,
 };
 pub use resync::Resync;
 pub use session::is_lan_ip;

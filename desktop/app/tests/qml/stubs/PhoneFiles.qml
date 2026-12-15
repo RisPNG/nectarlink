@@ -30,6 +30,9 @@ QtObject {
     property real jobBytesDone: 0
     property int untrashable: 0
     property string pathProblem: ""
+    property int thumbRevision: 0
+    // The paths whose copies are here to drag out, as JSON.
+    property string dragReady: "[]"
 
     // What was asked.
     property var opened: []
@@ -48,6 +51,13 @@ QtObject {
     property var paths: []
     property var moved: []
     property int pathProblemsCleared: 0
+    property var thumbs: ({})
+    property var neededThumbs: []
+    property var droppedThumbs: []
+    property var prepared: []
+    property var drags: []
+    // What startDrag answers: whether they were dropped somewhere.
+    property bool dropReply: true
     // What rename and newFolder answer ("" goes ahead).
     property string nameReply: ""
     // What goToPath answers ("" goes ahead).
@@ -59,6 +69,8 @@ QtObject {
         shown = 0; total = 0; hidden = 0; sort = "name"; descending = false; query = ""; showHidden = false
         job = ""; jobName = ""; jobFiles = 0; jobFilesDone = 0; jobBytes = 0; jobBytesDone = 0; untrashable = 0
         pathProblem = ""; paths = []; moved = []; pathProblemsCleared = 0; pathReply = ""
+        thumbRevision = 0; thumbs = ({}); neededThumbs = []; droppedThumbs = []
+        dragReady = "[]"; prepared = []; drags = []; dropReply = true
         opened = []; hides = 0; folders = []; files = []; saved = []; uploaded = []; deleted = []
         deletedForGood = false; renamed = []; madeFolders = []; sorts = []; stops = 0; refreshes = 0; nameReply = ""
     }
@@ -121,4 +133,22 @@ QtObject {
     function deleteUntrashable() { untrashable = 0 }
     function keepUntrashable() { untrashable = 0 }
     function stop() { stops++ }
+    function thumbFor(path) { return thumbs[path] || "" }
+    function needThumb(path) {
+        if (thumbs[path]) return thumbs[path]
+        neededThumbs = neededThumbs.concat([path])
+        return ""
+    }
+    function dropThumb(path) { droppedThumbs = droppedThumbs.concat([path]) }
+    function prepareDrag(paths) { prepared = prepared.concat([paths]) }
+    function startDrag(paths) {
+        drags = drags.concat([paths])
+        return dropReply
+    }
+    function giveThumb(path, url) {
+        const next = Object.assign({}, thumbs)
+        next[path] = url
+        thumbs = next
+        thumbRevision++
+    }
 }

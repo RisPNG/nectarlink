@@ -110,6 +110,8 @@ Item {
             Preferences.colorMode = "light"
             Preferences.recordingsFolder = ""
             Preferences.textSize = 100
+            Preferences.disconnectAlerts = false
+            Preferences.shelfControls = '{"closeOnCopy":false,"autoCloseSeconds":0,"showClipDevice":true,"edgeEnabled":false,"edgeLeft":false,"edgeOffset":50,"edgeHeight":25,"edgeThickness":4,"edgeIndicator":"off"}'
             NotificationList.apps = "[]"
             NotificationList.reset()
         }
@@ -235,6 +237,14 @@ Item {
             }
         }
 
+        function test_search_skips_rows_for_other_platforms() {
+            const page = make()
+            for (const [title, os] of [["Quiet hours", "windows"], ["Network interface", "linux"],
+                                       ["Island style", "osx"], ["Mica backdrop", "windows"]]) {
+                compare(page.findSettings(title).some(r => r.title === title), Qt.platform.os === os, title)
+            }
+        }
+
         function test_search_finds_a_row_in_every_section() {
             addPhone()
             const page = make()
@@ -303,11 +313,26 @@ Item {
             ]
             for (let i = 0; i < cases.length; i++) {
                 const row = page.findRow(cases[i][0], cases[i][1])
+                if ((Qt.platform.os === "osx" && (cases[i][0] === "shortcuts" || cases[i][1] === "passwords"))
+                        || (Qt.platform.os === "linux" && cases[i][1] === "calls")) {
+                    compare(row, null)
+                    continue
+                }
                 verify(row !== null, cases[i][0] + ":" + cases[i][1])
                 compare(row.title, cases[i][2], cases[i][0] + ":" + cases[i][1])
             }
             compare(page.findRow("general", "no-such-row"), null)
             compare(page.findRow("help", "island"), null, "a row is looked for in its own section")
+        }
+
+        function test_remote_grants_follow_local_platform() {
+            const page = make()
+            const rows = JSON.parse(page.chipRows)
+            const supported = ["windows", "linux"].includes(Qt.platform.os)
+            compare(rows.screen.some(r => r.toggle === "pc_mirror"), supported)
+            compare(rows.control.some(r => r.toggle === "remote_input"), supported)
+            compare(rows.control.some(r => r.toggle === "commands"), supported)
+            verify(rows.control.some(r => r.toggle === "toggles"))
         }
 
         function test_every_choice_lays_out_in_a_line_when_it_fits_data() {
@@ -455,7 +480,7 @@ Item {
         }
 
         // The search's landing flash sits on its row: drawn around it, in
-        // column coordinates, and showing.
+        // content coordinates, and showing.
         function flashOnRow(page, row) {
             const flash = findChild(page, "rowFlash")
             if (!flash || flash.opacity <= 0 || !row.visible)
@@ -517,6 +542,20 @@ Item {
             }
         }
 
+        function test_search_flash_never_takes_a_row_in_the_column() {
+            const page = make()
+            waitForSections(page)
+            page.showSection("files")
+            waitForPolish(root.Window.window)
+            const flick = findChild(page, "settingsContent")
+            const flash = findChild(page, "rowFlash")
+            const before = flick.contentHeight
+            openFound(page, "files", "Synced folders")
+            compare(flick.contentHeight, before)
+            tryCompare(flash, "visible", false, 2500)
+            compare(flick.contentHeight, before)
+        }
+
         function test_the_flash_follows_its_row_when_rows_above_grow() {
             addPhone()
             Preferences.recordingsFolder = "C:/Users/me/Documents/NectarLink Recordings"
@@ -561,6 +600,23 @@ Item {
             verify(rowsOf(page, "storage").length > 0)
         }
 
+        function test_search_waits_for_typing_but_not_for_enter_or_clear() {
+            const page = make()
+            const input = findChild(page, "settingsSearchInput")
+            input.text = "ne"
+            input.text = "nectar island"
+            compare(page.searchQuery, "")
+            tryCompare(page, "searchQuery", "nectar island")
+            input.text = "quit"
+            input.openFirst()
+            compare(input.text, "")
+            compare(page.searchQuery, "")
+            input.text = "quit"
+            input.text = ""
+            wait(150)
+            compare(page.searchResults.length, 0)
+        }
+
         function test_search_builds_every_section_at_once() {
             const page = make()
             verify(!page.sectionItem("general").loaded)
@@ -574,9 +630,9 @@ Item {
         function test_a_link_builds_its_section_at_once() {
             const page = make()
             verify(!page.sectionItem("clipboard").loaded)
-            const row = page.findRow("clipboard", "passwords")
+            const row = page.findRow("clipboard", "sync-clipboard")
             verify(row !== null)
-            compare(row.title, "Sync copied passwords")
+            compare(row.title, "Sync clipboard")
             // Quit NectarLink, at the foot of General.
             verify(!page.sectionItem("general").loaded)
             const quit = page.quitRow()
@@ -591,8 +647,9 @@ Item {
             addPhone()
             const page = make()
             const parts = onDemandParts(page)
-            // 14 sheets, 4 folder pickers and the ring sound's file picker.
-            compare(parts.length, 19)
+            // 14 sheets, 4 folder pickers, the ring sound picker, the webcam video picker
+            // and the texts and calls backup's save dialog (#755).
+            compare(parts.length, 21)
             for (let i = 0; i < parts.length; i++)
                 compare(parts[i].item, null, "nothing built when Settings opens")
             for (let i = 0; i < parts.length; i++) {
@@ -647,6 +704,88 @@ Item {
             compare(findChild(page, "syncRuleToggle:sync-2"), second, "and its neighbour")
             verify(first.checked)
             Preferences.folderSyncRulesJson = "[]"
+        }
+
+        // The phone side of a synced folder, picked by browsing the phone (#1358).
+        function test_folder_sync_sheet_browses_the_phone_for_its_folder() {
+            PhonePicker.reset()
+            AppController.featureStates = { "files.browse_phone": { state: "available" } }
+            AppController.capsRevision++
+            const page = make()
+            const sheet = findChild(page, "folderSyncSheet").load()
+            sheet.openFor("phone-1")
+            compare(sheet.picked, ["DCIM/Camera"])
+            const browse = findChild(sheet, "folderSyncBrowse")
+            const browser = findChild(sheet, "folderSyncPhoneBrowser")
+            verify(browse.visible)
+            verify(!browser.visible)
+            browse.clicked()
+            verify(browser.visible)
+            compare(PhonePicker.opened, ["phone-1"])
+            compare(PhonePicker.listed, [""])
+            PhonePicker.fill("Android/media/com.whatsapp/WhatsApp", ["Media"])
+            browser.choose()
+            compare(sheet.picked, ["DCIM/Camera", "Android/media/com.whatsapp/WhatsApp"])
+            verify(sheet.chips.indexOf("Android/media/com.whatsapp/WhatsApp") >= 0, "a browsed folder shows as a chip")
+            compare(sheet.phoneFolders.length, 2)
+            verify(browser.visible, "adding keeps the folders open for another")
+            // Closing lets the listing go.
+            sheet.close()
+            compare(PhonePicker.closes, 1)
+            verify(!sheet.browsing)
+
+            // Editing has one folder: the browsed one takes the rule's place.
+            sheet.openToEdit({ id: "sync-1", phoneId: "phone-1", phoneFolder: "Download", pcFolder: "C:/Down",
+                               mode: "one_way_phone_to_pc", removeDeleted: false })
+            browse.clicked()
+            PhonePicker.fill("Documents/Notes", [])
+            browser.choose()
+            compare(sheet.picked, ["Documents/Notes"])
+            verify(!sheet.browsing, "editing closes the folders once one is picked")
+            sheet.close()
+
+            // Without phone files there's no browsing, only the chips and the box.
+            AppController.featureStates = { "files.browse_phone": { state: "locked" } }
+            AppController.capsRevision++
+            sheet.openFor("phone-1")
+            verify(!browse.visible)
+            sheet.close()
+            AppController.featureStates = ({})
+            AppController.capsRevision++
+            PhonePicker.reset()
+        }
+
+        function test_folder_sync_interval_segmented_updates_preference() {
+            Preferences.folderSyncIntervalSecs = 60
+            const page = make()
+            waitForSections(page)
+            page.showSection("files")
+            const seg = findChild(page, "folderSyncIntervalSegmented")
+            verify(seg)
+            compare(seg.value, "60")
+            seg.picked("15")
+            compare(Preferences.folderSyncIntervalSecs, 15)
+            compare(seg.value, "15")
+            seg.picked("900")
+            compare(Preferences.folderSyncIntervalSecs, 900)
+            compare(seg.value, "900")
+            Preferences.folderSyncIntervalSecs = 60
+        }
+
+        function test_smaller_copied_photo_png_toggle_is_linux_only_and_updates_preference() {
+            Preferences.smallerCopiedPhotoPng = false
+            const page = make()
+            waitForSections(page)
+            page.showSection("clipboard")
+            const row = findChild(page, "smallerCopiedPhotoPngRow")
+            const toggle = findChild(page, "smallerCopiedPhotoPngToggle")
+            verify(row && toggle)
+            compare(row.visible, Qt.platform.os === "linux")
+            compare(toggle.checked, false)
+            toggle.toggled(true)
+            compare(Preferences.smallerCopiedPhotoPng, true)
+            compare(toggle.checked, true)
+            Preferences.smallerCopiedPhotoPng = false
         }
 
         function test_turning_an_automation_rule_off_keeps_its_row() {
@@ -774,6 +913,32 @@ Item {
             AppController.applyClipboardHistoryPolicy(false, 50, 604800)
         }
 
+        // #1293: "Move a copied item to the top" toggles Preferences.clipboardMoveToTop
+        // and waits for clipboard history to be on.
+        function test_clipboard_move_to_top_toggle_updates_preference() {
+            const wasHistory = Preferences.clipboardHistory
+            const wasMove = Preferences.clipboardMoveToTop
+            try {
+                Preferences.clipboardHistory = true
+                Preferences.clipboardMoveToTop = true
+                const page = make()
+                page.showSection("clipboard")
+                const toggle = findChild(page, "clipboardMoveToTop")
+                verify(toggle, "clipboardMoveToTop toggle is in Clipboard")
+                verify(toggle.enabled)
+                verify(toggle.checked)
+                toggle.toggled(false)
+                verify(!Preferences.clipboardMoveToTop)
+                verify(!toggle.checked)
+
+                Preferences.clipboardHistory = false
+                verify(!toggle.enabled, "disabled when clipboard history is off")
+            } finally {
+                Preferences.clipboardHistory = wasHistory
+                Preferences.clipboardMoveToTop = wasMove
+            }
+        }
+
         // Clearing clipboard history in Storage keeps pinned clips (#1303).
         function test_clearing_clipboard_history_keeps_pinned_clips() {
             AppController.dataRetentionSummary = JSON.stringify({ clipboardItems: 3 })
@@ -827,6 +992,73 @@ Item {
             tryVerify(() => !pureBlack().item.visible, 3000, "and not for Wax")
         }
 
+        // Shelf auto-close delay (#1344) and clip device label (#1280) live under Clipboard › Shelf.
+        function test_shelf_delay_and_device_label_settings() {
+            Preferences.shelfControls = "{}"
+            const page = make()
+            page.showSection("clipboard")
+            const delay = findChild(page, "shelfAutoCloseDelay")
+            verify(delay, "auto-close delay choice is in Clipboard")
+            compare(delay.value, "0")
+            compare(delay.options.map((o) => o.value), ["0", "5", "15", "30", "60", "300", "900"])
+            compare(delay.options.map((o) => o.label), [
+                "Immediately", "5 seconds", "15 seconds", "30 seconds", "1 minute", "5 minutes", "15 minutes"
+            ])
+            delay.picked("30")
+            compare(JSON.parse(Preferences.shelfControls).autoCloseSeconds, 30)
+            compare(delay.value, "30")
+
+            const showDevice = findChild(page, "shelfShowClipDevice")
+            verify(showDevice, "clip device label switch is in Clipboard")
+            verify(showDevice.checked, "on by default")
+            showDevice.toggled(false)
+            compare(JSON.parse(Preferences.shelfControls).showClipDevice, false)
+            verify(!showDevice.checked)
+            compare(JSON.parse(Preferences.shelfControls).autoCloseSeconds, 30, "keeps sibling options")
+        }
+
+        // #313: one switch, one line saying where the link stands, and the button that fixes it.
+        function test_the_bluetooth_link_says_where_it_stands() {
+            if (Qt.platform.os === "osx")
+                skip("the Mac has no Bluetooth link yet")
+            const page = make()
+            waitForSections(page)
+            const row = findChild(page, "bluetoothLinkRow")
+            const fix = findChild(page, "bluetoothLinkFix")
+            verify(row && fix)
+            // The section may be off screen: the button shows while the row can fix something.
+            Preferences.bluetoothLink = false
+            AppController.bluetoothLinkStatus = "waiting"
+            compare(row.reason, "", "off says nothing more")
+            verify(!row.canFix)
+
+            Preferences.bluetoothLink = true
+            AppController.bluetoothLinkStatus = "not_paired"
+            verify(row.canFix)
+            compare(fix.text, "Pair over Bluetooth")
+            verify(!row.reasonMuted, "what's missing reads as a warning")
+            const pairs = AppController.pairOverBluetoothCalls
+            fix.clicked()
+            compare(AppController.pairOverBluetoothCalls, pairs + 1)
+
+            AppController.bluetoothLinkStatus = "bt_off"
+            compare(fix.text, "Turn on Bluetooth")
+            const turns = AppController.turnOnBluetoothLinkCalls
+            fix.clicked()
+            compare(AppController.turnOnBluetoothLinkCalls, turns + 1)
+
+            AppController.bluetoothLinkStatus = "waiting"
+            compare(row.reason, "Waiting for the phone")
+            verify(row.reasonMuted)
+            verify(!row.canFix)
+            AppController.bluetoothLinkStatus = "connected"
+            compare(row.reason, "Connected over Bluetooth")
+            verify(!row.canFix)
+
+            Preferences.bluetoothLink = false
+            AppController.bluetoothLinkStatus = ""
+        }
+
         function test_links_open_their_section_and_row() {
             const page = make()
             page.openTarget("settings:general:island")
@@ -843,6 +1075,29 @@ Item {
             // Not a settings link.
             page.openTarget("home:device")
             compare(page.currentSection, "camera")
+        }
+
+        function test_disconnect_alerts_toggle_is_in_notifications_and_off_by_default() {
+            const page = make()
+            page.showSection("notifications")
+            tryVerify(() => page.sectionItem("notifications").loaded)
+            const toggle = findChild(page, "disconnectAlertsToggle")
+            verify(toggle, "Disconnect alerts switch is in Notifications")
+            verify(!toggle.checked, "off by default")
+            toggle.toggled(true)
+            verify(Preferences.disconnectAlerts)
+            verify(toggle.checked)
+            toggle.toggled(false)
+            verify(!Preferences.disconnectAlerts)
+        }
+
+        function test_local_api_port_input_is_accessible() {
+            const page = make()
+            page.showSection("connection")
+            tryVerify(() => page.sectionItem("connection").loaded)
+            const portEdit = findChild(page, "localApiPortEdit")
+            verify(portEdit !== null)
+            compare(portEdit.Accessible.name, "Local automation API port")
         }
     }
 }

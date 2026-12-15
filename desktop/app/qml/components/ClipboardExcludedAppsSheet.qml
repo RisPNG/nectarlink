@@ -8,10 +8,11 @@ import app.nectarlink
 // listing currently running windowed apps plus a browse-for-.exe fallback.
 Sheet {
     id: sheet
-    cardWidth: 460
+    cardWidth: 560
 
     property bool picking: false
     property var runningApps: []
+    property bool scanning: false
 
     readonly property var excludedApps: {
         try { return JSON.parse(Preferences.clipboardExcludedApps || "[]") } catch (e) { return [] }
@@ -24,11 +25,21 @@ Sheet {
     }
 
     function refreshRunning() {
-        try {
-            const list = JSON.parse(Preferences.runningClipboardApps() || "[]")
-            runningApps = Array.isArray(list) ? list : []
-        } catch (e) {
-            runningApps = []
+        if (scanning) return
+        scanning = true
+        Preferences.runningClipboardApps()
+    }
+
+    Connections {
+        target: Preferences
+        function onRunningClipboardAppsReady(apps) {
+            sheet.scanning = false
+            try {
+                const list = JSON.parse(apps || "[]")
+                sheet.runningApps = Array.isArray(list) ? list : []
+            } catch (e) {
+                sheet.runningApps = []
+            }
         }
     }
 
@@ -53,6 +64,10 @@ Sheet {
 
     function removeApp(exe) {
         Preferences.removeClipboardExcludedApp(String(exe || ""))
+    }
+
+    function setAppMode(exe, mode) {
+        Preferences.setClipboardExcludedAppMode(String(exe || ""), String(mode || "excluded"))
     }
 
     onOpenedChanged: {
@@ -89,7 +104,7 @@ Sheet {
 
         Txt {
             width: parent.width
-            text: qsTr("Copies from these apps are never saved to clipboard history or sent to your other devices.")
+            text: qsTr("Excluded: not saved to history and not sent to your other devices. History only: not saved to history on either device, but the latest copy still syncs.")
             role: "bodySmall"
             muted: true
             wrapMode: Text.WordWrap
@@ -119,10 +134,11 @@ Sheet {
                     readonly property string exeName: String(modelData.exe || "")
                     readonly property string displayName: String(modelData.name || "").length > 0 ? String(modelData.name) : exeName
                     readonly property string iconSource: String(modelData.icon || "")
+                    readonly property string mode: String(modelData.mode || "") === "history_only" ? "history_only" : "excluded"
                     readonly property bool showExe: displayName.toLowerCase() !== exeName.toLowerCase()
 
                     width: ListView.view.width
-                    height: 48
+                    height: Math.max(48, modeToggle.implicitHeight + 12)
                     radius: Theme.radiusMd
                     color: entryHover.hovered ? Theme.surfaceContainerHigh : "transparent"
                     Behavior on color { enabled: !Theme.reduceMotion; ColorAnimation { duration: Theme.fadeFast } }
@@ -135,11 +151,14 @@ Sheet {
                         width: 24
                         height: 24
                         Image {
+                            id: entryIconImage
+                            objectName: "excludedAppIconImage:" + entryRow.exeName
                             anchors.centerIn: parent
                             width: 20
                             height: 20
-                            visible: entryRow.iconSource.length > 0
+                            visible: entryRow.iconSource.length > 0 && status === Image.Ready
                             source: entryRow.iconSource
+                            asynchronous: true
                             fillMode: Image.PreserveAspectFit
                             smooth: true
                             mipmap: true
@@ -147,8 +166,9 @@ Sheet {
                             sourceSize.height: 40
                         }
                         Icon {
+                            objectName: "excludedAppIconPlaceholder:" + entryRow.exeName
                             anchors.centerIn: parent
-                            visible: entryRow.iconSource.length === 0
+                            visible: !(entryRow.iconSource.length > 0 && entryIconImage.status === Image.Ready)
                             size: Theme.iconMd
                             name: Icons.window
                             color: Theme.surfaceContentVariant
@@ -158,8 +178,8 @@ Sheet {
                     Column {
                         anchors.left: entryIcon.right
                         anchors.leftMargin: 10
-                        anchors.right: removeButton.left
-                        anchors.rightMargin: 8
+                        anchors.right: modeToggle.left
+                        anchors.rightMargin: 10
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 1
                         Txt {
@@ -178,6 +198,21 @@ Sheet {
                             maximumLineCount: 1
                             elide: Text.ElideRight
                         }
+                    }
+
+                    Segmented {
+                        id: modeToggle
+                        objectName: "excludedAppMode:" + entryRow.exeName
+                        anchors.right: removeButton.left
+                        anchors.rightMargin: 6
+                        anchors.verticalCenter: parent.verticalCenter
+                        value: entryRow.mode
+                        options: [
+                            { value: "excluded", label: qsTr("Excluded") },
+                            { value: "history_only", label: qsTr("History only") }
+                        ]
+                        Accessible.name: qsTr("Rule for %1").arg(entryRow.displayName)
+                        onPicked: (next) => sheet.setAppMode(entryRow.exeName, next)
                     }
 
                     Button {
@@ -303,11 +338,14 @@ Sheet {
                         width: 24
                         height: 24
                         Image {
+                            id: pickIconImage
+                            objectName: "pickAppIconImage:" + pickRow.exeName
                             anchors.centerIn: parent
                             width: 20
                             height: 20
-                            visible: pickRow.iconSource.length > 0
+                            visible: pickRow.iconSource.length > 0 && status === Image.Ready
                             source: pickRow.iconSource
+                            asynchronous: true
                             fillMode: Image.PreserveAspectFit
                             smooth: true
                             mipmap: true
@@ -315,8 +353,9 @@ Sheet {
                             sourceSize.height: 40
                         }
                         Icon {
+                            objectName: "pickAppIconPlaceholder:" + pickRow.exeName
                             anchors.centerIn: parent
-                            visible: pickRow.iconSource.length === 0
+                            visible: !(pickRow.iconSource.length > 0 && pickIconImage.status === Image.Ready)
                             size: Theme.iconMd
                             name: Icons.window
                             color: Theme.surfaceContentVariant
@@ -357,7 +396,7 @@ Sheet {
 
         Txt {
             objectName: "runningAppsEmptyText"
-            visible: sheet.availableRunningApps.length === 0
+            visible: !sheet.scanning && sheet.availableRunningApps.length === 0
             width: parent.width
             role: "body"
             muted: true

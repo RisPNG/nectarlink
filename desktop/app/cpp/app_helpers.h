@@ -85,6 +85,9 @@ void register_qml_app_engine(QQmlApplicationEngine &engine);
 // Starts an OS-level drag-and-drop operation for a local file or text fallback
 // so items dragged out of the Shelf can be dropped into Explorer or any app.
 bool start_external_drag(rust::Str file_path, rust::Str text_fallback);
+// The same for several files and folders at once (the phone's Files view,
+// #1389), offered to copy.
+bool start_external_drag_files(rust::Slice<const rust::String> paths);
 
 // Installs the NectarLink and Qt translations for `language` (a locale name
 // such as "zh_CN", or "" for the system's), replacing those installed before.
@@ -181,7 +184,7 @@ bool linux_clipboard_read(
     rust::Vec<uint8_t> &png_bytes);
 rust::Vec<rust::String> linux_clipboard_read_files();
 bool linux_clipboard_write_text(rust::Str text, rust::Str html, rust::Str rtf, bool is_private);
-bool linux_clipboard_write_image_png(rust::Slice<const uint8_t> png);
+bool linux_clipboard_write_image_png(rust::Slice<const uint8_t> png, rust::Slice<const uint8_t> jpeg);
 bool linux_clipboard_write_files(rust::Slice<const rust::String> paths);
 
 // Quitting (#814). Watches for Qt starting to end the app, and for the

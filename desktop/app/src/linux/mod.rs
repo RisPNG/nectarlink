@@ -14,6 +14,7 @@ pub mod clipboard;
 pub mod data_control;
 pub mod doctor;
 pub mod elevated;
+pub(crate) mod gamescope;
 #[cfg(linux_gst_nvenc)]
 pub(crate) mod gst_nvenc;
 pub mod h264;
@@ -24,6 +25,7 @@ pub mod input;
 pub mod island_aware;
 pub mod jumplist;
 pub mod keymap;
+pub mod magnifier;
 pub mod media_sessions;
 pub mod media_tray;
 pub mod mp4;
@@ -274,21 +276,76 @@ pub(crate) fn parse_system_dark_sources(
     true
 }
 
+/// The system bus kept between `session_lock_state()` reads, so the 5 s lock
+/// poller and `sample_live_state()` reuse one connection instead of opening a
+/// new D-Bus connection each time. Dropped and recreated only when the bus
+/// connection itself fails.
+static LOCK_BUS: std::sync::Mutex<Option<zbus::blocking::Connection>> = std::sync::Mutex::new(None);
+
+fn dbus_connection_broke(e: &zbus::Error) -> bool {
+    matches!(
+        e,
+        zbus::Error::InputOutput(_)
+            | zbus::Error::Connection(..)
+            | zbus::Error::Handshake(_)
+            | zbus::Error::Address(_)
+    )
+}
+
+/// Runs `read` on a lazily created cached connection, dropping and recreating
+/// it once when `read` fails with a transport error (`should_drop`).
+fn with_cached<C, T, E>(
+    slot: &std::sync::Mutex<Option<C>>,
+    mut connect: impl FnMut() -> Result<C, E>,
+    mut read: impl FnMut(&C) -> Result<T, E>,
+    should_drop: impl Fn(&E) -> bool,
+) -> Option<T> {
+    let mut guard = slot.lock().unwrap_or_else(|e| e.into_inner());
+    for attempt in 0..2 {
+        if guard.is_none() {
+            match connect() {
+                Ok(conn) => *guard = Some(conn),
+                Err(_) => return None,
+            }
+        }
+        let conn = guard.as_ref()?;
+        match read(conn) {
+            Ok(val) => return Some(val),
+            Err(e) if should_drop(&e) => {
+                *guard = None;
+                if attempt == 1 {
+                    return None;
+                }
+            }
+            Err(_) => return None,
+        }
+    }
+    None
+}
+
+fn read_lock_hint(conn: &zbus::blocking::Connection) -> zbus::Result<Option<bool>> {
+    let reply = conn.call_method(
+        Some("org.freedesktop.login1"),
+        "/org/freedesktop/login1/session/auto",
+        Some("org.freedesktop.DBus.Properties"),
+        "Get",
+        &("org.freedesktop.login1.Session", "LockedHint"),
+    )?;
+    let value: Option<zbus::zvariant::OwnedValue> = reply.body().deserialize().ok();
+    Ok(value.and_then(|v| bool::try_from(v).ok()))
+}
+
+/// Whether logind says this session is locked, or `None` when logind can't say.
+pub fn session_lock_state() -> Option<bool> {
+    non_tokio(|| {
+        with_cached(&LOCK_BUS, zbus::blocking::Connection::system, read_lock_hint, dbus_connection_broke)
+            .flatten()
+    })
+}
+
 /// Whether logind says this session is locked. False where it can't say.
 pub fn session_locked() -> bool {
-    non_tokio(|| {
-        let locked = || -> zbus::Result<bool> {
-            let conn = zbus::blocking::Connection::system()?;
-            let session = zbus::blocking::Proxy::new(
-                &conn,
-                "org.freedesktop.login1",
-                "/org/freedesktop/login1/session/auto",
-                "org.freedesktop.login1.Session",
-            )?;
-            session.get_property("LockedHint")
-        };
-        locked().unwrap_or(false)
-    })
+    session_lock_state().unwrap_or(false)
 }
 
 /// Runs `f` outside any active Tokio runtime context so `zbus::blocking` calls
@@ -306,6 +363,68 @@ pub(crate) fn non_tokio<T: Send>(f: impl FnOnce() -> T + Send) -> T {
     }
 }
 
+// Like MessageIterator, unregister the match inside zbus's runtime, including
+// on early returns between CreateSession, SelectDevices and Start.
+struct PortalResponses(Option<zbus::MessageStream>);
+
+impl Drop for PortalResponses {
+    fn drop(&mut self) {
+        if let Some(stream) = self.0.take() {
+            zbus::block_on(zbus::AsyncDrop::async_drop(stream));
+        }
+    }
+}
+
+fn portal_responses(conn: &zbus::blocking::Connection) -> Option<PortalResponses> {
+    let rule = zbus::MatchRule::builder()
+        .msg_type(zbus::message::Type::Signal)
+        .interface("org.freedesktop.portal.Request")
+        .ok()?
+        .member("Response")
+        .ok()?
+        .build();
+    let iter = zbus::blocking::MessageIterator::for_match_rule(rule, conn, None).ok()?;
+    Some(PortalResponses(Some(iter.into_inner())))
+}
+
+/// The blocking iterator has no deadline. Poll its stream instead so an idle
+/// portal and a stream of unrelated signals have the same elapsed limit.
+fn portal_response(
+    conn: &zbus::blocking::Connection,
+    responses: &mut PortalResponses,
+    reply: &zbus::Message,
+) -> Option<(u32, std::collections::HashMap<String, zbus::zvariant::OwnedValue>)> {
+    use std::{future::poll_fn, pin::Pin, time::Duration};
+    use zbus::export::futures_core::Stream;
+
+    let path = reply.body().deserialize::<zbus::zvariant::OwnedObjectPath>().ok()?;
+    let stream = responses.0.as_mut()?;
+    let result = zbus::block_on(async {
+        tokio::time::timeout(Duration::from_secs(60), async {
+            loop {
+                let message = poll_fn(|cx| Pin::new(&mut *stream).poll_next(cx)).await?.ok()?;
+                if message.header().path() == Some(&*path)
+                    && message.header().sender() == reply.header().sender()
+                {
+                    return message.body().deserialize().ok();
+                }
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+    });
+    if result.is_err() {
+        let _ = conn.call_method(
+            Some("org.freedesktop.portal.Desktop"),
+            path.as_str(),
+            Some("org.freedesktop.portal.Request"),
+            "Close",
+            &(),
+        );
+    }
+    result.ok().flatten()
+}
+
 /// Returns `true` if `bus_name` currently has an active owner on `conn` without
 /// triggering a 25-second D-Bus service activation timeout.
 pub(crate) fn dbus_name_has_owner(conn: &zbus::blocking::Connection, bus_name: &str) -> bool {
@@ -319,6 +438,48 @@ pub(crate) fn dbus_name_has_owner(conn: &zbus::blocking::Connection, bus_name: &
         return false;
     };
     reply.body().deserialize::<bool>().unwrap_or(false)
+}
+
+/// The unique name that owns a well-known D-Bus name. Signals sent straight
+/// to us arrive whatever the match rule's sender says, so each one is checked
+/// against the owner here.
+#[derive(Debug)]
+pub(crate) struct DbusNameOwner {
+    name: &'static str,
+    owner: Option<String>,
+}
+
+impl DbusNameOwner {
+    pub(crate) fn new(name: &'static str) -> Self {
+        Self { name, owner: None }
+    }
+
+    /// Whether `msg` came from the name's owner. A sender other than the one
+    /// known so far asks the bus again, so a restarted service is followed.
+    pub(crate) fn sent(&mut self, conn: &zbus::blocking::Connection, msg: &zbus::message::Message) -> bool {
+        let header = msg.header();
+        let Some(sender) = header.sender().map(|s| s.as_str()) else {
+            return false;
+        };
+        if self.owner.as_deref() != Some(sender) {
+            self.owner = dbus_name_owner(conn, self.name);
+        }
+        self.owner.as_deref() == Some(sender)
+    }
+}
+
+fn dbus_name_owner(conn: &zbus::blocking::Connection, bus_name: &str) -> Option<String> {
+    conn.call_method(
+        Some("org.freedesktop.DBus"),
+        "/org/freedesktop/DBus",
+        Some("org.freedesktop.DBus"),
+        "GetNameOwner",
+        &(bus_name,),
+    )
+    .ok()?
+    .body()
+    .deserialize::<String>()
+    .ok()
 }
 
 /// Runs a short-lived helper command with `PR_SET_PDEATHSIG(SIGTERM)` and a
@@ -618,5 +779,76 @@ mod tests {
         let temp = std::env::temp_dir();
         assert!(free_space(&temp).is_some());
         assert!(free_space(std::path::Path::new("/nonexistent/nectarlink/path/xyz")).is_none());
+    }
+
+    #[test]
+    fn cached_bus_reuses_connection_and_reconnects_on_transport_error() {
+        #[derive(Debug, PartialEq, Eq)]
+        enum ErrKind {
+            Service,
+            Transport,
+        }
+
+        let slot = std::sync::Mutex::new(None::<u32>);
+        let mut connects = 0u32;
+        let next_conn = |connects: &mut u32| -> Result<u32, ErrKind> {
+            *connects += 1;
+            Ok(*connects)
+        };
+
+        // First two reads reuse connection #1.
+        assert_eq!(
+            with_cached(&slot, || next_conn(&mut connects), |&c| Ok((c, true)), |e| *e == ErrKind::Transport),
+            Some((1, true))
+        );
+        assert_eq!(
+            with_cached(
+                &slot,
+                || next_conn(&mut connects),
+                |&c| Ok((c, false)),
+                |e| *e == ErrKind::Transport
+            ),
+            Some((1, false))
+        );
+        assert_eq!(connects, 1);
+
+        // Service error keeps connection #1 cached instead of churning connections.
+        assert_eq!(
+            with_cached(
+                &slot,
+                || next_conn(&mut connects),
+                |_| Err::<u32, _>(ErrKind::Service),
+                |e| *e == ErrKind::Transport
+            ),
+            None
+        );
+        assert_eq!(connects, 1);
+        assert_eq!(*slot.lock().unwrap(), Some(1));
+
+        // Transport error drops connection #1, reconnects (#2), and retries once.
+        assert_eq!(
+            with_cached(
+                &slot,
+                || next_conn(&mut connects),
+                |&c| if c == 1 { Err(ErrKind::Transport) } else { Ok((c, true)) },
+                |e| *e == ErrKind::Transport,
+            ),
+            Some((2, true))
+        );
+        assert_eq!(connects, 2);
+        assert_eq!(*slot.lock().unwrap(), Some(2));
+
+        // Persistent transport error leaves the slot empty for a later retry.
+        assert_eq!(
+            with_cached(
+                &slot,
+                || next_conn(&mut connects),
+                |_| Err::<bool, _>(ErrKind::Transport),
+                |e| *e == ErrKind::Transport,
+            ),
+            None
+        );
+        assert_eq!(connects, 3);
+        assert_eq!(*slot.lock().unwrap(), None);
     }
 }

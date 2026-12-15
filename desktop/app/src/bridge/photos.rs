@@ -157,6 +157,12 @@ pub mod qobject {
         #[cxx_name = "chooseSaveFolder"]
         fn choose_save_folder(self: &Photos, folder_url: &QString);
         #[qinvokable]
+        #[cxx_name = "dismissDownload"]
+        fn dismiss_download(self: &Photos);
+        #[qinvokable]
+        #[cxx_name = "showDownloadedFiles"]
+        fn show_downloaded_files(self: &Photos);
+        #[qinvokable]
         #[cxx_name = "itemAt"]
         fn item_at(self: &Photos, row: i32) -> QString;
         #[qinvokable]
@@ -225,6 +231,11 @@ const ROLES: &[&str] = &[
 const USER_ROLE: i32 = 0x0100;
 /// More row edits than this replace the whole list at once.
 const MAX_ROW_EDITS: usize = 64;
+
+// Every extra or missing row costs at least one edit.
+fn can_diff_lengths(old: usize, new: usize) -> bool {
+    old != 0 && new != 0 && old.abs_diff(new) <= MAX_ROW_EDITS
+}
 
 fn role_value(row: &ItemRow, role: &str) -> QVariant {
     let text = |s: &str| QVariant::from(&QString::from(s));
@@ -344,11 +355,8 @@ impl qobject::Photos {
         if rows.is_empty() && self.rows.is_empty() {
             return;
         }
-        let edits = if self.rows.is_empty() || rows.is_empty() {
-            None
-        } else {
-            Some(diff(&self.rows, &rows, |r| r.id.clone()))
-        };
+        let edits =
+            can_diff_lengths(self.rows.len(), rows.len()).then(|| diff(&self.rows, &rows, |r| r.id.clone()));
         match edits {
             Some(edits) if edits.len() <= MAX_ROW_EDITS => {
                 for edit in edits {
@@ -492,6 +500,14 @@ impl qobject::Photos {
         photos::set_save_folder(folder_from_url(folder_url));
     }
 
+    pub fn dismiss_download(&self) {
+        photos::dismiss_download();
+    }
+
+    pub fn show_downloaded_files(&self) {
+        photos::show_downloaded_files();
+    }
+
     pub fn item_at(&self, row: i32) -> QString {
         let Some(r) =
             usize::try_from(row).ok().and_then(|i| self.rows.get(i)).filter(|r| r.kind == CellKind::Photo)
@@ -580,6 +596,13 @@ impl qobject::Photos {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn large_page_changes_skip_the_diff_in_either_direction() {
+        assert!(can_diff_lengths(100, 164));
+        assert!(!can_diff_lengths(100, 165));
+        assert!(!can_diff_lengths(165, 100));
+    }
 
     #[test]
     fn roles_describe_gallery_item() {

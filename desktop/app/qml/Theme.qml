@@ -290,7 +290,8 @@ QtObject {
     // Hive: the honey halo around a primary control on hover. None on pure
     // black (focus rings still show).
     readonly property color glow: hiveAmoled ? "transparent" : Qt.rgba(primary.r, primary.g, primary.b, dark ? 0.30 : 0.22)
-    readonly property color buttonShadow: graphite ? palette.buttonShadow : "transparent"
+    // The token includes the CSS offset, which Button draws separately.
+    readonly property color buttonShadow: graphite ? String(palette.buttonShadow || "transparent").split(" ").pop() : "transparent"
     // Black over black needs more to dim what's behind.
     readonly property color scrim: Qt.rgba(0, 0, 0, hiveAmoled ? 0.72 : (dark ? 0.5 : 0.32))
 
@@ -374,8 +375,8 @@ QtObject {
 
     // How text is drawn (#785): the system's renderer, lined up with the
     // pixels ("sharp"), Qt's with exact shapes ("smooth"), or "auto": the
-    // system's for Chinese and Japanese on Windows, as decided in Rust.
-    // macOS has no choice.
+    // system's in Fluent and for Chinese and Japanese on Windows below 150%
+    // scale, as decided in Rust (#1155, #1163). macOS has no choice.
     readonly property int textRenderType: Qt.platform.os === "osx" ? Text.QtRendering
         : (Preferences.textRendering === "sharp" ? Text.NativeRendering
             : (Preferences.textRendering === "smooth" ? Text.QtRendering
@@ -451,6 +452,12 @@ QtObject {
             && (item.focusReason === undefined
                 || item.focusReason === Qt.TabFocusReason
                 || item.focusReason === Qt.BacktabFocusReason)
+    }
+
+    // A translated percent sign before a number can look like another %1.
+    // Replace only placeholders from the original text, never from an argument.
+    function formatArgs(pattern, values) {
+        return pattern.replace(/%([1-9][0-9]?)/g, (match, n) => n <= values.length ? values[n - 1] : match)
     }
 
     // A text field's grey hint shows only while the field is empty. What an

@@ -34,7 +34,7 @@ Item {
     property HomeLayoutController menuController: null
     property string menuCardId: ""
     property bool menuFromKeyboard: false
-    property HomeLayoutController toastController: null
+    property string toastDevice: ""
     property string toastUndo: ""
 
     // A phone's Home is shown (another PC's page isn't arranged yet).
@@ -52,15 +52,14 @@ Item {
     // The paired phones' IDs ("Use for all phones" shows with 2 or more).
     function phoneIds() {
         const ids = []
-        for (let i = 0; i < deviceHomes.count; i++) {
-            const home = deviceHomes.itemAt(i)
-            if (home && !page.isPc(home.kind, home.os))
-                ids.push(home.deviceId)
+        for (let i = 0; i < DeviceList.count; i++) {
+            if (!page.isPc(DeviceList.roleAt(i, "kind"), DeviceList.roleAt(i, "os")))
+                ids.push(DeviceList.deviceIdAt(i))
         }
         return ids
     }
     function showHomeToast(controller, message, undo) {
-        toastController = controller
+        toastDevice = controller.deviceId
         toastUndo = undo
         homeToast.showWithAction(message, qsTr("Undo"))
     }
@@ -184,7 +183,9 @@ Item {
     }
     onCurrentDeviceIdChanged: AppController.watchHomeSummary(visible ? currentDeviceId : "")
     onVisibleChanged: AppController.watchHomeSummary(visible ? currentDeviceId : "")
-    Component.onDestruction: AppController.watchHomeSummary("")
+    Component.onDestruction: {
+        AppController.watchHomeSummary("")
+    }
     Connections {
         target: DeviceList
         function onCountChanged() {
@@ -462,23 +463,95 @@ Item {
                 }
             }
 
-            Repeater {
-                id: deviceHomes
-                model: DeviceList
-                delegate: DeviceHome {
-                    required property int index
-                    visible: index === page.current && !page.isPc(kind, os)
-                    width: visible ? column.width : 0
-                }
-            }
-
-            // Another PC paired with this one (#432) gets its own, smaller page.
+            // Keep role bindings on cheap loaders; only the selected row owns a grid.
             Repeater {
                 model: DeviceList
-                delegate: PcHome {
+                delegate: Loader {
+                    id: deviceRow
                     required property int index
-                    visible: index === page.current && page.isPc(kind, os)
-                    width: visible ? column.width : 0
+                    required property string deviceId
+                    required property string name
+                    required property string rawName
+                    required property bool hasNickname
+                    required property string kind
+                    required property string osVersion
+                    required property string model
+                    required property bool online
+                    required property string path
+                    required property int rttMs
+                    required property int battery
+                    required property bool charging
+                    required property string batteryPlugged
+                    required property int batteryFullIn
+                    required property int batteryUnplugAt
+                    required property int batteryPlugInAt
+                    required property int cellBars
+                    required property string cellType
+                    required property int wifiBars
+                    required property string power
+                    required property real lastSeen
+                    required property real pairedAt
+                    required property string accent
+                    required property string screen
+                    required property bool reconnect
+                    required property string proximity
+                    required property string proximityReason
+                    required property bool notifyHeldAway
+                    required property string os
+                    active: index === page.current
+                    visible: active
+                    width: column.width
+                    sourceComponent: page.isPc(kind, os) ? pcPage : phonePage
+                    Component {
+                        id: phonePage
+                        DeviceHome {
+                            deviceId: deviceRow.deviceId
+                            name: deviceRow.name
+                            rawName: deviceRow.rawName
+                            hasNickname: deviceRow.hasNickname
+                            os: deviceRow.os
+                            kind: deviceRow.kind
+                            osVersion: deviceRow.osVersion
+                            model: deviceRow.model
+                            online: deviceRow.online
+                            path: deviceRow.path
+                            rttMs: deviceRow.rttMs
+                            battery: deviceRow.battery
+                            charging: deviceRow.charging
+                            batteryPlugged: deviceRow.batteryPlugged
+                            batteryFullIn: deviceRow.batteryFullIn
+                            batteryUnplugAt: deviceRow.batteryUnplugAt
+                            batteryPlugInAt: deviceRow.batteryPlugInAt
+                            cellBars: deviceRow.cellBars
+                            cellType: deviceRow.cellType
+                            wifiBars: deviceRow.wifiBars
+                            power: deviceRow.power
+                            lastSeen: deviceRow.lastSeen
+                            pairedAt: deviceRow.pairedAt
+                            accent: deviceRow.accent
+                            screen: deviceRow.screen
+                            reconnect: deviceRow.reconnect
+                            proximity: deviceRow.proximity
+                            proximityReason: deviceRow.proximityReason
+                            notifyHeldAway: deviceRow.notifyHeldAway
+                        }
+                    }
+                    Component {
+                        id: pcPage
+                        PcHome {
+                            deviceId: deviceRow.deviceId
+                            name: deviceRow.name
+                            kind: deviceRow.kind
+                            os: deviceRow.os
+                            online: deviceRow.online
+                            path: deviceRow.path
+                            rttMs: deviceRow.rttMs
+                            battery: deviceRow.battery
+                            charging: deviceRow.charging
+                            lastSeen: deviceRow.lastSeen
+                            reconnect: deviceRow.reconnect
+                        }
+                    }
                 }
             }
 
@@ -493,6 +566,7 @@ Item {
                         height: Math.max(standaloneTransfersHeader.height, standaloneClearTransfers.height)
                         Txt {
                             id: standaloneTransfersHeader
+                            anchors.left: parent.left
                             anchors.verticalCenter: parent.verticalCenter
                             role: "label"
                             muted: true
@@ -670,7 +744,7 @@ Item {
                 : home.path === "usb" || home.path === "usbnet" ? Icons.usb
                 : home.path === "bluetooth" ? Icons.bluetooth
                 : home.path === "relay" ? Icons.globe
-                : (home.wifiBars < 0 && home.cellBars >= 0 ? Icons.signal : Icons.wifi)
+                : Icons.wifi
         }
         function linkText() {
             return home.online
@@ -683,9 +757,10 @@ Item {
                       ? (home.rttMs >= 1 ? qsTr("USB · %1 ms").arg(home.rttMs) : qsTr("USB"))
                       : (home.wifiBars >= 0
                          ? (home.rttMs >= 1 ? qsTr("Wi‑Fi · %1 ms").arg(home.rttMs) : qsTr("Wi‑Fi"))
+                         // A direct link while the phone isn't on Wi-Fi but has mobile
+                         // data: the PC is on the phone's hotspot (#1351).
                          : (home.cellBars >= 0
-                            ? ((home.cellType.length > 0 ? home.cellType : qsTr("Cellular"))
-                               + (home.rttMs >= 1 ? qsTr(" · %1 ms").arg(home.rttMs) : ""))
+                            ? qsTr("Hotspot") + (home.rttMs >= 1 ? qsTr(" · %1 ms").arg(home.rttMs) : "")
                             : (home.rttMs >= 1 ? qsTr("Wi‑Fi · %1 ms").arg(home.rttMs) : qsTr("Wi‑Fi"))))))
                 : !home.reconnect ? qsTr("Not reconnecting")
                 : (home.lastSeen > 0 ? qsTr("Offline · %1").arg(page.relativeTime(home.lastSeen))
@@ -697,7 +772,7 @@ Item {
             if (!home.charging)
                 return qsTr("%1%").arg(home.battery)
             const eta = page.formatChargeEta(home.batteryFullIn)
-            return eta.length > 0 ? qsTr("%1% · %2").arg(home.battery).arg(eta) : qsTr("%1% · charging").arg(home.battery)
+            return eta.length > 0 ? Theme.formatArgs(qsTr("%1% · %2"), [home.battery, eta]) : qsTr("%1% · charging").arg(home.battery)
         }
 
         spacing: Theme.gutter
@@ -717,6 +792,7 @@ Item {
         Binding { target: page; property: "arrangeGrid"; value: grid; when: home.visible; restoreMode: Binding.RestoreNone }
         // Another phone's page, or another page: arranging this one ends.
         onVisibleChanged: if (!visible) arrange.finishEditing()
+        Component.onDestruction: arrange.finishEditing()
 
         FileDialog {
             id: filePicker
@@ -763,12 +839,143 @@ Item {
         function pickFiles() { page.pickers.open(filePicker, "send_files", filePickerQt) }
         function pickFolder() { page.pickers.open(folderPicker, "send_folder", folderPickerQt) }
 
+        // ---- The webcam: start it, stop it and switch its source here (#1351) ----
+        // Settings › Camera stays the full place; this is the quick one.
+        // It streams from here: this phone's camera or screen, or a window
+        // or video file on this PC, which belongs to no phone.
+        readonly property bool webcamOn: (Webcam.phase === "streaming" || Webcam.phase === "asking")
+            && (Webcam.activeDevice === home.deviceId || Webcam.activeSource === "pc_window" || Webcam.activeSource === "file")
+        function webcamUsesPhone(source) { return source === "camera" || source === "screen" }
+        function webcamSourceLabel(source) {
+            switch (source) {
+            case "screen": return qsTr("Phone screen")
+            case "pc_window": return Webcam.pcWindowTitle.length > 0 ? qsTr("Window: %1").arg(Webcam.pcWindowTitle)
+                                                                      : qsTr("A window on this PC")
+            case "file": return Webcam.videoFileName.length > 0 ? qsTr("Video: %1").arg(Webcam.videoFileName)
+                                                                : qsTr("A video file")
+            default: return qsTr("Phone camera")
+            }
+        }
+        // Streams `source`, switching from what streams now; a phone's source
+        // comes from this phone. A window or file just picked while its kind
+        // streams has already restarted with it.
+        function useWebcamSource(source) {
+            const phone = webcamUsesPhone(source)
+            if (webcamOn && Webcam.activeSource === source && (!phone || Webcam.activeDevice === home.deviceId))
+                return
+            if (phone)
+                Webcam.selectPhone(home.deviceId)
+            Webcam.selectSource(source)
+            Webcam.start(phone ? home.deviceId : "")
+        }
+        // Whether `source` can start from this phone's Home: its screen when
+        // this phone can share it as a webcam, a window or file once one is picked.
+        function webcamReady(source) {
+            switch (source) {
+            case "camera": return true
+            case "screen": return home.feature("camera.webcam_screen").state === "available"
+            case "pc_window": return Webcam.pcWindowId.length > 0
+            case "file": return Webcam.videoFile.length > 0
+            }
+            return false
+        }
+        // What the tile starts: the source chosen last, or this phone's camera
+        // when that can't start from here.
+        function webcamNext() { return webcamReady(Webcam.source) ? Webcam.source : "camera" }
+        function startWebcam() {
+            if (webcamReady(Webcam.source)) {
+                useWebcamSource(Webcam.source)
+                return
+            }
+            // This phone's camera, the source chosen in Settings kept as it is.
+            Webcam.selectPhone(home.deviceId)
+            Webcam.start(home.deviceId)
+        }
+        function webcamEntries(withMore) {
+            const on = webcamOn ? Webcam.activeSource : ""
+            const out = [{ key: "source:camera", label: qsTr("Phone camera"), icon: Icons.camera, checked: on === "camera" }]
+            // This phone's screen: Webcam.phoneScreenSupported is for the phone Settings picked.
+            if (home.feature("camera.webcam_screen").state === "available")
+                out.push({ key: "source:screen", label: qsTr("Phone screen"), icon: Icons.phone, checked: on === "screen" })
+            if (Webcam.pcWindowSupported)
+                out.push({ key: "windows", label: on === "pc_window" ? webcamSourceLabel("pc_window") : qsTr("A window on this PC…"),
+                           icon: Icons.window, checked: on === "pc_window" })
+            if (Webcam.videoFileSupported) {
+                if (Webcam.videoFileName.length > 0)
+                    out.push({ key: "source:file", label: webcamSourceLabel("file"), icon: Icons.video, checked: on === "file" })
+                out.push({ key: "chooseVideo", label: qsTr("Choose a video file…"), icon: Icons.file })
+            }
+            out.push({ separator: true })
+            if (withMore && !(webcamOn && !webcamUsesPhone(Webcam.activeSource)))
+                out.push({ key: "window", label: qsTr("Open in a window"), icon: Icons.popOut })
+            out.push({ key: "settings", label: qsTr("Webcam settings"), icon: Icons.settings })
+            return out
+        }
+        function webcamWindowEntries() {
+            let list = []
+            try { list = JSON.parse(Webcam.pcWindows) } catch (e) { list = [] }
+            if (!Array.isArray(list) || list.length === 0)
+                return [{ key: "none", label: qsTr("No open windows found"), enabled: false }]
+            const on = webcamOn && Webcam.activeSource === "pc_window"
+            return list.map(w => ({ key: "window:" + w.id, label: w.title, icon: Icons.window,
+                                    checked: on && w.id === Webcam.pcWindowId }))
+        }
+        // Opens the source menu at (x, y) in `source`; `withMore` adds Open
+        // in a window. The window list is read again for the window entry.
+        // Opened from the keyboard (`fromKeyboard`: the button had Tab's focus),
+        // the first entry takes focus, and it goes back to the button when the
+        // menu closes.
+        function openWebcamMenu(source, x, y, withMore, fromKeyboard) {
+            if (Webcam.pcWindowSupported)
+                Webcam.refreshPcWindows()
+            webcamMenu.home = home
+            webcamMenu.from = source
+            webcamMenu.at = Qt.point(x, y)
+            webcamMenu.fromKeyboard = fromKeyboard === true
+            webcamMenu.openAt(source, x, y, webcamEntries(withMore), webcamMenu.fromKeyboard)
+        }
+        function pickWebcam(key) {
+            if (key.indexOf("source:") === 0) {
+                useWebcamSource(key.slice(7))
+            } else if (key === "windows") {
+                const from = webcamMenu.from
+                const at = webcamMenu.at
+                Qt.callLater(() => webcamMenu.openAt(from, at.x, at.y, home.webcamWindowEntries(), webcamMenu.fromKeyboard))
+            } else if (key.indexOf("window:") === 0) {
+                const id = key.slice(7)
+                let list = []
+                try { list = JSON.parse(Webcam.pcWindows) } catch (e) { list = [] }
+                const picked = Array.isArray(list) ? list.find(w => w.id === id) : undefined
+                Webcam.selectPcWindow(id, picked ? picked.title : "")
+                useWebcamSource("pc_window")
+            } else if (key === "chooseVideo") {
+                page.pickers.open(webcamVideoPicker, "webcam_video", null)
+            } else if (key === "window") {
+                Webcam.openWindow(home.deviceId)
+            } else if (key === "settings") {
+                AppController.triggerHighlight("settings:camera")
+            }
+        }
+        FileDialog {
+            id: webcamVideoPicker
+            title: qsTr("Choose a video file")
+            fileMode: FileDialog.OpenFile
+            nameFilters: [
+                qsTr("Videos (*.mp4 *.m4v *.mov *.mkv *.webm *.avi *.wmv)"),
+                qsTr("All files (*)")
+            ]
+            onAccepted: {
+                Webcam.chooseVideoFile(selectedFile.toString())
+                home.useWebcamSource("file")
+            }
+        }
+
         // ---- Arranging ----
         HomeEditBar {
             width: parent.width
             visible: arrange.editing
             controller: arrange
-            otherPhones: DeviceList.count >= 0 ? page.phoneIds().filter(id => id !== home.deviceId) : []
+            otherPhones: DeviceList.revision >= 0 && DeviceList.count >= 0 ? page.phoneIds().filter(id => id !== home.deviceId) : []
             onAddRequested: gallerySheet.openFor(arrange, grid)
         }
 
@@ -815,8 +1022,7 @@ Item {
                 cardId: "webcam"
                 controller: arrange
                 ownHeader: true
-                readonly property bool isThisPhone: (Webcam.phase === "streaming" || Webcam.phase === "asking")
-                                                    && Webcam.activeDevice === home.deviceId
+                readonly property bool isThisPhone: home.webcamOn
                 available: isThisPhone
                 restingNote: qsTr("Shows while the phone is this PC's webcam")
                 // Scrolled out of sight, or Small, it asks for no pictures.
@@ -827,9 +1033,15 @@ Item {
                 readonly property bool previewWanted: isThisPhone && size !== "s" && visible && home.visible && inView
                     && webcamFrame.Window.window !== null && webcamFrame.Window.window.visible
                     && webcamFrame.Window.window.visibility !== Window.Minimized
-                onPreviewWantedChanged: Webcam.setPreviewVisible("home", previewWanted)
-                Component.onCompleted: Webcam.setPreviewVisible("home", previewWanted)
-                Component.onDestruction: Webcam.setPreviewVisible("home", false)
+                property bool asked: false
+                function requestPreview(wanted) {
+                    if (asked === wanted) return
+                    asked = wanted
+                    Webcam.setPreviewVisible("home", wanted)
+                }
+                onPreviewWantedChanged: requestPreview(previewWanted)
+                Component.onCompleted: requestPreview(previewWanted)
+                Component.onDestruction: requestPreview(false)
                 Column {
                     width: parent.width
                     height: visible ? implicitHeight : 0
@@ -872,12 +1084,15 @@ Item {
                                 }
                             }
                         }
-                        // The same picture in a window of its own (Discussion 941).
+                        // The same picture in a window of its own (Discussion 941):
+                        // the window is a phone's, so not for a window or video file.
                         IconButton {
                             id: webcamWindowBtn
                             anchors.right: webcamStopBtn.left
                             anchors.rightMargin: 4
                             anchors.verticalCenter: parent.verticalCenter
+                            visible: home.webcamUsesPhone(Webcam.activeSource)
+                            width: visible ? implicitWidth : 0
                             iconPath: Icons.popOut
                             label: qsTr("Open in a window")
                             onClicked: Webcam.openWindow(home.deviceId)
@@ -910,7 +1125,20 @@ Item {
                     Flow {
                         width: parent.width
                         spacing: 6
+                        // What streams: switched here without going to Settings (#1351).
+                        Button {
+                            id: webcamSourceBtn
+                            objectName: "webcamSourceButton"
+                            variant: "outline"
+                            size: "sm"
+                            iconPath: Icons.switchCamera
+                            text: home.webcamSourceLabel(Webcam.activeSource)
+                            Accessible.description: qsTr("Webcam source")
+                            onClicked: home.openWebcamMenu(webcamSourceBtn, 0, webcamSourceBtn.height + 4, false,
+                                                           Theme.focusVisible(webcamSourceBtn))
+                        }
                         Segmented {
+                            visible: Webcam.activeSource === "camera"
                             options: [
                                 { value: "back", label: qsTr("Back") },
                                 { value: "front", label: qsTr("Front") }
@@ -919,11 +1147,11 @@ Item {
                             onPicked: (v) => Webcam.setCamera(v)
                         }
                         Segmented {
-                            // 4K only when the phone's camera in use can stream it.
+                            // 4K only when the phone's camera in use can stream it, or for non-camera sources.
                             options: [
                                 { value: "720", label: "720p" },
                                 { value: "1080", label: "1080p" }
-                            ].concat(Webcam.uhd ? [{ value: "2160", label: "4K" }] : [])
+                            ].concat(Webcam.uhd || Webcam.activeSource !== "camera" ? [{ value: "2160", label: "4K" }] : [])
                             value: String(Webcam.height)
                             onPicked: (v) => Webcam.setResolution(Number(v))
                         }
@@ -1345,20 +1573,43 @@ Item {
                                     }
                                     // Stays paired, and stays disconnected until Reconnect (GitHub #48).
                                     Chip {
-                                        visible: home.reconnect
+                                        visible: home.online && home.reconnect
+                                        width: Math.min(implicitWidth, parent.width)
                                         interactive: true
-                                        text: home.online ? qsTr("Disconnect") : qsTr("Stop reconnecting")
+                                        text: qsTr("Disconnect")
                                         onClicked: AppController.setReconnect(home.deviceId, false)
                                     }
                                 }
-                                Button {
-                                    visible: !home.online
-                                    variant: "tonal"
-                                    size: "sm"
-                                    text: home.reconnect ? qsTr("Troubleshoot") : qsTr("Reconnect")
-                                    onClicked: home.reconnect ? AppController.runDoctor()
-                                                              : AppController.setReconnect(home.deviceId, true)
-                                }
+                            }
+                        }
+
+                        // Offline: what to do about it, on a row of its own
+                        // under the picture, as wide as the details. Beside
+                        // Now playing the name's column is too narrow for
+                        // them, and they ran into the player (#1366). A label
+                        // longer than the row ends in "…".
+                        Flow {
+                            objectName: "deviceOfflineActions"
+                            width: parent.width
+                            spacing: 8
+                            visible: !home.online
+                            // Stays paired, and stays disconnected until Reconnect (GitHub #48).
+                            Chip {
+                                objectName: "stopReconnectingChip"
+                                visible: home.reconnect
+                                width: Math.min(implicitWidth, parent.width)
+                                interactive: true
+                                text: qsTr("Stop reconnecting")
+                                onClicked: AppController.setReconnect(home.deviceId, false)
+                            }
+                            Button {
+                                objectName: "offlineActionButton"
+                                width: Math.min(implicitWidth, parent.width)
+                                variant: "tonal"
+                                size: "sm"
+                                text: home.reconnect ? qsTr("Troubleshoot") : qsTr("Reconnect")
+                                onClicked: home.reconnect ? AppController.runDoctor()
+                                                          : AppController.setReconnect(home.deviceId, true)
                             }
                         }
 
@@ -1734,6 +1985,7 @@ Item {
                             width: parent.width
                             height: 20
                             Row {
+                                anchors.left: parent.left
                                 anchors.verticalCenter: parent.verticalCenter
                                 spacing: 6
                                 Icon {
@@ -1793,7 +2045,7 @@ Item {
                                 Icon {
                                     anchors.verticalCenter: parent.verticalCenter
                                     width: 15; height: 15
-                                    path: callVolumeSlider.value === 0 ? Icons.soundOff : Icons.speaker
+                                    name: callVolumeSlider.value === 0 ? Icons.soundOff : Icons.speaker
                                     color: Theme.surfaceContent
                                 }
                                 Txt {
@@ -1954,8 +2206,7 @@ Item {
                 // As many 150 px tiles as fit, at least two.
                 readonly property int tileColumns: Math.max(2, Math.min(shownItems.length,
                     Math.floor((width - padding * 2 + 12) / (150 + 12))))
-                readonly property bool webcamHere: (Webcam.phase === "streaming" || Webcam.phase === "asking")
-                                                   && Webcam.activeDevice === home.deviceId
+                readonly property bool webcamHere: home.webcamOn
 
                 function tileTitle(item) {
                     switch (item) {
@@ -2000,7 +2251,8 @@ Item {
                     if (item === "continuity")
                         return AppController.continuityCameraBusy ? AppController.continuityCameraStatus : ""
                     if (item === "webcam")
-                        return webcamHere ? (Webcam.statusText.length > 0 ? Webcam.statusText : qsTr("Streaming")) : ""
+                        return webcamHere ? (Webcam.statusText.length > 0 ? Webcam.statusText : qsTr("Streaming"))
+                                          : home.webcamSourceLabel(home.webcamNext())
                     return ""
                 }
                 function tileActive(item) {
@@ -2032,9 +2284,8 @@ Item {
                     case "sendFiles": return Icons.folder
                     case "sendClipboard": return Preferences.clipboardHistory ? Icons.clipboardList : ""
                     case "continuity": return AppController.continuityCameraBusy ? Icons.close : Icons.scan
-                    // The camera in a window of its own (Discussion 941),
-                    // started if it isn't streaming yet.
-                    case "webcam": return Icons.popOut
+                    // What it streams, Open in a window and Settings (#1351).
+                    case "webcam": return Icons.switchCamera
                     }
                     return ""
                 }
@@ -2044,7 +2295,7 @@ Item {
                     case "sendFiles": return qsTr("Send a folder")
                     case "sendClipboard": return qsTr("Clipboard history")
                     case "continuity": return AppController.continuityCameraBusy ? qsTr("Cancel") : qsTr("Scan document")
-                    case "webcam": return qsTr("Open in a window")
+                    case "webcam": return qsTr("Webcam source")
                     }
                     return ""
                 }
@@ -2068,12 +2319,13 @@ Item {
                         if (webcamHere)
                             Webcam.stop()
                         else
-                            Webcam.start(home.deviceId)
+                            home.startWebcam()
                         break
                     case "openApp": appsSheet.openFor(home.deviceId, home.name); break
                     }
                 }
-                function runSide(item) {
+                // `tile`: the tile whose corner was clicked, for a menu under it.
+                function runSide(item, tile) {
                     switch (item) {
                     case "mirror": appsSheet.openFor(home.deviceId, home.name); break
                     case "sendFiles": home.pickFolder(); break
@@ -2087,7 +2339,10 @@ Item {
                         else
                             AppController.startContinuityCamera("scan")
                         break
-                    case "webcam": Webcam.openWindow(home.deviceId); break
+                    case "webcam":
+                        home.openWebcamMenu(tile.sideButton, 0, tile.sideButton.height + 4, true,
+                                            Theme.focusVisible(tile.sideButton))
+                        break
                     }
                 }
 
@@ -2104,6 +2359,7 @@ Item {
                         Repeater {
                             model: quickFrame.size !== "s" ? quickFrame.shownItems : []
                             delegate: ActionTile {
+                                id: quickTile
                                 required property string modelData
                                 width: quickTiles.tileWidth
                                 deviceOnline: home.online
@@ -2119,7 +2375,7 @@ Item {
                                 sideLabel: quickFrame.sideLabel(modelData)
                                 sideAlwaysAvailable: modelData === "sendClipboard"
                                 onClicked: quickFrame.run(modelData)
-                                onSideClicked: quickFrame.runSide(modelData)
+                                onSideClicked: quickFrame.runSide(modelData, quickTile)
                             }
                         }
                     }
@@ -2515,16 +2771,14 @@ Item {
                             NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 200; easing.type: Easing.OutCubic }
                         }
                         Repeater {
-                            model: NotificationList
+                            objectName: "homeNotifications"
+                            model: NotificationModel {
+                                previewDevice: home.deviceId
+                                previewLimit: page.visible ? feed.limit : 0
+                            }
                             delegate: NotificationItem {
-                                required property int index
-                                // This phone's newest, as many as the card's size shows.
-                                readonly property int homeRank: NotificationList.count >= 0 && deviceId === home.deviceId
-                                    ? NotificationList.rankFor(home.deviceId, index) : -1
                                 width: list.width
                                 clock: feedClock.minutes
-                                visible: homeRank >= 0 && homeRank < feed.limit
-                                height: visible ? implicitHeight : 0
                                 canOpenApp: home.feature("mirroring.app_windows").state === "available" && app.length > 0
                                 onOpenAppRequested: Mirror.startAppFromNotification(deviceId, app, appName.length > 0 ? appName : app, key)
                                 onOptionsRequested: appSheet.openFor(app, appName, title, text)
@@ -3187,6 +3441,7 @@ Item {
 
                 TextInput {
                     id: nicknameInput
+                    objectName: "nicknameInput"
                     anchors.fill: parent
                     anchors.margins: 10
                     color: Theme.surfaceContent
@@ -3196,6 +3451,7 @@ Item {
                     renderType: Theme.textRenderType
                     selectByMouse: true
                     clip: true
+                    Accessible.name: qsTr("Phone nickname")
                     onAccepted: nicknameSheet.saveNickname()
                 }
             }
@@ -3229,7 +3485,7 @@ Item {
             Item {
                 width: parent.width
                 height: Math.max(historyTitle.height, clearHistory.height)
-                Txt { id: historyTitle; anchors.verticalCenter: parent.verticalCenter; text: qsTr("Notification history"); role: "headline" }
+                Txt { id: historyTitle; anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; text: qsTr("Notification history"); role: "headline" }
                 Button {
                     id: clearHistory
                     anchors.right: parent.right
@@ -3295,6 +3551,7 @@ Item {
                     Accessible.name: qsTr("Search notification history")
                     Txt {
                         anchors.verticalCenter: parent.verticalCenter
+                        width: parent.width
                         visible: Theme.hintShown(historySearch)
                         role: "body"
                         muted: true
@@ -3363,7 +3620,7 @@ Item {
             Item {
                 width: parent.width
                 height: Math.max(clipboardTitle.height, clearClipboard.height)
-                Txt { id: clipboardTitle; anchors.verticalCenter: parent.verticalCenter; text: qsTr("Clipboard history"); role: "headline" }
+                Txt { id: clipboardTitle; anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; text: qsTr("Clipboard history"); role: "headline" }
                 Button {
                     id: clearClipboard
                     objectName: "homeClearClipboard"
@@ -3430,6 +3687,7 @@ Item {
                     Accessible.name: qsTr("Search clipboard history")
                     Txt {
                         anchors.verticalCenter: parent.verticalCenter
+                        width: parent.width
                         visible: Theme.hintShown(clipboardSearch)
                         role: "body"
                         muted: true
@@ -3470,6 +3728,17 @@ Item {
                             Divider {
                                 width: parent.width
                                 visible: clipRow.index > 0
+                            }
+
+                            Item {
+                                objectName: "homeClipCopyArea_" + clipRow.modelData.id
+                                anchors.left: parent.left
+                                anchors.right: clipActions.left
+                                anchors.top: parent.top
+                                anchors.bottom: parent.bottom
+                                TapHandler {
+                                    onDoubleTapped: AppController.copyClipboardHistory(clipRow.modelData.id)
+                                }
                             }
 
                             Item {
@@ -3600,9 +3869,9 @@ Item {
     }
 
     // A quick action. Unavailable actions are dimmed and say what unlocks them.
-    /** A paired PC rather than a phone or tablet. */
+    /** A paired PC (or a server, #731) rather than a phone or tablet. */
     function isPc(kind, os) {
-        return kind === "desktop" || kind === "laptop"
+        return kind === "desktop" || kind === "laptop" || kind === "server"
             || (kind === "unknown" && (os === "windows" || os === "macos" || os === "linux"))
     }
 
@@ -3784,6 +4053,7 @@ Item {
                 height: Math.max(transfersHeader.height, clearTransfers.height)
                 Txt {
                     id: transfersHeader
+                    anchors.left: parent.left
                     anchors.verticalCenter: parent.verticalCenter
                     role: "label"
                     muted: true
@@ -3870,6 +4140,8 @@ Item {
         property bool queueableWhenOffline: false
         signal clicked
         signal sideClicked
+        // The corner button, for a menu under it.
+        readonly property Item sideButton: sideBtn
 
         readonly property bool available: (feature.state === "available"
                                            || feature.state === "partial"
@@ -3918,6 +4190,8 @@ Item {
             anchors.margins: 12
             spacing: 8
             Rectangle {
+                objectName: "actionTileIcon"
+                anchors.left: parent.left
                 width: 32; height: 32
                 radius: Theme.graphite ? Theme.radiusSm : Theme.radiusMd
                 color: tile.active
@@ -3958,6 +4232,8 @@ Item {
         // On the tile's padding, level with the icon box, and never larger
         // than the tile's own icon.
         IconButton {
+            id: sideBtn
+            objectName: "actionTileSide"
             anchors.right: parent.right
             anchors.top: parent.top
             anchors.margins: 12
@@ -4002,6 +4278,7 @@ Item {
             width: parent.width
             height: 20
             Row {
+                anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 6
                 Icon {
@@ -4304,9 +4581,37 @@ Item {
         }
         onOpenedChanged: if (!opened && page.menuController) page.menuController.menuCard = ""
     }
+    // The webcam's source, from a phone's Home (#1351).
+    ContextMenu {
+        id: webcamMenu
+        objectName: "homeWebcamMenu"
+        // The phone's Home it opened from, and where, for the window list.
+        property var home: null
+        property Item from: null
+        property point at: Qt.point(0, 0)
+        property bool fromKeyboard: false
+        onChosen: (key) => {
+            if (!home)
+                return
+            home.pickWebcam(key)
+            // From the keyboard, focus goes back to the button (the window
+            // list opens in its place instead).
+            if (fromKeyboard && key !== "windows") {
+                Qt.callLater(() => {
+                    if (!webcamMenu.opened && webcamMenu.from && webcamMenu.from.visible)
+                        webcamMenu.from.forceActiveFocus(Qt.TabFocusReason)
+                })
+            }
+        }
+    }
     Toast {
         id: homeToast
-        onActionTriggered: if (page.toastController) page.toastController.undoToast(page.toastUndo)
+        onActionTriggered: {
+            if (page.toastUndo === "session")
+                Preferences.revertHomeEdit(page.toastDevice)
+            else
+                Preferences.undoHomeLayout(page.toastDevice)
+        }
     }
 
     // Scrolls an added card into view, and it flashes once.
@@ -4323,7 +4628,7 @@ Item {
         })
     }
 
-    readonly property bool homeOverlayOpen: cardMenu.opened || gallerySheet.opened || chooseSheet.opened
+    readonly property bool homeOverlayOpen: cardMenu.opened || webcamMenu.opened || gallerySheet.opened || chooseSheet.opened
     Shortcut {
         sequence: "Ctrl+E"
         enabled: page.active && page.canCustomize && !page.homeOverlayOpen

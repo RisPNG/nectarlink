@@ -105,7 +105,7 @@ FocusScope {
 
     readonly property var stepSubtitles: [
         qsTr("Your Android phone and your PC, working together on your local network."),
-        qsTr("No accounts and no cloud servers. Only an anonymous daily count, which you can turn off."),
+        qsTr("No accounts and no cloud servers. Only a daily count, which you can turn off."),
         qsTr("Get the Android app from GitHub Releases or install the APK over USB."),
         qsTr("Scan the QR code from the NectarLink Android app, or pick your phone from nearby devices."),
         qsTr("Safe features are on by default. Higher-trust access stays off until you turn it on."),
@@ -202,7 +202,7 @@ FocusScope {
         }
         return problems === 0
             ? qsTr("All network and firewall checks passed.")
-            : (problems + (problems === 1 ? " item needs attention." : " items need attention."))
+            : problems === 1 ? qsTr("1 item needs attention.") : qsTr("%n items need attention.", "", problems)
     }
 
     function goNext() {
@@ -811,11 +811,11 @@ FocusScope {
                                 implicitHeight: 40
                                 radius: Theme.radiusSm
                                 color: walkthrough.hasPairedDevice
-                                    ? Qt.rgba(0.18, 0.72, 0.42, 0.12)
+                                    ? Qt.rgba(Theme.success.r, Theme.success.g, Theme.success.b, 0.12)
                                     : Theme.surfaceContainerLow
                                 border.width: 1
                                 border.color: walkthrough.hasPairedDevice
-                                    ? Qt.rgba(0.18, 0.72, 0.42, 0.35)
+                                    ? Qt.rgba(Theme.success.r, Theme.success.g, Theme.success.b, 0.35)
                                     : Theme.outlineVariant
 
                                 RowLayout {
@@ -833,7 +833,7 @@ FocusScope {
                                     Txt {
                                         Layout.fillWidth: true
                                         text: walkthrough.hasPairedDevice
-                                            ? ("Paired with " + (walkthrough.activeDeviceName || "your phone") + ".")
+                                            ? qsTr("Paired with %1.").arg(walkthrough.activeDeviceName || qsTr("your phone"))
                                             : qsTr("No phone paired yet. You can pair in Step 4 or skip setup anytime.")
                                         role: "caption"
                                         color: Theme.surfaceContent
@@ -1111,9 +1111,9 @@ FocusScope {
                                 implicitHeight: 42
                                 radius: Theme.radiusSm
                                 visible: walkthrough.hasPairedDevice
-                                color: Qt.rgba(0.18, 0.72, 0.42, 0.14)
+                                color: Qt.rgba(Theme.success.r, Theme.success.g, Theme.success.b, 0.14)
                                 border.width: 1
-                                border.color: Qt.rgba(0.18, 0.72, 0.42, 0.40)
+                                border.color: Qt.rgba(Theme.success.r, Theme.success.g, Theme.success.b, 0.40)
 
                                 RowLayout {
                                     anchors.fill: parent
@@ -1665,7 +1665,7 @@ FocusScope {
                                     {
                                         icon: Icons.phone,
                                         title: walkthrough.hasPairedDevice
-                                            ? ("Paired with " + (walkthrough.activeDeviceName || "your phone"))
+                                            ? qsTr("Paired with %1").arg(walkthrough.activeDeviceName || qsTr("your phone"))
                                             : qsTr("Pair a phone anytime from Home"),
                                         body: walkthrough.hasPairedDevice
                                             ? qsTr("Your phone is linked and ready on your local network.")

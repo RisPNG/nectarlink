@@ -54,10 +54,20 @@ object NectarlinkServiceContract {
 
     fun isAllowedUninstallPackage(pkg: String, extraForbiddenPackage: String? = null): Boolean {
         if (!isValidPackageName(pkg)) return false
-        if (isNectarlinkPackage(pkg) || pkg == SERVICE_PACKAGE || pkg.startsWith("$SERVICE_PACKAGE.")) return false
+        if (isProtectedApp(pkg)) return false
         if (extraForbiddenPackage != null && pkg == extraForbiddenPackage) return false
         return true
     }
+
+    // Standalone code generators need not register an Android account.
+    internal val AUTHENTICATOR_PACKAGES = setOf(
+        "com.google.android.apps.authenticator2",
+        "com.azure.authenticator",
+        "com.beemdevelopment.aegis",
+        "com.authy.authy",
+        "com.duosecurity.duomobile",
+        "io.ente.auth",
+    )
 
     /** What a PC may ask the Elevated helper to do to one of the phone's apps (`mirror.apps.manage`, #762). */
     const val APP_INFO = "info"
@@ -65,7 +75,23 @@ object NectarlinkServiceContract {
     const val APP_CLEAR_DATA = "clear_data"
     const val APP_OFF = "off"
     const val APP_ON = "on"
-    val APP_ACTIONS: Set<String> = setOf(APP_INFO, APP_FORCE_STOP, APP_CLEAR_DATA, APP_OFF, APP_ON)
+    /** Removes the app for the phone's user, data and all; a preinstalled one stays on the phone to restore. */
+    const val APP_REMOVE = "remove"
+    /** Uninstalls the app for the phone's user and keeps its data, for when it's installed again. */
+    const val APP_REMOVE_KEEP_DATA = "remove_keep_data"
+    /** Puts back a preinstalled app removed for the phone's user. */
+    const val APP_RESTORE = "restore"
+    val APP_ACTIONS: Set<String> = setOf(
+        APP_INFO, APP_FORCE_STOP, APP_CLEAR_DATA, APP_OFF, APP_ON, APP_REMOVE, APP_REMOVE_KEEP_DATA, APP_RESTORE,
+    )
+
+    /**
+     * Whether [action] may act on a protected app ([isProtectedApp]): opening
+     * App info changes nothing, and restoring only puts back what Android
+     * shipped.
+     */
+    fun appActionAllowsProtected(action: String, pkg: String): Boolean =
+        (action == APP_INFO || action == APP_RESTORE) && pkg !in AUTHENTICATOR_PACKAGES
 
     /**
      * Apps a PC may never stop, clear or turn off (#762): Android's own core,
@@ -91,23 +117,25 @@ object NectarlinkServiceContract {
     /** Whether [action] needs the phone's Manage apps from this PC switch: all but App info and Force stop, which lose nothing. */
     fun appActionNeedsSwitch(action: String): Boolean = action != APP_INFO && action != APP_FORCE_STOP
 
-    /** Whether the phone refuses to stop, clear or turn off [pkg] (App info opens for any app). */
+    /** Whether the phone refuses to stop, clear, turn off or remove [pkg]. */
     fun isProtectedApp(pkg: String, extraProtected: Set<String> = emptySet()): Boolean =
         isNectarlinkPackage(pkg) ||
-            pkg == SERVICE_PACKAGE ||
-            pkg.startsWith("$SERVICE_PACKAGE.") ||
+            // Play has no add-on, but its uninstall dialog must still protect the vendor namespace.
+            (if (app.nectarlink.android.BuildConfig.PLAY) pkg.startsWith("sn.nectarlink.")
+             else pkg == SERVICE_PACKAGE || pkg.startsWith("$SERVICE_PACKAGE.")) ||
             pkg in PROTECTED_APP_PACKAGES ||
+            pkg in AUTHENTICATOR_PACKAGES ||
             pkg in extraProtected
 
     /**
      * The command for [action] on [pkg], the main user's app, as arguments
      * (never one shell line), or null when it may not run: not a package, an
      * action this version doesn't know, or a protected app ([isProtectedApp];
-     * App info opens for any app).
+     * only [appActionAllowsProtected] makes exceptions).
      */
     fun appManageCommand(action: String, pkg: String, extraProtected: Set<String> = emptySet()): List<String>? {
         if (!isValidPackageName(pkg)) return null
-        if (action != APP_INFO && isProtectedApp(pkg, extraProtected)) return null
+        if (!appActionAllowsProtected(action, pkg) && isProtectedApp(pkg, extraProtected)) return null
         return when (action) {
             APP_INFO -> listOf(
                 "am", "start", "--user", "0",
@@ -118,6 +146,9 @@ object NectarlinkServiceContract {
             APP_CLEAR_DATA -> listOf("pm", "clear", "--user", "0", pkg)
             APP_OFF -> listOf("pm", "disable-user", "--user", "0", pkg)
             APP_ON -> listOf("pm", "enable", "--user", "0", pkg)
+            APP_REMOVE -> listOf("pm", "uninstall", "--user", "0", pkg)
+            APP_REMOVE_KEEP_DATA -> listOf("pm", "uninstall", "-k", "--user", "0", pkg)
+            APP_RESTORE -> listOf("cmd", "package", "install-existing", "--user", "0", pkg)
             else -> null
         }
     }
@@ -137,6 +168,9 @@ object NectarlinkServiceContract {
             APP_CLEAR_DATA -> lines.any { it == "Success" }
             APP_OFF -> lines.any { it.endsWith("new state: disabled-user") }
             APP_ON -> lines.any { it.endsWith("new state: enabled") }
+            APP_REMOVE, APP_REMOVE_KEEP_DATA -> lines.any { it == "Success" }
+            // "Package <pkg> installed for user: 0".
+            APP_RESTORE -> lines.any { it.contains(" installed for user") }
             else -> false
         }
     }

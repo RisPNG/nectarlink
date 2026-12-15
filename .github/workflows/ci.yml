@@ -123,6 +123,9 @@ jobs:
       - name: Format
         if: matrix.os == 'ubuntu-latest'
         run: cargo fmt --all --check
+      - name: Check the workflow shell scripts
+        if: matrix.os == 'ubuntu-latest'
+        run: shellcheck .github/scripts/*.sh
       - name: Log lines keep personal details out
         if: matrix.os == 'ubuntu-latest'
         run: |
@@ -201,9 +204,9 @@ jobs:
           arch: win64_msvc2022_64
           save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
       - name: Clippy
-        run: cargo clippy --locked -p nectarlink-desktop -p nectarlink-vcam -p nectarlink-credprov -p nectarlink-shellmenu --all-targets -- -D warnings
+        run: cargo clippy --locked -p nectarlink-desktop -p nectarlink-vcam -p nectarlink-credprov -p nectarlink-shellmenu -p nectarlink-thumbprov --all-targets -- -D warnings
       - name: Tests
-        run: cargo test --locked -p nectarlink-desktop -p nectarlink-vcam -p nectarlink-credprov -p nectarlink-shellmenu
+        run: cargo test --locked -p nectarlink-desktop -p nectarlink-vcam -p nectarlink-credprov -p nectarlink-shellmenu -p nectarlink-thumbprov
       - name: QML tests
         shell: pwsh
         run: ./scripts/qml-tests.ps1
@@ -230,7 +233,7 @@ jobs:
           arch: win64_msvc2022_64
           save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
       - name: Release build
-        run: cargo build --locked --release -p nectarlink-desktop -p nectarlink-mcp -p nectarlink-vcam -p nectarlink-credprov -p nectarlink-shellmenu
+        run: cargo build --locked --release -p nectarlink-desktop -p nectarlink-mcp -p nectarlink-vcam -p nectarlink-credprov -p nectarlink-shellmenu -p nectarlink-thumbprov
       - name: Install NSIS
         shell: pwsh
         run: ./scripts/install-nsis.ps1
@@ -249,6 +252,11 @@ jobs:
       - name: Install, run and uninstall it
         shell: pwsh
         run: ./scripts/smoke-installer.ps1
+      - name: Check upgrades from v0.1.6 and custom installation folders
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./scripts/smoke-upgrade.ps1 -From v0.1.6 -FolderMatrix
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: nectarlink-windows-x64
@@ -424,6 +432,10 @@ jobs:
             libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-render0 libxcb-shape0 libxcb-shm0 \
             libxcb-sync1 libxcb-util1 libxcb-xfixes0 libxcb-xinerama0 libxcb1 libxkbcommon-x11-0 \
             libxcb-xkb-dev libxcb-cursor0
+          # cxx-qt links with mold, lld or gold, whichever it finds; on arm64
+          # gold hits an internal error with the Cortex-A53 erratum fix, so
+          # give it lld there.
+          if [ "$(uname -m)" = aarch64 ]; then sudo apt-get install -y --no-install-recommends lld; fi
           pkg-config --exists gstreamer-app-1.0 gstreamer-video-1.0
           # Drop what the mirror no longer has, so the cache doesn't grow.
           sudo apt-get autoclean -o Dir::Cache::Archives="$HOME/apt-archives"
@@ -442,9 +454,9 @@ jobs:
           arch: ${{ matrix.arch == 'arm64' && 'linux_gcc_arm64' || 'linux_gcc_64' }}
           save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
       - name: Clippy
-        run: cargo clippy --locked -p nectarlink-desktop -p nectarlink-vcam -p nectarlink-credprov -p nectarlink-shellmenu -p nectarlink-pam-unlock --all-targets -- -D warnings
+        run: cargo clippy --locked -p nectarlink-desktop -p nectarlink-vcam -p nectarlink-credprov -p nectarlink-shellmenu -p nectarlink-thumbprov -p nectarlink-pam-unlock --all-targets -- -D warnings
       - name: Tests
-        run: cargo test --locked -p nectarlink-desktop -p nectarlink-vcam -p nectarlink-credprov -p nectarlink-shellmenu -p nectarlink-pam-unlock
+        run: cargo test --locked -p nectarlink-desktop -p nectarlink-vcam -p nectarlink-credprov -p nectarlink-shellmenu -p nectarlink-thumbprov -p nectarlink-pam-unlock
       - name: PAM authentication smoke test
         run: |
           cargo build --locked -p nectarlink-pam-unlock
@@ -460,6 +472,11 @@ jobs:
           g++ -std=c++17 -Wall -Wextra -Werror -I desktop/app/cpp desktop/app/tests/frame_stats_test.cpp \
             -o "$RUNNER_TEMP/frame_stats_test"
           "$RUNNER_TEMP/frame_stats_test"
+      - name: Island window cut
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror -I desktop/app/cpp desktop/app/tests/pill_region_test.cpp \
+            -o "$RUNNER_TEMP/pill_region_test"
+          "$RUNNER_TEMP/pill_region_test"
       # A check of which code builds, not of the architecture: x64 is enough.
       - name: Check without the optional Linux video backends
         if: matrix.arch == 'x64'
@@ -482,12 +499,17 @@ jobs:
       - run: echo "This change doesn't touch the desktop app; nothing to build or test."
 
   desktop-linux-release:
-    name: Linux app (x64, release build)
+    name: Linux app (${{ matrix.arch }}, release build)
     needs: changes
-    # Not required: on a pull request, only for Linux code. main always builds it.
+    # Not required: on a pull request, only for Linux code. main always builds it,
+    # for both architectures the releases ship (#356).
     if: needs.changes.outputs.linux_release == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, arm64]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Install the pinned Rust toolchain
@@ -526,6 +548,10 @@ jobs:
             libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-render0 libxcb-shape0 libxcb-shm0 \
             libxcb-sync1 libxcb-util1 libxcb-xfixes0 libxcb-xinerama0 libxcb1 libxkbcommon-x11-0 \
             libxcb-xkb-dev libxcb-cursor0
+          # cxx-qt links with mold, lld or gold, whichever it finds; on arm64
+          # gold hits an internal error with the Cortex-A53 erratum fix, so
+          # give it lld there.
+          if [ "$(uname -m)" = aarch64 ]; then sudo apt-get install -y --no-install-recommends lld; fi
           pkg-config --exists gstreamer-app-1.0 gstreamer-video-1.0
           # Drop what the mirror no longer has, so the cache doesn't grow.
           sudo apt-get autoclean -o Dir::Cache::Archives="$HOME/apt-archives"
@@ -540,11 +566,11 @@ jobs:
         uses: ./.github/actions/install-qt
         with:
           version: ${{ env.QT_VERSION }}
-          host: linux
-          arch: linux_gcc_64
+          host: ${{ matrix.arch == 'arm64' && 'linux_arm64' || 'linux' }}
+          arch: ${{ matrix.arch == 'arm64' && 'linux_gcc_arm64' || 'linux_gcc_64' }}
           save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
       - name: Release build
-        run: cargo build --locked --release -p nectarlink-desktop -p nectarlink-mcp -p nectarlink-vcam -p nectarlink-credprov -p nectarlink-shellmenu
+        run: cargo build --locked --release -p nectarlink-desktop -p nectarlink-mcp -p nectarlink-vcam -p nectarlink-credprov -p nectarlink-shellmenu -p nectarlink-thumbprov -p nectarlink-cli
       # The packages bundle only the Qt the app loads (qt-bundle.sh, which
       # also checks the QML modules): each library and plugin they ship must
       # find what it links in a clean system. Releases check the same (build.yml).
@@ -558,12 +584,18 @@ jobs:
           tar -tzf dist/*.tar.gz | grep -E '^Nectarlink-[^/]+/THIRD-PARTY-NOTICES.txt$'
           # Typing through IBus and Fcitx 5 (qt-bundle.sh).
           dpkg-deb -c dist/*.deb | grep -F ./usr/lib/nectarlink/plugins/platforminputcontexts/libibusplatforminputcontextplugin.so
+          # The CLI and the units of the headless node (#731).
+          dpkg-deb -c dist/*.deb | grep -F ./usr/bin/nectarlink
+          dpkg-deb -c dist/*.deb | grep -F ./usr/lib/systemd/user/nectarlink-node.service
+          dpkg-deb -c dist/*.deb | grep -F ./usr/lib/systemd/system/nectarlink-node.service
       - name: Check every library and plugin in them finds what it links
         run: |
           docker run --rm -v "$PWD/dist:/dist:ro" -v "$PWD/desktop/packaging/linux:/scripts:ro" ubuntu:24.04 bash -euc '
             apt-get update -qq
             DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends /dist/*.deb >/dev/null
             nectarlink-desktop --version
+            nectarlink --version
+            nectarlink daemon --check >/dev/null
             du -sk /usr/lib/nectarlink /usr/share/nectarlink
             bash /scripts/check-libraries.sh /usr/lib/nectarlink
             mkdir /tarball && tar -xzf /dist/*.tar.gz -C /tarball
@@ -589,9 +621,15 @@ jobs:
           sudo apt-get install -y --no-install-recommends rpm shellcheck qt6-l10n-tools python3
       - name: Check the scripts
         run: |
-          shellcheck -s sh desktop/packaging/linux/install.sh
-          shellcheck desktop/packaging/linux/build-rpm.sh desktop/packaging/linux/build-translations.sh desktop/packaging/linux/test-install.sh desktop/packaging/linux/build-cli-tarball.sh \
-            desktop/packaging/linux/qt-bundle.sh desktop/packaging/linux/write-notices.sh desktop/packaging/linux/check-libraries.sh
+          for script in desktop/packaging/linux/*.sh; do
+            # Existing unused DESKTOP_DIR and AppImage's inline QMAKE exports.
+            case "${script##*/}" in
+              build-appimage.sh) shellcheck -e SC2034,SC2155 "$script" ;;
+              build-deb.sh|build-tarball.sh) shellcheck -e SC2034 "$script" ;;
+              install.sh) shellcheck -s sh "$script" ;;
+              *) shellcheck "$script" ;;
+            esac
+          done
       - name: Install and remove each package with install.sh
         run: desktop/packaging/linux/test-install.sh
 
@@ -745,7 +783,7 @@ jobs:
         working-directory: tools/report-worker
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "24"
           cache: npm

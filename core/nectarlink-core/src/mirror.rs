@@ -75,6 +75,9 @@ const APPS_FRAME_MARGIN: usize = 16 * 1024;
 /// How long a PC waits for a phone to do something to one of its apps: it
 /// checks the result before it answers.
 pub(crate) const APP_MANAGE_TIMEOUT: Duration = Duration::from_secs(20);
+/// How long a PC waits for every app of a phone (`AppsQuery::all`): the
+/// phone reads each one's name, hundreds of them.
+const ALL_APPS_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Why a phone didn't do what a PC asked of one of its apps
 /// (`mirror.apps.manage`, #762), as its platform says.
@@ -472,7 +475,7 @@ pub(crate) async fn apps(shared: &Shared, session: &Session, with_off: bool) -> 
     let with_off = with_off && peer_offers(shared, &session.peer, mirror::APP_MANAGE);
     // Phones before 0.1.7 ignore the body; the same goes without one.
     let env = if with_off {
-        Envelope::new(types::MIRROR_APPS, &AppsQuery { off: true })?
+        Envelope::new(types::MIRROR_APPS, &AppsQuery { off: true, all: false })?
     } else {
         Envelope::empty(types::MIRROR_APPS)
     };
@@ -482,6 +485,8 @@ pub(crate) async fn apps(shared: &Shared, session: &Session, with_off: bool) -> 
     if !with_off {
         apps.retain(|a| !a.off);
     }
+    // Only the full list holds apps that can't open (#762).
+    apps.retain(|a| !a.removed && !a.no_launcher);
     if !peer_offers(shared, &session.peer, mirror::APP_PROFILES) {
         apps.retain(|a| a.user_id.is_none());
     }
@@ -493,6 +498,31 @@ pub(crate) async fn apps(shared: &Shared, session: &Session, with_off: bool) -> 
         }
     }
     apps.sort_by_cached_key(|a| (a.label.to_lowercase(), a.user_id.unwrap_or(0)));
+    Ok(apps)
+}
+
+/// Every app of a phone's main user (#762): preinstalled ones and ones
+/// without an icon too, turned off and removed ones, each marked, without
+/// icons (the usual list has those). Only from a phone that offers
+/// `mirror.apps.all`.
+pub(crate) async fn all_apps(shared: &Shared, session: &Session) -> Result<Vec<PhoneApp>> {
+    if !shared.toggle_on(&session.peer, TOGGLE) {
+        return Err(Error::Denied);
+    }
+    if !peer_offers(shared, &session.peer, mirror::APP_LIST_ALL) {
+        return Err(Error::Unsupported);
+    }
+    let env = Envelope::new(types::MIRROR_APPS, &AppsQuery { off: true, all: true })?;
+    let PhoneApps { mut apps } =
+        session.request(env, ALL_APPS_TIMEOUT).await?.expect_body(types::MIRROR_APPS)?;
+    sanitize_apps(&mut apps);
+    apps.retain(|a| a.user_id.is_none());
+    apps.truncate(mirror::MAX_ALL_APPS);
+    for app in &mut apps {
+        app.label = app.label.chars().take(100).collect();
+        app.icon = None;
+    }
+    apps.sort_by_cached_key(|a| a.label.to_lowercase());
     Ok(apps)
 }
 
@@ -678,12 +708,12 @@ pub(crate) async fn receive_audio(
         }
         _ => None,
     };
-    let Some(config) = config.filter(|config| {
-        config.is_valid()
-            && config.routes.is_some() == routed
-            && sink.accepts_audio_stream(routed)
-            && sink.accepts_audio_config(config)
-    }) else {
+    // The inner `None` is a format this PC can't play: it ends the sound, and the app hears it did.
+    let format = config
+        .filter(|config| config.routes.is_some() == routed && sink.accepts_audio_stream(routed))
+        .map(|config| SoundDecoder::for_config(&config, shared.we_offer(mirror::AUDIO_OPUS)))
+        .filter(|format| format.as_ref().is_none_or(|(_, plays)| sink.accepts_audio_config(plays)));
+    let Some(format) = format else {
         tracing::debug!(routed, "ignoring an unexpected or invalid mirrored sound config");
         let _ = send.reset(VarInt::from_u32(mirror::STOPPED));
         let _ = recv.into_inner().stop(VarInt::from_u32(mirror::STOPPED));
@@ -691,43 +721,66 @@ pub(crate) async fn receive_audio(
     };
     let stopped = shared.new_mirror_stop(&peer, mirror::SCREEN, mirror::OP_AUDIO);
     let started_at = std::time::Instant::now();
-    let frame_bytes = config.frame_bytes();
-    let routes = config.routes.clone();
-    sink.audio_config(config);
-    let end = loop {
-        let packet = tokio::select! {
-            biased;
-            _ = stopped.notified() => break ShowEnd::Here,
-            packet = read_video_packet(&mut recv) => packet,
+    let end = 'sound: {
+        let Some((mut decoder, config)) = format else {
+            tracing::warn!("a phone sent a sound format this PC can't play");
+            break 'sound ShowEnd::BadFormat;
         };
-        match packet {
-            Ok(Some(p)) if let Some(routes) = &routes => {
-                let valid = p.kind == PacketKind::Frame
-                    && p.data.split_first().is_some_and(|(slot, pcm)| {
-                        routes.slots.contains(slot)
-                            && !pcm.is_empty()
-                            && pcm.len().is_multiple_of(frame_bytes)
-                    });
-                if !valid {
-                    tracing::warn!("a phone sent an invalid routed sound packet");
-                    break ShowEnd::BadFormat;
+        let frame_bytes = config.frame_bytes();
+        let routes = config.routes.clone();
+        sink.audio_config(config);
+        loop {
+            let packet = tokio::select! {
+                biased;
+                _ = stopped.notified() => break ShowEnd::Here,
+                packet = read_video_packet(&mut recv) => packet,
+            };
+            match packet {
+                Ok(Some(p)) if let Some(routes) = &routes => {
+                    let valid = p.kind == PacketKind::Frame
+                        && p.data.split_first().is_some_and(|(slot, pcm)| {
+                            routes.slots.contains(slot)
+                                && !pcm.is_empty()
+                                && pcm.len().is_multiple_of(frame_bytes)
+                        });
+                    if !valid {
+                        tracing::warn!("a phone sent an invalid routed sound packet");
+                        break ShowEnd::BadFormat;
+                    }
+                    sink.audio(p.time_us, p.data);
                 }
-                sink.audio(p.time_us, p.data);
+                Ok(Some(p)) if p.kind == PacketKind::Config => {
+                    let format = MirrorAudioConfig::from_cbor(&p.data)
+                        .ok()
+                        .filter(|config| config.routes.is_none())
+                        .and_then(|config| {
+                            SoundDecoder::for_config(&config, shared.we_offer(mirror::AUDIO_OPUS))
+                        })
+                        .filter(|(_, plays)| sink.accepts_audio_config(plays));
+                    match format {
+                        Some((next, plays)) => {
+                            decoder = next;
+                            sink.audio_config(plays);
+                        }
+                        None => {
+                            tracing::warn!("a phone sent a sound format this PC can't play");
+                            break ShowEnd::BadFormat;
+                        }
+                    }
+                }
+                Ok(Some(p)) => match decoder.decode(p.data) {
+                    Decoded::Play(pcm) => sink.audio(p.time_us, pcm),
+                    Decoded::Skip => {}
+                    // The decoder can't be trusted after that: the sound ends,
+                    // and the app hears it did.
+                    Decoded::Broken => {
+                        tracing::warn!("the phone's sound decoder failed; ending the sound");
+                        break ShowEnd::BadFormat;
+                    }
+                },
+                Ok(None) => break ShowEnd::SenderEnded,
+                Err(e) => break ShowEnd::Failed(e.to_string()),
             }
-            Ok(Some(p)) if p.kind == PacketKind::Config => match MirrorAudioConfig::from_cbor(&p.data) {
-                Ok(config)
-                    if config.is_valid() && config.routes.is_none() && sink.accepts_audio_config(&config) =>
-                {
-                    sink.audio_config(config);
-                }
-                _ => {
-                    tracing::warn!("a phone sent a sound format this PC can't play");
-                    break ShowEnd::BadFormat;
-                }
-            },
-            Ok(Some(p)) => sink.audio(p.time_us, p.data),
-            Ok(None) => break ShowEnd::SenderEnded,
-            Err(e) => break ShowEnd::Failed(e.to_string()),
         }
     };
     end.log(&peer, mirror::SCREEN, "sound", started_at);
@@ -735,6 +788,123 @@ pub(crate) async fn receive_audio(
     let _ = send.finish();
     if shared.clear_mirror_stop(&peer, mirror::SCREEN, mirror::OP_AUDIO, &stopped) {
         sink.audio_ended();
+    }
+}
+
+/// Turns a phone's sound into the PCM the app plays: as it came, or decoded
+/// from Opus (#1043).
+enum SoundDecoder {
+    Pcm,
+    #[cfg(feature = "opus")]
+    Opus(Box<OpusSound>),
+    /// A decoder that panics, for the test that the sound then ends cleanly.
+    #[cfg(test)]
+    Panics,
+}
+
+/// What became of one frame packet.
+#[derive(Debug, PartialEq, Eq)]
+enum Decoded {
+    /// PCM bytes for the app.
+    Play(Vec<u8>),
+    /// An Opus packet that doesn't decode: skipped, the next one plays.
+    Skip,
+    /// The decoder panicked: the stream ends ([`ShowEnd::BadFormat`]).
+    Broken,
+}
+
+#[cfg(feature = "opus")]
+struct OpusSound {
+    decoder: opus::Decoder,
+    channels: usize,
+    /// One packet's sound, at most 120 ms (Opus' longest).
+    out: Vec<i16>,
+    /// Packets that wouldn't decode, so only the first is logged.
+    failed: u64,
+}
+
+/// The most sample frames one Opus packet holds: 120 ms at 48 kHz.
+#[cfg(feature = "opus")]
+const OPUS_MAX_FRAMES: usize = 5760;
+
+impl SoundDecoder {
+    /// For a config packet: how to read the frames that follow, and the format
+    /// the app gets (always PCM). `None` for a format this PC can't play;
+    /// Opus only when this PC offers it (`offers_opus`).
+    fn for_config(
+        config: &MirrorAudioConfig,
+        offers_opus: bool,
+    ) -> Option<(SoundDecoder, MirrorAudioConfig)> {
+        if config.is_valid() {
+            return Some((SoundDecoder::Pcm, config.clone()));
+        }
+        #[cfg(feature = "opus")]
+        if offers_opus && config.is_opus() {
+            let layout = match config.channels {
+                1 => opus::Channels::Mono,
+                2 => opus::Channels::Stereo,
+                _ => return None,
+            };
+            let channels = usize::from(config.channels);
+            let decoder = opus::Decoder::new(mirror::OPUS_RATE, layout).ok()?;
+            let plays = MirrorAudioConfig {
+                codec: mirror::PCM.into(),
+                rate: mirror::OPUS_RATE,
+                channels: config.channels,
+                routes: None,
+                capture: config.capture.clone(),
+            };
+            let sound = OpusSound { decoder, channels, out: vec![0; OPUS_MAX_FRAMES * channels], failed: 0 };
+            return Some((SoundDecoder::Opus(Box::new(sound)), plays));
+        }
+        #[cfg(not(feature = "opus"))]
+        let _ = offers_opus;
+        None
+    }
+
+    /// One frame packet as PCM bytes. A panic in the decoder is caught
+    /// here, so it ends this stream (and the app hears the sound ended)
+    /// instead of unwinding through the connection's task.
+    fn decode(&mut self, data: Vec<u8>) -> Decoded {
+        let decoded = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match self {
+            SoundDecoder::Pcm => Some(data),
+            #[cfg(feature = "opus")]
+            SoundDecoder::Opus(sound) => sound.decode(&data),
+            #[cfg(test)]
+            SoundDecoder::Panics => panic!("a decoder bug"),
+        }));
+        match decoded {
+            Ok(Some(pcm)) => Decoded::Play(pcm),
+            Ok(None) => Decoded::Skip,
+            Err(_) => Decoded::Broken,
+        }
+    }
+}
+
+#[cfg(feature = "opus")]
+impl OpusSound {
+    fn decode(&mut self, packet: &[u8]) -> Option<Vec<u8>> {
+        // An empty packet would ask the decoder to make up a lost one.
+        if packet.is_empty() {
+            return None;
+        }
+        match self.decoder.decode(packet, &mut self.out, false) {
+            Ok(frames) => {
+                let samples = &self.out[..frames.min(OPUS_MAX_FRAMES) * self.channels];
+                let mut pcm = Vec::with_capacity(samples.len() * 2);
+                for &sample in samples {
+                    pcm.extend_from_slice(&sample.to_le_bytes());
+                }
+                Some(pcm)
+            }
+            Err(e) => {
+                if self.failed == 0 {
+                    tracing::warn!(error = %e, "a phone's Opus sound packet didn't decode; skipping it");
+                }
+                self.failed += 1;
+                None
+            }
+        }
     }
 }
 
@@ -1032,6 +1202,11 @@ pub(crate) async fn handle(shared: &Arc<Shared>, session: &Arc<Session>, env: &E
                 Envelope::error(ErrorCode::Denied, "mirroring is off for this device")
             } else if !shared.we_offer(mirror::APP_UNINSTALL) {
                 Envelope::error(ErrorCode::Unsupported, "this phone doesn't uninstall apps for a PC")
+            } else if !shared.proximity_allows_now(&peer) {
+                Envelope::error(
+                    ErrorCode::Other(crate::proximity::PHONE_AWAY.into()),
+                    "this phone is away from the PC",
+                )
             } else if !request.is_valid() {
                 Envelope::error(ErrorCode::BadMessage, "not an app")
             } else {
@@ -1055,9 +1230,16 @@ pub(crate) async fn handle(shared: &Arc<Shared>, session: &Arc<Session>, env: &E
                 Envelope::error(ErrorCode::Denied, "mirroring is off for this device")
             } else if !shared.we_offer(mirror::APP_MANAGE) {
                 Envelope::error(ErrorCode::Unsupported, "this phone doesn't look after its apps for a PC")
+            } else if !shared.proximity_allows_now(&peer) {
+                Envelope::error(
+                    ErrorCode::Other(crate::proximity::PHONE_AWAY.into()),
+                    "this phone is away from the PC",
+                )
             } else if !request.is_valid() {
                 Envelope::error(ErrorCode::BadMessage, "not an app")
-            } else if !app_manage::is_action(&request.action) {
+            } else if !app_manage::is_action(&request.action)
+                || (app_manage::needs_all(&request.action) && !shared.we_offer(mirror::APP_LIST_ALL))
+            {
                 Envelope::error(ErrorCode::Unsupported, "this phone doesn't do that to its apps")
             } else {
                 let AppManage { pkg, action } = request;
@@ -1144,12 +1326,21 @@ pub(crate) async fn handle(shared: &Arc<Shared>, session: &Arc<Session>, env: &E
                 Envelope::error(ErrorCode::Unsupported, "this device doesn't list its apps")
             } else {
                 let peer_profiles = peer_offers(shared, &peer, mirror::APP_PROFILES);
+                let query = env.body::<AppsQuery>().unwrap_or_default();
+                // Every app only for a PC that asked, from a phone that lists them (#762).
+                let all = query.all && manages && shared.we_offer(mirror::APP_LIST_ALL);
                 // Turned-off apps only for a PC that asked: older ones would offer to open them.
-                let with_off = manages && env.body::<AppsQuery>().unwrap_or_default().off;
-                match tokio::task::spawn_blocking(move || platform.phone_apps(with_off))
-                    .await
-                    .unwrap_or_else(|e| Err(e.to_string()))
-                {
+                let with_off = manages && query.off;
+                let listed = if all {
+                    tokio::task::spawn_blocking(move || platform.all_phone_apps().map(fit_all_apps)).await
+                } else {
+                    tokio::task::spawn_blocking(move || platform.phone_apps(with_off)).await
+                };
+                match listed.unwrap_or_else(|e| Err(e.to_string())) {
+                    Ok(apps) if all => {
+                        tracing::info!(apps = apps.len(), "listed every app for a PC");
+                        Envelope::new(types::MIRROR_APPS, &PhoneApps { apps })?
+                    }
                     Ok(mut apps) => {
                         if !peer_profiles {
                             apps.retain(|a| a.user_id.is_none() || a.user_id == Some(0));
@@ -1157,6 +1348,7 @@ pub(crate) async fn handle(shared: &Arc<Shared>, session: &Arc<Session>, env: &E
                         if !with_off {
                             apps.retain(|a| !a.off);
                         }
+                        apps.retain(|a| !a.removed && !a.no_launcher);
                         Envelope::new(types::MIRROR_APPS, &PhoneApps { apps: fit_apps(apps) })?
                     }
                     Err(reason) => {
@@ -1226,10 +1418,14 @@ fn sanitize_apps(apps: &mut Vec<PhoneApp>) {
         if a.user_id.is_none() || !a.profile_kind.as_deref().is_some_and(mirror::is_profile_kind) {
             a.profile_kind = None;
         }
-        // Turned off is for the main user's apps only (#762).
+        // Turned off, removed and the rest are for the main user's apps only (#762).
+        if a.user_id.is_some() {
+            a.system = false;
+            a.no_launcher = false;
+        }
         nectarlink_protocol::messages::is_package_name(&a.pkg)
             && a.user_id.is_none_or(|u| (1..=mirror::MAX_APP_USER).contains(&u))
-            && !(a.off && a.user_id.is_some())
+            && !((a.off || a.removed) && a.user_id.is_some())
             && seen.insert((a.pkg.clone(), a.user_id))
     });
 }
@@ -1237,9 +1433,28 @@ fn sanitize_apps(apps: &mut Vec<PhoneApp>) {
 /// Apps within the limits: at most [`mirror::MAX_APPS`], icons small and
 /// within [`ICONS_BUDGET`] all together, and the whole answer inside one
 /// frame ([`MAX_FRAME_LEN`]): icons go first, last ones first, then apps.
-fn fit_apps(mut apps: Vec<PhoneApp>) -> Vec<PhoneApp> {
+fn fit_apps(apps: Vec<PhoneApp>) -> Vec<PhoneApp> {
+    fit_within(apps, mirror::MAX_APPS)
+}
+
+/// Every app of the phone's main user for a PC that asked for them all
+/// (#762): no icons (the usual list has those), at most
+/// [`mirror::MAX_ALL_APPS`], inside one frame.
+fn fit_all_apps(mut apps: Vec<PhoneApp>) -> Vec<PhoneApp> {
+    for app in &mut apps {
+        if app.user_id == Some(0) {
+            app.user_id = None;
+        }
+        app.icon = None;
+    }
+    apps.retain(|a| a.user_id.is_none());
+    fit_within(apps, mirror::MAX_ALL_APPS)
+}
+
+/// At most `max` of `apps`, as [`fit_apps`] says.
+fn fit_within(mut apps: Vec<PhoneApp>, max: usize) -> Vec<PhoneApp> {
     sanitize_apps(&mut apps);
-    apps.truncate(mirror::MAX_APPS);
+    apps.truncate(max);
     let mut budget = ICONS_BUDGET;
     for app in &mut apps {
         app.label = app.label.chars().take(100).collect();
@@ -1267,7 +1482,8 @@ fn fit_apps(mut apps: Vec<PhoneApp>) -> Vec<PhoneApp> {
         }
         if !dropped {
             // No icons left: names alone, fewer of them. Can't happen
-            // within MAX_APPS, but the frame's limit holds regardless.
+            // within MAX_APPS or MAX_ALL_APPS, but the frame's limit holds
+            // regardless.
             let keep = apps.len().saturating_mul(limit) / size.max(1);
             apps.truncate(keep.min(apps.len().saturating_sub(1)));
         }
@@ -1891,6 +2107,138 @@ impl Shared {
 mod tests {
     use super::*;
 
+    #[cfg(feature = "opus")]
+    fn opus_config(channels: u8) -> MirrorAudioConfig {
+        MirrorAudioConfig {
+            codec: mirror::OPUS.into(),
+            rate: mirror::OPUS_RATE,
+            channels,
+            routes: None,
+            capture: None,
+        }
+    }
+
+    #[cfg(feature = "opus")]
+    /// 20 ms of a 440 Hz tone, stereo, encoded the way a phone would send it.
+    fn opus_tone_packets(count: usize) -> Vec<Vec<u8>> {
+        let mut encoder =
+            opus::Encoder::new(48_000, opus::Channels::Stereo, opus::Application::Audio).unwrap();
+        (0..count)
+            .map(|n| {
+                let pcm: Vec<f32> = (0..960)
+                    .flat_map(|i| {
+                        let t = (n * 960 + i) as f32 / 48_000.0;
+                        let v = 0.5 * (2.0 * std::f32::consts::PI * 440.0 * t).sin();
+                        [v, v]
+                    })
+                    .collect();
+                let mut packet = vec![0u8; 1500];
+                let len = encoder.encode_float(&pcm, &mut packet).unwrap();
+                packet.truncate(len);
+                packet
+            })
+            .collect()
+    }
+
+    /// The PCM bytes of a packet that played.
+    fn played(decoded: Decoded) -> Vec<u8> {
+        match decoded {
+            Decoded::Play(pcm) => pcm,
+            other => panic!("expected sound, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn pcm_sound_passes_through_as_it_came() {
+        let pcm = MirrorAudioConfig {
+            codec: mirror::PCM.into(),
+            rate: 44_100,
+            channels: 1,
+            routes: None,
+            capture: None,
+        };
+        let (mut decoder, plays) = SoundDecoder::for_config(&pcm, true).unwrap();
+        assert_eq!(plays, pcm);
+        assert_eq!(decoder.decode(vec![1, 2, 3, 4]), Decoded::Play(vec![1, 2, 3, 4]));
+    }
+
+    #[test]
+    fn a_decoder_panic_ends_the_sound_instead_of_unwinding() {
+        // The receive loop ends the stream with BadFormat on Broken, so the
+        // app's audio_ended and the stream's cleanup still run.
+        let mut decoder = SoundDecoder::Panics;
+        assert_eq!(decoder.decode(vec![1, 2, 3, 4]), Decoded::Broken);
+        assert_eq!(decoder.decode(Vec::new()), Decoded::Broken);
+    }
+
+    #[cfg(feature = "opus")]
+    #[test]
+    fn opus_sound_plays_as_pcm_on_a_pc_that_offers_it() {
+        let (mut decoder, plays) = SoundDecoder::for_config(&opus_config(2), true).unwrap();
+        assert_eq!(
+            plays,
+            MirrorAudioConfig {
+                codec: mirror::PCM.into(),
+                rate: 48_000,
+                channels: 2,
+                routes: None,
+                capture: None
+            }
+        );
+        let mut loudest = 0i16;
+        for packet in opus_tone_packets(10) {
+            // Much smaller than the 3,840 bytes of the same 20 ms as PCM.
+            assert!(packet.len() < 1_000, "{} bytes", packet.len());
+            let pcm = played(decoder.decode(packet));
+            assert_eq!(pcm.len(), 960 * 2 * 2);
+            let peak = pcm.as_chunks::<2>().0.iter().map(|b| i16::from_le_bytes(*b).saturating_abs()).max();
+            loudest = loudest.max(peak.unwrap_or(0));
+        }
+        // The tone comes through at about its level (half of full scale).
+        assert!((8_000..=24_000).contains(&loudest), "peak {loudest}");
+    }
+
+    #[cfg(feature = "opus")]
+    #[test]
+    fn opus_mono_plays_as_mono() {
+        let (_, plays) = SoundDecoder::for_config(&opus_config(1), true).unwrap();
+        assert_eq!(plays.channels, 1);
+        assert_eq!(plays.rate, 48_000);
+    }
+
+    #[cfg(feature = "opus")]
+    #[test]
+    fn opus_is_refused_where_it_isnt_offered() {
+        // A PC that doesn't offer mirror.audio.opus ends the stream, as before.
+        assert!(SoundDecoder::for_config(&opus_config(2), false).is_none());
+        assert!(
+            SoundDecoder::for_config(&MirrorAudioConfig { rate: 44_100, ..opus_config(2) }, true).is_none()
+        );
+        assert!(
+            SoundDecoder::for_config(&MirrorAudioConfig { codec: "aac".into(), ..opus_config(2) }, true)
+                .is_none()
+        );
+    }
+
+    #[cfg(feature = "opus")]
+    #[test]
+    fn a_bad_opus_packet_is_skipped_and_the_next_one_plays() {
+        let (mut decoder, _) = SoundDecoder::for_config(&opus_config(2), true).unwrap();
+        let packets = opus_tone_packets(2);
+        assert!(matches!(decoder.decode(packets[0].clone()), Decoded::Play(_)));
+        assert_eq!(decoder.decode(Vec::new()), Decoded::Skip);
+        // A code 3 packet that claims frames it doesn't carry.
+        assert_eq!(decoder.decode(vec![0xFF]), Decoded::Skip);
+        assert_eq!(played(decoder.decode(packets[1].clone())).len(), 960 * 2 * 2);
+    }
+
+    #[cfg(feature = "opus")]
+    #[test]
+    fn only_mono_and_stereo_opus_plays() {
+        assert!(SoundDecoder::for_config(&opus_config(0), true).is_none());
+        assert!(SoundDecoder::for_config(&opus_config(3), true).is_none());
+    }
+
     const fn ms(n: u64) -> Duration {
         Duration::from_millis(n)
     }
@@ -2203,6 +2551,9 @@ mod tests {
             user_id: None,
             profile_kind: None,
             off: false,
+            system: false,
+            removed: false,
+            no_launcher: false,
         }
     }
 

@@ -100,6 +100,8 @@ pub mod ffi {
         fn register_qml_app_engine(engine: Pin<&mut QQmlApplicationEngine>);
         /// Starts a native OS drag-and-drop operation for a local file or text.
         fn start_external_drag(file_path: &str, text_fallback: &str) -> bool;
+        /// The same for several local files and folders at once, to copy.
+        fn start_external_drag_files(paths: &[String]) -> bool;
         /// Whether this OS build supports excluding NectarLink windows from screen capture.
         fn hide_from_screen_capture_supported() -> bool;
         /// Excludes (or restores) all top-level NectarLink windows from screen sharing and screenshots.
@@ -245,9 +247,6 @@ pub mod ffi {
         fn linux_clipboard_wait_change(last_seq: u64, timeout_ms: u32) -> u64;
 
         #[allow(dead_code)]
-        fn linux_clipboard_notify_external();
-
-        #[allow(dead_code)]
         #[allow(clippy::too_many_arguments)]
         fn linux_clipboard_read(
             check_privacy: bool,
@@ -266,7 +265,7 @@ pub mod ffi {
         fn linux_clipboard_write_text(text: &str, html: &str, rtf: &str, is_private: bool) -> bool;
 
         #[allow(dead_code)]
-        fn linux_clipboard_write_image_png(png: &[u8]) -> bool;
+        fn linux_clipboard_write_image_png(png: &[u8], jpeg: &[u8]) -> bool;
 
         #[allow(dead_code)]
         fn linux_clipboard_write_files(paths: &[String]) -> bool;

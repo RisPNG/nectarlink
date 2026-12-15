@@ -15,6 +15,9 @@ mod app_shortcuts;
 mod automations;
 mod badges;
 mod battery;
+// The Mac carries no Bluetooth link yet: only Settings' buttons use it there.
+#[cfg_attr(target_os = "macos", allow(dead_code))]
+mod bluetooth_link;
 mod bridge;
 mod call_audio;
 mod call_audio_test;
@@ -29,12 +32,14 @@ mod core_host;
 mod crash_events;
 mod deck;
 mod deck_images;
+mod disconnect_alerts;
 mod discord_presence;
 mod doctor;
 mod feed;
 mod folder_sync;
 mod fonts;
 mod gamepad;
+mod hdc;
 mod home_layout;
 // Shared by the Windows and Linux shortcut parsers; the Mac has no global shortcuts yet.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
@@ -50,6 +55,7 @@ mod links;
 mod local_api;
 mod local_contacts;
 mod logging;
+mod magnifier;
 mod mark;
 mod media;
 mod media_file;
@@ -108,7 +114,9 @@ mod setup;
 mod startup;
 mod state;
 mod storage;
+mod storage_thumbs;
 mod switch_worker;
+mod texts_backup;
 mod transfers;
 // The macOS menu bar item doesn't use it (yet).
 #[cfg_attr(target_os = "macos", allow(dead_code))]
@@ -118,7 +126,9 @@ mod updater;
 mod version;
 #[cfg(any(windows, test))]
 mod volume_keys;
+mod web_share;
 mod webcam;
+mod webcam_sources;
 // The platform layer: one module per OS with the same API, so the rest of
 // the app names it once (`platform::shell::lock()`, ...).
 #[cfg(windows)]
@@ -189,10 +199,16 @@ impl Platform for DesktopPlatform {
         platform::sound::stop_ringing();
     }
     fn set_clipboard(&self, text: &str) -> Result<(), String> {
-        platform::clipboard::write(text)
+        platform::clipboard::write(text)?;
+        #[cfg(target_os = "macos")]
+        mirror::note_remote_clipboard(text);
+        Ok(())
     }
     fn set_clipboard_rich(&self, text: &str, html: Option<&str>, rtf: Option<&str>) -> Result<(), String> {
-        platform::clipboard::write_rich(text, html, rtf)
+        platform::clipboard::write_rich(text, html, rtf)?;
+        #[cfg(target_os = "macos")]
+        mirror::note_remote_clipboard(text);
+        Ok(())
     }
     fn set_clipboard_private(&self, text: &str) -> Result<(), String> {
         platform::clipboard::write_private(text)
@@ -202,9 +218,22 @@ impl Platform for DesktopPlatform {
     }
     fn set_clipboard_image(&self, mime: &str, bytes: &[u8]) -> Result<(), String> {
         #[cfg(windows)]
-        return platform::clipboard::write_received_image(mime, bytes);
+        return platform::clipboard::write_received_image(mime, bytes, false);
         #[cfg(not(windows))]
         platform::clipboard::write_image(mime, bytes)
+    }
+    #[cfg(windows)]
+    fn set_clipboard_image_no_history(&self, mime: &str, bytes: &[u8]) -> Result<(), String> {
+        platform::clipboard::write_received_image(mime, bytes, true)
+    }
+    #[cfg(windows)]
+    fn set_clipboard_no_history(
+        &self,
+        text: &str,
+        html: Option<&str>,
+        rtf: Option<&str>,
+    ) -> Result<(), String> {
+        platform::clipboard::write_without_history(text, html, rtf)
     }
     #[cfg(windows)]
     fn unlock_from_phone(
@@ -230,7 +259,8 @@ impl Platform for DesktopPlatform {
     }
     #[cfg(target_os = "linux")]
     fn ordered_pc_mirror_control(&self) -> bool {
-        pc_mirror::wayland_session()
+        // Screen sharing from PipeWire keeps one session open across switches.
+        pc_mirror::wayland_session() || platform::gamescope::session()
     }
     fn mirror_requested(
         &self,
@@ -347,6 +377,10 @@ impl Platform for DesktopPlatform {
         peer: &nectarlink_core::DeviceId,
         input: nectarlink_core::RemoteInput,
     ) -> Result<(), String> {
+        // The magnifier answers whether it could: the phone shows "not available" otherwise.
+        if let nectarlink_core::RemoteInput::Magnify { action } = input {
+            return remote::magnify(peer, action);
+        }
         remote::handle_input(peer, input);
         Ok(())
     }
@@ -516,6 +550,24 @@ fn ui_check_seconds() -> u64 {
         .map_or(UI_CHECK_SECONDS, |s| s.clamp(1, 600))
 }
 
+#[cfg(windows)]
+fn explorer_paths(mut input: impl std::io::BufRead) -> std::io::Result<Vec<PathBuf>> {
+    let mut paths = Vec::new();
+    let mut bytes = Vec::new();
+    while input.read_until(0, &mut bytes)? != 0 {
+        if bytes.pop() != Some(0) || bytes.is_empty() {
+            return Err(std::io::ErrorKind::InvalidData.into());
+        }
+        let path = PathBuf::from(std::str::from_utf8(&bytes).map_err(std::io::Error::other)?);
+        if !path.is_absolute() {
+            return Err(std::io::ErrorKind::InvalidData.into());
+        }
+        paths.push(path);
+        bytes.clear();
+    }
+    Ok(paths)
+}
+
 fn parse_options() -> Options {
     parse_options_from(std::env::args_os().skip(1))
 }
@@ -638,6 +690,17 @@ fn parse_options_from<I: IntoIterator<Item = std::ffi::OsString>>(iter: I) -> Op
                 in_share = false;
                 options.widget_provider = true;
             }
+            #[cfg(windows)]
+            Some("--send-list") => {
+                if let Some(device) = args.next()
+                    && let Ok(list) = explorer_paths(std::io::stdin().lock())
+                    && !list.is_empty()
+                {
+                    options.send_to = Some((device.to_string_lossy().into_owned(), Vec::new()));
+                    paths = list;
+                }
+                break;
+            }
             Some(send_to::ARG) => {
                 in_share = false;
                 let device = args.next().map(|d| d.to_string_lossy().into_owned()).unwrap_or_default();
@@ -757,11 +820,19 @@ fn start_toasts() {
 /// notification sender registration.
 fn uninstall() {
     tracing::info!("uninstalling");
+    #[cfg(windows)]
+    if let Err(e) = platform::unlock::unregister_hklm() {
+        tracing::warn!(error = %e, "can't remove Phone unlock");
+    }
+    let _ = platform::vcam::unregister_hklm();
+    remove_user_entries();
+}
+
+fn remove_user_entries() {
     if let Err(e) = send_to::remove_all() {
         tracing::warn!(error = %e, "can't remove the Send to entries");
     }
     storage::unregister_all();
-    let _ = platform::vcam::unregister_hklm();
     platform::toast::unregister();
     platform::jumplist::unregister();
     startup::remove();
@@ -845,7 +916,7 @@ fn run_setup_window(mode: setup::Mode) -> ExitCode {
     }
     // Before any QML loads, so every string is right on the first pass.
     let language = i18n::install("");
-    i18n::apply_text_rendering("auto", &language);
+    i18n::apply_text_rendering("auto", &language, "");
     bridge::native::ffi::load_bundled_fonts();
     for (size, rgba) in app_icons() {
         bridge::native::ffi::add_app_icon_image(size, &rgba);
@@ -862,6 +933,10 @@ fn run_setup_window(mode: setup::Mode) -> ExitCode {
 }
 
 fn main() -> ExitCode {
+    #[cfg(windows)]
+    if std::env::args_os().skip(1).eq([std::ffi::OsString::from(platform::doctor::FIX_FIREWALL)]) {
+        return if platform::doctor::allow_this_copy() { ExitCode::SUCCESS } else { ExitCode::FAILURE };
+    }
     // Before any thread uses WinRT, so a cached factory never outlives its
     // apartment (#1099).
     #[cfg(windows)]
@@ -1060,6 +1135,7 @@ fn main() -> ExitCode {
     settings::set_clear_photo_thumbnails_on_disconnect(startup_settings.clear_photo_thumbnails_on_disconnect);
     if startup_settings.clear_photo_thumbnails_on_disconnect {
         photos::clear_cache_at(&data_dir);
+        storage_thumbs::clear_cache_at(&data_dir);
     }
     // Files staged to drag out of a mirror window last time (D845).
     mirror_drag::clean_up_at(&data_dir);
@@ -1117,6 +1193,7 @@ fn main() -> ExitCode {
     settings.apply_runtime();
     clipboard::set_auto_send(settings.auto_clipboard);
     clipboard::set_history_enabled(settings.clipboard_history);
+    clipboard::set_move_to_top(settings.clipboard_move_to_top);
     clipboard::set_suggest_actions(settings.suggest_clipboard_actions);
     notifications::set_auto_copy_otp(settings.auto_copy_otp);
     otp::set_clear_copied(settings.clear_copied_otp);
@@ -1134,9 +1211,11 @@ fn main() -> ExitCode {
     recordings::init(&settings);
     send_to::set_enabled(settings.send_to_menu);
     battery::set_enabled(settings.battery_alerts);
+    disconnect_alerts::set_enabled(settings.disconnect_alerts);
     storage::start();
     folder_sync::start_poller();
     photo_backup::start();
+    texts_backup::start();
     webcam::init(&settings);
     camera_window::init();
     phone_mic::init(&settings);
@@ -1242,7 +1321,7 @@ fn main() -> ExitCode {
     // Before any QML loads, so every string is right on the first pass.
     let language = i18n::install(&settings.language);
     // Before any window, so what doesn't follow the setting live still matches it.
-    i18n::apply_text_rendering(&settings.text_rendering, &language);
+    i18n::apply_text_rendering(&settings.text_rendering, &language, settings.theme.name());
     // In the app's language, so after it's installed. It takes a moment and
     // nothing waits for it: the Jump List is the shell's.
     let jump_list_data_dir = options.data_dir.clone();
@@ -1326,6 +1405,7 @@ fn main() -> ExitCode {
     let code = if bridge::app::is_quit_requested() { 0 } else { app.as_mut().map_or(1, |app| app.exec()) };
 
     tracing::info!(code, "shutting down");
+    disconnect_alerts::shutdown();
     let quit = quit_watchdog::Watchdog::start(quit_watchdog::DEADLINE, move |step| {
         tracing::error!(step = step.name(), "shutdown stuck, ending the process");
         nectarlink_core::diag::crash::end_run();
@@ -1359,6 +1439,8 @@ fn main() -> ExitCode {
     #[cfg(windows)]
     platform::edge_drop::stop();
     platform::ble_beacon::stop();
+    // A screen zoomed from the phone goes back to its normal size.
+    magnifier::reset();
     quit.at(Step::Webcam);
     webcam::shutdown();
     quit.at(Step::Storage);
@@ -1421,6 +1503,14 @@ mod tests {
         assert_eq!(malformed.tel, Some(Err(())));
         assert!(!malformed.quit);
         assert_eq!(parse(&["--tel"]).tel, Some(Err(())));
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn explorer_list_keeps_long_selections_and_rejects_partial_lists() {
+        let list = "C:/My files/photo.jpg\0".repeat(3000);
+        assert_eq!(super::explorer_paths(list.as_bytes()).unwrap().len(), 3000);
+        assert!(super::explorer_paths(&list.as_bytes()[..list.len() - 1]).is_err());
     }
 
     #[test]

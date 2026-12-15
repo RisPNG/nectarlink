@@ -50,6 +50,9 @@ pub struct DeviceFact {
     /// The phone turned this PC away the last time it dialed: reconnecting
     /// to this PC is off on the phone.
     pub declined_by_peer: bool,
+    /// It's this PC's router: the PC is on its hotspot, with no router in
+    /// between that could keep the two apart.
+    pub is_router: bool,
 }
 
 /// Whether this PC can reach phones on a USB cable.
@@ -75,6 +78,7 @@ pub struct Facts {
     pub devices: Vec<DeviceFact>,
     /// adb, which phones on a USB cable connect through; `None` when USB is off.
     pub adb: Option<AdbFact>,
+    pub usb_debugging_off: bool,
     /// Optional helper tools missing from `PATH` on Linux.
     #[cfg(target_os = "linux")]
     pub missing_tools: Vec<&'static str>,
@@ -106,6 +110,7 @@ pub fn gather() -> Facts {
                     dial_failures: diag.dial_failures,
                     reconnect: d.reconnect,
                     declined_by_peer: diag.declined_by_peer,
+                    is_router: diag.is_router,
                 }
             })
             .collect()
@@ -121,6 +126,7 @@ pub fn gather() -> Facts {
         firewall,
         devices,
         adb,
+        usb_debugging_off: !crate::settings::usb_debugging(),
         #[cfg(target_os = "linux")]
         missing_tools: windows_checks::missing_tools(),
         #[cfg(target_os = "linux")]
@@ -331,8 +337,7 @@ pub fn diagnose(facts: &Facts, now_secs: i64) -> Vec<Check> {
         ));
     }
 
-    // USB: phones on a cable connect through adb (#322). Not having it only
-    // matters while a phone isn't reachable another way.
+    // A working Wi-Fi link doesn't tell us whether the cable will work (#1370).
     match facts.adb {
         Some(AdbFact { running: true, .. }) => checks.push(check(
             "adb",
@@ -352,22 +357,24 @@ pub fn diagnose(facts: &Facts, now_secs: i64) -> Vec<Check> {
             ),
             Some("start-adb"),
         )),
-        Some(AdbFact { installed: false, .. })
-            if facts.devices.iter().any(|d| !matches!(d.link, LinkState::Online { .. })) =>
-        {
-            checks.push(check(
-                "adb",
-                Outcome::Warn,
-                tr!("Doctor", "A USB cable needs adb"),
-                tr!(
-                    "Doctor",
-                    "To connect over a cable, NectarLink can get Android's USB tools from Google \
-                     for you, and the phone needs USB debugging on. Wi-Fi works without them."
-                ),
-                Some("get-adb"),
-            ));
-        }
-        _ => {}
+        Some(AdbFact { installed: false, .. }) => checks.push(check(
+            "adb",
+            Outcome::Warn,
+            tr!("Doctor", "Android's USB tools aren't installed"),
+            tr!(
+                "Doctor",
+                "Install them from Settings › Install on a phone. Turn on USB debugging on the phone."
+            ),
+            Some("get-adb"),
+        )),
+        None if facts.usb_debugging_off => checks.push(check(
+            "adb",
+            Outcome::Warn,
+            tr!("Doctor", "Use USB debugging is off"),
+            tr!("Doctor", "Turn it on in Settings › Connection, then restart NectarLink."),
+            None,
+        )),
+        None => {}
     }
 
     #[cfg(target_os = "linux")]
@@ -463,6 +470,25 @@ pub fn diagnose(facts: &Facts, now_secs: i64) -> Vec<Check> {
                      turn on Connect over mobile data on both, or connect with a USB cable.",
                     name,
                     d.mdns_addrs[0].ip()
+                ),
+                Some("reconnect"),
+            ));
+        } else if ap_isolated && d.is_router {
+            // On the phone's own hotspot there's no router in between to keep
+            // them apart, so it isn't AP isolation. Something on this PC is in
+            // the way, often another adapter such as its own Mobile Hotspot (#1418).
+            let outcome =
+                if matches!(d.link, LinkState::Online { .. }) { Outcome::Warn } else { Outcome::Fail };
+            checks.push(check(
+                &format!("hotspot-unreachable{suffix}"),
+                outcome,
+                tr!("Doctor", "This PC is on %1's hotspot but can't reach it", name),
+                tr!(
+                    "Doctor",
+                    "%1 is this PC's router, so no router setting is keeping them apart. Another network \
+                     on this PC can get in the way, such as a hotspot this PC shares. Turn it off, or \
+                     connect with a USB cable.",
+                    name
                 ),
                 Some("reconnect"),
             ));
@@ -595,6 +621,10 @@ pub fn link_test_row(name: &str, result: &nectarlink_core::Result<LinkTest>) -> 
             "Doctor",
             "Speed not tested: the connection goes through a relay, which can use mobile data"
         )),
+        (_, _, Some(ThroughputSkipped::Internet)) => parts.push(tr!(
+            "Doctor",
+            "Speed not tested: the connection goes over the internet, which can use mobile data"
+        )),
         (_, _, Some(ThroughputSkipped::Bluetooth)) => {
             parts.push(tr!("Doctor", "Speed not tested over Bluetooth"))
         }
@@ -703,6 +733,7 @@ mod tests {
             dial_failures: 0,
             reconnect: true,
             declined_by_peer: false,
+            is_router: false,
         }
     }
 
@@ -714,6 +745,7 @@ mod tests {
             firewall: Some(windows_checks::Firewall { on: true, allowed: true, blocked: false }),
             devices: vec![device_fact("Pixel", LinkState::Online { path: ConnectionPath::Lan, rtt_ms: 4 })],
             adb: None,
+            usb_debugging_off: false,
             #[cfg(target_os = "linux")]
             missing_tools: Vec::new(),
             #[cfg(target_os = "linux")]
@@ -726,7 +758,7 @@ mod tests {
     }
 
     #[test]
-    fn adb_is_reported_for_usb_and_only_nags_while_a_phone_is_unreachable() {
+    fn usb_setup_is_reported_even_when_connected_over_wifi() {
         let adb = |installed, running| {
             let mut f = facts();
             f.adb = Some(AdbFact { installed, running });
@@ -742,19 +774,20 @@ mod tests {
         assert_eq!(stopped.outcome, Outcome::Warn);
         assert_eq!(stopped.fix, Some("start-adb"));
 
-        // Not installed: nothing while the phone is connected another way...
-        assert!(find(&adb(false, false)).is_none());
-        // ...and a warning once it isn't, whose button sets USB up (Install on a phone).
+        assert_eq!(find(&adb(false, false)).unwrap().fix, Some("get-adb"));
         let mut offline = adb(false, false);
         offline.devices = vec![device_fact("Pixel", LinkState::Offline { last_seen: None })];
         let missing = find(&offline).unwrap();
         assert_eq!(missing.outcome, Outcome::Warn);
         assert_eq!(missing.fix, Some("get-adb"));
 
-        // USB turned off (NECTARLINK_NO_ADB): no line at all.
+        // Suppressing adb in a development copy isn't a user setting.
         let mut off = facts();
-        off.devices = vec![device_fact("Pixel", LinkState::Offline { last_seen: None })];
         assert!(find(&off).is_none());
+        off.usb_debugging_off = true;
+        let disabled = find(&off).unwrap();
+        assert_eq!(disabled.title, "Use USB debugging is off");
+        assert_eq!(disabled.fix, None);
     }
 
     #[test]
@@ -803,6 +836,7 @@ mod tests {
             dial_failures: 2,
             reconnect: true,
             declined_by_peer: false,
+            is_router: false,
         }];
         let checks = diagnose(&f, 1_000);
         let ap = checks.iter().find(|c| c.id == "ap-isolation").expect("ap-isolation check present");
@@ -887,6 +921,49 @@ mod tests {
         assert!(diagnose(&f, 1_000).iter().any(|c| c.id == "reconnect-off-1"));
     }
 
+    /// A PC on the phone's own hotspot that can't reach it isn't AP
+    /// isolation: the phone is the router, and nothing sits between them.
+    /// Turning on the PC's own Mobile Hotspot showed it as AP isolation (#1418).
+    #[test]
+    fn a_phone_that_is_this_pcs_router_is_not_blamed_on_ap_isolation() {
+        let mut f = facts();
+        let mut phone = device_fact("V2437", LinkState::Offline { last_seen: Some(900) });
+        phone.mdns_seen_ago_secs = Some(10);
+        phone.mdns_addrs = vec!["192.168.43.1:4242".parse().unwrap()];
+        phone.dial_failures = 2;
+        f.devices = vec![device_fact("SM-J415F", LinkState::Offline { last_seen: None }), phone];
+        assert!(diagnose(&f, 1_000).iter().any(|c| c.id == "ap-isolation-1"), "the baseline is AP isolation");
+
+        f.devices[1].is_router = true;
+        let checks = diagnose(&f, 1_000);
+        assert!(!checks.iter().any(|c| c.id.starts_with("ap-isolation")), "{checks:?}");
+        let hotspot = checks
+            .iter()
+            .find(|c| c.id == "hotspot-unreachable-1")
+            .expect("hotspot-unreachable check present");
+        assert_eq!(hotspot.outcome, Outcome::Fail);
+        assert_eq!(hotspot.title, "This PC is on V2437's hotspot but can't reach it");
+        assert!(hotspot.detail.contains("a hotspot this PC shares"), "{}", hotspot.detail);
+        assert_eq!(hotspot.fix, Some("reconnect"));
+
+        // Over a relay it's a warning, as AP isolation was.
+        f.devices[1].link = LinkState::Online { path: ConnectionPath::Relay, rtt_ms: 48 };
+        let relay = diagnose(&f, 1_000);
+        let hotspot = relay.iter().find(|c| c.id == "hotspot-unreachable-1").expect("warns on relay");
+        assert_eq!(hotspot.outcome, Outcome::Warn);
+
+        // Connected directly: nothing to report.
+        f.devices[1].link = LinkState::Online { path: ConnectionPath::Lan, rtt_ms: 4 };
+        assert!(!diagnose(&f, 1_000).iter().any(|c| c.id.starts_with("hotspot-unreachable")));
+
+        // Reconnecting off still wins, as it does over AP isolation (#964).
+        f.devices[1].link = LinkState::Offline { last_seen: Some(900) };
+        f.devices[1].reconnect = false;
+        let checks = diagnose(&f, 1_000);
+        assert!(!checks.iter().any(|c| c.id.starts_with("hotspot-unreachable")), "{checks:?}");
+        assert!(checks.iter().any(|c| c.id == "reconnect-off-1"));
+    }
+
     #[test]
     fn oem_battery_guides_match_all_seven_manufacturers_individually() {
         let cases = [
@@ -915,6 +992,7 @@ mod tests {
                 dial_failures: 0,
                 reconnect: true,
                 declined_by_peer: false,
+                is_router: false,
             }];
             let checks = diagnose(&f, 600);
             let oem_checks: Vec<_> = checks.iter().filter(|c| c.id.starts_with("oem-battery-")).collect();
@@ -976,6 +1054,12 @@ mod tests {
         assert!(row.detail.starts_with("While away · round trip 49 ms · Speed not tested"), "{}", row.detail);
         assert!(row.detail.contains("mobile data"), "it says why: {}", row.detail);
         assert!(row.ok, "nothing went wrong");
+
+        let mut direct = link_test(ConnectionPath::Lan);
+        (direct.up_mbps, direct.down_mbps, direct.skipped) = (None, None, Some(ThroughputSkipped::Internet));
+        let row = link_test_row("Pixel", &Ok(direct));
+        assert!(row.detail.contains("over the internet, which can use mobile data"), "{}", row.detail);
+        assert!(row.ok);
 
         let mut old = link_test(ConnectionPath::Lan);
         (old.up_mbps, old.down_mbps, old.skipped) = (None, None, Some(ThroughputSkipped::Unsupported));

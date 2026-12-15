@@ -49,6 +49,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.nectarlink.android.NectarlinkApplication
 import app.nectarlink.android.R
 import app.nectarlink.android.core.Core
+import app.nectarlink.android.core.CoreStatus
 import app.nectarlink.android.core.Device
 import app.nectarlink.android.ui.icons.NectarIconSize
 import app.nectarlink.android.ui.icons.NectarIcons
@@ -70,6 +71,7 @@ class WidgetMenuActivity : ComponentActivity() {
         val action = intent?.action
         val widgetId = intent?.getIntExtra(EXTRA_WIDGET_ID, -1) ?: -1
         val pcId = intent?.getStringExtra(EXTRA_PC_ID)
+        val thenUnlock = intent?.getBooleanExtra(EXTRA_THEN_UNLOCK, false) == true
         if (action == ACTION_PICK && widgetId < 0 || action == ACTION_POWER && pcId == null || action == null) {
             finishOverlay()
             return
@@ -90,9 +92,11 @@ class WidgetMenuActivity : ComponentActivity() {
                             if (action == ACTION_PICK) {
                                 PcPicker(pcs) { pc ->
                                     Widgets.choosePc(this@WidgetMenuActivity, widgetId, pc.id)
+                                    // The Unlock PC widget's first tap asks which PC, then unlocks it.
+                                    if (thenUnlock) unlock(pc.id)
                                     finishOverlay()
                                 }
-                            } else {
+                            } else if (state.status != CoreStatus.Starting || pcs.isNotEmpty()) {
                                 PowerMenu(core, pcs, pcId!!)
                             }
                         }
@@ -149,9 +153,9 @@ class WidgetMenuActivity : ComponentActivity() {
         // Unlocking from the phone (#565), from the home screen too (#746): the
         // PC asks for the fingerprint as when it's asked from Home. It needs no
         // power actions, so it comes before them.
-        if (pc.online && !confirmOff && pc.has("device.unlock_from_phone") && pc.unlockEnabled) {
+        if (!confirmOff && UnlockWidget.blocked(pc) == null) {
             PowerRow(stringResource(R.string.action_unlock_pc)) {
-                core.unlockPc(pc.id)
+                unlock(pc.id)
                 finishOverlay()
             }
             Spacer(Modifier.height(6.dp))
@@ -204,6 +208,11 @@ class WidgetMenuActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    /** Unlocks [pcId] as the Unlock PC widget does, saying how it went once this closes. */
+    private fun unlock(pcId: String) {
+        runCatching { Widgets.action(this, PcWidgetProvider.ACTION_UNLOCK_PC, pcId).send() }
     }
 
     private fun done(message: Int, name: String) {
@@ -290,6 +299,7 @@ class WidgetMenuActivity : ComponentActivity() {
         private const val ACTION_PICK = "app.nectarlink.widget.PICK_PC"
         private const val EXTRA_PC_ID = "pc"
         private const val EXTRA_WIDGET_ID = "widget"
+        private const val EXTRA_THEN_UNLOCK = "then_unlock"
 
         internal const val LAUNCH_FLAGS =
             Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS
@@ -299,9 +309,11 @@ class WidgetMenuActivity : ComponentActivity() {
             .putExtra(EXTRA_PC_ID, pcId)
             .addFlags(LAUNCH_FLAGS)
 
-        fun pickIntent(context: Context, widgetId: Int): Intent = Intent(context, WidgetMenuActivity::class.java)
-            .setAction(ACTION_PICK)
-            .putExtra(EXTRA_WIDGET_ID, widgetId)
-            .addFlags(LAUNCH_FLAGS)
+        fun pickIntent(context: Context, widgetId: Int, thenUnlock: Boolean = false): Intent =
+            Intent(context, WidgetMenuActivity::class.java)
+                .setAction(ACTION_PICK)
+                .putExtra(EXTRA_WIDGET_ID, widgetId)
+                .putExtra(EXTRA_THEN_UNLOCK, thenUnlock)
+                .addFlags(LAUNCH_FLAGS)
     }
 }

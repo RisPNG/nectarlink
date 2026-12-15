@@ -67,13 +67,22 @@ class NotificationListener : NotificationListenerService() {
         // Still allowed: the system let go of it (a vendor killed the app, say).
         // Without asking to be bound again, PCs get no notifications until the
         // app is opened.
-        if (androidx.core.app.NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName)) {
+        // Not after Quit: then the app let go on purpose, and asking again would
+        // bounce between bind and unbind inside Android without end.
+        if (shouldRebind(
+                quit = Preferences.isAppQuit(this),
+                allowed = androidx.core.app.NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName),
+            )
+        ) {
             requestRebind(component(this))
         }
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification, rankingMap: RankingMap?) {
         val key = sbn.key
+        // A call or an alarm, which Android would light an asleep screen for:
+        // a screen turned off for PCs lights too, so it shows (#1424).
+        if (sbn.notification.fullScreenIntent != null) core.lightScreenForAlert(key, sbn.notification.`when`)
         work {
             // A call in another app goes to PCs as a call, not a notification (#434).
             if (core.appCalls.isAppCall(sbn)) {
@@ -181,6 +190,13 @@ class NotificationListener : NotificationListenerService() {
         runCatching { getActiveNotifications(arrayOf(key)) }.getOrNull()?.firstOrNull()
 
     companion object {
+        /**
+         * Whether to ask Android to bind the listener again after it let go: only while
+         * access is still allowed and the app wasn't quit. After Quit the listener unbinds
+         * itself, and asking again would bounce between bind and unbind without end.
+         */
+        internal fun shouldRebind(quit: Boolean, allowed: Boolean): Boolean = allowed && !quit
+
         /** The connected listener, if notification access is granted. */
         @Volatile
         internal var instance: NotificationListener? = null

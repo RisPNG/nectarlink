@@ -277,6 +277,8 @@ void register_qml_app_engine(QQmlApplicationEngine &engine)
 #include <utility>
 #include <vector>
 
+extern "C" void nectarlink_note_qt_fatal(const char *msg, std::size_t len);
+
 namespace {
 // QSG_RENDER_TIMING, QSG_INFO or NECTARLINK_QT_DEBUG: Qt's debug messages about
 // rendering (qt.scenegraph.*) and windows (qt.qpa.*) are kept, so frame
@@ -351,6 +353,13 @@ QString &qmlLogDir()
 
 void qtLogMessageHandler(QtMsgType type, const QMessageLogContext &ctx, const QString &msg)
 {
+    // Qt calls qAbort() (`c0000409` on Windows, bypassing exception filters)
+    // right after this handler returns for QtFatalMsg; capture the redacted
+    // reason and live stack first (#1354).
+    if (type == QtFatalMsg) {
+        const QByteArray utf8 = msg.toUtf8();
+        nectarlink_note_qt_fatal(utf8.constData(), static_cast<std::size_t>(utf8.size()));
+    }
     if (type == QtDebugMsg && !isKeptDebug(type, ctx))
         return;
     const QString &dirPath = qmlLogDir();
@@ -363,31 +372,34 @@ void qtLogMessageHandler(QtMsgType type, const QMessageLogContext &ctx, const QS
     else
         line += msg + QStringLiteral(" (") + QLatin1String(ctx.file ? ctx.file : "") + QLatin1Char(':')
             + QString::number(ctx.line) + QStringLiteral(")\n");
-    const QString path = dirPath + QStringLiteral("/qml.log");
-    if (keepQtDebug()) {
-        // Frame timings come every frame, from the render thread too: keep
-        // the file open rather than open it hundreds of times a second,
-        // which would show in the very timings being measured.
-        static std::mutex lock;
-        static QFile *held = nullptr; // open until the process ends
-        const std::lock_guard<std::mutex> guard(lock);
-        if (!held) {
-            QDir().mkpath(dirPath);
-            held = new QFile(path);
-            if (!held->open(QIODevice::WriteOnly | QIODevice::Append | QIODevice::Text)) {
-                delete held;
-                held = nullptr;
-                return;
-            }
-        }
-        held->write(line.toUtf8());
-        held->flush();
-        return;
+    static const QString home = QDir::homePath();
+    if (home.size() > 1) {
+#ifdef Q_OS_WIN
+        line.replace(home, QStringLiteral("~"), Qt::CaseInsensitive);
+        line.replace(QDir::toNativeSeparators(home), QStringLiteral("~"), Qt::CaseInsensitive);
+#else
+        line.replace(home, QStringLiteral("~"));
+#endif
     }
-    QDir().mkpath(dirPath);
-    QFile file(path);
-    if (file.open(QIODevice::WriteOnly | QIODevice::Append | QIODevice::Text))
-        file.write(line.toUtf8());
+    constexpr qint64 limit = 2 * 1024 * 1024;
+    const QByteArray bytes = line.toUtf8();
+    if (bytes.size() > limit)
+        return;
+
+    // The render and GUI threads share one handle, including at rollover.
+    static std::mutex lock;
+    static QFile *held = nullptr; // open until the process ends
+    const std::lock_guard<std::mutex> guard(lock);
+    if (!held) {
+        QDir().mkpath(dirPath);
+        held = new QFile(dirPath + QStringLiteral("/qml.log"));
+    }
+    if (!held->isOpen() && !held->open(QIODevice::WriteOnly | QIODevice::Append))
+        return;
+    if (held->pos() + bytes.size() > limit && !held->resize(0))
+        return;
+    held->write(bytes);
+    held->flush();
 }
 
 // NECTARLINK_FRAME_LOG=1: how evenly each window gets new frames, written to
@@ -941,31 +953,43 @@ void trim_memory_caches()
     }
 #ifdef _WIN32
     _heapmin();
-    HANDLE heaps[64];
-    const DWORD count = GetProcessHeaps(64, heaps);
-    for (DWORD i = 0; i < count && i < 64; ++i) {
-        HeapCompact(heaps[i], 0);
-    }
+    // Only compact the default process heap: `GetProcessHeaps` also returns
+    // private heaps owned by Windows, drivers and libraries (some created with
+    // `HEAP_NO_SERIALIZE` or destroyed concurrently by another thread), so
+    // compacting them here can corrupt the heap (`c0000374`) or fault in
+    // `ntdll.dll` (`c0000005`) (#1178, #1259).
+    if (HANDLE processHeap = GetProcessHeap())
+        HeapCompact(processHeap, 0);
     SetProcessWorkingSetSize(GetCurrentProcess(), static_cast<SIZE_T>(-1), static_cast<SIZE_T>(-1));
 #endif
 }
+
+namespace {
+// QDrag::exec runs a nested OS event loop; one drag at a time, whichever
+// function started it, so a second drag cannot tear down Qt's active
+// QDragManager (#1143).
+bool &externalDragActive()
+{
+    static bool active = false;
+    return active;
+}
+
+struct ExternalDragGuard {
+    bool &flag;
+    ~ExternalDragGuard() { flag = false; }
+};
+} // namespace
 
 bool start_external_drag(rust::Str file_path, rust::Str text_fallback)
 {
     QGuiApplication *app = qobject_cast<QGuiApplication *>(QCoreApplication::instance());
     if (!app || QThread::currentThread() != app->thread())
         return false;
-    // QDrag::exec runs a nested OS event loop; refuse re-entrant calls so a
-    // second drag cannot tear down Qt's active QDragManager (#1143).
-    static bool inDrag = false;
+    bool &inDrag = externalDragActive();
     if (inDrag)
         return false;
-    struct DragGuard {
-        bool &flag;
-        ~DragGuard() { flag = false; }
-    };
     inDrag = true;
-    DragGuard guard { inDrag };
+    ExternalDragGuard guard { inDrag };
 
     const QString path = QString::fromUtf8(file_path.data(), static_cast<qsizetype>(file_path.size())).trimmed();
     const QString text = QString::fromUtf8(text_fallback.data(), static_cast<qsizetype>(text_fallback.size()));
@@ -974,7 +998,9 @@ bool start_external_drag(rust::Str file_path, rust::Str text_fallback)
 
     auto *mime = new QMimeData();
     QPixmap dragPixmap;
+    bool isFile = false;
     if (!path.isEmpty() && QFileInfo::exists(path)) {
+        isFile = true;
         mime->setUrls({QUrl::fromLocalFile(path)});
         // Targets that take only image data (an image editor, a chat box)
         // get the picture too, decoded once at a bounded size rather than a
@@ -999,10 +1025,22 @@ bool start_external_drag(rust::Str file_path, rust::Str text_fallback)
                 dragPixmap = QPixmap::fromImage(
                     image.scaled(kPreviewSide, kPreviewSide, Qt::KeepAspectRatio, Qt::SmoothTransformation));
                 mime->setImageData(image);
+                QByteArray pngBytes;
+                QBuffer buffer(&pngBytes);
+                if (buffer.open(QIODevice::WriteOnly) && image.save(&buffer, "PNG"))
+                    mime->setData(QStringLiteral("image/png"), pngBytes);
             }
         }
     } else if (!text.isEmpty()) {
+        // Plain text in all forms browsers look for (#1295): Qt's text/plain
+        // (mapped to CF_UNICODETEXT and CF_TEXT on Windows), explicit UTF-8
+        // plain text (Wayland/X11/browsers), and Gecko's text/unicode.
         mime->setText(text);
+        mime->setData(QStringLiteral("text/plain;charset=utf-8"), text.toUtf8());
+        const QByteArray utf16(
+            reinterpret_cast<const char *>(text.utf16()),
+            text.size() * static_cast<qsizetype>(sizeof(char16_t)));
+        mime->setData(QStringLiteral("text/unicode"), utf16);
     } else {
         delete mime;
         return false;
@@ -1016,7 +1054,42 @@ bool start_external_drag(rust::Str file_path, rust::Str text_fallback)
     drag->setMimeData(mime);
     if (!dragPixmap.isNull())
         drag->setPixmap(dragPixmap);
-    return drag->exec(Qt::CopyAction) != Qt::IgnoreAction;
+    // Files stay Copy-only so Explorer never moves them out of place. Text
+    // offers Copy and Move (defaulting to Copy) so browsers and web editors
+    // that request a move drop effect still accept the drop (#1295).
+    const Qt::DropActions actions = isFile
+        ? Qt::CopyAction
+        : (Qt::CopyAction | Qt::MoveAction);
+    return drag->exec(actions, Qt::CopyAction) != Qt::IgnoreAction;
+}
+
+bool start_external_drag_files(rust::Slice<const rust::String> paths)
+{
+    QGuiApplication *app = qobject_cast<QGuiApplication *>(QCoreApplication::instance());
+    if (!app || QThread::currentThread() != app->thread())
+        return false;
+    bool &inDrag = externalDragActive();
+    if (inDrag)
+        return false;
+    QList<QUrl> urls;
+    for (const rust::String &p : paths) {
+        const QString path = QString::fromUtf8(p.data(), static_cast<qsizetype>(p.size())).trimmed();
+        if (!path.isEmpty() && QFileInfo::exists(path))
+            urls.append(QUrl::fromLocalFile(path));
+    }
+    if (urls.isEmpty())
+        return false;
+    inDrag = true;
+    ExternalDragGuard guard { inDrag };
+
+    auto *mime = new QMimeData();
+    mime->setUrls(urls);
+    // Owned by the application, as in start_external_drag: a window can
+    // close during exec's nested event loop.
+    auto *drag = new QDrag(app);
+    drag->setMimeData(mime);
+    // Copy only, as for one file, so Explorer never moves them out of place.
+    return drag->exec(Qt::CopyAction, Qt::CopyAction) != Qt::IgnoreAction;
 }
 
 namespace {
@@ -1235,6 +1308,12 @@ rust::Vec<uint8_t> shrink_image_jpeg(rust::Slice<const uint8_t> bytes, int32_t m
     QImageReader reader(&input);
     // A photo's orientation is in its metadata; the copy has none, so apply it.
     reader.setAutoTransform(true);
+    constexpr qint64 MAX_PIXELS = 100000000;
+    const QSize size = reader.size();
+    if (size.isEmpty() || static_cast<qint64>(size.width()) * size.height() > MAX_PIXELS)
+        return result;
+    if (size.width() > max_side || size.height() > max_side)
+        reader.setScaledSize(size.scaled(max_side, max_side, Qt::KeepAspectRatio));
     QImage image = reader.read();
     if (image.isNull())
         return result;
@@ -2876,18 +2955,23 @@ bool linux_clipboard_write_text(rust::Str text, rust::Str html, rust::Str rtf, b
     return false;
 }
 
-bool linux_clipboard_write_image_png(rust::Slice<const uint8_t> png)
+bool linux_clipboard_write_image_png(rust::Slice<const uint8_t> png, rust::Slice<const uint8_t> jpeg)
 {
 #ifdef __linux__
     if (png.empty())
         return false;
     const QByteArray bytes(reinterpret_cast<const char *>(png.data()), static_cast<qsizetype>(png.size()));
+    const QByteArray jpegBytes(reinterpret_cast<const char *>(jpeg.data()), static_cast<qsizetype>(jpeg.size()));
     bool ok = false;
     if (runOnQtMainThreadSync([&]() {
             QClipboard *cb = QGuiApplication::clipboard();
             if (!cb)
                 return;
             auto *mime = new QMimeData();
+            // The original JPEG, when there is one, so Qt hands out these bytes
+            // for image/jpeg instead of re-encoding the image (#1352).
+            if (!jpegBytes.isEmpty())
+                mime->setData(QStringLiteral("image/jpeg"), jpegBytes);
             mime->setData(QStringLiteral("image/png"), bytes);
             QImage img;
             if (img.loadFromData(bytes, "PNG") && !img.isNull())
@@ -2899,6 +2983,7 @@ bool linux_clipboard_write_image_png(rust::Slice<const uint8_t> png)
     }
 #else
     (void)png;
+    (void)jpeg;
 #endif
     return false;
 }

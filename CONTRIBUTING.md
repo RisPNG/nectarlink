@@ -5,8 +5,12 @@ and these guidelines still change often.
 
 ## Before you start
 
-- Read [docs/PLAN.md](docs/PLAN.md) to understand the goals, the architecture
-  and the roadmap.
+- Read [docs/technical/architecture.md](docs/technical/architecture.md),
+  [docs/technical/security-model.md](docs/technical/security-model.md),
+  [docs/technical/protocol-overview.md](docs/technical/protocol-overview.md), and
+  [docs/technical/building-and-testing.md](docs/technical/building-and-testing.md)
+  to understand how NectarLink works today. See [docs/PLAN.md](docs/PLAN.md)
+  for the original product roadmap and historical design notes.
 - For anything bigger than a small fix, open an issue first so we can agree on
   the approach.
 - Be kind. Everyone is expected to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
@@ -97,7 +101,13 @@ These come from the plan and will grow into a full style guide:
   describes screens, layout and animation.
 - **One bridge.** Only `desktop/app/src/bridge` (cxx-qt) connects Rust to Qt.
 - **Privacy first.** Never log notification text, message content, file names
-  or keys. No telemetry.
+  or keys. The [daily count](core/nectarlink-core/src/diag/usage.rs) sends
+  version, channel, platform, OS version, phone make and model on Android,
+  yesterday's feature outcome counts and a random 128-bit ID only for counting
+  installs. It defaults on for PC, GitHub and Google Play and off for F-Droid.
+  Debug builds skip it. Google Play waits a day before the first count.
+  Turning it off in Settings > Storage and privacy deletes the ID. Turning it
+  back on creates a new one. PCs also honor `NECTARLINK_NO_DAILY_COUNT=1`.
 - **All user-facing strings are translatable**: `qsTr` in QML,
   `tr!("Context", "Sent to %1", name)` for text the desktop app builds in
   Rust, string resources on Android. After changing text on Windows, run
@@ -113,7 +123,7 @@ These come from the plan and will grow into a full style guide:
 
 Questions, ideas that need talking through, and "how do I…" belong in
 [Discussions](https://github.com/thtbee/nectarlink/discussions), not issues.
-For a quick chat with other contributors, join the [Hive on Discord](https://discord.gg/nectarlink).
+For a quick chat with other contributors, join the [Hive on Discord](https://nectarlink.org/discord).
 
 ## Reporting bugs
 

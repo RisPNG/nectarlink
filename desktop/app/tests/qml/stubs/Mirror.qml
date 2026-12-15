@@ -9,6 +9,9 @@ QtObject {
         key: "test", name: "Pixel", phase: "showing", online: true, canControl: true, app: false
     }])
     property bool muted: false
+    // HarmonyOS phones that HDC can control (#541), and what Settings asked of it.
+    property string hdc: "{}"
+    property var hdcCalls: []
     property var lastResize: null
     property var presses: []
     // Text sent to the phone, in order.
@@ -23,6 +26,11 @@ QtObject {
     property string appsError: ""
     property string recentApps: "[]"
     property var loadedApps: []
+    // System apps (#762): every app on the phone, and the loads asked for.
+    property string allApps: "[]"
+    property string allAppsState: ""
+    property string allAppsError: ""
+    property var loadedAllApps: []
     property var managed: []
     property var installs: []
     property var uninstalled: []
@@ -35,6 +43,10 @@ QtObject {
         appsError = ""
         recentApps = "[]"
         loadedApps = []
+        allApps = "[]"
+        allAppsState = ""
+        allAppsError = ""
+        loadedAllApps = []
         managed = []
         installs = []
         uninstalled = []
@@ -44,6 +56,7 @@ QtObject {
         startedApps = startedApps.concat([{ device: device, app: app, label: label, notificationKey: "" }])
     }
     function loadApps(device) { loadedApps = loadedApps.concat([device]) }
+    function loadAllApps(device) { loadedAllApps = loadedAllApps.concat([device]) }
     function manageApp(device, pkg, label, action) {
         managed = managed.concat([{ device: device, pkg: pkg, label: label, action: action }])
     }
@@ -97,4 +110,12 @@ QtObject {
     function start(device) {}
     function stopKeyboard() {}
     function toggleKeyboard(device) {}
+
+    // HDC control of a HarmonyOS phone (#541): each call kept as [name, device, value].
+    function setHdcEnabled(device, on) { hdcCalls = hdcCalls.concat([["enabled", device, on]]) }
+    function setHdcProgram(device, url) { hdcCalls = hdcCalls.concat([["program", device, url]]) }
+    function setHdcTarget(device, target) { hdcCalls = hdcCalls.concat([["target", device, target]]) }
+    function refreshHdcTargets(device) { hdcCalls = hdcCalls.concat([["refresh", device, ""]]) }
+    function addHdcWireless(device, address) { hdcCalls = hdcCalls.concat([["wireless", device, address]]) }
+    function testHdc(device) { hdcCalls = hdcCalls.concat([["test", device, ""]]) }
 }

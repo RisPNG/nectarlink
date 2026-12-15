@@ -12,7 +12,10 @@ use std::{
 use iroh::{
     Endpoint, EndpointAddr, RelayMap, RelayMode, Watcher,
     address_lookup::{DnsAddressLookup, MemoryLookup, PkarrResolver},
-    endpoint::{Connection, PortmapperConfig, QuicTransportConfig, VarInt, presets},
+    endpoint::{
+        ConnectError, ConnectingError, Connection, ConnectionError, PortmapperConfig, QuicTransportConfig,
+        VarInt, presets,
+    },
     endpoint_info::{EndpointInfo, UserData},
     protocol::{AcceptError, ProtocolHandler, Router},
 };
@@ -100,6 +103,7 @@ const BASE_CAPABILITIES: &[&str] = &[
     "device.ring",
     "files.transfer",
     "clip.image",
+    "clip.no_history",
     "media.remote",
     "link.open",
     "task.notify",
@@ -110,6 +114,17 @@ const BASE_CAPABILITIES: &[&str] = &[
     crate::notifications::HIDE,
     crate::notifications::SAME_PICTURES,
     nectarlink_protocol::messages::chat::CAP,
+];
+
+/// What a server without a screen (`DeviceKind::Server`, #731) offers of
+/// [`BASE_CAPABILITIES`]: it has no battery, browser, media, clipboard images
+/// or notifications, so it doesn't claim them. The rest it adds itself.
+const HEADLESS_BASE_CAPABILITIES: &[&str] = &[
+    "core.ping",
+    "device.ring",
+    "files.transfer",
+    nectarlink_protocol::messages::UPDATE_HINT,
+    nectarlink_protocol::messages::diag::LINK_TEST,
 ];
 
 /// Offered by every phone and tablet: proximity awareness (#862), judged by
@@ -143,9 +158,16 @@ impl LocalState {
         self.install_key.as_ref().map(|key| key.id_for(peer))
     }
 
+    /// The capabilities every build of this kind of device offers.
+    fn base_capabilities(&self) -> &'static [&'static str] {
+        if self.device.kind == DeviceKind::Server { HEADLESS_BASE_CAPABILITIES } else { BASE_CAPABILITIES }
+    }
+
     pub fn capabilities(&self) -> Vec<String> {
-        let mut caps: Vec<String> = BASE_CAPABILITIES.iter().map(|c| (*c).to_owned()).collect();
-        if matches!(self.device.kind, DeviceKind::Phone | DeviceKind::Tablet) {
+        let mut caps: Vec<String> = self.base_capabilities().iter().map(|c| (*c).to_owned()).collect();
+        if self.device.kind == DeviceKind::Server {
+            // No camera to take photos into, and no beacon to judge nearness by.
+        } else if matches!(self.device.kind, DeviceKind::Phone | DeviceKind::Tablet) {
             // Takes a PC's beacon secret (`crate::beacon`).
             caps.push(crate::beacon::ROTATING.to_owned());
             // Judges nearness by it, in either form (`crate::proximity`).
@@ -167,13 +189,12 @@ impl LocalState {
 
     /// Whether this device offers `cap`: `capabilities()` without building the list.
     pub fn offers(&self, cap: &str) -> bool {
-        BASE_CAPABILITIES.contains(&cap)
-            || (cap == nectarlink_protocol::messages::continuity_camera::RECEIVE
-                && !matches!(self.device.kind, DeviceKind::Phone | DeviceKind::Tablet))
+        let pc = matches!(self.device.kind, DeviceKind::Desktop | DeviceKind::Laptop | DeviceKind::Unknown);
+        self.base_capabilities().contains(&cap)
+            || (cap == nectarlink_protocol::messages::continuity_camera::RECEIVE && pc)
             || ((cap == crate::beacon::ROTATING || PHONE_PROXIMITY.contains(&cap))
                 && matches!(self.device.kind, DeviceKind::Phone | DeviceKind::Tablet))
-            || (cap == crate::proximity::CAP
-                && !matches!(self.device.kind, DeviceKind::Phone | DeviceKind::Tablet))
+            || (cap == crate::proximity::CAP && pc)
             || self.extra_capabilities.iter().any(|c| c == cap)
             || (self.adb && cap == nectarlink_protocol::messages::elevated::USB)
     }
@@ -211,6 +232,19 @@ pub(crate) struct Shared {
     discovered: Mutex<HashMap<DeviceId, DiscoveredDevice>>,
     /// Last LAN mDNS sighting per peer (timestamp and announced socket addresses).
     lan_seen: Mutex<HashMap<DeviceId, (std::time::Instant, Vec<SocketAddr>)>>,
+    /// When each peer was last heard on the network itself: any mDNS
+    /// announcement (`DiscoveryEvent::Heard`, even an unchanged one) or a
+    /// LocalSend sighting. Unlike `lan_seen`, a lookup answered from mDNS's
+    /// cache during a dial doesn't count.
+    lan_heard: Mutex<HashMap<DeviceId, std::time::Instant>>,
+    /// Peers whose dial timeouts already restarted mDNS since they were last
+    /// connected or the network last changed: a peer that is simply off gets
+    /// one restart, not one every cooldown all night.
+    mdns_retried: Mutex<std::collections::HashSet<DeviceId>>,
+    /// This device's addresses as the last network change found them, to
+    /// tell a change that only brought an interface up from one that took
+    /// something away. `None` until the first change.
+    networks_seen: Mutex<Option<Arc<[netdev::ipnet::IpNet]>>>,
     /// Each paired device's LocalSend fingerprint, from its hello: the
     /// LocalSend nearby list leaves those devices out.
     paired_localsend: Mutex<HashMap<DeviceId, String>>,
@@ -226,7 +260,8 @@ pub(crate) struct Shared {
     /// mDNS announcements/queries slow to [`MDNS_SCREEN_OFF`].
     screen_interactive: std::sync::atomic::AtomicBool,
     /// Serializes starting, stopping, and cadence-swapping mDNS.
-    mdns_switch: Mutex<()>,
+    /// Holds the last forced restart attempt across all peer supervisors.
+    mdns_switch: Mutex<Option<std::time::Instant>>,
     /// LAN discovery should be running (it may have failed to start, #466).
     lan_wanted: std::sync::atomic::AtomicBool,
     /// A task is trying to start LAN discovery again.
@@ -293,6 +328,8 @@ pub(crate) struct Shared {
     pub(crate) rings: crate::ring::Rings,
     /// This phone's call in progress (docs/protocol/calls.md).
     pub(crate) calls: crate::calls::Current,
+    /// On a PC: the call each phone last said was going on (#1348).
+    pub(crate) shown_calls: crate::calls::Shown,
     /// This phone's quick settings state (docs/protocol/toggles.md).
     pub(crate) toggles: crate::toggles::Current,
     /// Who watches this phone's wallpaper, and which phones this PC asked
@@ -1378,6 +1415,13 @@ impl Shared {
         if let Some(cb) = pending.on_verified.take() {
             cb();
         }
+        // Asked before the old tunnel closes below: a session iroh still runs
+        // over it is left on a dead path, which nothing else ends until the
+        // heartbeat gives up.
+        let old_tunnel =
+            lock(&self.usb_peers).get(&peer).map(|(addr, _)| *addr).filter(|addr| addr.port() != bridge_port);
+        let on_old_tunnel =
+            old_tunnel.and_then(|old| self.session(&peer).filter(|s| s.selected_path_uses(old)));
         if let Some((old_addr, old_cancel)) =
             lock(&self.usb_peers).insert(peer, (bridge_addr, pending.cancel))
             && old_addr != bridge_addr
@@ -1403,7 +1447,11 @@ impl Shared {
             self.start_supervisor(peer);
             self.wake_supervisor(&peer);
             if let Some(session) = self.session(&peer) {
-                self.publish_online(&session);
+                if on_old_tunnel.is_some_and(|s| Arc::ptr_eq(&s, &session)) {
+                    session.close(CLOSE_NORMAL, b"tunnel replaced");
+                } else {
+                    self.publish_online(&session);
+                }
             }
             self.refresh_capabilities(&peer);
         } else if !pending.inbound && pending.auto_pair {
@@ -1518,6 +1566,9 @@ impl Shared {
 
     pub(crate) async fn on_usb_tunnel_disconnected(&self, peer: DeviceId, bridge_addr: SocketAddr) {
         let bridge_port = bridge_addr.port();
+        // Asked before the tunnel is forgotten below: afterwards nothing says the
+        // session ran over it, and a session still on the dead tunnel read as the LAN.
+        let on_tunnel = self.session(&peer).filter(|s| s.uses_usb_bridge_port(bridge_port));
         lock(&self.usb_pending).remove(&bridge_port);
         lock(&self.bt_bridge_ports).remove(&bridge_port);
         let removed = {
@@ -1553,7 +1604,8 @@ impl Shared {
         }
         self.endpoint.network_change().await;
         if let Some(session) = self.session(&peer) {
-            if session.uses_usb_bridge_port(bridge_port) {
+            let rode_tunnel = on_tunnel.is_some_and(|s| Arc::ptr_eq(&s, &session));
+            if rode_tunnel && !session.selected_path_avoids(bridge_addr) {
                 session.close(CLOSE_NORMAL, b"tunnel disconnected");
             } else {
                 self.publish_online(&session);
@@ -1871,6 +1923,8 @@ impl Shared {
         .await;
         lock(&self.links).remove(peer);
         lock(&self.lan_seen).remove(peer);
+        lock(&self.lan_heard).remove(peer);
+        lock(&self.mdns_retried).remove(peer);
         lock(&self.dial_failures).remove(peer);
         lock(&self.declined_by_peer).remove(peer);
         lock(&self.router_peers).remove(peer);
@@ -1881,6 +1935,7 @@ impl Shared {
         lock(&self.storage).remove_peer(peer);
         self.toggles.remove_peer(peer);
         self.deck.remove_peer(peer);
+        self.shown_calls.forget(peer);
         self.clear_remote_ring(*peer, None);
         let peer_id = *peer;
         self.stop_local_ring_if(move |ring| ring.peer == peer_id).await;
@@ -1997,7 +2052,8 @@ impl Shared {
         // restarted).
         lock(&self.pens).remove_peer(&peer);
         let weak = Arc::downgrade(self);
-        let session = Session::spawn(self, conn, dialer, streams, move |ended| {
+        let no_history = caps.contains("clip.no_history");
+        let session = Session::spawn(self, conn, dialer, streams, no_history, move |ended| {
             if let Some(shared) = weak.upgrade() {
                 shared.on_session_end(&ended);
             }
@@ -2156,7 +2212,7 @@ impl Shared {
     }
 
     /// Dials a paired device and runs the handshake.
-    async fn dial(self: &Arc<Self>, peer: DeviceId) -> Result<Arc<Session>> {
+    async fn dial(self: &Arc<Self>, peer: DeviceId, lan_timeouts: &mut u32) -> Result<Arc<Session>> {
         struct CloseOnDrop(Option<Connection>);
         impl Drop for CloseOnDrop {
             fn drop(&mut self) {
@@ -2166,8 +2222,11 @@ impl Shared {
             }
         }
 
+        // Only a connect timeout continues the streak, not a stalled hello.
+        let previous = std::mem::take(lan_timeouts);
+        let usb = self.usb_peer_addr(&peer);
         let mut addr = EndpointAddr::new(crate::public_key(&peer)?);
-        if let Some(usb_addr) = self.usb_peer_addr(&peer) {
+        if let Some(usb_addr) = usb {
             addr = addr.with_ip_addr(usb_addr);
         } else if self.usb_only() {
             // No cable, and nothing else may be tried.
@@ -2175,13 +2234,23 @@ impl Shared {
         }
         let conn = match tokio::time::timeout(DIAL_TIMEOUT, self.endpoint.connect(addr, ALPN_SESSION)).await {
             Ok(Ok(conn)) => conn,
+            Err(_)
+            | Ok(Err(
+                ConnectError::Connection { source: ConnectionError::TimedOut, .. }
+                | ConnectError::Connecting {
+                    source: ConnectingError::ConnectionError { source: ConnectionError::TimedOut, .. },
+                    ..
+                },
+            )) => {
+                if usb.is_none() && self.local_network.load(std::sync::atomic::Ordering::Relaxed) {
+                    *lan_timeouts = previous.saturating_add(1);
+                }
+                self.count_unreached_dial(peer);
+                return Err(Error::Timeout);
+            }
             Ok(Err(e)) => {
                 self.count_unreached_dial(peer);
                 return Err(crate::error::net(e));
-            }
-            Err(_) => {
-                self.count_unreached_dial(peer);
-                return Err(Error::Timeout);
             }
         };
         let mut guard = CloseOnDrop(Some(conn));
@@ -2358,15 +2427,26 @@ async fn dial_with_usb_interrupt(
     node: &Arc<Shared>,
     peer: DeviceId,
     wake: &Notify,
-) -> Option<Result<Arc<Session>>> {
-    let had_usb = node.usb_peer_addr(&peer).is_some();
-    if had_usb {
-        return Some(node.dial(peer).await);
+    lan_timeouts: &mut u32,
+    backoff: Duration,
+) -> bool {
+    let result = if node.usb_peer_addr(&peer).is_some() {
+        node.dial(peer, lan_timeouts).await
+    } else {
+        let Some(result) = await_dial_with_wake(node.dial(peer, lan_timeouts), wake, || {
+            node.usb_peer_addr(&peer).is_some() && node.session(&peer).is_none()
+        })
+        .await
+        else {
+            return true;
+        };
+        result
+    };
+    if let Err(error) = result {
+        dial_failed(node, peer, &error, backoff, lan_timeouts, std::time::Instant::now());
+        return false;
     }
-    await_dial_with_wake(node.dial(peer), wake, || {
-        node.usb_peer_addr(&peer).is_some() && node.session(&peer).is_none()
-    })
-    .await
+    true
 }
 
 /// Minimum gap between wake-triggered backoff resets for one peer, so repeated
@@ -2418,6 +2498,7 @@ fn after_session(lived: Duration, backoff: Duration) -> Option<(Duration, Durati
 /// otherwise dials with exponential backoff. Woken early by LAN discovery.
 async fn maintain(shared: Weak<Shared>, peer: DeviceId, wake: Arc<Notify>, cancel: CancellationToken) {
     let mut backoff = BACKOFF_MIN;
+    let mut lan_timeouts = 0;
     let mut last_wake_reset: Option<std::time::Instant> = None;
     // Set once this phone has given its PC the chance to dial through the cable.
     let mut waited_for_usb = false;
@@ -2429,6 +2510,7 @@ async fn maintain(shared: Weak<Shared>, peer: DeviceId, wake: Arc<Notify>, cance
         // Reconnecting is off for this device, or there's no network it could
         // be on: don't dial until that changes (which wakes this loop).
         if node.session(&peer).is_none() && (!node.reconnects(&peer) || node.nothing_to_dial(&peer)) {
+            lan_timeouts = 0;
             drop(node);
             tokio::select! {
                 _ = wake.notified() => {}
@@ -2461,7 +2543,9 @@ async fn maintain(shared: Weak<Shared>, peer: DeviceId, wake: Arc<Notify>, cance
             continue;
         }
         if let Some(session) = node.session(&peer) {
+            lan_timeouts = 0;
             waited_for_usb = false;
+            lock(&node.mdns_retried).remove(&peer);
             drop(node);
             tokio::select! {
                 _ = session.cancel.cancelled() => {}
@@ -2517,19 +2601,13 @@ async fn maintain(shared: Weak<Shared>, peer: DeviceId, wake: Arc<Notify>, cance
             if again.session(&peer).is_some() || !again.reconnects(&peer) {
                 continue;
             }
-            let Some(result) = dial_with_usb_interrupt(&again, peer, &wake).await else {
-                continue;
-            };
-            let ok = handle_dial_result(result, peer, &mut backoff);
+            let ok = dial_with_usb_interrupt(&again, peer, &wake, &mut lan_timeouts, backoff).await;
             drop(again);
             if ok {
                 continue;
             }
         } else {
-            let Some(result) = dial_with_usb_interrupt(&node, peer, &wake).await else {
-                continue;
-            };
-            let ok = handle_dial_result(result, peer, &mut backoff);
+            let ok = dial_with_usb_interrupt(&node, peer, &wake, &mut lan_timeouts, backoff).await;
             drop(node);
             if ok {
                 continue;
@@ -2546,15 +2624,74 @@ async fn maintain(shared: Weak<Shared>, peer: DeviceId, wake: Arc<Notify>, cance
     }
 }
 
-/// Returns true if the dial succeeded (backoff is reset once the session stays up >= 15s).
-fn handle_dial_result(result: Result<Arc<Session>>, peer: DeviceId, backoff: &mut Duration) -> bool {
-    match result {
-        Ok(_) => true,
-        Err(e) => {
-            tracing::debug!(peer = %peer.short(), error = %e, retry_in = ?backoff, "dial failed");
-            false
-        }
+fn should_restart_mdns(
+    timeouts: u32,
+    seen_ago: Option<Duration>,
+    restart_ago: Option<Duration>,
+    pairing: bool,
+) -> bool {
+    !pairing
+        && timeouts >= 3
+        && seen_ago.is_none_or(|age| age >= Duration::from_secs(60))
+        && restart_ago.is_none_or(|age| age >= Duration::from_secs(120))
+}
+
+/// Logs a failed dial at `now` and, when LAN dials keep timing out, restarts
+/// mDNS once for this offline stretch. It doesn't wake the supervisor: a peer
+/// the new mDNS finds wakes it (`DiscoveryEvent::Discovered`), and a wake for
+/// one that isn't there would undo the backoff.
+fn dial_failed(
+    node: &Arc<Shared>,
+    peer: DeviceId,
+    error: &Error,
+    backoff: Duration,
+    timeouts: &mut u32,
+    now: std::time::Instant,
+) {
+    let record = node.store.get_peer(&peer).ok().flatten();
+    let saved = record.as_ref().map_or(&[][..], |r| r.last_addrs.as_slice());
+    let mdns = lock(&node.lan_seen).get(&peer).map(|(_, addrs)| addrs.clone()).unwrap_or_default();
+    // Dials resolve through mDNS's cache, which stamps `lan_seen` each time:
+    // only a real announcement says the peer is out there now.
+    let seen_ago = lock(&node.lan_heard).get(&peer).map(|at| now.saturating_duration_since(*at));
+    let mdns_seen_ago_secs = seen_ago.map(|age| age.as_secs());
+    let addresses_match =
+        !mdns.is_empty() && saved.len() == mdns.len() && saved.iter().all(|a| mdns.contains(a));
+    let local = node.local_nets.get(crate::usb_net::LIVE_FRESH);
+    let interfaces = local.nets.chunk_by(|a, b| a.index == b.index).count();
+    tracing::debug!(peer = %peer.short(), error = %error, retry_in = ?backoff,
+        saved_addrs = saved.len(), ?mdns_seen_ago_secs, mdns_addrs = mdns.len(), addresses_match,
+        interfaces, "dial failed");
+
+    if record.is_none() || !should_restart_mdns(*timeouts, seen_ago, None, false) {
+        return;
     }
+    let mut last = lock(&node.mdns_switch);
+    let Some(cadence) = lock(&node.lan_discovery).as_ref().map(|(_, c)| *c) else { return };
+    let pairing = node.open_to_nearby_pairing() || node.pairing.ceremony_active();
+    let latest = lock(&node.lan_heard).get(&peer).map(|at| now.saturating_duration_since(*at));
+    if !should_restart_mdns(*timeouts, latest, last.map(|at| now.saturating_duration_since(at)), pairing)
+        // The phone's screen is off: no searching the network (#800).
+        || !node.screen_interactive()
+        || lock(&node.mdns_retried).contains(&peer)
+        || node.usb_only()
+        || node.usb_peer_addr(&peer).is_some()
+        || node.session(&peer).is_some()
+        || !node.reconnects(&peer)
+        || node.cancel.is_cancelled()
+    {
+        return;
+    }
+    // Charge failed attempts too. A bad interface must not cause a restart loop.
+    *last = Some(now);
+    *timeouts = 0;
+    lock(&node.mdns_retried).insert(peer);
+    if install_mdns_locked(node, cadence, false).is_err() {
+        tracing::debug!(peer = %peer.short(), "could not restart mDNS after dial timeouts");
+        return;
+    }
+    tracing::info!(peer = %peer.short(), saved_addrs = saved.len(), ?mdns_seen_ago_secs,
+        mdns_addrs = mdns.len(), addresses_match, interfaces, "restarted mDNS after LAN dial timeouts");
 }
 
 /// Whether the other device closed `conn` because reconnecting to this one is
@@ -2782,12 +2919,15 @@ impl Node {
             supervisors: Mutex::new(HashMap::new()),
             discovered: Mutex::new(HashMap::new()),
             lan_seen: Mutex::new(HashMap::new()),
+            lan_heard: Mutex::new(HashMap::new()),
+            mdns_retried: Mutex::new(std::collections::HashSet::new()),
+            networks_seen: Mutex::new(None),
             paired_localsend: Mutex::new(HashMap::new()),
             update_hints: Mutex::new(HashMap::new()),
             lan_discovery: Mutex::new(None),
             discovery_fast: std::sync::atomic::AtomicBool::new(false),
             screen_interactive: std::sync::atomic::AtomicBool::new(true),
-            mdns_switch: Mutex::new(()),
+            mdns_switch: Mutex::new(None),
             lan_wanted: std::sync::atomic::AtomicBool::new(false),
             lan_retrying: std::sync::atomic::AtomicBool::new(false),
             incoming_turns: Mutex::new(HashMap::new()),
@@ -2814,6 +2954,7 @@ impl Node {
             players: Default::default(),
             rings: Default::default(),
             calls: Default::default(),
+            shown_calls: Default::default(),
             toggles: Default::default(),
             wallpaper: Default::default(),
             wake_info: Default::default(),
@@ -3285,6 +3426,20 @@ impl Node {
     /// away instead of after their backoff. Harmless when nothing changed.
     pub async fn network_changed(&self) {
         self.shared.forget_own_networks();
+        let networks = self.shared.own_networks();
+        let seen = lock(&self.shared.networks_seen).replace(networks.clone());
+        // An interface that only came up (the PC's own hotspot, a VPN) leaves
+        // every working path as it was. Pinging each session with a 2 s
+        // deadline then only risked closing healthy links, such as the phone
+        // whose Wi-Fi the PC is on when the PC's own hotspot comes up (#1418).
+        let check_sessions = !only_added(seen.as_deref(), &networks);
+        if !check_sessions {
+            tracing::info!(
+                "the network change only added addresses; sessions kept without a reachability check"
+            );
+        }
+        // A new network (a PC back from hibernate) may need mDNS again.
+        lock(&self.shared.mdns_retried).clear();
         self.shared.endpoint.network_change().await;
         // A network that just came up may be what mDNS was waiting for (#466).
         if self.shared.lan_wanted.load(std::sync::atomic::Ordering::Relaxed)
@@ -3299,7 +3454,7 @@ impl Node {
         for session in self.shared.live_sessions() {
             let shared = self.shared.clone();
             tokio::spawn(async move {
-                crate::session::probe_after_network_change(&shared, &session).await;
+                crate::session::probe_after_network_change(&shared, &session, check_sessions).await;
             });
         }
         self.shared.nudge_reconnect();
@@ -4071,7 +4226,22 @@ impl Node {
         rtf: Option<String>,
         skip_history: bool,
     ) -> Result<()> {
-        let skip_history = skip_history || self.clipboard_history_policy().0;
+        self.send_clipboard_rich_with_options(peer, text, html, rtf, skip_history, false).await
+    }
+
+    /// Sends text with explicit history control: `skip_local_history` skips
+    /// recording on this device (Incognito mode), while `no_history` skips
+    /// recording on both devices (history-only excluded apps, #1279).
+    pub async fn send_clipboard_rich_with_options(
+        &self,
+        peer: DeviceId,
+        text: String,
+        html: Option<String>,
+        rtf: Option<String>,
+        skip_local_history: bool,
+        no_history: bool,
+    ) -> Result<()> {
+        let skip_history = skip_local_history || no_history || self.clipboard_history_policy().0;
         if text.is_empty() {
             return Ok(());
         }
@@ -4095,11 +4265,27 @@ impl Node {
             }
         });
         let rtf = rtf.filter(|s| !s.trim().is_empty()).filter(|s| used.saturating_add(s.len()) <= max);
+        if no_history {
+            let session = self.connected(&peer)?;
+            if !session.clip_no_history {
+                return Err(Error::Unsupported);
+            }
+            let env =
+                Envelope::new(types::CLIP_SET, &ClipSet { text, html, rtf, sensitive: false, no_history })?;
+            session.request(env, REQUEST_TIMEOUT).await?.expect(types::OK)?;
+            return Ok(());
+        }
         let has_queue = self.shared.store.has_active_messages_for_peer(&peer).unwrap_or(false);
         if !has_queue && self.shared.session(&peer).is_some() {
             let env = Envelope::new(
                 types::CLIP_SET,
-                &ClipSet { text: text.clone(), html: html.clone(), rtf: rtf.clone(), sensitive: false },
+                &ClipSet {
+                    text: text.clone(),
+                    html: html.clone(),
+                    rtf: rtf.clone(),
+                    sensitive: false,
+                    no_history,
+                },
             )?;
             match self.request(peer, env).await.and_then(|r| r.expect(types::OK).map_err(Into::into)) {
                 Ok(()) => {
@@ -4118,7 +4304,7 @@ impl Node {
             }
         }
         let id = transfer::new_id();
-        let payload = crate::QueuePayload::Clipboard { text, html, rtf, skip_history };
+        let payload = crate::QueuePayload::Clipboard { text, html, rtf, skip_history, no_history };
         self.shared.store.enqueue_send_item(&id, &peer, &payload, None, crate::now_unix_ms())?;
         self.shared.emit(NodeEvent::QueueChanged);
         self.shared.queue_notify.notify_waiters();
@@ -4142,7 +4328,10 @@ impl Node {
             return Err(Error::Denied);
         }
         self.connected(&peer)?;
-        let env = Envelope::new(types::CLIP_SET, &ClipSet { text, html: None, rtf: None, sensitive: true })?;
+        let env = Envelope::new(
+            types::CLIP_SET,
+            &ClipSet { text, html: None, rtf: None, sensitive: true, no_history: false },
+        )?;
         self.request(peer, env).await?.expect(types::OK)?;
         Ok(())
     }
@@ -4164,7 +4353,19 @@ impl Node {
         bytes: Vec<u8>,
         skip_history: bool,
     ) -> Result<()> {
-        self.send_clipboard_image_inner(peer, mime, bytes, true, skip_history).await
+        self.send_clipboard_image_inner(peer, mime, bytes, true, skip_history, false).await
+    }
+
+    /// Sends an image with explicit local and cross-device history control (#1279).
+    pub async fn send_clipboard_image_with_options(
+        &self,
+        peer: DeviceId,
+        mime: String,
+        bytes: Vec<u8>,
+        skip_local_history: bool,
+        no_history: bool,
+    ) -> Result<()> {
+        self.send_clipboard_image_inner(peer, mime, bytes, true, skip_local_history, no_history).await
     }
 
     /// Sends an automatic clipboard image only over a live session.
@@ -4174,7 +4375,7 @@ impl Node {
         mime: String,
         bytes: Vec<u8>,
     ) -> Result<()> {
-        self.send_clipboard_image_inner(peer, mime, bytes, false, false).await
+        self.send_clipboard_image_inner(peer, mime, bytes, false, false, false).await
     }
 
     async fn send_clipboard_image_inner(
@@ -4183,13 +4384,18 @@ impl Node {
         mime: String,
         bytes: Vec<u8>,
         queue_if_offline: bool,
-        skip_history: bool,
+        skip_local_history: bool,
+        no_history: bool,
     ) -> Result<()> {
-        let skip_history = skip_history || self.clipboard_history_policy().0;
+        let skip_history = skip_local_history || no_history || self.clipboard_history_policy().0;
         let Some(peer_rec) = self.shared.store.get_peer(&peer)? else {
             return Err(Error::NotPaired);
         };
-        let image = nectarlink_protocol::messages::ClipImage { mime: mime.clone(), size: bytes.len() as u64 };
+        let image = nectarlink_protocol::messages::ClipImage {
+            mime: mime.clone(),
+            size: bytes.len() as u64,
+            no_history,
+        };
         if image.size > nectarlink_protocol::messages::clip::MAX_IMAGE_BYTES {
             return Err(Error::TooLarge);
         }
@@ -4202,9 +4408,17 @@ impl Node {
         if !peer_rec.caps.is_empty() && !peer_rec.caps.iter().any(|c| c == "clip.image") {
             return Err(Error::Unsupported);
         }
-        if !queue_if_offline {
+        if !queue_if_offline || no_history {
             let session = self.connected(&peer)?;
-            return crate::clipboard::send_image(&self.shared, &session, mime, bytes, skip_history).await;
+            return crate::clipboard::send_image(
+                &self.shared,
+                &session,
+                &mime,
+                &bytes,
+                skip_history,
+                no_history,
+            )
+            .await;
         }
         let has_queue = self.shared.store.has_active_messages_for_peer(&peer).unwrap_or(false);
         // Over Bluetooth it waits in the queue for a network path (#1220).
@@ -4212,9 +4426,10 @@ impl Node {
             match crate::clipboard::send_image(
                 &self.shared,
                 &session,
-                mime.clone(),
-                bytes.clone(),
+                &mime,
+                &bytes,
                 skip_history,
+                no_history,
             )
             .await
             {
@@ -4224,7 +4439,8 @@ impl Node {
             }
         }
         let id = transfer::new_id();
-        let payload = crate::QueuePayload::ClipboardImage { mime, width: 0, height: 0, skip_history };
+        let payload =
+            crate::QueuePayload::ClipboardImage { mime, width: 0, height: 0, skip_history, no_history };
         self.shared.store.enqueue_send_item(&id, &peer, &payload, Some(&bytes), crate::now_unix_ms())?;
         self.shared.emit(NodeEvent::QueueChanged);
         self.shared.queue_notify.notify_waiters();
@@ -4239,6 +4455,18 @@ impl Node {
     /// Turns the local clipboard history on or off.
     pub fn set_clipboard_history_enabled(&self, enabled: bool) -> Result<()> {
         self.shared.clipboard_history.set_enabled(enabled)
+    }
+
+    /// Whether copying something already in clipboard history moves it to the
+    /// top of recent clips (#1293).
+    pub fn clipboard_history_move_to_top(&self) -> bool {
+        self.shared.clipboard_history.move_to_top()
+    }
+
+    /// Sets whether copying something already in clipboard history moves it to
+    /// the top of recent clips (#1293).
+    pub fn set_clipboard_history_move_to_top(&self, move_to_top: bool) -> Result<()> {
+        self.shared.clipboard_history.set_move_to_top(move_to_top)
     }
 
     /// Lists the local clipboard history (pinned in display order, then newest first),
@@ -4281,7 +4509,10 @@ impl Node {
     /// no copy of the text (it's read from history), so the Timeline shows
     /// and searches the edited text once it reloads.
     pub fn edit_clipboard_history_text(&self, id: &str, text: &str) -> Result<()> {
-        self.shared.clipboard_history.edit_text(id, text)?;
+        let removed = self.shared.clipboard_history.edit_text(id, text)?;
+        for duplicate in removed {
+            let _ = self.shared.store.delete_timeline_by_ref(&duplicate);
+        }
         self.shared.emit(NodeEvent::ClipboardHistoryChanged);
         self.shared.emit(NodeEvent::TimelineChanged);
         Ok(())
@@ -4355,16 +4586,23 @@ impl Node {
         let entry = self.shared.clipboard_history.entry(id).ok_or(Error::NotFound)?;
         match entry.kind {
             crate::ClipboardItemKind::Text => {
-                self.shared.platform.set_clipboard(&entry.text).map_err(|e| Error::Internal(e.to_string()))
+                self.shared
+                    .platform
+                    .set_clipboard(&entry.text)
+                    .map_err(|e| Error::Internal(e.to_string()))?;
             }
             crate::ClipboardItemKind::Image => {
                 let (mime, bytes) = self.shared.clipboard_history.image_bytes(id).ok_or(Error::NotFound)?;
                 self.shared
                     .platform
                     .set_clipboard_image(&mime, &bytes)
-                    .map_err(|e| Error::Internal(e.to_string()))
+                    .map_err(|e| Error::Internal(e.to_string()))?;
             }
         }
+        if self.shared.clipboard_history.touch_copied(id) {
+            self.shared.emit(NodeEvent::ClipboardHistoryChanged);
+        }
+        Ok(())
     }
 
     /// Sends a clipboard history entry to `peer` again.
@@ -4683,6 +4921,15 @@ impl Node {
         crate::mirror::apps(&self.shared, &session, true).await
     }
 
+    /// Every app of a phone's main user, without icons (#762): preinstalled
+    /// ones and ones without an icon too, turned off and removed ones, each
+    /// marked. Only from a phone that offers `mirror.apps.all`; others give
+    /// [`Error::Unsupported`].
+    pub async fn mirror_all_apps(&self, peer: DeviceId) -> Result<Vec<crate::PhoneApp>> {
+        let session = self.connected(&peer)?;
+        crate::mirror::all_apps(&self.shared, &session).await
+    }
+
     /// Asks a phone to do `action` (one of [`crate::app_manage::ACTIONS`]) to
     /// one of its apps, `pkg` (#762). `Ok` once the phone checked it's done;
     /// the phone's own refusals come back as themselves.
@@ -4699,6 +4946,12 @@ impl Node {
         let body = nectarlink_protocol::messages::AppManage { pkg, action: action.to_owned() };
         if !body.is_valid() || !crate::app_manage::is_action(action) {
             return Err(Error::Protocol("not an app or not an action".into()).into());
+        }
+        // Removing and restoring only go to a phone that takes them.
+        if crate::app_manage::needs_all(action)
+            && !self.shared.offers(&phone, nectarlink_protocol::messages::mirror::APP_LIST_ALL)?
+        {
+            return Err(Error::Unsupported.into());
         }
         let env = Envelope::new(types::MIRROR_APP_MANAGE, &body).map_err(Error::from)?;
         let reply = session.request(env, crate::mirror::APP_MANAGE_TIMEOUT).await?;
@@ -4894,12 +5147,19 @@ impl Node {
     /// system stopped letting it reach the sound while the call went on, and
     /// tells `pc` why (`call.audio.stop` with reason `lost`). The call stays on
     /// the phone: a PC that asks for its sound again is refused (#1343).
-    pub async fn call_audio_lost(&self, pc: DeviceId) {
-        tracing::warn!(peer = %pc.short(), "the call's sound stopped reaching the PC while the call went on");
+    /// `detail`, what the phone saw of it (which way failed and how), goes in
+    /// this log and to the PC's (#1429).
+    pub async fn call_audio_lost(&self, pc: DeviceId, detail: Option<String>) {
+        let body = nectarlink_protocol::messages::CallAudioStop::lost_because(detail);
+        tracing::warn!(
+            peer = %pc.short(),
+            detail = body.detail().unwrap_or("none"),
+            "the call's sound stopped reaching the PC while the call went on"
+        );
         self.shared.call_audio_lost_now();
         self.shared.stop_call_audio(&pc);
         if let Ok(session) = self.connected(&pc) {
-            let _ = crate::call_audio::lost(&session).await;
+            let _ = crate::call_audio::lost(&session, &body).await;
         }
     }
 
@@ -5094,6 +5354,29 @@ impl Node {
     pub async fn sms_part(&self, peer: DeviceId, id: String) -> Result<(String, Vec<u8>)> {
         let session = self.connected(&peer)?;
         crate::sms::part(&self.shared, &session, id).await
+    }
+
+    // ---- Backup of texts and calls (#755) ----
+
+    /// Up to `limit` whole rows of a paired phone's `set` after its row number
+    /// `after`, in increasing order; none once there are no more. `Denied`
+    /// while the backup or the set's switch is off on this side, `Unsupported`
+    /// from a phone that doesn't offer it or may not read that set.
+    pub async fn backup_list(
+        &self,
+        peer: DeviceId,
+        set: crate::backup::BackupSet,
+        after: i64,
+        limit: u32,
+    ) -> Result<Vec<crate::backup::BackupRow>> {
+        let session = self.connected(&peer)?;
+        crate::backup::list(&self.shared, &session, set, after, limit).await
+    }
+
+    /// A picture message part's whole size, and its next bytes from `offset`.
+    pub async fn backup_part(&self, peer: DeviceId, id: i64, offset: u64) -> Result<(u64, Vec<u8>)> {
+        let session = self.connected(&peer)?;
+        crate::backup::part(&self.shared, &session, id, offset).await
     }
 
     // ---- Unified Conversations (MessagingStyle notification threads) ----
@@ -5976,6 +6259,14 @@ impl Node {
         self.storage_list(*peer, path).await
     }
 
+    /// Fetches a small JPEG thumbnail (<= 32 KiB, ~256 px) for a photo or video
+    /// at `path` on a connected phone (`storage.thumb`). Returns
+    /// [`Error::Unsupported`] when the phone does not offer `storage.thumb`.
+    pub async fn storage_thumb(&self, peer: DeviceId, path: impl Into<String>) -> Result<Vec<u8>> {
+        let session = self.connected(&peer)?;
+        crate::storage::thumb(&self.shared, &session, path.into()).await
+    }
+
     /// Reads a byte range `[offset, offset + length)` (or to end of file if
     /// `length` is `None`) from `path` on a connected phone (`storage.read`).
     pub async fn storage_read(
@@ -6145,6 +6436,14 @@ impl Node {
             self.shared.broadcast(env).await;
         }
         self.shared.refresh_all_capabilities();
+    }
+
+    /// Tests only (the `test-support` feature): sends `env` to a connected
+    /// `peer` as it is, the way an older or misbehaving device would.
+    #[cfg(feature = "test-support")]
+    pub async fn send_raw(&self, peer: &DeviceId, env: Envelope) -> Result<()> {
+        let session = self.shared.session(peer).ok_or(Error::NotFound)?;
+        session.send(env).await
     }
 
     /// Updates this device's Material You seed color (`accent`, ARGB) and
@@ -6541,12 +6840,17 @@ impl Node {
         };
         let dial_failures = lock(&self.shared.dial_failures).get(peer).copied().unwrap_or(0);
         let declined_by_peer = lock(&self.shared.declined_by_peer).contains(peer);
-        PeerDiagnostics { mdns_seen_ago_secs, mdns_addrs, dial_failures, declined_by_peer }
+        let gateways = self.shared.default_gateways();
+        let seen_at = lock(&self.shared.router_peers).get(peer).copied();
+        let is_router = crate::session::is_peer_router(&mdns_addrs, seen_at.as_ref(), &gateways);
+        PeerDiagnostics { mdns_seen_ago_secs, mdns_addrs, dial_failures, declined_by_peer, is_router }
     }
 
     /// Records a LAN discovery sighting for `peer` (e.g. from mDNS or LocalSend).
     pub fn record_lan_sighting(&self, peer: DeviceId, addrs: Vec<SocketAddr>) {
-        lock(&self.shared.lan_seen).insert(peer, (std::time::Instant::now(), addrs));
+        let now = std::time::Instant::now();
+        remember_sighting(&mut lock(&self.shared.lan_seen), peer, (now, addrs), |(at, _)| *at);
+        remember_sighting(&mut lock(&self.shared.lan_heard), peer, now, |at| *at);
     }
 
     /// Increments the consecutive dial failure counter for `peer`.
@@ -6569,6 +6873,10 @@ pub struct PeerDiagnostics {
     /// is off on it.
     #[serde(default)]
     pub declined_by_peer: bool,
+    /// The peer is this device's router right now: this device is on its
+    /// hotspot, so no router in between can be keeping them apart.
+    #[serde(default)]
+    pub is_router: bool,
 }
 
 /// Summary of locally stored history and cache counts for the Privacy & Data settings UI.
@@ -6692,6 +7000,19 @@ async fn bind_endpoint(
         }
     }
     builder.bind().await.map_err(crate::error::net)
+}
+
+/// Whether going from the addresses `seen` at the last network change to
+/// `now` only added some: every address seen is still there and at least one
+/// is new. Nothing seen yet, or the same addresses (a resume from sleep),
+/// doesn't count, so those changes still check their sessions.
+fn only_added(seen: Option<&[netdev::ipnet::IpNet]>, now: &[netdev::ipnet::IpNet]) -> bool {
+    let Some(seen) = seen else { return false };
+    let addrs = |nets: &[netdev::ipnet::IpNet]| {
+        nets.iter().map(|n| n.addr()).collect::<std::collections::BTreeSet<_>>()
+    };
+    let (seen, now) = (addrs(seen), addrs(now));
+    seen.is_subset(&now) && now.len() > seen.len()
 }
 
 /// Whether every device in `paths` (one entry per auto-reconnecting paired
@@ -6854,8 +7175,30 @@ impl<T: iroh::address_lookup::AddressLookup> iroh::address_lookup::AddressLookup
 fn record_mdns_sighting(shared: &Shared, info: &iroh::address_lookup::EndpointInfo) -> DeviceId {
     let id = crate::device_id(&info.endpoint_id);
     let addrs: Vec<SocketAddr> = info.ip_addrs().copied().collect();
-    lock(&shared.lan_seen).insert(id, (std::time::Instant::now(), addrs));
+    remember_sighting(&mut lock(&shared.lan_seen), id, (std::time::Instant::now(), addrs), |(at, _)| *at);
     id
+}
+
+/// Most devices whose LAN sightings are kept. Anything on the network can
+/// announce itself under a new ID; the paired ones announce again and again,
+/// so the one heard from longest ago goes first.
+const MAX_LAN_SIGHTINGS: usize = 256;
+
+/// Keeps `value` as `id`'s latest sighting in `map`, letting the oldest go
+/// once [`MAX_LAN_SIGHTINGS`] devices are kept.
+fn remember_sighting<V>(
+    map: &mut HashMap<DeviceId, V>,
+    id: DeviceId,
+    value: V,
+    at: impl Fn(&V) -> std::time::Instant,
+) {
+    if !map.contains_key(&id)
+        && map.len() >= MAX_LAN_SIGHTINGS
+        && let Some(oldest) = map.iter().min_by_key(|(_, v)| at(v)).map(|(peer, _)| *peer)
+    {
+        map.remove(&oldest);
+    }
+    map.insert(id, value);
 }
 
 /// Announces this device on the LAN and watches for others.
@@ -6949,11 +7292,11 @@ fn install_mdns_locked(shared: &Arc<Shared>, cadence: Duration, clear_discovered
     let lookups = shared.endpoint.address_lookup().map_err(crate::error::net)?;
     let cancel = shared.cancel.child_token();
     let previous = lock(&shared.lan_discovery).replace((cancel.clone(), cadence));
+    let replacing = previous.is_some();
     if let Some((old, _)) = previous {
         old.cancel();
         lookups.clear();
         lookups.add(shared.memory.clone());
-        restore_internet_lookups(shared)?;
         // A nearby list just opened: start it fresh rather than keep what the
         // old mDNS saw, which will never expire now.
         if clear_discovered {
@@ -6992,6 +7335,10 @@ fn install_mdns_locked(shared: &Arc<Shared>, cadence: Duration, clear_discovered
                     }
                     shared.lan_device_seen(id, endpoint_info.user_data().map(|d| d.to_string()));
                 }
+                DiscoveryEvent::Heard { endpoint_id } => {
+                    let id = crate::device_id(&endpoint_id);
+                    remember_sighting(&mut lock(&shared.lan_heard), id, std::time::Instant::now(), |at| *at);
+                }
                 DiscoveryEvent::Expired { endpoint_id } => {
                     let id = crate::device_id(&endpoint_id);
                     if shared.usb_peer_addr(&id).is_none() && lock(&shared.discovered).remove(&id).is_some() {
@@ -7002,6 +7349,10 @@ fn install_mdns_locked(shared: &Arc<Shared>, cadence: Duration, clear_discovered
             }
         }
     });
+    // A failed internet lookup must not leave the replacement mDNS task absent.
+    if replacing {
+        restore_internet_lookups(shared)?;
+    }
     Ok(())
 }
 
@@ -7339,20 +7690,31 @@ async fn deliver_queued_rpc(
     shared.emit(NodeEvent::QueueChanged);
 
     let outcome: Result<()> = match payload {
-        crate::QueuePayload::Clipboard { text, html, rtf, skip_history } => {
+        crate::QueuePayload::Clipboard { no_history: true, .. }
+        | crate::QueuePayload::ClipboardImage { no_history: true, .. } => Err(Error::Denied),
+        crate::QueuePayload::Clipboard { text, html, rtf, skip_history, no_history } => {
             if !shared.toggle_on(&peer, crate::clipboard::TOGGLE) {
                 Err(Error::Denied)
             } else {
                 match Envelope::new(
                     types::CLIP_SET,
-                    &ClipSet { text: text.clone(), html: html.clone(), rtf: rtf.clone(), sensitive: false },
+                    &ClipSet {
+                        text: text.clone(),
+                        html: html.clone(),
+                        rtf: rtf.clone(),
+                        sensitive: false,
+                        no_history: *no_history,
+                    },
                 ) {
                     Ok(env) => match session.request(env, REQUEST_TIMEOUT).await {
                         Ok(reply) => match reply.expect(types::OK) {
                             Ok(()) => {
                                 let peer_name = shared.peer_name(&peer);
                                 // Cleared while it was on its way: don't bring it back.
-                                let recorded = if !*skip_history && shared.store.has_queue_item(&item.id) {
+                                let recorded = if !*skip_history
+                                    && !*no_history
+                                    && shared.store.has_queue_item(&item.id)
+                                {
                                     shared.clipboard_history.record_text_with_id(text, &peer_name, false)
                                 } else {
                                     None
@@ -7373,9 +7735,9 @@ async fn deliver_queued_rpc(
                 }
             }
         }
-        crate::QueuePayload::ClipboardImage { mime, skip_history, .. } => match blob {
+        crate::QueuePayload::ClipboardImage { mime, skip_history, no_history, .. } => match blob {
             Some(bytes) if !bytes.is_empty() => {
-                crate::clipboard::send_image(shared, session, mime.clone(), bytes, *skip_history).await
+                crate::clipboard::send_image(shared, session, mime, &bytes, *skip_history, *no_history).await
             }
             _ => Err(Error::Internal("Queued clipboard image payload is missing".into())),
         },
@@ -7400,39 +7762,201 @@ async fn deliver_queued_rpc(
 
     match outcome {
         Ok(()) => {
-            let _ = shared.store.complete_queue_item(&item.id);
-            transfer::cleanup_staging_id(shared, &item.id);
-            shared.emit(NodeEvent::QueueChanged);
+            if persist_queue_state(&shared.cancel, &item.id, "complete", || {
+                shared.store.complete_queue_item(&item.id)
+            })
+            .await
+            .is_ok()
+            {
+                transfer::cleanup_staging_id(shared, &item.id);
+                shared.emit(NodeEvent::QueueChanged);
+            } else if !shared.cancel.is_cancelled() {
+                // Delivery already succeeded: keep retrying DB completion in
+                // the background without ever re-delivering, and only clean up
+                // staging once the row is actually removed.
+                let weak = Arc::downgrade(shared);
+                let item_id = item.id.clone();
+                let cancel = shared.cancel.clone();
+                tokio::spawn(async move {
+                    let completed = persist_queue_state_with_delays(
+                        &cancel,
+                        &item_id,
+                        "complete_bg",
+                        &QUEUE_COMPLETE_BG_RETRY_MS,
+                        || {
+                            let Some(shared) = weak.upgrade() else {
+                                return Ok(None);
+                            };
+                            shared.store.complete_queue_item(&item_id)
+                        },
+                    )
+                    .await
+                    .is_ok();
+                    if completed && let Some(shared) = weak.upgrade() {
+                        transfer::cleanup_staging_id(&shared, &item_id);
+                        shared.emit(NodeEvent::QueueChanged);
+                    }
+                });
+            }
         }
         Err(e) if !crate::actions::is_transient_send_error(&e) => {
-            let _ = shared.store.mark_queue_failed(&item.id, &e.to_string());
-            shared.emit(NodeEvent::QueueChanged);
+            let reason = e.to_string();
+            if persist_queue_state(&shared.cancel, &item.id, "mark_failed", || {
+                shared.store.mark_queue_failed(&item.id, &reason)
+            })
+            .await
+            .is_ok()
+            {
+                shared.emit(NodeEvent::QueueChanged);
+            }
         }
         Err(e) => {
+            let reason = e.to_string();
             let peer_disconnected = !session.is_alive() || shared.session(&peer).is_none();
             if peer_disconnected {
-                let _ = shared.store.mark_queue_retry_or_wait(&item.id, 0, 0, Some(&e.to_string()));
-                let _ = shared.store.clear_send_queue_retry_delays(&peer);
-                shared.emit(NodeEvent::QueueChanged);
+                if persist_queue_state(&shared.cancel, &item.id, "mark_retry_disconnected", || {
+                    shared.store.mark_queue_retry_or_wait(&item.id, 0, 0, Some(&reason))
+                })
+                .await
+                .is_ok()
+                {
+                    if let Err(clear_err) =
+                        persist_queue_state(&shared.cancel, &item.id, "clear_retry_delays", || {
+                            shared.store.clear_send_queue_retry_delays(&peer)
+                        })
+                        .await
+                    {
+                        tracing::warn!(
+                            peer = %peer.short(),
+                            error = %clear_err,
+                            "failed to clear send queue retry delays after disconnect"
+                        );
+                    }
+                    shared.emit(NodeEvent::QueueChanged);
+                }
             } else {
                 const RETRY_BACKOFF_MS: [i64; 5] = [1_000, 2_000, 4_000, 8_000, 15_000];
                 let attempts = item.attempts.saturating_add(1);
                 if (attempts as usize) > RETRY_BACKOFF_MS.len() {
-                    let _ = shared.store.mark_queue_failed(&item.id, &e.to_string());
-                    shared.emit(NodeEvent::QueueChanged);
+                    if persist_queue_state(&shared.cancel, &item.id, "mark_failed_exhausted", || {
+                        shared.store.mark_queue_failed(&item.id, &reason)
+                    })
+                    .await
+                    .is_ok()
+                    {
+                        shared.emit(NodeEvent::QueueChanged);
+                    }
                 } else {
                     let delay_ms = RETRY_BACKOFF_MS[(attempts as usize) - 1];
                     let next_retry = crate::now_unix_ms().saturating_add(delay_ms);
-                    let _ = shared.store.mark_queue_retry_or_wait(
-                        &item.id,
-                        attempts,
-                        next_retry,
-                        Some(&e.to_string()),
-                    );
-                    shared.emit(NodeEvent::QueueChanged);
+                    if persist_queue_state(&shared.cancel, &item.id, "mark_retry", || {
+                        shared.store.mark_queue_retry_or_wait(&item.id, attempts, next_retry, Some(&reason))
+                    })
+                    .await
+                    .is_ok()
+                    {
+                        shared.emit(NodeEvent::QueueChanged);
+                    }
                 }
             }
         }
+    }
+}
+
+const QUEUE_PERSIST_RETRY_MS: [u64; 5] = [50, 100, 250, 500, 1_000];
+const QUEUE_COMPLETE_BG_RETRY_MS: [u64; 5] = [2_000, 4_000, 8_000, 15_000, 30_000];
+
+/// Retries a send-queue store transition with short backoff on transient store
+/// errors. Only the state write is retried — never the network delivery.
+async fn persist_queue_state<T>(
+    cancel: &CancellationToken,
+    item_id: &str,
+    op: &'static str,
+    write: impl FnMut() -> Result<T>,
+) -> Result<T> {
+    persist_queue_state_with_delays(cancel, item_id, op, &QUEUE_PERSIST_RETRY_MS, write).await
+}
+
+async fn persist_queue_state_with_delays<T>(
+    cancel: &CancellationToken,
+    item_id: &str,
+    op: &'static str,
+    retry_delays_ms: &[u64],
+    mut write: impl FnMut() -> Result<T>,
+) -> Result<T> {
+    let mut attempt = 0usize;
+    loop {
+        match write() {
+            Ok(v) => return Ok(v),
+            Err(e) => {
+                let Some(&delay_ms) = retry_delays_ms.get(attempt) else {
+                    tracing::error!(
+                        id = %item_id,
+                        op,
+                        error = %e,
+                        attempts = attempt + 1,
+                        "failed to persist send queue state after retries"
+                    );
+                    return Err(e);
+                };
+                tracing::warn!(
+                    id = %item_id,
+                    op,
+                    error = %e,
+                    attempt = attempt + 1,
+                    delay_ms,
+                    "send queue state write failed; retrying"
+                );
+                attempt += 1;
+                tokio::select! {
+                    _ = cancel.cancelled() => return Err(e),
+                    _ = tokio::time::sleep(Duration::from_millis(delay_ms)) => {}
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod network_change_tests {
+    use super::only_added;
+    use netdev::ipnet::IpNet;
+
+    fn nets(list: &[&str]) -> Vec<IpNet> {
+        list.iter().map(|n| n.parse().unwrap()).collect()
+    }
+
+    #[test]
+    fn the_pcs_own_hotspot_coming_up_only_adds() {
+        // #1418: the PC on a phone's hotspot, then its Bluetooth hotspot's
+        // adapter appears.
+        let wifi = nets(&["10.111.193.110/24", "fe80::1/64"]);
+        let both = nets(&["10.111.193.110/24", "fe80::1/64", "192.168.138.1/24"]);
+        assert!(only_added(Some(&wifi[..]), &both));
+    }
+
+    #[test]
+    fn a_change_that_takes_an_address_away_is_checked() {
+        let both = nets(&["10.111.193.110/24", "192.168.138.1/24"]);
+        assert!(!only_added(Some(&both[..]), &nets(&["10.111.193.110/24"])), "an interface went away");
+        assert!(
+            !only_added(Some(&both[..]), &nets(&["10.111.193.57/24", "192.168.138.1/24", "192.168.1.20/24"])),
+            "a new address in place of an old one, even with one more"
+        );
+        assert!(!only_added(Some(&both[..]), &[]), "every address gone");
+    }
+
+    #[test]
+    fn the_same_addresses_or_nothing_seen_yet_are_checked() {
+        let wifi = nets(&["192.168.1.20/24"]);
+        assert!(!only_added(Some(&wifi[..]), &wifi), "same addresses, as after a resume from sleep");
+        assert!(!only_added(None, &wifi), "the first change after start");
+        assert!(!only_added(Some(&wifi[..]), &nets(&["192.168.1.20/16"])), "only the prefix changed");
+    }
+
+    #[test]
+    fn coming_back_from_no_network_only_adds() {
+        assert!(only_added(Some(&[][..]), &nets(&["192.168.1.20/24"])));
     }
 }
 
@@ -7478,6 +8002,34 @@ mod clipboard_expiry_tests {
         .await;
         assert!(gone.is_ok(), "the unpinned clip outlived its two seconds");
         node.shutdown().await;
+    }
+}
+
+#[cfg(test)]
+mod sighting_tests {
+    use super::*;
+
+    #[test]
+    fn lan_sightings_are_bounded_and_the_oldest_goes_first() {
+        let start = std::time::Instant::now();
+        let mut seen: HashMap<DeviceId, std::time::Instant> = HashMap::new();
+        let id = |n: usize| {
+            let mut bytes = [0u8; 32];
+            bytes[..8].copy_from_slice(&(n as u64).to_le_bytes());
+            DeviceId(bytes)
+        };
+        for n in 0..MAX_LAN_SIGHTINGS {
+            remember_sighting(&mut seen, id(n), start + Duration::from_secs(n as u64 + 1), |at| *at);
+        }
+        // Heard again: kept, and now the newest.
+        remember_sighting(&mut seen, id(0), start + Duration::from_secs(10_000), |at| *at);
+        assert_eq!(seen.len(), MAX_LAN_SIGHTINGS);
+        // Someone new: the one heard from longest ago makes room.
+        remember_sighting(&mut seen, id(MAX_LAN_SIGHTINGS), start + Duration::from_secs(10_001), |at| *at);
+        assert_eq!(seen.len(), MAX_LAN_SIGHTINGS);
+        assert!(seen.contains_key(&id(0)), "heard again recently");
+        assert!(!seen.contains_key(&id(1)), "the oldest went");
+        assert!(seen.contains_key(&id(MAX_LAN_SIGHTINGS)));
     }
 }
 
@@ -7739,6 +8291,130 @@ mod away_tests {
         node.set_usb_only(false);
         settled(&node).await;
         assert!(running(&node), "mDNS is back once USB only is off");
+        node.shutdown().await;
+    }
+
+    #[test]
+    fn mdns_recovery_needs_three_timeouts_and_a_minute_without_a_sighting() {
+        let seconds = |s| Some(Duration::from_secs(s));
+        assert!(!should_restart_mdns(2, None, None, false));
+        assert!(should_restart_mdns(3, None, None, false));
+        assert!(!should_restart_mdns(8, seconds(59), None, false));
+        assert!(should_restart_mdns(3, seconds(60), None, false));
+    }
+
+    #[test]
+    fn mdns_recovery_respects_pairing_and_the_node_cooldown() {
+        let seconds = |s| Some(Duration::from_secs(s));
+        assert!(!should_restart_mdns(3, None, None, true));
+        assert!(!should_restart_mdns(8, seconds(90), seconds(120), true));
+        assert!(!should_restart_mdns(8, None, seconds(119), false));
+        assert!(should_restart_mdns(8, None, seconds(120), false));
+    }
+
+    /// A node with LAN discovery on and a paired peer it has a supervisor
+    /// for, or `None` where mDNS can't start (no multicast in a sandbox).
+    async fn node_with_offline_peer(dir: &tempfile::TempDir) -> Option<(Node, DeviceId, Arc<Notify>)> {
+        let info = DeviceInfo {
+            name: "Test".into(),
+            kind: DeviceKind::Desktop,
+            os: "windows".into(),
+            os_ver: "11".into(),
+            model: None,
+            accent: None,
+            screen: None,
+            install_id: None,
+        };
+        let mut config = NodeConfig::new(dir.path().to_path_buf(), info.clone(), "0.0.0-test");
+        config.localsend_port = 0;
+        let node = Node::start(config, Arc::new(NoopPlatform)).await.unwrap();
+        if lock(&node.shared.lan_discovery).is_none() {
+            node.shutdown().await;
+            return None;
+        }
+        let peer = DeviceId([9; 32]);
+        node.shared.store.upsert_peer(&peer, &DeviceInfo { name: "Phone".into(), ..info }, 1).unwrap();
+        let wake = Arc::new(Notify::new());
+        let cancel = node.shared.cancel.child_token();
+        lock(&node.shared.supervisors).insert(peer, Supervisor { wake: wake.clone(), cancel });
+        Some((node, peer, wake))
+    }
+
+    /// What `maintain` does for a peer that is off: `dials` LAN dials in a row
+    /// each time out after [`DIAL_TIMEOUT`] (counted as `Shared::dial` counts
+    /// them), go through the real `dial_failed`, then sleep the backoff unless
+    /// woken, on simulated time from `*now`. Returns the backoff after the last
+    /// one and when (from `start`) mDNS was restarted.
+    async fn time_out_dials(
+        node: &Node,
+        peer: DeviceId,
+        wake: &Notify,
+        start: std::time::Instant,
+        now: &mut std::time::Instant,
+        dials: usize,
+    ) -> (Duration, Vec<Duration>) {
+        let (mut backoff, mut timeouts, mut last_wake_reset) = (BACKOFF_MIN, 0u32, None);
+        let mut restarts = Vec::new();
+        for _ in 0..dials {
+            *now += DIAL_TIMEOUT;
+            timeouts += 1;
+            let before = *lock(&node.shared.mdns_switch);
+            dial_failed(&node.shared, peer, &Error::Timeout, backoff, &mut timeouts, *now);
+            if *lock(&node.shared.mdns_switch) != before {
+                restarts.push(now.duration_since(start));
+            }
+            // A stored wake ends the backoff sleep at once.
+            let woken = tokio::time::timeout(Duration::from_millis(5), wake.notified()).await.is_ok();
+            if !woken {
+                *now += backoff;
+            }
+            backoff = next_dial_backoff(backoff, woken, *now, &mut last_wake_reset);
+        }
+        (backoff, restarts)
+    }
+
+    #[tokio::test]
+    async fn an_offline_peer_backs_off_to_the_max_with_one_mdns_restart() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let Some((node, peer, wake)) = node_with_offline_peer(&dir).await else { return };
+        let start = std::time::Instant::now();
+        let mut now = start;
+
+        // Three timeouts (about 48 s in) restart mDNS once. It used to wake the
+        // supervisor too, which put the backoff back to 1 s, and the cooldowns
+        // ran out together every ~121 s: dialing and restarting all night.
+        let (backoff, restarts) = time_out_dials(&node, peer, &wake, start, &mut now, 12).await;
+        assert_eq!(restarts.len(), 1, "one mDNS restart for the offline stretch: {restarts:?}");
+        assert!(restarts[0] < Duration::from_secs(60), "the restart came after three timeouts: {restarts:?}");
+        assert_eq!(backoff, BACKOFF_MAX, "the backoff reached its max");
+        assert!(
+            now.duration_since(start) > Duration::from_secs(10 * 60),
+            "12 dials span well past the cooldowns"
+        );
+
+        // Still off: no more restarts, however long it stays away.
+        let (_, restarts) = time_out_dials(&node, peer, &wake, start, &mut now, 12).await;
+        assert!(restarts.is_empty(), "no restart every cooldown: {restarts:?}");
+
+        // A network change (a PC back from hibernate on a new address) is worth
+        // one more search.
+        node.network_changed().await;
+        let _ = tokio::time::timeout(Duration::from_millis(5), wake.notified()).await;
+        let (_, restarts) = time_out_dials(&node, peer, &wake, start, &mut now, 3).await;
+        assert_eq!(restarts.len(), 1, "mDNS restarts again after a network change");
+        node.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn a_phone_with_its_screen_off_does_not_restart_mdns_for_an_offline_peer() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let Some((node, peer, wake)) = node_with_offline_peer(&dir).await else { return };
+        node.set_screen_interactive(false);
+        let start = std::time::Instant::now();
+        let mut now = start;
+        let (backoff, restarts) = time_out_dials(&node, peer, &wake, start, &mut now, 12).await;
+        assert!(restarts.is_empty(), "no mDNS restart with the screen off (#800): {restarts:?}");
+        assert_eq!(backoff, BACKOFF_MAX);
         node.shutdown().await;
     }
 
@@ -8666,6 +9342,204 @@ mod clip_edit_tests {
         // A refused edit changes nothing.
         assert!(node.edit_clipboard_history_text(&id, "   ").is_err());
         assert_eq!(clip_rows(&node, None)[0].title, "dinner at eight");
+        node.shutdown().await;
+    }
+}
+
+#[cfg(test)]
+mod local_capability_tests {
+    use super::*;
+
+    fn local(kind: DeviceKind, extra: &[&str]) -> LocalState {
+        LocalState {
+            app_version: "0.0.0-test".into(),
+            device: DeviceInfo {
+                name: "Test".into(),
+                kind,
+                os: "linux".into(),
+                os_ver: "6.12".into(),
+                model: None,
+                accent: None,
+                screen: None,
+                install_id: None,
+            },
+            install_key: None,
+            power: PowerLevel::NotApplicable,
+            extra_capabilities: extra.iter().map(|c| (*c).to_owned()).collect(),
+            battery: None,
+            adb: false,
+        }
+    }
+
+    #[test]
+    fn a_server_offers_only_what_it_does() {
+        let server = local(DeviceKind::Server, &["clip.write"]);
+        let caps = server.capabilities();
+        for cap in ["core.ping", "device.ring", "files.transfer", "clip.write"] {
+            assert!(caps.iter().any(|c| c == cap), "{cap}");
+            assert!(server.offers(cap), "{cap}");
+        }
+        for cap in [
+            "device.battery",
+            "link.open",
+            "clip.image",
+            "media.remote",
+            "task.notify",
+            crate::notifications::HIDE,
+            nectarlink_protocol::messages::chat::CAP,
+            nectarlink_protocol::messages::continuity_camera::RECEIVE,
+            crate::proximity::CAP,
+        ] {
+            assert!(!caps.iter().any(|c| c == cap), "{cap}");
+            assert!(!server.offers(cap), "{cap}");
+        }
+        // Every capability listed is one `offers` agrees with, for each kind.
+        for kind in [DeviceKind::Phone, DeviceKind::Desktop, DeviceKind::Unknown, DeviceKind::Server] {
+            let state = local(kind, &[]);
+            for cap in state.capabilities() {
+                assert!(state.offers(&cap), "{kind:?} {cap}");
+            }
+        }
+        // A PC keeps everything it had.
+        let pc = local(DeviceKind::Desktop, &[]);
+        assert!(pc.offers("link.open"));
+        assert!(pc.offers(nectarlink_protocol::messages::continuity_camera::RECEIVE));
+    }
+}
+
+#[cfg(test)]
+mod queue_persist_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn persist_queue_state_retries_until_store_succeeds() {
+        let cancel = CancellationToken::new();
+        let mut tries = 0usize;
+        let res = persist_queue_state_with_delays(&cancel, "item-1", "complete", &[1, 1, 1], || {
+            tries += 1;
+            if tries < 3 { Err(Error::Storage("database is locked".into())) } else { Ok(42usize) }
+        })
+        .await;
+        assert_eq!(res.unwrap(), 42);
+        assert_eq!(tries, 3);
+    }
+
+    #[tokio::test]
+    async fn persist_queue_state_returns_err_after_exhausting_retries() {
+        let cancel = CancellationToken::new();
+        let mut tries = 0usize;
+        let res: Result<()> =
+            persist_queue_state_with_delays(&cancel, "item-2", "mark_failed", &[1, 1], || {
+                tries += 1;
+                Err(Error::Storage("disk full".into()))
+            })
+            .await;
+        assert!(res.is_err());
+        assert_eq!(tries, 3);
+    }
+
+    #[tokio::test]
+    async fn persist_queue_state_stops_when_cancelled() {
+        let cancel = CancellationToken::new();
+        cancel.cancel();
+        let mut tries = 0usize;
+        let res: Result<()> =
+            persist_queue_state_with_delays(&cancel, "item-3", "complete", &[60_000], || {
+                tries += 1;
+                Err(Error::Storage("busy".into()))
+            })
+            .await;
+        assert!(res.is_err());
+        assert_eq!(tries, 1);
+    }
+}
+
+#[cfg(test)]
+mod photo_mark_tests {
+    use super::*;
+    use crate::config::NoopPlatform;
+    use crate::transfer::{catch_late_photo_mark, mark_photo_transfer, take_photo_transfer};
+    use nectarlink_protocol::messages::{DeviceInfo, DeviceKind};
+
+    async fn node(dir: &tempfile::TempDir) -> Node {
+        let mut config = NodeConfig::new(
+            dir.path().to_path_buf(),
+            DeviceInfo {
+                name: "Test".into(),
+                kind: DeviceKind::Desktop,
+                os: "windows".into(),
+                os_ver: "11".into(),
+                model: None,
+                accent: None,
+                screen: None,
+                install_id: None,
+            },
+            "0.0.0-test",
+        );
+        config.lan_discovery = false;
+        config.localsend_port = 0;
+        Node::start(config, Arc::new(NoopPlatform)).await.unwrap()
+    }
+
+    /// What the receiver writes for a finished transfer it took for a file.
+    fn record_file(node: &Node, transfer_id: &str) -> i64 {
+        node.shared
+            .record_timeline(crate::timeline::NewTimelineEntry {
+                kind: crate::TimelineKind::File,
+                device_id: DeviceId([7; 32]),
+                device_name: "Phone".into(),
+                incoming: true,
+                timestamp: crate::now_unix(),
+                title: "IMG_0001.jpg".into(),
+                detail: String::new(),
+                target: String::new(),
+                size_bytes: 10,
+                duration_secs: 0,
+                ref_id: Some(transfer_id.into()),
+            })
+            .unwrap()
+    }
+
+    fn kind(node: &Node, row: i64) -> crate::TimelineKind {
+        node.shared.store.get_timeline(row).unwrap().unwrap().kind
+    }
+
+    #[tokio::test]
+    async fn a_photo_marked_before_it_finishes_is_taken_as_a_photo() {
+        let dir = tempfile::tempdir().unwrap();
+        let node = node(&dir).await;
+        mark_photo_transfer(&node.shared, "photo-before");
+        assert!(take_photo_transfer("photo-before"));
+        node.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn a_photo_marked_after_it_was_recorded_becomes_a_photo() {
+        let dir = tempfile::tempdir().unwrap();
+        let node = node(&dir).await;
+        assert!(!take_photo_transfer("photo-after"));
+        let row = record_file(&node, "photo-after");
+        catch_late_photo_mark(&node.shared, "photo-after");
+        mark_photo_transfer(&node.shared, "photo-after");
+        assert_eq!(kind(&node, row), crate::TimelineKind::Photo);
+        assert!(!take_photo_transfer("photo-after"), "the mark outlived the entry it changed");
+        node.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn a_photo_marked_between_choosing_the_kind_and_recording_becomes_a_photo() {
+        let dir = tempfile::tempdir().unwrap();
+        let node = node(&dir).await;
+        // The receiver chooses the kind before the mark is there...
+        assert!(!take_photo_transfer("photo-between"));
+        // ...the mark comes in before the entry does...
+        mark_photo_transfer(&node.shared, "photo-between");
+        // ...and the receiver records a file, then looks again.
+        let row = record_file(&node, "photo-between");
+        assert_eq!(kind(&node, row), crate::TimelineKind::File);
+        catch_late_photo_mark(&node.shared, "photo-between");
+        assert_eq!(kind(&node, row), crate::TimelineKind::Photo);
+        assert!(!take_photo_transfer("photo-between"), "the mark outlived the entry it changed");
         node.shutdown().await;
     }
 }
