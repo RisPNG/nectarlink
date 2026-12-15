@@ -119,7 +119,8 @@ pub use localsend::{
 pub use media::{MediaAction, MediaError};
 pub use mic::{MicSink, TOGGLE as MIC_TOGGLE};
 pub use mirror::{
-    AppManageError, AppManageRefusal, MirrorEndReason, MirrorSend, MirrorSink, MirrorStream, PC_MIRROR_TOGGLE,
+    AppManageError, AppManageRefusal, MirrorEndReason, MirrorSend, MirrorSink, MirrorStream,
+    PC_CAMERA_TOGGLE, PC_MIRROR_TOGGLE,
 };
 pub use nectarlink_adb::{
     configured_server as configured_adb_server, locate_adb, server_answers as adb_server_answers,
@@ -164,7 +165,7 @@ pub use nectarlink_protocol::{
             AUDIO_CAPTURE_COPY as MIRROR_AUDIO_CAPTURE_COPY,
             AUDIO_CAPTURE_DEVICE as MIRROR_AUDIO_CAPTURE_DEVICE,
             AUDIO_CAPTURE_MEDIA_ONLY as MIRROR_AUDIO_CAPTURE_MEDIA_ONLY, AUDIO_OPUS as MIRROR_AUDIO_OPUS,
-            AUDIO_PLAYBACK as MIRROR_AUDIO_PLAYBACK, AV1 as MIRROR_AV1, CAPTURE as MIRROR_CAPTURE,
+            AUDIO_PLAYBACK as MIRROR_AUDIO_PLAYBACK, AV1 as MIRROR_AV1, CAMERA as MIRROR_CAMERA, CAPTURE as MIRROR_CAPTURE,
             CAPTURE_SOUND as MIRROR_CAPTURE_SOUND, DISPLAYS as MIRROR_DISPLAYS, H264 as MIRROR_H264,
             H265 as MIRROR_H265, HEVC as MIRROR_HEVC, INPUT as MIRROR_INPUT, LISTEN as MIRROR_LISTEN,
             LISTEN_ASK as MIRROR_LISTEN_ASK, MAX_APP_USER as MIRROR_MAX_APP_USER,

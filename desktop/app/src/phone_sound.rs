@@ -467,6 +467,7 @@ fn start(device: DeviceId, name: String, quiet: bool, reconnecting: Option<Sessi
             no_prompt: quiet,
             notification_key: None,
             audio_routes: audio_routes.as_deref().cloned(),
+            camera: false,
         };
         // The phone creates its remote volume session when the stream starts.
         // Tell it the saved level first, in the same ordered control stream,

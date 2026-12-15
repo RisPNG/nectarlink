@@ -1044,6 +1044,7 @@ fn current_phone_screen_start() -> MirrorStart {
         no_prompt: false,
         notification_key: None,
         audio_routes: None,
+        camera: false,
     }
 }
 

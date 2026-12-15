@@ -1837,6 +1837,9 @@ pub mod mirror {
     pub const MAX_APP_USER: u32 = 100_000;
     pub const WINDOWS: &str = "mirror.windows";
     pub const MAX_WINDOWS: usize = 64;
+    /// Offered by PCs that stream their webcam to a phone viewing them
+    /// instead of their screen (`MirrorStart::camera`).
+    pub const CAMERA: &str = "mirror.camera";
     pub const MAX_PREVIEW_BYTES: usize = 48 * 1024;
 }
 
@@ -2036,6 +2039,10 @@ pub struct MirrorStart {
     /// Separate audio from selected apps in a sound-only session.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub audio_routes: Option<MirrorAudioRoutes>,
+    /// The PC's webcam instead of its screen (`session == SCREEN`, view
+    /// only, no sound), sent to a PC that offers [`mirror::CAMERA`].
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub camera: bool,
 }
 
 /// Never prints the notification key (protocol v0 §11).
@@ -2057,6 +2064,7 @@ impl std::fmt::Debug for MirrorStart {
             .field("window", &self.window)
             .field("no_prompt", &self.no_prompt)
             .field("notification_key", &self.notification_key.is_some())
+            .field("camera", &self.camera)
             .finish()
     }
 }
@@ -2064,6 +2072,19 @@ impl std::fmt::Debug for MirrorStart {
 impl MirrorStart {
     /// The screen without an app, or an app with a session of its own.
     pub fn is_valid(&self) -> bool {
+        if self.camera {
+            return self.session == mirror::SCREEN
+                && self.app.is_none()
+                && self.app_user.is_none()
+                && self.notification_key.is_none()
+                && self.watch.is_none()
+                && self.display.is_none()
+                && self.window.is_none()
+                && !self.audio
+                && !self.sound_only
+                && !self.stay_awake
+                && !self.screen_off;
+        }
         if let Some(window) = &self.window {
             return valid_mirror_window_id(window)
                 && self.session == mirror::SCREEN
@@ -7574,6 +7595,7 @@ name"
             no_prompt: false,
             notification_key: Some("0|com.example.chat|7|alice|1000".into()),
             audio_routes: None,
+            camera: false,
         };
         let printed = format!("{start:?}");
         assert!(!printed.contains("alice"));
@@ -7599,6 +7621,7 @@ name"
             no_prompt: false,
             notification_key: None,
             audio_routes: None,
+            camera: false,
         };
         assert!(sound.is_valid());
         assert!(!MirrorStart { audio: false, ..sound.clone() }.is_valid(), "the sound is the point");
@@ -7675,6 +7698,7 @@ name"
             no_prompt: true,
             notification_key: None,
             audio_routes: None,
+            camera: false,
         };
         assert!(quiet.is_valid());
         // A newer phone reads it as sent.
@@ -9838,8 +9862,23 @@ name"
             no_prompt: false,
             notification_key: None,
             audio_routes: None,
+            camera: false,
         };
         assert!(screen.is_valid());
+        // The PC's webcam: its screen session, view only, nothing else asked.
+        let camera = MirrorStart { audio: false, watch: None, camera: true, ..screen.clone() };
+        assert!(camera.is_valid());
+        let env = Envelope::new(types::MIRROR_START, &camera).unwrap();
+        assert!(Envelope::from_cbor(&env.to_cbor()).unwrap().body::<MirrorStart>().unwrap().camera);
+        let plain =
+            Envelope::new(types::MIRROR_START, &MirrorStart { camera: false, ..camera.clone() }).unwrap();
+        assert!(!plain.to_cbor().windows(6).any(|w| w == b"camera"), "left out unless asked");
+        assert!(!MirrorStart { audio: true, ..camera.clone() }.is_valid(), "no sound with it");
+        assert!(!MirrorStart { watch: Some("Chrome".into()), ..camera.clone() }.is_valid());
+        assert!(!MirrorStart { window: Some("1".into()), ..camera.clone() }.is_valid());
+        assert!(!MirrorStart { display: Some(1), ..camera.clone() }.is_valid());
+        assert!(!MirrorStart { session: 3, ..camera.clone() }.is_valid());
+        assert!(!MirrorStart { session: 3, app: Some("com.example.app".into()), ..camera }.is_valid());
         // Watching is of the PC's screen session only, never with an app.
         assert!(!MirrorStart { session: 3, ..screen.clone() }.is_valid());
         assert!(

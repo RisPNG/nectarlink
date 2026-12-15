@@ -15,8 +15,8 @@ import kotlinx.coroutines.flow.asStateFlow
 
 internal const val DEFAULT_SCREEN_RESOLUTION = 720
 internal const val DEFAULT_SCREEN_FRAME_RATE = 30
-internal val SCREEN_RESOLUTIONS = listOf(480, DEFAULT_SCREEN_RESOLUTION, 1080)
-internal val SCREEN_FRAME_RATES = listOf(15, DEFAULT_SCREEN_FRAME_RATE, 60)
+internal val SCREEN_RESOLUTIONS = listOf(480, DEFAULT_SCREEN_RESOLUTION, 1080, 1440)
+internal val SCREEN_FRAME_RATES = listOf(15, DEFAULT_SCREEN_FRAME_RATE, 60, 90)
 
 /** The app's preferences, saved on the phone and observable. */
 @androidx.compose.runtime.Stable
@@ -63,6 +63,11 @@ class Preferences(context: Context) {
 
     private val _backgroundServiceEnabled = MutableStateFlow(prefs.getBoolean(BACKGROUND_SERVICE_ENABLED, true))
     val backgroundServiceEnabled: StateFlow<Boolean> = _backgroundServiceEnabled.asStateFlow()
+
+    private val _selectedHomeDeviceId = MutableStateFlow(
+        prefs.getString(SELECTED_HOME_DEVICE_ID, null)?.takeIf { it.isNotBlank() },
+    )
+    val selectedHomeDeviceId: StateFlow<String?> = _selectedHomeDeviceId.asStateFlow()
 
     private val preferenceChangeListener =
         android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
@@ -241,6 +246,15 @@ class Preferences(context: Context) {
         _backgroundServiceEnabled.value = enabled
     }
 
+    fun updateSelectedHomeDeviceId(deviceId: String?) {
+        val next = deviceId?.takeIf { it.isNotBlank() }
+        if (_selectedHomeDeviceId.value == next) return
+        prefs.edit {
+            if (next == null) remove(SELECTED_HOME_DEVICE_ID) else putString(SELECTED_HOME_DEVICE_ID, next)
+        }
+        _selectedHomeDeviceId.value = next
+    }
+
     fun updateWalkthrough(change: (WalkthroughPersistence) -> WalkthroughPersistence) {
         val current = _walkthrough.value
         val next = change(current).let {
@@ -290,6 +304,7 @@ class Preferences(context: Context) {
         private const val MAX_SOUND_BUFFER_MS = 500
         private const val HIDE_FROM_RECENTS = "hide_from_recents"
         internal const val BACKGROUND_SERVICE_ENABLED = "background_service_enabled"
+        private const val SELECTED_HOME_DEVICE_ID = "selected_home_device_id"
         private const val AWAY_MODE = "away_mode"
         private const val OWN_NAME = "own_name"
 

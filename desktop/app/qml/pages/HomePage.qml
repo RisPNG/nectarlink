@@ -1770,7 +1770,8 @@ Item {
 
                 Shortcut {
                     sequence: "Esc"
-                    enabled: page.active && phoneControls.confirmWifiOff
+                    enabled: page.active && !page.editing && phoneControls.confirmWifiOff
+                        && !page.homeOverlayOpen && !ModalStack.top(page.Window.window)
                     onActivated: phoneControls.confirmWifiOff = false
                 }
 
@@ -4648,7 +4649,7 @@ Item {
     // (a card in hand takes Esc itself, to go back).
     Shortcut {
         sequence: "Esc"
-        enabled: page.active && page.editing && page.arrange.picked.length === 0 && !page.arrange.holding && !page.homeOverlayOpen
+        enabled: page.active && page.editing && page.arrange.picked.length === 0 && !page.arrange.holding && !page.homeOverlayOpen && !ModalStack.top(page.Window.window)
         onActivated: page.arrange.finishEditing()
     }
 
