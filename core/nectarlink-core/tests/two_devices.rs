@@ -4072,6 +4072,7 @@ async fn app_audio_accepts_only_the_current_stream_and_delivers_a_final_config()
         window: None,
         no_prompt: false,
         notification_key: None,
+        camera: false,
         audio_routes: Some(MirrorAudioRoutes { nonce: 7, apps: vec!["com.example.chat".into()] }),
     };
     pc.node.mirror_start(phone_id, request).await.unwrap();
@@ -10962,6 +10963,7 @@ async fn a_phone_views_the_pcs_webcam_only_from_a_pc_that_offers_it() {
         app_user: None,
         no_prompt: false,
         camera: true,
+        audio_routes: None,
     };
 
     let denied =
