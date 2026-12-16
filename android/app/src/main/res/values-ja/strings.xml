@@ -1657,6 +1657,9 @@
     <string name="update_auto_text">GitHubからの新バージョンは、Wi-Fi 接続時にバックグラウンドでインストールされます。モバイルデータ通信では通知でお知らせします。</string>
     <string name="update_check_auto_title">アップデートを自動的に確認する</string>
     <string name="update_check_auto_text">GitHubで新しいバージョンを1日1回（Nightlyでは1時間ごとに）確認します。</string>
+    <string name="update_check_daily">GitHub の %1$s でアップデートを1日1回確認します。</string>
+    <string name="update_no_apk">Android 用のパッケージはまだ公開されていません。</string>
+    <string name="update_unavailable">アップデート一覧を読み込めないか、検証できませんでした。しばらくしてからもう一度お試しください。</string>
     <string name="update_nightly">Nightly %1$d</string>
     <string name="update_nightly_named">Nightly %1$d (%2$s)</string>
     <string name="update_channel_title">更新チャネル</string>

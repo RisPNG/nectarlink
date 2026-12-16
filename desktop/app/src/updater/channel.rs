@@ -5,15 +5,19 @@ use super::*;
 /// The channel this install follows: from Settings, where it's kept from the
 /// first run, or until then the one its build came from.
 pub fn channel() -> Channel {
+    if nectarlink_core::distribution::SINGLE_FEED {
+        return Channel::Stable;
+    }
     CHANNEL
         .lock()
         .unwrap_or_else(|e| e.into_inner())
-        .unwrap_or_else(|| version::channel_of(env!("CARGO_PKG_VERSION")))
+        .unwrap_or_else(|| version::channel_of(crate::version::CURRENT))
 }
 
 /// Follows `channel` from now on, and checks it soon. On Windows the update
 /// task reads it too, from a file beside the downloads.
 pub fn set_channel(channel: Channel) {
+    let channel = if nectarlink_core::distribution::SINGLE_FEED { Channel::Stable } else { channel };
     let mut current = revision();
     let changed = CHANNEL.lock().unwrap_or_else(|e| e.into_inner()).replace(channel) != Some(channel);
     write_service_channel(channel);
@@ -268,9 +272,31 @@ pub fn external_update_note() -> Option<String> {
     None
 }
 
-/// Whether an update can also install by itself at a quiet moment, with no
-/// one to answer a prompt: only on Windows, through the scheduled task the
-/// installer sets up. Linux updates ask for the password each time.
+/// Whether Settings can offer automatic installs. Linux can replace a user's own AppImage or tarball without asking for a password.
+#[cfg(not(target_os = "linux"))]
 pub fn can_install_unattended() -> bool {
     cfg!(windows) && can_update()
+}
+
+#[cfg(target_os = "linux")]
+pub fn can_install_unattended() -> bool {
+    use std::os::unix::fs::MetadataExt;
+
+    let uid = current_euid();
+    if uid == 0 || !can_update() {
+        return false;
+    }
+    let Some(target) = linux_auto_target(
+        linux_install_kind(),
+        crate::platform::appimage::own(),
+        installed_exe(),
+        dirs::data_local_dir(),
+    ) else {
+        return false;
+    };
+    std::fs::symlink_metadata(&target).is_ok_and(|file| file.is_file() && file.uid() == uid)
+        && target
+            .parent()
+            .and_then(|dir| dir.metadata().ok())
+            .is_some_and(|dir| dir.uid() == uid && dir.mode() & 0o300 == 0o300)
 }

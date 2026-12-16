@@ -4,7 +4,7 @@ use super::*;
 
 /// The newest build for this install's channel, if it's newer than this one.
 pub(super) fn latest() -> Result<Option<Update>, String> {
-    latest_for(channel(), env!("CARGO_PKG_VERSION"))
+    latest_for(channel(), crate::version::CURRENT)
 }
 
 /// From the channel feeds: Stable reads the stable feed, Nightly both (a
@@ -46,8 +46,10 @@ fn latest_for(channel: Channel, current: &str) -> Result<Option<Update>, String>
 /// Where an update's notes are: the project's page on GitHub, and nowhere
 /// else, whatever the feed or the API says.
 pub(super) fn notes_url(given: &str) -> String {
-    const PROJECT: &str = "https://github.com/thtbee/nectarlink/";
+    use nectarlink_core::distribution::PROJECT;
     let safe = given.starts_with(PROJECT)
+        && !given.contains("..")
+        && !given.contains('%')
         && given.len() <= 512
         && given.chars().all(|c| c.is_ascii_graphic() && !matches!(c, '"' | '<' | '>' | '\\'));
     if safe { given.to_owned() } else { format!("{PROJECT}releases") }
@@ -61,15 +63,16 @@ fn feed_update(found: &feed::Feed, current: &str) -> Option<Update> {
 
 /// [`feed_update`], for an install that takes `suffixes`, best first.
 pub(super) fn feed_update_for(found: &feed::Feed, current: &str, suffixes: &[&str]) -> Option<Update> {
-    if !is_newer(&found.version, current) {
-        return None;
-    }
     let file =
         suffixes.iter().find_map(|suffix| found.files.iter().find(|f| is_installer_name(&f.name, suffix)))?;
+    let version = file.version.as_ref().unwrap_or(&found.version);
+    if !is_newer(version, current) {
+        return None;
+    }
     Some(Update {
-        version: found.version.clone(),
+        version: version.clone(),
         name: found.name.clone(),
-        notes_url: notes_url(&found.notes),
+        notes_url: notes_url(file.notes.as_ref().unwrap_or(&found.notes)),
         installer_url: file.url.clone(),
         installer_name: file.name.clone(),
         sha256: file.sha256.clone(),

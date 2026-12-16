@@ -10,11 +10,9 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../../.." && pwd)"
 DESKTOP_DIR="${REPO_ROOT}/desktop/app"
 
-VERSION="${VERSION:-$(awk -F'"' '/^version[[:space:]]*=[[:space:]]*"/ { print $2; exit }' "${REPO_ROOT}/Cargo.toml")}"
-if [[ -z "${VERSION}" ]]; then
-    echo "error: could not determine version from ${REPO_ROOT}/Cargo.toml" >&2
-    exit 1
-fi
+# package-version.sh is checked separately.
+# shellcheck source=/dev/null
+source "${SCRIPT_DIR}/package-version.sh"
 
 ARCH="${ARCH:-$(uname -m)}"
 # Locate Qt 6 qmake if available so we can bundle a private Qt 6.12+ runtime
@@ -32,11 +30,7 @@ if [[ -z "${QMAKE:-}" ]]; then
     fi
 fi
 
-BIN_PATH="${BIN_PATH:-${REPO_ROOT}/target/release/nectarlink-desktop}"
-if [[ ! -f "${BIN_PATH}" ]]; then
-    echo "Building nectarlink-desktop (release)..."
-    (cd "${REPO_ROOT}" && cargo build --release -p nectarlink-desktop -p nectarlink-mcp)
-fi
+build_desktop
 
 STAGE_DIR="$(mktemp -d -t nectarlink-tar-XXXXXX)"
 trap 'rm -rf "${STAGE_DIR}"' EXIT
@@ -53,7 +47,7 @@ AGENT_PATH="${AGENT_PATH:-$(dirname "${BIN_PATH}")/nectarlink-agent}"
 for adapter in "$(dirname "${BIN_PATH}")"/libnectarlink-video-ffmpeg*.so; do
     [[ ! -f "${adapter}" ]] || install -m 0755 "${adapter}" "${BUNDLE_DIR}/"
 done
-printf '%s\n' "${VERSION}" > "${BUNDLE_DIR}/VERSION"
+printf '%s\n' "${DISPLAY_VERSION}" > "${BUNDLE_DIR}/VERSION"
 # Beside the program, where the app looks first and install.sh copies them
 # from: one copy of each.
 for qm in "${STAGE_DIR}"/translations/nectarlink_*.qm; do

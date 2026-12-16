@@ -79,6 +79,27 @@ pub(super) enum LinuxInstallKind {
     ExternallyManaged,
 }
 
+/// A tarball's installer always writes to the same directory. Updating another unpacked copy would create a second install and relaunch the old one.
+#[cfg(any(target_os = "linux", test))]
+pub(super) fn linux_auto_target(
+    kind: LinuxInstallKind,
+    appimage: Option<PathBuf>,
+    exe: Option<PathBuf>,
+    data_home: Option<PathBuf>,
+) -> Option<PathBuf> {
+    match kind {
+        LinuxInstallKind::AppImage => appimage.filter(|image| image.is_absolute()),
+        LinuxInstallKind::Tarball => {
+            let exe = exe?;
+            if exe.starts_with("/opt") || exe.starts_with("/usr") {
+                return None;
+            }
+            (exe == data_home?.join("nectarlink-app/nectarlink-desktop")).then_some(exe)
+        }
+        LinuxInstallKind::Deb | LinuxInstallKind::Rpm | LinuxInstallKind::ExternallyManaged => None,
+    }
+}
+
 #[cfg(any(target_os = "linux", test))]
 pub(super) fn classify_linux_install(
     has_appimage: bool,

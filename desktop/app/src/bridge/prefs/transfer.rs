@@ -75,7 +75,7 @@ fn read_import(url: &QString, current: &Settings) -> Result<transfer::Imported, 
 
 impl qobject::Preferences {
     pub fn export_settings(&self, url: &QString) -> bool {
-        let text = transfer::export(&self.current_settings(), env!("CARGO_PKG_VERSION"));
+        let text = transfer::export(&self.current_settings(), crate::version::CURRENT);
         let saved = folder_from_url(url).is_some_and(|path| {
             crate::settings::create_private_file(&path)
                 .and_then(|mut file| {

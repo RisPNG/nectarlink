@@ -150,8 +150,8 @@ parse_args() {
         shift
     done
     WANT_VERSION="${WANT_VERSION#v}"
-    if [ -n "$WANT_VERSION" ] && ! printf '%s\n' "$WANT_VERSION" | grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+(-nightly\.[0-9]+)?'; then
-        fail "--version takes a release number, such as 0.1.7 or 0.1.7-nightly.11."
+    if [ -n "$WANT_VERSION" ] && ! printf '%s\n' "$WANT_VERSION" | grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+(-nightly\.[0-9]+|-canary\.[0-9a-f]{8})?'; then
+        fail "--version takes a release number, such as 0.1.7, 0.1.7-nightly.11 or 0.1.7-canary.0123abcd."
     fi
     case "$PACKAGE" in
         ""|deb|rpm|tarball) ;;
@@ -303,6 +303,8 @@ find_release() {
     fi
     [ -n "$VERSION" ] || fail "couldn't tell which version is the latest."
     BASE_URL="https://github.com/$REPO/releases/download/v$VERSION"
+    # A distribution tag identifies the commit while its files keep the base version.
+    VERSION="${VERSION%-canary.*}"
     case "$PACKAGE" in
         deb) ASSET="nectarlink_${VERSION}_${DEB_ARCH}.deb" ;;
         rpm) ASSET="nectarlink-${VERSION}-1.${ARCH}.rpm" ;;
