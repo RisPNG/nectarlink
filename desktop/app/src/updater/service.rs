@@ -18,7 +18,7 @@ pub(super) fn install_with_task(shown: bool) -> Result<(), String> {
     {
         return Err(format!("couldn't note the attempt: {e}"));
     }
-    let relauncher = spawn_relauncher(&exe, env!("CARGO_PKG_VERSION"), shown, RELAUNCHER_READY)?;
+    let relauncher = spawn_relauncher(&exe, crate::version::CURRENT, shown, RELAUNCHER_READY)?;
     let mut cmd = std::process::Command::new(windows.join(r"System32\schtasks.exe"));
     cmd.args(["/Run", "/TN", TASK]).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
     cmd.creation_flags(CREATE_NO_WINDOW);
@@ -45,7 +45,7 @@ pub fn make_way(reopen: bool) {
         // Setup doesn't wait for long.
         let limit = Duration::from_secs(5);
         if let Err(e) =
-            exe.and_then(|exe| spawn_relauncher(&exe, env!("CARGO_PKG_VERSION"), false, limit).map(drop))
+            exe.and_then(|exe| spawn_relauncher(&exe, crate::version::CURRENT, false, limit).map(drop))
         {
             tracing::warn!(error = e, "nothing opens this copy again after the update");
         }
@@ -59,7 +59,7 @@ pub(super) fn relaunch_version_allowed(version: &str) -> bool {
     version.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '+'))
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 pub(super) fn install_with_task(_shown: bool) -> Result<(), String> {
     Err(format!("{TASK} requires Windows"))
 }
@@ -341,7 +341,7 @@ fn install_latest(log: &dyn Fn(&str), open_after: bool) -> ExitCode {
             return ServiceExit::Check.code();
         }
     };
-    if let Err(why) = service_accepts(&update, channel(), env!("CARGO_PKG_VERSION")) {
+    if let Err(why) = service_accepts(&update, channel(), crate::version::CURRENT) {
         log(&format!("{} not installed: {why}", update.version));
         return ServiceExit::Refused.code();
     }
