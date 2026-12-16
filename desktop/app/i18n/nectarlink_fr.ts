@@ -28316,7 +28316,7 @@ Ce qu&apos;il vous faut
         <translation>Port de l&apos;API d&apos;automatisation locale</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="83"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="85"/>
         <source>Looks for a new build every hour, and tells your phone.</source>
         <translation>Recherche une nouvelle compilation toutes les heures et prévient votre téléphone.</translation>
     </message>
@@ -28705,17 +28705,17 @@ Ce qu&apos;il vous faut
     <message>
         <location filename="../qml/components/SettingsUpdatesSection.qml" line="58"/>
         <location filename="../qml/components/SettingsUpdatesSection.qml" line="81"/>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="86"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="88"/>
         <source>Check for updates</source>
         <translation>Rechercher des mises à jour</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="97"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="99"/>
         <source>The newest fixes and features, sometimes with new bugs. If you go back to Stable, this PC waits for a newer release.</source>
         <translation>Les dernières corrections et fonctions, parfois avec de nouveaux bugs. Si vous revenez à Stable, ce PC attend une version plus récente.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="119"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="121"/>
         <source>Another account on this PC turned this off.</source>
         <translation>Un autre compte sur ce PC a désactivé ceci.</translation>
     </message>
@@ -28742,13 +28742,13 @@ Ce qu&apos;il vous faut
         <translation type="vanished">Une nouvelle version de temps en temps, avec les derniers correctifs et fonctions, et parfois de nouveaux bugs. De retour sur Stable, ce PC garde sa version jusqu&apos;à ce que la prochaine publication soit plus récente.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="100"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="102"/>
         <source>It&apos;s the same for everyone who uses NectarLink on this PC.</source>
         <translation>C&apos;est identique pour toutes les personnes utilisant NectarLink sur ce PC.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="117"/>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="122"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="119"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="124"/>
         <source>Install updates automatically</source>
         <translation>Installer les mises à jour automatiquement</translation>
     </message>
@@ -28776,7 +28776,7 @@ Ce qu&apos;il vous faut
         <translation type="vanished">Un autre compte de ce PC a désactivé cela pour tout le monde.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="120"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="122"/>
         <source>When nobody is using the PC and nothing is in progress.</source>
         <translation>Lorsque personne n&apos;utilise le PC et qu&apos;aucune action n&apos;est en cours.</translation>
     </message>
@@ -29135,12 +29135,12 @@ Ce qu&apos;il vous faut
         <translation type="vanished">Recherche une nouvelle compilation toutes les quelques heures et prévient votre téléphone.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="84"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="86"/>
         <source>Looks for a new release twice a day, and tells your phone.</source>
         <translation>Recherche une nouvelle version deux fois par jour et prévient votre téléphone.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="95"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="97"/>
         <source>Update channel</source>
         <translation>Canal de mise à jour</translation>
     </message>
@@ -29149,17 +29149,17 @@ Ce qu&apos;il vous faut
         <translation type="vanished">La toute dernière compilation toutes les quelques heures, avec les derniers correctifs et nouveautés, et parfois de nouveaux bugs. De retour sur Stable, ce PC garde sa version jusqu&apos;à ce que la prochaine publication soit plus récente.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="98"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="100"/>
         <source>Releases, tested and less often.</source>
         <translation>Versions publiées, testées et moins fréquentes.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="104"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="106"/>
         <source>Stable</source>
         <translation>Stable</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="105"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="107"/>
         <source>Nightly</source>
         <translation>Nightly</translation>
     </message>
@@ -29870,6 +29870,11 @@ Ce qu&apos;il vous faut
     <message>
         <source>Go back</source>
         <translation type="vanished">Revenir</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="83"/>
+        <source>Checks %1 for updates and tells your phone.</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -32510,57 +32515,62 @@ Ce qu&apos;il vous faut
     </message>
     <message>
         <location filename="rust_strings.h" line="1403"/>
+        <source>No newer package is available for this installation.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1404"/>
         <source>The download was damaged, so it wasn&apos;t installed. Try again.</source>
         <translation>Le téléchargement est endommagé et n&apos;a pas été installé. Réessayez.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1404"/>
+        <location filename="rust_strings.h" line="1405"/>
         <source>The update couldn&apos;t be downloaded. Check your internet connection and try again.</source>
         <translation>Impossible de télécharger la mise à jour. Vérifiez votre connexion Internet et réessayez.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1405"/>
+        <location filename="rust_strings.h" line="1406"/>
         <source>The update couldn&apos;t be saved. Check that there&apos;s free space and try again.</source>
         <translation>Impossible d&apos;enregistrer la mise à jour. Vérifiez l&apos;espace libre et réessayez.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1406"/>
+        <location filename="rust_strings.h" line="1407"/>
         <source>The update couldn&apos;t be started. Try again.</source>
         <translation>Impossible de démarrer la mise à jour. Réessayez.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1407"/>
+        <location filename="rust_strings.h" line="1408"/>
         <source>The update didn&apos;t install</source>
         <translation>La mise à jour ne s&apos;est pas installée</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1408"/>
+        <location filename="rust_strings.h" line="1409"/>
         <source>The update is installed. Restart NectarLink to use it.</source>
         <translation>La mise à jour est installée. Redémarrez NectarLink pour l&apos;utiliser.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1409"/>
+        <location filename="rust_strings.h" line="1410"/>
         <source>There isn&apos;t enough free space on your drive. Free some up, then try again from Settings.</source>
         <translation>Il n&apos;y a pas assez d&apos;espace libre sur votre disque. Libérez-en, puis réessayez depuis les Paramètres.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1412"/>
+        <location filename="rust_strings.h" line="1413"/>
         <source>Update now, or later from Settings.</source>
         <translation>Mettez à jour maintenant, ou plus tard depuis les Paramètres.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1413"/>
+        <location filename="rust_strings.h" line="1414"/>
         <source>Updates for this copy come from your package manager.</source>
         <translation>Les mises à jour de cette copie proviennent de votre gestionnaire de paquets.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1414"/>
+        <location filename="rust_strings.h" line="1415"/>
         <source>Your phone reconnects on its own.</source>
         <translation>Votre téléphone se reconnecte tout seul.</translation>
     </message>
     <message>
         <location filename="../qml/components/UpdateButton.qml" line="16"/>
-        <location filename="rust_strings.h" line="1411"/>
+        <location filename="rust_strings.h" line="1412"/>
         <source>Update</source>
         <translation>Mettre à jour</translation>
     </message>
@@ -32570,7 +32580,7 @@ Ce qu&apos;il vous faut
         <translation>Un autre programme utilisait les fichiers de NectarLink. Redémarrez votre PC, puis réessayez depuis les Paramètres.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1410"/>
+        <location filename="rust_strings.h" line="1411"/>
         <source>There&apos;s no update to install.</source>
         <translation>Aucune mise à jour à installer.</translation>
     </message>
@@ -33488,87 +33498,87 @@ Ce qu&apos;il vous faut
 <context>
     <name>WebShare</name>
     <message>
-        <location filename="rust_strings.h" line="1415"/>
+        <location filename="rust_strings.h" line="1416"/>
         <source>Choose files</source>
         <translation>Choisir des fichiers</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1418"/>
+        <location filename="rust_strings.h" line="1419"/>
         <source>Didn&apos;t go through</source>
         <translation>N&apos;a pas abouti</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1419"/>
+        <location filename="rust_strings.h" line="1420"/>
         <source>Download</source>
         <translation>Télécharger</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1420"/>
+        <location filename="rust_strings.h" line="1421"/>
         <source>Files</source>
         <translation>Fichiers</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1421"/>
+        <location filename="rust_strings.h" line="1422"/>
         <source>Files from %1</source>
         <translation>Fichiers de %1</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1422"/>
+        <location filename="rust_strings.h" line="1423"/>
         <source>Not enough room on %1</source>
         <translation>Pas assez de place sur %1</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1423"/>
+        <location filename="rust_strings.h" line="1424"/>
         <source>Nothing to download yet.</source>
         <translation>Rien à télécharger pour l&apos;instant.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1424"/>
+        <location filename="rust_strings.h" line="1425"/>
         <source>Reconnecting…</source>
         <translation>Reconnexion…</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1426"/>
+        <location filename="rust_strings.h" line="1427"/>
         <source>Send files to %1</source>
         <translation>Envoyer des fichiers à %1</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1427"/>
+        <location filename="rust_strings.h" line="1428"/>
         <source>Sending…</source>
         <translation>Envoi…</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1428"/>
+        <location filename="rust_strings.h" line="1429"/>
         <source>Sent</source>
         <translation>Envoyé</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1430"/>
+        <location filename="rust_strings.h" line="1431"/>
         <source>This share has ended. Ask for a new QR code.</source>
         <translation>Ce partage est terminé. Demandez un nouveau QR code.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1431"/>
+        <location filename="rust_strings.h" line="1432"/>
         <source>or drop them here</source>
         <translation>ou déposez-les ici</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1416"/>
+        <location filename="rust_strings.h" line="1417"/>
         <source>Copied</source>
         <translation>Copié</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1417"/>
+        <location filename="rust_strings.h" line="1418"/>
         <source>Copy</source>
         <translation>Copier</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1425"/>
+        <location filename="rust_strings.h" line="1426"/>
         <source>Selected. Copy it from your browser&apos;s menu.</source>
         <translation>Sélectionné. Copiez-le depuis le menu du navigateur.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1429"/>
+        <location filename="rust_strings.h" line="1430"/>
         <source>Text</source>
         <translation>Texte</translation>
     </message>
@@ -33893,222 +33903,222 @@ Ce qu&apos;il vous faut
 <context>
     <name>Webcam</name>
     <message>
-        <location filename="rust_strings.h" line="1432"/>
+        <location filename="rust_strings.h" line="1433"/>
         <source>%1 is away from this PC. Bring it closer to use its screen.</source>
         <translation>%1 est trop loin de ce PC. Rapprochez-le pour utiliser son écran.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1433"/>
+        <location filename="rust_strings.h" line="1434"/>
         <source>Allow NectarLink Webcam in System Settings › General › Login Items &amp; Extensions › Camera Extensions, then try again.</source>
         <translation>Autorisez NectarLink Webcam dans Réglages Système › Général › Ouverture et extensions › Extensions de caméra, puis réessayez.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1436"/>
+        <location filename="rust_strings.h" line="1437"/>
         <source>Choose a video file before starting the webcam.</source>
         <translation>Choisissez un fichier vidéo avant de démarrer la webcam.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1437"/>
+        <location filename="rust_strings.h" line="1438"/>
         <source>Choose a window before starting the webcam.</source>
         <translation>Choisissez une fenêtre avant de démarrer la webcam.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1439"/>
+        <location filename="rust_strings.h" line="1440"/>
         <source>Couldn&apos;t open that video file. Try an MP4, MOV, or WMV video.</source>
         <translation>Impossible d&apos;ouvrir ce fichier vidéo. Essayez une vidéo MP4, MOV ou WMV.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1441"/>
+        <location filename="rust_strings.h" line="1442"/>
         <source>Couldn&apos;t start that webcam source.</source>
         <translation>Impossible de démarrer cette source de webcam.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1440"/>
+        <location filename="rust_strings.h" line="1441"/>
         <source>Couldn&apos;t start capturing that window.</source>
         <translation>Impossible de démarrer la capture de cette fenêtre.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1434"/>
+        <location filename="rust_strings.h" line="1435"/>
         <source>Another app&apos;s virtual camera is running. NectarLink&apos;s will be removed when you restart your PC.</source>
         <translation>La caméra virtuelle d&apos;une autre appli est active. Celle de NectarLink sera retirée au redémarrage de votre PC.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1435"/>
+        <location filename="rust_strings.h" line="1436"/>
         <source>Another app&apos;s virtual camera is running. Restart your PC to add NectarLink&apos;s.</source>
         <translation>La caméra virtuelle d&apos;une autre appli est active. Redémarrez votre PC pour ajouter celle de NectarLink.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1438"/>
+        <location filename="rust_strings.h" line="1439"/>
         <source>Couldn&apos;t get administrator rights for this.</source>
         <translation>Impossible d&apos;obtenir les droits administrateur pour cela.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1442"/>
+        <location filename="rust_strings.h" line="1443"/>
         <source>If other apps only show a still image after updating, restart your PC.</source>
         <translation>Si les autres applications affichent une image fixe après la mise à jour, redémarrez le PC.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1443"/>
+        <location filename="rust_strings.h" line="1444"/>
         <source>Looping %1 · %2 × %3 · %4 fps</source>
         <translation>En boucle : %1 · %2 × %3 · %4 ips</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1444"/>
+        <location filename="rust_strings.h" line="1445"/>
         <source>Move NectarLink.app to the Applications folder, then try again.</source>
         <translation>Déplacez NectarLink.app dans le dossier Applications, puis réessayez.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1445"/>
+        <location filename="rust_strings.h" line="1446"/>
         <source>Opening video file…</source>
         <translation>Ouverture du fichier vidéo…</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1446"/>
+        <location filename="rust_strings.h" line="1447"/>
         <source>PC window</source>
         <translation>Fenêtre du PC</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1447"/>
+        <location filename="rust_strings.h" line="1448"/>
         <source>Phone camera</source>
         <translation>Caméra du téléphone</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1448"/>
+        <location filename="rust_strings.h" line="1449"/>
         <source>Phone screen</source>
         <translation>Écran du téléphone</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1449"/>
+        <location filename="rust_strings.h" line="1450"/>
         <source>Playing a video file needs Windows&apos; Media Feature Pack. Add it in Settings › System › Optional features.</source>
         <translation>La lecture d&apos;un fichier vidéo nécessite le Media Feature Pack de Windows. Ajoutez-le dans Paramètres › Système › Fonctionnalités facultatives.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1450"/>
+        <location filename="rust_strings.h" line="1451"/>
         <source>Screen mirroring is turned off for this phone.</source>
         <translation>La recopie d&apos;écran est désactivée pour ce téléphone.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1451"/>
+        <location filename="rust_strings.h" line="1452"/>
         <source>Starting camera on %1…</source>
         <translation>Démarrage de la caméra sur %1…</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1452"/>
+        <location filename="rust_strings.h" line="1453"/>
         <source>Starting window capture…</source>
         <translation>Démarrage de la capture de la fenêtre…</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1453"/>
+        <location filename="rust_strings.h" line="1454"/>
         <source>Stopped reading the video file.</source>
         <translation>Lecture du fichier vidéo arrêtée.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1454"/>
+        <location filename="rust_strings.h" line="1455"/>
         <source>Streaming %1 · %2 × %3 · %4 fps</source>
         <translation>Diffusion : %1 · %2 × %3 · %4 ips</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1455"/>
+        <location filename="rust_strings.h" line="1456"/>
         <source>Streaming %1 × %2 · %3 fps from %4</source>
         <translation>Diffusion %1 × %2 · %3 ips depuis %4</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1456"/>
+        <location filename="rust_strings.h" line="1457"/>
         <source>Streaming %1&apos;s screen · %2 × %3 · %4 fps</source>
         <translation>Diffusion de l&apos;écran de %1 · %2 × %3 · %4 ips</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1457"/>
+        <location filename="rust_strings.h" line="1458"/>
         <source>That file didn&apos;t produce any video frames.</source>
         <translation>Ce fichier n&apos;a produit aucune image vidéo.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1458"/>
+        <location filename="rust_strings.h" line="1459"/>
         <source>That file doesn&apos;t have a video track this PC can read.</source>
         <translation>Ce fichier n&apos;a pas de piste vidéo lisible par ce PC.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1459"/>
+        <location filename="rust_strings.h" line="1460"/>
         <source>That window is no longer open.</source>
         <translation>Cette fenêtre n&apos;est plus ouverte.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1460"/>
+        <location filename="rust_strings.h" line="1461"/>
         <source>The camera extension isn&apos;t inside this copy of NectarLink.app.</source>
         <translation>L&apos;extension de caméra ne se trouve pas dans cette copie de NectarLink.app.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1461"/>
+        <location filename="rust_strings.h" line="1462"/>
         <source>The camera extension request failed (%1).</source>
         <translation>La demande d&apos;extension de caméra a échoué (%1).</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1462"/>
+        <location filename="rust_strings.h" line="1463"/>
         <source>The camera extension request failed: %1</source>
         <translation>La demande d&apos;extension de caméra a échoué : %1</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1463"/>
+        <location filename="rust_strings.h" line="1464"/>
         <source>The camera extension request was canceled.</source>
         <translation>La demande d&apos;extension de caméra a été annulée.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1464"/>
+        <location filename="rust_strings.h" line="1465"/>
         <source>The camera extension wasn&apos;t approved in time. Click Set up again, then turn on NectarLink Webcam in System Settings › General › Login Items &amp; Extensions › Camera Extensions.</source>
         <translation>L&apos;extension de caméra n&apos;a pas été approuvée à temps. Cliquez de nouveau sur Configurer, puis activez NectarLink Webcam dans Réglages Système › Général › Ouverture et extensions › Extensions de caméra.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1465"/>
+        <location filename="rust_strings.h" line="1466"/>
         <source>The camera extension will be ready after you restart your Mac.</source>
         <translation>L&apos;extension de caméra sera prête après le redémarrage de votre Mac.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1466"/>
+        <location filename="rust_strings.h" line="1467"/>
         <source>The phone isn&apos;t connected.</source>
         <translation>Le téléphone n&apos;est pas connecté.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1467"/>
+        <location filename="rust_strings.h" line="1468"/>
         <source>The selected video file couldn&apos;t be found.</source>
         <translation>Le fichier vidéo choisi est introuvable.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1468"/>
+        <location filename="rust_strings.h" line="1469"/>
         <source>The selected window was closed.</source>
         <translation>La fenêtre choisie a été fermée.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1469"/>
+        <location filename="rust_strings.h" line="1470"/>
         <source>The v4l2loopback module didn&apos;t load. Install it with your package manager, then try again.</source>
         <translation>Le module v4l2loopback ne s&apos;est pas chargé. Installez-le avec votre gestionnaire de paquets, puis réessayez.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1470"/>
+        <location filename="rust_strings.h" line="1471"/>
         <source>The virtual camera couldn&apos;t be removed. Try again.</source>
         <translation>Impossible de retirer la caméra virtuelle. Réessayez.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1471"/>
+        <location filename="rust_strings.h" line="1472"/>
         <source>The virtual camera couldn&apos;t be set up. Try again.</source>
         <translation>Impossible de configurer la caméra virtuelle. Réessayez.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1472"/>
+        <location filename="rust_strings.h" line="1473"/>
         <source>This PC can&apos;t decode that video file&apos;s format.</source>
         <translation>Ce PC ne peut pas décoder le format de ce fichier vidéo.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1475"/>
+        <location filename="rust_strings.h" line="1476"/>
         <source>Turn on Screen mirroring and Webcam for this phone.</source>
         <translation>Activez Recopie d&apos;écran et Webcam pour ce téléphone.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1476"/>
+        <location filename="rust_strings.h" line="1477"/>
         <source>Update NectarLink on the phone to use it as a webcam.</source>
         <translation>Mettez à jour NectarLink sur le téléphone pour l&apos;utiliser comme webcam.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1482"/>
+        <location filename="rust_strings.h" line="1483"/>
         <source>macOS doesn&apos;t let this copy of NectarLink add a camera. It isn&apos;t signed for that.</source>
         <translation>macOS ne laisse pas cette copie de NectarLink ajouter une caméra. Elle n&apos;est pas signée pour cela.</translation>
     </message>
@@ -34117,12 +34127,12 @@ Ce qu&apos;il vous faut
         <translation type="vanished">Ce PC ne peut pas décoder la vidéo de la caméra du téléphone.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1473"/>
+        <location filename="rust_strings.h" line="1474"/>
         <source>This copy of NectarLink doesn&apos;t include the camera extension. Install NectarLink from its DMG into the Applications folder.</source>
         <translation>Cette copie de NectarLink n&apos;inclut pas l&apos;extension de caméra. Installez NectarLink depuis son DMG dans le dossier Applications.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1474"/>
+        <location filename="rust_strings.h" line="1475"/>
         <source>This phone can&apos;t share its screen. Update NectarLink on the phone.</source>
         <translation>Ce téléphone ne peut pas partager son écran. Mettez à jour NectarLink sur le téléphone.</translation>
     </message>
@@ -34135,27 +34145,27 @@ Ce qu&apos;il vous faut
         <translation type="vanished">Pour utiliser l&apos;écran de ce téléphone comme webcam, activez Recopie d&apos;écran et Webcam pour ce téléphone.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1477"/>
+        <location filename="rust_strings.h" line="1478"/>
         <source>Video file</source>
         <translation>Fichier vidéo</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1478"/>
+        <location filename="rust_strings.h" line="1479"/>
         <source>Waiting for %1 to share its screen…</source>
         <translation>En attente du partage d&apos;écran de %1…</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1479"/>
+        <location filename="rust_strings.h" line="1480"/>
         <source>Waiting for your approval: turn on NectarLink Webcam in System Settings › General › Login Items &amp; Extensions › Camera Extensions.</source>
         <translation>En attente de votre approbation : activez NectarLink Webcam dans Réglages Système › Général › Ouverture et extensions › Extensions de caméra.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1480"/>
+        <location filename="rust_strings.h" line="1481"/>
         <source>Webcam is turned off for this phone.</source>
         <translation>La Webcam est désactivée pour ce téléphone.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1481"/>
+        <location filename="rust_strings.h" line="1482"/>
         <source>Window capture isn&apos;t available on macOS yet.</source>
         <translation>La capture de fenêtre n&apos;est pas encore disponible sur macOS.</translation>
     </message>
@@ -34164,17 +34174,17 @@ Ce qu&apos;il vous faut
         <translation type="vanished">macOS n&apos;a pas autorisé cette copie de NectarLink à installer l&apos;extension de caméra : sa signature ou son profil ne permet pas les extensions système.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1483"/>
+        <location filename="rust_strings.h" line="1484"/>
         <source>macOS rejected the camera extension: %1</source>
         <translation>macOS a rejeté l&apos;extension de caméra : %1</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1484"/>
+        <location filename="rust_strings.h" line="1485"/>
         <source>video file</source>
         <translation>fichier vidéo</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1485"/>
+        <location filename="rust_strings.h" line="1486"/>
         <source>window</source>
         <translation>fenêtre</translation>
     </message>
@@ -34331,197 +34341,197 @@ Ce qu&apos;il vous faut
 <context>
     <name>WifiShare</name>
     <message>
-        <location filename="rust_strings.h" line="1486"/>
+        <location filename="rust_strings.h" line="1487"/>
         <source>%1 already has %2</source>
         <translation>%1 a déjà %2</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1487"/>
+        <location filename="rust_strings.h" line="1488"/>
         <source>%1 can&apos;t take a network now. Try again later.</source>
         <translation>%1 ne peut pas recevoir de réseau maintenant. Réessayez plus tard.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1488"/>
+        <location filename="rust_strings.h" line="1489"/>
         <source>%1 couldn&apos;t save it</source>
         <translation>%1 n&apos;a pas pu l&apos;enregistrer</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1489"/>
+        <location filename="rust_strings.h" line="1490"/>
         <source>%1 didn&apos;t save it</source>
         <translation>%1 ne l&apos;a pas enregistré</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1490"/>
+        <location filename="rust_strings.h" line="1491"/>
         <source>%1 had already got the password.</source>
         <translation>%1 avait déjà reçu le mot de passe.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1491"/>
+        <location filename="rust_strings.h" line="1492"/>
         <source>%1 has %2 now</source>
         <translation>%1 a maintenant %2</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1492"/>
+        <location filename="rust_strings.h" line="1493"/>
         <source>%1 is on this PC already.</source>
         <translation>%1 est déjà sur ce PC.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1493"/>
+        <location filename="rust_strings.h" line="1494"/>
         <source>%1 is saved.</source>
         <translation>%1 est enregistré.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1494"/>
+        <location filename="rust_strings.h" line="1495"/>
         <source>%1 is sharing a Wi-Fi network</source>
         <translation>%1 partage un réseau Wi-Fi</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1495"/>
+        <location filename="rust_strings.h" line="1496"/>
         <source>%1 isn&apos;t connected any more</source>
         <translation>%1 n&apos;est plus connecté</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1496"/>
+        <location filename="rust_strings.h" line="1497"/>
         <source>%1 isn&apos;t connected.</source>
         <translation>%1 n&apos;est pas connecté.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1497"/>
+        <location filename="rust_strings.h" line="1498"/>
         <source>A work or school network can&apos;t be shared.</source>
         <translation>Un réseau professionnel ou scolaire ne peut pas être partagé.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1498"/>
+        <location filename="rust_strings.h" line="1499"/>
         <source>Can&apos;t be shared. Add it by hand.</source>
         <translation>Partage impossible. Ajoutez-le à la main.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1499"/>
+        <location filename="rust_strings.h" line="1500"/>
         <source>Connected</source>
         <translation>Connecté</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1500"/>
+        <location filename="rust_strings.h" line="1501"/>
         <source>Couldn&apos;t copy the password.</source>
         <translation>Impossible de copier le mot de passe.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1501"/>
+        <location filename="rust_strings.h" line="1502"/>
         <source>Couldn&apos;t reach %1. Try again.</source>
         <translation>Impossible de joindre %1. Réessayez.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1502"/>
+        <location filename="rust_strings.h" line="1503"/>
         <source>Couldn&apos;t read the password. Type it instead.</source>
         <translation>Impossible de lire le mot de passe. Saisissez-le.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1503"/>
+        <location filename="rust_strings.h" line="1504"/>
         <source>Enter the name, and a password of 8 to 63 letters, digits or signs.</source>
         <translation>Saisissez le nom et un mot de passe de 8 à 63 lettres sans accent, chiffres ou signes.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1504"/>
+        <location filename="rust_strings.h" line="1505"/>
         <source>If NectarLink&apos;s notifications are off there, turn them on and share it again.</source>
         <translation>Si les notifications de NectarLink y sont désactivées, activez-les et partagez à nouveau le réseau.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1505"/>
+        <location filename="rust_strings.h" line="1506"/>
         <source>It got the password, but says it didn&apos;t save it.</source>
         <translation>Il a reçu le mot de passe, mais dit ne pas l&apos;avoir enregistré.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1506"/>
+        <location filename="rust_strings.h" line="1507"/>
         <source>It hasn&apos;t said whether it saved it.</source>
         <translation>Il n&apos;a pas dit s&apos;il l&apos;a enregistré.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1507"/>
+        <location filename="rust_strings.h" line="1508"/>
         <source>It stays there until someone removes it.</source>
         <translation>Il y reste jusqu&apos;à ce que quelqu&apos;un le supprime.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1508"/>
+        <location filename="rust_strings.h" line="1509"/>
         <source>Joined %1.</source>
         <translation>Connecté à %1.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1509"/>
+        <location filename="rust_strings.h" line="1510"/>
         <source>No answer from %1</source>
         <translation>Pas de réponse de %1</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1510"/>
+        <location filename="rust_strings.h" line="1511"/>
         <source>No password</source>
         <translation>Sans mot de passe</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1511"/>
+        <location filename="rust_strings.h" line="1512"/>
         <source>Nothing was changed.</source>
         <translation>Rien n&apos;a changé.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1512"/>
+        <location filename="rust_strings.h" line="1513"/>
         <source>Open NectarLink to answer.</source>
         <translation>Ouvrez NectarLink pour répondre.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1513"/>
+        <location filename="rust_strings.h" line="1514"/>
         <source>Password copied. It leaves the clipboard in a minute.</source>
         <translation>Mot de passe copié. Il quitte le presse-papiers dans une minute.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1514"/>
+        <location filename="rust_strings.h" line="1515"/>
         <source>Saved %1, but couldn&apos;t join it: it&apos;s out of reach, or the password is wrong.</source>
         <translation>%1 est enregistré, mais la connexion a échoué : il est hors de portée ou le mot de passe est faux.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1515"/>
+        <location filename="rust_strings.h" line="1516"/>
         <source>Sent to %1</source>
         <translation>Envoyé à %1</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1516"/>
+        <location filename="rust_strings.h" line="1517"/>
         <source>That didn&apos;t work. Share it again from %1.</source>
         <translation>Cela n&apos;a pas marché. Partagez-le à nouveau depuis %1.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1517"/>
+        <location filename="rust_strings.h" line="1518"/>
         <source>The password wasn&apos;t sent.</source>
         <translation>Le mot de passe n&apos;a pas été envoyé.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1518"/>
+        <location filename="rust_strings.h" line="1519"/>
         <source>This PC can&apos;t save it. Pick %1 in its Wi-Fi list.</source>
         <translation>Ce PC ne peut pas l&apos;enregistrer. Choisissez %1 dans sa liste Wi-Fi.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1519"/>
+        <location filename="rust_strings.h" line="1520"/>
         <source>This PC can&apos;t use WPA3, which %1 needs.</source>
         <translation>Ce PC ne prend pas en charge WPA3, nécessaire pour %1.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1520"/>
+        <location filename="rust_strings.h" line="1521"/>
         <source>This PC kept its own %1, which has other security. If the new one is right, remove the old one first.</source>
         <translation>Ce PC a gardé son propre réseau %1, dont la sécurité est différente. Si le nouveau est le bon, supprimez d&apos;abord l&apos;ancien.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1521"/>
+        <location filename="rust_strings.h" line="1522"/>
         <source>To share %1 with %2</source>
         <translation>Pour partager %1 avec %2</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1522"/>
+        <location filename="rust_strings.h" line="1523"/>
         <source>Turned off on %1.</source>
         <translation>Désactivé sur %1.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1523"/>
+        <location filename="rust_strings.h" line="1524"/>
         <source>Turned off on this PC.</source>
         <translation>Désactivé sur ce PC.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1524"/>
+        <location filename="rust_strings.h" line="1525"/>
         <source>Update NectarLink on %1.</source>
         <translation>Mettez à jour NectarLink sur %1.</translation>
     </message>

@@ -209,11 +209,13 @@ fn megabytes(bytes: u64) -> String {
 fn spawn_update_support_refresh(qt: CxxQtThread<qobject::Updater>) {
     core_host::host().runtime.spawn_blocking(move || {
         let can_update = crate::updater::can_update();
+        let unattended = crate::updater::can_install_unattended();
         let note = crate::updater::external_update_note();
         let _ = qt.queue(move |mut object| {
             if *object.can_update() != can_update {
                 object.as_mut().set_can_update(can_update);
             }
+            object.as_mut().set_can_install_unattended(unattended);
             if let Some(note) = note {
                 object.as_mut().set_update_status(QString::from(&note));
             }
@@ -228,8 +230,8 @@ impl cxx_qt::Initialize for qobject::Updater {
         // query: until it's answered, off this thread, it's taken to update.
         let can_update = crate::updater::can_update_known();
         self.as_mut().set_can_update(can_update.unwrap_or(true));
-        self.as_mut().set_can_install_unattended(crate::updater::can_install_unattended());
         if can_update.is_some() {
+            self.as_mut().set_can_install_unattended(crate::updater::can_install_unattended());
             if let Some(note) = crate::updater::external_update_note() {
                 self.as_mut().set_update_status(QString::from(&note));
             }
