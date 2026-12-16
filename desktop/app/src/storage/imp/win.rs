@@ -926,7 +926,7 @@ fn register_and_connect(device: DeviceId, name: &str, root_path: &Path, online: 
     info.SetPath(&folder).map_err(|e| format!("SetPath: {e}"))?;
     info.SetDisplayNameResource(&HSTRING::from(name)).map_err(|e| format!("SetDisplayNameResource: {e}"))?;
     info.SetIconResource(&HSTRING::from(&icon_resource)).map_err(|e| format!("SetIconResource: {e}"))?;
-    info.SetVersion(&HSTRING::from(env!("CARGO_PKG_VERSION"))).map_err(|e| format!("SetVersion: {e}"))?;
+    info.SetVersion(&HSTRING::from(crate::version::CURRENT)).map_err(|e| format!("SetVersion: {e}"))?;
     info.SetHydrationPolicy(StorageProviderHydrationPolicy::Full)
         .map_err(|e| format!("SetHydrationPolicy: {e}"))?;
     info.SetHydrationPolicyModifier(StorageProviderHydrationPolicyModifier::None)

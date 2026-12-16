@@ -195,8 +195,14 @@ impl Install {
         };
         let left = || -> Result<Update, String> {
             let keys = nectarlink_feed_signature::PINNED;
-            let (update, oldest_ok) =
-                offer::left_update(&shared::staging_dir(), channel, &self.version, suffixes, keys)?;
+            let (update, oldest_ok) = offer::left_update(
+                &shared::staging_dir(),
+                channel,
+                &self.version,
+                suffixes,
+                keys,
+                nectarlink_feed_signature::distribution::SINGLE_FEED,
+            )?;
             previous::oldest_ok(oldest_ok);
             Ok(update)
         };
@@ -341,7 +347,7 @@ fn fetch(channel: Channel, again: &mut feed::Again) -> Result<Option<feed::Feed>
 #[cfg(feature = "test-feed")]
 fn fetch(channel: Channel, _again: &mut feed::Again) -> Result<Option<feed::Feed>, String> {
     let Some(text) = crate::test_feed::read(channel.as_str())? else { return Ok(None) };
-    feed::checked(&text, channel).map(Some)
+    feed::checked(&text, channel, false).map(Some)
 }
 
 /// Runs setup silently and waits for its exit code. `None`: it didn't end in time, and was ended. A

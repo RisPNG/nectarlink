@@ -1694,7 +1694,7 @@
         <translation>Téléphone</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1163"/>
+        <location filename="../qml/IslandWindow.qml" line="1166"/>
         <location filename="rust_strings.h" line="122"/>
         <source>Quit NectarLink</source>
         <translation>Quitter NectarLink</translation>
@@ -3473,7 +3473,7 @@
     <message>
         <location filename="../qml/components/CallCard.qml" line="439"/>
         <location filename="../qml/components/VoiceChatCard.qml" line="33"/>
-        <location filename="../qml/IslandWindow.qml" line="1993"/>
+        <location filename="../qml/IslandWindow.qml" line="1996"/>
         <location filename="rust_strings.h" line="222"/>
         <source>Your headset isn&apos;t there. The sound is on the phone.</source>
         <translation>Votre casque n&apos;est pas là. Le son est sur le téléphone.</translation>
@@ -3481,7 +3481,7 @@
     <message>
         <location filename="../qml/components/CallCard.qml" line="447"/>
         <location filename="../qml/components/VoiceChatCard.qml" line="45"/>
-        <location filename="../qml/IslandWindow.qml" line="1046"/>
+        <location filename="../qml/IslandWindow.qml" line="1049"/>
         <source>Play here</source>
         <translation>Écouter ici</translation>
     </message>
@@ -11951,131 +11951,131 @@ Ce qu&apos;il vous faut
         <translation>Nectar Island</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="784"/>
+        <location filename="../qml/IslandWindow.qml" line="787"/>
         <source>%1 KB/s</source>
         <translation>%1 Ko/s</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="785"/>
+        <location filename="../qml/IslandWindow.qml" line="788"/>
         <source>%1 MB/s</source>
         <translation>%1 Mo/s</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="833"/>
+        <location filename="../qml/IslandWindow.qml" line="836"/>
         <source>Resets: %1</source>
         <translation>Réinitialisation : %1</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="833"/>
+        <location filename="../qml/IslandWindow.qml" line="836"/>
         <source>Ends: %1</source>
         <translation>Fin : %1</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="968"/>
+        <location filename="../qml/IslandWindow.qml" line="971"/>
         <source>Open Now playing</source>
         <translation>Ouvrir En lecture</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="975"/>
+        <location filename="../qml/IslandWindow.qml" line="978"/>
         <source>Phone as speaker</source>
         <translation>Téléphone comme haut-parleur</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="988"/>
+        <location filename="../qml/IslandWindow.qml" line="991"/>
         <source>Phone sound on this PC</source>
         <translation>Son du téléphone sur ce PC</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="998"/>
+        <location filename="../qml/IslandWindow.qml" line="1001"/>
         <source>Hide until the next song</source>
         <translation>Masquer jusqu’au morceau suivant</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1064"/>
+        <location filename="../qml/IslandWindow.qml" line="1067"/>
         <source>Hide during this call</source>
         <translation>Masquer pendant cet appel</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1074"/>
-        <location filename="../qml/IslandWindow.qml" line="1110"/>
+        <location filename="../qml/IslandWindow.qml" line="1077"/>
+        <location filename="../qml/IslandWindow.qml" line="1113"/>
         <source>Open</source>
         <translation>Ouvrir</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1079"/>
+        <location filename="../qml/IslandWindow.qml" line="1082"/>
         <source>Show in folder</source>
         <translation>Afficher dans le dossier</translation>
     </message>
     <message>
         <location filename="../qml/components/IslandExpandedView.qml" line="513"/>
-        <location filename="../qml/IslandWindow.qml" line="1086"/>
-        <location filename="../qml/IslandWindow.qml" line="1100"/>
-        <location filename="../qml/IslandWindow.qml" line="1122"/>
+        <location filename="../qml/IslandWindow.qml" line="1089"/>
+        <location filename="../qml/IslandWindow.qml" line="1103"/>
+        <location filename="../qml/IslandWindow.qml" line="1125"/>
         <source>Hide</source>
         <translation>Masquer</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1093"/>
+        <location filename="../qml/IslandWindow.qml" line="1096"/>
         <source>Cancel transfer</source>
         <translation>Annuler le transfert</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1115"/>
+        <location filename="../qml/IslandWindow.qml" line="1118"/>
         <source>Dismiss</source>
         <translation>Ignorer</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1127"/>
+        <location filename="../qml/IslandWindow.qml" line="1130"/>
         <source>Turn off for %1</source>
         <translation>Désactiver pour %1</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1134"/>
+        <location filename="../qml/IslandWindow.qml" line="1137"/>
         <source>Open NectarLink</source>
         <translation>Ouvrir NectarLink</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1141"/>
+        <location filename="../qml/IslandWindow.qml" line="1144"/>
         <source>Resume phone notifications</source>
         <translation>Reprendre les notifications du téléphone</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1142"/>
+        <location filename="../qml/IslandWindow.qml" line="1145"/>
         <source>Pause phone notifications</source>
         <translation>Mettre en pause les notifications du téléphone</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1152"/>
+        <location filename="../qml/IslandWindow.qml" line="1155"/>
         <source>Hide for 1 hour</source>
         <translation>Masquer pendant 1 heure</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1158"/>
+        <location filename="../qml/IslandWindow.qml" line="1161"/>
         <source>Island settings…</source>
         <translation>Paramètres de l&apos;Island…</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1946"/>
+        <location filename="../qml/IslandWindow.qml" line="1949"/>
         <source>Phone call</source>
         <translation>Appel téléphonique</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1949"/>
+        <location filename="../qml/IslandWindow.qml" line="1952"/>
         <source>Transfer complete</source>
         <translation>Transfert terminé</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1949"/>
+        <location filename="../qml/IslandWindow.qml" line="1952"/>
         <source>Transfer failed</source>
         <translation>Échec du transfert</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1952"/>
+        <location filename="../qml/IslandWindow.qml" line="1955"/>
         <source>Transferring 1 file…</source>
         <translation>Transfert de 1 fichier…</translation>
     </message>
     <message numerus="yes">
-        <location filename="../qml/IslandWindow.qml" line="1953"/>
+        <location filename="../qml/IslandWindow.qml" line="1956"/>
         <source>Transferring %n files…</source>
         <translation>
             <numerusform>Transfert de %n fichier…</numerusform>
@@ -12083,12 +12083,12 @@ Ce qu&apos;il vous faut
         </translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1962"/>
+        <location filename="../qml/IslandWindow.qml" line="1965"/>
         <source>1 phone notification</source>
         <translation>1 notification du téléphone</translation>
     </message>
     <message numerus="yes">
-        <location filename="../qml/IslandWindow.qml" line="1963"/>
+        <location filename="../qml/IslandWindow.qml" line="1966"/>
         <source>%n phone notifications</source>
         <translation>
             <numerusform>%n notification du téléphone</numerusform>
@@ -12096,9 +12096,9 @@ Ce qu&apos;il vous faut
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../qml/IslandWindow.qml" line="1965"/>
-        <location filename="../qml/IslandWindow.qml" line="2010"/>
-        <location filename="../qml/IslandWindow.qml" line="2019"/>
+        <location filename="../qml/IslandWindow.qml" line="1968"/>
+        <location filename="../qml/IslandWindow.qml" line="2013"/>
+        <location filename="../qml/IslandWindow.qml" line="2022"/>
         <source>%n waiting</source>
         <translation>
             <numerusform>%n en attente</numerusform>
@@ -12106,117 +12106,117 @@ Ce qu&apos;il vous faut
         </translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1970"/>
+        <location filename="../qml/IslandWindow.qml" line="1973"/>
         <source>No phone paired</source>
         <translation>Aucun téléphone associé</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1972"/>
+        <location filename="../qml/IslandWindow.qml" line="1975"/>
         <source>%1%</source>
         <translation>%1%</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="2037"/>
+        <location filename="../qml/IslandWindow.qml" line="2040"/>
         <source>Live calls, transfers and media</source>
         <translation>Appels, transferts et médias en direct</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1956"/>
+        <location filename="../qml/IslandWindow.qml" line="1959"/>
         <source>Now playing</source>
         <translation>En lecture</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1991"/>
+        <location filename="../qml/IslandWindow.qml" line="1994"/>
         <source>Incoming call</source>
         <translation>Appel entrant</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1997"/>
+        <location filename="../qml/IslandWindow.qml" line="2000"/>
         <source>On hold</source>
         <translation>En attente</translation>
     </message>
     <message>
         <location filename="../qml/components/IslandExpandedView.qml" line="300"/>
-        <location filename="../qml/IslandWindow.qml" line="1039"/>
-        <location filename="../qml/IslandWindow.qml" line="1999"/>
+        <location filename="../qml/IslandWindow.qml" line="1042"/>
+        <location filename="../qml/IslandWindow.qml" line="2002"/>
         <source>On PC</source>
         <translation>Sur PC</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="1999"/>
+        <location filename="../qml/IslandWindow.qml" line="2002"/>
         <source>On phone</source>
         <translation>Sur le téléphone</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="2000"/>
+        <location filename="../qml/IslandWindow.qml" line="2003"/>
         <source>Mic off</source>
         <translation>Micro coupé</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="2000"/>
+        <location filename="../qml/IslandWindow.qml" line="2003"/>
         <source>Mic on</source>
         <translation>Micro actif</translation>
     </message>
     <message>
         <location filename="../qml/components/IslandCompactView.qml" line="225"/>
         <location filename="../qml/components/IslandExpandedView.qml" line="398"/>
-        <location filename="../qml/IslandWindow.qml" line="955"/>
+        <location filename="../qml/IslandWindow.qml" line="958"/>
         <source>Pause</source>
         <translation>Pause</translation>
     </message>
     <message>
         <location filename="../qml/components/IslandCompactView.qml" line="225"/>
         <location filename="../qml/components/IslandExpandedView.qml" line="398"/>
-        <location filename="../qml/IslandWindow.qml" line="955"/>
+        <location filename="../qml/IslandWindow.qml" line="958"/>
         <source>Play</source>
         <translation>Lecture</translation>
     </message>
     <message>
         <location filename="../qml/components/IslandCompactView.qml" line="264"/>
         <location filename="../qml/components/IslandExpandedView.qml" line="437"/>
-        <location filename="../qml/IslandWindow.qml" line="962"/>
+        <location filename="../qml/IslandWindow.qml" line="965"/>
         <source>Next track</source>
         <translation>Piste suivante</translation>
     </message>
     <message>
         <location filename="../qml/components/IslandExpandedView.qml" line="227"/>
-        <location filename="../qml/IslandWindow.qml" line="1009"/>
+        <location filename="../qml/IslandWindow.qml" line="1012"/>
         <source>Answer call</source>
         <translation>Répondre à l&apos;appel</translation>
     </message>
     <message>
         <location filename="../qml/components/IslandExpandedView.qml" line="252"/>
-        <location filename="../qml/IslandWindow.qml" line="1016"/>
+        <location filename="../qml/IslandWindow.qml" line="1019"/>
         <source>Silence</source>
         <translation>Silence</translation>
     </message>
     <message>
         <location filename="../qml/components/IslandExpandedView.qml" line="275"/>
-        <location filename="../qml/IslandWindow.qml" line="1032"/>
+        <location filename="../qml/IslandWindow.qml" line="1035"/>
         <source>Unmute microphone</source>
         <translation>Réactiver le microphone</translation>
     </message>
     <message>
         <location filename="../qml/components/IslandExpandedView.qml" line="275"/>
-        <location filename="../qml/IslandWindow.qml" line="1032"/>
+        <location filename="../qml/IslandWindow.qml" line="1035"/>
         <source>Mute microphone</source>
         <translation>Couper le microphone</translation>
     </message>
     <message>
         <location filename="../qml/components/IslandExpandedView.qml" line="300"/>
-        <location filename="../qml/IslandWindow.qml" line="1039"/>
+        <location filename="../qml/IslandWindow.qml" line="1042"/>
         <source>Back to phone</source>
         <translation>Revenir au téléphone</translation>
     </message>
     <message>
         <location filename="../qml/components/IslandExpandedView.qml" line="324"/>
-        <location filename="../qml/IslandWindow.qml" line="1023"/>
+        <location filename="../qml/IslandWindow.qml" line="1026"/>
         <source>Decline call</source>
         <translation>Refuser l&apos;appel</translation>
     </message>
     <message>
         <location filename="../qml/components/IslandExpandedView.qml" line="324"/>
-        <location filename="../qml/IslandWindow.qml" line="1053"/>
+        <location filename="../qml/IslandWindow.qml" line="1056"/>
         <source>End call</source>
         <translation>Raccrocher</translation>
     </message>
@@ -12226,22 +12226,22 @@ Ce qu&apos;il vous faut
         <translation>Passer au lecteur suivant</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="2014"/>
+        <location filename="../qml/IslandWindow.qml" line="2017"/>
         <source>This PC</source>
         <translation>Ce PC</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="2014"/>
+        <location filename="../qml/IslandWindow.qml" line="2017"/>
         <source>Phone</source>
         <translation>Téléphone</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="2024"/>
+        <location filename="../qml/IslandWindow.qml" line="2027"/>
         <source>Click to view in NectarLink</source>
         <translation>Cliquez pour voir dans NectarLink</translation>
     </message>
     <message numerus="yes">
-        <location filename="../qml/IslandWindow.qml" line="2026"/>
+        <location filename="../qml/IslandWindow.qml" line="2029"/>
         <source>%1 · %n notifications</source>
         <translation>
             <numerusform>%1 · %n notification</numerusform>
@@ -12249,12 +12249,12 @@ Ce qu&apos;il vous faut
         </translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="2032"/>
+        <location filename="../qml/IslandWindow.qml" line="2035"/>
         <source>Will send when %1 is back</source>
         <translation>Sera envoyé au retour de %1</translation>
     </message>
     <message>
-        <location filename="../qml/IslandWindow.qml" line="2033"/>
+        <location filename="../qml/IslandWindow.qml" line="2036"/>
         <source>Will send when connected</source>
         <translation>Sera envoyé une fois connecté</translation>
     </message>
@@ -21596,7 +21596,7 @@ Ce qu&apos;il vous faut
     <message>
         <location filename="../qml/components/HomeLayoutController.qml" line="329"/>
         <location filename="../qml/components/MediaHandoffToggles.qml" line="74"/>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="242"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="240"/>
         <location filename="../qml/pages/SettingsPage.qml" line="205"/>
         <source>Phone as microphone</source>
         <translation>Téléphone comme microphone</translation>
@@ -21892,55 +21892,55 @@ Ce qu&apos;il vous faut
         <translation>Plus fluide</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="250"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="248"/>
         <source>Live from %1, playing into %2.</source>
         <translation>En direct depuis %1, sortie vers %2.</translation>
     </message>
     <message>
         <location filename="../qml/components/MediaHandoffToggles.qml" line="35"/>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="245"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="243"/>
         <source>VB-CABLE isn&apos;t available, so apps can&apos;t hear the phone.</source>
         <translation>VB-CABLE n&apos;est pas disponible, les applis n&apos;entendent donc pas le téléphone.</translation>
     </message>
     <message>
         <location filename="../qml/components/MediaHandoffToggles.qml" line="54"/>
         <location filename="../qml/components/MediaHandoffToggles.qml" line="102"/>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="253"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="251"/>
         <source>Tap Start on %1.</source>
         <translation>Touchez Démarrer sur %1.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="255"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="253"/>
         <source>Plays into %1, so apps can pick its other end as a microphone.</source>
         <translation>Diffuse vers %1, pour que les applis puissent choisir l&apos;autre extrémité comme microphone.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="263"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="261"/>
         <source>Output</source>
         <translation>Sortie</translation>
     </message>
     <message>
         <location filename="../qml/components/SettingsHelpSection.qml" line="34"/>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="273"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="271"/>
         <source>Start</source>
         <translation>Démarrer</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="273"/>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="460"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="271"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="458"/>
         <source>Stop</source>
         <translation>Arrêter</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="427"/>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="435"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="425"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="433"/>
         <source>Microphone volume</source>
         <translation>Volume du microphone</translation>
     </message>
     <message>
         <location filename="../qml/components/SettingsClipboardSection.qml" line="394"/>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="428"/>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="436"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="426"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="434"/>
         <location filename="../qml/pages/SettingsPage.qml" line="1765"/>
         <source>%1%</source>
         <translation>%1%</translation>
@@ -21969,7 +21969,7 @@ Ce qu&apos;il vous faut
         <location filename="../qml/components/SettingsCameraSection.qml" line="74"/>
         <location filename="../qml/components/SettingsCameraSection.qml" line="158"/>
         <location filename="../qml/components/SettingsDevicesSection.qml" line="229"/>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="362"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="360"/>
         <location filename="../qml/components/UnlockExtra.qml" line="229"/>
         <source>Set up</source>
         <translation>Configurer</translation>
@@ -22384,28 +22384,28 @@ Ce qu&apos;il vous faut
         <translation>S&apos;applique au prochain partage.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="222"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="220"/>
         <source>Phone sound buffer</source>
         <translation>Mémoire tampon du son téléphone</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="226"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="224"/>
         <source>Low</source>
         <translation>Faible</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="227"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="225"/>
         <source>Medium</source>
         <translation>Moyenne</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="228"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="226"/>
         <source>High</source>
         <translation>Élevée</translation>
     </message>
     <message>
         <location filename="../qml/components/SettingsCameraSection.qml" line="194"/>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="286"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="284"/>
         <source>Phone</source>
         <translation>Téléphone</translation>
     </message>
@@ -24500,7 +24500,7 @@ Ce qu&apos;il vous faut
     </message>
     <message>
         <location filename="../qml/components/SettingsSoundSection.qml" line="207"/>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="212"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="210"/>
         <source>Mute this PC while a phone plays its sound</source>
         <translation>Couper le son de ce PC quand un téléphone le lit</translation>
     </message>
@@ -25328,7 +25328,7 @@ Ce qu&apos;il vous faut
         <translation>Port de l&apos;API d&apos;automatisation locale</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="147"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="149"/>
         <source>Looks for a new build every hour, and tells your phone.</source>
         <translation>Recherche une nouvelle compilation toutes les heures et prévient votre téléphone.</translation>
     </message>
@@ -25547,7 +25547,7 @@ Ce qu&apos;il vous faut
     </message>
     <message>
         <location filename="../qml/components/SettingsConnectionSection.qml" line="200"/>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="362"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="360"/>
         <source>Manage</source>
         <translation>Gérer</translation>
     </message>
@@ -25646,7 +25646,7 @@ Ce qu&apos;il vous faut
     <message>
         <location filename="../qml/components/SettingsUpdatesSection.qml" line="63"/>
         <location filename="../qml/components/SettingsUpdatesSection.qml" line="145"/>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="150"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="152"/>
         <source>Check for updates</source>
         <translation>Rechercher des mises à jour</translation>
     </message>
@@ -25661,12 +25661,12 @@ Ce qu&apos;il vous faut
         <translation>Le déverrouillage avec le téléphone et le téléphone comme webcam dans d&apos;autres applis nécessitent NectarLink installé pour tous.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="161"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="163"/>
         <source>The newest fixes and features, sometimes with new bugs. If you go back to Stable, this PC waits for a newer release.</source>
         <translation>Les dernières corrections et fonctions, parfois avec de nouveaux bugs. Si vous revenez à Stable, ce PC attend une version plus récente.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="183"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="185"/>
         <source>Another account on this PC turned this off.</source>
         <translation>Un autre compte sur ce PC a désactivé ceci.</translation>
     </message>
@@ -25681,13 +25681,13 @@ Ce qu&apos;il vous faut
         <translation>Nouveautés</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="164"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="166"/>
         <source>It&apos;s the same for everyone who uses NectarLink on this PC.</source>
         <translation>C&apos;est identique pour toutes les personnes utilisant NectarLink sur ce PC.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="181"/>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="186"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="183"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="188"/>
         <source>Install updates automatically</source>
         <translation>Installer les mises à jour automatiquement</translation>
     </message>
@@ -25707,7 +25707,7 @@ Ce qu&apos;il vous faut
         <translation>Pas encore vérifié.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="184"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="186"/>
         <source>When nobody is using the PC and nothing is in progress.</source>
         <translation>Lorsque personne n&apos;utilise le PC et qu&apos;aucune action n&apos;est en cours.</translation>
     </message>
@@ -25985,27 +25985,27 @@ Ce qu&apos;il vous faut
         <translation>Supprime les éléments conservés sur ce PC. Les éléments épinglés et le presse-papiers actuel restent.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="148"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="150"/>
         <source>Looks for a new release twice a day, and tells your phone.</source>
         <translation>Recherche une nouvelle version deux fois par jour et prévient votre téléphone.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="159"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="161"/>
         <source>Update channel</source>
         <translation>Canal de mise à jour</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="162"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="164"/>
         <source>Releases, tested and less often.</source>
         <translation>Versions publiées, testées et moins fréquentes.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="168"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="170"/>
         <source>Stable</source>
         <translation>Stable</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="169"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="171"/>
         <source>Nightly</source>
         <translation>Nightly</translation>
     </message>
@@ -26170,7 +26170,7 @@ Ce qu&apos;il vous faut
         <translation>Sons (%1)</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="446"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="444"/>
         <source>Ring sound</source>
         <translation>Sonnerie</translation>
     </message>
@@ -26215,173 +26215,172 @@ Ce qu&apos;il vous faut
         <translation>barre des tâches</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="209"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="208"/>
         <source>The speakers come back when it stops.</source>
         <translation>Les haut-parleurs reviennent à la fin.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="210"/>
         <source>For Play on phone and Sound on phone.</source>
-        <translation>Pour « Lire sur le téléphone » et « Son sur le téléphone ».</translation>
+        <translation type="vanished">Pour « Lire sur le téléphone » et « Son sur le téléphone ».</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="223"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="221"/>
         <source>Raise it if the phone&apos;s sound skips. Adds a little delay.</source>
         <translation>Augmentez-le si le son du téléphone saute. Ajoute un petit délai.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="247"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="245"/>
         <source>Listen on %1 or set up a microphone for other apps.</source>
         <translation>Écoutez sur %1 ou configurez un micro pour les autres applications.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="251"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="249"/>
         <source>Live from %1, playing into %2. For other apps, install a virtual audio cable such as VB-CABLE.</source>
         <translation>En direct depuis %1, sortie vers %2. Pour d&apos;autres applis, installez un câble audio virtuel comme VB-CABLE.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="256"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="254"/>
         <source>Plays into %1. For other apps, install a virtual audio cable such as VB-CABLE.</source>
         <translation>Diffuse vers %1. Pour d&apos;autres applis, installez un câble audio virtuel comme VB-CABLE.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="313"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="311"/>
         <location filename="../qml/pages/SettingsPage.qml" line="3167"/>
         <source>Microphone for other apps</source>
         <translation>Micro pour les autres applications</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="319"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="317"/>
         <source>Still going. Windows may be waiting for your answer.</source>
         <translation>Toujours en cours. Windows attend peut-être votre réponse.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="320"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="318"/>
         <source>Removing VB-CABLE…</source>
         <translation>Suppression de VB-CABLE…</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="321"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="319"/>
         <source>Setting up…</source>
         <translation>Configuration…</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="322"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="320"/>
         <location filename="../qml/pages/SettingsPage.qml" line="3181"/>
         <source>Select %1 as the microphone in your app.</source>
         <translation>Sélectionnez %1 comme micro dans votre application.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="323"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="321"/>
         <location filename="../qml/pages/SettingsPage.qml" line="3182"/>
         <source>Use %1</source>
         <translation>Utiliser %1</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="324"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="322"/>
         <location filename="../qml/pages/SettingsPage.qml" line="3180"/>
         <source>Check VB-CABLE in Windows sound settings.</source>
         <translation>Vérifiez VB-CABLE dans les paramètres audio de Windows.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="325"/>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="343"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="323"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="341"/>
         <location filename="../qml/pages/SettingsPage.qml" line="3179"/>
         <source>Restart Windows to finish setup.</source>
         <translation>Redémarrez Windows pour terminer la configuration.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="326"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="324"/>
         <source>Install VB-CABLE from VB-Audio&apos;s website, then restart Windows.</source>
         <translation>Installez VB-CABLE depuis le site de VB-Audio, puis redémarrez Windows.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="327"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="325"/>
         <source>One-time setup for Zoom, Teams and Meet. Windows asks you to approve it.</source>
         <translation>Configuration unique pour Zoom, Teams et Meet. Windows demandera votre accord.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="329"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="327"/>
         <source>Restart Windows to finish removing VB-CABLE.</source>
         <translation>Redémarrez Windows pour terminer la suppression de VB-CABLE.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="331"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="329"/>
         <source>Couldn&apos;t confirm removal. Check VB-CABLE in Windows&apos; installed apps.</source>
         <translation>Suppression non confirmée. Vérifiez si VB-CABLE figure dans les applications installées de Windows.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="333"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="331"/>
         <source>VB-CABLE&apos;s setup didn&apos;t work. Try again, or install it yourself from VB-Audio&apos;s website.</source>
         <translation>L&apos;installation de VB-CABLE n&apos;a pas fonctionné. Réessayez ou installez-le vous-même depuis le site de VB-Audio.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="335"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="333"/>
         <source>Couldn&apos;t download VB-CABLE. Check your internet connection, or install it yourself from VB-Audio&apos;s website.</source>
         <translation>Impossible de télécharger VB-CABLE. Vérifiez votre connexion internet ou installez-le vous-même depuis le site de VB-Audio.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="337"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="335"/>
         <source>VB-Audio changed the VB-CABLE package, so NectarLink didn&apos;t install it. Install it yourself from VB-Audio&apos;s website.</source>
         <translation>VB-Audio a modifié le paquet VB-CABLE, NectarLink ne l&apos;a donc pas installé. Installez-le vous-même depuis le site de VB-Audio.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="339"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="337"/>
         <source>VB-CABLE&apos;s setup is still open. Answer Windows if it asks something, then restart it.</source>
         <translation>L&apos;installation de VB-CABLE est encore ouverte. Répondez à Windows s&apos;il pose une question, puis redémarrez-le.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="341"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="339"/>
         <source>Windows kept the current name. You can change it in Sound settings.</source>
         <translation>Windows a conservé le nom actuel. Vous pouvez le modifier dans les paramètres audio.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="353"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="351"/>
         <source>VB-Audio&apos;s website</source>
         <translation>Site de VB-Audio</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="378"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="376"/>
         <source>Input level</source>
         <translation>Niveau d’entrée</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="449"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="447"/>
         <source>Plays when a phone rings this PC.</source>
         <translation>Joué quand un téléphone fait sonner ce PC.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="451"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="449"/>
         <source>Can&apos;t find %1, so the default sound plays.</source>
         <translation>Introuvable : %1 ; le son par défaut est utilisé.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="452"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="450"/>
         <source>Plays %1 when a phone rings this PC.</source>
         <translation>Joue %1 lorsqu&apos;un téléphone fait sonner ce PC.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="460"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="458"/>
         <source>Play</source>
         <translation>Lecture</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="461"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="459"/>
         <source>Stop the ring sound</source>
         <translation>Arrêter la sonnerie</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="461"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="459"/>
         <source>Play the ring sound</source>
         <translation>Écouter la sonnerie</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="476"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="474"/>
         <source>Use default</source>
         <translation>Utiliser par défaut</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="486"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="484"/>
         <source>Choose file</source>
         <translation>Choisir un fichier</translation>
     </message>
@@ -26867,18 +26866,18 @@ Ce qu&apos;il vous faut
         <translation>Éteindre le moniteur supplémentaire quand il ne sert pas</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="408"/>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="417"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="406"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="415"/>
         <source>Start when an app opens the microphone</source>
         <translation>Démarrer quand une appli ouvre le micro</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="409"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="407"/>
         <source>Stops when the last app closes it. The phone asks first, unless you let this PC start its microphone without asking.</source>
         <translation>S&apos;arrête quand la dernière appli le ferme. Le téléphone demande d&apos;abord, sauf si vous autorisez ce PC à démarrer son micro sans demander.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsSoundSection.qml" line="413"/>
+        <location filename="../qml/components/SettingsSoundSection.qml" line="411"/>
         <source>Choose a virtual audio cable or microphone under Output first.</source>
         <translation>Choisissez d&apos;abord un câble audio ou un micro virtuel sous « Sortie ».</translation>
     </message>
@@ -27010,6 +27009,11 @@ Ce qu&apos;il vous faut
         <location filename="../qml/components/SettingsGeneralSection.qml" line="248"/>
         <source>scrolling</source>
         <translation>défilement</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="147"/>
+        <source>Checks %1 for updates and tells your phone.</source>
+        <translation>Recherche les mises à jour sur %1 et prévient votre téléphone.</translation>
     </message>
 </context>
 <context>
@@ -29655,63 +29659,63 @@ Ce qu&apos;il vous faut
         <translation>Nightly %1 (%2)</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1484"/>
+        <location filename="rust_strings.h" line="1485"/>
         <source>Setup couldn&apos;t be opened. Download it from the release page.</source>
         <translation>Impossible d&apos;ouvrir le programme d&apos;installation. Téléchargez-le depuis la page de la version.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1486"/>
+        <location filename="rust_strings.h" line="1487"/>
         <source>The download was damaged, so it wasn&apos;t installed. Try again.</source>
         <translation>Le téléchargement est endommagé et n&apos;a pas été installé. Réessayez.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1489"/>
+        <location filename="rust_strings.h" line="1490"/>
         <source>The update couldn&apos;t be downloaded. Check your internet connection and try again.</source>
         <translation>Impossible de télécharger la mise à jour. Vérifiez votre connexion Internet et réessayez.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1490"/>
+        <location filename="rust_strings.h" line="1491"/>
         <source>The update couldn&apos;t be saved. Check that there&apos;s free space and try again.</source>
         <translation>Impossible d&apos;enregistrer la mise à jour. Vérifiez l&apos;espace libre et réessayez.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1491"/>
+        <location filename="rust_strings.h" line="1492"/>
         <source>The update couldn&apos;t be started. Try again.</source>
         <translation>Impossible de démarrer la mise à jour. Réessayez.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1492"/>
+        <location filename="rust_strings.h" line="1493"/>
         <source>The update didn&apos;t install</source>
         <translation>La mise à jour ne s&apos;est pas installée</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1493"/>
+        <location filename="rust_strings.h" line="1494"/>
         <source>The update is installed. Restart NectarLink to use it.</source>
         <translation>La mise à jour est installée. Redémarrez NectarLink pour l&apos;utiliser.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1494"/>
+        <location filename="rust_strings.h" line="1495"/>
         <source>There isn&apos;t enough free space on your drive. Free some up, then try again from Settings.</source>
         <translation>Il n&apos;y a pas assez d&apos;espace libre sur votre disque. Libérez-en, puis réessayez depuis les Paramètres.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1498"/>
+        <location filename="rust_strings.h" line="1499"/>
         <source>Update now, or later from Settings.</source>
         <translation>Mettez à jour maintenant, ou plus tard depuis les Paramètres.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1499"/>
+        <location filename="rust_strings.h" line="1500"/>
         <source>Updates for this copy come from your package manager.</source>
         <translation>Les mises à jour de cette copie proviennent de votre gestionnaire de paquets.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1501"/>
+        <location filename="rust_strings.h" line="1502"/>
         <source>Your phone reconnects on its own.</source>
         <translation>Votre téléphone se reconnecte tout seul.</translation>
     </message>
     <message>
         <location filename="../qml/components/UpdateButton.qml" line="16"/>
-        <location filename="rust_strings.h" line="1497"/>
+        <location filename="rust_strings.h" line="1498"/>
         <source>Update</source>
         <translation>Mettre à jour</translation>
     </message>
@@ -29721,7 +29725,7 @@ Ce qu&apos;il vous faut
         <translation>Un autre programme utilisait les fichiers de NectarLink. Redémarrez votre PC, puis réessayez depuis les Paramètres.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1496"/>
+        <location filename="rust_strings.h" line="1497"/>
         <source>There&apos;s no update to install.</source>
         <translation>Aucune mise à jour à installer.</translation>
     </message>
@@ -29766,27 +29770,27 @@ Ce qu&apos;il vous faut
         <translation>Le programme de mise à jour de NectarLink est introuvable. Installez la nouvelle version depuis la page de téléchargement.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1485"/>
+        <location filename="rust_strings.h" line="1486"/>
         <source>Setup couldn&apos;t finish.</source>
         <translation>L&apos;installation n&apos;a pas pu se terminer.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1487"/>
+        <location filename="rust_strings.h" line="1488"/>
         <source>The new version doesn&apos;t run on this PC, so this one stays.</source>
         <translation>La nouvelle version ne fonctionne pas sur ce PC, celle-ci reste donc en place.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1488"/>
+        <location filename="rust_strings.h" line="1489"/>
         <source>The older version can&apos;t read your current data, so this one stays.</source>
         <translation>L&apos;ancienne version ne peut pas lire vos données actuelles, celle-ci reste donc en place.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1495"/>
+        <location filename="rust_strings.h" line="1496"/>
         <source>There wasn&apos;t enough free space on your drive.</source>
         <translation>Il n&apos;y avait pas assez d&apos;espace libre sur votre disque.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1500"/>
+        <location filename="rust_strings.h" line="1501"/>
         <source>You went back to the older version.</source>
         <translation>Vous êtes revenu à l&apos;ancienne version.</translation>
     </message>
@@ -29799,6 +29803,11 @@ Ce qu&apos;il vous faut
         <location filename="rust_strings.h" line="1465"/>
         <source>Another program was using NectarLink&apos;s files.</source>
         <translation>Un autre programme utilisait les fichiers de NectarLink.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1484"/>
+        <source>No newer package is available for this installation.</source>
+        <translation>Aucun paquet plus récent n’est disponible pour cette installation.</translation>
     </message>
 </context>
 <context>
@@ -30405,87 +30414,87 @@ Ce qu&apos;il vous faut
 <context>
     <name>WebShare</name>
     <message>
-        <location filename="rust_strings.h" line="1502"/>
+        <location filename="rust_strings.h" line="1503"/>
         <source>Choose files</source>
         <translation>Choisir des fichiers</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1505"/>
+        <location filename="rust_strings.h" line="1506"/>
         <source>Didn&apos;t go through</source>
         <translation>N&apos;a pas abouti</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1506"/>
+        <location filename="rust_strings.h" line="1507"/>
         <source>Download</source>
         <translation>Télécharger</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1507"/>
+        <location filename="rust_strings.h" line="1508"/>
         <source>Files</source>
         <translation>Fichiers</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1508"/>
+        <location filename="rust_strings.h" line="1509"/>
         <source>Files from %1</source>
         <translation>Fichiers de %1</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1509"/>
+        <location filename="rust_strings.h" line="1510"/>
         <source>Not enough room on %1</source>
         <translation>Pas assez de place sur %1</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1510"/>
+        <location filename="rust_strings.h" line="1511"/>
         <source>Nothing to download yet.</source>
         <translation>Rien à télécharger pour l&apos;instant.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1511"/>
+        <location filename="rust_strings.h" line="1512"/>
         <source>Reconnecting…</source>
         <translation>Reconnexion…</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1513"/>
+        <location filename="rust_strings.h" line="1514"/>
         <source>Send files to %1</source>
         <translation>Envoyer des fichiers à %1</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1514"/>
+        <location filename="rust_strings.h" line="1515"/>
         <source>Sending…</source>
         <translation>Envoi…</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1515"/>
+        <location filename="rust_strings.h" line="1516"/>
         <source>Sent</source>
         <translation>Envoyé</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1517"/>
+        <location filename="rust_strings.h" line="1518"/>
         <source>This share has ended. Ask for a new QR code.</source>
         <translation>Ce partage est terminé. Demandez un nouveau QR code.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1518"/>
+        <location filename="rust_strings.h" line="1519"/>
         <source>or drop them here</source>
         <translation>ou déposez-les ici</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1503"/>
+        <location filename="rust_strings.h" line="1504"/>
         <source>Copied</source>
         <translation>Copié</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1504"/>
+        <location filename="rust_strings.h" line="1505"/>
         <source>Copy</source>
         <translation>Copier</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1512"/>
+        <location filename="rust_strings.h" line="1513"/>
         <source>Selected. Copy it from your browser&apos;s menu.</source>
         <translation>Sélectionné. Copiez-le depuis le menu du navigateur.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1516"/>
+        <location filename="rust_strings.h" line="1517"/>
         <source>Text</source>
         <translation>Texte</translation>
     </message>
@@ -30766,272 +30775,272 @@ Ce qu&apos;il vous faut
 <context>
     <name>Webcam</name>
     <message>
-        <location filename="rust_strings.h" line="1519"/>
+        <location filename="rust_strings.h" line="1520"/>
         <source>%1 is away from this PC. Bring it closer to use its screen.</source>
         <translation>%1 est trop loin de ce PC. Rapprochez-le pour utiliser son écran.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1520"/>
+        <location filename="rust_strings.h" line="1521"/>
         <source>Allow NectarLink Webcam in System Settings › General › Login Items &amp; Extensions › Camera Extensions, then try again.</source>
         <translation>Autorisez NectarLink Webcam dans Réglages Système › Général › Ouverture et extensions › Extensions de caméra, puis réessayez.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1523"/>
+        <location filename="rust_strings.h" line="1524"/>
         <source>Choose a video file before starting the webcam.</source>
         <translation>Choisissez un fichier vidéo avant de démarrer la webcam.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1524"/>
+        <location filename="rust_strings.h" line="1525"/>
         <source>Choose a window before starting the webcam.</source>
         <translation>Choisissez une fenêtre avant de démarrer la webcam.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1526"/>
+        <location filename="rust_strings.h" line="1527"/>
         <source>Couldn&apos;t open that video file. Try an MP4, MOV, or WMV video.</source>
         <translation>Impossible d&apos;ouvrir ce fichier vidéo. Essayez une vidéo MP4, MOV ou WMV.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1528"/>
+        <location filename="rust_strings.h" line="1529"/>
         <source>Couldn&apos;t start that webcam source.</source>
         <translation>Impossible de démarrer cette source de webcam.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1527"/>
+        <location filename="rust_strings.h" line="1528"/>
         <source>Couldn&apos;t start capturing that window.</source>
         <translation>Impossible de démarrer la capture de cette fenêtre.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1521"/>
+        <location filename="rust_strings.h" line="1522"/>
         <source>Another app&apos;s virtual camera is running. NectarLink&apos;s will be removed when you restart your PC.</source>
         <translation>La caméra virtuelle d&apos;une autre appli est active. Celle de NectarLink sera retirée au redémarrage de votre PC.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1522"/>
+        <location filename="rust_strings.h" line="1523"/>
         <source>Another app&apos;s virtual camera is running. Restart your PC to add NectarLink&apos;s.</source>
         <translation>La caméra virtuelle d&apos;une autre appli est active. Redémarrez votre PC pour ajouter celle de NectarLink.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1525"/>
+        <location filename="rust_strings.h" line="1526"/>
         <source>Couldn&apos;t get administrator rights for this.</source>
         <translation>Impossible d&apos;obtenir les droits administrateur pour cela.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1529"/>
+        <location filename="rust_strings.h" line="1530"/>
         <source>If other apps only show a still image after updating, restart your PC.</source>
         <translation>Si les autres applications affichent une image fixe après la mise à jour, redémarrez le PC.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1530"/>
+        <location filename="rust_strings.h" line="1531"/>
         <source>Looping %1 · %2 × %3 · %4 fps</source>
         <translation>En boucle : %1 · %2 × %3 · %4 ips</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1531"/>
+        <location filename="rust_strings.h" line="1532"/>
         <source>Move NectarLink.app to the Applications folder, then try again.</source>
         <translation>Déplacez NectarLink.app dans le dossier Applications, puis réessayez.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1532"/>
+        <location filename="rust_strings.h" line="1533"/>
         <source>Opening video file…</source>
         <translation>Ouverture du fichier vidéo…</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1533"/>
+        <location filename="rust_strings.h" line="1534"/>
         <source>PC window</source>
         <translation>Fenêtre du PC</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1534"/>
+        <location filename="rust_strings.h" line="1535"/>
         <source>Phone camera</source>
         <translation>Caméra du téléphone</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1535"/>
+        <location filename="rust_strings.h" line="1536"/>
         <source>Phone screen</source>
         <translation>Écran du téléphone</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1536"/>
+        <location filename="rust_strings.h" line="1537"/>
         <source>Playing a video file needs Windows&apos; Media Feature Pack. Add it in Settings › System › Optional features.</source>
         <translation>La lecture d&apos;un fichier vidéo nécessite le Media Feature Pack de Windows. Ajoutez-le dans Paramètres › Système › Fonctionnalités facultatives.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1537"/>
+        <location filename="rust_strings.h" line="1538"/>
         <source>Screen mirroring is turned off for this phone.</source>
         <translation>La recopie d&apos;écran est désactivée pour ce téléphone.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1538"/>
+        <location filename="rust_strings.h" line="1539"/>
         <source>Starting camera on %1…</source>
         <translation>Démarrage de la caméra sur %1…</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1539"/>
+        <location filename="rust_strings.h" line="1540"/>
         <source>Starting window capture…</source>
         <translation>Démarrage de la capture de la fenêtre…</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1540"/>
+        <location filename="rust_strings.h" line="1541"/>
         <source>Stopped reading the video file.</source>
         <translation>Lecture du fichier vidéo arrêtée.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1541"/>
+        <location filename="rust_strings.h" line="1542"/>
         <source>Streaming %1 · %2 × %3 · %4 fps</source>
         <translation>Diffusion : %1 · %2 × %3 · %4 ips</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1542"/>
+        <location filename="rust_strings.h" line="1543"/>
         <source>Streaming %1 × %2 · %3 fps from %4</source>
         <translation>Diffusion %1 × %2 · %3 ips depuis %4</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1543"/>
+        <location filename="rust_strings.h" line="1544"/>
         <source>Streaming %1&apos;s screen · %2 × %3 · %4 fps</source>
         <translation>Diffusion de l&apos;écran de %1 · %2 × %3 · %4 ips</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1544"/>
+        <location filename="rust_strings.h" line="1545"/>
         <source>That file didn&apos;t produce any video frames.</source>
         <translation>Ce fichier n&apos;a produit aucune image vidéo.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1545"/>
+        <location filename="rust_strings.h" line="1546"/>
         <source>That file doesn&apos;t have a video track this PC can read.</source>
         <translation>Ce fichier n&apos;a pas de piste vidéo lisible par ce PC.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1546"/>
+        <location filename="rust_strings.h" line="1547"/>
         <source>That window is no longer open.</source>
         <translation>Cette fenêtre n&apos;est plus ouverte.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1547"/>
+        <location filename="rust_strings.h" line="1548"/>
         <source>The camera extension isn&apos;t inside this copy of NectarLink.app.</source>
         <translation>L&apos;extension de caméra ne se trouve pas dans cette copie de NectarLink.app.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1548"/>
+        <location filename="rust_strings.h" line="1549"/>
         <source>The camera extension request failed (%1).</source>
         <translation>La demande d&apos;extension de caméra a échoué (%1).</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1549"/>
+        <location filename="rust_strings.h" line="1550"/>
         <source>The camera extension request failed: %1</source>
         <translation>La demande d&apos;extension de caméra a échoué : %1</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1550"/>
+        <location filename="rust_strings.h" line="1551"/>
         <source>The camera extension request was canceled.</source>
         <translation>La demande d&apos;extension de caméra a été annulée.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1551"/>
+        <location filename="rust_strings.h" line="1552"/>
         <source>The camera extension wasn&apos;t approved in time. Click Set up again, then turn on NectarLink Webcam in System Settings › General › Login Items &amp; Extensions › Camera Extensions.</source>
         <translation>L&apos;extension de caméra n&apos;a pas été approuvée à temps. Cliquez de nouveau sur Configurer, puis activez NectarLink Webcam dans Réglages Système › Général › Ouverture et extensions › Extensions de caméra.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1552"/>
+        <location filename="rust_strings.h" line="1553"/>
         <source>The camera extension will be ready after you restart your Mac.</source>
         <translation>L&apos;extension de caméra sera prête après le redémarrage de votre Mac.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1553"/>
+        <location filename="rust_strings.h" line="1554"/>
         <source>The phone isn&apos;t connected.</source>
         <translation>Le téléphone n&apos;est pas connecté.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1554"/>
+        <location filename="rust_strings.h" line="1555"/>
         <source>The selected video file couldn&apos;t be found.</source>
         <translation>Le fichier vidéo choisi est introuvable.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1555"/>
+        <location filename="rust_strings.h" line="1556"/>
         <source>The selected window was closed.</source>
         <translation>La fenêtre choisie a été fermée.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1556"/>
+        <location filename="rust_strings.h" line="1557"/>
         <source>The v4l2loopback module didn&apos;t load. Install it with your package manager, then try again.</source>
         <translation>Le module v4l2loopback ne s&apos;est pas chargé. Installez-le avec votre gestionnaire de paquets, puis réessayez.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1557"/>
+        <location filename="rust_strings.h" line="1558"/>
         <source>The virtual camera couldn&apos;t be removed. Try again.</source>
         <translation>Impossible de retirer la caméra virtuelle. Réessayez.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1558"/>
+        <location filename="rust_strings.h" line="1559"/>
         <source>The virtual camera couldn&apos;t be set up. Try again.</source>
         <translation>Impossible de configurer la caméra virtuelle. Réessayez.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1559"/>
+        <location filename="rust_strings.h" line="1560"/>
         <source>This PC can&apos;t decode that video file&apos;s format.</source>
         <translation>Ce PC ne peut pas décoder le format de ce fichier vidéo.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1562"/>
+        <location filename="rust_strings.h" line="1563"/>
         <source>Turn on Screen mirroring and Webcam for this phone.</source>
         <translation>Activez Recopie d&apos;écran et Webcam pour ce téléphone.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1563"/>
+        <location filename="rust_strings.h" line="1564"/>
         <source>Update NectarLink on the phone to use it as a webcam.</source>
         <translation>Mettez à jour NectarLink sur le téléphone pour l&apos;utiliser comme webcam.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1569"/>
+        <location filename="rust_strings.h" line="1570"/>
         <source>macOS doesn&apos;t let this copy of NectarLink add a camera. It isn&apos;t signed for that.</source>
         <translation>macOS ne laisse pas cette copie de NectarLink ajouter une caméra. Elle n&apos;est pas signée pour cela.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1560"/>
+        <location filename="rust_strings.h" line="1561"/>
         <source>This copy of NectarLink doesn&apos;t include the camera extension. Install NectarLink from its DMG into the Applications folder.</source>
         <translation>Cette copie de NectarLink n&apos;inclut pas l&apos;extension de caméra. Installez NectarLink depuis son DMG dans le dossier Applications.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1561"/>
+        <location filename="rust_strings.h" line="1562"/>
         <source>This phone can&apos;t share its screen. Update NectarLink on the phone.</source>
         <translation>Ce téléphone ne peut pas partager son écran. Mettez à jour NectarLink sur le téléphone.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1564"/>
+        <location filename="rust_strings.h" line="1565"/>
         <source>Video file</source>
         <translation>Fichier vidéo</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1565"/>
+        <location filename="rust_strings.h" line="1566"/>
         <source>Waiting for %1 to share its screen…</source>
         <translation>En attente du partage d&apos;écran de %1…</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1566"/>
+        <location filename="rust_strings.h" line="1567"/>
         <source>Waiting for your approval: turn on NectarLink Webcam in System Settings › General › Login Items &amp; Extensions › Camera Extensions.</source>
         <translation>En attente de votre approbation : activez NectarLink Webcam dans Réglages Système › Général › Ouverture et extensions › Extensions de caméra.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1567"/>
+        <location filename="rust_strings.h" line="1568"/>
         <source>Webcam is turned off for this phone.</source>
         <translation>La Webcam est désactivée pour ce téléphone.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1568"/>
+        <location filename="rust_strings.h" line="1569"/>
         <source>Window capture isn&apos;t available on macOS yet.</source>
         <translation>La capture de fenêtre n&apos;est pas encore disponible sur macOS.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1570"/>
+        <location filename="rust_strings.h" line="1571"/>
         <source>macOS rejected the camera extension: %1</source>
         <translation>macOS a rejeté l&apos;extension de caméra : %1</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1571"/>
+        <location filename="rust_strings.h" line="1572"/>
         <source>video file</source>
         <translation>fichier vidéo</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1572"/>
+        <location filename="rust_strings.h" line="1573"/>
         <source>window</source>
         <translation>fenêtre</translation>
     </message>
@@ -31198,197 +31207,197 @@ Ce qu&apos;il vous faut
 <context>
     <name>WifiShare</name>
     <message>
-        <location filename="rust_strings.h" line="1573"/>
+        <location filename="rust_strings.h" line="1574"/>
         <source>%1 already has %2</source>
         <translation>%1 a déjà %2</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1574"/>
+        <location filename="rust_strings.h" line="1575"/>
         <source>%1 can&apos;t take a network now. Try again later.</source>
         <translation>%1 ne peut pas recevoir de réseau maintenant. Réessayez plus tard.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1575"/>
+        <location filename="rust_strings.h" line="1576"/>
         <source>%1 couldn&apos;t save it</source>
         <translation>%1 n&apos;a pas pu l&apos;enregistrer</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1576"/>
+        <location filename="rust_strings.h" line="1577"/>
         <source>%1 didn&apos;t save it</source>
         <translation>%1 ne l&apos;a pas enregistré</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1577"/>
+        <location filename="rust_strings.h" line="1578"/>
         <source>%1 had already got the password.</source>
         <translation>%1 avait déjà reçu le mot de passe.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1578"/>
+        <location filename="rust_strings.h" line="1579"/>
         <source>%1 has %2 now</source>
         <translation>%1 a maintenant %2</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1579"/>
+        <location filename="rust_strings.h" line="1580"/>
         <source>%1 is on this PC already.</source>
         <translation>%1 est déjà sur ce PC.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1580"/>
+        <location filename="rust_strings.h" line="1581"/>
         <source>%1 is saved.</source>
         <translation>%1 est enregistré.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1581"/>
+        <location filename="rust_strings.h" line="1582"/>
         <source>%1 is sharing a Wi-Fi network</source>
         <translation>%1 partage un réseau Wi-Fi</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1582"/>
+        <location filename="rust_strings.h" line="1583"/>
         <source>%1 isn&apos;t connected any more</source>
         <translation>%1 n&apos;est plus connecté</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1583"/>
+        <location filename="rust_strings.h" line="1584"/>
         <source>%1 isn&apos;t connected.</source>
         <translation>%1 n&apos;est pas connecté.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1584"/>
+        <location filename="rust_strings.h" line="1585"/>
         <source>A work or school network can&apos;t be shared.</source>
         <translation>Un réseau professionnel ou scolaire ne peut pas être partagé.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1585"/>
+        <location filename="rust_strings.h" line="1586"/>
         <source>Can&apos;t be shared. Add it by hand.</source>
         <translation>Partage impossible. Ajoutez-le à la main.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1586"/>
+        <location filename="rust_strings.h" line="1587"/>
         <source>Connected</source>
         <translation>Connecté</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1587"/>
+        <location filename="rust_strings.h" line="1588"/>
         <source>Couldn&apos;t copy the password.</source>
         <translation>Impossible de copier le mot de passe.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1588"/>
+        <location filename="rust_strings.h" line="1589"/>
         <source>Couldn&apos;t reach %1. Try again.</source>
         <translation>Impossible de joindre %1. Réessayez.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1589"/>
+        <location filename="rust_strings.h" line="1590"/>
         <source>Couldn&apos;t read the password. Type it instead.</source>
         <translation>Impossible de lire le mot de passe. Saisissez-le.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1590"/>
+        <location filename="rust_strings.h" line="1591"/>
         <source>Enter the name, and a password of 8 to 63 letters, digits or signs.</source>
         <translation>Saisissez le nom et un mot de passe de 8 à 63 lettres sans accent, chiffres ou signes.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1591"/>
+        <location filename="rust_strings.h" line="1592"/>
         <source>If NectarLink&apos;s notifications are off there, turn them on and share it again.</source>
         <translation>Si les notifications de NectarLink y sont désactivées, activez-les et partagez à nouveau le réseau.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1592"/>
+        <location filename="rust_strings.h" line="1593"/>
         <source>It got the password, but says it didn&apos;t save it.</source>
         <translation>Il a reçu le mot de passe, mais dit ne pas l&apos;avoir enregistré.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1593"/>
+        <location filename="rust_strings.h" line="1594"/>
         <source>It hasn&apos;t said whether it saved it.</source>
         <translation>Il n&apos;a pas dit s&apos;il l&apos;a enregistré.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1594"/>
+        <location filename="rust_strings.h" line="1595"/>
         <source>It stays there until someone removes it.</source>
         <translation>Il y reste jusqu&apos;à ce que quelqu&apos;un le supprime.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1595"/>
+        <location filename="rust_strings.h" line="1596"/>
         <source>Joined %1.</source>
         <translation>Connecté à %1.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1596"/>
+        <location filename="rust_strings.h" line="1597"/>
         <source>No answer from %1</source>
         <translation>Pas de réponse de %1</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1597"/>
+        <location filename="rust_strings.h" line="1598"/>
         <source>No password</source>
         <translation>Sans mot de passe</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1598"/>
+        <location filename="rust_strings.h" line="1599"/>
         <source>Nothing was changed.</source>
         <translation>Rien n&apos;a changé.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1599"/>
+        <location filename="rust_strings.h" line="1600"/>
         <source>Open NectarLink to answer.</source>
         <translation>Ouvrez NectarLink pour répondre.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1600"/>
+        <location filename="rust_strings.h" line="1601"/>
         <source>Password copied. It leaves the clipboard in a minute.</source>
         <translation>Mot de passe copié. Il quitte le presse-papiers dans une minute.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1601"/>
+        <location filename="rust_strings.h" line="1602"/>
         <source>Saved %1, but couldn&apos;t join it: it&apos;s out of reach, or the password is wrong.</source>
         <translation>%1 est enregistré, mais la connexion a échoué : il est hors de portée ou le mot de passe est faux.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1602"/>
+        <location filename="rust_strings.h" line="1603"/>
         <source>Sent to %1</source>
         <translation>Envoyé à %1</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1603"/>
+        <location filename="rust_strings.h" line="1604"/>
         <source>That didn&apos;t work. Share it again from %1.</source>
         <translation>Cela n&apos;a pas marché. Partagez-le à nouveau depuis %1.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1604"/>
+        <location filename="rust_strings.h" line="1605"/>
         <source>The password wasn&apos;t sent.</source>
         <translation>Le mot de passe n&apos;a pas été envoyé.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1605"/>
+        <location filename="rust_strings.h" line="1606"/>
         <source>This PC can&apos;t save it. Pick %1 in its Wi-Fi list.</source>
         <translation>Ce PC ne peut pas l&apos;enregistrer. Choisissez %1 dans sa liste Wi-Fi.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1606"/>
+        <location filename="rust_strings.h" line="1607"/>
         <source>This PC can&apos;t use WPA3, which %1 needs.</source>
         <translation>Ce PC ne prend pas en charge WPA3, nécessaire pour %1.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1607"/>
+        <location filename="rust_strings.h" line="1608"/>
         <source>This PC kept its own %1, which has other security. If the new one is right, remove the old one first.</source>
         <translation>Ce PC a gardé son propre réseau %1, dont la sécurité est différente. Si le nouveau est le bon, supprimez d&apos;abord l&apos;ancien.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1608"/>
+        <location filename="rust_strings.h" line="1609"/>
         <source>To share %1 with %2</source>
         <translation>Pour partager %1 avec %2</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1609"/>
+        <location filename="rust_strings.h" line="1610"/>
         <source>Turned off on %1.</source>
         <translation>Désactivé sur %1.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1610"/>
+        <location filename="rust_strings.h" line="1611"/>
         <source>Turned off on this PC.</source>
         <translation>Désactivé sur ce PC.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1611"/>
+        <location filename="rust_strings.h" line="1612"/>
         <source>Update NectarLink on %1.</source>
         <translation>Mettez à jour NectarLink sur %1.</translation>
     </message>

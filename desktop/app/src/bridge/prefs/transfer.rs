@@ -113,7 +113,7 @@ impl qobject::Preferences {
     }
 
     pub fn export_settings(&self, url: &QString) {
-        let text = transfer::export(&self.settings_for_a_file(), env!("CARGO_PKG_VERSION"));
+        let text = transfer::export(&self.settings_for_a_file(), crate::version::CURRENT);
         let path = folder_from_url(url);
         FILES.run(move || {
             show_message(if write_file(path.as_deref(), &text) {

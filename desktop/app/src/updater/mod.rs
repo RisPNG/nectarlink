@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional permission: LICENSES/APP-STORE-EXCEPTION.md
-//! Updates for an installed copy: the latest GitHub release is checked at
-//! startup and once a day (unless turned off). A newer one is downloaded,
-//! checked against the release's SHA-256 sums, and installed silently.
+//! Installed copies check signed release feeds at startup and on a schedule unless disabled. A newer compatible package is verified against its SHA-256 before installation. Windows and user-owned Linux installs can update while idle.
 //!
 //! The app lives in Program Files, so installing needs administrator rights.
 //! On Windows a small program of its own does it, `nectarlink-updater.exe`
@@ -186,12 +184,8 @@ fn latest(asked: bool) -> Result<Option<Update>, String> {
         }
         Ok(found)
     };
-    let found = nectarlink_update::offer::latest_for(
-        channel(),
-        env!("CARGO_PKG_VERSION"),
-        install_suffixes(),
-        fetch,
-    )?;
+    let found =
+        nectarlink_update::offer::latest_for(channel(), crate::version::CURRENT, install_suffixes(), fetch)?;
     // Only a newer one than the version this PC went back from.
     Ok(found.filter(|update| went_back_from().as_ref() != Some(&update.version)))
 }

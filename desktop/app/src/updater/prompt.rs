@@ -170,27 +170,49 @@ pub(super) fn strip_deleted(exe: std::path::PathBuf) -> std::path::PathBuf {
 /// the app stays open (it would otherwise just disappear) and says the update
 /// is in place.
 #[cfg(target_os = "linux")]
-fn relaunch_after_install(exe: &Path) -> Result<(), String> {
-    spawn_relauncher(exe, true).map_err(|e| {
+fn relaunch_after_install(exe: &Path, shown: bool) -> Result<(), String> {
+    spawn_relauncher(exe, shown).map_err(|e| {
         tracing::warn!(error = e, "installed, but can't start the new version");
         tr!("Updater", "The update is installed. Restart NectarLink to use it.")
     })
 }
 
-/// Puts the download in the place of the AppImage this runs from.
+/// Puts `staged` in the AppImage's place. The new copy is on disk before it
+/// takes the old one's place, or a power cut could leave an empty program.
+/// `running` is the file as it was when this copy started: one replaced since
+/// is left alone.
 #[cfg(target_os = "linux")]
-pub(super) fn replace_appimage(staged: &Path, appimage: &Path) -> std::io::Result<()> {
-    use std::os::unix::fs::PermissionsExt;
-    let new_path = appimage.with_extension("AppImage.new");
-    let replaced = std::fs::copy(staged, &new_path)
-        .and_then(|_| std::fs::set_permissions(&new_path, std::fs::Permissions::from_mode(0o755)))
-        // On disk before it takes the old one's place, or a power cut could leave an empty program.
-        .and_then(|()| std::fs::File::open(&new_path)?.sync_all())
-        .and_then(|()| std::fs::rename(&new_path, appimage));
-    if replaced.is_err() {
-        let _ = std::fs::remove_file(&new_path);
+pub(super) fn replace_appimage(
+    staged: &Path,
+    target: &Path,
+    running: &std::fs::Metadata,
+) -> std::io::Result<()> {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+
+    let parent = target.parent().ok_or(std::io::ErrorKind::InvalidInput)?;
+    let mut next = tempfile::NamedTempFile::new_in(parent)?;
+    std::io::copy(&mut std::fs::File::open(staged)?, &mut next)?;
+    next.as_file().set_permissions(std::fs::Permissions::from_mode(0o755))?;
+    next.as_file().sync_all()?;
+    let now = target.symlink_metadata()?;
+    if !now.is_file() || (now.dev(), now.ino()) != (running.dev(), running.ino()) {
+        return Err(std::io::Error::other("the running AppImage has been replaced"));
     }
-    replaced
+    next.persist(target)?;
+    Ok(())
+}
+
+/// The AppImage this copy runs from and the file as first seen.
+#[cfg(target_os = "linux")]
+pub(super) fn running_appimage() -> Option<&'static (PathBuf, std::fs::Metadata)> {
+    static IMAGE: std::sync::OnceLock<Option<(PathBuf, std::fs::Metadata)>> = std::sync::OnceLock::new();
+    IMAGE
+        .get_or_init(|| {
+            let path = crate::platform::appimage::own()?;
+            let seen = path.symlink_metadata().ok()?;
+            Some((path, seen))
+        })
+        .as_ref()
 }
 
 /// Whether trying again can't help: this account may not write there.
@@ -226,9 +248,11 @@ fn install_as_root(script: &str, staged: &str, update: &Update) -> Result<(), St
     Err(tr!("Updater", "The update couldn't be started. Try again."))
 }
 
+/// Installs `staged`. A copy this account owns is replaced without asking; anything else needs an
+/// administrator, which only an install somebody `asked` for may ask.
 #[cfg(target_os = "linux")]
-pub(super) fn install_with_prompt(update: &Update, staged: &Path) -> Result<(), String> {
-    use std::os::unix::fs::DirBuilderExt;
+pub(super) fn install_linux(update: &Update, staged: &Path, asked: bool) -> Result<(), String> {
+    use std::os::unix::fs::PermissionsExt;
 
     let failed = |e: String| {
         tracing::warn!(error = e, "update failed");
@@ -245,93 +269,65 @@ pub(super) fn install_with_prompt(update: &Update, staged: &Path) -> Result<(), 
     }
 
     let staged_name = staged.file_name().and_then(|s| s.to_str()).unwrap_or_default();
-    if let Some(appimage_path) = crate::platform::appimage::own()
-        && staged_name.ends_with(".AppImage")
-    {
-        replace_appimage(staged, &appimage_path).map_err(|e| {
+    // Read before installing: once a package replaces the binary, Linux names
+    // the running one "<path> (deleted)", which can't be started.
+    let mut exe = installed_exe();
+    if staged_name.ends_with(".AppImage") {
+        let (path, seen) =
+            running_appimage().ok_or_else(|| failed("the running AppImage is unavailable".into()))?;
+        replace_appimage(staged, path, seen).map_err(|e| {
             if not_ours_to_change(&e) {
                 return by_hand(update, &e.to_string());
             }
             tracing::warn!(error = %e, "can't replace the AppImage");
             StageError::Disk(e.to_string()).for_user()
         })?;
-        relaunch_after_install(&appimage_path)?;
-        quit_for_update();
-        return Ok(());
-    }
-
-    if staged_name.ends_with(".deb") {
-        let staged_str = staged.to_string_lossy();
-        // Before installing: once the package replaces the binary, Linux names
-        // the running one "<path> (deleted)", which can't be started.
-        let exe = installed_exe();
-        install_as_root(PRIVILEGED_DEB_INSTALL_SCRIPT, &staged_str, update)?;
-        if let Some(exe) = exe {
-            relaunch_after_install(&exe)?;
+        exe = Some(path.clone());
+    } else if staged_name.ends_with(".tar.gz")
+        && exe.as_ref().is_some_and(|path| {
+            let resolved = std::fs::canonicalize(path).unwrap_or_else(|_| path.clone());
+            !resolved.starts_with("/opt") && !resolved.starts_with("/usr")
+        })
+    {
+        let dir = prepare_unix_staging_dir().map_err(|e| failed(e.to_string()))?;
+        let extract_dir = tempfile::Builder::new()
+            .permissions(std::fs::Permissions::from_mode(0o700))
+            .tempdir_in(dir)
+            .map_err(|e| failed(e.to_string()))?;
+        let status = std::process::Command::new("sh")
+            .args([
+                "-e",
+                "-c",
+                "tar -C \"$2\" -xzf \"$1\" && set -- \"$2\"/Nectarlink-*/install.sh && [ -x \"$1\" ] && \"$1\"",
+                "sh",
+            ])
+            .arg(staged)
+            .arg(extract_dir.path())
+            .stdin(std::process::Stdio::null())
+            .status()
+            .map_err(|e| failed(e.to_string()))?;
+        if !status.success() {
+            return Err(failed(format!("user .tar.gz install exited with status {status}")));
         }
-        quit_for_update();
-        return Ok(());
-    }
-
-    if staged_name.ends_with(".rpm") {
-        let staged_str = staged.to_string_lossy();
-        // Before installing: once the package replaces the binary, Linux names
-        // the running one "<path> (deleted)", which can't be started.
-        let exe = installed_exe();
-        install_as_root(PRIVILEGED_RPM_INSTALL_SCRIPT, &staged_str, update)?;
-        if let Some(exe) = exe {
-            relaunch_after_install(&exe)?;
+    } else {
+        if !asked {
+            return Err(failed("this update needs permission".into()));
         }
-        quit_for_update();
-        return Ok(());
-    }
-
-    if staged_name.ends_with(".tar.gz") {
-        let exe = installed_exe();
-        let resolved_exe = exe.as_ref().map(|p| std::fs::canonicalize(p).unwrap_or_else(|_| p.clone()));
-        let needs_root =
-            resolved_exe.as_ref().is_some_and(|p| p.starts_with("/opt/") || p.starts_with("/usr/"));
-
-        if needs_root {
-            let staged_str = staged.to_string_lossy();
-            install_as_root(PRIVILEGED_TAR_INSTALL_SCRIPT, &staged_str, update)?;
+        let script = if staged_name.ends_with(".deb") {
+            PRIVILEGED_DEB_INSTALL_SCRIPT
+        } else if staged_name.ends_with(".rpm") {
+            PRIVILEGED_RPM_INSTALL_SCRIPT
+        } else if staged_name.ends_with(".tar.gz") {
+            PRIVILEGED_TAR_INSTALL_SCRIPT
         } else {
-            let extract_dir = prepare_unix_staging_dir()
-                .map_err(|e| failed(e.to_string()))?
-                .join(format!("extract-{}", std::process::id()));
-            let _ = std::fs::remove_dir_all(&extract_dir);
-            std::fs::DirBuilder::new()
-                .recursive(true)
-                .mode(0o700)
-                .create(&extract_dir)
-                .map_err(|e| failed(e.to_string()))?;
-            let status = std::process::Command::new("sh")
-                .args([
-                    "-e",
-                    "-c",
-                    "tar -C \"$2\" -xzf \"$1\" && set -- \"$2\"/Nectarlink-*/install.sh && [ -x \"$1\" ] && \"$1\"",
-                    "sh",
-                ])
-                .arg(staged)
-                .arg(&extract_dir)
-                .stdin(std::process::Stdio::null())
-                .status()
-                .map_err(|e| failed(e.to_string()))?;
-            let _ = std::fs::remove_dir_all(&extract_dir);
-            if !status.success() {
-                return Err(failed(format!("user .tar.gz install exited with status {status}")));
-            }
-        }
-        if let Some(exe) = exe {
-            relaunch_after_install(&exe)?;
-        }
-        quit_for_update();
-        return Ok(());
+            return crate::platform::shell::open_url(&update.notes_url).map_err(failed);
+        };
+        install_as_root(script, &staged.to_string_lossy(), update)?;
     }
-
-    if crate::platform::shell::open_url(&update.notes_url).is_err() {
-        return Err(tr!("Updater", "The update couldn't be started. Try again."));
+    if let Some(exe) = exe {
+        relaunch_after_install(&exe, asked)?;
     }
+    quit_for_update();
     Ok(())
 }
 

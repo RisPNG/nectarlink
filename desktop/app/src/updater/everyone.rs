@@ -46,7 +46,7 @@ pub fn install_for_everyone(progress: impl FnMut(u64, u64)) -> Result<(), String
             read_feed(channel, &mut again)
         });
     let setup = match found {
-        Ok(Some(setup)) if fits(&setup.version, env!("CARGO_PKG_VERSION")) => setup,
+        Ok(Some(setup)) if fits(&setup.version, crate::version::CURRENT) => setup,
         Ok(_) => {
             tracing::warn!("no setup of this version or a newer one is offered");
             return Err(couldnt_open());

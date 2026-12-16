@@ -54,7 +54,10 @@ use std::{
     sync::{Mutex, OnceLock},
 };
 
-use nectarlink_feed_signature::{self as signature, Freshness, PublicKeys, Stamp};
+use nectarlink_feed_signature::{
+    self as signature, Freshness, PublicKeys, Stamp,
+    distribution::{DOWNLOADS, FEEDS, PROJECT, RELEASES, SINGLE_FEED},
+};
 use serde::Deserialize;
 
 use crate::{
@@ -63,15 +66,14 @@ use crate::{
     version::{self, Channel},
 };
 
-/// Where the feeds are: `<FEEDS><channel>.sig.json`.
-const FEEDS: &str = "https://raw.githubusercontent.com/offhive/nectarlink/channels/";
-/// The project on GitHub, as it's called now and as it was before it moved: the only places a feed's
-/// notes and files may be. GitHub sends the old address on.
-const PROJECTS: [&str; 2] =
-    ["https://github.com/offhive/nectarlink/", "https://github.com/thtbee/nectarlink/"];
+/// The project on GitHub: the only places a feed's notes and files may be. Without a distribution's
+/// own repository that's also the name it had before it moved, which GitHub sends on.
+const PROJECTS: &[&str] =
+    if SINGLE_FEED { &[PROJECT] } else { &[PROJECT, "https://github.com/thtbee/nectarlink/"] };
 /// Where the feeds say their files are (`write-feed.py`): under the old name, as versions up to
 /// 0.1.9-nightly.1 take nothing else.
-pub const RELEASE_DOWNLOADS: &str = "https://github.com/thtbee/nectarlink/releases/download/";
+pub const RELEASE_DOWNLOADS: &str =
+    if SINGLE_FEED { DOWNLOADS } else { "https://github.com/thtbee/nectarlink/releases/download/" };
 const SCHEMA: u32 = 1;
 
 /// A channel's newest build.
@@ -95,6 +97,9 @@ pub struct Feed {
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct FeedFile {
+    /// Partial releases keep the version and notes of the build each package came from.
+    pub version: Option<String>,
+    pub notes: Option<String>,
     pub name: String,
     pub url: String,
     pub sha256: String,
@@ -121,25 +126,29 @@ struct Kept {
     signed: Mutex<Option<HashMap<Channel, Signed>>>,
     /// When GitHub was last asked for each channel, in Unix seconds.
     github_asked: Mutex<Option<HashMap<Channel, u64>>>,
+    /// A distribution publishes one signed feed: a copy that isn't fresh is an error, and only
+    /// GitHub is asked.
+    single_feed: bool,
 }
 
 impl Kept {
-    const fn new(file: fn() -> Option<PathBuf>) -> Kept {
+    const fn new(file: fn() -> Option<PathBuf>, single_feed: bool) -> Kept {
         Kept {
             cache: Mutex::new(None),
             highest: Mutex::new(None),
             file,
             signed: Mutex::new(None),
             github_asked: Mutex::new(None),
+            single_feed,
         }
     }
 }
 
-static KEPT: Kept = Kept::new(seq_file);
+static KEPT: Kept = Kept::new(seq_file, SINGLE_FEED);
 /// Where the app keeps [`Kept::highest`], in its data folder. The updater (no data
 /// folder of its own) keeps it in memory only: it installs nothing older than
 /// what runs anyway.
-const SEQ_FILE: &str = "feed-seq.json";
+const SEQ_FILE: &str = if SINGLE_FEED { "distribution-feed-seq.json" } else { "feed-seq.json" };
 static DATA_DIR: OnceLock<fn() -> Option<PathBuf>> = OnceLock::new();
 
 /// Says where [`SEQ_FILE`] is kept, before the first feed is read.
@@ -169,7 +178,7 @@ pub fn is_release_download(url: &str) -> bool {
 }
 
 /// Checks a feed's content; files that don't pass are dropped.
-fn validated(mut feed: Feed, channel: Channel) -> Result<Feed, String> {
+fn validated(mut feed: Feed, channel: Channel, single_feed: bool) -> Result<Feed, String> {
     if feed.schema != SCHEMA {
         return Err(format!("feed schema {} (this version reads {SCHEMA})", feed.schema));
     }
@@ -183,33 +192,69 @@ fn validated(mut feed: Feed, channel: Channel) -> Result<Feed, String> {
     if version::channel_of(&feed.version) != channel {
         return Err(format!("{} isn't a {} build", feed.version, channel.as_str()));
     }
+    if single_feed && (channel != Channel::Stable || !version::distribution_release(&feed.version)) {
+        return Err("invalid distribution version".into());
+    }
     if !on_github(&feed.notes) {
         feed.notes = format!("{}releases", PROJECTS[0]);
     }
     feed.oldest_ok = crate::previous::believable(feed.oldest_ok.filter(|v| v.len() <= 64), &feed.version);
     feed.name = feed.name.filter(|n| n.len() <= 64 && !n.chars().any(char::is_control));
+    let original_count = feed.files.len();
     feed.files.retain(|f| {
         is_plain_name(&f.name)
             && is_release_download(&f.url)
             && f.sha256.len() == 64
             && f.sha256.chars().all(|c| c.is_ascii_hexdigit())
     });
+    if single_feed && original_count != feed.files.len() {
+        return Err("invalid distribution download".into());
+    }
     for file in &mut feed.files {
         file.sha256.make_ascii_lowercase();
+        if single_feed {
+            let version = file.version.as_deref().ok_or("missing package version")?;
+            let tag = file
+                .notes
+                .as_deref()
+                .and_then(|s| s.strip_prefix(RELEASES))
+                .and_then(|s| s.strip_prefix("/tag/"))
+                .ok_or("invalid release page")?;
+            if !is_plain_name(tag)
+                || file.url != format!("{RELEASE_DOWNLOADS}{tag}/{}", file.name)
+                || file.size == 0
+                || !version::distribution_release(version)
+                || version::is_newer(version, &feed.version)
+            {
+                return Err(format!("invalid distribution package: {}", file.name));
+            }
+        } else {
+            file.version = None;
+            file.notes = None;
+        }
     }
     Ok(feed)
 }
 
 /// The feed in a signed envelope, once its signatures hold against `keys`,
 /// with its stamp.
-fn read_signed(body: &[u8], channel: Channel, keys: &[PublicKeys<'_>]) -> Result<(Feed, Stamp), String> {
+fn read_signed(
+    body: &[u8],
+    channel: Channel,
+    keys: &[PublicKeys<'_>],
+    single_feed: bool,
+) -> Result<(Feed, Stamp), String> {
     let text = signature::open_with(body, keys).map_err(|e| format!("feed: {e}"))?;
-    Ok((checked(&text, channel)?, Stamp::of(&text)))
+    let stamp = Stamp::of(&text);
+    if single_feed && (stamp.seq.is_none() || stamp.signed_at.is_none()) {
+        return Err("missing distribution stamp".into());
+    }
+    Ok((checked(&text, channel, single_feed)?, stamp))
 }
 
 /// The feed in `text`, whose signature holds, as far as its content passes.
-pub(crate) fn checked(text: &str, channel: Channel) -> Result<Feed, String> {
-    validated(serde_json::from_str(text).map_err(|e| format!("feed: {e}"))?, channel)
+pub(crate) fn checked(text: &str, channel: Channel, single_feed: bool) -> Result<Feed, String> {
+    validated(serde_json::from_str(text).map_err(|e| format!("feed: {e}"))?, channel, single_feed)
 }
 
 fn unix_now() -> u64 {
@@ -392,6 +437,13 @@ fn fetch_from(
     kept: &Kept,
     again: &mut Again,
 ) -> Result<Option<Feed>, String> {
+    if kept.single_feed {
+        return match from_github(places, channel, keys, kept, again)? {
+            Taken::News(feed) => Ok(Some(feed)),
+            Taken::OlderCopy => last_taken(kept, channel),
+            Taken::TooOld => Err("feed: signed too long ago".into()),
+        };
+    }
     let own = from_own(places, channel, keys, kept, again);
     if let Ok(Taken::News(feed)) = &own
         && !again.both
@@ -453,7 +505,7 @@ fn from_github(
             Ok(take(kept, channel, feed, stamp))
         }
         Fresh::Changed { body, etag } => {
-            let (feed, stamp) = read_signed(&body, channel, keys)?;
+            let (feed, stamp) = read_signed(&body, channel, keys, kept.single_feed)?;
             let feed = match take(kept, channel, feed, stamp) {
                 Taken::News(feed) => feed,
                 other => return Ok(other),
@@ -487,7 +539,7 @@ fn from_own(
     again.own_out_of_reach = !answered;
     again.answered |= answered;
     let body = answer?;
-    let (feed, stamp) = read_signed(&body, channel, keys)?;
+    let (feed, stamp) = read_signed(&body, channel, keys, kept.single_feed)?;
     let taken = take(kept, channel, feed, stamp);
     if let Taken::News(feed) = &taken {
         keep_signed(kept, channel, &body, feed, stamp);
@@ -514,10 +566,15 @@ fn signed_in(kept: &Kept, name: &str, sha256: &str) -> Option<Vec<u8>> {
 /// A signed feed from a file on this PC that any account may have written, for one of `channels`:
 /// held to the signatures, the content checks and the age limit of one from the network. It also
 /// has to say when it was signed. No `seq` is looked at or raised: the update task keeps none.
-pub fn read_left(body: &[u8], channels: &[Channel], keys: &[PublicKeys<'_>]) -> Result<Feed, String> {
+pub fn read_left(
+    body: &[u8],
+    channels: &[Channel],
+    keys: &[PublicKeys<'_>],
+    single_feed: bool,
+) -> Result<Feed, String> {
     let mut refused = "feed: no channel to read it for".to_owned();
     for &channel in channels {
-        let (feed, stamp) = match read_signed(body, channel, keys) {
+        let (feed, stamp) = match read_signed(body, channel, keys, single_feed) {
             Ok(read) => read,
             Err(e) => {
                 refused = e;
@@ -548,6 +605,8 @@ mod tests {
             published: None,
             notes: "https://github.com/thtbee/nectarlink/releases/tag/v1".into(),
             files: vec![FeedFile {
+                version: None,
+                notes: None,
                 name: "Nectarlink-0.1.5-nightly.7-x64-setup.exe".into(),
                 url: format!("{RELEASE_DOWNLOADS}v0.1.5-nightly.7/Nectarlink-0.1.5-nightly.7-x64-setup.exe"),
                 sha256: "A".repeat(64),
@@ -559,7 +618,7 @@ mod tests {
 
     #[test]
     fn a_good_feed_passes_with_its_hash_lowercased() {
-        let checked = validated(feed("nightly", "0.1.5-nightly.7"), Channel::Nightly).unwrap();
+        let checked = validated(feed("nightly", "0.1.5-nightly.7"), Channel::Nightly, false).unwrap();
         assert_eq!(checked.files.len(), 1);
         assert_eq!(checked.files[0].sha256, "a".repeat(64));
         assert_eq!(checked.name.as_deref(), Some("Amber Clover"));
@@ -570,7 +629,7 @@ mod tests {
         let checked = |oldest: &str| {
             let mut feed = feed("stable", "0.1.5");
             feed.oldest_ok = Some(oldest.into());
-            validated(feed, Channel::Stable).unwrap().oldest_ok
+            validated(feed, Channel::Stable, false).unwrap().oldest_ok
         };
         assert_eq!(checked("0.1.4").as_deref(), Some("0.1.4"));
         assert_eq!(checked("everything"), None);
@@ -581,14 +640,14 @@ mod tests {
 
     #[test]
     fn feeds_must_match_their_channel_and_schema() {
-        assert!(validated(feed("stable", "0.1.5-nightly.7"), Channel::Nightly).is_err());
-        assert!(validated(feed("nightly", "0.1.5"), Channel::Nightly).is_err());
-        assert!(validated(feed("stable", "0.1.5-nightly.7"), Channel::Stable).is_err());
-        assert!(validated(feed("stable", "0.1.5"), Channel::Stable).is_ok());
+        assert!(validated(feed("stable", "0.1.5-nightly.7"), Channel::Nightly, false).is_err());
+        assert!(validated(feed("nightly", "0.1.5"), Channel::Nightly, false).is_err());
+        assert!(validated(feed("stable", "0.1.5-nightly.7"), Channel::Stable, false).is_err());
+        assert!(validated(feed("stable", "0.1.5"), Channel::Stable, false).is_ok());
         let mut newer = feed("stable", "0.1.5");
         newer.schema = 2;
-        assert!(validated(newer, Channel::Stable).is_err());
-        assert!(validated(feed("stable", "latest"), Channel::Stable).is_err());
+        assert!(validated(newer, Channel::Stable, false).is_err());
+        assert!(validated(feed("stable", "latest"), Channel::Stable, false).is_err());
     }
 
     #[test]
@@ -607,7 +666,7 @@ mod tests {
             good,
         ];
         f.notes = "https://evil.example/notes".into();
-        let checked = validated(f, Channel::Nightly).unwrap();
+        let checked = validated(f, Channel::Nightly, false).unwrap();
         assert_eq!(checked.files.len(), 1);
         assert_eq!(checked.notes, "https://github.com/offhive/nectarlink/releases");
     }
@@ -635,7 +694,7 @@ mod tests {
         assert!(!is_release_download("https://github.com/an-owner/nectarlink/releases/download/v1/x"));
         let mut other = feed("stable", "0.1.5");
         other.notes = "https://github.com/an-owner/nectarlink/releases/tag/v0.1.5".into();
-        let notes = validated(other, Channel::Stable).unwrap().notes;
+        let notes = validated(other, Channel::Stable, false).unwrap().notes;
         assert_eq!(notes, "https://github.com/offhive/nectarlink/releases");
     }
 
@@ -646,7 +705,7 @@ mod tests {
             named.notes = format!("https://github.com/{owner}/nectarlink/releases/tag/v0.1.9");
             named.files[0].url =
                 format!("https://github.com/{owner}/nectarlink/releases/download/v0.1.9/x.exe");
-            let checked = validated(named.clone(), Channel::Stable).unwrap();
+            let checked = validated(named.clone(), Channel::Stable, false).unwrap();
             assert_eq!(checked.notes, named.notes);
             assert_eq!(checked.files.len(), 1, "{owner}");
             assert_eq!(checked.files[0].url, named.files[0].url);
@@ -660,14 +719,14 @@ mod tests {
         let (ed25519, ml_dsa_65) = key.public_keys();
         let keys = [PublicKeys { id: "test", ed25519: &ed25519, ml_dsa_65: &ml_dsa_65 }];
         let signed = key.seal(json).unwrap();
-        assert_eq!(read_signed(signed.as_bytes(), Channel::Stable, &keys).unwrap().0.version, "0.1.7");
+        assert_eq!(read_signed(signed.as_bytes(), Channel::Stable, &keys, false).unwrap().0.version, "0.1.7");
         // Signed, but for the other channel: the feed's own checks still run.
-        assert!(read_signed(signed.as_bytes(), Channel::Nightly, &keys).is_err());
+        assert!(read_signed(signed.as_bytes(), Channel::Nightly, &keys, false).is_err());
         // The plain feed, a changed one, or one no pinned key signed: refused.
-        assert!(read_signed(json.as_bytes(), Channel::Stable, &keys).is_err());
+        assert!(read_signed(json.as_bytes(), Channel::Stable, &keys, false).is_err());
         let changed = signed.replace("0.1.7", "0.1.8");
-        assert!(read_signed(changed.as_bytes(), Channel::Stable, &keys).is_err());
-        assert!(read_signed(signed.as_bytes(), Channel::Stable, &[]).is_err());
+        assert!(read_signed(changed.as_bytes(), Channel::Stable, &keys, false).is_err());
+        assert!(read_signed(signed.as_bytes(), Channel::Stable, &[], false).is_err());
     }
 
     fn key() -> (signature::SigningKey, String, String) {
@@ -755,7 +814,7 @@ mod tests {
         let now = unix_now();
         let new = key.seal(&feed_text("0.1.8", now)).unwrap();
         let places = || Fake::new(|| gives(&new), |_| Err("connect: no route".into()));
-        let kept = Kept::new(|| None);
+        let kept = Kept::new(|| None, false);
         // The first one since the start, and then none for a day, though GitHub didn't answer.
         for asked in [(1, 1), (1, 0), (1, 0)] {
             let places = places();
@@ -789,7 +848,7 @@ mod tests {
         let new = key.seal(&feed_text("0.1.9", now)).unwrap();
         let old = key.seal(&feed_text("0.1.8", now - 60)).unwrap();
         for (own, github) in [(&new, &old), (&old, &new), (&new, &new)] {
-            let kept = Kept::new(|| None);
+            let kept = Kept::new(|| None, false);
             let places = Fake::new(|| gives(own), |_| changed(github, None));
             assert_eq!(places.check_with(Again::both(), &keys, &kept), Ok(Some("0.1.9".into())));
             assert_eq!(kept.highest.lock().unwrap().as_ref().unwrap()[&Channel::Stable], now);
@@ -798,11 +857,11 @@ mod tests {
         let withdrawn = key.seal(&feed_text("0.1.7", now + 60)).unwrap();
         for (own, github) in [(&withdrawn, &new), (&new, &withdrawn)] {
             let places = Fake::new(|| gives(own), |_| changed(github, None));
-            let found = places.check_with(Again::both(), &keys, &Kept::new(|| None));
+            let found = places.check_with(Again::both(), &keys, &Kept::new(|| None, false));
             assert_eq!(found, Ok(Some("0.1.7".into())));
         }
         // Our own address gave the newer one before GitHub says that nothing changed there.
-        let kept = Kept::new(|| None);
+        let kept = Kept::new(|| None, false);
         let places = Fake::new(|| Err("HTTP 503".into()), |_| changed(&old, Some("one")));
         assert_eq!(places.check(&keys, &kept), Ok(Some("0.1.8".into())));
         let places = Fake::new(
@@ -836,7 +895,7 @@ mod tests {
             gives(&stale),
         ];
         for answer in &own {
-            let kept = Kept::new(|| None);
+            let kept = Kept::new(|| None, false);
             github_asked(&kept, 0);
             let places = Fake::new(|| answer.clone(), |_| changed(&new, None));
             assert_eq!(places.check(&keys, &kept), Ok(Some("0.1.8".into())), "{answer:?}");
@@ -849,7 +908,7 @@ mod tests {
             );
         }
         // And when it still has an older one than was read before.
-        let kept = Kept::new(|| None);
+        let kept = Kept::new(|| None, false);
         *kept.highest.lock().unwrap() = Some(HashMap::from([(Channel::Stable, now)]));
         github_asked(&kept, 0);
         let places = Fake::new(|| gives(&old), |_| changed(&new, None));
@@ -867,7 +926,7 @@ mod tests {
         let forged = other.seal(&feed_text("9.9.9", now)).unwrap();
         for body in [forged, new.replace("0.1.8", "9.9.9"), feed_text("9.9.9", now), "<html>".to_owned()] {
             let places = Fake::new(|| Err("HTTP 503".into()), |_| changed(&body, Some("theirs")));
-            let kept = Kept::new(|| None);
+            let kept = Kept::new(|| None, false);
             let failed = places.check(&keys, &kept);
             assert!(
                 failed.as_ref().is_err_and(|e| e.starts_with("nectarlink.org: HTTP 503; GitHub: feed: ")),
@@ -881,11 +940,11 @@ mod tests {
         // One signed long ago says that no update is known.
         for own in [Err("HTTP 503".to_owned()), gives(&stale)] {
             let places = Fake::new(|| own.clone(), |_| changed(&stale, None));
-            assert_eq!(places.check(&keys, &Kept::new(|| None)), Ok(None));
+            assert_eq!(places.check(&keys, &Kept::new(|| None, false)), Ok(None));
         }
         // Without GitHub nobody knows that.
         let places = Fake::new(|| gives(&stale), |_| Err("connect: no route".into()));
-        assert!(places.check(&keys, &Kept::new(|| None)).is_err());
+        assert!(places.check(&keys, &Kept::new(|| None, false)).is_err());
     }
 
     #[test]
@@ -899,7 +958,7 @@ mod tests {
             let body = body.to_owned();
             Fake::new(|| Err("HTTP 503".into()), move |_| changed(&body, Some(etag)))
         };
-        let kept = Kept::new(|| None);
+        let kept = Kept::new(|| None, false);
         assert_eq!(serves(&new, "new").check(&keys, &kept), Ok(Some("0.1.8".into())));
         for _ in 0..2 {
             assert_eq!(serves(&old, "old").check(&keys, &kept), Ok(Some("0.1.8".into())));
@@ -922,7 +981,7 @@ mod tests {
         );
         assert_eq!(places.check(&keys, &kept), Ok(Some("0.1.8".into())));
         // After a restart only the highest `seq` is known: a failed check, never "nothing newer".
-        let kept = Kept::new(|| None);
+        let kept = Kept::new(|| None, false);
         *kept.highest.lock().unwrap() = Some(HashMap::from([(Channel::Stable, now)]));
         assert!(serves(&old, "old").check(&keys, &kept).is_err());
         assert_eq!(serves(&new, "new").check(&keys, &kept), Ok(Some("0.1.8".into())));
@@ -930,7 +989,7 @@ mod tests {
 
     #[test]
     fn both_failing_is_an_error_unless_neither_has_a_feed() {
-        let kept = Kept::new(|| None);
+        let kept = Kept::new(|| None, false);
         let places = Fake::new(|| Err("HTTP 404".into()), |_| Err("HTTP 404".into()));
         assert_eq!(places.check(&[], &kept), Ok(None));
         let places = Fake::new(|| Err("HTTP 503".into()), |_| Err("HTTP 404".into()));
@@ -942,7 +1001,7 @@ mod tests {
         let (key, ed25519, ml_dsa_65) = key();
         let keys = [PublicKeys { id: "test", ed25519: &ed25519, ml_dsa_65: &ml_dsa_65 }];
         let check = |places: &Fake<'_>, mut again: Again| {
-            let kept = Kept::new(|| None);
+            let kept = Kept::new(|| None, false);
             let found = [Channel::Nightly, Channel::Stable]
                 .map(|channel| fetch_from(places, channel, &keys, &kept, &mut again).is_ok());
             (found, places.asked(), again.answered())
@@ -969,7 +1028,7 @@ mod tests {
         let answered = |own: Result<&str, &str>, github: &dyn Fn() -> Result<Fresh, String>| {
             let places = Fake::new(|| own.map(Into::into).map_err(Into::into), |_| github());
             let mut again = Again::default();
-            let _ = fetch_from(&places, Channel::Stable, &keys, &Kept::new(|| None), &mut again);
+            let _ = fetch_from(&places, Channel::Stable, &keys, &Kept::new(|| None, false), &mut again);
             again.answered()
         };
         assert!(!answered(Err("receive: timed out"), &no_route));
@@ -999,7 +1058,7 @@ mod tests {
         let from_own = Fake::new(|| gives(&new), |_| Err("HTTP 503".into()));
         let from_github = Fake::new(|| Err("HTTP 503".into()), |_| changed(&new, Some("one")));
         for places in [from_own, from_github] {
-            let kept = Kept::new(|| None);
+            let kept = Kept::new(|| None, false);
             assert_eq!(signed_in(&kept, name, &sha256), None);
             places.check(&keys, &kept).unwrap();
             assert_eq!(signed_in(&kept, name, &sha256).as_deref(), Some(new.as_bytes()));
@@ -1019,7 +1078,7 @@ mod tests {
         let now = unix_now();
         let both = [Channel::Stable, Channel::Nightly];
         let read = |body: &str, channels: &[Channel]| {
-            read_left(body.as_bytes(), channels, &keys).map(|feed| feed.version)
+            read_left(body.as_bytes(), channels, &keys, false).map(|feed| feed.version)
         };
         let good = key.seal(&feed_text("0.1.8", now)).unwrap();
         assert_eq!(read(&good, &[Channel::Stable]), Ok("0.1.8".into()));
@@ -1061,11 +1120,13 @@ mod tests {
         let (key, _) = signature::SigningKey::generate("test").unwrap();
         let (ed25519, ml_dsa_65) = key.public_keys();
         let keys = [PublicKeys { id: "test", ed25519: &ed25519, ml_dsa_65: &ml_dsa_65 }];
-        let (feed, stamp) = read_signed(key.seal(&json).unwrap().as_bytes(), Channel::Stable, &keys).unwrap();
+        let (feed, stamp) =
+            read_signed(key.seal(&json).unwrap().as_bytes(), Channel::Stable, &keys, false).unwrap();
         assert_eq!(feed.version, "0.1.7");
         assert_eq!(stamp, stamped(NOW, NOW));
         let old = json.replace(&format!(r#","seq":{NOW},"signed_at":{NOW}"#), "");
-        let (feed, stamp) = read_signed(key.seal(&old).unwrap().as_bytes(), Channel::Stable, &keys).unwrap();
+        let (feed, stamp) =
+            read_signed(key.seal(&old).unwrap().as_bytes(), Channel::Stable, &keys, false).unwrap();
         assert_eq!(feed.version, "0.1.7");
         assert_eq!(stamp, Stamp::default());
     }
@@ -1139,6 +1200,6 @@ mod tests {
             "url":"https://github.com/thtbee/nectarlink/releases/download/v0.1.5-nightly.7/Nectarlink-0.1.5-nightly.7-android.apk",
             "sha256":"0000000000000000000000000000000000000000000000000000000000000000","size":12}],"later":"ignored"}"#;
         let parsed: Feed = serde_json::from_slice(json).unwrap();
-        assert_eq!(validated(parsed, Channel::Nightly).unwrap().files.len(), 1);
+        assert_eq!(validated(parsed, Channel::Nightly, false).unwrap().files.len(), 1);
     }
 }

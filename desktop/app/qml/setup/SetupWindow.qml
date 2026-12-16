@@ -626,7 +626,7 @@ NativeWindow {
                 visible: !window.removing
                 anchors.horizontalCenter: parent.horizontalCenter
                 font.underline: true
-                text: "github.com/offhive/nectarlink/releases/latest"
+                text: Setup.androidUrl.slice("https://".length)
                 Accessible.name: qsTr("Open the Android app download page")
                 onOpened: Setup.openAndroidPage()
             }

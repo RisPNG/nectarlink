@@ -184,7 +184,7 @@ impl From<RuleRecords> for SavedRule {
 impl RuleRecords {
     /// Written now, about `phone` and a folder here made at `folder_made`.
     pub(super) fn new(files: Baseline, phone: &str, folder_made: Option<i64>) -> Self {
-        Self { by: Some(env!("CARGO_PKG_VERSION").into()), phone: phone.into(), folder_made, files }
+        Self { by: Some(crate::version::CURRENT.into()), phone: phone.into(), folder_made, files }
     }
 
     /// Whether a file they name that's missing now can count as deleted by the

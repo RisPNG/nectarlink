@@ -128,7 +128,7 @@ pub fn ensure_sparse_package(data_dir: PathBuf) {
             }
         }
         let asked = data_dir.join("sparse-package-asked");
-        let version = env!("CARGO_PKG_VERSION");
+        let version = crate::version::CURRENT;
         if std::fs::read_to_string(&asked).is_ok_and(|v| v.trim() == version) {
             return tracing::warn!(
                 "sparse package not registered: Share and notification buttons won't work"

@@ -2,6 +2,7 @@
 // Additional permission: LICENSES/APP-STORE-EXCEPTION.md
 package app.nectarlink.android.update
 
+import app.nectarlink.android.ui.StoreLinks
 import android.app.Application
 import android.app.NotificationManager
 import android.content.Context
@@ -138,7 +139,7 @@ class AppUpdaterFlowTest {
     // The first choice is kept, so the version these tests are built as doesn't matter.
     private val updater by lazy {
         prefs.edit().putString("channel", "stable").commit()
-        AppUpdater(app, system)
+        AppUpdater(app, system, singleFeed = false)
     }
 
     private fun sha(bytes: ByteArray) =
@@ -147,8 +148,8 @@ class AppUpdaterFlowTest {
     private fun feedText(version: String = "99.0.0", bytes: ByteArray = apk, seq: Long? = null): String {
         val name = "Nectarlink-$version-android.apk"
         val feed = JSONObject(
-            """{"schema":1,"channel":"stable","version":"$version","notes":"https://github.com/thtbee/nectarlink/releases",
-                "files":[{"name":"$name","url":"https://github.com/thtbee/nectarlink/releases/download/v$version/$name",
+            """{"schema":1,"channel":"stable","version":"$version","notes":"${StoreLinks.RELEASES}",
+                "files":[{"name":"$name","url":"${StoreLinks.RELEASES}/download/v$version/$name",
                 "sha256":"${sha(bytes)}","size":1000}]}""",
         )
         if (seq != null) feed.put("seq", seq)

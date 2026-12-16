@@ -44,7 +44,11 @@ pub const INSTALLED_ARG: &str = "--installed";
 pub const EVERYONE_ARG: &str = "--everyone";
 
 /// Where the Android app is downloaded (the done screen's QR code and link).
-pub const ANDROID_URL: &str = "https://github.com/offhive/nectarlink/releases/latest";
+pub const ANDROID_URL: &str = if nectarlink_core::distribution::SINGLE_FEED {
+    nectarlink_core::distribution::RELEASES
+} else {
+    nectarlink_core::distribution::LATEST
+};
 
 const APP_EXE: &str = if cfg!(windows) { "nectarlink-desktop.exe" } else { "nectarlink-desktop" };
 #[cfg(windows)]

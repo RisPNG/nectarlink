@@ -24,6 +24,20 @@
 //! serves it can't hand out an older one than an install already took, and
 //! one that has sat too long reads as "no update known" ([`freshness`]).
 
+/// A distribution publishes one signed feed with a version for each platform.
+pub mod distribution {
+    pub const SINGLE_FEED: bool = cfg!(distribution);
+    pub const VERSION: &str = env!("NECTARLINK_VERSION");
+    pub const FEEDS: &str =
+        concat!("https://raw.githubusercontent.com/", env!("NECTARLINK_REPOSITORY"), "/channels/");
+    pub const PROJECT: &str = concat!("https://github.com/", env!("NECTARLINK_REPOSITORY"), "/");
+    pub const RELEASES: &str = concat!("https://github.com/", env!("NECTARLINK_REPOSITORY"), "/releases");
+    pub const LATEST: &str =
+        concat!("https://github.com/", env!("NECTARLINK_REPOSITORY"), "/releases/latest");
+    pub const DOWNLOADS: &str =
+        concat!("https://github.com/", env!("NECTARLINK_REPOSITORY"), "/releases/download/");
+}
+
 use std::fmt;
 
 use aws_lc_rs::{

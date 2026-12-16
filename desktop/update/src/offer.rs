@@ -4,6 +4,8 @@
 
 use std::path::Path;
 
+use nectarlink_feed_signature::distribution;
+
 use crate::{
     download::{holds_installer, read_left_feed},
     feed, own_place,
@@ -71,9 +73,10 @@ pub fn left_update(
     current: &str,
     suffixes: &[&str],
     keys: &[nectarlink_feed_signature::PublicKeys<'_>],
+    single_feed: bool,
 ) -> Result<(Update, Option<String>), String> {
     let signed = read_left_feed(dir).map_err(|e| format!("no feed: {e}"))?;
-    let found = feed::read_left(&signed, feeds_for(channel), keys)?;
+    let found = feed::read_left(&signed, feeds_for(channel), keys, single_feed)?;
     let update = feed_update_for(&found, current, suffixes).ok_or("nothing newer for this PC")?;
     if !holds_installer(dir, &update).map_err(|e| format!("no installer: {e}"))? {
         return Err("not the installer its feed names".into());
@@ -132,23 +135,26 @@ pub fn latest_for(
 /// else, whatever the feed or the API says.
 pub fn notes_url(given: &str) -> String {
     let safe = feed::on_github(given)
+        && !given.contains("..")
+        && !given.contains('%')
         && given.len() <= 512
         && given.chars().all(|c| c.is_ascii_graphic() && !matches!(c, '"' | '<' | '>' | '\\'));
-    if safe { given.to_owned() } else { "https://github.com/offhive/nectarlink/releases".to_owned() }
+    if safe { given.to_owned() } else { distribution::RELEASES.to_owned() }
 }
 
 /// The feed's build as an update for an install that takes `suffixes`, best first, if it's newer
 /// and has a file for it.
 pub fn feed_update_for(found: &feed::Feed, current: &str, suffixes: &[&str]) -> Option<Update> {
-    if !is_newer(&found.version, current) {
-        return None;
-    }
     let file =
         suffixes.iter().find_map(|suffix| found.files.iter().find(|f| is_installer_name(&f.name, suffix)))?;
+    let version = file.version.as_ref().unwrap_or(&found.version);
+    if !is_newer(version, current) {
+        return None;
+    }
     Some(Update {
-        version: found.version.clone(),
+        version: version.clone(),
         name: found.name.clone(),
-        notes_url: notes_url(&found.notes),
+        notes_url: notes_url(file.notes.as_ref().unwrap_or(&found.notes)),
         installer_url: file.url.clone(),
         installer_name: file.name.clone(),
         sha256: file.sha256.clone(),

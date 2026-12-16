@@ -123,7 +123,9 @@ pub fn download(
     go_on: &dyn Fn() -> bool,
     mut progress: impl FnMut(u64, u64),
 ) -> Result<(), Failed> {
-    download_from(&Web { http, go_on }, wanted, to, limit, &mut progress)
+    // A distribution's files are only on GitHub.
+    let own = !nectarlink_feed_signature::distribution::SINGLE_FEED;
+    download_from(&Web { http, go_on }, own, wanted, to, limit, &mut progress)
 }
 
 /// What asking one place came to.
@@ -166,12 +168,13 @@ fn get(
 
 fn download_from(
     places: &dyn Places,
+    has_own: bool,
     wanted: &Wanted<'_>,
     to: &Path,
     limit: u64,
     progress: Progress<'_>,
 ) -> Result<(), Failed> {
-    let url = file_url(wanted.version, wanted.name);
+    let url = has_own.then(|| file_url(wanted.version, wanted.name)).flatten();
     let signed = if wanted.size > 0 { limit.min(wanted.size) } else { limit };
     let had = length(to);
     let mut damaged = false;
@@ -287,7 +290,7 @@ mod tests {
         fn run(&self, size: u64, to: &Path) -> Result<(), Failed> {
             let sha256: String = Sha256::digest(FILE).iter().map(|b| format!("{b:02x}")).collect();
             let wanted = Wanted { version: "0.1.8", name: "app.exe", url: GITHUB, sha256: &sha256, size };
-            download_from(self, &wanted, to, 1 << 20, &mut |_, _| {})
+            download_from(self, true, &wanted, to, 1 << 20, &mut |_, _| {})
         }
 
         fn asked(&self) -> Vec<(&'static str, u64)> {

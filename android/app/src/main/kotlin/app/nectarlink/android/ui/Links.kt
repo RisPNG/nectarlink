@@ -6,13 +6,14 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import app.nectarlink.android.BuildConfig
 
 /**
  * Where NectarLink's source is, as text (Settings › Help and about › Licenses): people who
  * get the app from a store have to be told (LICENSES/APP-STORE-EXCEPTION.md). Every build
  * shows it; only those with a [Link.REPO] open it.
  */
-internal const val SOURCE_ADDRESS = "github.com/offhive/nectarlink"
+internal const val SOURCE_ADDRESS = "github.com/${BuildConfig.REPOSITORY}"
 
 /**
  * Every link the app itself opens, in one place and nowhere else: never in a

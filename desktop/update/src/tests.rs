@@ -29,6 +29,8 @@ fn feed9() -> feed::Feed {
         files: files
             .iter()
             .map(|(name, path)| feed::FeedFile {
+                version: None,
+                notes: None,
                 name: (*name).into(),
                 url: format!("{RELEASE_DOWNLOADS}v9/{path}"),
                 sha256: "a".repeat(64),
@@ -359,7 +361,7 @@ fn an_update_without_a_network_is_only_the_installer_beside_its_signed_feed() {
     let (key, _) = SigningKey::generate("test").unwrap();
     let (ed25519, ml_dsa_65) = key.public_keys();
     let keys = [PublicKeys { id: "test", ed25519: &ed25519, ml_dsa_65: &ml_dsa_65 }];
-    let left = |dir: &Path, current: &str| left_update(dir, Channel::Stable, current, SETUP, &keys);
+    let left = |dir: &Path, current: &str| left_update(dir, Channel::Stable, current, SETUP, &keys, false);
 
     let dir = left_folder(&key, now);
     let installer = dir.path().join("Nectarlink-0.1.8-x64-setup.exe");
@@ -372,7 +374,7 @@ fn an_update_without_a_network_is_only_the_installer_beside_its_signed_feed() {
         assert!(left(dir.path(), current).is_err(), "{current}");
     }
     // None for this kind of install.
-    assert!(left_update(dir.path(), Channel::Stable, "0.1.7", &["-arm64-setup.exe"], &keys).is_err());
+    assert!(left_update(dir.path(), Channel::Stable, "0.1.7", &["-arm64-setup.exe"], &keys, false).is_err());
     // Another file by that name, of the same size or not, or none.
     for other in ["jello", "hello, and more"] {
         std::fs::write(&installer, other).unwrap();

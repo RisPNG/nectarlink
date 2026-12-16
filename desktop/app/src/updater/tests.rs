@@ -50,10 +50,12 @@ fn feed9() -> feed::Feed {
         version: "9.0.0".into(),
         name: None,
         published: None,
-        notes: "https://github.com/thtbee/nectarlink/releases/tag/v9".into(),
+        notes: format!("{}/tag/v9", nectarlink_core::distribution::RELEASES),
         files: files
             .iter()
             .map(|(name, path)| feed::FeedFile {
+                version: None,
+                notes: None,
                 name: (*name).into(),
                 url: format!("{RELEASE_DOWNLOADS}v9/{path}"),
                 sha256: "a".repeat(64),
@@ -109,7 +111,7 @@ fn a_click_joins_the_automatic_update_thats_under_way() {
 #[test]
 fn notices_a_newer_version_once() {
     let dir = tempfile::tempdir().unwrap();
-    let current = env!("CARGO_PKG_VERSION");
+    let current = crate::version::CURRENT;
     // A first run, then the same version again: no update.
     assert_eq!(note_running_version(dir.path()), None);
     assert_eq!(note_running_version(dir.path()), None);
@@ -128,15 +130,12 @@ fn matches_linux_appimage_and_deb_files() {
     let appimage = feed_update_for(&feed9(), "0.0.1", &["-x86_64.AppImage"]).unwrap();
     assert_eq!(
         (appimage.installer_name.as_str(), appimage.installer_url.as_str()),
-        (
-            "Nectarlink-9.0.0-x86_64.AppImage",
-            "https://github.com/thtbee/nectarlink/releases/download/v9/appimage-x64"
-        )
+        ("Nectarlink-9.0.0-x86_64.AppImage", format!("{RELEASE_DOWNLOADS}v9/appimage-x64").as_str())
     );
     let deb = feed_update_for(&feed9(), "0.0.1", &["_amd64.deb"]).unwrap();
     assert_eq!(
         (deb.installer_name.as_str(), deb.installer_url.as_str()),
-        ("nectarlink_9.0.0_amd64.deb", "https://github.com/thtbee/nectarlink/releases/download/v9/deb-amd64")
+        ("nectarlink_9.0.0_amd64.deb", format!("{RELEASE_DOWNLOADS}v9/deb-amd64").as_str())
     );
     #[cfg(target_os = "linux")]
     {
@@ -452,7 +451,7 @@ fn a_channel_switch_retires_in_flight_checks_and_downloads() {
     let stable = service_update("0.1.7");
     assert!(!eligible(1, 2, Channel::Stable, &stable));
     assert!(!eligible(1, 3, Channel::Nightly, &nightly));
-    let (fallback, _) = refresh_before_install(nightly, || Err("offline".into())).unwrap();
+    let (fallback, _) = refresh_before_install(nightly, false, || Err("offline".into())).unwrap().unwrap();
     assert!(!eligible(1, 1, Channel::Stable, &fallback));
     assert!(eligible(1, 1, Channel::Nightly, &fallback));
     assert!(eligible(1, 1, Channel::Nightly, &stable));
@@ -462,18 +461,20 @@ fn a_channel_switch_retires_in_flight_checks_and_downloads() {
 fn install_recheck_takes_newer_build_and_falls_back_on_error() {
     let old = service_update("0.1.7-nightly.8");
     let newer = service_update("0.1.7-nightly.9");
-    let (picked, refreshed) = refresh_before_install(old.clone(), || Ok(Some(newer.clone()))).unwrap();
+    let (picked, refreshed) =
+        refresh_before_install(old.clone(), false, || Ok(Some(newer.clone()))).unwrap().unwrap();
     assert_eq!(picked, newer);
     assert!(refreshed);
 
-    let (kept, refreshed) = refresh_before_install(old.clone(), || Err("offline".into())).unwrap();
+    let (kept, refreshed) =
+        refresh_before_install(old.clone(), false, || Err("offline".into())).unwrap().unwrap();
     assert_eq!(kept, old);
     assert!(!refreshed);
 }
 
 #[test]
 fn a_withdrawn_release_is_not_installed() {
-    assert_eq!(refresh_before_install(service_update("0.1.8"), || Ok(None)), None);
+    assert_eq!(refresh_before_install(service_update("0.1.8"), false, || Ok(None)), Ok(None));
 }
 
 #[test]
@@ -789,4 +790,84 @@ fn the_feed_left_beside_a_download_goes_with_the_installers() {
     std::fs::write(dir.path().join(format!("{LEFT_FEED}.part")), "ha").unwrap();
     clear_installers(dir.path(), &[]);
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+}
+
+#[test]
+fn a_partial_release_keeps_each_packages_version_and_notes() {
+    let mut feed = feed9();
+    let notes = format!("{}/tag/v8.0.0-canary.abcdef12", nectarlink_core::distribution::RELEASES);
+    feed.files[0].version = Some("8.0.0+build.12".into());
+    feed.files[0].notes = Some(notes.clone());
+    let suffixes = &["-x64-setup.exe"];
+    let offered = feed_update_for(&feed, "8.0.0+build.11", suffixes).unwrap();
+    assert_eq!(offered.version, "8.0.0+build.12");
+    assert_eq!(offered.notes_url, notes);
+    assert!(feed_update_for(&feed, "8.0.0+build.12", suffixes).is_none());
+    assert!(feed_update_for(&feed, "8.0.1", suffixes).is_none());
+}
+
+#[test]
+fn withdrawn_or_unverified_distribution_downloads_are_not_installed() {
+    let old = service_update("0.1.7");
+    assert!(refresh_before_install(old.clone(), true, || Ok(None)).unwrap().is_none());
+    assert!(refresh_before_install(old, true, || Err("unverified".into())).is_err());
+}
+
+#[test]
+fn only_appimages_and_installed_user_tarballs_are_automatic_linux_targets() {
+    use LinuxInstallKind::*;
+
+    let home = std::env::temp_dir().join("user");
+    let image = home.join("Apps/NectarLink.AppImage");
+    let data = home.join(".local/share");
+    let installed = data.join("nectarlink-app/nectarlink-desktop");
+    assert_eq!(linux_auto_target(AppImage, Some(image.clone()), None, None), Some(image));
+    assert_eq!(linux_auto_target(AppImage, None, Some(installed.clone()), None), None);
+    assert_eq!(linux_auto_target(AppImage, Some("relative.AppImage".into()), None, None), None);
+    assert_eq!(
+        linux_auto_target(Tarball, None, Some(installed.clone()), Some(data.clone())),
+        Some(installed.clone())
+    );
+    for path in [
+        "/opt/nectarlink/nectarlink-desktop",
+        "/usr/local/bin/nectarlink-desktop",
+        "/home/user/Downloads/nectarlink-desktop",
+    ] {
+        assert_eq!(linux_auto_target(Tarball, None, Some(path.into()), Some(data.clone())), None);
+    }
+    for kind in [Deb, Rpm, ExternallyManaged] {
+        assert_eq!(linux_auto_target(kind, None, Some(installed.clone()), Some(data.clone())), None);
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn replacing_an_appimage_leaves_the_old_copy_intact_until_the_new_one_is_ready() {
+    use std::os::unix::fs::{PermissionsExt, symlink};
+
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join("NectarLink.AppImage");
+    let staged = dir.path().join("download");
+    std::fs::write(&target, b"old").unwrap();
+    let running = target.symlink_metadata().unwrap();
+    assert!(replace_appimage(&staged, &target, &running).is_err());
+    assert_eq!(std::fs::read(&target).unwrap(), b"old");
+
+    let other = dir.path().join("unrelated");
+    std::fs::write(&other, b"unrelated").unwrap();
+    symlink(&other, target.with_extension("AppImage.new")).unwrap();
+    std::fs::write(&staged, b"new").unwrap();
+    replace_appimage(&staged, &target, &running).unwrap();
+    assert_eq!(std::fs::read(&other).unwrap(), b"unrelated");
+    assert_eq!(std::fs::read(&target).unwrap(), b"new");
+    assert_eq!(target.metadata().unwrap().permissions().mode() & 0o777, 0o755);
+    // A different file at the same path must survive a later attempt from the old process.
+    std::fs::rename(&other, &target).unwrap();
+    assert!(replace_appimage(&staged, &target, &running).is_err());
+    assert_eq!(std::fs::read(&target).unwrap(), b"unrelated");
+
+    // Only what another try can't change is the user's to install.
+    let denied = |code| not_ours_to_change(&std::io::Error::from_raw_os_error(code));
+    assert!(denied(libc::EACCES) && denied(libc::EPERM) && denied(libc::EROFS));
+    assert!(!denied(libc::ENOSPC) && !denied(libc::EIO));
 }

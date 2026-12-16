@@ -34,6 +34,7 @@ pub mod qobject {
         /// install, see `onlyMe`).
         #[qproperty(QString, kind)]
         #[qproperty(QString, version)]
+        #[qproperty(QString, android_url, cxx_name = "androidUrl")]
         #[qproperty(QString, installed_version, cxx_name = "installedVersion")]
         #[qproperty(bool, dark)]
         #[qproperty(bool, reduce_motion, cxx_name = "reduceMotion")]
@@ -98,6 +99,7 @@ pub struct SetupRust {
     phase: QString,
     kind: QString,
     version: QString,
+    android_url: QString,
     installed_version: QString,
     dark: bool,
     reduce_motion: bool,
@@ -144,8 +146,9 @@ fn mode() -> Option<&'static Mode> {
 impl cxx_qt::Initialize for qobject::Setup {
     fn initialize(mut self: Pin<&mut Self>) {
         let _step = crate::open_steps::step("Setup");
-        let this_version = env!("CARGO_PKG_VERSION");
+        let this_version = crate::version::CURRENT;
         self.as_mut().set_version(QString::from(this_version));
+        self.as_mut().set_android_url(QString::from(setup::ANDROID_URL));
         self.as_mut().set_dark(crate::platform::system_dark());
         self.as_mut().set_reduce_motion(crate::platform::reduce_motion());
         self.as_mut().set_phase(QString::from("welcome"));
@@ -222,7 +225,7 @@ impl qobject::Setup {
             everyones_version.as_deref(),
             mines_version.as_deref(),
             matches!(mode(), Some(Mode::Install { everyone: true, .. })),
-            env!("CARGO_PKG_VERSION"),
+            crate::version::CURRENT,
         );
         self.as_mut().set_only_me(who == Who::OnlyMe);
         self.as_mut().set_installed_version(QString::from(about.unwrap_or_default()));

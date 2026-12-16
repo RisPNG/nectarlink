@@ -37,7 +37,7 @@ const ANSWERS_WITHIN: Duration = Duration::from_secs(60);
 const FIRST_ANSWERS_WITHIN: Duration = Duration::from_secs(20);
 
 fn user_agent() -> String {
-    format!("Nectarlink/{} (Linux)", env!("CARGO_PKG_VERSION"))
+    format!("Nectarlink/{} (Linux)", crate::version::CURRENT)
 }
 
 fn validate_https(url: &str) -> Result<(), String> {

@@ -1481,6 +1481,7 @@ static const char *const nectarlink_rust_strings[] = {
     QT_TRANSLATE_NOOP("Updater", "NectarLink's updater is missing. Install the new version from the download page."), // desktop/app/src/updater/prompt.rs
     QT_TRANSLATE_NOOP("Updater", "Nightly %1"), // desktop/app/src/updater/mod.rs
     QT_TRANSLATE_NOOP("Updater", "Nightly %1 (%2)"), // desktop/app/src/updater/mod.rs
+    QT_TRANSLATE_NOOP("Updater", "No newer package is available for this installation."), // desktop/app/src/updater/schedule.rs
     QT_TRANSLATE_NOOP("Updater", "Setup couldn't be opened. Download it from the release page."), // desktop/app/src/updater/everyone.rs
     QT_TRANSLATE_NOOP("Updater", "Setup couldn't finish."), // desktop/app/src/updater/result.rs
     QT_TRANSLATE_NOOP("Updater", "The download was damaged, so it wasn't installed. Try again."), // desktop/app/src/updater/install.rs

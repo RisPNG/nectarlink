@@ -67,8 +67,7 @@ fn part_is_up(part: u8) {
             let _one = SAYING.lock().unwrap_or_else(|e| e.into_inner());
             let Some(core) = with_core(UP.load(Ordering::Acquire)) else { return };
             let data_dir = &core_host::host().data_dir;
-            if let Err(e) =
-                std::fs::write(data_dir.join(RAN_WELL_FILE), says(env!("CARGO_PKG_VERSION"), core))
+            if let Err(e) = std::fs::write(data_dir.join(RAN_WELL_FILE), says(crate::version::CURRENT, core))
             {
                 tracing::warn!(error = %e, "couldn't say that this version runs");
             }
@@ -270,8 +269,7 @@ pub fn go_back() -> Result<(), String> {
 pub(super) fn tell_if_back(data_dir: &Path, shown: bool) -> bool {
     const TOLD: &str = "went-back-told";
     let Some(last) = result::last().filter(|last| {
-        matches!(last.outcome, Outcome::WentBack | Outcome::TakenBack)
-            && last.from == env!("CARGO_PKG_VERSION")
+        matches!(last.outcome, Outcome::WentBack | Outcome::TakenBack) && last.from == crate::version::CURRENT
     }) else {
         return false;
     };

@@ -267,7 +267,7 @@ fn run_setup_window(mode: setup::Mode) -> ExitCode {
     let mut app = QGuiApplication::new();
     if let Some(mut app) = app.as_mut() {
         app.as_mut().set_application_name(&QString::from("NectarLink Setup"));
-        app.as_mut().set_application_version(&QString::from(env!("CARGO_PKG_VERSION")));
+        app.as_mut().set_application_version(&QString::from(crate::version::CURRENT));
     }
     // Before any QML loads, so every string is right on the first pass.
     let (chosen, direction) = setup::chosen_language();
@@ -465,7 +465,7 @@ fn main() -> ExitCode {
     #[cfg(windows)]
     platform::keep_mta();
     #[cfg(windows)]
-    platform::http::name_as(env!("CARGO_PKG_VERSION"));
+    platform::http::name_as(crate::version::CURRENT);
     nectarlink_update::feed::keep_seq_in(|| core_host::try_data_dir().map(Path::to_path_buf));
     // Before any thread: programs started from here mustn't get this app's Qt.
     #[cfg(target_os = "linux")]
@@ -498,7 +498,7 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
     if options.version {
-        println!("nectarlink-desktop {}", env!("CARGO_PKG_VERSION"));
+        println!("nectarlink-desktop {}", crate::version::CURRENT);
         return ExitCode::SUCCESS;
     }
     #[cfg(target_os = "linux")]
@@ -664,7 +664,7 @@ fn main() -> ExitCode {
     if options.widget_provider {
         return platform::widget::run_provider(&data_dir);
     }
-    tracing::info!(version = env!("CARGO_PKG_VERSION"), minimized = options.minimized, "starting");
+    tracing::info!(version = crate::version::CURRENT, minimized = options.minimized, "starting");
 
     #[cfg(not(windows))]
     if options.uninstall {
@@ -1001,7 +1001,7 @@ fn main() -> ExitCode {
             (Some(previous), _) => {
                 // A new release line (0.1 to 0.2) invites to try Hive again,
                 // once; every nightly and patch would ask every few days.
-                if updater::new_release_line(&previous, env!("CARGO_PKG_VERSION")) {
+                if updater::new_release_line(&previous, crate::version::CURRENT) {
                     let saved =
                         settings::Settings::update(&data_dir, |saved| saved.hive_invite_dismissed = false);
                     if let Err(e) = saved {
@@ -1028,7 +1028,7 @@ fn main() -> ExitCode {
     let mut app = QGuiApplication::new();
     if let Some(mut app) = app.as_mut() {
         app.as_mut().set_application_name(&QString::from("Nectarlink"));
-        app.as_mut().set_application_version(&QString::from(env!("CARGO_PKG_VERSION")));
+        app.as_mut().set_application_version(&QString::from(crate::version::CURRENT));
     }
     // Before any window: Qt settles how it draws with the first one.
     graphics::choose_drawing(options.reopened == Some(core_stop::Why::CantDraw));

@@ -146,8 +146,13 @@ internal fun SettingsCardScope.UpdateCheckRow(updater: AppUpdater) {
     val result = when (val shown = state) {
         AppUpdater.State.Checking -> checking
         AppUpdater.State.UpToDate -> upToDate
+        AppUpdater.State.NoApk -> stringResource(R.string.update_no_apk)
         is AppUpdater.State.Failed -> stringResource(
-            if (shown.reason == AppUpdater.Reason.Unverified) R.string.update_unverified else R.string.update_check_failed,
+            when {
+                BuildConfig.SINGLE_FEED -> R.string.update_unavailable
+                shown.reason == AppUpdater.Reason.Unverified -> R.string.update_unverified
+                else -> R.string.update_check_failed
+            },
         )
         else -> current
     }
@@ -173,12 +178,12 @@ internal fun UpdateRows(updater: AppUpdater, label: String) {
     if (!updater.enabled) return
     val autoCheck by updater.autoCheck.collectAsStateWithLifecycle()
     val auto by updater.autoInstall.collectAsStateWithLifecycle()
-    val channel by updater.channel.collectAsStateWithLifecycle()
     SettingsGroup(label) {
         SwitchRow(
             key = SettingRow.UPDATE_AUTO_CHECK.key,
             title = stringResource(R.string.update_check_auto_title),
-            hint = stringResource(R.string.update_check_auto_text),
+            hint = if (BuildConfig.SINGLE_FEED) stringResource(R.string.update_check_daily, BuildConfig.REPOSITORY)
+                else stringResource(R.string.update_check_auto_text),
             checked = autoCheck,
             onCheckedChange = updater::setAutoCheck,
         )
@@ -190,6 +195,8 @@ internal fun UpdateRows(updater: AppUpdater, label: String) {
             enabled = autoCheck,
             onCheckedChange = updater::setAutoInstall,
         )
+        if (BuildConfig.SINGLE_FEED) return@SettingsGroup
+        val channel by updater.channel.collectAsStateWithLifecycle()
         SegmentRow(
             key = SettingRow.UPDATE_CHANNEL.key,
             title = stringResource(R.string.update_channel_title),

@@ -2627,6 +2627,7 @@ dependencies = [
  "n0-future",
  "nectarlink-adb",
  "nectarlink-core",
+ "nectarlink-feed-signature",
  "nectarlink-protocol",
  "netdev 0.48.1",
  "netwatch",

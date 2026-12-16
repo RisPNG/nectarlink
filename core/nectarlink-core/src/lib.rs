@@ -28,6 +28,7 @@ pub mod diag;
 mod diag_ask;
 #[cfg(target_os = "linux")]
 pub mod direct_network;
+pub use nectarlink_feed_signature::distribution;
 pub mod doorbell;
 // Without the adb feature, what only a PC's side uses is left over.
 #[cfg_attr(not(feature = "adb"), allow(dead_code, unused_imports))]
