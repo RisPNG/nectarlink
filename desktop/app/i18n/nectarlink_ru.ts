@@ -27003,17 +27003,17 @@ What it needs
     <message>
         <location filename="../qml/components/SettingsUpdatesSection.qml" line="58"/>
         <location filename="../qml/components/SettingsUpdatesSection.qml" line="81"/>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="86"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="88"/>
         <source>Check for updates</source>
         <translation>Проверять обновления</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="97"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="99"/>
         <source>The newest fixes and features, sometimes with new bugs. If you go back to Stable, this PC waits for a newer release.</source>
         <translation>Самые новые исправления и функции, иногда с новыми ошибками. Если вернуться на Stable, этот ПК подождёт более новый выпуск.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="119"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="121"/>
         <source>Another account on this PC turned this off.</source>
         <translation>Это выключила другая учётная запись на этом ПК.</translation>
     </message>
@@ -27040,13 +27040,13 @@ What it needs
         <translation type="vanished">Время от времени новая сборка с последними исправлениями и функциями, а иногда и с новыми ошибками. После возврата на Stable этот ПК сохранит свою сборку, пока следующий выпуск не станет новее.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="100"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="102"/>
         <source>It&apos;s the same for everyone who uses NectarLink on this PC.</source>
         <translation>Он общий для всех, кто пользуется NectarLink на этом ПК.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="117"/>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="122"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="119"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="124"/>
         <source>Install updates automatically</source>
         <translation>Устанавливать обновления автоматически</translation>
     </message>
@@ -27078,7 +27078,7 @@ What it needs
         <translation type="vanished">Другая учётная запись на этом ПК отключила это для всех.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="120"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="122"/>
         <source>When nobody is using the PC and nothing is in progress.</source>
         <translation>Когда ПК никто не использует и ничего не выполняется.</translation>
     </message>
@@ -27471,12 +27471,12 @@ What it needs
         <translation type="vanished">Ищет новую сборку раз в пару часов и сообщает телефону.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="84"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="86"/>
         <source>Looks for a new release twice a day, and tells your phone.</source>
         <translation>Ищет новый выпуск дважды в день и сообщает телефону.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="95"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="97"/>
         <source>Update channel</source>
         <translation>Канал обновлений</translation>
     </message>
@@ -27485,17 +27485,17 @@ What it needs
         <translation type="vanished">Новейшая сборка раз в пару часов, с последними исправлениями и функциями, а иногда и с новыми ошибками. При возврате на Stable этот ПК оставит свою сборку, пока следующий выпуск не будет новее.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="98"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="100"/>
         <source>Releases, tested and less often.</source>
         <translation>Выпуски: проверенные и реже.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="104"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="106"/>
         <source>Stable</source>
         <translation>Stable</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="105"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="107"/>
         <source>Nightly</source>
         <translation>Nightly</translation>
     </message>
@@ -29271,7 +29271,7 @@ What it needs
         <translation>Порт локального API автоматизации</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="83"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="85"/>
         <source>Looks for a new build every hour, and tells your phone.</source>
         <translation>Ищет новую сборку каждый час и сообщает телефону.</translation>
     </message>
@@ -30577,6 +30577,11 @@ What it needs
     <message>
         <source>Go back</source>
         <translation type="vanished">Вернуться</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="83"/>
+        <source>Checks %1 for updates and tells your phone.</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -33264,57 +33269,62 @@ What it needs
     </message>
     <message>
         <location filename="rust_strings.h" line="1403"/>
+        <source>No newer package is available for this installation.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1404"/>
         <source>The download was damaged, so it wasn&apos;t installed. Try again.</source>
         <translation>Загрузка повреждена, поэтому не установлена. Попробуйте ещё раз.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1404"/>
+        <location filename="rust_strings.h" line="1405"/>
         <source>The update couldn&apos;t be downloaded. Check your internet connection and try again.</source>
         <translation>Не удалось загрузить обновление. Проверьте подключение к интернету и попробуйте ещё раз.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1405"/>
+        <location filename="rust_strings.h" line="1406"/>
         <source>The update couldn&apos;t be saved. Check that there&apos;s free space and try again.</source>
         <translation>Не удалось сохранить обновление. Проверьте, что есть свободное место, и попробуйте ещё раз.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1406"/>
+        <location filename="rust_strings.h" line="1407"/>
         <source>The update couldn&apos;t be started. Try again.</source>
         <translation>Не удалось запустить обновление. Попробуйте ещё раз.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1407"/>
+        <location filename="rust_strings.h" line="1408"/>
         <source>The update didn&apos;t install</source>
         <translation>Обновление не установилось</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1408"/>
+        <location filename="rust_strings.h" line="1409"/>
         <source>The update is installed. Restart NectarLink to use it.</source>
         <translation>Обновление установлено. Перезапустите NectarLink, чтобы его использовать.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1409"/>
+        <location filename="rust_strings.h" line="1410"/>
         <source>There isn&apos;t enough free space on your drive. Free some up, then try again from Settings.</source>
         <translation>На диске недостаточно свободного места. Освободите его и попробуйте снова из настроек.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1412"/>
+        <location filename="rust_strings.h" line="1413"/>
         <source>Update now, or later from Settings.</source>
         <translation>Обновите сейчас или позже в настройках.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1413"/>
+        <location filename="rust_strings.h" line="1414"/>
         <source>Updates for this copy come from your package manager.</source>
         <translation>Обновления для этой копии устанавливаются через ваш менеджер пакетов.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1414"/>
+        <location filename="rust_strings.h" line="1415"/>
         <source>Your phone reconnects on its own.</source>
         <translation>Телефон переподключится сам.</translation>
     </message>
     <message>
         <location filename="../qml/components/UpdateButton.qml" line="16"/>
-        <location filename="rust_strings.h" line="1411"/>
+        <location filename="rust_strings.h" line="1412"/>
         <source>Update</source>
         <translation>Обновить</translation>
     </message>
@@ -33324,7 +33334,7 @@ What it needs
         <translation>Файлы NectarLink использовала другая программа. Перезагрузите ПК и попробуйте снова из настроек.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1410"/>
+        <location filename="rust_strings.h" line="1411"/>
         <source>There&apos;s no update to install.</source>
         <translation>Нет обновлений для установки.</translation>
     </message>
@@ -34243,87 +34253,87 @@ What it needs
 <context>
     <name>WebShare</name>
     <message>
-        <location filename="rust_strings.h" line="1415"/>
+        <location filename="rust_strings.h" line="1416"/>
         <source>Choose files</source>
         <translation>Выбрать файлы</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1418"/>
+        <location filename="rust_strings.h" line="1419"/>
         <source>Didn&apos;t go through</source>
         <translation>Не прошло</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1419"/>
+        <location filename="rust_strings.h" line="1420"/>
         <source>Download</source>
         <translation>Скачать</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1420"/>
+        <location filename="rust_strings.h" line="1421"/>
         <source>Files</source>
         <translation>Файлы</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1421"/>
+        <location filename="rust_strings.h" line="1422"/>
         <source>Files from %1</source>
         <translation>Файлы с %1</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1422"/>
+        <location filename="rust_strings.h" line="1423"/>
         <source>Not enough room on %1</source>
         <translation>Недостаточно места на %1</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1423"/>
+        <location filename="rust_strings.h" line="1424"/>
         <source>Nothing to download yet.</source>
         <translation>Пока нечего скачивать.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1424"/>
+        <location filename="rust_strings.h" line="1425"/>
         <source>Reconnecting…</source>
         <translation>Повторное подключение…</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1426"/>
+        <location filename="rust_strings.h" line="1427"/>
         <source>Send files to %1</source>
         <translation>Отправить файлы на %1</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1427"/>
+        <location filename="rust_strings.h" line="1428"/>
         <source>Sending…</source>
         <translation>Отправка…</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1428"/>
+        <location filename="rust_strings.h" line="1429"/>
         <source>Sent</source>
         <translation>Отправлено</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1430"/>
+        <location filename="rust_strings.h" line="1431"/>
         <source>This share has ended. Ask for a new QR code.</source>
         <translation>Эта раздача закончилась. Попросите новый QR-код.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1431"/>
+        <location filename="rust_strings.h" line="1432"/>
         <source>or drop them here</source>
         <translation>или перетащите их сюда</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1416"/>
+        <location filename="rust_strings.h" line="1417"/>
         <source>Copied</source>
         <translation>Скопировано</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1417"/>
+        <location filename="rust_strings.h" line="1418"/>
         <source>Copy</source>
         <translation>Копировать</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1425"/>
+        <location filename="rust_strings.h" line="1426"/>
         <source>Selected. Copy it from your browser&apos;s menu.</source>
         <translation>Выделено. Скопируйте через меню браузера.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1429"/>
+        <location filename="rust_strings.h" line="1430"/>
         <source>Text</source>
         <translation>Текст</translation>
     </message>
@@ -34650,222 +34660,222 @@ What it needs
 <context>
     <name>Webcam</name>
     <message>
-        <location filename="rust_strings.h" line="1432"/>
+        <location filename="rust_strings.h" line="1433"/>
         <source>%1 is away from this PC. Bring it closer to use its screen.</source>
         <translation>%1 слишком далеко от этого ПК. Поднесите его ближе, чтобы использовать его экран.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1433"/>
+        <location filename="rust_strings.h" line="1434"/>
         <source>Allow NectarLink Webcam in System Settings › General › Login Items &amp; Extensions › Camera Extensions, then try again.</source>
         <translation>Разрешите NectarLink Webcam в разделе Системные настройки › Основные › Объекты входа и расширения › Расширения камеры и попробуйте ещё раз.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1436"/>
+        <location filename="rust_strings.h" line="1437"/>
         <source>Choose a video file before starting the webcam.</source>
         <translation>Выберите видеофайл перед запуском веб-камеры.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1437"/>
+        <location filename="rust_strings.h" line="1438"/>
         <source>Choose a window before starting the webcam.</source>
         <translation>Выберите окно перед запуском веб-камеры.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1439"/>
+        <location filename="rust_strings.h" line="1440"/>
         <source>Couldn&apos;t open that video file. Try an MP4, MOV, or WMV video.</source>
         <translation>Не удалось открыть этот видеофайл. Попробуйте видео в формате MP4, MOV или WMV.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1441"/>
+        <location filename="rust_strings.h" line="1442"/>
         <source>Couldn&apos;t start that webcam source.</source>
         <translation>Не удалось запустить этот источник веб-камеры.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1440"/>
+        <location filename="rust_strings.h" line="1441"/>
         <source>Couldn&apos;t start capturing that window.</source>
         <translation>Не удалось начать захват этого окна.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1434"/>
+        <location filename="rust_strings.h" line="1435"/>
         <source>Another app&apos;s virtual camera is running. NectarLink&apos;s will be removed when you restart your PC.</source>
         <translation>Работает виртуальная камера другого приложения. Камера NectarLink будет удалена после перезагрузки ПК.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1435"/>
+        <location filename="rust_strings.h" line="1436"/>
         <source>Another app&apos;s virtual camera is running. Restart your PC to add NectarLink&apos;s.</source>
         <translation>Работает виртуальная камера другого приложения. Перезагрузите ПК, чтобы добавить камеру NectarLink.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1438"/>
+        <location filename="rust_strings.h" line="1439"/>
         <source>Couldn&apos;t get administrator rights for this.</source>
         <translation>Не удалось получить для этого права администратора.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1442"/>
+        <location filename="rust_strings.h" line="1443"/>
         <source>If other apps only show a still image after updating, restart your PC.</source>
         <translation>Если после обновления другие приложения показывают только неподвижное изображение, перезагрузите ПК.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1443"/>
+        <location filename="rust_strings.h" line="1444"/>
         <source>Looping %1 · %2 × %3 · %4 fps</source>
         <translation>Повтор: %1 · %2 × %3 · %4 к/с</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1444"/>
+        <location filename="rust_strings.h" line="1445"/>
         <source>Move NectarLink.app to the Applications folder, then try again.</source>
         <translation>Переместите NectarLink.app в папку «Программы» и попробуйте ещё раз.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1445"/>
+        <location filename="rust_strings.h" line="1446"/>
         <source>Opening video file…</source>
         <translation>Открытие видеофайла…</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1446"/>
+        <location filename="rust_strings.h" line="1447"/>
         <source>PC window</source>
         <translation>Окно ПК</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1447"/>
+        <location filename="rust_strings.h" line="1448"/>
         <source>Phone camera</source>
         <translation>Камера телефона</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1448"/>
+        <location filename="rust_strings.h" line="1449"/>
         <source>Phone screen</source>
         <translation>Экран телефона</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1449"/>
+        <location filename="rust_strings.h" line="1450"/>
         <source>Playing a video file needs Windows&apos; Media Feature Pack. Add it in Settings › System › Optional features.</source>
         <translation>Для воспроизведения видеофайла нужен Media Feature Pack для Windows. Добавьте его в разделе Параметры › Система › Дополнительные компоненты.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1450"/>
+        <location filename="rust_strings.h" line="1451"/>
         <source>Screen mirroring is turned off for this phone.</source>
         <translation>Показ экрана для этого телефона выключен.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1451"/>
+        <location filename="rust_strings.h" line="1452"/>
         <source>Starting camera on %1…</source>
         <translation>Запуск камеры на %1…</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1452"/>
+        <location filename="rust_strings.h" line="1453"/>
         <source>Starting window capture…</source>
         <translation>Запуск захвата окна…</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1453"/>
+        <location filename="rust_strings.h" line="1454"/>
         <source>Stopped reading the video file.</source>
         <translation>Чтение видеофайла остановлено.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1454"/>
+        <location filename="rust_strings.h" line="1455"/>
         <source>Streaming %1 · %2 × %3 · %4 fps</source>
         <translation>Трансляция: %1 · %2 × %3 · %4 к/с</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1455"/>
+        <location filename="rust_strings.h" line="1456"/>
         <source>Streaming %1 × %2 · %3 fps from %4</source>
         <translation>Трансляция %1 × %2 · %3 к/с с %4</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1456"/>
+        <location filename="rust_strings.h" line="1457"/>
         <source>Streaming %1&apos;s screen · %2 × %3 · %4 fps</source>
         <translation>Трансляция экрана %1 · %2 × %3 · %4 к/с</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1457"/>
+        <location filename="rust_strings.h" line="1458"/>
         <source>That file didn&apos;t produce any video frames.</source>
         <translation>В этом файле не нашлось ни одного видеокадра.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1458"/>
+        <location filename="rust_strings.h" line="1459"/>
         <source>That file doesn&apos;t have a video track this PC can read.</source>
         <translation>В этом файле нет видеодорожки, которую может прочитать этот ПК.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1459"/>
+        <location filename="rust_strings.h" line="1460"/>
         <source>That window is no longer open.</source>
         <translation>Это окно больше не открыто.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1460"/>
+        <location filename="rust_strings.h" line="1461"/>
         <source>The camera extension isn&apos;t inside this copy of NectarLink.app.</source>
         <translation>В этой копии NectarLink.app нет расширения камеры.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1461"/>
+        <location filename="rust_strings.h" line="1462"/>
         <source>The camera extension request failed (%1).</source>
         <translation>Запрос расширения камеры не выполнен (%1).</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1462"/>
+        <location filename="rust_strings.h" line="1463"/>
         <source>The camera extension request failed: %1</source>
         <translation>Запрос расширения камеры не выполнен: %1</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1463"/>
+        <location filename="rust_strings.h" line="1464"/>
         <source>The camera extension request was canceled.</source>
         <translation>Запрос расширения камеры отменён.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1464"/>
+        <location filename="rust_strings.h" line="1465"/>
         <source>The camera extension wasn&apos;t approved in time. Click Set up again, then turn on NectarLink Webcam in System Settings › General › Login Items &amp; Extensions › Camera Extensions.</source>
         <translation>Расширение камеры не одобрено вовремя. Нажмите «Настроить» ещё раз, затем включите NectarLink Webcam в разделе Системные настройки › Основные › Объекты входа и расширения › Расширения камеры.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1465"/>
+        <location filename="rust_strings.h" line="1466"/>
         <source>The camera extension will be ready after you restart your Mac.</source>
         <translation>Расширение камеры будет готово после перезагрузки Mac.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1466"/>
+        <location filename="rust_strings.h" line="1467"/>
         <source>The phone isn&apos;t connected.</source>
         <translation>Телефон не подключён.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1467"/>
+        <location filename="rust_strings.h" line="1468"/>
         <source>The selected video file couldn&apos;t be found.</source>
         <translation>Выбранный видеофайл не найден.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1468"/>
+        <location filename="rust_strings.h" line="1469"/>
         <source>The selected window was closed.</source>
         <translation>Выбранное окно было закрыто.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1469"/>
+        <location filename="rust_strings.h" line="1470"/>
         <source>The v4l2loopback module didn&apos;t load. Install it with your package manager, then try again.</source>
         <translation>Модуль v4l2loopback не загрузился. Установите его через менеджер пакетов и попробуйте ещё раз.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1470"/>
+        <location filename="rust_strings.h" line="1471"/>
         <source>The virtual camera couldn&apos;t be removed. Try again.</source>
         <translation>Не удалось удалить виртуальную камеру. Попробуйте ещё раз.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1471"/>
+        <location filename="rust_strings.h" line="1472"/>
         <source>The virtual camera couldn&apos;t be set up. Try again.</source>
         <translation>Не удалось настроить виртуальную камеру. Попробуйте ещё раз.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1472"/>
+        <location filename="rust_strings.h" line="1473"/>
         <source>This PC can&apos;t decode that video file&apos;s format.</source>
         <translation>Этот ПК не может декодировать формат этого видеофайла.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1475"/>
+        <location filename="rust_strings.h" line="1476"/>
         <source>Turn on Screen mirroring and Webcam for this phone.</source>
         <translation>Включите «Экран телефона» и «Веб-камеру» для этого телефона.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1476"/>
+        <location filename="rust_strings.h" line="1477"/>
         <source>Update NectarLink on the phone to use it as a webcam.</source>
         <translation>Обновите NectarLink на телефоне, чтобы использовать его как веб-камеру.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1482"/>
+        <location filename="rust_strings.h" line="1483"/>
         <source>macOS doesn&apos;t let this copy of NectarLink add a camera. It isn&apos;t signed for that.</source>
         <translation>macOS не разрешает этой копии NectarLink добавить камеру. Она для этого не подписана.</translation>
     </message>
@@ -34874,12 +34884,12 @@ What it needs
         <translation type="vanished">Этот ПК не может декодировать видео с камеры телефона.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1473"/>
+        <location filename="rust_strings.h" line="1474"/>
         <source>This copy of NectarLink doesn&apos;t include the camera extension. Install NectarLink from its DMG into the Applications folder.</source>
         <translation>В этой копии NectarLink нет расширения камеры. Установите NectarLink из его DMG в папку «Программы».</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1474"/>
+        <location filename="rust_strings.h" line="1475"/>
         <source>This phone can&apos;t share its screen. Update NectarLink on the phone.</source>
         <translation>Этот телефон не может показывать свой экран. Обновите NectarLink на телефоне.</translation>
     </message>
@@ -34892,27 +34902,27 @@ What it needs
         <translation type="vanished">Чтобы использовать экран этого телефона как веб-камеру, включите для него «Экран телефона» и «Веб-камеру».</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1477"/>
+        <location filename="rust_strings.h" line="1478"/>
         <source>Video file</source>
         <translation>Видеофайл</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1478"/>
+        <location filename="rust_strings.h" line="1479"/>
         <source>Waiting for %1 to share its screen…</source>
         <translation>Ожидание, пока %1 покажет свой экран…</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1479"/>
+        <location filename="rust_strings.h" line="1480"/>
         <source>Waiting for your approval: turn on NectarLink Webcam in System Settings › General › Login Items &amp; Extensions › Camera Extensions.</source>
         <translation>Ожидание вашего одобрения: включите NectarLink Webcam в разделе Системные настройки › Основные › Объекты входа и расширения › Расширения камеры.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1480"/>
+        <location filename="rust_strings.h" line="1481"/>
         <source>Webcam is turned off for this phone.</source>
         <translation>Веб-камера для этого телефона выключена.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1481"/>
+        <location filename="rust_strings.h" line="1482"/>
         <source>Window capture isn&apos;t available on macOS yet.</source>
         <translation>Захват окна в macOS пока недоступен.</translation>
     </message>
@@ -34921,17 +34931,17 @@ What it needs
         <translation type="vanished">macOS не разрешила этой копии NectarLink установить расширение камеры: её подпись или профиль обеспечения не разрешает системные расширения.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1483"/>
+        <location filename="rust_strings.h" line="1484"/>
         <source>macOS rejected the camera extension: %1</source>
         <translation>macOS отклонила расширение камеры: %1</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1484"/>
+        <location filename="rust_strings.h" line="1485"/>
         <source>video file</source>
         <translation>видеофайл</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1485"/>
+        <location filename="rust_strings.h" line="1486"/>
         <source>window</source>
         <translation>окно</translation>
     </message>
@@ -35089,197 +35099,197 @@ What it needs
 <context>
     <name>WifiShare</name>
     <message>
-        <location filename="rust_strings.h" line="1486"/>
+        <location filename="rust_strings.h" line="1487"/>
         <source>%1 already has %2</source>
         <translation>На %1 уже есть %2</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1487"/>
+        <location filename="rust_strings.h" line="1488"/>
         <source>%1 can&apos;t take a network now. Try again later.</source>
         <translation>%1 сейчас не может принять сеть. Попробуйте позже.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1488"/>
+        <location filename="rust_strings.h" line="1489"/>
         <source>%1 couldn&apos;t save it</source>
         <translation>На %1 не удалось сохранить сеть</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1489"/>
+        <location filename="rust_strings.h" line="1490"/>
         <source>%1 didn&apos;t save it</source>
         <translation>На %1 сеть не сохранили</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1490"/>
+        <location filename="rust_strings.h" line="1491"/>
         <source>%1 had already got the password.</source>
         <translation>%1 уже получил пароль.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1491"/>
+        <location filename="rust_strings.h" line="1492"/>
         <source>%1 has %2 now</source>
         <translation>На %1 теперь есть %2</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1492"/>
+        <location filename="rust_strings.h" line="1493"/>
         <source>%1 is on this PC already.</source>
         <translation>Сеть %1 уже есть на этом ПК.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1493"/>
+        <location filename="rust_strings.h" line="1494"/>
         <source>%1 is saved.</source>
         <translation>Сеть %1 сохранена.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1494"/>
+        <location filename="rust_strings.h" line="1495"/>
         <source>%1 is sharing a Wi-Fi network</source>
         <translation>%1 делится сетью Wi-Fi</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1495"/>
+        <location filename="rust_strings.h" line="1496"/>
         <source>%1 isn&apos;t connected any more</source>
         <translation>%1 больше не подключён</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1496"/>
+        <location filename="rust_strings.h" line="1497"/>
         <source>%1 isn&apos;t connected.</source>
         <translation>%1 не подключён.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1497"/>
+        <location filename="rust_strings.h" line="1498"/>
         <source>A work or school network can&apos;t be shared.</source>
         <translation>Рабочей или учебной сетью нельзя поделиться.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1498"/>
+        <location filename="rust_strings.h" line="1499"/>
         <source>Can&apos;t be shared. Add it by hand.</source>
         <translation>Поделиться нельзя. Добавьте вручную.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1499"/>
+        <location filename="rust_strings.h" line="1500"/>
         <source>Connected</source>
         <translation>Подключено</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1500"/>
+        <location filename="rust_strings.h" line="1501"/>
         <source>Couldn&apos;t copy the password.</source>
         <translation>Не удалось скопировать пароль.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1501"/>
+        <location filename="rust_strings.h" line="1502"/>
         <source>Couldn&apos;t reach %1. Try again.</source>
         <translation>Не удалось связаться с %1. Попробуйте ещё раз.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1502"/>
+        <location filename="rust_strings.h" line="1503"/>
         <source>Couldn&apos;t read the password. Type it instead.</source>
         <translation>Не удалось прочитать пароль. Введите его.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1503"/>
+        <location filename="rust_strings.h" line="1504"/>
         <source>Enter the name, and a password of 8 to 63 letters, digits or signs.</source>
         <translation>Введите имя и пароль: от 8 до 63 латинских букв, цифр или знаков.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1504"/>
+        <location filename="rust_strings.h" line="1505"/>
         <source>If NectarLink&apos;s notifications are off there, turn them on and share it again.</source>
         <translation>Если уведомления NectarLink там выключены, включите их и поделитесь сетью ещё раз.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1505"/>
+        <location filename="rust_strings.h" line="1506"/>
         <source>It got the password, but says it didn&apos;t save it.</source>
         <translation>Устройство получило пароль, но сообщает, что не сохранило его.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1506"/>
+        <location filename="rust_strings.h" line="1507"/>
         <source>It hasn&apos;t said whether it saved it.</source>
         <translation>Неизвестно, сохранена ли сеть.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1507"/>
+        <location filename="rust_strings.h" line="1508"/>
         <source>It stays there until someone removes it.</source>
         <translation>Она останется там, пока её не удалят.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1508"/>
+        <location filename="rust_strings.h" line="1509"/>
         <source>Joined %1.</source>
         <translation>Подключено к %1.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1509"/>
+        <location filename="rust_strings.h" line="1510"/>
         <source>No answer from %1</source>
         <translation>%1 не отвечает</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1510"/>
+        <location filename="rust_strings.h" line="1511"/>
         <source>No password</source>
         <translation>Без пароля</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1511"/>
+        <location filename="rust_strings.h" line="1512"/>
         <source>Nothing was changed.</source>
         <translation>Ничего не изменилось.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1512"/>
+        <location filename="rust_strings.h" line="1513"/>
         <source>Open NectarLink to answer.</source>
         <translation>Откройте NectarLink, чтобы ответить.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1513"/>
+        <location filename="rust_strings.h" line="1514"/>
         <source>Password copied. It leaves the clipboard in a minute.</source>
         <translation>Пароль скопирован. Через минуту он исчезнет из буфера обмена.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1514"/>
+        <location filename="rust_strings.h" line="1515"/>
         <source>Saved %1, but couldn&apos;t join it: it&apos;s out of reach, or the password is wrong.</source>
         <translation>Сеть %1 сохранена, но подключиться не удалось: она вне зоны действия или пароль неверный.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1515"/>
+        <location filename="rust_strings.h" line="1516"/>
         <source>Sent to %1</source>
         <translation>Отправлено на %1</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1516"/>
+        <location filename="rust_strings.h" line="1517"/>
         <source>That didn&apos;t work. Share it again from %1.</source>
         <translation>Не получилось. Поделитесь ещё раз с %1.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1517"/>
+        <location filename="rust_strings.h" line="1518"/>
         <source>The password wasn&apos;t sent.</source>
         <translation>Пароль не отправлен.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1518"/>
+        <location filename="rust_strings.h" line="1519"/>
         <source>This PC can&apos;t save it. Pick %1 in its Wi-Fi list.</source>
         <translation>Этот ПК не может её сохранить. Выберите %1 в его списке Wi-Fi.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1519"/>
+        <location filename="rust_strings.h" line="1520"/>
         <source>This PC can&apos;t use WPA3, which %1 needs.</source>
         <translation>Этот ПК не поддерживает WPA3, а он нужен для %1.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1520"/>
+        <location filename="rust_strings.h" line="1521"/>
         <source>This PC kept its own %1, which has other security. If the new one is right, remove the old one first.</source>
         <translation>Этот ПК оставил свою сеть %1 с другой защитой. Если верна новая, сначала удалите старую.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1521"/>
+        <location filename="rust_strings.h" line="1522"/>
         <source>To share %1 with %2</source>
         <translation>Чтобы поделиться %1 с %2</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1522"/>
+        <location filename="rust_strings.h" line="1523"/>
         <source>Turned off on %1.</source>
         <translation>Выключено на %1.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1523"/>
+        <location filename="rust_strings.h" line="1524"/>
         <source>Turned off on this PC.</source>
         <translation>Выключено на этом ПК.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1524"/>
+        <location filename="rust_strings.h" line="1525"/>
         <source>Update NectarLink on %1.</source>
         <translation>Обновите NectarLink на %1.</translation>
     </message>

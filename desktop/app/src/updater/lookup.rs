@@ -5,7 +5,7 @@ use super::*;
 
 /// The newest build for this install's channel, if it's newer than this one.
 pub(super) fn latest() -> Result<Option<Update>, String> {
-    latest_for(channel(), env!("CARGO_PKG_VERSION"), &mut feed::Again::default())
+    latest_for(channel(), crate::version::CURRENT, &mut feed::Again::default())
 }
 
 /// [`latest`] for the update task and the elevated update. When neither place can be reached, as
@@ -14,12 +14,20 @@ pub(super) fn latest() -> Result<Option<Update>, String> {
 /// window open, so it gives the places seconds at first, and the usual time only when there's
 /// nothing left to go by.
 pub(super) fn latest_or_left() -> Result<Option<Update>, String> {
-    let current = env!("CARGO_PKG_VERSION");
+    let current = crate::version::CURRENT;
     let mut again = feed::Again::soon();
     let soon = latest_for(channel(), current, &mut again);
     let left = || -> Result<Update, String> {
         let dir = existing_staging_dir().ok_or("no download folder")?;
-        left_update(&dir, channel(), current, install_suffixes(), nectarlink_feed_signature::PINNED)
+        let keys = nectarlink_feed_signature::PINNED;
+        left_update(
+            &dir,
+            channel(),
+            current,
+            install_suffixes(),
+            keys,
+            nectarlink_core::distribution::SINGLE_FEED,
+        )
     };
     or_left(soon, again.answered(), left, latest)
 }
@@ -57,9 +65,10 @@ pub(super) fn left_update(
     current: &str,
     suffixes: &[&str],
     keys: &[nectarlink_feed_signature::PublicKeys<'_>],
+    single_feed: bool,
 ) -> Result<Update, String> {
     let signed = read_left_feed(dir).map_err(|e| format!("no feed: {e}"))?;
-    let found = feed::read_left(&signed, feeds_for(channel), keys)?;
+    let found = feed::read_left(&signed, feeds_for(channel), keys, single_feed)?;
     let update = feed_update_for(&found, current, suffixes).ok_or("nothing newer for this PC")?;
     if !holds_installer(dir, &update).map_err(|e| format!("no installer: {e}"))? {
         return Err("not the installer its feed names".into());
@@ -111,8 +120,10 @@ fn latest_for(channel: Channel, current: &str, again: &mut feed::Again) -> Resul
 /// Where an update's notes are: the project's page on GitHub, and nowhere
 /// else, whatever the feed or the API says.
 pub(super) fn notes_url(given: &str) -> String {
-    const PROJECT: &str = "https://github.com/thtbee/nectarlink/";
+    use nectarlink_core::distribution::PROJECT;
     let safe = given.starts_with(PROJECT)
+        && !given.contains("..")
+        && !given.contains('%')
         && given.len() <= 512
         && given.chars().all(|c| c.is_ascii_graphic() && !matches!(c, '"' | '<' | '>' | '\\'));
     if safe { given.to_owned() } else { format!("{PROJECT}releases") }
@@ -126,15 +137,16 @@ fn feed_update(found: &feed::Feed, current: &str) -> Option<Update> {
 
 /// [`feed_update`], for an install that takes `suffixes`, best first.
 pub(super) fn feed_update_for(found: &feed::Feed, current: &str, suffixes: &[&str]) -> Option<Update> {
-    if !is_newer(&found.version, current) {
-        return None;
-    }
     let file =
         suffixes.iter().find_map(|suffix| found.files.iter().find(|f| is_installer_name(&f.name, suffix)))?;
+    let version = file.version.as_ref().unwrap_or(&found.version);
+    if !is_newer(version, current) {
+        return None;
+    }
     Some(Update {
-        version: found.version.clone(),
+        version: version.clone(),
         name: found.name.clone(),
-        notes_url: notes_url(&found.notes),
+        notes_url: notes_url(file.notes.as_ref().unwrap_or(&found.notes)),
         installer_url: file.url.clone(),
         installer_name: file.name.clone(),
         sha256: file.sha256.clone(),

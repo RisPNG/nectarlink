@@ -44,7 +44,7 @@ pub(super) fn install_with_task(mut shown: bool) -> Result<(), NotInstalled> {
         return Err(format!("couldn't note the attempt: {e}").into());
     }
     let log_before = update_log();
-    let open_again = |shown| spawn_relauncher(&exe, env!("CARGO_PKG_VERSION"), shown, RELAUNCHER_READY);
+    let open_again = |shown| spawn_relauncher(&exe, crate::version::CURRENT, shown, RELAUNCHER_READY);
     open_again(shown)?;
     if shown {
         crate::bridge::updater::handed_over();
@@ -167,7 +167,7 @@ pub fn make_way(reopen: bool) {
         // This copy quits either way, and PowerShell may take its time to start.
         let started = std::env::current_exe()
             .map_err(|e| e.to_string())
-            .and_then(|exe| relauncher(&exe, env!("CARGO_PKG_VERSION"), false))
+            .and_then(|exe| relauncher(&exe, crate::version::CURRENT, false))
             .and_then(|mut relauncher| relauncher.spawn().map(drop).map_err(|e| e.to_string()));
         if let Err(e) = started {
             tracing::warn!(error = e, "nothing opens this copy again after the update");
@@ -548,7 +548,7 @@ fn install_latest(log: &dyn Fn(&str), open_after: bool, goes_on: &dyn Fn() -> bo
             return ServiceExit::Check.code();
         }
     };
-    if let Err(why) = service_accepts(&update, channel(), env!("CARGO_PKG_VERSION")) {
+    if let Err(why) = service_accepts(&update, channel(), crate::version::CURRENT) {
         log(&format!("{} not installed: {why}", update.version));
         return ServiceExit::Refused.code();
     }
