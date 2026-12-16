@@ -28095,6 +28095,11 @@ What it needs
         <source>Makes this PC&apos;s sound fuller and a little louder on a phone&apos;s own speaker. Leave it off for headphones.</source>
         <translation>讓這台電腦的聲音在手機內建喇叭上更飽滿、音量略大。使用耳機時請保持關閉。</translation>
     </message>
+    <message>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="83"/>
+        <source>Checks %1 for updates and tells your phone.</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>SettingsSearch</name>

@@ -28152,6 +28152,11 @@ O que precisa
         <source>Makes this PC&apos;s sound fuller and a little louder on a phone&apos;s own speaker. Leave it off for headphones.</source>
         <translation>Deixa o som deste PC mais encorpado e um pouco mais alto no alto-falante do celular. Deixe desativado para fones de ouvido.</translation>
     </message>
+    <message>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="83"/>
+        <source>Checks %1 for updates and tells your phone.</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>SettingsSearch</name>
