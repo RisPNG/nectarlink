@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Tests install.sh and the package scripts without building the app: makes
-# the .deb, .rpm and tarball around a stand-in program (/bin/true), then has
+# the .deb, .rpm and tarball around a stand-in program, then has
 # install.sh install and remove them in clean containers, as root on Ubuntu
 # 24.04, Fedora 40 and Arch, and as a user without sudo; then once more as if
 # on 64-bit ARM, where it must take the aarch64 files.
 #
-# Needs dpkg-deb, rpmbuild, readelf, Qt lrelease, Python 3 and docker
+# Needs a C compiler, dpkg-deb, rpmbuild, readelf, Qt lrelease, Python 3 and docker
 # (or podman: DOCKER=podman).
 
 set -euo pipefail
@@ -19,7 +19,16 @@ DIST="${WORK}/dist"
 mkdir -p "${DIST}" "${WORK}/qt"/{lib,plugins,qml}
 
 # A private Qt that's empty, so the packages need no Qt from the system.
-cp /bin/true "${WORK}/nectarlink-desktop"
+export REPO_ROOT
+REPO_ROOT="$(cd "${SCRIPT_DIR}/../../.." && pwd)"
+export VERSION=9.9.9
+# shellcheck source=/dev/null
+source "${SCRIPT_DIR}/package-version.sh"
+# The RPM builder reads the executable's glibc symbols.
+cc -x c -o "$WORK/nectarlink-desktop" - <<EOF
+#include <stdio.h>
+int main(void) { puts("nectarlink-desktop $DISPLAY_VERSION"); return 0; }
+EOF
 # The CLI beside it, which build-deb.sh packages with the node's units (#731).
 cp /bin/true "${WORK}/nectarlink"
 printf '%s\n' 'stale catalogue' > "${WORK}/nectarlink_xx.qm"
@@ -47,11 +56,13 @@ done
 IBUS_PLUGIN=plugins/platforminputcontexts/libibusplatforminputcontextplugin.so
 printf '%s\n' 'stand-in notices' > "${WORK}/notices.txt"
 
-export BIN_PATH="${WORK}/nectarlink-desktop" QMAKE="${WORK}/qmake" OUT_DIR="${DIST}" VERSION=9.9.9
+export BIN_PATH="${WORK}/nectarlink-desktop" QMAKE="${WORK}/qmake" OUT_DIR="${DIST}"
 export NOTICES="${WORK}/notices.txt"
 "${SCRIPT_DIR}/build-deb.sh" >/dev/null
 "${SCRIPT_DIR}/build-rpm.sh" >/dev/null
 "${SCRIPT_DIR}/build-tarball.sh" >/dev/null
+test "$(dpkg-deb -f "${DIST}/nectarlink_9.9.9_$(dpkg --print-architecture).deb" Version)" = "$PKG_VERSION"
+test "$(rpm -qp --queryformat '%{VERSION}' "${DIST}"/nectarlink-9.9.9-1.*.rpm)" = "$PKG_VERSION"
 # A clean build must generate and ship Brazilian Portuguese, rather than
 # depend on .qm files left over from a previous release build.
 dpkg-deb -x "${DIST}/nectarlink_9.9.9_$(dpkg --print-architecture).deb" "${WORK}/deb-content"

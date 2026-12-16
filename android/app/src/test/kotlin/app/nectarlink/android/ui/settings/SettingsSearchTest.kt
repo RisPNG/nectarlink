@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.nectarlink.android.ui.settings
 
+import app.nectarlink.android.BuildConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -125,6 +126,8 @@ class SettingsSearchTest {
         }
         // Only the GitHub build updates itself.
         assertTrue(SettingRow.UPDATE_CHECK in github)
+        assertEquals(!BuildConfig.SINGLE_FEED, SettingRow.UPDATE_CHANNEL in github)
+        assertEquals(!BuildConfig.SINGLE_FEED, search("Nightly", GITHUB).any { it.row == SettingRow.UPDATE_CHANNEL })
         assertFalse(SettingRow.UPDATE_CHECK in fdroid)
         // Search follows: Play doesn't find GitHub, GitHub finds it.
         assertTrue(search("github", PLAY).none { it.row == SettingRow.GITHUB })

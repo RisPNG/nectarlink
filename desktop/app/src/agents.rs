@@ -450,7 +450,7 @@ fn error_response(e: ActionError) -> (u16, &'static str, Value) {
 fn status(gateway: &Gateway, c: &Client) -> Value {
     let switches = gateway.switches();
     json!({
-        "version": env!("CARGO_PKG_VERSION"),
+        "version": crate::version::CURRENT,
         "agent": c.label,
         "name": c.display_name,
         "grants": c.grants_text(),

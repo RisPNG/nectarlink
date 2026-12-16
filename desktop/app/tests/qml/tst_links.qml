@@ -14,6 +14,11 @@ TestCase {
         compare(Links.url("repo"), "https://github.com/thtbee/nectarlink")
     }
 
+    function test_release_links_follow_the_build() {
+        compare(Links.url("releases"), AppController.releasesUrl)
+        compare(Links.url("latestRelease"), AppController.releasesUrl + "/latest")
+    }
+
     function test_an_unknown_key_opens_nothing() {
         compare(Links.url("https://evil.example"), "")
         ignoreWarning(/Links: not opening/)

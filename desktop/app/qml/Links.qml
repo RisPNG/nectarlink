@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 pragma Singleton
 import QtQuick
+import app.nectarlink
 
 // Every link the app itself opens, in one place and nowhere else: never in
 // a translation, a setting or anything that arrives over the network, so
@@ -13,8 +14,6 @@ QtObject {
     readonly property string x: "https://x.com/thtbee_"
     readonly property string donate: "https://buymeacoffee.com/thtbee_"
     readonly property string repo: "https://github.com/thtbee/nectarlink"
-    readonly property string releases: "https://github.com/thtbee/nectarlink/releases"
-    readonly property string latestRelease: "https://github.com/thtbee/nectarlink/releases/latest"
     readonly property string privacy: "https://github.com/thtbee/nectarlink/blob/main/docs/guide/privacy-and-security.md"
     readonly property string androidSdkTerms: "https://developer.android.com/studio/terms"
     readonly property string oemUsb: "https://developer.android.com/studio/run/oem-usb"
@@ -29,8 +28,9 @@ QtObject {
         case "x": return x
         case "donate": return donate
         case "repo": return repo
-        case "releases": return releases
-        case "latestRelease": return latestRelease
+        // Setup also opens the privacy link, before the app controller is available.
+        case "releases": return AppController.releasesUrl
+        case "latestRelease": return AppController.releasesUrl + "/latest"
         case "privacy": return privacy
         case "androidSdkTerms": return androidSdkTerms
         case "oemUsb": return oemUsb

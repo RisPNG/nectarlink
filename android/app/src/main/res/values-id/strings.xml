@@ -325,6 +325,9 @@
     <string name="update_auto_text">Versi baru dari GitHub diinstal di latar belakang.</string>
     <string name="update_check_auto_title">Periksa pembaruan otomatis</string>
     <string name="update_check_auto_text">Mencari versi baru di GitHub sekali sehari, atau setiap jam di Nightly.</string>
+    <string name="update_check_daily">Memeriksa pembaruan di %1$s di GitHub sekali sehari.</string>
+    <string name="update_no_apk">Belum ada paket Android yang tersedia.</string>
+    <string name="update_unavailable">Tidak dapat memuat atau memverifikasi daftar pembaruan. Coba lagi nanti.</string>
     <string name="update_nightly">Nightly %1$d</string>
     <string name="update_nightly_named">Nightly %1$d (%2$s)</string>
     <string name="update_channel_title">Kanal pembaruan</string>
