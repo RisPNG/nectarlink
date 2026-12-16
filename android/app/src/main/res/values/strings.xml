@@ -1610,6 +1610,9 @@
     <string name="update_auto_text">New versions from GitHub install in the background.</string>
     <string name="update_check_auto_title">Check for updates automatically</string>
     <string name="update_check_auto_text">Looks for a new version on GitHub once a day, or every hour on Nightly.</string>
+    <string name="update_check_daily">Checks %1$s on GitHub once a day.</string>
+    <string name="update_no_apk">No Android package is available yet.</string>
+    <string name="update_unavailable">Couldn’t load or verify the update list. Try again later.</string>
     <string name="update_nightly">Nightly %1$d</string>
     <string name="update_nightly_named">Nightly %1$d (%2$s)</string>
     <string name="update_channel_title">Update channel</string>

@@ -13,12 +13,16 @@ fn dir() -> &'static Path {
 
 #[test]
 fn the_links_are_pinned() {
+    use nectarlink_core::distribution::{RELEASES, SINGLE_FEED};
+    assert_eq!(
+        crate::setup::ANDROID_URL,
+        if SINGLE_FEED { RELEASES.to_owned() } else { format!("{RELEASES}/latest") }
+    );
     for (key, url) in [
         ("discord", "https://nectarlink.org/discord"),
         ("x", "https://x.com/thtbee_"),
         ("donate", "https://buymeacoffee.com/thtbee_"),
         ("repo", "https://github.com/thtbee/nectarlink"),
-        ("releases", "https://github.com/thtbee/nectarlink/releases"),
     ] {
         let line = format!("readonly property string {key}: \"{url}\"");
         assert!(LINKS.contains(&line), "{key} must be {url}");
