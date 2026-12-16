@@ -1573,6 +1573,9 @@
     <string name="update_auto_text">تُثبَّت الإصدارات الجديدة من GitHub في الخلفية عبر Wi-Fi. وعند استخدام بيانات الجوّال يصلك إشعار.</string>
     <string name="update_check_auto_title">التحقق من التحديثات تلقائيًا</string>
     <string name="update_check_auto_text">يبحث عن إصدار جديد على GitHub مرة يوميًا، أو كل ساعة على Nightly.</string>
+    <string name="update_check_daily">يتحقق من وجود تحديثات في %1$s على GitHub مرة يوميًا.</string>
+    <string name="update_no_apk">لا توجد حزمة Android متاحة حتى الآن.</string>
+    <string name="update_unavailable">تعذر تحميل قائمة التحديثات أو التحقق منها. حاول مرة أخرى لاحقًا.</string>
     <string name="update_nightly">Nightly %1$d</string>
     <string name="update_nightly_named">Nightly %1$d (%2$s)</string>
     <string name="update_channel_title">قناة التحديث</string>

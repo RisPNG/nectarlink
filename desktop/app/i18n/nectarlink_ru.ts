@@ -23758,7 +23758,7 @@ What it needs
     <message>
         <location filename="../qml/components/SettingsUpdatesSection.qml" line="57"/>
         <location filename="../qml/components/SettingsUpdatesSection.qml" line="81"/>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="86"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="88"/>
         <source>Check for updates</source>
         <translation>Проверять обновления</translation>
     </message>
@@ -23783,18 +23783,23 @@ What it needs
         <translation>Что изменилось с последнего обновления.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="97"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="83"/>
+        <source>Checks %1 for updates and tells your phone.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="99"/>
         <source>A new build every so often, with the latest fixes and features, and sometimes new bugs. Back on Stable, this PC keeps its build until the next release is newer.</source>
         <translation>Время от времени новая сборка с последними исправлениями и функциями, а иногда и с новыми ошибками. После возврата на Stable этот ПК сохранит свою сборку, пока следующий выпуск не станет новее.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="100"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="102"/>
         <source>It&apos;s the same for everyone who uses NectarLink on this PC.</source>
         <translation>Он общий для всех, кто пользуется NectarLink на этом ПК.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="117"/>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="122"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="119"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="124"/>
         <source>Install updates automatically</source>
         <translation>Устанавливать обновления автоматически</translation>
     </message>
@@ -23822,12 +23827,12 @@ What it needs
         <translation>Ещё не проверялось.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="119"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="121"/>
         <source>Another account on this PC turned this off for everyone.</source>
         <translation>Другая учётная запись на этом ПК отключила это для всех.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="120"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="122"/>
         <source>When nobody is using the PC and nothing is in progress.</source>
         <translation>Когда ПК никто не использует и ничего не выполняется.</translation>
     </message>
@@ -24212,12 +24217,12 @@ What it needs
         <translation type="vanished">Ищет новую сборку раз в пару часов и сообщает телефону.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="84"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="86"/>
         <source>Looks for a new release twice a day, and tells your phone.</source>
         <translation>Ищет новый выпуск дважды в день и сообщает телефону.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="95"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="97"/>
         <source>Update channel</source>
         <translation>Канал обновлений</translation>
     </message>
@@ -24226,17 +24231,17 @@ What it needs
         <translation type="vanished">Новейшая сборка раз в пару часов, с последними исправлениями и функциями, а иногда и с новыми ошибками. При возврате на Stable этот ПК оставит свою сборку, пока следующий выпуск не будет новее.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="98"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="100"/>
         <source>Releases, tested and less often.</source>
         <translation>Выпуски: проверенные и реже.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="104"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="106"/>
         <source>Stable</source>
         <translation>Stable</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="105"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="107"/>
         <source>Nightly</source>
         <translation>Nightly</translation>
     </message>
@@ -25739,7 +25744,7 @@ What it needs
         <translation>Порт локального API автоматизации</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="83"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="85"/>
         <source>Looks for a new build every hour, and tells your phone.</source>
         <translation>Ищет новую сборку каждый час и сообщает телефону.</translation>
     </message>

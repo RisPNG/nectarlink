@@ -1540,6 +1540,9 @@
     <string name="update_auto_text">来自 GitHub 的新版本会通过 Wi-Fi 在后台安装。使用移动数据时会以通知提醒你。</string>
     <string name="update_check_auto_title">自动检查更新</string>
     <string name="update_check_auto_text">每天在 GitHub 上查找一次新版本，Nightly 渠道每小时一次。</string>
+    <string name="update_check_daily">每天在 GitHub 的 %1$s 上检查一次更新。</string>
+    <string name="update_no_apk">尚未提供 Android 安装包。</string>
+    <string name="update_unavailable">无法加载或验证更新列表。请稍后再试。</string>
     <string name="update_nightly">Nightly %1$d</string>
     <string name="update_nightly_named">Nightly %1$d（%2$s）</string>
     <string name="update_channel_title">更新渠道</string>

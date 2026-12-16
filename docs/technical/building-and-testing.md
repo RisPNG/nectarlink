@@ -208,6 +208,23 @@ Artifacts are written to `target/package/`:
 - `target/package/Nectarlink/` (staged portable directory)
 - `target/package/Nectarlink-<version>-x64-setup.exe` or `Nectarlink-<version>-arm64-setup.exe` (NSIS installer when `makensis.exe` is installed)
 
+### 7. Signed distribution updates
+
+The [distribution settings](../../distribution.properties) select the GitHub repository at build time. Build 0 keeps the standard Stable and Nightly channels. For a separate distribution, set the repository to its owner and name, pin its own public keys in [the verifier](../../core/nectarlink-feed-signature/src/lib.rs), and start at build 1. Increase the build number for every new release, including after a change of base version. Keep the release version in Cargo.toml. For example, build 12 of 0.1.7 reports 0.1.7+build.12. The version in the package filename stays 0.1.7. Commit these settings before building all the packages for that release.
+
+Windows, Linux, and the GitHub Android release build check the signed file at `channels/stable.sig.json` on the configured repository. A manual check works with automatic checks off. Windows can install through its scheduled task while idle. On Linux a user can enable automatic installation for their own writable AppImage or a tarball installed under their data directory. System packages require approval, and external package managers keep control of their installs. Android may ask for installation permission or confirmation. Keep the APK signing key consistent across releases. Debug APKs do not update themselves, and local release APKs signed with a debug key are for testing only.
+
+Build the [feed signer](../../core/nectarlink-feed-signature/src/main.rs) and set `FEED_SIGNING_KEY` for the signing process. Use the signer built from a trusted checkout with the distribution's public key. Publish a full GitHub release tagged `v0.1.7` or `v0.1.7-canary.0123abcd`, substituting the actual version and short commit. Run the following from the same checkout, listing the original, trusted local packages uploaded to that release. The [publisher](../../.github/scripts/distribution_feed.py) checks the GitHub hashes and file sizes, verifies the previous signature, and retains earlier packages for platforms omitted from the release.
+
+When publishing an APK, put the Android SDK build tools on PATH and pass the SHA-256 fingerprint of the trusted release certificate in hex. The publisher checks the APK version, signing certificate, and both supported architectures. Leave out the certificate argument for desktop-only releases.
+
+```sh
+cargo build --locked --release -p nectarlink-feed-signature
+python .github/scripts/distribution_feed.py --publish --apk-certificate-sha256 "$APK_CERT_SHA256" v0.1.7-canary.0123abcd dist/Nectarlink-0.1.7-x64-setup.exe dist/Nectarlink-0.1.7-android.apk
+```
+
+For the first release, use `--initial` in place of `--publish` and commit the resulting `target/stable.sig.json` at the root of a new `channels` branch. To start from a verified unnumbered release before build 1, use `--bootstrap` instead. Keep that branch separate from the application source. For later releases, omit `--publish` to preview the signed file locally. Only the signed list makes a package eligible for installation. The apps reject unsigned, replayed, and expired distribution feeds. If there has been no new release, use `--refresh --publish` with the same tag and unchanged packages before the 180-day expiry.
+
 ## Running the Test Suites
 
 ### Full Pre-Commit Verification (`scripts/check.ps1`)

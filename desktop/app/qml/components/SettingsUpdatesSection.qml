@@ -79,7 +79,9 @@ SettingsSection {
                 visible: Updater.canUpdate
                 iconPath: Icons.refresh
                 title: qsTranslate("SettingsPage", "Check for updates")
-                description: Preferences.updateChannel === "nightly"
+                description: AppController.singleFeed
+                             ? qsTranslate("SettingsPage", "Checks %1 for updates and tells your phone.").arg(Links.url("releases"))
+                             : Preferences.updateChannel === "nightly"
                              ? qsTranslate("SettingsPage", "Looks for a new build every hour, and tells your phone.")
                              : qsTranslate("SettingsPage", "Looks for a new release twice a day, and tells your phone.")
                 Toggle {
@@ -90,7 +92,7 @@ SettingsSection {
             }
             ListRow {
                 width: parent.width
-                visible: Updater.canUpdate
+                visible: Updater.canUpdate && !AppController.singleFeed
                 iconPath: StrokeIcons.moon
                 title: qsTranslate("SettingsPage", "Update channel")
                 description: (Preferences.updateChannel === "nightly"

@@ -659,7 +659,8 @@ fn crc32(data: &[u8]) -> u32 {
 fn latest_apk() -> Result<(String, crate::feed::FeedFile), String> {
     let channel = crate::updater::channel();
     let feed = crate::feed::fetch(channel)?.ok_or("no release feed")?;
-    if too_old(&feed.version, channel, env!("CARGO_PKG_VERSION")) {
+    // A new PC release can carry forward the last signed APK. Check the feed against the PC and the APK against the phone.
+    if too_old(&feed.version, channel, crate::version::CURRENT) {
         return Err(format!("the release feed offers {}, older than this app", feed.version));
     }
     let file = feed
@@ -667,7 +668,7 @@ fn latest_apk() -> Result<(String, crate::feed::FeedFile), String> {
         .into_iter()
         .find(|f| f.name.ends_with("-android.apk"))
         .ok_or("no phone app in the release")?;
-    Ok((feed.version, file))
+    Ok((file.version.clone().unwrap_or(feed.version), file))
 }
 
 /// Whether a feed offering `offered` on `channel` is older than this PC app,
@@ -681,6 +682,9 @@ fn too_old(offered: &str, channel: version::Channel, current: &str) -> bool {
 /// The phone app, downloaded (or already here) and checked. Older ones go.
 fn phone_app(serial: &str) -> Result<(String, PathBuf), Problem> {
     let (version, file) = latest_apk().map_err(Problem::Download)?;
+    if installed_version(serial).is_some_and(|installed| version::is_newer(&installed, &version)) {
+        return Err(Problem::Newer);
+    }
     let data = data_dir().ok_or_else(|| Problem::Download("no data folder".into()))?;
     let dir = data.join("cache").join("phone-app");
     std::fs::create_dir_all(&dir).map_err(|e| Problem::Download(e.to_string()))?;
@@ -1008,6 +1012,8 @@ mod tests {
 
     #[test]
     fn an_older_app_on_the_phone_is_outdated() {
+        assert!(is_outdated("0.1.7+build.8", "0.1.7+build.9"));
+        assert!(!is_outdated("0.1.7+build.10", "0.1.7+build.9"));
         assert!(is_outdated("0.1.5", "0.1.6"));
         assert!(is_outdated("0.1.6-nightly.9", "0.1.6-nightly.10"));
         assert!(!is_outdated("0.1.6", "0.1.6"));

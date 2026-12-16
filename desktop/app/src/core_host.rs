@@ -603,7 +603,7 @@ async fn run(data_dir: PathBuf, platform: Arc<dyn Platform>) {
         crate::settings::set_own_name(settings.own_name.clone());
         crate::settings::set_received_folder(settings.received_folder.clone());
         use_received_folder();
-        let mut config = NodeConfig::new(&data_dir, this_device(), env!("CARGO_PKG_VERSION"));
+        let mut config = NodeConfig::new(&data_dir, this_device(), crate::version::CURRENT);
         config.account = this_account(&data_dir);
         config.downloads_dir = Some(downloads_dir());
         config.adb_server = adb_enabled().then(nectarlink_core::configured_adb_server);

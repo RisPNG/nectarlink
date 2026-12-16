@@ -11,6 +11,11 @@ plugins {
 val appVersion: String = rootProject.file("../Cargo.toml").readLines()
     .first { it.startsWith("version = ") }
     .substringAfter('"').substringBefore('"')
+val distribution = Properties().apply { rootProject.file("../distribution.properties").reader().use { load(it) } }
+val repository = distribution.getProperty("repository")
+val distributionBuild = distribution.getProperty("build").toInt()
+require(repository.matches(Regex("""[\w.-]+/[\w.-]+""")) && distributionBuild >= 0) { "Invalid distribution.properties" }
+
 /**
  * Every build must have a larger code than the last one it updates. 1.2.3 → 10203999,
  * and its nightlies 1.2.3-nightly.N → 10203000 + N, between the release before and
@@ -83,6 +88,8 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         versionCode = appVersionCode
         versionName = appVersion
+        buildConfigField("String", "REPOSITORY", "\"$repository\"")
+        buildConfigField("boolean", "SINGLE_FEED", "false")
         // Only those ABIs go into the APK. JNA, Conscrypt and others bring native
         // libraries for more (x86, mips), which can't run the app without the core.
         ndk { abiFilters += rustAbis }
@@ -151,6 +158,12 @@ android {
         create("github") {
             dimension = "store"
             isDefault = true
+            if (distributionBuild > 0) {
+                require('-' !in appVersion && '+' !in appVersion) { "A distribution build needs a release version" }
+                versionName = "$appVersion+build.$distributionBuild"
+                versionCode = Math.addExact(appVersionCode, distributionBuild)
+                buildConfigField("boolean", "SINGLE_FEED", "true")
+            }
             buildConfigField("String", "STORE", "\"github\"")
             buildConfigField("boolean", "PLAY", "false")
             buildConfigField("String", "STORE_PAGE", "\"\"")
@@ -409,7 +422,7 @@ androidComponents {
         val cargo = tasks.register<CargoNdkBuild>("cargoNdkBuild$suffix") {
             description = "Builds the Rust core for Android."
             cargoBinary.set(cargoCommand)
-            inputs.files(workspaceDir.file("Cargo.toml"), workspaceDir.file("rust-toolchain.toml"))
+            inputs.files(workspaceDir.file("Cargo.toml"), workspaceDir.file("rust-toolchain.toml"), workspaceDir.file("distribution.properties"))
                 .withPathSensitivity(PathSensitivity.RELATIVE)
             inputs.dir(workspaceDir.dir("third_party/iroh-mdns-address-lookup"))
                 .withPathSensitivity(PathSensitivity.RELATIVE)
