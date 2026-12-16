@@ -26,7 +26,8 @@ jobs:
   stable:
     name: Point the stable feed at the release
     # Releases only; nightlies point the nightly feed themselves.
-    if: github.event_name == 'workflow_dispatch' || !github.event.release.prerelease
+    # RisPNG signs the local packages from canary with distribution_feed.py (dev/README.md).
+    if: github.repository != 'RisPNG/nectarlink' && (github.event_name == 'workflow_dispatch' || !github.event.release.prerelease)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # Holds FEED_SIGNING_KEY, for main and release tags only.

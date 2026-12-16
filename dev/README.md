@@ -41,3 +41,28 @@ mise exec -- git merge-base --is-ancestor "refs/heads/$topic" refs/heads/canary 
 
 - To bring in upstream changes, fetch `upstream` and merge `upstream/main` into `canary`. Resolve conflicts in `canary`, verify the result, and push it to `origin`.
 - Keep fork maintenance, including this policy, in `canary`. Base any review branch for fork maintenance on `canary` and merge it back there.
+
+## Publish an update
+
+The clients follow [the signed feed](https://github.com/RisPNG/nectarlink/blob/channels/stable.sig.json). The `channels` branch contains release metadata only. The initial feed describes the Windows x64 package from `v0.1.7-canary.3e45e272`. Build 1 of 0.1.7 is newer.
+
+1. Increase `build` in [distribution.properties](../distribution.properties) for each new release after build 1, even when the base version changes. Commit it in `canary` before building. Build every new package from the same commit. See [Signed distribution updates](../docs/technical/building-and-testing.md#7-signed-distribution-updates).
+2. Publish a full release on `RisPNG/nectarlink` tagged `v<version>-canary.<first eight commit digits>`. Use the base version in the package filenames. Include the checksums and installer script when publishing Linux packages. For Android, use the GitHub release variant with both supported architectures and the same release keystore every time. Never upload a debug-signed APK.
+3. Sign the trusted local files after upload, from the tagged checkout. The example below uses the signing identity on the maintainer's Windows profile. Replace the example tag and file list with the actual release. Include only the newly built packages. The publisher checks the uploaded hashes and keeps earlier offers for all other platforms. Use the command without `--publish` to preview the signed file in `target/stable.sig.json`.
+
+```powershell
+mise exec -- cargo build --locked --release -p nectarlink-feed-signature
+$signing = Join-Path $env:LOCALAPPDATA 'RisPNG\NectarLink-signing'
+$secret = Get-Content -LiteralPath "$signing\feed-key.dpapi" | ConvertTo-SecureString
+try {
+    $env:FEED_SIGNING_KEY = [Net.NetworkCredential]::new('', $secret).Password
+    mise exec -- python -B .github/scripts/distribution_feed.py --publish v0.1.7-canary.0123abcd target/package/Nectarlink-0.1.7-x64-setup.exe
+} finally {
+    Remove-Item Env:FEED_SIGNING_KEY
+    $secret.Dispose()
+}
+```
+
+For Android, set `NECTARLINK_KEYSTORE` to `android-release.p12` in the same signing directory. Load `android-password.dpapi` into `NECTARLINK_KEYSTORE_PASSWORD` for the build as above and clear it afterwards. Put the Android SDK build tools on PATH and pass `--apk-certificate-sha256 20383F80E9F8BE1ED02BB8B24726C45ED2CBBC443B307AC7007794B775D27BB6` to the publisher along with the signed `Nectarlink-<version>-android.apk`.
+
+Keep encrypted backups of the signing keys and credentials separately from Git. Windows protects the two DPAPI files for the current user on this computer. Copying them to a new computer alone will not restore access. Refresh the feed with `--refresh --publish` using the latest signed tag and unchanged packages before 180 days pass without a release.
