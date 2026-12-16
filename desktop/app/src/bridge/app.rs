@@ -235,9 +235,15 @@ pub mod qobject {
         /// is ending the session.
         #[qinvokable]
         fn is_quitting(self: &AppController) -> bool;
-        /// The Island's right-click menu, at `(x, y)` in its window.
+        /// Tells the tray whether Nectar Island is currently hidden so it can
+        /// offer "Show Nectar Island".
         #[qinvokable]
-        fn show_island_menu(self: Pin<&mut AppController>, x: i32, y: i32);
+        #[cxx_name = "setIslandHidden"]
+        fn set_island_hidden(self: &AppController, hidden: bool);
+        /// Opens the Now playing flyout (e.g. from the Island's context menu).
+        #[qinvokable]
+        #[cxx_name = "openNowPlaying"]
+        fn open_now_playing(self: Pin<&mut AppController>);
         /// The Island's transfer close menu, at `(x, y)` in its window:
         /// `"hide"`, `"cancel"`, or `""` when dismissed.
         #[qinvokable]
@@ -833,6 +839,10 @@ pub mod qobject {
         #[qsignal]
         #[cxx_name = "mediaFlyoutHoverLeft"]
         fn media_flyout_hover_left(self: Pin<&mut AppController>);
+        /// Tray menu asked to bring a hidden Nectar Island back.
+        #[qsignal]
+        #[cxx_name = "islandShowRequested"]
+        fn island_show_requested(self: Pin<&mut AppController>);
     }
 
     impl cxx_qt::Threading for AppController {}
@@ -1620,6 +1630,7 @@ impl cxx_qt::Initialize for qobject::AppController {
             open_link: tr!("App", "Open copied link on phone"),
             pause_notifications: tr!("App", "Pause phone notifications"),
             resume_notifications: tr!("App", "Resume phone notifications"),
+            show_island: tr!("App", "Show Nectar Island"),
             quit: tr!("App", "Quit NectarLink"),
         };
         #[cfg(any(windows, target_os = "linux"))]
@@ -1968,6 +1979,9 @@ fn on_tray_event(qt: &CxxQtThread<qobject::AppController>, event: tray::TrayEven
         tray::TrayEvent::ScanDocument => crate::continuity_camera::start("scan"),
         tray::TrayEvent::OpenLinkOnPhone => crate::links::open_copied_link_on_phone(),
         tray::TrayEvent::ToggleNotificationsPause => toggle_notifications_pause(),
+        tray::TrayEvent::ShowIsland => {
+            let _ = qt.queue(|object| object.island_show_requested());
+        }
         tray::TrayEvent::Quit => {
             let _ = qt.queue(|object| object.quit_asked());
         }
@@ -2277,29 +2291,14 @@ impl qobject::AppController {
         is_quit_requested() || super::native::ffi::app_quit_in_progress()
     }
 
-    pub fn show_island_menu(mut self: Pin<&mut Self>, x: i32, y: i32) {
-        let pause = if crate::notifications::paused() {
-            tr!("App", "Resume phone notifications")
-        } else {
-            tr!("App", "Pause phone notifications")
-        };
-        let items = [
-            Some(tr!("App", "Open NectarLink")),
-            Some(tr!("App", "Island settings")),
-            Some(pause),
-            None,
-            Some(tr!("App", "Quit NectarLink")),
-        ];
-        match popup_menu_at("nectarIsland", x, y, &items) {
-            Some(0) => self.activate_requested(),
-            Some(1) => {
-                self.as_mut().activate_requested();
-                self.trigger_highlight(&QString::from("settings:general:island"));
-            }
-            Some(2) => toggle_notifications_pause(),
-            Some(4) => self.quit_asked(),
-            _ => {}
+    pub fn set_island_hidden(&self, hidden: bool) {
+        if let Some(tray) = self.rust().tray.as_ref() {
+            tray.set_island_hidden(hidden);
         }
+    }
+
+    pub fn open_now_playing(self: Pin<&mut Self>) {
+        self.open_media_flyout(false);
     }
 
     pub fn show_island_transfer_menu(&self, x: i32, y: i32) -> QString {
@@ -4405,7 +4404,7 @@ fn load_guide_doc_content(raw_key: &str) -> (String, String) {
              Mirrors your phone notifications to the Home feed and Windows notification pop-ups. You can reply inline to messages, click action buttons, dismiss individual notifications or groups, and undo a recent dismissal.\n\n\
              Where to find it\n\
              - Home › Notifications.\n\
-             - Settings › Notifications for per-app rules (Show, Silent, or Hidden) and Do Not Disturb sync.\n\
+             - Settings › Notifications for per-app rules (Show, No pop-ups, or Hide) and Do Not Disturb sync.\n\
              - Settings › Clipboard › Copy one-time codes.\n\n\
              What it needs\n\
              - Notification Access permission enabled for NectarLink on your Android phone.\n\

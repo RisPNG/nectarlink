@@ -75,7 +75,7 @@ class MirrorService : Service() {
     private var elevatedDisplayListener: android.hardware.display.DisplayManager.DisplayListener? = null
     private var resizeChannel: Channel<Triple<Int, Int, Int>>? = null
     private var resizeJob: Job? = null
-    private var sound: SoundCapture? = null
+    @Volatile private var sound: SoundCapture? = null
     @Volatile private var pcId: String? = null
     private var stayAwake: Boolean = false
     @Volatile private var screenOff: Boolean = false
@@ -487,6 +487,23 @@ class MirrorService : Service() {
         StreamPower.set(this, StreamPower.SCREEN, active, stayAwake || screenOff, panelOff, needsPanelOn = needsPanelOn)
     }
 
+    /**
+     * Pauses the phone's media once when [capture] ends (if the user's setting is on
+     * and media was playing through the PC session, #1445). Safe to call from any thread.
+     */
+    private fun pausePhoneMediaOnce(capture: SoundCapture?, replaced: Boolean): Boolean {
+        if (capture == null || !capture.claimEndPause()) return capture?.pausedOnEnd == true
+        val pcSpeakerPlaying = (application as? NectarlinkApplication)?.core?.isPcSpeakerPlaying == true
+        val paused = PhoneSoundPause.onSoundStopped(
+            context = this,
+            hadActiveSound = capture.sentSound,
+            lastSoundAtMs = capture.lastSoundAtMs,
+            replaced = replaced,
+            pcSpeakerPlaying = pcSpeakerPlaying,
+        )
+        capture.pausedOnEnd = paused
+        return paused
+    }
     /** The sound, on a stream of its own; the screen goes on without it if it can't. */
     private suspend fun startSound(
         core: app.nectarlink.android.core.Core,
@@ -529,6 +546,12 @@ class MirrorService : Service() {
                 audioRoutes = audioRoutes,
                 keepSoundOnPhone = keep,
                 reportCaptureMode = soundOnly,
+                onStreamLost = {
+                    val lost = created
+                    if (lost != null && sound === lost) {
+                        pausePhoneMediaOnce(lost, replaced = stoppedFor == MirrorEndReason.REPLACED)
+                    }
+                },
             ) {
                 // Some phones refuse the helper's capture (Android 17, #518). Screen-capture
                 // consent still works, but isn't asked for with every app window (#1061).
@@ -536,6 +559,9 @@ class MirrorService : Service() {
                 // that sent sound clears the failure even then: stopping clears `sound`
                 // before this runs, so it's checked on this capture itself.
                 val ended = created
+                if (ended != null && sound === ended) {
+                    pausePhoneMediaOnce(ended, replaced = stoppedFor == MirrorEndReason.REPLACED)
+                }
                 if (audioRoutes == null && running == null && ended != null &&
                     SoundFallback.ended(
                         sentSound = ended.sentSound,
@@ -622,8 +648,11 @@ class MirrorService : Service() {
         resizeChannel = null
         encoder?.stop(stoppedFor ?: reason)
         encoder = null
-        sound?.stop()
+        val activeSound = sound
         sound = null
+        val replaced = stoppedFor == MirrorEndReason.REPLACED
+        pausePhoneMediaOnce(activeSound, replaced = replaced)
+        activeSound?.stop()
         PcSoundVolume.stop()
         projection?.let { runCatching { it.stop() } }
         projection = null
@@ -819,6 +848,12 @@ class MirrorService : Service() {
         internal fun lateStop(takeoverPc: String?, takeoverAt: Long?, pcId: String, startedAt: Long, now: Long): Boolean =
             takeoverPc == pcId && takeoverAt != null && startedAt >= takeoverAt && now - takeoverAt < LATE_STOP_MS
 
+        /** The link to [pcId] dropped: end its session at once, before QUIC gives up. */
+        fun linkLost(pcId: String) {
+            val service = current ?: return
+            service.main.post { if (service.pcId == pcId) service.stopSharing(MirrorEndReason.STOPPED) }
+        }
+
         /** Stops any active screen mirroring or phone-sound session: from the UI unless [reason] says otherwise. */
         fun stopCurrent(reason: MirrorEndReason = MirrorEndReason.STOPPED_HERE) {
             val service = current ?: return
@@ -873,8 +908,10 @@ class MirrorService : Service() {
                         service.scope.launch { service.startSound(core, pcId) }
                     }
                 } else {
-                    service.sound?.stop()
+                    val activeSound = service.sound
                     service.sound = null
+                    service.pausePhoneMediaOnce(activeSound, replaced = false)
+                    activeSound?.stop()
                     service.applyPower()
                 }
             }

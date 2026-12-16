@@ -35,7 +35,7 @@ The `Shelf` is a lightweight edge panel on your PC with your clipboard history a
 
 1. Press **`Ctrl+Alt+S`** from any application (or flick a file toward the screen edge) to slide out the `Shelf`. It takes the keyboard, so you can type a search straight away (`Ctrl+F` goes back to the search box).
 2. The top row has the device the `Shelf` sends to and the search box. Under it, **All**, **Text**, **Links**, **Images** and **Files** show one kind of item at a time. Search looks at a clip's text and the device it came from.
-3. **Clips**: **Pinned** clips stay at the top, in the order you give them, and **Recent** clips follow, newest first. **Copy** or double-clicking a clip puts it back on the clipboard. The clip's menu pins or unpins it, sends it, edits its text, moves a pinned clip up or down, or deletes it. An edit changes the clip on this PC only. In **All**, with nothing in the search box, drag a pinned clip by its handle to reorder; the order stays after a restart.
+3. **Clips**: **Pinned** clips stay at the top, in the order you give them, and **Recent** clips follow, newest first. Click **Pinned** or its chevron to collapse or expand the pinned section; the `Shelf` remembers your choice next time it opens and after a restart. **Copy** or double-clicking a clip puts it back on the clipboard. The clip's menu pins or unpins it, sends it, edits its text, moves a pinned clip up or down, or deletes it. An edit changes the clip on this PC only. Drag a pinned clip by its handle to reorder in **All** or any filter (**Text**, **Links**, **Images**); pinned clips keep one consistent order across every view and after a restart.
 4. **Clear history** offers four time ranges that preserve pins, plus **Clear all history**, which asks before deleting every saved clip.
 5. **Files** shows the **Latest photo** and **Latest screenshot** from your phone and your **Recent received files**.
 6. **Drag out to any app**: Drag any item out of the `Shelf` directly into a browser text field, email, document, upload box, chat window, or File Explorer folder.
@@ -86,6 +86,16 @@ On Windows, `Nectar Island` keeps out of the way, like the Dynamic Island on a p
 To put the media pill away without pausing playback, hover it and click **×**, or middle-click the pill. That session stays hidden from Nectar Island through short pauses, until it closes or pauses for more than five minutes, or a different player starts; calls, transfers, and notifications still show.
 
 Clicking **×** on an expanded transfer pill opens a menu to either **Hide from Island** (keeping the transfer running) or **Cancel transfer**.
+
+Right-click the pill (or press **`Shift+F10`** or the **`Menu`** key when focused) for quick actions matched to what it's showing, plus **Hide for 1 hour** and **Island settings…**:
+
+- **Media**: **Play** / **Pause**, **Next track**, **Open Now playing**, **Phone sound on this PC** or **Phone as speaker** when available, and **Hide until the next song**.
+- **Calls**: **Answer call**, **Silence**, **Decline call**, **Mute microphone** / **Unmute microphone**, **On PC** / **Back to phone**, **End call** (as applicable), and **Hide during this call**.
+- **Transfers**: **Cancel transfer** and **Hide** while running, or **Open**, **Show in folder**, and **Hide** when an incoming transfer finishes.
+- **Alerts**: **Open** (opens **Notifications**) and **Dismiss**.
+- **Idle / Ready** (when set to **Always**): **Open NectarLink** and **Pause** / **Resume phone notifications**.
+
+While Nectar Island is hidden, right-click the tray icon and pick **Show Nectar Island** to bring it back early (or wait for the next song, call, or timer to finish). A new incoming call always shows again even while the Island is hidden, so a ringing call is never missed.
 
 #### On a Mac: in the menu bar
 

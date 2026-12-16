@@ -196,6 +196,12 @@ pub mod qobject {
         /// IDs, in the user's order. Changed with `setRailPinned` and
         /// `moveRailDevice`.
         #[qproperty(QString, rail_devices, cxx_name = "railDevices")]
+        /// The movable pages in the sidebar (#1062): a JSON list of page keys,
+        /// in the user's order. Changed with `moveRailPage` and
+        /// `resetRailPages`.
+        #[qproperty(QString, rail_pages, cxx_name = "railPages")]
+        /// Whether the sidebar page order differs from the default.
+        #[qproperty(bool, rail_pages_custom, cxx_name = "railPagesCustom")]
         /// How big the app draws, in percent. Takes effect after a restart.
         #[qproperty(i32, ui_scale)]
         /// How big text draws, in percent, on top of `ui_scale` (#733): 100, 112 or 125.
@@ -331,6 +337,8 @@ pub mod qobject {
         #[qproperty(QString, phone_beside_side)]
         /// Hide the PC's cursor while its mouse is on the device beside it (#1329).
         #[qproperty(bool, hide_cursor_on_phone, cxx_name = "hideCursorOnPhone")]
+        /// Per-device options for Beside this PC (#1462), as JSON object keyed by device ID.
+        #[qproperty(QString, beside_options, cxx_name = "besideOptions")]
         /// Stay connected over mobile data (LTE/5G) or relay when away from Wi-Fi.
         #[qproperty(bool, away_mode)]
         #[qproperty(QString, network_interface)]
@@ -443,6 +451,14 @@ pub mod qobject {
         );
         #[qinvokable]
         fn save_shelf_controls(self: Pin<&mut Preferences>, controls: &QString);
+        /// Saves per-device Beside this PC options (#1462).
+        #[qinvokable]
+        #[cxx_name = "saveBesideOption"]
+        fn save_beside_option(self: Pin<&mut Preferences>, device_id: &QString, options_json: &QString);
+        /// Briefly shows the active Beside this PC crossing zone on screen (#1462).
+        #[qinvokable]
+        #[cxx_name = "previewBesideZone"]
+        fn preview_beside_zone(self: Pin<&mut Preferences>);
         #[qinvokable]
         fn save_shelf_geometry(self: Pin<&mut Preferences>, x: i32, y: i32, width: i32, height: i32);
         /// How many chat notes keeping them `days` days would delete now, to
@@ -508,7 +524,14 @@ pub mod qobject {
             pc_folder: &QString,
             mode: &QString,
             remove_deleted: bool,
+            ignore_patterns: &QString,
+            include_dotfiles: bool,
         );
+        /// Validates newline-separated gitignore patterns, returning a localized
+        /// error message or empty string if every pattern is valid.
+        #[qinvokable]
+        #[cxx_name = "validateIgnorePatterns"]
+        fn validate_ignore_patterns(self: &Preferences, patterns: &QString) -> QString;
         /// Where a phone folder could go on this PC (the user's Pictures,
         /// Music, Videos or Documents), for the Add folder sheet.
         #[qinvokable]
@@ -525,7 +548,8 @@ pub mod qobject {
         /// Removes a folder sync rule by ID.
         #[qinvokable]
         fn remove_folder_sync_rule(self: Pin<&mut Preferences>, rule_id: &QString);
-        /// Changes a folder sync rule: its folders, direction and deletions (#491).
+        /// Changes a folder sync rule: its folders, direction, deletions, ignore
+        /// patterns, and dotfile inclusion (#491, #1489).
         #[qinvokable]
         #[cxx_name = "updateFolderSyncRule"]
         fn update_folder_sync_rule(
@@ -535,6 +559,8 @@ pub mod qobject {
             pc_folder: &QString,
             mode: &QString,
             remove_deleted: bool,
+            ignore_patterns: &QString,
+            include_dotfiles: bool,
         );
         /// `base` with the phone folder's name added, for "Keep each folder's name".
         #[qinvokable]
@@ -605,6 +631,14 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "maxRailDevices"]
         fn max_rail_devices(self: &Preferences) -> i32;
+        /// Moves a sidebar page to place `to` among the movable pages (#1062).
+        #[qinvokable]
+        #[cxx_name = "moveRailPage"]
+        fn move_rail_page(self: Pin<&mut Preferences>, page: &QString, to: i32);
+        /// Puts the sidebar pages back in their default order (#1062).
+        #[qinvokable]
+        #[cxx_name = "resetRailPages"]
+        fn reset_rail_pages(self: Pin<&mut Preferences>);
         /// Sets or clears a custom nickname for a device.
         #[qinvokable]
         fn set_nickname(self: Pin<&mut Preferences>, device_id: &QString, nickname: &QString);
@@ -680,6 +714,9 @@ pub mod qobject {
         #[qsignal]
         #[cxx_name = "switchFailed"]
         fn switch_failed(self: Pin<&mut Preferences>, key: QString, reason: QString);
+        #[qsignal]
+        #[cxx_name = "besideZonePreviewRequested"]
+        fn beside_zone_preview_requested(self: Pin<&mut Preferences>);
 
         #[qobject]
         #[qml_element]
@@ -844,6 +881,8 @@ pub struct PreferencesRust {
     /// What "Reset Home on all devices" reset, for its Undo.
     home_reset_backup: Option<crate::home_layout::HomeLayouts>,
     rail_devices: QString,
+    rail_pages: QString,
+    rail_pages_custom: bool,
     ui_scale: i32,
     text_size: i32,
     font_family: QString,
@@ -914,6 +953,7 @@ pub struct PreferencesRust {
     phone_beside: QString,
     phone_beside_side: QString,
     hide_cursor_on_phone: bool,
+    beside_options: QString,
     away_mode: bool,
     network_interface: QString,
     walkthrough_completed: bool,
@@ -1081,6 +1121,8 @@ impl cxx_qt::Initialize for qobject::Preferences {
         crate::phone_picture::set_mode(&settings.phone_picture);
         self.as_mut().set_system_font(QString::from(&crate::bridge::native::ffi::system_ui_font()));
         self.as_mut().set_rail_devices(rail_devices_json(&settings.rail_devices));
+        self.as_mut().set_rail_pages(rail_pages_json(&settings.rail_pages));
+        self.as_mut().set_rail_pages_custom(!crate::settings::is_default_rail_pages(&settings.rail_pages));
         let start_effective = crate::startup::effective(settings.start_with_windows);
         self.as_mut().set_start_with_windows(start_effective);
         self.as_mut().rust_mut().start_choice = settings.start_with_windows;
@@ -1159,6 +1201,9 @@ impl cxx_qt::Initialize for qobject::Preferences {
         self.as_mut().set_phone_beside(QString::from(&settings.phone_beside));
         self.as_mut().set_phone_beside_side(QString::from(&settings.phone_beside_side));
         self.as_mut().set_hide_cursor_on_phone(settings.hide_cursor_on_phone);
+        self.as_mut().set_beside_options(QString::from(
+            &serde_json::to_string(&settings.beside_options).unwrap_or_else(|_| "{}".into()),
+        ));
         self.as_mut().set_away_mode(settings.away_mode);
         self.as_mut().set_network_interface(QString::from(&settings.network_interface));
         self.as_mut().set_walkthrough_completed(settings.walkthrough_completed);
@@ -2125,6 +2170,28 @@ impl qobject::Preferences {
         self.save();
     }
 
+    pub fn save_beside_option(mut self: Pin<&mut Self>, device_id: &QString, options_json: &QString) {
+        let id = String::from(device_id);
+        let id = id.trim();
+        if id.is_empty() {
+            return;
+        }
+        let Ok(opts) =
+            serde_json::from_str::<crate::settings::BesideDeviceOptions>(&String::from(options_json))
+        else {
+            return;
+        };
+        crate::settings::set_beside_options_for(id, opts);
+        let all = crate::settings::beside_options_all();
+        self.as_mut()
+            .set_beside_options(QString::from(&serde_json::to_string(&all).unwrap_or_else(|_| "{}".into())));
+        self.save();
+    }
+
+    pub fn preview_beside_zone(self: Pin<&mut Self>) {
+        self.beside_zone_preview_requested();
+    }
+
     pub fn save_shelf_geometry(mut self: Pin<&mut Self>, x: i32, y: i32, width: i32, height: i32) {
         let geometry = QString::from(&serde_json::to_string(&[x, y, width, height]).unwrap_or_default());
         if *self.shelf_geometry() != geometry {
@@ -2220,6 +2287,36 @@ impl qobject::Preferences {
         let json = rail_devices_json(&crate::settings::rail_devices());
         if *self.rail_devices() != json {
             self.as_mut().set_rail_devices(json);
+            self.save();
+        }
+    }
+
+    pub fn move_rail_page(self: Pin<&mut Self>, page: &QString, to: i32) {
+        let key = String::from(page);
+        let to = usize::try_from(to).unwrap_or(0);
+        let list = crate::settings::with_rail_page_moved(crate::settings::rail_pages(), &key, to);
+        self.apply_rail_pages(list);
+    }
+
+    pub fn reset_rail_pages(self: Pin<&mut Self>) {
+        self.apply_rail_pages(Vec::new());
+    }
+
+    fn apply_rail_pages(mut self: Pin<&mut Self>, list: Vec<String>) {
+        crate::settings::set_rail_pages(list);
+        let stored = crate::settings::rail_pages();
+        let json = rail_pages_json(&stored);
+        let custom = !crate::settings::is_default_rail_pages(&stored);
+        let mut changed = false;
+        if *self.rail_pages() != json {
+            self.as_mut().set_rail_pages(json);
+            changed = true;
+        }
+        if *self.rail_pages_custom() != custom {
+            self.as_mut().set_rail_pages_custom(custom);
+            changed = true;
+        }
+        if changed {
             self.save();
         }
     }
@@ -2530,6 +2627,8 @@ impl qobject::Preferences {
         pc_folder: &QString,
         mode: &QString,
         remove_deleted: bool,
+        ignore_patterns: &QString,
+        include_dotfiles: bool,
     ) {
         let raw_pc = QUrl::from(pc_folder)
             .to_local_file()
@@ -2558,6 +2657,7 @@ impl qobject::Preferences {
             m if m == crate::folder_sync::MODE_PC_TO_PHONE || m == crate::folder_sync::MODE_TWO_WAY => m,
             _ => crate::folder_sync::MODE_PHONE_TO_PC.to_owned(),
         };
+        let patterns = crate::folder_sync::parse_ignore_patterns(&String::from(ignore_patterns));
         rules.push(crate::folder_sync::FolderSyncRule {
             id: next_id,
             phone_id,
@@ -2566,11 +2666,20 @@ impl qobject::Preferences {
             remove_deleted: remove_deleted && mode != crate::folder_sync::MODE_PC_TO_PHONE,
             mode,
             enabled: true,
+            ignore_patterns: patterns,
+            include_dotfiles,
         });
         let json = serde_json::to_string(&rules).unwrap_or_else(|_| "[]".into());
         crate::settings::set_folder_sync_rules(rules);
         self.as_mut().set_folder_sync_rules_json(QString::from(&json));
         self.save();
+    }
+
+    pub fn validate_ignore_patterns(&self, patterns: &QString) -> QString {
+        match crate::folder_sync::validate_ignore_patterns(&String::from(patterns)) {
+            Some((line, _)) => QString::from(&tr!("FolderSync", "Invalid ignore pattern on line %1.", line)),
+            None => QString::default(),
+        }
     }
 
     pub fn suggested_sync_folder(&self, phone_folder: &QString) -> QString {
@@ -2596,6 +2705,8 @@ impl qobject::Preferences {
         pc_folder: &QString,
         mode: &QString,
         remove_deleted: bool,
+        ignore_patterns: &QString,
+        include_dotfiles: bool,
     ) {
         let id = String::from(rule_id);
         let raw_pc = QUrl::from(pc_folder)
@@ -2614,6 +2725,7 @@ impl qobject::Preferences {
             m if m == crate::folder_sync::MODE_PC_TO_PHONE || m == crate::folder_sync::MODE_TWO_WAY => m,
             _ => crate::folder_sync::MODE_PHONE_TO_PC.to_owned(),
         };
+        let patterns = crate::folder_sync::parse_ignore_patterns(&String::from(ignore_patterns));
         let mut rules = crate::settings::folder_sync_rules();
         let Some(rule) = rules.iter_mut().find(|r| r.id == id) else { return };
         // Other folders: what was synced before says nothing about them.
@@ -2622,6 +2734,8 @@ impl qobject::Preferences {
         rule.pc_folder = pc_trimmed;
         rule.remove_deleted = remove_deleted && mode != crate::folder_sync::MODE_PC_TO_PHONE;
         rule.mode = mode;
+        rule.ignore_patterns = patterns;
+        rule.include_dotfiles = include_dotfiles;
         let json = serde_json::to_string(&rules).unwrap_or_else(|_| "[]".into());
         if moved {
             crate::folder_sync::replace_rules(rules, &id);
@@ -2943,6 +3057,7 @@ impl qobject::Preferences {
             pinned_apps: crate::settings::pinned_apps_all(),
             home_layouts: crate::settings::home_layouts_all(),
             rail_devices: crate::settings::rail_devices(),
+            rail_pages: crate::settings::rail_pages(),
             shelf_device: crate::settings::shelf_device(),
             shelf_controls: serde_json::from_str(&String::from(&p.shelf_controls)).unwrap_or_default(),
             shelf_geometry: serde_json::from_str(&String::from(&p.shelf_geometry)).unwrap_or_default(),
@@ -3030,6 +3145,7 @@ impl qobject::Preferences {
             phone_beside: p.phone_beside.to_string(),
             phone_beside_side: p.phone_beside_side.to_string(),
             hide_cursor_on_phone: p.hide_cursor_on_phone,
+            beside_options: crate::settings::beside_options_all(),
             away_mode: p.away_mode,
             network_interface: p.network_interface.to_string(),
             walkthrough_completed: p.walkthrough_completed,
@@ -3066,6 +3182,13 @@ impl qobject::Preferences {
 /// The pinned sidebar devices as QML reads them: a JSON list of IDs.
 fn rail_devices_json(devices: &[String]) -> QString {
     QString::from(&serde_json::to_string(devices).unwrap_or_else(|_| "[]".into()))
+}
+
+/// The sidebar's movable pages as QML reads them: always all movable page keys
+/// in the effective order.
+fn rail_pages_json(pages: &[String]) -> QString {
+    let full = crate::settings::effective_rail_pages(pages);
+    QString::from(&serde_json::to_string(&full).unwrap_or_else(|_| "[]".into()))
 }
 
 /// The excluded clipboard apps as QML reads them:

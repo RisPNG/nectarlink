@@ -75,6 +75,7 @@ const QML: &[&str] = &[
     "qml/components/StrokeIcon.qml",
     "qml/components/SettingsIcon.qml",
     "qml/components/IconButton.qml",
+    "qml/components/IslandMenu.qml",
     "qml/components/ToolbarIconButton.qml",
     "qml/components/KeymapEditor.qml",
     "qml/components/KeymapOverlay.qml",
@@ -85,6 +86,7 @@ const QML: &[&str] = &[
     "qml/components/PhoneControlsSections.qml",
     "qml/components/LockChip.qml",
     "qml/components/NavItem.qml",
+    "qml/components/NavRail.qml",
     "qml/components/NewPill.qml",
     "qml/components/NotificationAppRow.qml",
     "qml/components/NotificationAppSheet.qml",
@@ -123,6 +125,8 @@ const QML: &[&str] = &[
     "qml/components/DevicePillBar.qml",
     "qml/components/RailDevice.qml",
     "qml/components/RailDeviceStack.qml",
+    "qml/components/RailNavList.qml",
+    "qml/components/RailPagesSheet.qml",
     "qml/components/RoundedImage.qml",
     "qml/components/Segmented.qml",
     "qml/components/ScrollRail.qml",
@@ -130,6 +134,7 @@ const QML: &[&str] = &[
     "qml/components/Sheet.qml",
     "qml/components/ShelfDevicePicker.qml",
     "qml/components/ShelfEdgeIndicator.qml",
+    "qml/components/BesideZonePreview.qml",
     "qml/components/Spinner.qml",
     "qml/components/SyncModel.qml",
     "qml/components/StarPrompt.qml",
@@ -892,6 +897,7 @@ fn main() {
         build_macos_notify();
         build_macos_beacon();
         build_macos_sysext();
+        build_macos_vcam();
         println!("cargo:rustc-link-lib=framework=AppKit");
         println!("cargo:rustc-link-lib=framework=Security");
         println!("cargo:rustc-link-lib=framework=SystemExtensions");
@@ -901,6 +907,8 @@ fn main() {
         println!("cargo:rustc-link-lib=framework=IOKit");
         println!("cargo:rustc-link-lib=framework=ScreenCaptureKit");
         println!("cargo:rustc-link-lib=framework=CoreMedia");
+        println!("cargo:rustc-link-lib=framework=CoreMediaIO");
+        println!("cargo:rustc-link-lib=framework=CoreVideo");
         println!("cargo:rustc-link-lib=framework=Foundation");
         println!("cargo:rustc-link-lib=framework=AVFoundation");
         println!("cargo:rustc-link-lib=framework=Contacts");
@@ -994,6 +1002,16 @@ fn build_macos_sysext() {
         .flag("-fobjc-arc")
         .flag("-std=c++17")
         .compile("nectarlink_mac_sysext");
+}
+
+fn build_macos_vcam() {
+    println!("cargo::rerun-if-changed=cpp/mac_vcam.mm");
+    cc::Build::new()
+        .file("cpp/mac_vcam.mm")
+        .cpp(true)
+        .flag("-fobjc-arc")
+        .flag("-std=c++17")
+        .compile("nectarlink_mac_vcam");
 }
 
 fn build_macos_audio_loopback() {

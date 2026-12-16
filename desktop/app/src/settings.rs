@@ -1363,6 +1363,75 @@ pub fn set_phone_beside(device: &str, side: &str) {
     let _ = target;
 }
 
+static BESIDE_OPTIONS: std::sync::Mutex<Option<std::collections::HashMap<String, BesideDeviceOptions>>> =
+    std::sync::Mutex::new(None);
+
+/// Per-device Beside this PC options (#1462), keyed by device ID.
+pub fn beside_options_all() -> std::collections::HashMap<String, BesideDeviceOptions> {
+    BESIDE_OPTIONS.lock().unwrap_or_else(|e| e.into_inner()).clone().unwrap_or_default()
+}
+
+pub fn set_beside_options_all(options: std::collections::HashMap<String, BesideDeviceOptions>) {
+    *BESIDE_OPTIONS.lock().unwrap_or_else(|e| e.into_inner()) = Some(normalize_beside_options(options));
+}
+
+pub fn set_beside_options_for(device_id: &str, mut options: BesideDeviceOptions) {
+    let id = device_id.trim();
+    if id.is_empty() {
+        return;
+    }
+    options.normalize();
+    let mut guard = BESIDE_OPTIONS.lock().unwrap_or_else(|e| e.into_inner());
+    let map = guard.get_or_insert_with(std::collections::HashMap::new);
+    if options == BesideDeviceOptions::default() {
+        map.remove(id);
+    } else {
+        map.insert(id.to_owned(), options);
+    }
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn beside_options_for(device_id: &str) -> BesideDeviceOptions {
+    BESIDE_OPTIONS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .and_then(|map| map.get(device_id))
+        .cloned()
+        .unwrap_or_default()
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn beside_edge_zone(device: &nectarlink_core::DeviceId) -> crate::pointer_flow::EdgeZone {
+    beside_options_for(&device.to_string()).edge_zone()
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn beside_dwell_ms(device: &nectarlink_core::DeviceId) -> u32 {
+    beside_options_for(&device.to_string()).dwell_ms
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn beside_drag_to_scroll(device: &nectarlink_core::DeviceId) -> bool {
+    beside_options_for(&device.to_string()).drag_to_scroll
+}
+
+pub fn normalize_beside_options(
+    options: std::collections::HashMap<String, BesideDeviceOptions>,
+) -> std::collections::HashMap<String, BesideDeviceOptions> {
+    options
+        .into_iter()
+        .filter_map(|(id, mut opts)| {
+            let id = id.trim().to_owned();
+            if id.is_empty() {
+                return None;
+            }
+            opts.normalize();
+            (opts != BesideDeviceOptions::default()).then_some((id, opts))
+        })
+        .collect()
+}
+
 #[allow(dead_code)]
 pub fn away_mode() -> bool {
     AWAY_MODE.load(std::sync::atomic::Ordering::Relaxed)
@@ -1712,6 +1781,70 @@ pub fn unpin_rail_device(id: &str) -> bool {
     lock.len() != before
 }
 
+/// Default order of the movable pages in the navigation rail (#1062).
+/// Home stays first and Settings stays last; everything in between can be
+/// reordered by the user.
+pub const DEFAULT_RAIL_PAGES: &[&str] =
+    &["notifications", "messages", "calls", "photos", "apps", "deck", "guide"];
+
+static RAIL_PAGES: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+/// The user's order of the movable pages in the sidebar (#1062); empty means
+/// [`DEFAULT_RAIL_PAGES`].
+pub fn rail_pages() -> Vec<String> {
+    RAIL_PAGES.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
+pub fn set_rail_pages(pages: Vec<String>) {
+    *RAIL_PAGES.lock().unwrap_or_else(|e| e.into_inner()) = normalize_rail_pages(pages);
+}
+
+/// The full list of movable rail pages in the effective order: known keys from
+/// `pages` (each once, in order), followed by any missing keys from
+/// [`DEFAULT_RAIL_PAGES`] in their default order.
+pub fn effective_rail_pages(pages: &[String]) -> Vec<String> {
+    let mut kept: Vec<String> = Vec::with_capacity(DEFAULT_RAIL_PAGES.len());
+    for page in pages {
+        let key = page.trim().to_ascii_lowercase();
+        if let Some(&canonical) = DEFAULT_RAIL_PAGES.iter().find(|&&d| d == key)
+            && !kept.iter().any(|k| k == canonical)
+        {
+            kept.push(canonical.to_owned());
+        }
+    }
+    for &default_key in DEFAULT_RAIL_PAGES {
+        if !kept.iter().any(|k| k == default_key) {
+            kept.push(default_key.to_owned());
+        }
+    }
+    kept
+}
+
+/// Whether `pages` represents the default order (empty or equal to
+/// [`DEFAULT_RAIL_PAGES`]).
+pub fn is_default_rail_pages(pages: &[String]) -> bool {
+    pages.is_empty() || pages.iter().map(String::as_str).eq(DEFAULT_RAIL_PAGES.iter().copied())
+}
+
+/// The rail page order as it may be stored: empty when it equals
+/// [`DEFAULT_RAIL_PAGES`], otherwise all movable pages in order.
+pub fn normalize_rail_pages(pages: Vec<String>) -> Vec<String> {
+    let ordered = effective_rail_pages(&pages);
+    if is_default_rail_pages(&ordered) { Vec::new() } else { ordered }
+}
+
+/// `pages` with `page` moved to place `to` in the movable page list. Unknown
+/// or pinned keys (`"home"`, `"settings"`) change nothing.
+pub fn with_rail_page_moved(pages: Vec<String>, page: &str, to: usize) -> Vec<String> {
+    let mut ordered = effective_rail_pages(&pages);
+    if let Some(from) = ordered.iter().position(|p| p == page) {
+        let moved = ordered.remove(from);
+        let to = to.min(ordered.len());
+        ordered.insert(to, moved);
+    }
+    normalize_rail_pages(ordered)
+}
+
 static KEEP_SCREEN_OFF: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
 
 static OWN_NAME: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
@@ -1867,12 +2000,58 @@ pub fn set_window_geometry(
     );
 }
 
+/// Per-device options for Beside this PC (#1462, #1411, #1070).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct BesideDeviceOptions {
+    /// Which part of the screen edge sends the mouse over: "whole", "top", "middle", or "bottom".
+    pub zone_position: String,
+    /// Height of the crossing zone as a percentage of the screen edge (`15..=75`).
+    pub zone_height: u8,
+    /// How long to push against the edge before crossing, in milliseconds (`0..=2000`).
+    pub dwell_ms: u32,
+    /// While the mouse is on the phone's real screen, holding left button and dragging
+    /// scrolls like a finger swipe instead of mouse dragging (#1070).
+    pub drag_to_scroll: bool,
+}
+
+impl Default for BesideDeviceOptions {
+    fn default() -> Self {
+        Self {
+            zone_position: crate::pointer_flow::ZonePosition::Whole.as_str().into(),
+            zone_height: crate::pointer_flow::DEFAULT_ZONE_HEIGHT,
+            dwell_ms: crate::pointer_flow::DEFAULT_DWELL_MS,
+            drag_to_scroll: false,
+        }
+    }
+}
+
+impl BesideDeviceOptions {
+    pub fn normalize(&mut self) {
+        self.zone_position = crate::pointer_flow::ZonePosition::parse(&self.zone_position).as_str().into();
+        self.zone_height = self
+            .zone_height
+            .clamp(crate::pointer_flow::MIN_ZONE_HEIGHT, crate::pointer_flow::MAX_ZONE_HEIGHT);
+        self.dwell_ms = self.dwell_ms.min(crate::pointer_flow::MAX_DWELL_MS);
+    }
+
+    pub fn edge_zone(&self) -> crate::pointer_flow::EdgeZone {
+        crate::pointer_flow::EdgeZone {
+            position: crate::pointer_flow::ZonePosition::parse(&self.zone_position),
+            height_percent: self
+                .zone_height
+                .clamp(crate::pointer_flow::MIN_ZONE_HEIGHT, crate::pointer_flow::MAX_ZONE_HEIGHT),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct ShelfControls {
     pub close_on_copy: bool,
     pub auto_close_seconds: u32,
     pub show_clip_device: bool,
+    pub pinned_collapsed: bool,
     pub edge_enabled: bool,
     pub edge_left: bool,
     pub edge_offset: u8,
@@ -1887,6 +2066,7 @@ impl Default for ShelfControls {
             close_on_copy: false,
             auto_close_seconds: 0,
             show_clip_device: true,
+            pinned_collapsed: false,
             edge_enabled: false,
             edge_left: false,
             edge_offset: 50,
@@ -2219,6 +2399,9 @@ pub struct Settings {
     /// Devices pinned to the sidebar (#873), by device ID, in the user's order.
     #[serde(default, skip_serializing_if = "Vec::is_empty", alias = "rail_devices")]
     pub rail_devices: Vec<String>,
+    /// Order of the movable pages in the sidebar (#1062); empty for the default.
+    #[serde(default, skip_serializing_if = "Vec::is_empty", alias = "rail_pages")]
+    pub rail_pages: Vec<String>,
     /// The device the Shelf sends to (#1167), by device ID; unset, the device
     /// the window shows.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -2385,6 +2568,9 @@ pub struct Settings {
     /// Hide the PC's cursor while its mouse is on the phone (or PC) beside it (#1329).
     #[serde(default = "default_true", alias = "hide_cursor_on_phone")]
     pub hide_cursor_on_phone: bool,
+    /// Per-device crossing zone and behaviour options for Beside this PC (#1462).
+    #[serde(default, skip_serializing_if = "std::collections::HashMap::is_empty", alias = "beside_options")]
+    pub beside_options: std::collections::HashMap<String, BesideDeviceOptions>,
     /// Configured one-way / two-way folder synchronization rules.
     #[serde(default, skip_serializing_if = "Vec::is_empty", alias = "folder_sync_rules")]
     pub folder_sync_rules: Vec<crate::folder_sync::FolderSyncRule>,
@@ -2674,6 +2860,7 @@ impl Default for Settings {
             pinned_apps: std::collections::HashMap::new(),
             home_layouts: crate::home_layout::HomeLayouts::default(),
             rail_devices: Vec::new(),
+            rail_pages: Vec::new(),
             shelf_device: None,
             shelf_controls: ShelfControls::default(),
             shelf_geometry: None,
@@ -2727,6 +2914,7 @@ impl Default for Settings {
             phone_beside: String::new(),
             phone_beside_side: String::new(),
             hide_cursor_on_phone: true,
+            beside_options: std::collections::HashMap::new(),
             folder_sync_rules: Vec::new(),
             folder_sync_interval_secs: default_folder_sync_interval_secs(),
             nectar_island: false,
@@ -2843,6 +3031,7 @@ impl Settings {
         self.call_playback_volume = self.call_playback_volume.min(100);
         self.walkthrough_step = self.walkthrough_step.min(6);
         self.rail_devices = normalize_rail_devices(std::mem::take(&mut self.rail_devices));
+        self.rail_pages = normalize_rail_pages(std::mem::take(&mut self.rail_pages));
         let (excluded, history_only) = normalize_clipboard_exclusion_lists(
             std::mem::take(&mut self.clipboard_excluded_apps),
             std::mem::take(&mut self.clipboard_history_excluded_apps),
@@ -2851,6 +3040,7 @@ impl Settings {
         self.clipboard_history_excluded_apps = history_only;
         self.shelf_device = normalize_shelf_device(self.shelf_device.take());
         self.shelf_controls.normalize();
+        self.beside_options = normalize_beside_options(std::mem::take(&mut self.beside_options));
         self.window_screen = self.window_screen.map(|s| s.trim().to_owned()).filter(|s| !s.is_empty());
         self.window_width = self.window_width.clamp(MIN_WINDOW_WIDTH, MAX_WINDOW_WIDTH);
         self.window_height = self.window_height.clamp(MIN_WINDOW_HEIGHT, MAX_WINDOW_HEIGHT);
@@ -2912,6 +3102,7 @@ impl Settings {
         set_pc_screen_quality(self.pc_screen_resolution, self.pc_screen_fps);
         set_flow_follow_clipboard(self.flow_follow_clipboard);
         set_hide_cursor_on_phone(self.hide_cursor_on_phone);
+        set_beside_options_all(self.beside_options.clone());
         set_phone_beside(&self.phone_beside, &self.phone_beside_side);
         set_folder_sync_rules(self.folder_sync_rules.clone());
         set_folder_sync_interval_secs(self.folder_sync_interval_secs);
@@ -2941,6 +3132,7 @@ impl Settings {
         set_pinned_apps_all(self.pinned_apps.clone());
         set_home_layouts_all(self.home_layouts.clone());
         set_rail_devices(self.rail_devices.clone());
+        set_rail_pages(self.rail_pages.clone());
         set_shelf_device(self.shelf_device.clone());
         set_window_geometry(
             self.window_screen.clone(),
@@ -3382,11 +3574,21 @@ mod tests {
                 layouts
             },
             rail_devices: vec!["def".to_owned(), "abc".to_owned()],
+            rail_pages: vec![
+                "messages".to_owned(),
+                "notifications".to_owned(),
+                "calls".to_owned(),
+                "photos".to_owned(),
+                "apps".to_owned(),
+                "deck".to_owned(),
+                "guide".to_owned(),
+            ],
             shelf_device: Some("ybndrfg8".to_owned()),
             shelf_controls: ShelfControls {
                 close_on_copy: true,
                 auto_close_seconds: 30,
                 show_clip_device: false,
+                pinned_collapsed: true,
                 ..ShelfControls::default()
             },
             shelf_geometry: Some([20, 100, 440, 600]),
@@ -3440,6 +3642,15 @@ mod tests {
             phone_beside: String::new(),
             phone_beside_side: String::new(),
             hide_cursor_on_phone: false,
+            beside_options: std::collections::HashMap::from([(
+                "abc".to_owned(),
+                BesideDeviceOptions {
+                    zone_position: "middle".into(),
+                    zone_height: 25,
+                    dwell_ms: 0,
+                    drag_to_scroll: true,
+                },
+            )]),
             folder_sync_rules: Vec::new(),
             folder_sync_interval_secs: 30,
             nectar_island: true,
@@ -4122,6 +4333,56 @@ mod tests {
     }
 
     #[test]
+    fn rail_pages_order_is_normalized_moved_and_persisted() {
+        assert_eq!(effective_rail_pages(&[]), DEFAULT_RAIL_PAGES);
+        assert!(is_default_rail_pages(&[]));
+        assert!(
+            normalize_rail_pages(DEFAULT_RAIL_PAGES.iter().map(|s| (*s).to_owned()).collect()).is_empty()
+        );
+
+        // Unknown, duplicate, and pinned keys are stripped; missing defaults append in order.
+        let cleaned = normalize_rail_pages(vec![
+            "home".into(),
+            "Photos".into(),
+            "photos".into(),
+            "bogus".into(),
+            "settings".into(),
+            "messages".into(),
+        ]);
+        assert_eq!(cleaned, ["photos", "messages", "notifications", "calls", "apps", "deck", "guide"]);
+
+        // Moving a movable page reorders; moving it back restores default (empty).
+        let moved = with_rail_page_moved(Vec::new(), "photos", 0);
+        assert_eq!(moved, ["photos", "notifications", "messages", "calls", "apps", "deck", "guide"]);
+        assert!(!is_default_rail_pages(&moved));
+        let back = with_rail_page_moved(moved.clone(), "photos", 3);
+        assert!(back.is_empty(), "moving back to default stores empty");
+
+        // Pinned or unknown pages do not move.
+        assert_eq!(with_rail_page_moved(moved.clone(), "home", 4), moved);
+        assert_eq!(with_rail_page_moved(moved.clone(), "settings", 0), moved);
+        assert_eq!(with_rail_page_moved(moved.clone(), "unknown", 2), moved);
+
+        // Disk round-trip: default omits the key, custom order persists.
+        let dir = tempfile::tempdir().unwrap();
+        Settings::default().save(dir.path()).unwrap();
+        let text = fs::read_to_string(dir.path().join(FILE_NAME)).unwrap();
+        assert!(!text.contains("railPages"), "default order stays out of the file");
+
+        let custom = Settings { rail_pages: moved.clone(), ..Settings::default() };
+        custom.save(dir.path()).unwrap();
+        assert_eq!(Settings::load(dir.path()).rail_pages, moved, "custom order survives restart");
+
+        // Hand-edited partial list on disk fills in the rest without losing the user's order.
+        fs::write(dir.path().join(FILE_NAME), r#"{ "railPages": ["deck", "home", "calls", "deck"] }"#)
+            .unwrap();
+        assert_eq!(
+            Settings::load(dir.path()).rail_pages,
+            ["deck", "calls", "notifications", "messages", "photos", "apps", "guide"]
+        );
+    }
+
+    #[test]
     fn the_shelf_device_is_kept_only_when_it_can_be_a_device_id() {
         assert_eq!(normalize_shelf_device(Some(" abc ".into())), Some("abc".into()));
         assert_eq!(normalize_shelf_device(Some(String::new())), None);
@@ -4180,7 +4441,32 @@ mod tests {
             let loaded = Settings::load(dir.path());
             assert_eq!(loaded.shelf_controls.auto_close_seconds, 0, "unexpected delay {bogus}");
             assert!(loaded.shelf_controls.show_clip_device);
+            assert!(!loaded.shelf_controls.pinned_collapsed);
         }
+    }
+
+    #[test]
+    fn shelf_pinned_collapsed_defaults_false_and_round_trips() {
+        assert!(!ShelfControls::default().pinned_collapsed);
+
+        let dir = tempfile::tempdir().unwrap();
+        // Settings written before #1386 start with Pinned expanded.
+        fs::write(dir.path().join(FILE_NAME), r#"{ "shelfControls": { "closeOnCopy": true } }"#).unwrap();
+        assert!(!Settings::load(dir.path()).shelf_controls.pinned_collapsed);
+
+        let collapsed = Settings {
+            shelf_controls: ShelfControls { pinned_collapsed: true, ..ShelfControls::default() },
+            ..Settings::default()
+        };
+        collapsed.save(dir.path()).unwrap();
+        assert!(Settings::load(dir.path()).shelf_controls.pinned_collapsed);
+
+        let expanded = Settings {
+            shelf_controls: ShelfControls { pinned_collapsed: false, ..ShelfControls::default() },
+            ..Settings::default()
+        };
+        expanded.save(dir.path()).unwrap();
+        assert!(!Settings::load(dir.path()).shelf_controls.pinned_collapsed);
     }
 
     #[test]
@@ -5026,5 +5312,75 @@ mod tests {
 
         fs::write(dir.path().join(FILE_NAME), r#"{ "disconnect_alerts": true }"#).unwrap();
         assert!(Settings::load(dir.path()).disconnect_alerts, "snake_case alias loads");
+    }
+
+    #[test]
+    fn beside_options_default_whole_and_persist_per_device() {
+        let dir = tempfile::tempdir().unwrap();
+        // Legacy file without besideOptions keeps default whole-edge crossing.
+        fs::write(dir.path().join(FILE_NAME), r#"{ "phoneBeside": "devA", "phoneBesideSide": "right" }"#)
+            .unwrap();
+        let legacy = Settings::load(dir.path());
+        assert!(legacy.beside_options.is_empty());
+        assert_eq!(BesideDeviceOptions::default().edge_zone(), crate::pointer_flow::EdgeZone::default());
+
+        let mut map = std::collections::HashMap::new();
+        map.insert(
+            "devA".to_owned(),
+            BesideDeviceOptions {
+                zone_position: "top".into(),
+                zone_height: 25,
+                dwell_ms: 0,
+                drag_to_scroll: true,
+            },
+        );
+        map.insert(
+            "devB".to_owned(),
+            BesideDeviceOptions {
+                zone_position: "bottom".into(),
+                zone_height: 99,
+                dwell_ms: 5000,
+                drag_to_scroll: false,
+            },
+        );
+        map.insert(
+            "devDefault".to_owned(),
+            BesideDeviceOptions {
+                zone_position: "unknown".into(),
+                zone_height: 50,
+                dwell_ms: 200,
+                drag_to_scroll: false,
+            },
+        );
+        let s = Settings { beside_options: map, ..Settings::default() }.sanitized();
+        s.save(dir.path()).unwrap();
+        let loaded = Settings::load(dir.path());
+        assert_eq!(loaded.beside_options.len(), 2, "default entries are omitted");
+        assert_eq!(
+            loaded.beside_options["devA"],
+            BesideDeviceOptions {
+                zone_position: "top".into(),
+                zone_height: 25,
+                dwell_ms: 0,
+                drag_to_scroll: true,
+            }
+        );
+        assert_eq!(
+            loaded.beside_options["devB"],
+            BesideDeviceOptions {
+                zone_position: "bottom".into(),
+                zone_height: 75,
+                dwell_ms: 2000,
+                drag_to_scroll: false,
+            }
+        );
+
+        set_beside_options_all(loaded.beside_options.clone());
+        assert_eq!(beside_options_for("devA").zone_position, "top");
+        assert_eq!(beside_options_for("devB").zone_height, 75);
+        assert_eq!(beside_options_for("other"), BesideDeviceOptions::default());
+        set_beside_options_for("devA", BesideDeviceOptions::default());
+        assert!(!beside_options_all().contains_key("devA"));
+        set_beside_options_all(std::collections::HashMap::new());
     }
 }

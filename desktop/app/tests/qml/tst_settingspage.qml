@@ -111,7 +111,12 @@ Item {
             Preferences.recordingsFolder = ""
             Preferences.textSize = 100
             Preferences.disconnectAlerts = false
+            Preferences.resetRailPages()
             Preferences.shelfControls = '{"closeOnCopy":false,"autoCloseSeconds":0,"showClipDevice":true,"edgeEnabled":false,"edgeLeft":false,"edgeOffset":50,"edgeHeight":25,"edgeThickness":4,"edgeIndicator":"off"}'
+            Preferences.phoneBeside = ""
+            Preferences.phoneBesideSide = ""
+            Preferences.besideOptions = "{}"
+            Preferences.besidePreviewCalls = 0
             NotificationList.apps = "[]"
             NotificationList.reset()
         }
@@ -678,9 +683,9 @@ Item {
             addPhone()
             const page = make()
             const parts = onDemandParts(page)
-            // 14 sheets, 4 folder pickers, the ring sound picker, the webcam video picker
+            // 15 sheets, 4 folder pickers, the ring sound picker, the webcam video picker
             // and the texts and calls backup's save dialog (#755).
-            compare(parts.length, 21)
+            compare(parts.length, 22)
             for (let i = 0; i < parts.length; i++)
                 compare(parts[i].item, null, "nothing built when Settings opens")
             for (let i = 0; i < parts.length; i++) {
@@ -801,6 +806,84 @@ Item {
             compare(Preferences.folderSyncIntervalSecs, 900)
             compare(seg.value, "900")
             Preferences.folderSyncIntervalSecs = 60
+        }
+
+        function test_folder_sync_ignore_patterns_presets_validation_and_dotfiles() {
+            Preferences.folderSyncRulesJson = "[]"
+            const page = make()
+            waitForSections(page)
+            page.showSection("files")
+            const sheet = findChild(page, "folderSyncSheet").load()
+            sheet.openFor("phone-1")
+
+            const input = findChild(sheet, "folderSyncIgnoreInput")
+            const errTxt = findChild(sheet, "folderSyncIgnoreError")
+            const dotToggle = findChild(sheet, "folderSyncIncludeDotfiles")
+            const buildChip = findChild(sheet, "folderSyncPreset:build")
+            const osChip = findChild(sheet, "folderSyncPreset:os")
+            const saveBtn = findChild(sheet, "folderSyncSave")
+            verify(input && errTxt && dotToggle && buildChip && osChip && saveBtn)
+
+            // Defaults match previous behaviour: no patterns, dotfiles excluded.
+            compare(sheet.ignorePatternsText, "")
+            compare(sheet.includeDotfiles, false)
+            verify(!errTxt.visible)
+            verify(saveBtn.enabled)
+
+            // Preset chips add and toggle off their patterns.
+            verify(!buildChip.selected)
+            buildChip.clicked()
+            verify(buildChip.selected)
+            verify(sheet.ignorePatternsText.indexOf("build/") >= 0)
+            verify(sheet.ignorePatternsText.indexOf("node_modules/") >= 0)
+            osChip.clicked()
+            verify(osChip.selected)
+            verify(sheet.ignorePatternsText.indexOf("Thumbs.db") >= 0)
+            buildChip.clicked()
+            verify(!buildChip.selected)
+            verify(sheet.ignorePatternsText.indexOf("build/") < 0)
+            verify(sheet.ignorePatternsText.indexOf("Thumbs.db") >= 0, "other preset kept")
+
+            // Invalid glob syntax shows error and blocks saving.
+            input.text = "/build\n[unclosed"
+            verify(errTxt.visible)
+            verify(errTxt.text.indexOf("2") >= 0)
+            verify(!saveBtn.enabled)
+
+            // Valid Rime patterns + dotfiles toggle save cleanly.
+            input.text = "/build\n*.userdb\n!.rime.yaml"
+            verify(!errTxt.visible)
+            verify(saveBtn.enabled)
+            dotToggle.toggled(true)
+            compare(sheet.includeDotfiles, true)
+            saveBtn.clicked()
+
+            const saved = JSON.parse(Preferences.folderSyncRulesJson)
+            compare(saved.length, 1)
+            compare(saved[0].ignorePatterns, ["/build", "*.userdb", "!.rime.yaml"])
+            compare(saved[0].includeDotfiles, true)
+
+            // Row description summarizes ignore patterns and dotfile inclusion.
+            const row = findChild(page, "syncRuleRow:" + saved[0].id)
+            verify(row)
+            verify(row.description.indexOf("3 ignore pattern") >= 0)
+            verify(row.description.indexOf("dotfiles included") >= 0)
+
+            // Editing loads existing patterns and dotfile switch and updates them.
+            sheet.openToEdit(saved[0])
+            compare(sheet.ignorePatternsText, "/build\n*.userdb\n!.rime.yaml")
+            compare(sheet.includeDotfiles, true)
+            input.text = "*.tmp"
+            dotToggle.toggled(false)
+            saveBtn.clicked()
+
+            const updated = JSON.parse(Preferences.folderSyncRulesJson)
+            compare(updated[0].ignorePatterns, ["*.tmp"])
+            compare(updated[0].includeDotfiles, false)
+            verify(row.description.indexOf("1 ignore pattern") >= 0)
+            verify(row.description.indexOf("dotfiles included") < 0)
+
+            Preferences.folderSyncRulesJson = "[]"
         }
 
         function test_smaller_copied_photo_png_toggle_is_linux_only_and_updates_preference() {
@@ -1129,6 +1212,79 @@ Item {
             const portEdit = findChild(page, "localApiPortEdit")
             verify(portEdit !== null)
             compare(portEdit.Accessible.name, "Local automation API port")
+        }
+
+        function test_beside_crossing_zone_settings_persist_per_device_and_preview() {
+            if (Qt.platform.os !== "windows")
+                skip("Beside this PC is Windows-only")
+            addPhone()
+            Preferences.phoneBeside = "phone-1"
+            Preferences.phoneBesideSide = "right"
+            Preferences.besideOptions = "{}"
+            Preferences.besidePreviewCalls = 0
+            const page = make()
+            page.showSection("control")
+            tryVerify(() => page.sectionItem("control").loaded)
+            const zonePos = findChild(page, "besideZonePosition")
+            const zoneHeight = findChild(page, "besideZoneHeight")
+            verify(zonePos, "Crossing zone picker is in Control")
+            verify(zoneHeight, "Zone height picker is in Control")
+            compare(zonePos.value, "whole", "defaults to whole edge")
+            verify(!zoneHeight.parent.visible, "zone height hidden while whole edge is chosen")
+
+            zonePos.picked("middle")
+            compare(JSON.parse(Preferences.besideOptions)["phone-1"].zonePosition, "middle")
+            compare(zonePos.value, "middle")
+            verify(zoneHeight.parent.visible, "zone height shows for top/middle/bottom")
+            compare(zoneHeight.value, "50")
+            verify(Preferences.besidePreviewCalls >= 1, "changing zone previews it on screen")
+
+            const beforeHeight = Preferences.besidePreviewCalls
+            zoneHeight.picked("25")
+            compare(JSON.parse(Preferences.besideOptions)["phone-1"].zoneHeight, 25)
+            compare(zoneHeight.value, "25")
+            compare(Preferences.besidePreviewCalls, beforeHeight + 1)
+
+            const dwell = findChild(page, "besideDwellSlider")
+            verify(dwell, "Edge delay slider is in Control")
+            compare(dwell.value, 200, "defaults to 0.2 s")
+            compare(dwell.valueText, "0.2 s")
+            dwell.moved(0)
+            compare(JSON.parse(Preferences.besideOptions)["phone-1"].dwellMs, 0)
+            compare(dwell.valueText, "Instant")
+            dwell.moved(2000)
+            compare(JSON.parse(Preferences.besideOptions)["phone-1"].dwellMs, 2000)
+            compare(dwell.valueText, "2.0 s")
+            compare(JSON.parse(Preferences.besideOptions)["phone-1"].zonePosition, "middle", "keeps zone options")
+
+            const dragToggle = findChild(page, "besideDragToScrollToggle")
+            verify(dragToggle, "Drag to scroll switch is on the phone card")
+            verify(!dragToggle.checked, "off by default")
+            dragToggle.toggled(true)
+            compare(JSON.parse(Preferences.besideOptions)["phone-1"].dragToScroll, true)
+            verify(dragToggle.checked)
+            compare(JSON.parse(Preferences.besideOptions)["phone-1"].dwellMs, 2000, "keeps sibling options")
+        }
+
+        function test_sidebar_pages_row_reorders_and_resets_order() {
+            const page = make()
+            page.showSection("appearance")
+            tryVerify(() => page.sectionItem("appearance").loaded)
+            const reorderBtn = findChild(page, "reorderRailPagesBtn")
+            const resetBtn = findChild(page, "resetRailPagesBtn")
+            verify(reorderBtn !== null && resetBtn !== null)
+            verify(!resetBtn.enabled, "Reset order disabled when default")
+
+            reorderBtn.clicked()
+            const sheetLoader = findChild(page, "railPagesSheet")
+            verify(sheetLoader && sheetLoader.item && sheetLoader.item.opened)
+            sheetLoader.item.close()
+
+            Preferences.moveRailPage("photos", 0)
+            verify(resetBtn.enabled, "Reset order enabled after custom order")
+            resetBtn.clicked()
+            verify(!Preferences.railPagesCustom)
+            verify(!resetBtn.enabled)
         }
     }
 }

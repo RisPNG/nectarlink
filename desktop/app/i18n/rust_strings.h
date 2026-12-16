@@ -24,7 +24,6 @@ static const char *const nectarlink_rust_strings[] = {
     QT_TRANSLATE_NOOP("App", "Find my phone"), // desktop/app/src/bridge/app.rs
     QT_TRANSLATE_NOOP("App", "Hide from Island"), // desktop/app/src/bridge/app.rs
     QT_TRANSLATE_NOOP("App", "Installing. NectarLink reopens by itself."), // desktop/app/src/bridge/app.rs
-    QT_TRANSLATE_NOOP("App", "Island settings"), // desktop/app/src/bridge/app.rs
     QT_TRANSLATE_NOOP("App", "My phone's colors"), // desktop/app/src/bridge/app.rs
     QT_TRANSLATE_NOOP("App", "My phone's colors (%1)"), // desktop/app/src/bridge/app.rs
     QT_TRANSLATE_NOOP("App", "NectarLink · %1"), // desktop/app/src/bridge/app.rs
@@ -44,6 +43,7 @@ static const char *const nectarlink_rust_strings[] = {
     QT_TRANSLATE_NOOP("App", "Send cancelled"), // desktop/app/src/bridge/app.rs
     QT_TRANSLATE_NOOP("App", "Sending to %1…"), // desktop/app/src/bridge/app.rs
     QT_TRANSLATE_NOOP("App", "Sent text to %1."), // desktop/app/src/bridge/app.rs
+    QT_TRANSLATE_NOOP("App", "Show Nectar Island"), // desktop/app/src/bridge/app.rs
     QT_TRANSLATE_NOOP("App", "Some history couldn't be cleared. Try again."), // desktop/app/src/bridge/app.rs
     QT_TRANSLATE_NOOP("App", "Some messages couldn't be cleared. Try again."), // desktop/app/src/bridge/app.rs
     QT_TRANSLATE_NOOP("App", "Take photo with phone"), // desktop/app/src/bridge/app.rs
@@ -437,6 +437,7 @@ static const char *const nectarlink_rust_strings[] = {
     QT_TRANSLATE_NOOP("Doctor", "Not connected right now."), // desktop/app/src/doctor.rs
     QT_TRANSLATE_NOOP("Doctor", "Not reconnecting to %1"), // desktop/app/src/doctor.rs
     QT_TRANSLATE_NOOP("Doctor", "On Huawei / Honor: open Settings → Battery → App launch, turn off Manage automatically for NectarLink, and keep Auto-launch, Secondary launch, and Run in background on."), // desktop/app/src/doctor.rs
+    QT_TRANSLATE_NOOP("Doctor", "On Infinix / Tecno / itel: open Settings → Apps → NectarLink → Battery and choose Unrestricted, then open Settings → Battery → Power Consumption Ranking → NectarLink and choose No Restrictions under Power Consumption Behavior Control."), // desktop/app/src/doctor.rs
     QT_TRANSLATE_NOOP("Doctor", "On OnePlus / OxygenOS: open Settings → Apps → App management → NectarLink → Battery usage and turn on Allow background activity and Allow auto-launch."), // desktop/app/src/doctor.rs
     QT_TRANSLATE_NOOP("Doctor", "On Oppo / Realme: open Settings → Apps → App management → NectarLink → Battery usage and turn on Allow background activity and Allow auto-launch."), // desktop/app/src/doctor.rs
     QT_TRANSLATE_NOOP("Doctor", "On Pixel: open Settings → Apps → See all apps → NectarLink → App battery usage, tap Allow background usage, and choose Unrestricted."), // desktop/app/src/doctor.rs
@@ -507,6 +508,7 @@ static const char *const nectarlink_rust_strings[] = {
     QT_TRANSLATE_NOOP("FolderSync", "Couldn't copy %1 of %2 file(s)."), // desktop/app/src/folder_sync.rs
     QT_TRANSLATE_NOOP("FolderSync", "Couldn't read the folder on the phone. Check that it's connected."), // desktop/app/src/folder_sync.rs
     QT_TRANSLATE_NOOP("FolderSync", "Folders are up to date."), // desktop/app/src/folder_sync.rs
+    QT_TRANSLATE_NOOP("FolderSync", "Invalid ignore pattern on line %1."), // desktop/app/src/bridge/prefs.rs
     QT_TRANSLATE_NOOP("FolderSync", "Synced %1 file(s)."), // desktop/app/src/folder_sync.rs
     QT_TRANSLATE_NOOP("FolderSync", "Syncing with %1"), // desktop/app/src/folder_sync.rs
     QT_TRANSLATE_NOOP("FolderSync", "The phone hasn't let this PC into its files yet. Allow it on the phone."), // desktop/app/src/folder_sync.rs
@@ -565,7 +567,7 @@ static const char *const nectarlink_rust_strings[] = {
     QT_TRANSLATE_NOOP("Guide", "What it does\nLets you read and send SMS and MMS conversations, plus reply to notification-backed chat threads from messaging apps such as WhatsApp, Signal, and Telegram.\n\nWhere to find it\n- Left navigation rail › Messages.\n- Command Palette (Ctrl+K) › type Text followed by a contact name.\n\nWhat it needs\n- SMS and Contacts permissions on your phone for SMS/MMS threads.\n- Notification Access on your phone for messaging app conversations."), // desktop/app/src/bridge/app.rs
     QT_TRANSLATE_NOOP("Guide", "What it does\nLets your paired phone wake this PC from sleep or soft power-off over your local network using a Wake-on-LAN packet.\n\nWhere to find it\n- Settings › Lock, unlock and wake › Wake from your phone.\n- On your phone: Home › Wake, shown while the PC is offline.\n\nWhat it needs\n- A network adapter with Wake-on-LAN enabled in Windows Device Manager and BIOS/UEFI (wired Ethernet is most reliable)."), // desktop/app/src/bridge/app.rs
     QT_TRANSLATE_NOOP("Guide", "What it does\nLets your phone act as a wireless trackpad, keyboard, presentation clicker, and on-screen laser pointer for your PC.\n\nWhere to find it\n- On your phone: Home › Control PC.\n- Settings › Control › Remote mouse, keyboard & Deck.\n\nWhat it needs\n- The per-device Remote mouse, keyboard & Deck switch on your PC (or approved from the one-time prompt when your phone requests control)."), // desktop/app/src/bridge/app.rs
-    QT_TRANSLATE_NOOP("Guide", "What it does\nMirrors your phone notifications to the Home feed and Windows notification pop-ups. You can reply inline to messages, click action buttons, dismiss individual notifications or groups, and undo a recent dismissal.\n\nWhere to find it\n- Home › Notifications.\n- Settings › Notifications for per-app rules (Show, Silent, or Hidden) and Do Not Disturb sync.\n- Settings › Clipboard › Copy one-time codes.\n\nWhat it needs\n- Notification Access permission enabled for NectarLink on your Android phone.\n- The per-device Notifications toggle enabled on your PC."), // desktop/app/src/bridge/app.rs
+    QT_TRANSLATE_NOOP("Guide", "What it does\nMirrors your phone notifications to the Home feed and Windows notification pop-ups. You can reply inline to messages, click action buttons, dismiss individual notifications or groups, and undo a recent dismissal.\n\nWhere to find it\n- Home › Notifications.\n- Settings › Notifications for per-app rules (Show, No pop-ups, or Hide) and Do Not Disturb sync.\n- Settings › Clipboard › Copy one-time codes.\n\nWhat it needs\n- Notification Access permission enabled for NectarLink on your Android phone.\n- The per-device Notifications toggle enabled on your PC."), // desktop/app/src/bridge/app.rs
     QT_TRANSLATE_NOOP("Guide", "What it does\nOpens a keyboard-first search bar over actions, contacts, message threads, mirrorable apps, phone quick toggles, clipboard history, and navigation pages.\n\nWhere to find it\n- Ctrl+K.\n- Commands in the top bar.\n\nWhat it needs\n- Works at any time with zero background memory cost when closed."), // desktop/app/src/bridge/app.rs
     QT_TRANSLATE_NOOP("Guide", "What it does\nProvides a unified, searchable chronological feed of files, photos, clipboard items, calls, messages, and voice recordings shared between your phone and PC.\n\nWhere to find it\n- Top bar › Timeline.\n- Home › Timeline.\n\nWhat it needs\n- Works automatically for all paired devices; retention period can be adjusted in Settings › Storage and privacy."), // desktop/app/src/bridge/app.rs
     QT_TRANSLATE_NOOP("Guide", "What it does\nReceives voice notes recorded on your phone and saves them to your PC in your chosen audio format (M4A, MP3, WAV, or FLAC).\n\nWhere to find it\n- On your phone: Home › Record.\n- Settings › Files › Voice recordings.\n\nWhat it needs\n- Microphone permission on your phone when recording a voice note."), // desktop/app/src/bridge/app.rs

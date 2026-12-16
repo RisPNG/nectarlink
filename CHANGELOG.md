@@ -8,6 +8,84 @@ change things that need a step from you, and its notes say so.
 
 ### New
 
+- **Reorder the page buttons in the sidebar.** Drag a page button (or press and hold it, then drag)
+  to put **Notifications**, **Messages**, **Calls**, **Photos**, **Apps**, **Deck** and **Guide**
+  in your own order; **Home** stays first and **Settings** stays last. The other buttons slide aside
+  and show where it will land. You can also move a focused button with `Alt+Up` and `Alt+Down`
+  (`Option` on a Mac), right-click a button in the rail, or open **Reorder pages** and **Reset
+  order** in **Settings › Appearance › Sidebar pages**. The order stays across restarts in every
+  theme. Thanks to [@jed84](https://github.com/jed84) for the idea
+  ([#1062](https://github.com/thtbee/nectarlink/issues/1062)).
+- **Use a controller attached to your phone on the PC, and hide on-screen controls.** A USB-C clip-on
+  controller (such as a Backbone, Razer Kishi or Redragon) or Bluetooth gamepad plugged into your
+  phone now works as the PC's Xbox controller in **Gamepad** and while viewing your PC's screen,
+  with analog sticks and triggers, dead zones, disconnect cleanup, and controller Back/Select/Home
+  keys handled without closing the screen. Both **Gamepad** and the full-screen PC screen viewer now
+  have a **Hide controls** button to clear the screen for immersion, with a faint top-edge handle to
+  bring them back and an optional **Auto-hide controls with controller** setting under **Settings ›
+  Screen and control**. Works with existing PCs that support Gamepad. Thanks to
+  [@ehsanishappytoflow-web](https://github.com/ehsanishappytoflow-web) for the idea
+  ([#1308](https://github.com/thtbee/nectarlink/issues/1308)).
+- **Bring NectarLink back if your phone closes it in the background.** On phones that still kill
+  NectarLink in the background (such as OnePlus and ColorOS), the Elevated helper now watches for
+  NectarLink closing unexpectedly and starts its connection service again, waiting longer between
+  tries (5 seconds, 30 seconds, 2 minutes, then every 10 minutes, up to 10 tries). It stays off
+  when you quit NectarLink, force-stop it in Android Settings, turn off **Run in the background**,
+  or use **USB only**. Turn it on or off in **Settings › Power and permissions › Elevated › Bring
+  NectarLink back if the phone closes it** (on by default once Elevated is set up). Thanks to
+  [@yibanm](https://github.com/yibanm) for the idea
+  ([#1165](https://github.com/thtbee/nectarlink/issues/1165)).
+- **Drag with the left mouse button to scroll the phone's screen.** Under **Settings › Control**,
+  turn on **Drag with left button to scroll** on a phone set to **Beside this PC** (off by default)
+  so holding the left button and dragging scrolls like a finger swipe while short clicks still work
+  as usual. Thanks to [@jed84](https://github.com/jed84) for the idea
+  ([#1070](https://github.com/thtbee/nectarlink/issues/1070)).
+- **Choose how long to push against the screen edge before the mouse moves over.** Under
+  **Settings › Control**, each device set to **Beside this PC** now has an **Edge delay** slider
+  from **Instant** (0 s) up to 2.0 s (default: 0.2 s). Instant crossing still requires a deliberate
+  move into the edge or a brief steady push so stray brushes along the border don't trigger it.
+  Thanks to [@hichamb1](https://github.com/hichamb1) for the idea
+  ([#1411](https://github.com/thtbee/nectarlink/issues/1411)).
+- **Choose where along the screen edge the mouse crosses to a device beside this PC.** Under
+  **Settings › Control**, each device set to **Beside this PC** now has **Crossing zone** (**Whole**,
+  **Top**, **Middle**, or **Bottom**, defaulting to **Whole**) and **Zone height** (15%, 25%, 50%, or
+  75%). Changing the side or zone briefly highlights that part of the screen edge so you can see
+  where it sits. Thanks to [@jed84](https://github.com/jed84) for the idea
+  ([#1462](https://github.com/thtbee/nectarlink/issues/1462)).
+
+- **Rotate photos in the PC photo viewer.** The **Photos** viewer toolbar now has **Rotate left**
+  (`Ctrl+L` or `[`) and **Rotate right** (`Ctrl+R` or `]`) buttons to turn still photos in 90°
+  steps, keeping zoom and pan aligned and resetting when you move to another photo. Files on the
+  phone are never modified; saving or copying a rotated JPEG to the PC applies the rotation
+  losslessly through its EXIF orientation tag. Thanks to the report in
+  [#1503](https://github.com/thtbee/nectarlink/issues/1503).
+- **A right-click menu on Nectar Island.** Right-click the pill for actions matched to what it's
+  showing (playback and sound controls for media, call controls, open or cancel for transfers, open
+  or dismiss for alerts), **Hide for 1 hour**, or **Island settings…**, and bring a hidden Island
+  back from **Show Nectar Island** in the tray menu; a new incoming call always shows again. Thanks
+  to [@jed84](https://github.com/jed84) for the idea
+  ([#1507](https://github.com/thtbee/nectarlink/issues/1507)).
+- **Images you copy on your phone sync to your PC automatically.** With Elevated running and
+  clipboard sharing on, copying a picture in any Android app sends it straight to your connected
+  PCs' clipboards, the same way copied text already does. Images over 20 MB are skipped with a
+  notice, and screenshots sent by **Copy screenshots to PC** aren't sent twice. Thanks to
+  [@vchina0909-max](https://github.com/vchina0909-max) for the idea
+  ([#1499](https://github.com/thtbee/nectarlink/issues/1499)).
+- **Pause phone media when its sound stops playing on the PC.** When your phone's sound stops
+  playing on the PC, whether you turn it off on the PC or the phone or the connection drops,
+  NectarLink pauses what was playing on the phone so it doesn't suddenly play from the phone's
+  speaker. Calls are left alone. You can turn this off in the phone's **Settings › Sound and media
+  › Pause when the sound stops playing on the PC** (on by default). Thanks to the report in
+  [#1445](https://github.com/thtbee/nectarlink/issues/1445).
+- **Ignore patterns and dotfile control for synced folders.** Each folder sync rule in PC
+  **Settings › Files › Synced folders** now has an **Ignore patterns** box with gitignore-style
+  syntax (`build/`, `*.tmp`, `!keep.me`), one-click preset chips (**Build output**, **Temp and
+  caches**, **OS junk**, **Version control**), and an **Include dotfiles** switch (off by default,
+  keeping existing rules unchanged). Even with **Include dotfiles** off, you can opt specific
+  dotfiles or dot-folders back in using `!` patterns such as `!.env` or `!.rime/`. Both sides apply
+  the same rules without requiring a phone update, and a file that becomes ignored stays untouched
+  on both devices instead of being deleted. Thanks to [@Ocyss](https://github.com/Ocyss) for the
+  idea ([#1489](https://github.com/thtbee/nectarlink/issues/1489)).
 - **See your PC's webcam on your phone.** On a Linux PC with a webcam, the phone's **Webcam**
   screen now goes both ways: pick **PC → Phone** and tap **View PC webcam** to watch it over the
   same encrypted connection, at home or away. The PC asks the first time, and **Share PC webcam to
@@ -37,13 +115,59 @@ change things that need a step from you, and its notes say so.
 - **Share the PC's screen to the phone at 1440p and 90 fps.** The PC's screen on the phone now also
   offers 1440p, and 90 fps on phones whose screen runs at 90 Hz or more. The defaults stay as they
   were. Thanks to [@w-rakeeb](https://github.com/w-rakeeb) ([#1484](https://github.com/thtbee/nectarlink/pull/1484)).
+- **Reorder pinned clips in every Shelf filter.** Drag pinned clips by their handle, or use
+  **Move up** and **Move down**, in **Text**, **Links** and **Images** as well as **All**, keeping
+  one consistent pinned order across every view. Thanks to [@jed84](https://github.com/jed84) for
+  the idea ([#1393](https://github.com/thtbee/nectarlink/issues/1393)).
+- **Collapse and expand the Shelf's Pinned section.** Click the **Pinned** title or the chevron
+  beside it to fold pinned clips away and make more room for recent clips; the Shelf remembers
+  whether it is open or folded across reopens and restarts. Thanks to
+  [@jed84](https://github.com/jed84) for the idea
+  ([#1386](https://github.com/thtbee/nectarlink/issues/1386)).
+
+### Changed
+
+- **The Shelf uses pointing-hand and grab cursors for clips and pin handles.** Hovering over a clip
+  shows a pointing hand, hovering over a pinned clip's drag handle shows an open hand instead of a
+  resize arrow, and dragging it shows a closed hand. Thanks to [@jed84](https://github.com/jed84) for
+  the idea ([#1376](https://github.com/thtbee/nectarlink/issues/1376)).
+
+- **Updated background battery steps for Infinix, Tecno and itel phones.** Android Settings and the
+  PC's Connection Doctor now include the second battery switch on XOS and HiOS (**Settings › Battery
+  › Power Consumption Ranking › NectarLink › Power Consumption Behavior Control › No Restrictions**),
+  which keeps NectarLink connected after the screen turns off.
 
 ### Fixed
 
+- **Unplugging a USB cable while on Wi-Fi keeps the connection up.** The phone could briefly drop
+  offline when the cable was unplugged even though the Wi-Fi link was still open.
+- **Problem reports reach us on networks that block Cloudflare's workers.dev**: they go to
+  reports.nectarlink.org now ([#1374](https://github.com/thtbee/nectarlink/issues/1374)).
+- **Clean text in the Fluent sidebar over Mica and Acrylic.** With Fluent's Mica, Mica Alt or Acrylic backdrop on Windows, pinned phone labels and other sidebar text no longer show harsh coloured fringes on darker wallpapers.
+- **The phone entry in the sidebar stays visible in short windows.** Shrinking the window in Hive, Bloom, Glass or Graphite no longer drops an unpinned phone at the bottom of the rail; the navigation items tighten and scroll first so the phone stays reachable down to the minimum window height in every theme.
+- **The Mac virtual camera shows the phone's video, full-frame in portrait.** NectarLink Webcam on a
+  Mac stayed on its idle screen in other apps, and a portrait phone showed as a narrow strip.
+  Frames now go straight to the camera, and it turns portrait when the phone is upright. If you set
+  up the virtual camera before, remove it and set it up again in **Settings › Camera**. Thanks to
+  [@farfromrefug](https://github.com/farfromrefug) ([#1496](https://github.com/thtbee/nectarlink/pull/1496)).
+- **Nectar Island stays in its place during calls.** On Windows it could move to the left side of
+  the screen during a call and stay there, in the way, with its buttons out of reach. It now goes
+  back to its spot whenever something moves it, and its call buttons stay clickable when a call is
+  answered with the pointer on it ([#1507](https://github.com/thtbee/nectarlink/issues/1507)).
+- **App windows say when the phone refuses their taps.** On Xiaomi, Redmi and POCO phones without
+  **USB debugging (Security settings)**, Assist took over the phone's own screen, but app windows
+  stayed unresponsive with nothing on the PC saying why. They now say what to turn on
+  ([#1509](https://github.com/thtbee/nectarlink/issues/1509)).
+- **Typing from the PC into a text box that won't take Assist's text pastes it instead** on phones
+  that refuse the Elevated helper's input, where it was lost before
+  ([#1509](https://github.com/thtbee/nectarlink/issues/1509)).
 - **The Wireless debugging pairing notification stays on its own.** On ColorOS and other phones
   that fold an app's notifications together, it went into a group with NectarLink's others, where
   **Enter code** couldn't be reached
   ([#1502](https://github.com/thtbee/nectarlink/issues/1502)).
+- **Call sound on PC holds on more phones.** When the usual ways of reaching the caller's voice fail
+  or go silent mid-call, NectarLink now tries two more, and problem reports show which ones the
+  phone refused.
 - **Another try for the PC's mic in calls on MediaTek phones.** On some MediaTek phones, moving a
   call to the PC let you hear the caller, but the phone dropped the PC's mic as soon as it started,
   and the call went back to the phone. When the usual ways fail, NectarLink now tries two more ways

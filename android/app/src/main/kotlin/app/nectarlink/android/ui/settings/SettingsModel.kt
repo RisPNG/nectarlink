@@ -202,6 +202,7 @@ internal enum class SettingRow(
     ON_DEMAND("power.onDemand", sec(SettingsSection.POWER), R.string.settings_assist_on_demand, R.string.settings_assist_on_demand_hint, gate = RowGate.BANKING_PAUSE),
     BANKING("power.banking", sec(SettingsSection.POWER), R.string.banking_title, R.string.banking_row_hint, "UPI", RowGate.BANKING_PAUSE),
     AUTO_WIRELESS("power.autoWd", sec(SettingsSection.POWER), R.string.elevated_turn_on_wireless, R.string.elevated_turn_on_wireless_hint, "ADB", RowGate.ELEVATED_SETUP),
+    WATCHDOG("power.watchdog", sec(SettingsSection.POWER), R.string.elevated_watchdog_title, R.string.elevated_watchdog_hint, "watchdog background kill", RowGate.ELEVATED_SETUP),
     PERM_OVERLAY("perm.overlay", sec(SettingsSection.POWER), R.string.settings_perm_overlay, R.string.unlock_prompt_directly_hint, gate = RowGate.NOT_PLAY),
     PERM_APPS("perm.apps", sec(SettingsSection.POWER), R.string.disclosure_apps_title, gate = RowGate.PLAY),
 
@@ -233,6 +234,13 @@ internal enum class SettingRow(
     RESOLUTION("screen.res", sec(SettingsSection.SCREEN), R.string.webcam_resolution_label, words = "480p 720p 1080p 1440p"),
     FRAME_RATE("screen.fps", sec(SettingsSection.SCREEN), R.string.pc_mirror_frame_rate, words = "FPS 15 30 60 90"),
     TOUCHPAD("screen.touch", sec(SettingsSection.SCREEN), R.string.settings_touchpad_sensitivity),
+    GAMEPAD_AUTO_HIDE(
+        "screen.gamepadAutoHide",
+        sec(SettingsSection.SCREEN),
+        R.string.settings_gamepad_auto_hide,
+        R.string.settings_gamepad_auto_hide_hint,
+        "gamepad controller backbone",
+    ),
     STYLUS("screen.stylus", sec(SettingsSection.SCREEN), R.string.settings_stylus, R.string.settings_stylus_use_as_pen_hint, "S Pen", RowGate.STYLUS),
     HIDE_KEYBOARD("screen.kb", sec(SettingsSection.SCREEN), R.string.settings_hide_phone_keyboard, R.string.settings_hide_phone_keyboard_hint, "IME"),
     PERM_DND("perm.dnd", sec(SettingsSection.SCREEN), R.string.dnd_access_title, words = "DND"),
@@ -241,6 +249,7 @@ internal enum class SettingRow(
     // Sound and media
     PC_MEDIA("sound.media", sec(SettingsSection.SOUND), R.string.settings_pc_media_notification, R.string.settings_pc_media_notification_hint),
     VOLUME_KEYS("sound.vol", sec(SettingsSection.SOUND), R.string.settings_volume_keys_control_pc, R.string.settings_volume_keys_control_pc_hint),
+    PAUSE_ON_PC_SOUND_STOP("sound.pauseOnStop", sec(SettingsSection.SOUND), R.string.settings_pause_media_on_pc_sound_stop, R.string.settings_pause_media_on_pc_sound_stop_hint),
     KEEP_PHONE_SOUND("sound.keep", sec(SettingsSection.SOUND), R.string.settings_phone_sound_keep_on_phone, R.string.settings_phone_sound_keep_on_phone_hint, gate = RowGate.PHONE_PLAYBACK),
     SOUND_BUFFER("sound.buffer", sec(SettingsSection.SOUND), R.string.settings_pc_sound_buffer, R.string.settings_pc_sound_buffer_hint),
     RING_SOUND("sound.ring", sec(SettingsSection.SOUND), R.string.settings_ring_sound, R.string.settings_ring_sound_picker),

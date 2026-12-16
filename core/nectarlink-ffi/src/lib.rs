@@ -1844,7 +1844,16 @@ pub fn mirror_opus_config(channels: u8) -> Vec<u8> {
 /// can stream 4K, else 1080.
 #[uniffi::export]
 pub fn webcam_config(width: u32, height: u32, camera: String, fps: u32, max_height: u32) -> Vec<u8> {
-    core::WebcamConfig { codec: core::WEBCAM_H264.into(), width, height, camera, fps, max_height }.to_cbor()
+    core::WebcamConfig {
+        codec: core::WEBCAM_H264.into(),
+        width,
+        height,
+        camera,
+        fps,
+        max_height,
+        picture: None,
+    }
+    .to_cbor()
 }
 
 /// A webcam config for a negotiated codec; retain webcam_config for older callers.
@@ -1857,7 +1866,33 @@ pub fn webcam_config_codec(
     fps: u32,
     max_height: u32,
 ) -> Vec<u8> {
-    core::WebcamConfig { codec, width, height, camera, fps, max_height }.to_cbor()
+    core::WebcamConfig { codec, width, height, camera, fps, max_height, picture: None }.to_cbor()
+}
+
+/// A webcam config that also says where the picture sits inside the frame
+/// (`picture_*`, in pixels from the top left), for a picture the phone fits
+/// inside the canvas with bars around it. Pass `0` for the size when it fills it.
+#[uniffi::export]
+#[allow(clippy::too_many_arguments)]
+pub fn webcam_config_picture(
+    codec: String,
+    width: u32,
+    height: u32,
+    camera: String,
+    fps: u32,
+    max_height: u32,
+    picture_x: u32,
+    picture_y: u32,
+    picture_width: u32,
+    picture_height: u32,
+) -> Vec<u8> {
+    let picture = (picture_width > 0 && picture_height > 0).then_some(core::WebcamPicture {
+        x: picture_x,
+        y: picture_y,
+        width: picture_width,
+        height: picture_height,
+    });
+    core::WebcamConfig { codec, width, height, camera, fps, max_height, picture }.to_cbor()
 }
 
 /// What a PC asked the phone's camera to stream (`docs/protocol/webcam.md`).
@@ -7117,7 +7152,7 @@ pub fn report_issue_url() -> Option<String> {
     LAST_REPORT.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(core::diag::report::Report::issue_url)
 }
 
-/// A report ready to POST to [`report_service`]`/v1/report`.
+/// A report ready to POST to [`report_services`]`/v1/report`.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct OutgoingReport {
     pub rid: String,
@@ -7148,10 +7183,10 @@ impl From<OutgoingReport> for core::diag::send::Outgoing {
     }
 }
 
-/// The report service's address.
+/// The report service's addresses, preferred first.
 #[uniffi::export]
-pub fn report_service() -> String {
-    core::diag::send::REPORT_SERVICE.to_owned()
+pub fn report_services() -> Vec<String> {
+    core::diag::send::REPORT_SERVICES.into_iter().map(str::to_owned).collect()
 }
 
 /// The request for the report made last, with its proof of work. Takes
@@ -7226,7 +7261,7 @@ pub struct CountInstall {
     pub hardware: String,
 }
 
-/// Today's count to POST to `report_service()/v1/ping` (as JSON, with
+/// Today's count to POST to `report_services()/v1/ping` (as JSON, with
 /// `X-Proof`), or null when it went out already today.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct DailyCount {
@@ -7463,10 +7498,10 @@ pub fn report_latest_answer(rid: String, status: u16, body: Vec<u8>) -> Option<R
     answers(vec![latest]).pop()
 }
 
-/// A reply ready to POST to `url` as `application/json`, with `X-Proof`.
+/// A reply ready to POST to `path` on [`report_services`] as `application/json`, with `X-Proof`.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct ReportReplyRequest {
-    pub url: String,
+    pub path: String,
     pub body: String,
     pub proof: String,
 }
@@ -7477,7 +7512,7 @@ pub struct ReportReplyRequest {
 pub fn report_reply_request(rid: String, text: String) -> Option<ReportReplyRequest> {
     let sent = core::diag::send::sent(&diag_dir(), now_secs()).into_iter().find(|s| s.rid == rid)?;
     core::diag::send::reply_request(&sent, &text, now_secs()).map(|r| ReportReplyRequest {
-        url: r.url,
+        path: r.path,
         body: r.body,
         proof: r.proof,
     })

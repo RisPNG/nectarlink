@@ -26,6 +26,8 @@ import app.nectarlink.core.mirrorRoutedSoundConfig
 import app.nectarlink.core.mirrorSoundConfig
 import app.nectarlink.services.client.NectarlinkServiceContract
 
+import java.util.concurrent.atomic.AtomicBoolean
+
 /**
  * The phone's sound: what apps play (media, games, and apps that don't say),
  * as 48 kHz stereo PCM in 10 ms packets, none while it's silent
@@ -45,6 +47,8 @@ class SoundCapture(
     private val keepSoundOnPhone: Boolean = false,
     /** Says how the sound was captured in its format (standalone phone sound, for the PC to show). */
     private val reportCaptureMode: Boolean = false,
+    /** Called right when the PC stream closes, before the Elevated submix releases the speaker. */
+    private val onStreamLost: () -> Unit = {},
     /** Called once the sound stops (the PC stopped listening, or capture failed). */
     private val onEnded: () -> Unit = {},
 ) {
@@ -56,6 +60,20 @@ class SoundCapture(
     @Volatile
     var sentSound = false
         private set
+
+    /** Elapsed realtime when [SilenceGate] last heard audible sound in this session, or 0. */
+    @Volatile
+    var lastSoundAtMs = 0L
+        private set
+
+    /** Whether stopping this capture paused the phone's media (#1445). */
+    @Volatile
+    internal var pausedOnEnd = false
+
+    private val endPauseHandled = AtomicBoolean(false)
+
+    /** Claims the one-shot pause-on-stop check for this capture session. */
+    internal fun claimEndPause(): Boolean = endPauseHandled.compareAndSet(false, true)
 
     @SuppressLint("MissingPermission")
     fun start() {
@@ -187,11 +205,18 @@ class SoundCapture(
             if (!sentSound) {
                 sentSound = true
                 started = SystemClock.elapsedRealtimeNanos()
-                if (!out.config(mode.takeIf { reportCaptureMode })) return false
+                if (!out.config(mode.takeIf { reportCaptureMode })) {
+                    onStreamLost()
+                    return false
+                }
             }
             if (!gate.shouldSend(packet)) continue
+            if (gate.lastPacketAudible) lastSoundAtMs = SystemClock.elapsedRealtime()
             val time = (SystemClock.elapsedRealtimeNanos() - started) / 1000
-            if (!out.send(packet, time)) return false
+            if (!out.send(packet, time)) {
+                onStreamLost()
+                return false
+            }
         }
         return false
     }

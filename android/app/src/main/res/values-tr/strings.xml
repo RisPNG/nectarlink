@@ -105,6 +105,8 @@
     <string name="elevated_not_set_up">Bilgisayarınızdan gerçek zamanlı dokunma, tüm tuşlar ve aramalarda sessize alma, bekletme ve tuş takımı.</string>
     <string name="elevated_turn_on_wireless">Kablosuz hata ayıklamayı kendisi açsın</string>
     <string name="elevated_turn_on_wireless_hint">Elevated buna ihtiyaç duyar, bu yüzden kapalı bulduğunda yeniden açar, ama yalnızca daha önce çalıştığı ağlarda. Geliştirici seçenekleri\'nden kendin açmak için bunu kapat.</string>
+    <string name="elevated_watchdog_title">Telefon kapatırsa NectarLink\'i yeniden başlat</string>
+    <string name="elevated_watchdog_hint">Elevated çalışırken telefon NectarLink\'i arka planda kapatırsa yeniden başlatır. NectarLink\'ten çıkmak veya durmaya zorlamak onu kapalı tutar.</string>
     <string name="elevated_waiting">Kablosuz hata ayıklama bekleniyor. Geliştirici seçenekleri\'nden açın.</string>
     <string name="elevated_starting">Başlatılıyor…</string>
     <string name="elevated_running">Açık: bilgisayarınızın faresi ve klavyesi gerçek bir dokunmatik ekran ve klavye gibi çalışır.</string>
@@ -206,6 +208,8 @@
     <string name="clip_private">Kopyaladığınız içerik, uygulaması tarafından gizli olarak işaretlendiği için gönderilmedi.</string>
     <string name="clip_empty">Panoda metin veya görüntü yok.</string>
     <string name="clip_image_too_large">Bu görüntü gönderilemeyecek kadar büyük.</string>
+    <string name="clip_auto_image_too_large_title">Kopyalanan görüntü gönderilmedi</string>
+    <string name="clip_auto_image_too_large">%1$d MB üzerindeki görüntüler otomatik gönderilmez.</string>
     <string name="clip_image_unreadable">Bu görüntü okunamıyor.</string>
     <string name="clip_image_unsupported">Görüntü göndermek için %1$s cihazındaki NectarLink\'i güncelleyin.</string>
     <string name="clip_nothing_shared">Gönderilecek metin yok.</string>
@@ -252,7 +256,7 @@
     <string name="battery_guide_oppo_realme">Oppo / Realme\'de: Uygulama bilgileri › Pil kullanımı bölümünü açın, Arka plan etkinliğine izin ver ve Otomatik başlatmaya izin ver seçeneklerini açın.</string>
     <string name="battery_guide_vivo">Vivo / Funtouch / OriginOS\'ta: Uygulama bilgileri › Pil bölümünü açın, Kısıtlanmamış\'ı (Yüksek arka plan güç kullanımı) seçin ve Otomatik başlat\'a izin verin.</string>
     <string name="battery_guide_huawei">Huawei / Honor\'da: Uygulama başlatma\'yı (Telefon Yöneticisi) açın, NectarLink için Otomatik olarak yönet\'i kapatın ve Otomatik başlatma, İkincil başlatma ve Arka planda çalıştır seçeneklerini açık tutun.</string>
-    <string name="battery_guide_transsion">Infinix / Tecno / itel\'de: Arka planda dondurulmaması için ana ekranınıza bir NectarLink widget\'ı ekleyin. Ayrıca Uygulama bilgileri › Pil bölümünü açıp Kısıtlanmamış\'ı seçin ve telefonunuzda Phone Master varsa orada otomatik başlatmayı açın.</string>
+    <string name="battery_guide_transsion">Infinix / Tecno / itel\'de: Uygulama bilgileri › Pil bölümünü açıp Kısıtlanmamış\'ı seçin, ardından Ayarlar › Pil › Power Consumption Ranking › NectarLink yolunu açıp Power Consumption Behavior Control altında No Restrictions seçeneğini seçin. Telefonunuzda Phone Master varsa orada otomatik başlatmayı da açın veya ana ekranınıza bir NectarLink widget\'ı ekleyin.</string>
     <string name="battery_guide_pixel">Pixel\'de: Uygulama bilgileri › Uygulama pil kullanımı bölümünü açın, Arka plan kullanımına izin ver\'e dokunun ve Kısıtlanmamış\'ı seçin.</string>
     <string name="action_manage">Yönet</string>
     <string name="action_app_info">Uygulama bilgileri</string>
@@ -417,6 +421,8 @@
     <string name="settings_pc_media_notification_hint">Bilgisayarınızda çalan medyayı telefonunuzun bildirimlerinde ve medya denetimlerinde gösterir. Kapatıldığında uygulamadaki “Şimdi çalıyor” ve araç takımları çalışmaya devam eder.</string>
     <string name="settings_volume_keys_control_pc">Ses düğmeleri bilgisayarınızı kontrol eder</string>
     <string name="settings_volume_keys_control_pc_hint">Bilgisayarınız müzik veya video çalarken telefonunuzun ses düğmeleri bilgisayarın ses düzeyini değiştirir.</string>
+    <string name="settings_pause_media_on_pc_sound_stop">Ses bilgisayarda çalmayı durdurduğunda duraklat</string>
+    <string name="settings_pause_media_on_pc_sound_stop_hint">Telefonunuzun sesi bilgisayarda çalmayı durdurduğunda veya bağlantı koptuğunda çalan medyayı duraklatır; böylece telefon hoparlöründen çalmaya devam etmez.</string>
     <string name="settings_phone_sound_keep_on_phone">Sesi telefonda da çalmaya devam et</string>
     <string name="settings_phone_sound_keep_on_phone_hint">Telefonun sesini bilgisayarınızla bir sonraki paylaşımınızda, desteklenen uygulamaların sesi her iki cihazda da çalınır.</string>
     <string name="settings_pc_sound_buffer">Bilgisayar sesi arabelleği</string>
@@ -475,6 +481,12 @@
     <string name="gamepad_failed">%1$s cihazına kumanda bağlanamadı</string>
     <string name="gamepad_driver_title">%1$s için kumanda sürücüsü gerekiyor</string>
     <string name="gamepad_driver_text">%1$s cihazına ViGEmBus yükleyip tekrar deneyin. Oyunlar bir Xbox kumandası görecek.</string>
+    <string name="gamepad_hide_controls">Kontrolleri gizle</string>
+    <string name="gamepad_show_controls">Kontrolleri göster</string>
+    <string name="gamepad_controller_connected">Kumanda bağlandı</string>
+    <string name="gamepad_auto_hide">Otomatik gizle</string>
+    <string name="settings_gamepad_auto_hide">Kumanda ile kontrolleri otomatik gizle</string>
+    <string name="settings_gamepad_auto_hide_hint">Bağlı bir oyun kumandası kullandığınızda ekrandaki düğmeleri gizler</string>
     <string name="remote_air_no_gyro_title">Bu telefonda jiroskop yok</string>
     <string name="remote_air_no_gyro_text">Air mouse, telefonu nasıl eğdiğinizi izlemek için jiroskop kullanır. Bunun yerine Dokunmatik yüzey modunu kullanın.</string>
     <string name="remote_scroll_strip">Kaydırma tekerleği: bilgisayarda kaydırmak için yukarı veya aşağı sürükleyin</string>
@@ -533,6 +545,7 @@
     <string name="pc_mirror_viewport_desc">%1$s ekranı</string>
     <string name="pc_mirror_viewport_desc_mouse">%1$s ekranı, fare işaretçisi modu</string>
     <string name="pc_mirror_show_controls">Kontrolleri göster</string>
+    <string name="pc_mirror_hide_controls">Kontrolleri gizle</string>
     <string name="pc_mirror_mode_touch">Dokunma</string>
     <string name="pc_mirror_mode_mouse">Fare</string>
     <string name="pc_mirror_mode_touch_desc">Kontrol: dokunma. Fare işaretçisi kullanmak için dokunun</string>
@@ -1487,7 +1500,7 @@
     <string name="guide_deck_pc_1">Deck sayfalarını ve kutucuklarını bilgisayarınızdaki NectarLink\'te özelleştirin.</string>
     <string name="guide_deck_opt_1">Tam ekran: Deck ızgarasını telefon ekranınızın tamamına yayar.</string>
     <string name="guide_deck_privacy">Deck düzenleri ve sistem istatistikleri telefonunuz ile eşleştirilmiş bilgisayarınız arasında kalır.</string>
-    <string name="guide_deck_limits">Kabuk komutu kutucukları, bilgisayarınızda bu telefon için Deck kabuk komutlarını çalıştır seçeneğinin açık olmasını gerektirir.</string>
+    <string name="guide_deck_limits">Kabuk komutu kutucukları, bilgisayardaki Ayarlar › Kontrol bölümünde bu telefon için Deck kabuk komutlarını çalıştır seçeneğinin açık olmasını gerektirir.</string>
 
     <!-- 24. Desk Mode -->
     <string name="guide_desk_title">Masa Modu</string>
@@ -1526,7 +1539,7 @@
     <string name="guide_quick_pc_1">Telefonun Rahatsız Etmeyin, zil, el feneri, ses düzeyi ve parlaklık ayarlarını bilgisayarınızdaki NectarLink\'ten açıp kapatın.</string>
     <string name="guide_quick_opt_1">Rahatsız Etmeyin / Ekran parlaklığı: Ayarlar › Ekran ve kontrol bölümünden izin verin.</string>
     <string name="guide_quick_privacy">Komutların kimliği her cihaz için TLS 1.3 üzerinden doğrulanır.</string>
-    <string name="guide_quick_limits">Bilgisayarı kilitleme ve uyutma, bilgisayardaki Ayarlar › Cihazlar bölümünden her telefon için ayrı ayrı açılıp kapatılabilir.</string>
+    <string name="guide_quick_limits">Bilgisayarı kilitleme ve uyutma, bilgisayardaki Ayarlar › Kilitleme, kilit açma ve uyandırma bölümünden her telefon için ayrı ayrı açılıp kapatılabilir.</string>
 
     <!-- 27. Connect over mobile data -->
     <string name="guide_away_title">Mobil veri üzerinden bağlan</string>

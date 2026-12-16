@@ -2407,14 +2407,20 @@ Item {
                                 width: parent.width
                                 Divider { width: parent.width }
                                 ListRow {
+                                    objectName: "syncRuleRow:" + syncRuleDelegate.rule.id
                                     width: parent.width
                                     iconPath: StrokeIcons.folder
                                     title: syncRuleDelegate.rule.phoneFolder + (syncRuleDelegate.rule.mode === "two_way" ? " ⇄ " : syncRuleDelegate.rule.mode === "one_way_pc_to_phone" ? " ← " : " → ") + syncRuleDelegate.rule.pcFolder
-                                    description: syncRuleDelegate.rule.mode === "two_way" && syncRuleDelegate.rule.removeDeleted ? qsTr("Two-way sync · conflict copies kept · deletions go across")
+                                    readonly property string baseDescription: syncRuleDelegate.rule.mode === "two_way" && syncRuleDelegate.rule.removeDeleted ? qsTr("Two-way sync · conflict copies kept · deletions go across")
                                         : syncRuleDelegate.rule.mode === "two_way" ? qsTr("Two-way sync · conflict copies kept")
                                         : syncRuleDelegate.rule.mode === "one_way_pc_to_phone" ? qsTr("One-way · PC to phone")
                                         : syncRuleDelegate.rule.removeDeleted ? qsTr("One-way · phone to PC · removes files deleted on the phone")
                                         : qsTr("One-way · phone to PC")
+                                    readonly property int ignoreCount: (syncRuleDelegate.rule.ignorePatterns || []).filter(p => String(p).trim().length > 0 && !String(p).trim().startsWith("#")).length
+                                    readonly property bool includesDotfiles: Boolean(syncRuleDelegate.rule.includeDotfiles)
+                                    description: baseDescription
+                                        + (ignoreCount > 0 ? " · " + qsTr("%1 ignore pattern(s)").arg(ignoreCount) : "")
+                                        + (includesDotfiles ? " · " + qsTr("dotfiles included") : "")
                                     Row {
                                         spacing: 8
                                         Button {
@@ -4635,6 +4641,37 @@ Item {
                         }
                     }
                 }
+
+                // #1062: reorder the sidebar's page buttons or put them back.
+                Card {
+                    width: parent.width
+                    ListRow {
+                        objectName: "railPagesRow"
+                        width: parent.width
+                        iconPath: Icons.listBullets
+                        lightIcon: true
+                        title: qsTr("Sidebar pages")
+                        description: qsTr("Drag page buttons in the sidebar to reorder them, or arrange them here.")
+                        Row {
+                            spacing: 8
+                            Button {
+                                objectName: "reorderRailPagesBtn"
+                                variant: "tonal"
+                                size: "sm"
+                                text: qsTr("Reorder pages")
+                                onClicked: railPagesSheet.open()
+                            }
+                            Button {
+                                objectName: "resetRailPagesBtn"
+                                variant: "text"
+                                size: "sm"
+                                enabled: Preferences.railPagesCustom
+                                text: qsTr("Reset order")
+                                onClicked: Preferences.resetRailPages()
+                            }
+                        }
+                    }
+                }
             }
             }
 
@@ -6668,6 +6705,36 @@ Item {
             readonly property string deviceId: parent ? parent.deviceId : ""
             readonly property bool isPc: parent ? parent.role === "pc" : false
             readonly property string deviceName: parent ? parent.deviceName : ""
+            readonly property bool isBeside: Preferences.phoneBeside === deviceCard.deviceId
+            readonly property var besideAll: {
+                try { return JSON.parse(Preferences.besideOptions || "{}") } catch (e) { return {} }
+            }
+            readonly property var besideOpts: besideAll[deviceCard.deviceId] || {}
+            readonly property string besideZonePosition: {
+                const pos = String(besideOpts.zonePosition || "whole")
+                return (pos === "top" || pos === "middle" || pos === "bottom") ? pos : "whole"
+            }
+            readonly property int besideZoneHeight: {
+                const h = Number(besideOpts.zoneHeight)
+                return (h === 15 || h === 25 || h === 50 || h === 75) ? h : 50
+            }
+            readonly property int besideDwellMs: {
+                const raw = besideOpts.dwellMs
+                if (raw === undefined || raw === null)
+                    return 200
+                const n = Math.round(Number(raw) / 100) * 100
+                return isFinite(n) ? Math.max(0, Math.min(2000, n)) : 200
+            }
+            readonly property bool besideDragToScroll: Boolean(besideOpts.dragToScroll)
+            function saveBeside(patch) {
+                const next = Object.assign({
+                    zonePosition: deviceCard.besideZonePosition,
+                    zoneHeight: deviceCard.besideZoneHeight,
+                    dwellMs: deviceCard.besideDwellMs,
+                    dragToScroll: deviceCard.besideDragToScroll
+                }, deviceCard.besideOpts, patch)
+                Preferences.saveBesideOption(deviceCard.deviceId, JSON.stringify(next))
+            }
             width: parent ? parent.width : 0
             // A HarmonyOS phone controlled through Huawei's HDC tool (#541):
             // shown only for phones that can't take this PC's input themselves.
@@ -6695,27 +6762,112 @@ Item {
                         { value: "left", label: qsTr("Left") },
                         { value: "right", label: qsTr("Right") }
                     ]
-                    value: Preferences.phoneBeside === deviceCard.deviceId ? Preferences.phoneBesideSide : ""
+                    value: deviceCard.isBeside ? Preferences.phoneBesideSide : ""
                     onPicked: (side) => {
                         if (side === "") {
-                            if (Preferences.phoneBeside === deviceCard.deviceId)
+                            if (deviceCard.isBeside)
                                 Preferences.phoneBeside = ""
                             return
                         }
                         Preferences.phoneBesideSide = side
                         Preferences.phoneBeside = deviceCard.deviceId
+                        Preferences.previewBesideZone()
                     }
+                }
+            }
+            // Configurable crossing zone along the edge facing the device (#1462).
+            ListRow {
+                width: parent.width
+                readonly property bool platformExcluded: Qt.platform.os !== "windows"
+                visible: !platformExcluded && deviceCard.isBeside
+                title: qsTr("Crossing zone")
+                description: qsTr("Which part of the screen edge sends the mouse over.")
+                Segmented {
+                    objectName: "besideZonePosition"
+                    options: [
+                        { value: "whole", label: qsTr("Whole") },
+                        { value: "top", label: qsTr("Top") },
+                        { value: "middle", label: qsTr("Middle") },
+                        { value: "bottom", label: qsTr("Bottom") }
+                    ]
+                    value: deviceCard.besideZonePosition
+                    onPicked: (pos) => {
+                        deviceCard.saveBeside({ zonePosition: pos })
+                        Preferences.previewBesideZone()
+                    }
+                }
+            }
+            ListRow {
+                width: parent.width
+                readonly property bool platformExcluded: Qt.platform.os !== "windows"
+                visible: !platformExcluded && deviceCard.isBeside && deviceCard.besideZonePosition !== "whole"
+                title: qsTr("Zone height")
+                Segmented {
+                    objectName: "besideZoneHeight"
+                    options: [15, 25, 50, 75].map(n => ({ value: String(n), label: qsTr("%1%").arg(n) }))
+                    value: String(deviceCard.besideZoneHeight)
+                    onPicked: (height) => {
+                        deviceCard.saveBeside({ zoneHeight: Number(height) })
+                        Preferences.previewBesideZone()
+                    }
+                }
+            }
+            // How long to push against the edge before the mouse crosses over (#1411).
+            Divider {
+                width: parent.width
+                visible: Qt.platform.os === "windows" && deviceCard.isBeside
+            }
+            ListRow {
+                width: parent.width
+                readonly property bool platformExcluded: Qt.platform.os !== "windows"
+                visible: !platformExcluded && deviceCard.isBeside
+                iconPath: StrokeIcons.history
+                title: qsTr("Edge delay")
+                description: deviceCard.besideDwellMs === 0
+                    ? qsTr("Instant (requires a deliberate move into the edge)")
+                    : qsTr("Push against the edge for %1 s before moving over.").arg((deviceCard.besideDwellMs / 1000).toFixed(1))
+                ValueSlider {
+                    objectName: "besideDwellSlider"
+                    width: 200
+                    from: 0
+                    to: 2000
+                    step: 100
+                    value: deviceCard.besideDwellMs
+                    label: qsTr("Edge delay")
+                    valueText: deviceCard.besideDwellMs === 0
+                        ? qsTr("Instant")
+                        : qsTr("%1 s").arg((deviceCard.besideDwellMs / 1000).toFixed(1))
+                    onMoved: (v) => deviceCard.saveBeside({ dwellMs: v })
+                }
+            }
+            // Left-button drag scrolls like a finger swipe on the phone's screen (#1070).
+            Divider {
+                width: parent.width
+                visible: Qt.platform.os === "windows" && deviceCard.isBeside && !deviceCard.isPc
+            }
+            ListRow {
+                width: parent.width
+                readonly property bool platformExcluded: Qt.platform.os !== "windows"
+                visible: !platformExcluded && deviceCard.isBeside && !deviceCard.isPc
+                iconPath: StrokeIcons.settingsPointer
+                title: qsTr("Drag with left button to scroll")
+                description: qsTr("Hold the left button and drag on the phone to scroll like a finger swipe instead of dragging with the mouse.")
+                Toggle {
+                    objectName: "besideDragToScrollToggle"
+                    label: qsTr("Drag with left button to scroll")
+                    checked: deviceCard.besideDragToScroll
+                    onToggled: (on) => deviceCard.saveBeside({ dragToScroll: on })
                 }
             }
             // The PC's cursor out of sight while the mouse is over there (#1329).
             Divider {
                 width: parent.width
-                visible: Qt.platform.os === "windows" && Preferences.phoneBeside === deviceCard.deviceId
+                visible: Qt.platform.os === "windows" && deviceCard.isBeside
             }
             ListRow {
                 width: parent.width
                 readonly property bool platformExcluded: Qt.platform.os !== "windows"
-                visible: !platformExcluded && Preferences.phoneBeside === deviceCard.deviceId
+                visible: !platformExcluded && deviceCard.isBeside
                 iconPath: StrokeIcons.eyeOff
                 title: deviceCard.isPc
                     ? qsTr("Hide this PC's pointer while it's on that PC")
@@ -6816,6 +6968,43 @@ Item {
         property bool keepNames: true
         property string mode: "one_way_phone_to_pc"
         property bool removeDeleted: false
+        property string ignorePatternsText: ""
+        property bool includeDotfiles: false
+        readonly property string ignoreError: ignorePatternsText.trim().length > 0
+            ? Preferences.validateIgnorePatterns(ignorePatternsText)
+            : ""
+        readonly property var ignorePresets: [
+            { id: "build", label: qsTr("Build output"), patterns: ["build/", "dist/", "out/", "target/", "node_modules/", "__pycache__/"] },
+            { id: "temp", label: qsTr("Temp and caches"), patterns: ["*.tmp", "*.temp", "*.bak", "*.swp", "*.cache", "*.log"] },
+            { id: "os", label: qsTr("OS junk"), patterns: ["Thumbs.db", "desktop.ini", ".DS_Store", "._*"] },
+            { id: "vcs", label: qsTr("Version control"), patterns: [".git/", ".svn/", ".hg/"] }
+        ]
+        function ignoreLines() {
+            return ignorePatternsText.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0)
+        }
+        function hasPreset(patterns) {
+            const existing = ignoreLines()
+            return patterns.every(p => existing.indexOf(p) >= 0)
+        }
+        function togglePreset(patterns) {
+            const lines = ignorePatternsText.split(/\r?\n/).map(l => l.replace(/\r$/, ""))
+            if (hasPreset(patterns)) {
+                const kept = lines.filter(l => patterns.indexOf(l.trim()) < 0 && l.trim().length > 0)
+                setIgnorePatternsText(kept.join("\n"))
+            } else {
+                const existing = ignoreLines()
+                const base = lines.filter(l => l.trim().length > 0)
+                for (const p of patterns) {
+                    if (existing.indexOf(p) < 0) base.push(p)
+                }
+                setIgnorePatternsText(base.join("\n"))
+            }
+        }
+        function setIgnorePatternsText(text) {
+            ignorePatternsText = text
+            if (ignorePatternsInput.text !== text)
+                ignorePatternsInput.text = text
+        }
         readonly property var common: ["DCIM/Camera", "Pictures/Screenshots", "Download", "Documents", "Music", "Movies", "Recordings"]
         // The chips: the common folders, then any other picked (browsed to,
         // or the rule's own when editing), so each picked folder shows.
@@ -6842,6 +7031,7 @@ Item {
         readonly property bool ready: phoneFolders.length > 0
             && phoneFolders.every(f => pcFolderFor(f).length > 0)
             && (editId.length > 0 ? phoneFolders.length === 1 : true)
+            && ignoreError.length === 0
         cardWidth: 480
 
         function openFor(id) {
@@ -6850,6 +7040,8 @@ Item {
             editId = ""
             mode = "one_way_phone_to_pc"
             removeDeleted = false
+            setIgnorePatternsText("")
+            includeDotfiles = false
             pcBase = ""
             keepNames = true
             picked = ["DCIM/Camera"]
@@ -6863,6 +7055,8 @@ Item {
             editId = rule.id
             mode = rule.mode
             removeDeleted = Boolean(rule.removeDeleted)
+            setIgnorePatternsText((rule.ignorePatterns || []).join("\n"))
+            includeDotfiles = Boolean(rule.includeDotfiles)
             picked = [rule.phoneFolder]
             typed = ""
             phoneFolderInput.text = ""
@@ -7080,11 +7274,104 @@ Item {
                 }
             }
 
+            Txt { text: qsTr("Ignore patterns"); role: "label" }
+            Txt {
+                width: parent.width
+                wrapMode: Text.WordWrap
+                role: "caption"
+                muted: true
+                text: qsTr("One gitignore-style pattern per line, relative to this folder (e.g. build/, *.tmp, !keep.me). Ignored files stop syncing and are never deleted.")
+            }
+            Flow {
+                width: parent.width
+                spacing: 6
+                Repeater {
+                    model: sheet.ignorePresets
+                    delegate: Chip {
+                        required property var modelData
+                        objectName: "folderSyncPreset:" + modelData.id
+                        text: modelData.label
+                        interactive: true
+                        selected: sheet.hasPreset(modelData.patterns)
+                        onClicked: sheet.togglePreset(modelData.patterns)
+                    }
+                }
+            }
+            Rectangle {
+                width: parent.width
+                height: 96
+                radius: Theme.radiusMd
+                color: Theme.surfaceContainerHighest
+                border.width: ignorePatternsInput.activeFocus || sheet.ignoreError.length > 0 ? 2 : 1
+                border.color: sheet.ignoreError.length > 0 ? Theme.error
+                    : ignorePatternsInput.activeFocus ? Theme.primary : Theme.outlineVariant
+                Flickable {
+                    id: ignoreFlick
+                    anchors.fill: parent
+                    anchors.margins: 8
+                    contentWidth: width
+                    contentHeight: Math.max(height, ignorePatternsInput.implicitHeight)
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    ScrollRail { flick: ignoreFlick; parent: ignoreFlick }
+                    TextEdit {
+                        id: ignorePatternsInput
+                        objectName: "folderSyncIgnoreInput"
+                        width: ignoreFlick.width
+                        height: Math.max(ignoreFlick.height, implicitHeight)
+                        color: Theme.surfaceContent
+                        selectionColor: Theme.primaryContainer
+                        selectedTextColor: Theme.primaryContainerContent
+                        font.family: Theme.fontMono
+                        font.pixelSize: Theme.textPx(13)
+                        renderType: Theme.textRenderType
+                        textFormat: TextEdit.PlainText
+                        wrapMode: TextEdit.Wrap
+                        selectByMouse: true
+                        activeFocusOnTab: true
+                        Accessible.role: Accessible.EditableText
+                        Accessible.name: qsTr("Ignore patterns")
+                        onTextChanged: if (sheet.ignorePatternsText !== text) sheet.ignorePatternsText = text
+                        Txt {
+                            anchors.top: parent.top
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            visible: Theme.hintShown(ignorePatternsInput)
+                            role: "body"
+                            muted: true
+                            text: "build/\n*.tmp\n!.env"
+                        }
+                    }
+                }
+            }
+            Txt {
+                objectName: "folderSyncIgnoreError"
+                width: parent.width
+                visible: sheet.ignoreError.length > 0
+                wrapMode: Text.WordWrap
+                role: "caption"
+                color: Theme.error
+                text: sheet.ignoreError
+            }
+
+            ListRow {
+                width: parent.width
+                title: qsTr("Include dotfiles")
+                description: qsTr("Sync files and folders whose names start with a dot, such as .env or .config. When off, you can still include specific dotfiles with ! patterns above (e.g. !.env).")
+                Toggle {
+                    objectName: "folderSyncIncludeDotfiles"
+                    label: qsTr("Include dotfiles")
+                    checked: sheet.includeDotfiles
+                    onToggled: (on) => sheet.includeDotfiles = on
+                }
+            }
+
             Row {
                 anchors.right: parent.right
                 spacing: 10
                     Button { variant: "text"; text: qsTr("Cancel"); onClicked: sheet.close() }
                 Button {
+                        objectName: "folderSyncSave"
                         text: sheet.editId.length > 0 ? qsTr("Save")
                             : sheet.phoneFolders.length > 1 ? qsTr("Add %1 folders").arg(sheet.phoneFolders.length)
                         : qsTr("Add")
@@ -7093,11 +7380,13 @@ Item {
                         if (sheet.editId.length > 0) {
                             const folder = sheet.phoneFolders[0]
                             Preferences.updateFolderSyncRule(sheet.editId, folder, sheet.pcFolderFor(folder),
-                                                             sheet.mode, sheet.removeDeleted)
+                                                             sheet.mode, sheet.removeDeleted,
+                                                             sheet.ignorePatternsText, sheet.includeDotfiles)
                         } else {
                             for (const folder of sheet.phoneFolders)
                                 Preferences.addFolderSyncRule(sheet.phoneId, folder, sheet.pcFolderFor(folder),
-                                                              sheet.mode, sheet.removeDeleted)
+                                                              sheet.mode, sheet.removeDeleted,
+                                                              sheet.ignorePatternsText, sheet.includeDotfiles)
                         }
                         sheet.close()
                     }
@@ -7798,6 +8087,13 @@ Item {
                 }
             }
         }
+    }
+
+    // Sidebar page order (#1062).
+    OnDemand {
+        id: railPagesSheet
+        objectName: "railPagesSheet"
+        RailPagesSheet {}
     }
 
     // A phone app's menu in Notifications: take it off the list (#1063).

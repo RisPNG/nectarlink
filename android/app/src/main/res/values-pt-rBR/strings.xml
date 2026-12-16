@@ -105,6 +105,8 @@
     <string name="elevated_not_set_up">Toque em tempo real, todas as teclas e, nas chamadas, silenciar, colocar em espera e teclado numérico pelo PC.</string>
     <string name="elevated_turn_on_wireless">Ativar a depuração por Wi-Fi sozinho</string>
     <string name="elevated_turn_on_wireless_hint">O Elevated precisa dela, então a ativa de novo quando a encontra desligada, mas só em redes onde já funcionou antes. Desative isto para ativá-la você mesmo nas Opções do desenvolvedor.</string>
+    <string name="elevated_watchdog_title">Trazer o NectarLink de volta se o telefone fechá-lo</string>
+    <string name="elevated_watchdog_hint">Enquanto o Elevated estiver em execução, inicia o NectarLink novamente se o telefone o fechar em segundo plano. Sair ou forçar a parada mantém o NectarLink desligado.</string>
     <string name="elevated_waiting">Aguardando a depuração por Wi-Fi. Ative nas Opções do desenvolvedor.</string>
     <string name="elevated_starting">Iniciando…</string>
     <string name="elevated_running">Ativado: o mouse e o teclado do PC funcionam como uma tela touch e um teclado de verdade.</string>
@@ -206,6 +208,8 @@
     <string name="clip_private">O app marcou o que você copiou como privado, então nada foi enviado.</string>
     <string name="clip_empty">Não há texto nem imagem na área de transferência.</string>
     <string name="clip_image_too_large">Essa imagem é muito grande para enviar.</string>
+    <string name="clip_auto_image_too_large_title">Imagem copiada não enviada</string>
+    <string name="clip_auto_image_too_large">Imagens com mais de %1$d MB não são enviadas automaticamente.</string>
     <string name="clip_image_unreadable">Essa imagem não pode ser lida.</string>
     <string name="clip_image_unsupported">Atualize o NectarLink em %1$s para enviar imagens.</string>
     <string name="clip_nothing_shared">Não há texto para enviar.</string>
@@ -252,7 +256,7 @@
     <string name="battery_guide_oppo_realme">Em celulares Oppo / Realme: abra Informações do app › Uso da bateria › ative Permitir atividade em segundo plano e Permitir inicialização automática.</string>
     <string name="battery_guide_vivo">Em celulares Vivo / Funtouch / OriginOS: abra Informações do app › Bateria › selecione Sem restrições (alto consumo de bateria em segundo plano) e permita a inicialização automática.</string>
     <string name="battery_guide_huawei">Em celulares Huawei / Honor: abra Inicialização de apps (Gerenciador do telefone) › desative Gerenciar automaticamente para o NectarLink e mantenha Inicialização automática, Inicialização secundária e Executar em segundo plano ativadas.</string>
-    <string name="battery_guide_transsion">Em celulares Infinix / Tecno / itel: adicione um widget do NectarLink à tela inicial, assim ele não é congelado em segundo plano. Abra também Informações do app › Bateria e escolha Sem restrições, e ative a inicialização automática no Phone Master se o seu celular tiver.</string>
+    <string name="battery_guide_transsion">Em celulares Infinix / Tecno / itel: abra Informações do app › Bateria e escolha Sem restrições; depois abra Configurações › Bateria › Power Consumption Ranking › NectarLink e escolha No Restrictions em Power Consumption Behavior Control. Ative também a inicialização automática no Phone Master se o seu celular tiver, ou adicione um widget do NectarLink à tela inicial.</string>
     <string name="battery_guide_pixel">Em celulares Pixel: abra Informações do app › Uso da bateria do app › toque em Permitir uso em segundo plano e selecione Sem restrições.</string>
     <string name="action_manage">Gerenciar</string>
     <string name="action_app_info">Informações do app</string>
@@ -418,6 +422,8 @@
     <string name="settings_pc_media_notification_hint">Mostra o que está tocando no seu PC nas notificações e nos controles de mídia do celular. “Tocando agora” no app e os widgets continuam funcionando quando desativado.</string>
     <string name="settings_volume_keys_control_pc">Botões de volume controlam o PC</string>
     <string name="settings_volume_keys_control_pc_hint">Enquanto o PC toca música ou vídeo, os botões de volume do celular mudam o volume do PC.</string>
+    <string name="settings_pause_media_on_pc_sound_stop">Pausar quando o som parar de tocar no PC</string>
+    <string name="settings_pause_media_on_pc_sound_stop_hint">Pausa o que estiver tocando neste celular quando o som parar de tocar no PC ou a conexão cair, para não continuar tocando no alto-falante do celular.</string>
     <string name="settings_phone_sound_keep_on_phone">Continuar reproduzindo o som no celular</string>
     <string name="settings_phone_sound_keep_on_phone_hint">Na próxima vez que você compartilhar o som do celular com o PC, o áudio dos apps compatíveis será reproduzido nos dois dispositivos.</string>
     <string name="settings_pc_sound_buffer">Buffer do som do PC</string>
@@ -476,6 +482,12 @@
     <string name="gamepad_failed">Não foi possível conectar um controle a %1$s</string>
     <string name="gamepad_driver_title">%1$s precisa de um driver de controle</string>
     <string name="gamepad_driver_text">Instale o ViGEmBus em %1$s e tente de novo. Os jogos verão um controle de Xbox.</string>
+    <string name="gamepad_hide_controls">Ocultar controles</string>
+    <string name="gamepad_show_controls">Mostrar controles</string>
+    <string name="gamepad_controller_connected">Controle conectado</string>
+    <string name="gamepad_auto_hide">Ocultar automaticamente</string>
+    <string name="settings_gamepad_auto_hide">Ocultar controles automaticamente com controle</string>
+    <string name="settings_gamepad_auto_hide_hint">Oculta os botões na tela quando você usa um controle conectado</string>
     <string name="remote_air_no_gyro_title">Este celular não tem giroscópio</string>
     <string name="remote_air_no_gyro_text">O mouse aéreo usa o giroscópio para acompanhar a inclinação do celular. Use o modo Touchpad.</string>
     <string name="remote_scroll_strip">Roda de rolagem: arraste para cima ou para baixo para rolar no PC</string>
@@ -534,6 +546,7 @@
     <string name="pc_mirror_viewport_desc">Tela %1$s</string>
     <string name="pc_mirror_viewport_desc_mouse">Tela %1$s, modo ponteiro de mouse</string>
     <string name="pc_mirror_show_controls">Mostrar controles</string>
+    <string name="pc_mirror_hide_controls">Ocultar controles</string>
     <string name="pc_mirror_mode_touch">Toque</string>
     <string name="pc_mirror_mode_mouse">Mouse</string>
     <string name="pc_mirror_mode_touch_desc">Controle: toque. Toque para usar um ponteiro de mouse</string>
@@ -1488,7 +1501,7 @@
     <string name="guide_deck_pc_1">Personalize as páginas e os botões do Deck no NectarLink do PC.</string>
     <string name="guide_deck_opt_1">Tela inteira: amplia a grade do Deck para ocupar a tela do celular.</string>
     <string name="guide_deck_privacy">Os layouts do Deck e as estatísticas do sistema são compartilhados somente entre este celular e o PC pareado.</string>
-    <string name="guide_deck_limits">Botões com comando do shell exigem “Executar comandos do shell do Deck” ativado para este celular no PC.</string>
+    <string name="guide_deck_limits">Botões com comando do shell exigem “Executar comandos do shell do Deck” ativado para este celular em Configurações › Controle no PC.</string>
 
     <!-- 24. Desk Mode -->
     <string name="guide_desk_title">Modo de mesa</string>
@@ -1527,7 +1540,7 @@
     <string name="guide_quick_pc_1">Alterne o Não perturbe, o toque, a lanterna, o volume e o brilho do celular pelo NectarLink no PC.</string>
     <string name="guide_quick_opt_1">Não perturbe / Brilho da tela: conceda as permissões em Configurações › Tela e controle.</string>
     <string name="guide_quick_privacy">Os comandos são autenticados por dispositivo usando TLS 1.3.</string>
-    <string name="guide_quick_limits">Bloquear e suspender o PC podem ser ligados ou desligados para cada celular em Configurações › Dispositivos no PC.</string>
+    <string name="guide_quick_limits">Bloquear e suspender o PC podem ser ligados ou desligados para cada celular em Configurações › Bloquear, desbloquear e ativar no PC.</string>
 
     <!-- 27. Connect over mobile data -->
     <string name="guide_away_title">Conectar usando dados móveis</string>
