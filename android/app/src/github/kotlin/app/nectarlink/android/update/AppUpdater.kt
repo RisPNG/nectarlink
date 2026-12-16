@@ -24,6 +24,7 @@ import app.nectarlink.android.BuildConfig
 import app.nectarlink.android.NectarlinkApplication
 import app.nectarlink.android.R
 import app.nectarlink.android.ui.MainActivity
+import app.nectarlink.android.ui.StoreLinks
 import app.nectarlink.core.openSignedFeed
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -50,7 +51,7 @@ import java.security.MessageDigest
  * after checking it against the SHA-256 the feed lists. A feed only counts once
  * its signatures hold against the keys built into the app. It also says when it
  * was signed (`seq`, `signed_at`): a feed older than one already taken for its
- * channel is refused, and one signed too long ago reads as "no update known".
+ * channel is refused. A single-feed distribution requires a fresh, stamped feed.
  * Android only installs it over this app when it's signed with the same
  * key, so only release builds update themselves (debug builds are signed
  * differently).
@@ -120,6 +121,7 @@ class AppUpdater(context: Context) {
 
         /** A check found nothing newer. */
         data object UpToDate : State
+        data object NoApk : State
         data class Available(val update: Update) : State
 
         /** Waiting for the user to let NectarLink install apps; continues when they have. */
@@ -133,7 +135,7 @@ class AppUpdater(context: Context) {
         data class Failed(val update: Update?, val reason: Reason) : State
     }
 
-    /** Unverified: a feed came but its signatures don't hold against the built-in keys. */
+    /** Unverified means a feed failed signature or freshness checks. */
     enum class Reason { Offline, Damaged, Install, Unverified }
 
     private val _state = MutableStateFlow<State>(State.Idle)
@@ -150,7 +152,7 @@ class AppUpdater(context: Context) {
     fun setAutoInstall(on: Boolean) {
         prefs.edit { putBoolean(AUTO_INSTALL, on) }
         _autoInstall.value = on
-        if (on && _autoCheck.value) cancelAvailableNotification()
+        if (canAutoInstall(availableFor)) cancelAvailableNotification()
     }
 
     private val _autoCheck = MutableStateFlow(prefs.getBoolean(AUTO_CHECK, true))
@@ -161,16 +163,20 @@ class AppUpdater(context: Context) {
      */
     val autoCheck: StateFlow<Boolean> = _autoCheck.asStateFlow()
 
+    internal fun canAutoInstall(checkedFor: Channel?): Boolean =
+        _autoCheck.value && _autoInstall.value && checkedFor == _channel.value && canInstall()
+
     fun setAutoCheck(on: Boolean) {
         prefs.edit { putBoolean(AUTO_CHECK, on) }
         _autoCheck.value = on
-        if (on && _autoInstall.value) cancelAvailableNotification()
+        if (canAutoInstall(availableFor)) cancelAvailableNotification()
     }
 
     // Kept from the first run: going by the version alone, a nightly install would leave
     // Nightly as soon as it took a release.
     private val _channel = MutableStateFlow(
-        Channel.parse(prefs.getString(UPDATE_CHANNEL, null))
+        if (BuildConfig.SINGLE_FEED) Channel.Stable
+        else Channel.parse(prefs.getString(UPDATE_CHANNEL, null))
             ?: channelOf(BuildConfig.VERSION_NAME).also { own -> prefs.edit { putString(UPDATE_CHANNEL, own.key) } },
     )
 
@@ -179,7 +185,7 @@ class AppUpdater(context: Context) {
 
     /** Follows `channel` from now on, and checks it now. */
     fun setChannel(channel: Channel) {
-        if (_channel.value == channel) return
+        if (BuildConfig.SINGLE_FEED || _channel.value == channel) return
         prefs.edit { putString(UPDATE_CHANNEL, channel.key) }
         _channel.value = channel
         scope.launch { check() }
@@ -227,9 +233,7 @@ class AppUpdater(context: Context) {
 
     private suspend fun installIfAutomatic() {
         val available = (_state.value as? State.Available)?.update ?: return
-        // Found for another channel than the one picked now: not this one's to install.
-        if (availableFor != _channel.value) return
-        if (_autoInstall.value && canInstall()) install(available, automatic = true)
+        if (canAutoInstall(availableFor)) install(available, automatic = true)
     }
 
     /** The channel the update in [State.Available] was found for. */
@@ -261,13 +265,10 @@ class AppUpdater(context: Context) {
             if (_channel.value != channel) continue
             prefs.edit { putLong(LAST_CHECK, System.currentTimeMillis()) }
             availableFor = channel
-            _state.value = found.fold(
-                onSuccess = { update -> update?.let { State.Available(it) } ?: State.UpToDate },
-                onFailure = { State.Failed(null, if (it is UnverifiedFeed) Reason.Unverified else Reason.Offline) },
-            )
-            found.onSuccess { update ->
-                if (update != null) {
-                    notifyAvailableIfNeeded(update)
+            _state.value = found.getOrElse(::checkFailure)
+            found.onSuccess { result ->
+                if (result is State.Available) {
+                    notifyAvailableIfNeeded(result.update)
                 } else {
                     cancelAvailableNotification(clearRemembered = true)
                 }
@@ -290,7 +291,7 @@ class AppUpdater(context: Context) {
      * Stable reads the stable one, Nightly both, since a release newer than the
      * last nightly is for nightly installs too.
      */
-    private fun latest(channel: Channel): Update? {
+    private fun latest(channel: Channel): State {
         val feeds = if (channel == Channel.Nightly) listOf(Channel.Stable, Channel.Nightly) else listOf(Channel.Stable)
         var newest: Update? = null
         var failure: Exception? = null
@@ -305,6 +306,7 @@ class AppUpdater(context: Context) {
                 continue
             }
             runCatching { onFeedSeen?.invoke(feedChannel.key, feed.getString("version")) }
+            if (BuildConfig.SINGLE_FEED && feed.getJSONArray("files").length() == 0) return State.NoApk
             val update = feedUpdate(feed, BuildConfig.VERSION_NAME) ?: continue
             if (newest == null || isNewer(update.version, newest.version)) newest = update
         }
@@ -313,7 +315,7 @@ class AppUpdater(context: Context) {
         // is said, unless the other one found an update anyway: "up to date"
         // would hide a feed that's broken or tampered with.
         if (newest == null) failure?.let { throw it }
-        return newest
+        return newest?.let { State.Available(it) } ?: State.UpToDate
     }
 
     /**
@@ -325,8 +327,8 @@ class AppUpdater(context: Context) {
      * trusts can't live on in it.
      */
     private fun fetchFeed(channel: Channel): JSONObject? {
-        val etagKey = "signedFeedEtag.${channel.key}"
-        val envelopeKey = "signedFeedEnvelope.${channel.key}"
+        val etagKey = "signedFeedEtag.$FEED_SCOPE${channel.key}"
+        val envelopeKey = "signedFeedEnvelope.$FEED_SCOPE${channel.key}"
         // Earlier builds kept the opened feed, not what was signed.
         val legacyKey = "signedFeedBody.${channel.key}"
         if (prefs.contains(legacyKey)) prefs.edit { remove(legacyKey) }
@@ -356,7 +358,7 @@ class AppUpdater(context: Context) {
                     }
                     checked
                 }
-                HttpURLConnection.HTTP_NOT_FOUND -> return null
+                HttpURLConnection.HTTP_NOT_FOUND -> if (BuildConfig.SINGLE_FEED) throw HttpStatus(code) else return null
                 else -> throw HttpStatus(code)
             }
         } finally {
@@ -368,22 +370,24 @@ class AppUpdater(context: Context) {
     /**
      * The feed if it's news, or null (with a log line) when it's older than one
      * already taken for the channel (served again) or was signed too long ago.
-     * Neither fails the check. A feed without a stamp is only taken before any
-     * stamped feed has been seen.
+     * A single-feed distribution reports either case as a failed check.
      */
     private fun takeFeed(channel: Channel, feed: JSONObject): JSONObject? {
-        val seqKey = "$FEED_SEQ${channel.key}"
+        val seqKey = "feedSeq.$FEED_SCOPE${channel.key}"
         val highest = if (prefs.contains(seqKey)) prefs.getLong(seqKey, 0) else null
         val stamp = stampOf(feed)
+        if (BuildConfig.SINGLE_FEED && (stamp.seq == null || stamp.signedAt == null)) throw UnverifiedFeed()
         val verdict = freshness(stamp, highest, System.currentTimeMillis() / 1000, maxAgeSeconds(channel))
         if (verdict is Freshness.Replayed) {
             Log.w(TAG, "refused the ${channel.key} feed: seq ${verdict.seq} is older than ${verdict.highest}")
+            if (BuildConfig.SINGLE_FEED) throw UnverifiedFeed()
             return null
         }
         val after = highestAfter(stamp, highest)
         if (after != null && after != highest) prefs.edit { putLong(seqKey, after) }
         if (verdict is Freshness.Stale) {
             Log.i(TAG, "the ${channel.key} feed was signed ${verdict.days} days ago; no update known")
+            if (BuildConfig.SINGLE_FEED) throw UnverifiedFeed()
             return null
         }
         return feed
@@ -441,16 +445,26 @@ class AppUpdater(context: Context) {
             }
             val channel = _channel.value
             _state.value = State.Downloading(update, 0, 0, waitingForNetwork = false)
-            val (target, refreshed) = withContext(Dispatchers.IO) {
+            val (selection, refreshed) = withContext(Dispatchers.IO) {
                 resolveInstallUpdate(
                     remembered = update,
-                    onError = { Log.i(TAG, "couldn't re-check for updates before installing; using ${update.version}", it) },
+                    onError = { Log.i(TAG, "couldn't re-check for updates before installing", it) },
                 ) { latest(channel) }
             }
             if (refreshed) {
                 prefs.edit { putLong(LAST_CHECK, System.currentTimeMillis()) }
                 availableFor = channel
-                _state.value = State.Available(target)
+            }
+            if (selection !is State.Available) {
+                cancelAvailableNotification(clearRemembered = true)
+                _state.value = selection
+                return
+            }
+            val target = selection.update
+            if (automatic && !canAutoInstall(channel)) {
+                _state.value = selection
+                notifyAvailableIfNeeded(target)
+                return
             }
             cancelAvailableNotification()
             _state.value = State.Downloading(target, 0, 0, waitingForNetwork = false)
@@ -460,7 +474,12 @@ class AppUpdater(context: Context) {
                 return
             }
             _state.value = State.Installing(target)
-            withContext(Dispatchers.IO) { runCatching { commit(apk) } }.onFailure {
+            withContext(Dispatchers.IO) { runCatching { commit(apk, automatic, channel) } }.onSuccess { committed ->
+                if (!committed) {
+                    _state.value = selection
+                    notifyAvailableIfNeeded(target)
+                }
+            }.onFailure {
                 Log.w(TAG, "couldn't start the install", it)
                 _state.value = State.Failed(target, Reason.Install)
             }
@@ -471,8 +490,7 @@ class AppUpdater(context: Context) {
 
     private class DamagedException : Exception("checksum mismatch")
 
-    /** A feed whose signatures don't hold against the keys built into the app. */
-    private class UnverifiedFeed : IOException("the feed's signature doesn't hold")
+    private class UnverifiedFeed : IOException("couldn't verify the update feed")
 
     /**
      * The verified APK. Kept under a name taken from its expected hash, so a
@@ -595,7 +613,7 @@ class AppUpdater(context: Context) {
         _state.value = State.Downloading(update, done, maxOf(total, 0), waitingForNetwork = false)
     }
 
-    private fun commit(apk: File) {
+    private fun commit(apk: File, automatic: Boolean, channel: Channel): Boolean {
         val installer = context.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             setAppPackageName(context.packageName)
@@ -617,7 +635,13 @@ class AppUpdater(context: Context) {
                 Intent(context, InstallResult::class.java),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
             )
+            // Settings may have changed while downloading or copying the APK.
+            if (automatic && !canAutoInstall(channel)) {
+                session.abandon()
+                return false
+            }
             session.commit(done.intentSender)
+            return true
         }
     }
 
@@ -681,13 +705,11 @@ class AppUpdater(context: Context) {
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
     /**
-     * Quiet "NectarLink <version> is available" notification when automatic updates
-     * are off: once per version, replaced in place when a newer version arrives.
+     * A quiet notification when an update needs a tap, once per version.
      */
     private fun notifyAvailableIfNeeded(update: Update) {
-        val autoUpdates = _autoCheck.value && _autoInstall.value
         val lastNotified = prefs.getString(NOTIFIED_VERSION, null)
-        if (!shouldNotifyAvailable(BuildConfig.STORE, enabled, autoUpdates, update.version, lastNotified)) return
+        if (!shouldNotifyAvailable(BuildConfig.STORE, enabled, canAutoInstall(availableFor), update.version, lastNotified)) return
         if (!mayNotify()) return
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         availableChannel(manager)
@@ -781,14 +803,14 @@ class AppUpdater(context: Context) {
     companion object {
         private const val TAG = "AppUpdater"
         /** The channels' signed feeds: `<FEEDS><channel>.sig.json`. */
-        private const val FEEDS = "https://raw.githubusercontent.com/thtbee/nectarlink/channels/"
+        private const val FEEDS = "https://raw.githubusercontent.com/${BuildConfig.REPOSITORY}/channels/"
+        private val FEED_SCOPE = if (BuildConfig.SINGLE_FEED) "${BuildConfig.REPOSITORY}." else ""
 
         /** The only place an update is downloaded from. */
-        private const val RELEASE_DOWNLOADS = "https://github.com/thtbee/nectarlink/releases/download/"
-        private const val NOTES = "https://github.com/thtbee/nectarlink/"
+        private const val RELEASE_DOWNLOADS = "${StoreLinks.RELEASES}/download/"
+        private const val RELEASE_NOTES = "${StoreLinks.RELEASES}/tag/"
+        private val DISTRIBUTION_VERSION = Regex("""(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}(?:\+build\.[1-9][0-9]*)?""")
         private const val FEED_SCHEMA = 1
-        /** The highest `seq` taken per channel: `feedSeq.<channel>`. */
-        private const val FEED_SEQ = "feedSeq."
         private const val DAY_SECONDS = 24L * 3600
         /** How long a stable feed stays news: releases can be months apart. */
         internal const val STABLE_MAX_AGE = 180 * DAY_SECONDS
@@ -796,11 +818,11 @@ class AppUpdater(context: Context) {
         internal const val NIGHTLY_MAX_AGE = 60 * DAY_SECONDS
         private const val MAX_FEED = 64 * 1024
         private const val UPDATE_CHANNEL = "channel"
-        private const val LAST_CHECK = "lastCheck"
+        private val LAST_CHECK = "${FEED_SCOPE}lastCheck"
         private const val AUTO_INSTALL = "autoInstall"
         private const val AUTO_CHECK = "autoCheck"
         private const val LAST_AUTOMATIC = "lastAutomatic"
-        private const val NOTIFIED_VERSION = "notifiedVersion"
+        private val NOTIFIED_VERSION = "${FEED_SCOPE}notifiedVersion"
         private const val UPDATES_DIR = "updates"
         private const val CHANNEL = "updates"
         private const val CHANNEL_AVAILABLE = "update_available"
@@ -872,7 +894,7 @@ class AppUpdater(context: Context) {
 
         /**
          * Whether to post the quiet "update available" notification for [version]:
-         * only in self-updating GitHub builds, only when automatic installs are off,
+         * only in self-updating GitHub builds, only when automatic installs are unavailable,
          * and once per version (never repeated for [lastNotifiedVersion], replaced
          * when a newer version arrives).
          */
@@ -888,51 +910,63 @@ class AppUpdater(context: Context) {
             version.isNotEmpty() &&
             version != lastNotifiedVersion
 
-        /**
-         * Picks the build to install after re-checking the signed feeds before downloading:
-         * the freshly fetched build when one is returned, otherwise [remembered] silently
-         * (for example when offline). Returns the chosen build and whether the feed answered.
-         */
+        private fun checkFailure(error: Throwable) = State.Failed(null, if (error is UnverifiedFeed) Reason.Unverified else Reason.Offline)
+
+        /** Distribution installs always need a fresh offer. Other channels can keep a previous offer when offline. */
         internal fun resolveInstallUpdate(
             remembered: Update,
+            singleFeed: Boolean = BuildConfig.SINGLE_FEED,
             onError: (Exception) -> Unit = {},
-            fetchLatest: () -> Update?,
-        ): Pair<Update, Boolean> = try {
+            fetchLatest: () -> State,
+        ): Pair<State, Boolean> = try {
             val fresh = fetchLatest()
-            if (fresh != null) fresh to true else remembered to false
+            if (singleFeed || fresh is State.Available) fresh to true else State.Available(remembered) to false
         } catch (e: Exception) {
             onError(e)
-            remembered to false
+            (if (singleFeed) checkFailure(e) else State.Available(remembered)) to false
         }
 
         /** A file name to save under: plain characters only, never a path. */
         internal fun isPlainName(name: String): Boolean =
             name.isNotEmpty() && name.length <= 128 && ".." !in name && name.all { it.isLetterOrDigit() && it.code < 128 || it in "-._" }
 
-        /**
-         * The feed if it's one for `channel`: its schema, channel and version match,
-         * and its files only point at this repository's release downloads with a
-         * SHA-256 each; files that don't are dropped. Throws otherwise.
-         */
-        internal fun checkedFeed(feed: JSONObject, channel: Channel): JSONObject {
+        /** Keep only verified APK entries. A partial release may carry forward a previous APK with its own version and notes. */
+        internal fun checkedFeed(feed: JSONObject, channel: Channel, singleFeed: Boolean = BuildConfig.SINGLE_FEED): JSONObject {
             if (feed.optInt("schema") != FEED_SCHEMA) throw IOException("feed schema ${feed.optInt("schema")}")
             if (Channel.parse(feed.optString("channel")) != channel) throw IOException("not the ${channel.key} feed")
             val version = feed.getString("version")
             if (version.length > 64 || compareVersions(version, "0.0.0") == null || channelOf(version) != channel) {
                 throw IOException("not a ${channel.key} build: $version")
             }
-            if (!feed.optString("notes").startsWith(NOTES)) feed.put("notes", "${NOTES}releases")
+            val notes = feed.optString("notes").takeIf { it.startsWith(RELEASE_NOTES) } ?: StoreLinks.RELEASES
+            if (singleFeed && (channel != Channel.Stable || !DISTRIBUTION_VERSION.matches(version) || !isPlainName(notes.removePrefix(RELEASE_NOTES)))) {
+                throw IOException("invalid distribution release")
+            }
             val files = feed.getJSONArray("files")
             val kept = org.json.JSONArray()
             for (i in 0 until files.length()) {
-                val file = files.optJSONObject(i) ?: continue
+                val file = files.getJSONObject(i)
+                val name = file.getString("name")
                 val url = file.optString("url")
                 val hash = file.optString("sha256").lowercase()
-                if (isPlainName(file.optString("name")) && url.startsWith(RELEASE_DOWNLOADS) &&
-                    ".." !in url.removePrefix(RELEASE_DOWNLOADS) && hash.length == 64 && hash.all { it in "0123456789abcdef" }
-                ) {
-                    kept.put(file.put("sha256", hash))
+                val valid = isPlainName(name) && url.startsWith(RELEASE_DOWNLOADS) &&
+                    ".." !in url && hash.length == 64 && hash.all { it in "0123456789abcdef" }
+                if (singleFeed) {
+                    val packageVersion = file.getString("version")
+                    val tag = url.removePrefix(RELEASE_DOWNLOADS).substringBefore('/')
+                    if (!valid || !isPlainName(tag) || file.getString("notes") != "$RELEASE_NOTES$tag" ||
+                        url != "$RELEASE_DOWNLOADS$tag/$name" || file.getLong("size") <= 0 ||
+                        !DISTRIBUTION_VERSION.matches(packageVersion) || compareVersions(packageVersion, version)?.let { it <= 0 } != true
+                    ) throw IOException("invalid distribution package")
+                    if (!name.endsWith(".apk")) continue
+                    if (kept.length() != 0 || name != "Nectarlink-${packageVersion.substringBefore('+')}-android.apk") {
+                        throw IOException("invalid distribution APK")
+                    }
+                } else {
+                    if (!valid || !name.startsWith("Nectarlink-") || !name.endsWith("-android.apk")) continue
+                    file.put("version", version).put("notes", notes)
                 }
+                kept.put(file.put("sha256", hash))
             }
             return feed.put("files", kept)
         }
@@ -973,15 +1007,12 @@ class AppUpdater(context: Context) {
 
         /** The feed's build as an update, if it's newer than `current` and has an APK. */
         internal fun feedUpdate(feed: JSONObject, current: String): Update? {
-            val version = feed.getString("version")
+            val apk = feed.getJSONArray("files").optJSONObject(0) ?: return null
+            val version = apk.getString("version")
             if (!isNewer(version, current)) return null
-            val files = feed.getJSONArray("files")
-            val apk = (0 until files.length()).map { files.getJSONObject(it) }
-                .firstOrNull { it.getString("name").endsWith("-android.apk") && it.getString("name").startsWith("Nectarlink-") }
-                ?: return null
             return Update(
                 version = version,
-                notesUrl = feed.getString("notes"),
+                notesUrl = apk.getString("notes"),
                 apkUrl = apk.getString("url"),
                 apkName = apk.getString("name"),
                 sha256 = apk.getString("sha256"),
@@ -1016,12 +1047,16 @@ class AppUpdater(context: Context) {
 
         /** The order of two versions (negative, zero, positive), or null if either isn't one. */
         fun compareVersions(a: String, b: String): Int? {
-            fun parse(v: String): Pair<List<Long>, String?>? {
+            fun parse(v: String): Triple<List<Long>, String?, Int>? {
                 val plain = v.substringBefore('+')
+                val metadata = v.substringAfter('+', "")
+                val build = if (metadata.startsWith("build.")) {
+                    metadata.removePrefix("build.").takeIf { it.all { c -> c in '0'..'9' } }?.toIntOrNull() ?: return null
+                } else 0
                 val pre = if ('-' in plain) plain.substringAfter('-').ifEmpty { return null } else null
                 val numbers = plain.substringBefore('-').split('.').map { it.toLongOrNull() ?: return null }
                 if (numbers.size !in 2..3) return null
-                return (numbers + List(3 - numbers.size) { 0L }) to pre
+                return Triple(numbers + List(3 - numbers.size) { 0L }, pre, build)
             }
             fun comparePre(x: String, y: String): Int {
                 val xs = x.split('.')
@@ -1039,11 +1074,11 @@ class AppUpdater(context: Context) {
                 }
                 return xs.size.compareTo(ys.size)
             }
-            val (an, ap) = parse(a) ?: return null
-            val (bn, bp) = parse(b) ?: return null
+            val (an, ap, ab) = parse(a) ?: return null
+            val (bn, bp, bb) = parse(b) ?: return null
             for (i in 0..2) if (an[i] != bn[i]) return an[i].compareTo(bn[i])
             return when {
-                ap == null && bp == null -> 0
+                ap == bp -> ab.compareTo(bb)
                 ap == null -> 1
                 bp == null -> -1
                 else -> comparePre(ap, bp)

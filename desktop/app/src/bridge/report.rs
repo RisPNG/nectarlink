@@ -451,7 +451,7 @@ impl qobject::Report {
 
 impl qobject::Report {
     pub fn check_crash(mut self: Pin<&mut Self>) {
-        let found = crash::for_card(&diag_dir(), env!("CARGO_PKG_VERSION"), now());
+        let found = crash::for_card(&diag_dir(), crate::version::CURRENT, now());
         let sig = found.as_ref().map(|r| r.sig.clone()).unwrap_or_default();
         *CARD.lock().unwrap_or_else(|e| e.into_inner()) = found;
         self.as_mut().set_crash_fixed_in(QString::default());
@@ -463,7 +463,7 @@ impl qobject::Report {
         let qt = self.qt_thread();
         let _ = std::thread::Builder::new().name("known-crashes".into()).spawn(move || {
             let Ok(list) = crate::platform::http::get(known::KNOWN_URL, known::MAX_BYTES) else { return };
-            if let Some(version) = known::fixed_in(&list, &sig, env!("CARGO_PKG_VERSION")) {
+            if let Some(version) = known::fixed_in(&list, &sig, crate::version::CURRENT) {
                 let _ = qt.queue(move |object| object.set_crash_fixed_in(QString::from(&version)));
             }
         });
@@ -788,7 +788,7 @@ fn doctor_checks() -> Vec<(String, String)> {
 
 /// What this PC says about itself.
 fn pc_facts() -> DeviceFacts {
-    let version = env!("CARGO_PKG_VERSION");
+    let version = crate::version::CURRENT;
     let channel = match crate::version::channel_of(version) {
         crate::version::Channel::Nightly => "nightly",
         crate::version::Channel::Stable => "stable",

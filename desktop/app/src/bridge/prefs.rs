@@ -1060,9 +1060,7 @@ impl cxx_qt::Initialize for qobject::Preferences {
         self.as_mut().set_install_updates(settings.install_updates);
         self.as_mut().set_daily_count(settings.daily_count);
         // Shown as the channel in use, whether picked or the build's own.
-        let channel =
-            crate::version::Channel::parse(&settings.update_channel).unwrap_or_else(crate::updater::channel);
-        self.as_mut().set_update_channel(QString::from(channel.as_str()));
+        self.as_mut().set_update_channel(QString::from(crate::updater::channel().as_str()));
         self.as_mut().set_battery_alerts(settings.battery_alerts);
         self.as_mut().set_disconnect_alerts(settings.disconnect_alerts);
         crate::disconnect_alerts::set_enabled(settings.disconnect_alerts);

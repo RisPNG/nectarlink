@@ -79,6 +79,8 @@ pub mod qobject {
         /// Whether Windows shows this app's notifications.
         #[qproperty(bool, toasts_enabled)]
         #[qproperty(QString, version)]
+        #[qproperty(QString, releases_url)]
+        #[qproperty(bool, single_feed)]
         /// The Connection Doctor's findings, as JSON: [{ id, outcome:
         /// "ok" | "warn" | "fail", title, detail, fix? }].
         #[qproperty(QString, doctor_checks)]
@@ -859,6 +861,8 @@ pub struct AppControllerRust {
     phone_colors: QString,
     toasts_enabled: bool,
     version: QString,
+    releases_url: QString,
+    single_feed: bool,
     doctor_checks: QString,
     doctor_busy: bool,
     link_test_results: QString,
@@ -1025,7 +1029,7 @@ pub fn install_update_in_background() {
             let progress_qt = qt.clone();
             // A panic would leave the update busy until a restart: it's a failure.
             let result = std::panic::catch_unwind(move || {
-                crate::updater::install(move |done, total| {
+                crate::updater::install(crate::updater::InstallMode::Manual, move |done, total| {
                     let fraction =
                         if total > 0 { (done as f64 / total as f64).clamp(0.0, 1.0) } else { -1.0 };
                     let text = if total > 0 {
@@ -1393,11 +1397,13 @@ pub(crate) fn describe_for(device: DeviceId, error: &Error) -> String {
 fn spawn_update_support_refresh(qt: CxxQtThread<qobject::AppController>) {
     core_host::host().runtime.spawn_blocking(move || {
         let can_update = crate::updater::can_update();
+        let unattended = crate::updater::can_install_unattended();
         let note = crate::updater::external_update_note();
         let _ = qt.queue(move |mut object| {
             if *object.can_update() != can_update {
                 object.as_mut().set_can_update(can_update);
             }
+            object.as_mut().set_can_install_unattended(unattended);
             if let Some(note) = note {
                 object.as_mut().set_update_status(QString::from(&note));
             }
@@ -1459,7 +1465,9 @@ fn layer_shell_available() -> bool {
 
 impl cxx_qt::Initialize for qobject::AppController {
     fn initialize(mut self: Pin<&mut Self>) {
-        self.as_mut().set_version(QString::from(env!("CARGO_PKG_VERSION")));
+        self.as_mut().set_version(QString::from(crate::version::CURRENT));
+        self.as_mut().set_releases_url(QString::from(nectarlink_core::distribution::RELEASES));
+        self.as_mut().set_single_feed(nectarlink_core::distribution::SINGLE_FEED);
         self.as_mut().set_on_niri(cfg!(target_os = "linux") && std::env::var_os("NIRI_SOCKET").is_some());
         self.as_mut().set_layer_shell_supported(layer_shell_available());
         self.as_mut().set_notifications_paused(crate::notifications::paused());
@@ -1477,8 +1485,8 @@ impl cxx_qt::Initialize for qobject::AppController {
         // query: until it's answered, off this thread, it's taken to update.
         let can_update = crate::updater::can_update_known();
         self.as_mut().set_can_update(can_update.unwrap_or(true));
-        self.as_mut().set_can_install_unattended(crate::updater::can_install_unattended());
         if can_update.is_some() {
+            self.as_mut().set_can_install_unattended(crate::updater::can_install_unattended());
             if let Some(note) = crate::updater::external_update_note() {
                 self.as_mut().set_update_status(QString::from(&note));
             }

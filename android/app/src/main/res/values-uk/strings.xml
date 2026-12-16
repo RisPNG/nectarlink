@@ -1585,6 +1585,9 @@
     <string name="update_auto_text">Нові версії з GitHub встановлюються у фоні.</string>
     <string name="update_check_auto_title">Перевіряти оновлення автоматично</string>
     <string name="update_check_auto_text">Шукає нову версію на GitHub раз на день, а на каналі Nightly щогодини.</string>
+    <string name="update_check_daily">Раз на день шукає оновлення в репозиторії %1$s на GitHub.</string>
+    <string name="update_no_apk">Пакет для Android поки що недоступний.</string>
+    <string name="update_unavailable">Не вдалося завантажити або перевірити список оновлень. Спробуйте пізніше.</string>
     <string name="update_nightly">Nightly %1$d</string>
     <string name="update_nightly_named">Nightly %1$d (%2$s)</string>
     <string name="update_channel_title">Канал оновлень</string>
