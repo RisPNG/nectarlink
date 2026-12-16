@@ -24644,7 +24644,7 @@ What it needs
     <message>
         <location filename="../qml/components/SettingsUpdatesSection.qml" line="57"/>
         <location filename="../qml/components/SettingsUpdatesSection.qml" line="81"/>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="86"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="88"/>
         <source>Check for updates</source>
         <translation>업데이트 확인</translation>
     </message>
@@ -24669,18 +24669,23 @@ What it needs
         <translation>마지막 업데이트 이후 변경된 내용입니다.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="97"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="83"/>
+        <source>Checks %1 for updates and tells your phone.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="99"/>
         <source>A new build every so often, with the latest fixes and features, and sometimes new bugs. Back on Stable, this PC keeps its build until the next release is newer.</source>
         <translation>가끔 나오는 새 빌드로, 최신 수정 사항과 기능이 있고 새 버그가 있을 수도 있습니다. Stable로 돌아가도 다음 릴리스가 더 최신이 될 때까지 이 PC는 현재 빌드를 유지합니다.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="100"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="102"/>
         <source>It&apos;s the same for everyone who uses NectarLink on this PC.</source>
         <translation>이 PC에서 NectarLink를 사용하는 모든 사용자에게 동일하게 적용됩니다.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="117"/>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="122"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="119"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="124"/>
         <source>Install updates automatically</source>
         <translation>업데이트 자동 설치</translation>
     </message>
@@ -24731,17 +24736,17 @@ What it needs
         <translation>아직 확인하지 않았습니다.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="83"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="85"/>
         <source>Looks for a new build every hour, and tells your phone.</source>
         <translation>1시간마다 새 빌드를 확인하고 휴대폰에 알립니다.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="119"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="121"/>
         <source>Another account on this PC turned this off for everyone.</source>
         <translation>이 PC의 다른 계정에서 모든 사용자에 대해 이 기능을 껐습니다.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="120"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="122"/>
         <source>When nobody is using the PC and nothing is in progress.</source>
         <translation>PC를 사용하는 사람이 없고 진행 중인 작업이 없을 때 설치합니다.</translation>
     </message>
@@ -25123,12 +25128,12 @@ What it needs
         <translation type="vanished">몇 시간마다 새 빌드를 확인하고 휴대폰에 알립니다.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="84"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="86"/>
         <source>Looks for a new release twice a day, and tells your phone.</source>
         <translation>하루에 두 번 새 릴리스를 확인하고 휴대폰에 알립니다.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="95"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="97"/>
         <source>Update channel</source>
         <translation>업데이트 채널</translation>
     </message>
@@ -25137,17 +25142,17 @@ What it needs
         <translation type="vanished">몇 시간마다 나오는 최신 빌드로, 최신 수정 사항과 기능이 포함되지만 새로운 버그가 있을 수도 있습니다. Stable로 되돌리면 다음 릴리스가 더 최신이 될 때까지 이 PC는 현재 빌드를 유지합니다.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="98"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="100"/>
         <source>Releases, tested and less often.</source>
         <translation>테스트를 거친 릴리스로, 업데이트 빈도가 낮습니다.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="104"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="106"/>
         <source>Stable</source>
         <translation>Stable</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="105"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="107"/>
         <source>Nightly</source>
         <translation>Nightly</translation>
     </message>

@@ -31,6 +31,15 @@ pub(super) fn check_every_for(channel: Channel, on_battery: bool) -> Duration {
     if on_battery { every * 2 } else { every }
 }
 
+/// Whether an update found may install now with no one to answer a prompt.
+pub(super) fn automatic_install_ready() -> bool {
+    AUTO.load(Ordering::Relaxed)
+        && AUTO_INSTALL.load(Ordering::Relaxed)
+        && available().is_some_and(|update| attempt::may_try_now(&update.version))
+        && quiet()
+        && if cfg!(windows) { task_may_install() && task_registered() } else { can_install_unattended() }
+}
+
 /// Checks soon after startup, then on the channel's schedule ([`check_every`])
 /// or sooner when asked ([`check_soon`]), while automatic checks are on.
 /// Whether this copy updates itself is found on that thread, never the caller's.
@@ -55,31 +64,10 @@ pub fn start() {
             // While an update waits to install itself, look for a quiet moment.
             let next_check = checked + check_every();
             while let Some(left) = next_check.checked_duration_since(Instant::now()) {
-                if AUTO.load(Ordering::Relaxed)
-                    && AUTO_INSTALL.load(Ordering::Relaxed)
-                    && available().is_some_and(|update| attempt::may_try_now(&update.version))
-                    && quiet()
-                    && task_may_install()
-                    && task_registered()
-                {
+                if available().is_some() && automatic_install_ready() {
                     tracing::info!("installing the update at a quiet moment");
-                    if let Some((started, update)) = prepare_install() {
-                        match stage(&update, |_, _| {}) {
-                            // Without the shared folder the task downloads it for itself.
-                            Ok(_) | Err(StageError::Folder(_))
-                                if eligible(started, *revision(), channel(), &update)
-                                    && AUTO.load(Ordering::Relaxed)
-                                    && AUTO_INSTALL.load(Ordering::Relaxed) =>
-                            {
-                                if let Err(e) = install_with_task(false) {
-                                    tracing::warn!(error = e, "the automatic update didn't start");
-                                }
-                            }
-                            Ok(_) | Err(StageError::Folder(_)) => {}
-                            Err(e) => {
-                                tracing::info!(error = %e, "the automatic update couldn't be downloaded yet")
-                            }
-                        }
+                    if let Err(e) = install(InstallMode::Automatic, |_, _| {}) {
+                        tracing::warn!(error = e, "the automatic update didn't start");
                     }
                 }
                 if wait_for_soon(left.min(LOOK_FOR_QUIET)) {
@@ -129,7 +117,13 @@ pub fn check_now(told: bool) -> Option<String> {
                 toast::remove(TOAST_GROUP, AVAILABLE_TOAST_KEY);
                 core_host::host().hub.update(|_| Changes::UPDATE);
             }
-            told.then(|| tr!("Updater", "NectarLink is up to date."))
+            told.then(|| {
+                if nectarlink_core::distribution::SINGLE_FEED {
+                    tr!("Updater", "No newer package is available for this installation.")
+                } else {
+                    tr!("Updater", "NectarLink is up to date.")
+                }
+            })
         }
         Err(e) => {
             tracing::info!(error = %e, "couldn't check for updates");

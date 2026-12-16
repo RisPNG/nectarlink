@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Updates for an installed copy: the latest GitHub release is checked at
-//! startup and once a day (unless turned off). A newer one is downloaded,
-//! checked against the release's SHA-256 sums, and installed silently.
+//! Installed copies check signed release feeds at startup and on a schedule unless disabled. A newer compatible package is verified against its SHA-256 before installation. Windows and user-owned Linux installs can update while idle.
 //!
 //! The app lives in Program Files, so installing needs administrator rights.
 //! The installer registers a scheduled task, [`TASK`], that runs this program

@@ -506,9 +506,16 @@ fn windows_resources() {
     let out = PathBuf::from(std::env::var_os("OUT_DIR").expect("OUT_DIR"));
     let ico = out.join("nectarlink.ico");
     write_if_changed(&ico, icon_file());
-    let version = std::env::var("CARGO_PKG_VERSION").expect("version");
+    let mut version = std::env::var("CARGO_PKG_VERSION").expect("version");
+    let build = include_str!("../../distribution.properties")
+        .lines()
+        .find_map(|s| s.strip_prefix("build="))
+        .expect("distribution build");
+    if build != "0" {
+        version.push_str(&format!("+build.{build}"));
+    }
     let numbers: Vec<&str> = version.split(['.', '-', '+']).take(3).collect();
-    let numeric = format!("{},0", numbers.join(","));
+    let numeric = format!("{},{build}", numbers.join(","));
     // No #include: numeric constants keep rc.exe off the SDK headers.
     // IDI_ICON1 is the name Qt looks for to give its windows their class icon. With
     // any other, they get the generic one, and the taskbar can show that at launch.

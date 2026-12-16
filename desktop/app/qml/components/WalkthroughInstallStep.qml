@@ -83,7 +83,7 @@ ColumnLayout {
                     variant: "tonal"
                     size: "sm"
                     Accessible.name: qsTranslate("WalkthroughPage", "Open Android release page in browser")
-                    onClicked: Links.open("latestRelease")
+                    onClicked: Links.open(AppController.singleFeed ? "releases" : "latestRelease")
                 }
 
                 Button {
@@ -95,7 +95,7 @@ ColumnLayout {
                     size: "sm"
                     Accessible.name: qsTranslate("WalkthroughPage", "Copy Android release URL")
                     onClicked: {
-                        AppController.copyText(Links.latestRelease)
+                        AppController.copyText(Links.url(AppController.singleFeed ? "releases" : "latestRelease"))
                         copied = true
                         resetCopyUrlTimer.restart()
                     }
