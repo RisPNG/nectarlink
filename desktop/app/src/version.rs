@@ -6,6 +6,7 @@
 //! after the release before. Pre-release parts compare as semver does:
 //! number by number (`nightly.10` is after `nightly.9`).
 
+pub use nectarlink_core::distribution::VERSION as CURRENT;
 use std::cmp::Ordering;
 
 /// Which builds an install follows.
@@ -40,11 +41,22 @@ impl Channel {
 struct Version<'a> {
     numbers: (u64, u64, u64),
     pre: Option<&'a str>,
+    build: u32,
 }
 
 fn parse(v: &str) -> Option<Version<'_>> {
-    // Build metadata (`+…`) doesn't take part in ordering.
-    let v = v.split_once('+').map_or(v, |(v, _)| v);
+    // Only the distribution's increasing build number orders otherwise equal releases.
+    let (v, build) = match v.split_once('+') {
+        Some((base, metadata)) => (
+            base,
+            match metadata.strip_prefix("build.") {
+                Some(n) if n.bytes().all(|c| c.is_ascii_digit()) => n.parse().ok()?,
+                Some(_) => return None,
+                None => 0,
+            },
+        ),
+        None => (v, 0),
+    };
     let (numbers, pre) = match v.split_once('-') {
         Some((n, p)) if !p.is_empty() => (n, Some(p)),
         Some(_) => return None,
@@ -55,7 +67,15 @@ fn parse(v: &str) -> Option<Version<'_>> {
     if parts.next().is_some() {
         return None;
     }
-    Some(Version { numbers, pre })
+    Some(Version { numbers, pre, build })
+}
+
+/// Distribution releases have three numeric fields and an optional positive build number.
+pub fn distribution_release(v: &str) -> bool {
+    let Some(version) = parse(v) else { return false };
+    let (major, minor, patch) = version.numbers;
+    let base = format!("{major}.{minor}.{patch}");
+    v == base || (version.build > 0 && v == format!("{base}+build.{}", version.build))
 }
 
 /// Semver order of two pre-release parts: field by field, numbers as
@@ -86,13 +106,18 @@ fn compare_pre(a: &str, b: &str) -> Ordering {
 /// The order of two versions, or `None` if either isn't one.
 pub fn compare(a: &str, b: &str) -> Option<Ordering> {
     let (a, b) = (parse(a)?, parse(b)?);
-    Some(a.numbers.cmp(&b.numbers).then_with(|| match (a.pre, b.pre) {
-        (None, None) => Ordering::Equal,
-        // A release is newer than its pre-releases.
-        (None, Some(_)) => Ordering::Greater,
-        (Some(_), None) => Ordering::Less,
-        (Some(x), Some(y)) => compare_pre(x, y),
-    }))
+    Some(
+        a.numbers
+            .cmp(&b.numbers)
+            .then_with(|| match (a.pre, b.pre) {
+                (None, None) => Ordering::Equal,
+                // A release is newer than its pre-releases.
+                (None, Some(_)) => Ordering::Greater,
+                (Some(_), None) => Ordering::Less,
+                (Some(x), Some(y)) => compare_pre(x, y),
+            })
+            .then_with(|| a.build.cmp(&b.build)),
+    )
 }
 
 /// Whether `candidate` is a newer version than `current`.
@@ -142,6 +167,16 @@ mod tests {
         assert!(is_newer("0.2.0", "0.1.5-nightly.42"));
         // Build metadata doesn't change the order.
         assert_eq!(compare("0.1.5+abc", "0.1.5+def"), Some(Ordering::Equal));
+    }
+
+    #[test]
+    fn distribution_builds_are_ordered_within_the_release() {
+        assert!(is_newer("0.1.7+build.10", "0.1.7+build.9"));
+        assert!(is_newer("0.1.7+build.1", "0.1.7"));
+        assert!(!is_newer("0.1.7+build.10", "0.1.7+build.10"));
+        assert!(!is_newer("0.1.7+build.10", "0.1.8"));
+        assert!(!is_newer("0.1.7+build.deadbeef", "0.1.6"));
+        assert_eq!(compare("0.1.7+canary.a", "0.1.7+canary.b"), Some(Ordering::Equal));
     }
 
     #[test]
