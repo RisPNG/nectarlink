@@ -27776,6 +27776,11 @@ Wymagania
         <source>Makes this PC&apos;s sound fuller and a little louder on a phone&apos;s own speaker. Leave it off for headphones.</source>
         <translation>Dźwięk tego komputera jest pełniejszy i trochę głośniejszy na głośniku telefonu. Zostaw wyłączone, gdy używasz słuchawek.</translation>
     </message>
+    <message>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="83"/>
+        <source>Checks %1 for updates and tells your phone.</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>Setup</name>
