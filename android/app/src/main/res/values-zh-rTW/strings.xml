@@ -1427,6 +1427,9 @@
     <string name="update_auto_text">來自 GitHub 的新版本會在背景安裝。</string>
     <string name="update_check_auto_title">自動檢查更新</string>
     <string name="update_check_auto_text">每天在 GitHub 上尋找一次新版本，Nightly 頻道每小時一次。</string>
+    <string name="update_check_daily">每天在 GitHub 的 %1$s 上檢查一次更新。</string>
+    <string name="update_no_apk">尚未提供 Android 安裝套件。</string>
+    <string name="update_unavailable">無法載入或驗證更新清單。請稍後再試。</string>
     <string name="update_nightly">Nightly %1$d</string>
     <string name="update_nightly_named">Nightly %1$d（%2$s）</string>
     <string name="update_channel_title">更新頻道</string>

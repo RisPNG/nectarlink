@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Updates for an installed copy: the latest GitHub release is checked at
-//! startup and once a day (unless turned off). A newer one is downloaded,
-//! checked against the release's SHA-256 sums, and installed silently.
+//! Installed copies check signed release feeds at startup and on a schedule unless disabled. A newer compatible package is verified against its SHA-256 before installation. Windows and user-owned Linux installs can update while idle.
 //!
 //! The app lives in Program Files, so installing needs administrator rights.
 //! The installer registers a scheduled task, [`TASK`], that runs this program
@@ -155,15 +153,19 @@ pub fn available() -> Option<Update> {
 /// The channel this install follows: from Settings, where it's kept from the
 /// first run, or until then the one its build came from.
 pub fn channel() -> Channel {
+    if nectarlink_core::distribution::SINGLE_FEED {
+        return Channel::Stable;
+    }
     CHANNEL
         .lock()
         .unwrap_or_else(|e| e.into_inner())
-        .unwrap_or_else(|| version::channel_of(env!("CARGO_PKG_VERSION")))
+        .unwrap_or_else(|| version::channel_of(crate::version::CURRENT))
 }
 
 /// Follows `channel` from now on, and checks it soon. On Windows the update
 /// task reads it too, from a file beside the downloads.
 pub fn set_channel(channel: Channel) {
+    let channel = if nectarlink_core::distribution::SINGLE_FEED { Channel::Stable } else { channel };
     let mut current = revision();
     let changed = CHANNEL.lock().unwrap_or_else(|e| e.into_inner()).replace(channel) != Some(channel);
     write_service_channel(channel);
@@ -434,11 +436,40 @@ pub fn external_update_note() -> Option<String> {
     None
 }
 
-/// Whether an update can also install by itself at a quiet moment, with no
-/// one to answer a prompt: only on Windows, through the scheduled task the
-/// installer sets up. Linux updates ask for the password each time.
+/// Whether Settings can offer automatic installs. Linux can replace a user's own AppImage or tarball without asking for a password.
+#[cfg(not(target_os = "linux"))]
 pub fn can_install_unattended() -> bool {
     cfg!(windows) && can_update()
+}
+
+#[cfg(target_os = "linux")]
+pub fn can_install_unattended() -> bool {
+    use std::os::unix::fs::MetadataExt;
+
+    let uid = current_euid();
+    if uid == 0 || !can_update() {
+        return false;
+    }
+    let Some(target) = linux_auto_target(
+        linux_install_kind(),
+        running_appimage().map(|image| image.path.clone()),
+        installed_exe(),
+        dirs::data_local_dir(),
+    ) else {
+        return false;
+    };
+    std::fs::symlink_metadata(&target).is_ok_and(|file| file.is_file() && file.uid() == uid)
+        && target
+            .parent()
+            .and_then(|dir| dir.metadata().ok())
+            .is_some_and(|dir| dir.uid() == uid && dir.mode() & 0o300 == 0o300)
+}
+
+fn automatic_install_ready() -> bool {
+    AUTO.load(Ordering::Relaxed)
+        && AUTO_INSTALL.load(Ordering::Relaxed)
+        && quiet()
+        && if cfg!(windows) { task_may_install() && task_registered() } else { can_install_unattended() }
 }
 
 /// Checks soon after startup, then on the channel's schedule ([`check_every`])
@@ -465,30 +496,10 @@ pub fn start() {
             // While an update waits to install itself, look for a quiet moment.
             let next_check = checked + check_every();
             while let Some(left) = next_check.checked_duration_since(Instant::now()) {
-                if AUTO.load(Ordering::Relaxed)
-                    && AUTO_INSTALL.load(Ordering::Relaxed)
-                    && available().is_some()
-                    && quiet()
-                    && task_may_install()
-                    && task_registered()
-                {
+                if available().is_some() && automatic_install_ready() {
                     tracing::info!("installing the update at a quiet moment");
-                    if let Some((started, update)) = prepare_install() {
-                        match stage(&update, |_, _| {}) {
-                            Err(e) => {
-                                tracing::info!(error = %e, "the automatic update couldn't be downloaded yet")
-                            }
-                            Ok(_)
-                                if eligible(started, *revision(), channel(), &update)
-                                    && AUTO.load(Ordering::Relaxed)
-                                    && AUTO_INSTALL.load(Ordering::Relaxed) =>
-                            {
-                                if let Err(e) = install_with_task(false) {
-                                    tracing::warn!(error = e, "the automatic update didn't start");
-                                }
-                            }
-                            Ok(_) => {}
-                        }
+                    if let Err(e) = install(InstallMode::Automatic, |_, _| {}) {
+                        tracing::warn!(error = e, "the automatic update didn't start");
                     }
                 }
                 if wait_for_soon(left.min(LOOK_FOR_QUIET)) {
@@ -538,7 +549,13 @@ pub fn check_now(told: bool) -> Option<String> {
                 toast::remove(TOAST_GROUP, AVAILABLE_TOAST_KEY);
                 core_host::host().hub.update(|_| Changes::UPDATE);
             }
-            told.then(|| tr!("Updater", "NectarLink is up to date."))
+            told.then(|| {
+                if nectarlink_core::distribution::SINGLE_FEED {
+                    tr!("Updater", "No newer package is available for this installation.")
+                } else {
+                    tr!("Updater", "NectarLink is up to date.")
+                }
+            })
         }
         Err(e) => {
             tracing::info!(error = %e, "couldn't check for updates");
@@ -590,7 +607,7 @@ fn announce(update: &Update) {
 
 /// The newest build for this install's channel, if it's newer than this one.
 fn latest() -> Result<Option<Update>, String> {
-    latest_for(channel(), env!("CARGO_PKG_VERSION"))
+    latest_for(channel(), crate::version::CURRENT)
 }
 
 /// From the channel feeds: Stable reads the stable feed, Nightly both (a
@@ -632,8 +649,10 @@ fn latest_for(channel: Channel, current: &str) -> Result<Option<Update>, String>
 /// Where an update's notes are: the project's page on GitHub, and nowhere
 /// else, whatever the feed or the API says.
 fn notes_url(given: &str) -> String {
-    const PROJECT: &str = "https://github.com/thtbee/nectarlink/";
+    use nectarlink_core::distribution::PROJECT;
     let safe = given.starts_with(PROJECT)
+        && !given.contains("..")
+        && !given.contains('%')
         && given.len() <= 512
         && given.chars().all(|c| c.is_ascii_graphic() && !matches!(c, '"' | '<' | '>' | '\\'));
     if safe { given.to_owned() } else { format!("{PROJECT}releases") }
@@ -647,15 +666,16 @@ fn feed_update(found: &feed::Feed, current: &str) -> Option<Update> {
 
 /// [`feed_update`], for an install that takes `suffixes`, best first.
 fn feed_update_for(found: &feed::Feed, current: &str, suffixes: &[&str]) -> Option<Update> {
-    if !is_newer(&found.version, current) {
-        return None;
-    }
     let file =
         suffixes.iter().find_map(|suffix| found.files.iter().find(|f| is_installer_name(&f.name, suffix)))?;
+    let version = file.version.as_ref().unwrap_or(&found.version);
+    if !is_newer(version, current) {
+        return None;
+    }
     Some(Update {
-        version: found.version.clone(),
+        version: version.clone(),
         name: found.name.clone(),
-        notes_url: notes_url(&found.notes),
+        notes_url: notes_url(file.notes.as_ref().unwrap_or(&found.notes)),
         installer_url: file.url.clone(),
         installer_name: file.name.clone(),
         sha256: file.sha256.clone(),
@@ -740,6 +760,27 @@ enum LinuxInstallKind {
     ExternallyManaged,
 }
 
+/// A tarball's installer always writes to the same directory. Updating another unpacked copy would create a second install and relaunch the old one.
+#[cfg(any(target_os = "linux", test))]
+fn linux_auto_target(
+    kind: LinuxInstallKind,
+    appimage: Option<PathBuf>,
+    exe: Option<PathBuf>,
+    data_home: Option<PathBuf>,
+) -> Option<PathBuf> {
+    match kind {
+        LinuxInstallKind::AppImage => appimage.filter(|image| image.is_absolute()),
+        LinuxInstallKind::Tarball => {
+            let exe = exe?;
+            if exe.starts_with("/opt") || exe.starts_with("/usr") {
+                return None;
+            }
+            (exe == data_home?.join("nectarlink-app/nectarlink-desktop")).then_some(exe)
+        }
+        LinuxInstallKind::Deb | LinuxInstallKind::Rpm | LinuxInstallKind::ExternallyManaged => None,
+    }
+}
+
 #[cfg(any(target_os = "linux", test))]
 fn classify_linux_install(
     has_appimage: bool,
@@ -822,13 +863,62 @@ fn detect_linux_install_kind() -> LinuxInstallKind {
     let resolved_str = resolved.as_ref().map(|p| p.to_string_lossy());
     let pacman_owned = resolved.as_deref().is_some_and(pacman_owns);
     classify_linux_install(
-        std::env::var_os("APPIMAGE").is_some(),
+        running_appimage().is_some(),
         resolved_str.as_deref(),
         Path::new("/var/lib/dpkg/info/nectarlink.list").is_file(),
         rpm_installed(),
         pacman_owned,
         Path::new("/.flatpak-info").is_file(),
     )
+}
+
+/// A process launched from another AppImage can inherit its APPIMAGE and APPDIR. Only the executable inside this mount may update that image.
+#[cfg(target_os = "linux")]
+struct RunningAppImage {
+    path: PathBuf,
+    original: std::fs::Metadata,
+}
+
+#[cfg(target_os = "linux")]
+impl RunningAppImage {
+    fn detect(path: PathBuf, appdir: &Path, exe: &Path) -> Option<Self> {
+        if !path.is_absolute() || !appdir.is_absolute() {
+            return None;
+        }
+        let mount = appdir.canonicalize().ok()?;
+        if mount.parent().is_none() || mount.join("usr/bin/nectarlink-desktop") != exe {
+            return None;
+        }
+        let original = path.symlink_metadata().ok()?;
+        original.is_file().then_some(Self { path, original })
+    }
+
+    fn unchanged(&self) -> bool {
+        use std::os::unix::fs::MetadataExt;
+
+        self.path.symlink_metadata().is_ok_and(|now| {
+            now.is_file()
+                && now.dev() == self.original.dev()
+                && now.ino() == self.original.ino()
+                && now.ctime() == self.original.ctime()
+                && now.ctime_nsec() == self.original.ctime_nsec()
+        })
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn running_appimage() -> Option<&'static RunningAppImage> {
+    static IMAGE: std::sync::OnceLock<Option<RunningAppImage>> = std::sync::OnceLock::new();
+    IMAGE
+        .get_or_init(|| {
+            RunningAppImage::detect(
+                std::env::var_os("APPIMAGE")?.into(),
+                &PathBuf::from(std::env::var_os("APPDIR")?),
+                &std::env::current_exe().ok()?,
+            )
+        })
+        .as_ref()
+        .filter(|image| image.unchanged())
 }
 
 /// Whether `pacman` owns `path` (e.g. an Arch / CachyOS AUR install like `nectarlink-bin`).
@@ -911,71 +1001,101 @@ fn task_registered() -> bool {
     false
 }
 
-/// Re-checks the signed update feeds before downloading, so an install always
-/// takes the newest build instead of a remembered older one. On a fetch error
-/// (offline), falls back to `remembered` silently.
+/// A distribution may withdraw or replace an individual package. Only a fresh offer can authorize its installation.
 fn refresh_before_install(
     remembered: Update,
+    single_feed: bool,
     fetch: impl FnOnce() -> Result<Option<Update>, String>,
-) -> (Update, bool) {
+) -> Result<Option<(Update, bool)>, String> {
     match fetch() {
-        Ok(Some(fresh)) => (fresh, true),
-        Ok(None) => (remembered, false),
+        Ok(Some(fresh)) => Ok(Some((fresh, true))),
+        Ok(None) if single_feed => Ok(None),
+        Err(e) if single_feed => Err(e),
+        Ok(None) => Ok(Some((remembered, false))),
         Err(e) => {
-            tracing::info!(
-                error = %e,
-                "couldn't re-check for updates before installing; using the remembered build"
-            );
-            (remembered, false)
+            tracing::info!(error = %e, "couldn't re-check for updates before installing; using the remembered build");
+            Ok(Some((remembered, false)))
         }
     }
 }
 
-fn prepare_install() -> Option<(u64, Update)> {
+fn prepare_install() -> Result<(u64, Update), String> {
+    let no_update = || tr!("Updater", "There's no update to install.");
     let started = *revision();
-    let remembered = available()?;
-    let (update, refreshed) = refresh_before_install(remembered, latest);
+    let remembered = available().ok_or_else(no_update)?;
+    let result = refresh_before_install(remembered, nectarlink_core::distribution::SINGLE_FEED, latest)
+        .map_err(|e| {
+            tracing::info!(error = %e, "couldn't verify the update before installing");
+            tr!("App", "Couldn't check for updates. Try again.")
+        })?;
     let current = revision();
+    let Some((update, refreshed)) = result else {
+        if *current == started {
+            *found() = None;
+            toast::remove(TOAST_GROUP, AVAILABLE_TOAST_KEY);
+            core_host::host().hub.update(|_| Changes::UPDATE);
+        }
+        return Err(no_update());
+    };
     if !eligible(started, *current, channel(), &update) {
-        return None;
+        return Err(no_update());
     }
     if refreshed {
         *found() = Some(update.clone());
         mark_checked();
     }
     toast::remove(TOAST_GROUP, AVAILABLE_TOAST_KEY);
-    Some((started, update))
+    Ok((started, update))
 }
 
-/// Installs the update found: re-checks the signed feed so it always downloads
-/// the newest build (reporting `progress(done, total)`), then installs with
-/// [`TASK`] when it's there (no prompt), otherwise by running the installer,
-/// which asks for administrator rights. Blocking. Returns what went wrong, in
-/// words for the user. On success the app is about to quit for the installer.
-pub fn install(progress: impl FnMut(u64, u64)) -> Result<(), String> {
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum InstallMode {
+    Automatic,
+    Manual,
+}
+
+/// Re-checks the signed feed and stages the newest build. Both entry points share the same files, so only one may install at a time.
+pub fn install(mode: InstallMode, progress: impl FnMut(u64, u64)) -> Result<(), String> {
+    static INSTALL: Mutex<()> = Mutex::new(());
+    let _guard =
+        INSTALL.try_lock().map_err(|_| tr!("Updater", "The update couldn't be started. Try again."))?;
     let no_update = || tr!("Updater", "There's no update to install.");
-    let (started, update) = prepare_install().ok_or_else(no_update)?;
+    let (started, update) = prepare_install()?;
     let staged = stage(&update, progress).map_err(|e| {
         tracing::warn!(error = %e, "update download failed");
         e.for_user()
     })?;
+    // Activity or a change in Settings during the download can defer an automatic install until the next quiet moment.
+    if mode == InstallMode::Automatic && !automatic_install_ready() {
+        return Ok(());
+    }
     if !eligible(started, *revision(), channel(), &update) {
         return Err(no_update());
     }
-    // With automatic updates off on this PC (any account's choice) the task
-    // installs nothing, so the installer asks for an administrator instead.
-    if task_registered() && task_may_install() {
-        match install_with_task(true) {
-            Ok(()) => return Ok(()),
-            Err(e) => {
-                tracing::warn!(error = e, "the update task didn't start; asking for permission instead")
+    #[cfg(target_os = "linux")]
+    {
+        install_linux(&update, &staged, mode)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        if mode == InstallMode::Automatic {
+            return install_with_task(false);
+        }
+        // With automatic updates off on this PC (any account's choice) the task
+        // installs nothing, so the installer asks for an administrator instead.
+        if task_registered() && task_may_install() {
+            match install_with_task(true) {
+                Ok(()) => return Ok(()),
+                Err(e) => {
+                    tracing::warn!(error = e, "the update task didn't start; asking for permission instead")
+                }
             }
         }
+        if !eligible(started, *revision(), channel(), &update) {
+            return Err(no_update());
+        }
+        install_with_prompt(&update, &staged)
     }
-    if !eligible(started, *revision(), channel(), &update) {
-        return Err(no_update());
-    }
-    install_with_prompt(&update, &staged)
 }
 
 /// Why a download didn't produce a checked installer.
@@ -1192,7 +1312,7 @@ fn install_with_task(shown: bool) -> Result<(), String> {
     let windows = crate::platform::admin_folder::windows_dir().ok_or("Windows didn't say where it is")?;
     let update = available().ok_or("no update")?;
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    spawn_relauncher(&exe, env!("CARGO_PKG_VERSION"), shown)?;
+    spawn_relauncher(&exe, crate::version::CURRENT, shown)?;
     let mut cmd = std::process::Command::new(windows.join(r"System32\schtasks.exe"));
     cmd.args(["/Run", "/TN", TASK]).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
     cmd.creation_flags(CREATE_NO_WINDOW);
@@ -1211,7 +1331,7 @@ fn relaunch_version_allowed(version: &str) -> bool {
     version.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '+'))
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 fn install_with_task(_shown: bool) -> Result<(), String> {
     Err(format!("{TASK} requires Windows"))
 }
@@ -1409,7 +1529,7 @@ fn install_latest(log: &dyn Fn(&str), open_after: bool) -> ExitCode {
             return ServiceExit::Check.code();
         }
     };
-    if let Err(why) = service_accepts(&update, channel(), env!("CARGO_PKG_VERSION")) {
+    if let Err(why) = service_accepts(&update, channel(), crate::version::CURRENT) {
         log(&format!("{} not installed: {why}", update.version));
         return ServiceExit::Refused.code();
     }
@@ -1840,9 +1960,6 @@ tar -C \"$dir\" -xzf \"$dst\"\n\
 set -- \"$dir\"/Nectarlink-*/install.sh\n\
 [ -x \"$1\" ] && \"$1\"\n";
 
-/// Starts the new version once this one has quit. If that can't be arranged
-/// the app stays open (it would otherwise just disappear) and says the update
-/// is in place.
 /// The path this app was started from, to start the new version from after a
 /// package update. Linux adds " (deleted)" once the file there was replaced (by
 /// an earlier update while this kept running); the path itself is still right.
@@ -1862,17 +1979,33 @@ fn strip_deleted(exe: std::path::PathBuf) -> std::path::PathBuf {
     }
 }
 
+/// Starts the new version once this one has quit. If that can't be arranged the app stays open and says the update is in place.
 #[cfg(target_os = "linux")]
-fn relaunch_after_install(exe: &Path, version: &str) -> Result<(), String> {
-    spawn_relauncher(exe, version, true).map_err(|e| {
+fn relaunch_after_install(exe: &Path, version: &str, shown: bool) -> Result<(), String> {
+    spawn_relauncher(exe, version, shown).map_err(|e| {
         tracing::warn!(error = e, "installed, but can't start the new version");
         tr!("Updater", "The update is installed. Restart NectarLink to use it.")
     })
 }
 
 #[cfg(target_os = "linux")]
-fn install_with_prompt(update: &Update, staged: &Path) -> Result<(), String> {
-    use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+fn replace_appimage(staged: &Path, target: &RunningAppImage) -> std::io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+
+    let parent = target.path.parent().ok_or(std::io::ErrorKind::InvalidInput)?;
+    let mut next = tempfile::NamedTempFile::new_in(parent)?;
+    std::io::copy(&mut std::fs::File::open(staged)?, &mut next)?;
+    next.as_file().set_permissions(std::fs::Permissions::from_mode(0o755))?;
+    if !target.unchanged() {
+        return Err(std::io::Error::other("the running AppImage has been replaced"));
+    }
+    next.persist(&target.path)?;
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+fn install_linux(update: &Update, staged: &Path, mode: InstallMode) -> Result<(), String> {
+    use std::os::unix::fs::PermissionsExt;
 
     let failed = |e: String| {
         tracing::warn!(error = e, "update failed");
@@ -1888,113 +2021,61 @@ fn install_with_prompt(update: &Update, staged: &Path) -> Result<(), String> {
     }
 
     let staged_name = staged.file_name().and_then(|s| s.to_str()).unwrap_or_default();
-    if let Some(appimage_os) = std::env::var_os("APPIMAGE")
-        && staged_name.ends_with(".AppImage")
+    let mut exe = installed_exe();
+    if staged_name.ends_with(".AppImage") {
+        let image = running_appimage().ok_or_else(|| failed("the running AppImage is unavailable".into()))?;
+        replace_appimage(staged, image).map_err(|e| failed(e.to_string()))?;
+        exe = Some(image.path.clone());
+    } else if staged_name.ends_with(".tar.gz")
+        && exe.as_ref().is_some_and(|path| !path.starts_with("/opt") && !path.starts_with("/usr"))
     {
-        let appimage_path = PathBuf::from(appimage_os);
-        let new_path = appimage_path.with_extension("AppImage.new");
-        std::fs::copy(staged, &new_path).map_err(|e| failed(e.to_string()))?;
-        std::fs::set_permissions(&new_path, std::fs::Permissions::from_mode(0o755))
+        let dir = prepare_unix_staging_dir().map_err(|e| failed(e.to_string()))?;
+        let extract_dir = tempfile::Builder::new()
+            .permissions(std::fs::Permissions::from_mode(0o700))
+            .tempdir_in(dir)
             .map_err(|e| failed(e.to_string()))?;
-        std::fs::rename(&new_path, &appimage_path).map_err(|e| failed(e.to_string()))?;
-        spawn_relauncher(&appimage_path, &update.version, true)?;
-        crate::bridge::app::request_quit();
-        return Ok(());
-    }
-
-    if staged_name.ends_with(".deb") {
-        let staged_str = staged.to_string_lossy();
-        // Before installing: once the package replaces the binary, Linux names
-        // the running one "<path> (deleted)", which can't be started.
-        let exe = installed_exe();
-        let code = crate::platform::elevated::run_elevated(
-            Path::new("sh"),
-            &["-e", "-c", PRIVILEGED_DEB_INSTALL_SCRIPT, "sh", &staged_str, &expected],
-        )
-        .map_err(failed)?;
-        if code != 0 {
-            return Err(failed(format!("privileged .deb install exited with status {code}")));
+        let status = std::process::Command::new("sh")
+            .args([
+                "-e",
+                "-c",
+                "tar -C \"$2\" -xzf \"$1\" && set -- \"$2\"/Nectarlink-*/install.sh && [ -x \"$1\" ] && \"$1\"",
+                "sh",
+            ])
+            .arg(staged)
+            .arg(extract_dir.path())
+            .stdin(std::process::Stdio::null())
+            .status()
+            .map_err(|e| failed(e.to_string()))?;
+        if !status.success() {
+            return Err(failed(format!("user .tar.gz install exited with status {status}")));
         }
-        if let Some(exe) = exe {
-            relaunch_after_install(&exe, &update.version)?;
+    } else {
+        if mode == InstallMode::Automatic {
+            return Err(failed("this update needs permission".into()));
         }
-        crate::bridge::app::request_quit();
-        return Ok(());
-    }
-
-    if staged_name.ends_with(".rpm") {
-        let staged_str = staged.to_string_lossy();
-        // Before installing: once the package replaces the binary, Linux names
-        // the running one "<path> (deleted)", which can't be started.
-        let exe = installed_exe();
-        let code = crate::platform::elevated::run_elevated(
-            Path::new("sh"),
-            &["-e", "-c", PRIVILEGED_RPM_INSTALL_SCRIPT, "sh", &staged_str, &expected],
-        )
-        .map_err(failed)?;
-        if code != 0 {
-            return Err(failed(format!("privileged .rpm install exited with status {code}")));
-        }
-        if let Some(exe) = exe {
-            relaunch_after_install(&exe, &update.version)?;
-        }
-        crate::bridge::app::request_quit();
-        return Ok(());
-    }
-
-    if staged_name.ends_with(".tar.gz") {
-        let exe = installed_exe();
-        let resolved_exe = exe.as_ref().map(|p| std::fs::canonicalize(p).unwrap_or_else(|_| p.clone()));
-        let needs_root =
-            resolved_exe.as_ref().is_some_and(|p| p.starts_with("/opt/") || p.starts_with("/usr/"));
-
-        if needs_root {
-            let staged_str = staged.to_string_lossy();
-            let code = crate::platform::elevated::run_elevated(
-                Path::new("sh"),
-                &["-e", "-c", PRIVILEGED_TAR_INSTALL_SCRIPT, "sh", &staged_str, &expected],
-            )
-            .map_err(failed)?;
-            if code != 0 {
-                return Err(failed(format!("privileged .tar.gz install exited with status {code}")));
-            }
+        let script = if staged_name.ends_with(".deb") {
+            PRIVILEGED_DEB_INSTALL_SCRIPT
+        } else if staged_name.ends_with(".rpm") {
+            PRIVILEGED_RPM_INSTALL_SCRIPT
+        } else if staged_name.ends_with(".tar.gz") {
+            PRIVILEGED_TAR_INSTALL_SCRIPT
         } else {
-            let extract_dir = prepare_unix_staging_dir()
-                .map_err(|e| failed(e.to_string()))?
-                .join(format!("extract-{}", std::process::id()));
-            let _ = std::fs::remove_dir_all(&extract_dir);
-            std::fs::DirBuilder::new()
-                .recursive(true)
-                .mode(0o700)
-                .create(&extract_dir)
-                .map_err(|e| failed(e.to_string()))?;
-            let status = std::process::Command::new("sh")
-                .args([
-                    "-e",
-                    "-c",
-                    "tar -C \"$2\" -xzf \"$1\" && set -- \"$2\"/Nectarlink-*/install.sh && [ -x \"$1\" ] && \"$1\"",
-                    "sh",
-                ])
-                .arg(staged)
-                .arg(&extract_dir)
-                .stdin(std::process::Stdio::null())
-                .status()
-                .map_err(|e| failed(e.to_string()))?;
-            let _ = std::fs::remove_dir_all(&extract_dir);
-            if !status.success() {
-                return Err(failed(format!("user .tar.gz install exited with status {status}")));
-            }
+            return crate::platform::shell::open_url(&update.notes_url).map_err(failed);
+        };
+        let staged_str = staged.to_string_lossy();
+        let code = crate::platform::elevated::run_elevated(
+            Path::new("sh"),
+            &["-e", "-c", script, "sh", &staged_str, &expected],
+        )
+        .map_err(failed)?;
+        if code != 0 {
+            return Err(failed(format!("privileged install of {staged_name} exited with status {code}")));
         }
-        if let Some(exe) = exe {
-            relaunch_after_install(&exe, &update.version)?;
-        }
-        crate::bridge::app::request_quit();
-        return Ok(());
     }
-
-    if crate::platform::shell::open_url(&update.notes_url).is_err() {
-        return Err(tr!("Updater", "The update couldn't be started. Try again."));
+    if let Some(exe) = exe {
+        relaunch_after_install(&exe, &update.version, mode == InstallMode::Manual)?;
     }
+    crate::bridge::app::request_quit();
     Ok(())
 }
 
@@ -2015,7 +2096,7 @@ const LAST_VERSION_FILE: &str = "last-version";
 pub fn note_running_version(data_dir: &Path) -> Option<String> {
     let path = data_dir.join(LAST_VERSION_FILE);
     let previous = std::fs::read_to_string(&path).ok().map(|v| v.trim().to_owned());
-    let current = env!("CARGO_PKG_VERSION");
+    let current = crate::version::CURRENT;
     if previous.as_deref() != Some(current)
         && let Err(e) = std::fs::write(&path, current)
     {
@@ -2040,7 +2121,7 @@ pub fn new_release_line(previous: &str, current: &str) -> bool {
 /// the front. Started from the background, Windows would otherwise leave
 /// the new window behind whatever the user has open.
 pub fn announce_update(previous: String, shown: bool) {
-    let current = env!("CARGO_PKG_VERSION");
+    let current = crate::version::CURRENT;
     tracing::info!(from = previous, to = current, "updated");
     toast::remove(TOAST_GROUP, AVAILABLE_TOAST_KEY);
     after_start(
@@ -2101,8 +2182,8 @@ mod tests {
 
     #[test]
     fn notes_only_open_on_the_projects_page() {
-        let ok = "https://github.com/thtbee/nectarlink/releases/tag/v0.1.6";
-        assert_eq!(notes_url(ok), ok);
+        let ok = format!("{}/tag/v0.1.6", nectarlink_core::distribution::RELEASES);
+        assert_eq!(notes_url(&ok), ok);
         for bad in [
             "https://evil.example/thtbee/nectarlink",
             "https://github.com/thtbee/nectarlink.evil.example/x",
@@ -2110,7 +2191,7 @@ mod tests {
             "https://github.com/thtbee/nectarlink/releases\" onclick",
             "file:///C:/Windows/System32/calc.exe",
         ] {
-            assert_eq!(notes_url(bad), "https://github.com/thtbee/nectarlink/releases", "{bad}");
+            assert_eq!(notes_url(bad), nectarlink_core::distribution::RELEASES, "{bad}");
         }
     }
 
@@ -2150,10 +2231,12 @@ mod tests {
             version: "9.0.0".into(),
             name: None,
             published: None,
-            notes: "https://github.com/thtbee/nectarlink/releases/tag/v9".into(),
+            notes: format!("{}/tag/v9", nectarlink_core::distribution::RELEASES),
             files: files
                 .iter()
                 .map(|(name, path)| feed::FeedFile {
+                    version: None,
+                    notes: None,
                     name: (*name).into(),
                     url: format!("{RELEASE_DOWNLOADS}v9/{path}"),
                     sha256: "a".repeat(64),
@@ -2195,7 +2278,7 @@ mod tests {
     #[test]
     fn notices_a_newer_version_once() {
         let dir = tempfile::tempdir().unwrap();
-        let current = env!("CARGO_PKG_VERSION");
+        let current = crate::version::CURRENT;
         // A first run, then the same version again: no update.
         assert_eq!(note_running_version(dir.path()), None);
         assert_eq!(note_running_version(dir.path()), None);
@@ -2236,22 +2319,29 @@ mod tests {
         let x64 = feed_update_for(&feed9(), "0.0.1", &["-x64-setup.exe"]).unwrap();
         assert_eq!(
             (x64.version.as_str(), x64.installer_url.as_str(), x64.sha256.as_str()),
-            (
-                "9.0.0",
-                "https://github.com/thtbee/nectarlink/releases/download/v9/setup",
-                "a".repeat(64).as_str()
-            )
+            ("9.0.0", format!("{RELEASE_DOWNLOADS}v9/setup").as_str(), "a".repeat(64).as_str())
         );
         let arm64 = feed_update_for(&feed9(), "0.0.1", &["-arm64-setup.exe"]).unwrap();
         assert_eq!(
             (arm64.installer_name.as_str(), arm64.installer_url.as_str()),
-            (
-                "Nectarlink-9.0.0-arm64-setup.exe",
-                "https://github.com/thtbee/nectarlink/releases/download/v9/setup-arm64"
-            )
+            ("Nectarlink-9.0.0-arm64-setup.exe", format!("{RELEASE_DOWNLOADS}v9/setup-arm64").as_str())
         );
         assert!(feed_update_for(&feed9(), "9.0.0", &["-x64-setup.exe"]).is_none(), "not newer");
         assert!(feed_update_for(&feed9(), "0.0.1", &[".dmg"]).is_none(), "no file for this install");
+    }
+
+    #[test]
+    fn a_partial_release_keeps_each_packages_version_and_notes() {
+        let mut feed = feed9();
+        let notes = format!("{}/tag/v8.0.0-canary.abcdef12", nectarlink_core::distribution::RELEASES);
+        feed.files[0].version = Some("8.0.0+build.12".into());
+        feed.files[0].notes = Some(notes.clone());
+        let suffixes = &["-x64-setup.exe"];
+        let offered = feed_update_for(&feed, "8.0.0+build.11", suffixes).unwrap();
+        assert_eq!(offered.version, "8.0.0+build.12");
+        assert_eq!(offered.notes_url, notes);
+        assert!(feed_update_for(&feed, "8.0.0+build.12", suffixes).is_none());
+        assert!(feed_update_for(&feed, "8.0.1", suffixes).is_none());
     }
 
     #[test]
@@ -2259,18 +2349,12 @@ mod tests {
         let appimage = feed_update_for(&feed9(), "0.0.1", &["-x86_64.AppImage"]).unwrap();
         assert_eq!(
             (appimage.installer_name.as_str(), appimage.installer_url.as_str()),
-            (
-                "Nectarlink-9.0.0-x86_64.AppImage",
-                "https://github.com/thtbee/nectarlink/releases/download/v9/appimage-x64"
-            )
+            ("Nectarlink-9.0.0-x86_64.AppImage", format!("{RELEASE_DOWNLOADS}v9/appimage-x64").as_str())
         );
         let deb = feed_update_for(&feed9(), "0.0.1", &["_amd64.deb"]).unwrap();
         assert_eq!(
             (deb.installer_name.as_str(), deb.installer_url.as_str()),
-            (
-                "nectarlink_9.0.0_amd64.deb",
-                "https://github.com/thtbee/nectarlink/releases/download/v9/deb-amd64"
-            )
+            ("nectarlink_9.0.0_amd64.deb", format!("{RELEASE_DOWNLOADS}v9/deb-amd64").as_str())
         );
         #[cfg(target_os = "linux")]
         {
@@ -2426,6 +2510,78 @@ mod tests {
             ),
             LinuxInstallKind::Tarball
         );
+    }
+
+    #[test]
+    fn only_appimages_and_installed_user_tarballs_are_automatic_linux_targets() {
+        use LinuxInstallKind::*;
+
+        let home = std::env::temp_dir().join("user");
+        let image = home.join("Apps/NectarLink.AppImage");
+        let data = home.join(".local/share");
+        let installed = data.join("nectarlink-app/nectarlink-desktop");
+        assert_eq!(linux_auto_target(AppImage, Some(image.clone()), None, None), Some(image));
+        assert_eq!(linux_auto_target(AppImage, None, Some(installed.clone()), None), None);
+        assert_eq!(linux_auto_target(AppImage, Some("relative.AppImage".into()), None, None), None);
+        assert_eq!(
+            linux_auto_target(Tarball, None, Some(installed.clone()), Some(data.clone())),
+            Some(installed.clone())
+        );
+        for path in [
+            "/opt/nectarlink/nectarlink-desktop",
+            "/usr/local/bin/nectarlink-desktop",
+            "/home/user/Downloads/nectarlink-desktop",
+        ] {
+            assert_eq!(linux_auto_target(Tarball, None, Some(path.into()), Some(data.clone())), None);
+        }
+        for kind in [Deb, Rpm, ExternallyManaged] {
+            assert_eq!(linux_auto_target(kind, None, Some(installed.clone()), Some(data.clone())), None);
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn an_inherited_appimage_is_not_an_update_target() {
+        let dir = tempfile::tempdir().unwrap();
+        let image = dir.path().join("Other.AppImage");
+        let mount = dir.path().join(".mount_Other");
+        std::fs::create_dir(&mount).unwrap();
+        std::fs::write(&image, b"other").unwrap();
+        let installed = Path::new("/usr/bin/nectarlink-desktop");
+        assert!(RunningAppImage::detect(image.clone(), &mount, installed).is_none());
+        assert!(RunningAppImage::detect(image.clone(), Path::new("/"), installed).is_none());
+        let exe = mount.join("usr/bin/nectarlink-desktop");
+        assert!(RunningAppImage::detect("relative.AppImage".into(), &mount, &exe).is_none());
+        assert!(RunningAppImage::detect(image, Path::new("relative"), &exe).is_none());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn replacing_an_appimage_leaves_the_old_copy_intact_until_the_new_one_is_ready() {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("NectarLink.AppImage");
+        let staged = dir.path().join("download");
+        std::fs::write(&target, b"old").unwrap();
+        let mount = dir.path().canonicalize().unwrap();
+        let exe = mount.join("usr/bin/nectarlink-desktop");
+        let running = RunningAppImage::detect(target.clone(), &mount, &exe).unwrap();
+        assert!(replace_appimage(&staged, &running).is_err());
+        assert_eq!(std::fs::read(&target).unwrap(), b"old");
+
+        let other = dir.path().join("unrelated");
+        std::fs::write(&other, b"unrelated").unwrap();
+        symlink(&other, target.with_extension("AppImage.new")).unwrap();
+        std::fs::write(&staged, b"new").unwrap();
+        replace_appimage(&staged, &running).unwrap();
+        assert_eq!(std::fs::read(&other).unwrap(), b"unrelated");
+        assert_eq!(std::fs::read(&target).unwrap(), b"new");
+        assert_eq!(target.metadata().unwrap().permissions().mode() & 0o777, 0o755);
+        // A different file at the same path must survive a later attempt from the old process.
+        std::fs::rename(&other, &target).unwrap();
+        assert!(replace_appimage(&staged, &running).is_err());
+        assert_eq!(std::fs::read(&target).unwrap(), b"unrelated");
     }
 
     #[test]
@@ -2790,7 +2946,7 @@ mod tests {
         assert!(!eligible(1, 2, Channel::Stable, &stable));
         assert!(!eligible(1, 3, Channel::Nightly, &nightly));
         for result in [Ok(None), Err("offline".into())] {
-            let (fallback, _) = refresh_before_install(nightly.clone(), || result);
+            let (fallback, _) = refresh_before_install(nightly.clone(), false, || result).unwrap().unwrap();
             assert!(!eligible(1, 1, Channel::Stable, &fallback));
             assert!(eligible(1, 1, Channel::Nightly, &fallback));
         }
@@ -2798,18 +2954,28 @@ mod tests {
     }
 
     #[test]
+    fn withdrawn_or_unverified_distribution_downloads_are_not_installed() {
+        let old = service_update("0.1.7");
+        assert!(refresh_before_install(old.clone(), true, || Ok(None)).unwrap().is_none());
+        assert!(refresh_before_install(old, true, || Err("unverified".into())).is_err());
+    }
+
+    #[test]
     fn install_recheck_takes_newer_build_and_falls_back_on_error() {
         let old = service_update("0.1.7-nightly.8");
         let newer = service_update("0.1.7-nightly.9");
-        let (picked, refreshed) = refresh_before_install(old.clone(), || Ok(Some(newer.clone())));
+        let (picked, refreshed) =
+            refresh_before_install(old.clone(), false, || Ok(Some(newer.clone()))).unwrap().unwrap();
         assert_eq!(picked, newer);
         assert!(refreshed);
 
-        let (kept, refreshed) = refresh_before_install(old.clone(), || Err("offline".into()));
+        let (kept, refreshed) =
+            refresh_before_install(old.clone(), false, || Err("offline".into())).unwrap().unwrap();
         assert_eq!(kept, old);
         assert!(!refreshed);
 
-        let (kept_none, refreshed) = refresh_before_install(old.clone(), || Ok(None));
+        let (kept_none, refreshed) =
+            refresh_before_install(old.clone(), false, || Ok(None)).unwrap().unwrap();
         assert_eq!(kept_none, old);
         assert!(!refreshed);
     }

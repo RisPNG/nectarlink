@@ -1493,6 +1493,9 @@
 <string name="update_auto_text">Các phiên bản mới từ GitHub được cài đặt ở chế độ nền.</string>
 <string name="update_check_auto_title">Tự động kiểm tra cập nhật</string>
 <string name="update_check_auto_text">Tìm phiên bản mới trên GitHub mỗi ngày một lần, hoặc mỗi giờ một lần với Nightly.</string>
+<string name="update_check_daily">Kiểm tra bản cập nhật trong %1$s trên GitHub mỗi ngày một lần.</string>
+<string name="update_no_apk">Chưa có gói cài đặt cho Android.</string>
+<string name="update_unavailable">Không thể tải hoặc xác minh danh sách cập nhật. Hãy thử lại sau.</string>
 <string name="update_nightly">Nightly %1$d</string>
 <string name="update_nightly_named">Nightly %1$d (%2$s)</string>
 <string name="update_channel_title">Kênh cập nhật</string>

@@ -1564,6 +1564,9 @@
     <string name="update_auto_text">GitHub\'daki yeni sürümler arka planda kurulur.</string>
     <string name="update_check_auto_title">Güncellemeleri otomatik denetle</string>
     <string name="update_check_auto_text">GitHub\'da günde bir kez, Nightly\'de saatte bir yeni sürüm arar.</string>
+    <string name="update_check_daily">GitHub\'da %1$s deposundaki güncellemeleri günde bir kez denetler.</string>
+    <string name="update_no_apk">Henüz bir Android paketi yok.</string>
+    <string name="update_unavailable">Güncelleme listesi yüklenemedi veya doğrulanamadı. Daha sonra tekrar deneyin.</string>
     <string name="update_nightly">Nightly %1$d</string>
     <string name="update_nightly_named">Nightly %1$d (%2$s)</string>
     <string name="update_channel_title">Güncelleme kanalı</string>

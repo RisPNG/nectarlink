@@ -376,6 +376,8 @@ QtObject {
     property string timelinePreview: "[]"
     function toggleLocalsend(enabled) {}
     function unpair(device) {}
+    readonly property string releasesUrl: "https://github.com/example/nectarlink/releases"
+    property bool singleFeed: false
     property bool updateBusy: false
     property double updateCheckedAt: 0
     property double updateProgress: 0

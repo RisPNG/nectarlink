@@ -6394,7 +6394,9 @@ Item {
                             visible: AppController.canUpdate
                             iconPath: Icons.refresh
                             title: qsTr("Check for updates")
-                            description: Preferences.updateChannel === "nightly"
+                            description: AppController.singleFeed
+                                         ? qsTr("Checks %1 for updates and tells your phone.").arg(Links.url("releases"))
+                                         : Preferences.updateChannel === "nightly"
                                          ? qsTr("Looks for a new build every hour, and tells your phone.")
                                          : qsTr("Looks for a new release twice a day, and tells your phone.")
                             Toggle {
@@ -6405,7 +6407,7 @@ Item {
                         }
                         ListRow {
                             width: parent.width
-                            visible: AppController.canUpdate
+                            visible: AppController.canUpdate && !AppController.singleFeed
                             iconPath: StrokeIcons.moon
                             title: qsTr("Update channel")
                             description: (Preferences.updateChannel === "nightly"

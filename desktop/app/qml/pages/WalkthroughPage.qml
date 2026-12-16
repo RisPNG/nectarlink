@@ -972,7 +972,9 @@ FocusScope {
 
                                     Txt {
                                         Layout.fillWidth: true
-                                        text: qsTr("Open the latest GitHub Release on your phone or copy the release link.")
+                                        text: AppController.singleFeed
+                                              ? qsTr("Open Releases on your phone and look for the latest Android APK.")
+                                              : qsTr("Open the latest GitHub Release on your phone or copy the release link.")
                                         role: "caption"
                                         color: Theme.surfaceContentVariant
                                         wrapMode: Text.WordWrap
@@ -988,7 +990,7 @@ FocusScope {
                                             variant: "tonal"
                                             size: "sm"
                                             Accessible.name: qsTr("Open Android release page in browser")
-                                            onClicked: Links.open("latestRelease")
+                                            onClicked: Links.open(AppController.singleFeed ? "releases" : "latestRelease")
                                         }
 
                                         Button {
@@ -1000,7 +1002,7 @@ FocusScope {
                                             size: "sm"
                                             Accessible.name: qsTr("Copy Android release URL")
                                             onClicked: {
-                                                AppController.copyText("https://github.com/thtbee/nectarlink/releases/latest")
+                                                AppController.copyText(Links.url(AppController.singleFeed ? "releases" : "latestRelease"))
                                                 copied = true
                                                 resetCopyUrlTimer.restart()
                                             }
