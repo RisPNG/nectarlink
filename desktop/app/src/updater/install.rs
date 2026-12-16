@@ -6,45 +6,54 @@ use super::*;
 /// Re-checks the signed update feeds before downloading, so an install always
 /// takes the newest build instead of a remembered older one. `None` when the
 /// feeds have nothing newer now: the remembered build was withdrawn. On a fetch
-/// error (offline), falls back to `remembered` silently.
+/// error (offline), falls back to `remembered` silently. A single distribution
+/// feed may replace a package at any time, so only a fresh offer authorizes one
+/// there and a fetch error is returned.
 pub(super) fn refresh_before_install(
     remembered: Update,
+    single_feed: bool,
     fetch: impl FnOnce() -> Result<Option<Update>, String>,
-) -> Option<(Update, bool)> {
+) -> Result<Option<(Update, bool)>, String> {
     match fetch() {
-        Ok(Some(fresh)) => Some((fresh, true)),
-        Ok(None) => None,
+        Ok(Some(fresh)) => Ok(Some((fresh, true))),
+        Ok(None) => Ok(None),
+        Err(e) if single_feed => Err(e),
         Err(e) => {
             tracing::info!(
                 error = %e,
                 "couldn't re-check for updates before installing; using the remembered build"
             );
-            Some((remembered, false))
+            Ok(Some((remembered, false)))
         }
     }
 }
 
-pub(super) fn prepare_install() -> Option<(u64, Update)> {
+pub(super) fn prepare_install() -> Result<(u64, Update), String> {
+    let no_update = || tr!("Updater", "There's no update to install.");
     let started = *revision();
-    let remembered = available()?;
-    let refreshed = refresh_before_install(remembered, latest);
+    let remembered = available().ok_or_else(no_update)?;
+    let result = refresh_before_install(remembered, nectarlink_core::distribution::SINGLE_FEED, latest)
+        .map_err(|e| {
+            tracing::info!(error = %e, "couldn't verify the update before installing");
+            tr!("App", "Couldn't check for updates. Try again.")
+        })?;
     let current = revision();
-    let Some((update, refreshed)) = refreshed else {
+    let Some((update, refreshed)) = result else {
         // After a channel switch meanwhile, that answer was the old channel's.
         if *current == started {
             tracing::info!("the update found before isn't offered anymore");
             nothing_newer();
         }
-        return None;
+        return Err(no_update());
     };
     if !eligible(started, *current, channel(), &update) {
-        return None;
+        return Err(no_update());
     }
     if refreshed {
         *found() = Some(update.clone());
         mark_checked();
     }
-    Some((started, update))
+    Ok((started, update))
 }
 
 /// Installs the update found: re-checks the signed feed so it always downloads
@@ -60,7 +69,7 @@ pub fn install(progress: impl FnMut(u64, u64)) -> Result<(), String> {
     if crate::bridge::app::is_quit_requested() {
         return Ok(());
     }
-    let (started, update) = prepare_install().ok_or_else(no_update)?;
+    let (started, update) = prepare_install()?;
     toast::remove(TOAST_GROUP, AVAILABLE_TOAST_KEY);
     let staged = match stage(&update, progress) {
         Ok(staged) => staged,
@@ -95,11 +104,17 @@ pub fn install(progress: impl FnMut(u64, u64)) -> Result<(), String> {
     if !eligible(started, *revision(), channel(), &update) {
         return Err(no_update());
     }
+    #[cfg(target_os = "linux")]
+    {
+        install_linux(&update, &staged, true)
+    }
+    #[cfg(not(target_os = "linux"))]
     install_with_prompt(&update, &staged)
 }
 
 /// Whether "Update" goes through the task: not after it `failed` with this
 /// version, whatever the reason, or every click would only close and reopen the app.
+#[cfg_attr(target_os = "linux", allow(dead_code))]
 pub(super) fn hand_to_task(failed: bool, task_ready: impl FnOnce() -> bool) -> bool {
     !failed && task_ready()
 }
@@ -166,7 +181,7 @@ pub(super) const LAST_VERSION_FILE: &str = "last-version";
 pub fn note_running_version(data_dir: &Path) -> Option<String> {
     let path = data_dir.join(LAST_VERSION_FILE);
     let previous = std::fs::read_to_string(&path).ok().map(|v| v.trim().to_owned());
-    let current = env!("CARGO_PKG_VERSION");
+    let current = crate::version::CURRENT;
     if previous.as_deref() != Some(current)
         && let Err(e) = std::fs::write(&path, current)
     {
@@ -204,7 +219,7 @@ pub fn new_release_line(previous: &str, current: &str) -> bool {
 /// the front. Started from the background, Windows would otherwise leave
 /// the new window behind whatever the user has open.
 pub fn announce_update(previous: String, shown: bool) {
-    let current = env!("CARGO_PKG_VERSION");
+    let current = crate::version::CURRENT;
     tracing::info!(from = previous, to = current, "updated");
     toast::remove(TOAST_GROUP, AVAILABLE_TOAST_KEY);
     nectarlink_core::threads::spawn("clear-installer", clear_used_installer);

@@ -221,8 +221,22 @@ fn look(checks: &mut Checks, ahead: &mut Ahead, task: &mut TaskThere) {
     if available().is_some_and(|update| {
         ahead.ready(&update, may_download_ahead) && attempt::may_try_now(&update.version)
     }) {
-        let download = || task_may_install() && task.ask(unix_now(), task_registered) && download_by_itself();
-        at_a_quiet_moment(quiet, download, || match install_with_task(false) {
+        let download = || {
+            (!cfg!(windows) || task_may_install() && task.ask(unix_now(), task_registered))
+                && download_by_itself()
+        };
+        #[cfg(not(target_os = "linux"))]
+        let install = || install_with_task(false);
+        // Only a copy this account owns installs by itself there ([`can_install_unattended`]).
+        #[cfg(target_os = "linux")]
+        let install = || -> Result<(), NotInstalled> {
+            let update = available().ok_or_else(|| "no update".to_owned())?;
+            attempt::note_asked(&core_host::host().data_dir, &update.version)
+                .map_err(|e| format!("couldn't note the attempt: {e}"))?;
+            let staged = stage(&update, |_, _| {}).map_err(|e| e.to_string())?;
+            Ok(install_linux(&update, &staged, false)?)
+        };
+        at_a_quiet_moment(quiet, download, || match install() {
             Ok(()) => {}
             Err(NotInstalled::NotNow) => tracing::info!("the automatic update waits for another time"),
             Err(NotInstalled::Failed(e)) => {
@@ -296,7 +310,7 @@ pub(super) fn at_a_quiet_moment(
 /// Downloads the update found, for the task to install. Whether it may.
 fn download_by_itself() -> bool {
     tracing::info!("installing the update at a quiet moment");
-    let Some((started, update)) = prepare_install() else { return false };
+    let Ok((started, update)) = prepare_install() else { return false };
     // Mostly it's there. A newer one than that may have come meanwhile.
     if !is_staged(&update) && !may_download_ahead() {
         return false;
@@ -359,7 +373,13 @@ pub fn check_now(told: bool) -> Option<String> {
         }
         Ok(None) => {
             nothing_newer();
-            told.then(|| tr!("Updater", "NectarLink is up to date."))
+            told.then(|| {
+                if nectarlink_core::distribution::SINGLE_FEED {
+                    tr!("Updater", "No newer package is available for this installation.")
+                } else {
+                    tr!("Updater", "NectarLink is up to date.")
+                }
+            })
         }
         Err(e) => {
             CHECK_FAILED.store(true, Ordering::Relaxed);
