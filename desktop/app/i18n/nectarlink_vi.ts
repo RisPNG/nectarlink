@@ -27532,6 +27532,11 @@ Nó cần gì
         <source>Makes this PC&apos;s sound fuller and a little louder on a phone&apos;s own speaker. Leave it off for headphones.</source>
         <translation>Giúp âm thanh của PC này đầy hơn và to hơn một chút trên loa của điện thoại. Hãy để tắt khi dùng tai nghe.</translation>
     </message>
+    <message>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="83"/>
+        <source>Checks %1 for updates and tells your phone.</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>Setup</name>

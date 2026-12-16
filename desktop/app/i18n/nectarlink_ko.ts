@@ -27009,6 +27009,11 @@ What it needs
         <source>Makes this PC&apos;s sound fuller and a little louder on a phone&apos;s own speaker. Leave it off for headphones.</source>
         <translation>휴대폰 자체 스피커에서 이 PC의 소리를 더 풍부하고 조금 더 크게 만듭니다. 헤드폰을 쓸 때는 꺼 두세요.</translation>
     </message>
+    <message>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="83"/>
+        <source>Checks %1 for updates and tells your phone.</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>Setup</name>
