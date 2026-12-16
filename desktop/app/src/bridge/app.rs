@@ -87,6 +87,8 @@ pub mod qobject {
         /// Bumped whenever a phone's quick settings toggles change.
         #[qproperty(i32, phone_toggles_revision)]
         #[qproperty(QString, version)]
+        #[qproperty(QString, releases_url)]
+        #[qproperty(bool, single_feed)]
         /// Running under the Niri compositor, where an idle Island still takes clicks.
         #[qproperty(bool, on_niri)]
         /// Running under Hyprland, which tiles a window that no layer-shell
@@ -510,6 +512,8 @@ pub struct AppControllerRust {
     toggles_revision: i32,
     phone_toggles_revision: i32,
     version: QString,
+    releases_url: QString,
+    single_feed: bool,
     on_niri: bool,
     on_hyprland: bool,
     layer_shell_supported: bool,
@@ -574,7 +578,9 @@ fn layer_shell_available() -> bool {
 
 impl cxx_qt::Initialize for qobject::AppController {
     fn initialize(mut self: Pin<&mut Self>) {
-        self.as_mut().set_version(QString::from(env!("CARGO_PKG_VERSION")));
+        self.as_mut().set_version(QString::from(crate::version::CURRENT));
+        self.as_mut().set_releases_url(QString::from(nectarlink_core::distribution::RELEASES));
+        self.as_mut().set_single_feed(nectarlink_core::distribution::SINGLE_FEED);
         self.as_mut().set_on_niri(cfg!(target_os = "linux") && std::env::var_os("NIRI_SOCKET").is_some());
         #[cfg(target_os = "linux")]
         self.as_mut().set_on_hyprland(platform::hyprland::session());

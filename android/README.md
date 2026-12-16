@@ -71,6 +71,10 @@ camera app) open the app and pair.
 
 ## Release & Signing
 
+The GitHub release build checks for updates from the repository in [distribution.properties](../distribution.properties). A positive distribution build number selects its signed stable feed and appears in Settings as `+build.N`. Increase the number for every release, including after a base version change. Android adds it to the base version code. When a release only updates the desktop, the phone uses the version and release notes attached to the last signed APK.
+
+Under **Settings → Help and about**, you can check now or choose whether to check daily and install updates automatically. Android may ask you to allow installs from NectarLink or confirm an update. The replacement APK must use the same signing identity. Debug builds do not update themselves. Play and F-Droid handle updates for their own builds.
+
 Release builds enable R8 code and resource shrinking (`isMinifyEnabled = true`,
 `isShrinkResources = true` with `proguard-rules.pro` keeping JNA, UniFFI
 bindings, Conscrypt, and the Elevated shell helper entrypoint).

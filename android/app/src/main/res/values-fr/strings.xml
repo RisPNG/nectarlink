@@ -1513,6 +1513,9 @@
     <string name="update_auto_text">Les nouvelles versions depuis GitHub s’installent en arrière-plan en Wi-Fi. En données mobiles, une notification vous prévient.</string>
     <string name="update_check_auto_title">Rechercher les mises à jour automatiquement</string>
     <string name="update_check_auto_text">Recherche une nouvelle version sur GitHub une fois par jour, ou toutes les heures sur Nightly.</string>
+    <string name="update_check_daily">Recherche des mises à jour dans %1$s sur GitHub une fois par jour.</string>
+    <string name="update_no_apk">Aucun paquet Android n’est disponible pour le moment.</string>
+    <string name="update_unavailable">Impossible de charger ou de vérifier la liste des mises à jour. Réessayez plus tard.</string>
     <string name="update_nightly">Nightly %1$d</string>
     <string name="update_nightly_named">Nightly %1$d (%2$s)</string>
     <string name="update_channel_title">Canal de mise à jour</string>

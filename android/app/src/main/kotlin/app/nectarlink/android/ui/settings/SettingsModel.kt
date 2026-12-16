@@ -3,6 +3,7 @@ package app.nectarlink.android.ui.settings
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import app.nectarlink.android.BuildConfig
 import app.nectarlink.android.R
 import app.nectarlink.android.ui.foldForSearch
 import app.nectarlink.android.ui.icons.NectarIcons
@@ -145,7 +146,7 @@ internal fun unlockHint(os: String): Int =
     if (os.equals("linux", ignoreCase = true)) R.string.unlock_pc_toggle_hint_linux else R.string.unlock_pc_toggle_hint
 
 /** What a build or phone must have for a row to be there. */
-internal enum class RowGate { ALL, NOT_PLAY, PLAY, BACKUP, BANKING_PAUSE, OTHER_SERVICES, UPDATES, ALL_FILES, LANGUAGE, RIGHT_TO_LEFT, UNLOCK, ELEVATED_SETUP, PRIVACY_PAGE, STYLUS }
+internal enum class RowGate { ALL, NOT_PLAY, PLAY, BACKUP, BANKING_PAUSE, OTHER_SERVICES, UPDATES, UPDATE_CHANNEL, ALL_FILES, LANGUAGE, RIGHT_TO_LEFT, UNLOCK, ELEVATED_SETUP, PRIVACY_PAGE, STYLUS }
 
 /** What the running build and phone offer, for [RowGate]. */
 internal data class RowContext(
@@ -174,6 +175,7 @@ internal data class RowContext(
         RowGate.BANKING_PAUSE -> bankingPause
         RowGate.OTHER_SERVICES -> bankingPause && otherServices
         RowGate.UPDATES -> updates
+        RowGate.UPDATE_CHANNEL -> updates && !BuildConfig.SINGLE_FEED
         RowGate.ALL_FILES -> allFilesOffered
         RowGate.LANGUAGE -> languagePicker
         RowGate.RIGHT_TO_LEFT -> rightToLeft
@@ -312,9 +314,12 @@ internal enum class SettingRow(
     GUIDE("help.guide", sec(SettingsSection.HELP), R.string.guide_title, R.string.settings_guide_card_body),
     WALKTHROUGH("help.walk", sec(SettingsSection.HELP), R.string.guide_open_walkthrough, R.string.settings_walkthrough_body),
     UPDATE_CHECK("help.check", sec(SettingsSection.HELP), R.string.update_check, gate = RowGate.UPDATES),
-    UPDATE_AUTO_CHECK("help.autoCheck", sec(SettingsSection.HELP), R.string.update_check_auto_title, R.string.update_check_auto_text, gate = RowGate.UPDATES),
+    UPDATE_AUTO_CHECK(
+        "help.autoCheck", sec(SettingsSection.HELP), R.string.update_check_auto_title,
+        if (BuildConfig.SINGLE_FEED) R.string.update_check_daily else R.string.update_check_auto_text, gate = RowGate.UPDATES,
+    ),
     UPDATE_AUTO_INSTALL("help.autoInstall", sec(SettingsSection.HELP), R.string.update_auto_title, R.string.update_auto_text, gate = RowGate.UPDATES),
-    UPDATE_CHANNEL("help.channel", sec(SettingsSection.HELP), R.string.update_channel_title, words = "Nightly", gate = RowGate.UPDATES),
+    UPDATE_CHANNEL("help.channel", sec(SettingsSection.HELP), R.string.update_channel_title, words = "Nightly", gate = RowGate.UPDATE_CHANNEL),
     DISCORD("help.discord", sec(SettingsSection.HELP), R.string.community_discord_title, words = "Discord"),
     X("help.x", sec(SettingsSection.HELP), R.string.community_x_title, words = "X Twitter"),
     GITHUB("help.github", sec(SettingsSection.HELP), R.string.community_github_title, R.string.community_github_body, "GitHub", RowGate.NOT_PLAY),

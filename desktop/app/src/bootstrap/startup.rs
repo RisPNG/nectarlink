@@ -339,7 +339,7 @@ pub(crate) fn remove_user_entries() {
 /// background. Then this run notes such a crash too (#1099).
 pub(crate) fn note_previous_run(diag_dir: &Path) {
     use nectarlink_core::diag::crash;
-    let version = env!("CARGO_PKG_VERSION");
+    let version = crate::version::CURRENT;
     use nectarlink_core::diag::health::{self, Code, Feature};
     health::init(diag_dir);
     // Before this run can write its own; it goes even after a clean run.

@@ -55,6 +55,14 @@ $numeric = ($version -split '[-+]')[0]
 $build = if ($version -match '-nightly\.(\d+)(\+canary\.[0-9a-f]+)?$') { [int]$Matches[1] } elseif ($version -notmatch '-') { 999 } else { 0 }
 if ($build -lt 0 -or $build -gt 999) { throw "nightly number in $version must be 1 to 998" }
 
+$distribution = Get-Content -LiteralPath (Join-Path $root 'distribution.properties') -Raw | ConvertFrom-StringData
+$displayVersion = $version
+if ([int]$distribution.build -gt 0) {
+    $build += [int]$distribution.build
+    if ($build -gt 65535) { throw "distribution build does not fit the Windows package version" }
+    $displayVersion = "$version+build.$($distribution.build)"
+}
+
 # ---- Target Architecture & Build Paths ----
 $isArm64 = $Arch -eq 'arm64'
 $targetDir = if ($isArm64) {
@@ -116,6 +124,9 @@ if (-not $SkipBuild) {
 }
 $exe = Join-Path $targetDir 'nectarlink-desktop.exe'
 if (-not (Test-Path $exe)) { throw "no release build at $exe" }
+if ([int]$distribution.build -gt 0 -and (Get-Item -LiteralPath $exe).VersionInfo.ProductVersion -ne $displayVersion) {
+    throw "$exe does not report $displayVersion. Rebuild before packaging."
+}
 $vcamDll = Join-Path $targetDir 'nectarlink_vcam.dll'
 if (-not (Test-Path $vcamDll)) { throw "no release build at $vcamDll" }
 # Unlock with phone: the credential provider, registered only when turned on.
@@ -354,7 +365,7 @@ if (-not $makensis) { $makensis = Join-Path ${env:ProgramFiles(x86)} 'NSIS\maken
 if (-not (Test-Path $makensis)) { throw "NSIS (makensis) not found" }
 $out = Join-Path $package "Nectarlink-$version-$Arch-setup.exe"
 Invoke-Native "makensis" {
-    & $makensis /V2 "/DVERSION=$numeric" "/DBUILD=$build" "/DDISPLAY_VERSION=$version" "/DARCH=$Arch" "/DSTAGE=$stage" `
+    & $makensis /V2 "/DVERSION=$numeric" "/DBUILD=$build" "/DDISPLAY_VERSION=$displayVersion" "/DARCH=$Arch" "/DSTAGE=$stage" `
         "/DICON=$($icon.FullName)" "/DOUTFILE=$out" (Join-Path $root 'desktop\installer\nectarlink.nsi')
 }
 Write-Host ("Installer: {0} ({1:N1} MB)" -f $out, ((Get-Item $out).Length / 1MB))
