@@ -150,6 +150,8 @@ QtObject {
     function searchCommandPalette(query) {}
     property string copied: ""
     function copyText(text) { copied = text }
+    property int syncNowCalls: 0
+    function syncNow() { syncNowCalls++ }
     function checkForUpdates() {}
     // How many times the Connection Doctor was opened.
     property int doctorRuns: 0
@@ -217,6 +219,14 @@ QtObject {
         togglesRevision++
     }
     function peerPermissions(device) { return JSON.stringify(peerPermissionsFor[device] || {}) }
+    property var pointerPeers: ({})
+    function peerTakesPointer(device) {
+        return pointerPeers[device] !== undefined ? Boolean(pointerPeers[device]) : true
+    }
+    property bool accessibilityGrantedForTest: true
+    property int openAccessibilitySettingsCalls: 0
+    function accessibilityGranted() { return accessibilityGrantedForTest }
+    function openAccessibilitySettings() { openAccessibilitySettingsCalls++ }
     // The section chips as section_status.rs works them out, from the
     // feature states, switches and permissions above.
     function sectionStatuses(devicesJson, rowsJson) {
@@ -307,10 +317,16 @@ QtObject {
     function clearReceivedFileHistory() {}
     property string clipboardHistory: "[]"
     property bool shelfCopySucceeds: true
+    property string shelfPasteOutcome: "pasted"
     function copyClipboardHistory(id) {
         recordShelfCall("copyClip", [id])
         return shelfCopySucceeds
     }
+    function pasteClipboardHistory(id) {
+        recordShelfCall("pasteClip", [id])
+        return shelfPasteOutcome
+    }
+    function noteShelfTarget() { recordShelfCall("noteShelfTarget", []) }
     property int currentDevice: 0
     property string dataRetentionSummary: "{}"
     function deleteClipboardHistory(id) {}

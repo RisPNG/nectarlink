@@ -55,6 +55,9 @@ mod links;
 mod local_api;
 mod local_contacts;
 mod logging;
+#[cfg(any(target_os = "macos", test))]
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+mod mac_input;
 mod magnifier;
 mod mark;
 mod media;
@@ -76,6 +79,7 @@ mod notifications;
 mod obs;
 mod otp;
 mod palette;
+mod paste;
 mod pc_audio_stream;
 mod pc_battery;
 mod pc_mirror;
@@ -382,8 +386,7 @@ impl Platform for DesktopPlatform {
         if let nectarlink_core::RemoteInput::Magnify { action } = input {
             return remote::magnify(peer, action);
         }
-        remote::handle_input(peer, input);
-        Ok(())
+        remote::handle_input(peer, input)
     }
     fn remote_pad(
         &self,

@@ -29,7 +29,8 @@ object PhoneClipboard {
     private const val MAX_DECODED_PIXELS = MAX_IMAGE_BYTES / 4
 
     /** Where images from a PC are kept while they're on the clipboard. */
-    private const val IMAGE_DIR = "clipboard"
+    internal const val IMAGE_DIR = "clipboard"
+    private val imageSeq = java.util.concurrent.atomic.AtomicLong(0L)
 
     @Volatile private var appContext: Context? = null
     @Volatile private var lastWrittenText: String? = null
@@ -178,7 +179,14 @@ object PhoneClipboard {
         val candidates = (0 until clip.itemCount).map { i ->
             val item = clip.getItemAt(i)
             val rawUri = item.uri
-            val uri = rawUri?.takeIf { OutgoingFiles.isAllowedShareUri(it.scheme, it.authority, context.packageName) }
+            val uri = rawUri?.takeIf {
+                OutgoingFiles.isAllowedShareUri(
+                    scheme = it.scheme,
+                    authority = it.authority,
+                    appPackage = context.packageName,
+                    allowOwnAuthority = true,
+                )
+            }
             ClipCandidate(
                 text = item.text,
                 uri = uri,
@@ -220,7 +228,13 @@ object PhoneClipboard {
      * PNG and JPEG go as they are; other formats are converted to PNG.
      */
     fun readImage(context: Context, uri: Uri): ImageResult = runCatching {
-        if (!OutgoingFiles.isAllowedShareUri(uri.scheme, uri.authority, context.packageName)) {
+        if (!OutgoingFiles.isAllowedShareUri(
+                scheme = uri.scheme,
+                authority = uri.authority,
+                appPackage = context.packageName,
+                allowOwnAuthority = true,
+            )
+        ) {
             return ImageResult.Unreadable
         }
         val resolver = context.contentResolver
@@ -429,18 +443,25 @@ object PhoneClipboard {
     }.getOrDefault(false)
 
     /**
-     * Puts an image a PC sent on the clipboard: kept in the app's cache and
-     * shared through its FileProvider, so the app that pastes can read it.
-     * The previous one is deleted; only the latest is on the clipboard.
+     * Puts an image a PC sent on the clipboard: kept in the app's bounded cache and
+     * shared through its FileProvider, so the app that pastes (or a notification Save
+     * action) can read it. Older cached images are pruned past [ClipboardSaver.MAX_CACHE_FILES]
+     * or [ClipboardSaver.MAX_CACHE_BYTES].
      */
-    fun writeImage(context: Context, mime: String, bytes: ByteArray): Boolean = runCatching {
+    fun writeImage(context: Context, mime: String, bytes: ByteArray): Boolean =
+        writeImageFile(context, mime, bytes) != null
+
+    /** Same as [writeImage], returning the cached file on success. */
+    internal fun writeImageFile(context: Context, mime: String, bytes: ByteArray): File? = runCatching {
         appContext = context.applicationContext
         val dir = File(context.cacheDir, IMAGE_DIR).apply { mkdirs() }
-        dir.listFiles()?.forEach { it.delete() }
-        val extension = if (mime == "image/jpeg") "jpg" else "png"
-        // A new name each time: apps cache what they read by address.
-        val file = File(dir, "Image ${System.currentTimeMillis()}.$extension")
+        val resolvedMime = ClipboardSaver.normalizeImageMime(mime, bytes)
+        val extension = ClipboardSaver.extensionForMime(resolvedMime)
+        // A new name each time: apps cache what they read by address, and a pending
+        // Save notification needs its own file even if another image arrives soon after.
+        val file = File(dir, "Image ${System.currentTimeMillis()}_${imageSeq.incrementAndGet()}.$extension")
         file.writeBytes(bytes)
+        ClipboardSaver.pruneCache(dir, keep = file)
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
         lastWrittenUri = uri
         lastWrittenImageHash = AutoClipboardImage.imageHash(bytes)
@@ -455,10 +476,10 @@ object PhoneClipboard {
             }
             clip.description.extras = extras
         }
-        manager(context)?.setPrimaryClip(clip) != null
+        if (manager(context)?.setPrimaryClip(clip) != null) file else null
     }.getOrElse {
-        Log.w(TAG, "can't put an image on the clipboard: ${it.javaClass.name}")
-        false
+        Log.w(TAG, "can't put an image on the clipboard: ${it.javaClass.name}", it)
+        null
     }
 
     /**

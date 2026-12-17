@@ -486,6 +486,21 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "peerPermissions"]
         fn peer_permissions(self: &AppController, device: &QString) -> QString;
+        /// Whether a paired device offers `mirror.pointer` (can take this PC's
+        /// mouse across the screen edge).
+        #[qinvokable]
+        #[cxx_name = "peerTakesPointer"]
+        fn peer_takes_pointer(self: &AppController, device: &QString) -> bool;
+        /// Whether macOS Accessibility permission is granted for remote mouse
+        /// and keyboard injection (always true on other platforms).
+        #[qinvokable]
+        #[cxx_name = "accessibilityGranted"]
+        fn accessibility_granted(self: &AppController) -> bool;
+        /// Prompts macOS for Accessibility trust and opens System Settings ›
+        /// Privacy & Security › Accessibility (no-op on other platforms).
+        #[qinvokable]
+        #[cxx_name = "openAccessibilitySettings"]
+        fn open_accessibility_settings(self: &AppController);
         /// Settings' section chips (#293), all at once: for each section of
         /// `rows`, JSON `{ section: [{ toggle, kinds, feature, pcFeature }] }`,
         /// "need" when a switch that's on can't work on one of `devices`
@@ -564,6 +579,16 @@ pub mod qobject {
         /// Copies an item from local clipboard history back to the PC clipboard.
         #[qinvokable]
         fn copy_clipboard_history(self: &AppController, id: &QString) -> bool;
+        /// Copies an item from local clipboard history (or uses the live clip when `id` is empty)
+        /// and pastes it into the previously active external window (#1414).
+        /// Returns `"pasted"`, `"copied"` (copy-only fallback), or `""` on failure.
+        #[qinvokable]
+        #[cxx_name = "pasteClipboardHistory"]
+        fn paste_clipboard_history(self: &AppController, id: &QString) -> QString;
+        /// Records the current external foreground window as the Shelf's paste target (#1414).
+        #[qinvokable]
+        #[cxx_name = "noteShelfTarget"]
+        fn note_shelf_target(self: &AppController);
         /// Pins or unpins an item in local clipboard history.
         #[qinvokable]
         fn pin_clipboard_history(self: &AppController, id: &QString, pinned: bool);
@@ -1365,8 +1390,40 @@ pub(crate) fn describe(error: &Error) -> String {
         Error::Denied | Error::Declined => tr!("Errors", "The device declined."),
         Error::PhoneAway => tr!("Errors", "The phone is away from this PC. Bring it closer and try again."),
         Error::Unsupported => tr!("Errors", "The device's app doesn't support that yet."),
-        Error::QueueFull(msg) => msg.clone(),
+        Error::QueueFull(q) => describe_queue_full(q),
         other => tr!("Errors", "Something went wrong: %1", other),
+    }
+}
+
+fn describe_queue_full(q: &nectarlink_core::QueueFullError) -> String {
+    use nectarlink_core::QueueFullKind;
+    let size = crate::phone_files::size_text;
+    match q.kind {
+        QueueFullKind::BytesLimit if q.used > 0 => tr!(
+            "Errors",
+            "Selected %1, but only %2 of copied files can wait in the send queue (%3 already waiting). Wait for queued items to finish or clear them, then try again.",
+            size(q.requested),
+            size(q.limit),
+            size(q.used)
+        ),
+        QueueFullKind::BytesLimit => tr!(
+            "Errors",
+            "Selected %1, which exceeds the %2 limit for copied files in the send queue. Send them in smaller groups.",
+            size(q.requested),
+            size(q.limit)
+        ),
+        QueueFullKind::TooManyItems => tr!(
+            "Errors",
+            "The send queue already has %1 items waiting (limit %2). Wait for them to finish or clear them before sending more.",
+            q.used,
+            q.limit
+        ),
+        QueueFullKind::ClipboardImageTooLarge => tr!(
+            "Errors",
+            "This clipboard image is %1, which exceeds the %2 offline queue limit.",
+            size(q.requested),
+            size(q.limit)
+        ),
     }
 }
 
@@ -1564,16 +1621,20 @@ impl cxx_qt::Initialize for qobject::AppController {
                 object.set_shelf_items(QString::from(&shelf));
             }
         });
-        super::subscribe(qt.clone(), Changes::TIMELINE | Changes::DEVICES | Changes::STATUS, |mut object| {
-            let preview_q = QString::from(&super::timeline::preview_json());
-            if *object.timeline_preview() != preview_q {
-                object.as_mut().set_timeline_preview(preview_q);
-            }
-            if object.shelf_open {
-                let shelf = compute_shelf_items_json(object.current_device);
-                object.set_shelf_items(QString::from(&shelf));
-            }
-        });
+        super::subscribe(
+            qt.clone(),
+            Changes::TIMELINE | Changes::DEVICES | Changes::STATUS | Changes::CAPABILITIES,
+            |mut object| {
+                let preview_q = QString::from(&super::timeline::preview_json());
+                if *object.timeline_preview() != preview_q {
+                    object.as_mut().set_timeline_preview(preview_q);
+                }
+                if object.shelf_open {
+                    let shelf = compute_shelf_items_json(object.current_device);
+                    object.set_shelf_items(QString::from(&shelf));
+                }
+            },
+        );
         super::subscribe(qt.clone(), Changes::PHOTOS, |object| {
             if object.shelf_open {
                 let shelf = compute_shelf_items_json(object.current_device);
@@ -2636,6 +2697,14 @@ impl qobject::AppController {
         crate::clipboard::copy_history_item(&String::from(id))
     }
 
+    pub fn paste_clipboard_history(&self, id: &QString) -> QString {
+        QString::from(crate::clipboard::paste_history_item(&String::from(id)))
+    }
+
+    pub fn note_shelf_target(&self) {
+        crate::paste::capture_shelf_target();
+    }
+
     pub fn pin_clipboard_history(&self, id: &QString, pinned: bool) {
         crate::clipboard::pin_history_item(&String::from(id), pinned);
     }
@@ -3181,6 +3250,22 @@ impl qobject::AppController {
         QString::from(&peer_permissions_json(&p).to_string())
     }
 
+    pub fn peer_takes_pointer(&self, device: &QString) -> bool {
+        let (Some(id), Some(node)) = (super::parse_device(device), core_host::node()) else {
+            return false;
+        };
+        node.peer_offers(id, nectarlink_core::MIRROR_POINTER)
+    }
+
+    pub fn accessibility_granted(&self) -> bool {
+        crate::remote::input_permission_ready()
+    }
+
+    pub fn open_accessibility_settings(&self) {
+        #[cfg(target_os = "macos")]
+        crate::platform::open_accessibility_settings();
+    }
+
     pub fn section_statuses(&self, devices: &QString, rows: &QString) -> QMap<QMapPair_QString_QVariant> {
         use crate::section_status;
         use std::collections::HashMap;
@@ -3694,6 +3779,7 @@ impl qobject::AppController {
         if self.rust().shelf_closed_at.is_some_and(|at| at.elapsed() < SHELF_REOPEN_GUARD) {
             return;
         }
+        crate::paste::capture_shelf_target();
         SHELF_OPEN.store(true, Ordering::Relaxed);
         let json = compute_shelf_items_json(self.current_device);
         self.as_mut().set_shelf_items(QString::from(&json));
@@ -3721,6 +3807,7 @@ impl qobject::AppController {
             self.as_mut().rust_mut().shelf_closed_at = Some(std::time::Instant::now());
         }
         SHELF_OPEN.store(false, Ordering::Relaxed);
+        crate::paste::clear_shelf_target();
         platform::tray::set_shelf_watching(&shelf_title(), false);
         self.as_mut().set_shelf_open(false);
         self.as_mut().set_shelf_no_activate(false);
@@ -4800,21 +4887,61 @@ fn resolve_shelf_device(current_device_idx: i32) -> (Option<DeviceId>, String, b
     })
 }
 
-/// The paired devices the Shelf can send to, for its device picker (#1167).
+/// Whether a paired device can take clipboard clips in the Shelf's Send menu
+/// and drop zones (#1297). Uses the live capability matrix when available;
+/// while offline (before a matrix is computed), follows the local `clipboard`
+/// toggle (defaulting to enabled).
+fn device_can_take_clips(
+    matrix_state: Option<nectarlink_core::FeatureState>,
+    clipboard_toggle: Option<bool>,
+) -> bool {
+    match matrix_state {
+        Some(nectarlink_core::FeatureState::Available | nectarlink_core::FeatureState::Partial { .. }) => {
+            true
+        }
+        Some(
+            nectarlink_core::FeatureState::Locked { .. } | nectarlink_core::FeatureState::Unsupported { .. },
+        ) => false,
+        None => clipboard_toggle.unwrap_or(true),
+    }
+}
+
+/// The paired devices the Shelf can send to, for its device picker (#1167) and
+/// clip Send menu / drop zones (#1297). Online devices come first.
 fn shelf_devices_json() -> Vec<serde_json::Value> {
-    core_host::host().hub.read(|s| {
+    let node = core_host::node();
+    let mut entries: Vec<(bool, serde_json::Value)> = core_host::host().hub.read(|s| {
         s.devices
             .iter()
             .map(|d| {
-                serde_json::json!({
-                    "id": d.id.to_string(),
-                    "name": s.name_of(&d.id).unwrap_or_else(|| d.info.name.clone()),
-                    "isPc": d.is_pc(),
-                    "online": matches!(d.link, LinkState::Online { .. }),
-                })
+                let online = matches!(d.link, LinkState::Online { .. });
+                let feature_id = if d.is_pc() { "pc.clipboard" } else { "clipboard.pc_to_phone" };
+                let matrix_state = s.matrices.get(&d.id).and_then(|m| m.state(feature_id));
+                let toggle = if matrix_state.is_none() {
+                    node.as_ref().and_then(|n| {
+                        n.device_toggles(d.id).ok().and_then(|list| {
+                            list.into_iter().find(|(k, _)| *k == "clipboard").map(|(_, v)| v)
+                        })
+                    })
+                } else {
+                    None
+                };
+                let can_clip = device_can_take_clips(matrix_state, toggle);
+                (
+                    online,
+                    serde_json::json!({
+                        "id": d.id.to_string(),
+                        "name": s.name_of(&d.id).unwrap_or_else(|| d.info.name.clone()),
+                        "isPc": d.is_pc(),
+                        "online": online,
+                        "canClip": can_clip,
+                    }),
+                )
             })
             .collect()
-    })
+    });
+    entries.sort_by_key(|(online, _)| !*online);
+    entries.into_iter().map(|(_, v)| v).collect()
 }
 
 /// A Unix time in milliseconds: the timeline keeps seconds, the phone's
@@ -6284,5 +6411,33 @@ mod tests {
         assert_eq!(shelf_clip_image_extension("IMAGE/JPEG; charset=binary"), "jpg");
         assert_eq!(shelf_clip_image_extension("image/png"), "png");
         assert_eq!(shelf_clip_image_extension(""), "png");
+    }
+
+    #[test]
+    fn device_can_take_clips_checks_matrix_and_offline_toggle() {
+        use nectarlink_core::features::{
+            Effort, FeatureState, Role, UnsupportedReason, Upgrade, UpgradeAction,
+        };
+        assert!(device_can_take_clips(Some(FeatureState::Available), Some(false)));
+        assert!(device_can_take_clips(
+            Some(FeatureState::Partial { limit: "manual", upgrade: None }),
+            Some(false)
+        ));
+        assert!(!device_can_take_clips(
+            Some(FeatureState::Locked {
+                upgrade: Upgrade {
+                    action: UpgradeAction::UpdateApp(Role::Desktop),
+                    effort: Effort::Minutes(1),
+                },
+            }),
+            Some(true)
+        ));
+        assert!(!device_can_take_clips(
+            Some(FeatureState::Unsupported { reason: UnsupportedReason::DeviceKinds }),
+            Some(true)
+        ));
+        assert!(device_can_take_clips(None, None));
+        assert!(device_can_take_clips(None, Some(true)));
+        assert!(!device_can_take_clips(None, Some(false)));
     }
 }

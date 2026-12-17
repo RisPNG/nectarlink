@@ -8,6 +8,10 @@ change things that need a step from you, and its notes say so.
 
 ### New
 
+- **Your PC's mouse and keyboard can go over to a Mac.** Set a paired Mac to **Beside this PC** in
+  a Windows PC's **Settings › Control**, push the mouse past that edge, and it moves, clicks and
+  types on the Mac. The first time, the Mac asks you to allow NectarLink under **System Settings ›
+  Privacy & Security › Accessibility**, with a button that opens it.
 - **Reorder the page buttons in the sidebar.** Drag a page button (or press and hold it, then drag)
   to put **Notifications**, **Messages**, **Calls**, **Photos**, **Apps**, **Deck** and **Guide**
   in your own order; **Home** stays first and **Settings** stays last. The other buttons slide aside
@@ -86,6 +90,34 @@ change things that need a step from you, and its notes say so.
   the same rules without requiring a phone update, and a file that becomes ignored stays untouched
   on both devices instead of being deleted. Thanks to [@Ocyss](https://github.com/Ocyss) for the
   idea ([#1489](https://github.com/thtbee/nectarlink/issues/1489)).
+- **Pending sends move to the top-right sync icon, with an offline retry limit.** The **Waiting to
+  send** banner on Home is gone so the page layout stays put. Items waiting for offline devices now
+  show as a count badge on the sync icon in the top-right corner; clicking it opens a panel listing
+  pending items per device with cancel, retry and manual sync. A new **Keep trying to send to
+  offline devices for** option in **Settings › Clipboard** (**Never**, **1 hour**, **1 day**, **1
+  week** or **Until sent**, defaulting to **1 day**) drops expired clips automatically. Thanks to
+  [@jed84](https://github.com/jed84) for the idea
+  ([#1300](https://github.com/thtbee/nectarlink/issues/1300)).
+- **Send a Shelf clip to any device from a pinned Send button or per-device drop zones.** Each clip
+  in the Shelf now has a **Send** button next to **Copy** that opens a device menu listing every
+  paired device that takes clips, with online devices first, offline devices marked and queued, and
+  an **All devices** option when more than one is paired. Dragging a clip (or dropping items into
+  the Shelf) shows one drop zone per device at the bottom instead of only the device chosen at the
+  top left. Thanks to [@jed84](https://github.com/jed84) for the idea
+  ([#1297](https://github.com/thtbee/nectarlink/issues/1297)).
+- **Double-click a Shelf clip to paste it straight into the active window.** Double-clicking a clip
+  in the Shelf now copies it, pastes it into the window and field you were working in (using
+  `Shift+Insert` in terminals on Windows and Linux X11), and restores your previous text clipboard
+  afterwards if nothing else changed it. On Wayland, or on macOS without Accessibility permission
+  already granted, it falls back to copying only. Turn off **Paste clip on double-click** in
+  **Settings › Clipboard › Shelf** to copy only. Thanks to [@jed84](https://github.com/jed84) for
+  the idea ([#1414](https://github.com/thtbee/nectarlink/issues/1414)).
+- **Save copied images on your phone.** Images copied from your PC now show a **Save** button on
+  Android in **Clipboard history**, in **Timeline**, and in the silent notification when an image
+  arrives, saving a copy to `Pictures/Nectarlink` so you can share it in apps that do not paste
+  images. Turn on **Save copied images automatically** in **Settings › Clipboard** to save them
+  without tapping. Thanks to [@jcfun](https://github.com/jcfun) for the idea
+  ([#1361](https://github.com/thtbee/nectarlink/issues/1361)).
 - **See your PC's webcam on your phone.** On a Linux PC with a webcam, the phone's **Webcam**
   screen now goes both ways: pick **PC → Phone** and tap **View PC webcam** to watch it over the
   same encrypted connection, at home or away. The PC asks the first time, and **Share PC webcam to
@@ -139,12 +171,23 @@ change things that need a step from you, and its notes say so.
 
 ### Fixed
 
+- **Agents can copy big phone files to the PC.** `storage.save` now returns a transfer to follow
+  instead of waiting, so large files no longer stop at the 60-second action limit.
+- **The phone app no longer stops responding when mobile signal changes on some phones.** It
+  asked the phone for its network type on every signal change, which can stall on some phones;
+  it now uses the type Android already sends with each change (#1528).
+- **Problem-report logs keep useful activity instead of repeating network warnings.** Routine NAT
+  address-discovery warnings (`iroh::net_report`) are no longer written to the activity log, and
+  repeated identical log lines within a 10-minute window collapse into one line with a repeat count
+  so they can't push app errors out of the report.
 - **Unplugging a USB cable while on Wi-Fi keeps the connection up.** The phone could briefly drop
   offline when the cable was unplugged even though the Wi-Fi link was still open.
 - **Problem reports reach us on networks that block Cloudflare's workers.dev**: they go to
   reports.nectarlink.org now ([#1374](https://github.com/thtbee/nectarlink/issues/1374)).
 - **Clean text in the Fluent sidebar over Mica and Acrylic.** With Fluent's Mica, Mica Alt or Acrylic backdrop on Windows, pinned phone labels and other sidebar text no longer show harsh coloured fringes on darker wallpapers.
 - **The phone entry in the sidebar stays visible in short windows.** Shrinking the window in Hive, Bloom, Glass or Graphite no longer drops an unpinned phone at the bottom of the rail; the navigation items tighten and scroll first so the phone stays reachable down to the minimum window height in every theme.
+- **Large phone file selections send without hitting the 10 GB copy cap, and queue refusals stay visible.** Picking files or a folder on the phone now queues them by reference using persisted read permissions instead of copying them into NectarLink's staging folder first, so selections over 10 GB go through without using extra phone storage. When a temporary share or clipboard image does hit a send-queue limit, NectarLink refuses it before copying, counts it in diagnostics, and shows a persistent translated message with how much was picked and what the limit is. Thanks to [@SUZQC](https://github.com/SUZQC) ([#1427](https://github.com/thtbee/nectarlink/issues/1427)).
+- **Incoming transfers and Photos saves check free space on the save folder's drive.** The PC now stages partial incoming files in a hidden `.nectarlink-incoming` folder inside the save folder (falling back to NectarLink's data folder only when that isn't writable), so saving to a drive with room is no longer blocked when the system drive is low on space, and the final save is a rename. Thanks to [@SUZQC](https://github.com/SUZQC) ([#1427](https://github.com/thtbee/nectarlink/issues/1427)).
 - **The Mac virtual camera shows the phone's video, full-frame in portrait.** NectarLink Webcam on a
   Mac stayed on its idle screen in other apps, and a portrait phone showed as a narrow strip.
   Frames now go straight to the camera, and it turns portrait when the phone is upright. If you set

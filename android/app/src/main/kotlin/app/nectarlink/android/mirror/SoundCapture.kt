@@ -26,8 +26,6 @@ import app.nectarlink.core.mirrorRoutedSoundConfig
 import app.nectarlink.core.mirrorSoundConfig
 import app.nectarlink.services.client.NectarlinkServiceContract
 
-import java.util.concurrent.atomic.AtomicBoolean
-
 /**
  * The phone's sound: what apps play (media, games, and apps that don't say),
  * as 48 kHz stereo PCM in 10 ms packets, none while it's silent
@@ -66,14 +64,14 @@ class SoundCapture(
     var lastSoundAtMs = 0L
         private set
 
-    /** Whether stopping this capture paused the phone's media (#1445). */
-    @Volatile
-    internal var pausedOnEnd = false
+    private val endPauseGate = PhoneSoundPause.EndPauseGate()
 
-    private val endPauseHandled = AtomicBoolean(false)
+    /** Whether restoring speaker volume after stopping this capture should wait for media pause (#1445). */
+    internal val shouldDelayUnmute: Boolean
+        get() = endPauseGate.shouldDelayUnmute
 
-    /** Claims the one-shot pause-on-stop check for this capture session. */
-    internal fun claimEndPause(): Boolean = endPauseHandled.compareAndSet(false, true)
+    /** Runs the one-shot pause-on-stop check for this capture session. */
+    internal fun runEndPauseOnce(pause: () -> Boolean): Boolean = endPauseGate.runOnce(pause)
 
     @SuppressLint("MissingPermission")
     fun start() {

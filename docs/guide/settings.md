@@ -172,6 +172,7 @@ Per paired device:
 | Setting | Default | What It Does |
 | :--- | :--- | :--- |
 | **Sync clipboard** | **On** | Automatically sends text and images copied on this PC (`Ctrl+C`) to connected phones and paired PCs. |
+| **Keep trying to send to offline devices for** | `1 day` (`Never`, `1 hour`, `1 day`, `1 week`, `Until sent`) | How long clipboard items wait for an offline device before they are dropped. Picking **Never** skips queueing clips for offline devices and drops any waiting clips; picking **Until sent** keeps them until delivered. |
 | **Clipboard follows control** | **On** | Sends the PC clipboard to the phone when you start controlling it: the mouse moves into its mirror window, or a remote control session starts. |
 | **Suggest clipboard actions** | **On** | Offers one-click context chips (**Open**, **Open in Maps**, **Call**, **Track**, **Email**) when a web link, street address, phone number, parcel tracking number, or email address arrives from your phone's clipboard. |
 | **Copy one-time codes** | **Off** | Automatically copies 4-to-8-digit verification codes detected in incoming phone notifications and SMS messages onto your PC clipboard. |
@@ -193,6 +194,7 @@ Per paired device:
 
 | Setting | Default | What It Does |
 | :--- | :--- | :--- |
+| **Paste clip on double-click** | **On** | Double-clicking a clip in the Shelf copies and pastes it into the previously active window (using `Shift+Insert` in terminals on Windows and X11), then restores your previous text clipboard if nothing else copied since. Falls back to copy-only on Wayland, and on macOS unless Accessibility permission is already granted. Turn off to only copy. |
 | **Close Shelf after copying** | **Off** | Hides the Shelf after you copy a clip from it. A pinned Shelf stays open. |
 | **Close Shelf after leaving it** | `Immediately` (`5 seconds` up to `15 minutes`) | How long an unpinned Shelf waits before closing when you click away. Coming back cancels the countdown. |
 | **Show which device each clip came from** | **On** | Lists the device name under each clip in the Shelf. |
@@ -284,7 +286,7 @@ Per paired device:
 
 | Switch | Default | What It Controls |
 | :--- | :--- | :--- |
-| **Remote mouse, keyboard & Deck** (`remote_input`) *(Windows and Linux)* | **Off** | Allowing this phone to move the PC cursor, type keystrokes, use presentation controls, and press standard `Deck` tiles. |
+| **Remote mouse, keyboard & Deck** *(**Remote mouse and keyboard** on macOS)* (`remote_input`) | **Off** | Allowing this phone or PC to move the PC cursor and type keystrokes (plus presentation controls and standard `Deck` tiles on Windows and Linux). |
 | **Run Deck shell commands** (`commands`) *(Windows and Linux)* | **Off** | Allowing this phone to trigger `Deck` tiles that execute custom shell commands on this PC. Only enable for a phone you trust. |
 | **Phone controls** (`toggles`) | **On** | Viewing and changing the phone's volume, ringer mode, Do Not Disturb, flashlight, brightness, Wi-Fi, and Bluetooth from PC Home. |
 | **Beside this PC** *(Windows)* | **Off** | Move the mouse past the left or right edge of the screen to use it on that device, and type there. Ctrl+Alt+Esc comes back. |
@@ -292,6 +294,7 @@ Per paired device:
 
 | Setting | Default | What It Does |
 | :--- | :--- | :--- |
+| **Accessibility** *(macOS)* | **Allowed** or **Allow…** | Shows whether macOS Accessibility permission is granted so another PC or phone can move this Mac's pointer and type here, and opens **System Settings › Privacy & Security › Accessibility** when needed. |
 | **OBS Studio** | Port `4455`, no password | Where Deck tiles with `obs:` commands (`obs:record`, `obs:stream`, `obs:scene:<name>`) reach OBS's WebSocket server on this PC. Enter the password from OBS's **Tools › WebSocket Server Settings** and click **Save**; it is stored encrypted with Windows DPAPI. **Test connection** checks the port and password. |
 
 ---

@@ -123,6 +123,8 @@ struct RecordingPlatform {
     pad_driver_missing: std::sync::atomic::AtomicBool,
     /// Answers magnifier steps as if this PC couldn't zoom right now.
     magnifier_unavailable: std::sync::atomic::AtomicBool,
+    /// Optional error returned by `pointer_enter` (e.g. missing macOS Accessibility).
+    pointer_enter_error: Mutex<Option<String>>,
     /// A stand-in for the phone's Keystore (ADR 0009): what it was asked, how
     /// it answers, and what it was told to forget.
     unlock_asks: Mutex<Vec<nectarlink_core::unlock::Ask>>,
@@ -436,6 +438,9 @@ impl Platform for RecordingPlatform {
         edge: nectarlink_core::PointerEdge,
         y: f32,
     ) -> Result<nectarlink_core::PointerScreen, String> {
+        if let Some(err) = self.pointer_enter_error.lock().unwrap().clone() {
+            return Err(err);
+        }
         self.mirror_asks.lock().unwrap().push(format!("pointer in {edge:?} {y}"));
         Ok(nectarlink_core::PointerScreen { width: 1080, height: 2400, scale: 2.0 })
     }
@@ -1421,6 +1426,30 @@ enum FakeKeystore {
 
 /// The stand-in's "hardware key": wrapping is XOR with it plus a marker.
 const FAKE_KEYSTORE_KEY: u8 = 0x5a;
+
+fn incoming_staging_roots(data_dir: &std::path::Path) -> [std::path::PathBuf; 2] {
+    [data_dir.join("received").join(nectarlink_core::INCOMING_STAGING_DIR), data_dir.join("incoming")]
+}
+
+fn incoming_part_dir(data_dir: &std::path::Path, peer: DeviceId, offer_id: &str) -> std::path::PathBuf {
+    let [preferred, fallback] = incoming_staging_roots(data_dir);
+    let peer_str = peer.to_string();
+    let cand = preferred.join(&peer_str).join(offer_id);
+    if cand.exists() {
+        cand
+    } else {
+        let fb = fallback.join(&peer_str).join(offer_id);
+        if fb.exists() { fb } else { cand }
+    }
+}
+
+fn no_incoming_partials_left(data_dir: &std::path::Path) -> bool {
+    incoming_staging_roots(data_dir).into_iter().all(|root| match std::fs::read_dir(&root) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => true,
+        Ok(mut entries) => entries.next().is_none(),
+        Err(_) => false,
+    })
+}
 
 struct TestDevice {
     node: Node,
@@ -3825,10 +3854,7 @@ async fn files_arrive_intact_under_free_names() {
     })
     .await;
     assert_eq!(sent, big.len() as u64 + 5);
-    assert!(
-        std::fs::read_dir(phone.dir.path().join("incoming")).unwrap().next().is_none(),
-        "no partial files are left"
-    );
+    assert!(no_incoming_partials_left(phone.dir.path()), "no partial files are left");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -4343,6 +4369,48 @@ async fn a_pcs_mouse_goes_over_to_another_pc_with_remote_input_on() {
         tokio::time::sleep(std::time::Duration::from_millis(20)).await;
     };
     assert_eq!(asks, ["pointer in Left 0.25", "pointer 7,3 b1 w0", "pointer out"]);
+}
+
+/// A Mac (or PC before `remote_input` is enabled for any device) advertises
+/// `mirror.pointer` without `input.inject`: it still refuses `pointer.enter`
+/// with `Denied` and prompts once, and once allowed, refuses with a clear
+/// Accessibility reason until Accessibility trust is granted.
+#[tokio::test(flavor = "multi_thread")]
+async fn pointer_enter_prompts_without_input_inject_and_reports_accessibility_refusal() {
+    use nectarlink_core::{ACCESSIBILITY_REQUIRED, ERR_ACCESSIBILITY_REQUIRED, PointerEdge};
+    let mut sender = device_with("Windows", DeviceKind::Desktop, &[nectarlink_core::MIRROR_VIEW]).await;
+    let mut mac = device_with(
+        "Mac",
+        DeviceKind::Laptop,
+        &[nectarlink_core::MIRROR_VIEW, nectarlink_core::MIRROR_POINTER],
+    )
+    .await;
+    pair_qr(&mut sender, &mut mac).await;
+    let (sender_id, mac_id) = (sender.node.device_id(), mac.node.device_id());
+
+    // Even before `input.inject` is advertised, `remote_input` off denies and prompts once.
+    assert!(matches!(sender.node.pointer_enter(mac_id, PointerEdge::Left, 0.5).await, Err(Error::Denied)));
+    wait_for(&mut mac, "the remote input prompt", |e| match e {
+        NodeEvent::RemoteInputRequested { device } if *device == sender_id => Some(()),
+        _ => None,
+    })
+    .await;
+
+    // User turns on remote_input, but macOS Accessibility is not granted yet.
+    mac.node.set_device_toggle(sender_id, "remote_input", true).unwrap();
+    *mac.platform.pointer_enter_error.lock().unwrap() = Some(ACCESSIBILITY_REQUIRED.into());
+    match sender.node.pointer_enter(mac_id, PointerEdge::Left, 0.5).await {
+        Err(Error::Protocol(msg)) => {
+            assert!(msg.contains(ERR_ACCESSIBILITY_REQUIRED), "missing error code in {msg:?}");
+            assert!(msg.contains(ACCESSIBILITY_REQUIRED), "missing reason in {msg:?}");
+        }
+        other => panic!("expected accessibility refusal, got {other:?}"),
+    }
+
+    // Once Accessibility is granted, pointer.enter succeeds.
+    *mac.platform.pointer_enter_error.lock().unwrap() = None;
+    let screen = sender.node.pointer_enter(mac_id, PointerEdge::Left, 0.5).await.unwrap();
+    assert_eq!((screen.width, screen.height), (1080, 2400));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -5509,10 +5577,8 @@ async fn transfers_resume_after_the_receiver_restarts() {
     phone.node.shutdown().await;
     let TestDevice { node, dir, .. } = phone;
     drop(node);
-    let interrupted =
-        std::fs::metadata(dir.path().join("incoming").join(pc_id.to_string()).join(&id).join("0.part"))
-            .unwrap()
-            .len();
+    let part_path = incoming_part_dir(dir.path(), pc_id, &id).join("0.part");
+    let interrupted = std::fs::metadata(&part_path).unwrap().len();
     assert!(interrupted >= before && interrupted < big.len() as u64, "{interrupted} of {}", big.len());
     wait_transfer(&mut pc, &id, "waiting for the phone", |t| {
         (t.state == TransferState::Waiting).then_some(())
@@ -10030,8 +10096,8 @@ async fn transfer_blake3_integrity_verified_and_mismatch_keeps_partial() {
     assert_eq!(phone_state, TransferState::Failed(TransferFailure::Integrity));
     assert_eq!(pc_state, TransferState::Failed(TransferFailure::Integrity));
 
-    // The partial file is kept in incoming/<pc_id>/<id>/0.part and NOT moved to received/.
-    let part_path = phone.dir.path().join("incoming").join(pc_id.to_string()).join(&id).join("0.part");
+    // The partial file is kept in staging (<save_to>/.nectarlink-incoming or fallback) and NOT moved to received/.
+    let part_path = incoming_part_dir(phone.dir.path(), pc_id, &id).join("0.part");
     assert!(part_path.exists(), "partial .part file must be kept on integrity failure");
     assert!(!phone.dir.path().join("received").join("corrupt_me.bin").exists());
 
@@ -10080,7 +10146,7 @@ async fn transfer_manual_pause_and_resume_both_sides() {
     wait_transfer(&mut phone, &id, "phone paused", |t| (t.state == TransferState::Paused).then_some(()))
         .await;
 
-    let part_path = phone.dir.path().join("incoming").join(pc_id.to_string()).join(&id).join("0.part");
+    let part_path = incoming_part_dir(phone.dir.path(), pc_id, &id).join("0.part");
     assert!(part_path.exists(), "partial file kept while paused");
 
     // 2. Resume from the sender (PC), then pause from the receiver (phone), then resume from the receiver.
@@ -10131,8 +10197,10 @@ async fn transfer_manual_pause_and_resume_both_sides() {
     })
     .await;
     assert_eq!((phone_end, pc_end), (TransferState::Cancelled, TransferState::Cancelled));
-    let part_dir2 = phone.dir.path().join("incoming").join(pc_id.to_string()).join(&id2);
-    assert!(!part_dir2.exists(), "cancelled paused transfer removes incoming directory");
+    for root in incoming_staging_roots(phone.dir.path()) {
+        let part_dir2 = root.join(pc_id.to_string()).join(&id2);
+        assert!(!part_dir2.exists(), "cancelled paused transfer removes incoming directory");
+    }
 
     pc.node.shutdown().await;
     phone.node.shutdown().await;
@@ -10192,14 +10260,17 @@ async fn an_incoming_row_ends_on_cancel_once_the_sender_is_gone() {
         (t.state == TransferState::Cancelled).then_some(())
     })
     .await;
-    let part_dir = phone.dir.path().join("incoming").join(pc_id.to_string()).join(&paused);
+    let part_dirs: Vec<_> = incoming_staging_roots(phone.dir.path())
+        .into_iter()
+        .map(|root| root.join(pc_id.to_string()).join(&paused))
+        .collect();
     for _ in 0..100 {
-        if !part_dir.exists() {
+        if part_dirs.iter().all(|d| !d.exists()) {
             break;
         }
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
-    assert!(!part_dir.exists(), "what arrived is removed");
+    assert!(part_dirs.iter().all(|d| !d.exists()), "what arrived is removed");
 
     // The sender goes away mid-transfer: the receiver waits for it.
     let mut pc = device("Desktop", DeviceKind::Desktop).await;

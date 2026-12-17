@@ -1391,6 +1391,9 @@ private fun App(
                                         },
                                         onDismissWebcamRequest = { core.clearWebcamRequest() },
                                         onCopyClipboardHistory = core::copyClipboardHistory,
+                                        onSaveClipboardHistoryImage = { id, mime, timestampSecs ->
+                                            core.saveClipboardHistoryImage(id, mime, timestampSecs) != null
+                                        },
                                         onPinClipboardHistory = core::pinClipboardHistory,
                                         onDeleteClipboardHistory = core::deleteClipboardHistory,
                                         onClearClipboardHistory = core::clearClipboardHistory,
@@ -1590,6 +1593,19 @@ private fun App(
                 }
             }
         }
+    }
+
+    state.queueFullNotice?.let { notice ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = core::dismissQueueFullNotice,
+            title = { Text(notice.title) },
+            text = { Text(notice.message) },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = core::dismissQueueFullNotice) {
+                    Text(stringResource(android.R.string.ok))
+                }
+            },
+        )
     }
 }
 

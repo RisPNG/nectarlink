@@ -78,7 +78,7 @@ Item {
         { id: "screen", group: "features", title: qsTr("Screen"), icon: StrokeIcons.settingsScreen, subtitle: page.onMac ? qsTr("Share PC screen to phone") + ": " + qsTr("Not on macOS yet.") : qsTr("Mirroring, app windows and sharing this PC") },
         { id: "camera", group: "features", title: qsTr("Camera"), icon: StrokeIcons.settingsCamera, subtitle: qsTr("Webcam, photos and scans") },
         { id: "sound", group: "features", title: qsTr("Sound and media"), icon: StrokeIcons.settingsSound, subtitle: qsTr("Media controls, phone sound and the microphone") },
-        { id: "control", group: "features", title: qsTr("Control"), icon: StrokeIcons.settingsPointer, subtitle: page.onMac ? qsTr("Remote mouse, keyboard & Deck") + ": " + qsTr("Not on macOS yet.") : qsTr("Both ways: mouse, keyboard and Deck") },
+        { id: "control", group: "features", title: qsTr("Control"), icon: StrokeIcons.settingsPointer, subtitle: page.onMac ? qsTr("Mouse, keyboard and phone controls") : qsTr("Both ways: mouse, keyboard and Deck") },
         { id: "lock_wake", group: "features", title: qsTr("Lock, unlock and wake"), icon: StrokeIcons.settingsLock, subtitle: qsTr("From your phone, with your fingerprint") },
         { id: "appearance", group: "app", title: qsTr("Appearance"), icon: Icons.palette, light: true, subtitle: qsTr("Theme, mode, size and layout") },
         { id: "general", group: "app", title: qsTr("General"), icon: StrokeIcons.settingsLaptop, subtitle: qsTr("Language, startup, tray and Nectar Island") },
@@ -183,8 +183,9 @@ Item {
               title: qsTr("Phone as microphone"), description: qsTr("Use the phone's microphone on this PC.") }
         ],
         control: [
-            { toggle: "remote_input", platforms: ["windows", "linux"], icon: Icons.deck, kinds: ["phone", "tablet", "pc"],
-              title: qsTr("Remote mouse, keyboard & Deck"), description: qsTr("Use this device to control this PC.") },
+            { toggle: "remote_input", icon: page.onMac ? StrokeIcons.settingsPointer : Icons.deck, kinds: ["phone", "tablet", "pc"],
+              title: page.onMac ? qsTr("Remote mouse and keyboard") : qsTr("Remote mouse, keyboard & Deck"),
+              description: qsTr("Use this device to control this PC.") },
             { toggle: "commands", platforms: ["windows", "linux"], feature: "input.deck", icon: StrokeIcons.terminal, kinds: ["phone", "tablet"],
               title: qsTr("Run Deck shell commands"), description: qsTr("Only enable for a phone you trust.") },
             { toggle: "toggles", icon: StrokeIcons.settingsPhone, kinds: ["phone", "tablet"],
@@ -2553,6 +2554,28 @@ Item {
 
                         ListRow {
                             width: parent.width
+                            stackBelow: true
+                            iconPath: StrokeIcons.history
+                            title: qsTr("Keep trying to send to offline devices for")
+                            description: qsTr("How long copied items wait for an offline device before they are dropped.")
+                            Segmented {
+                                objectName: "offlineClipboardRetry"
+                                options: [
+                                    { value: "never", label: qsTr("Never") },
+                                    { value: "1h", label: qsTr("1 hour") },
+                                    { value: "1d", label: qsTr("1 day") },
+                                    { value: "1w", label: qsTr("1 week") },
+                                    { value: "until_sent", label: qsTr("Until sent") }
+                                ]
+                                value: Preferences.offlineClipboardRetry
+                                onPicked: (choice) => Preferences.offlineClipboardRetry = choice
+                            }
+                        }
+
+                        Divider { width: parent.width }
+
+                        ListRow {
+                            width: parent.width
                             iconPath: StrokeIcons.clipboard
                             title: qsTr("Clipboard follows control")
                             description: qsTr("Send your clipboard to the phone when you start controlling it, or when the mouse moves into its window.")
@@ -2744,6 +2767,19 @@ Item {
                     Column {
                         width: parent.width
                         Txt { text: qsTr("Shelf"); role: "label"; muted: true; bottomPadding: 4 }
+                        ListRow {
+                            width: parent.width
+                            iconPath: StrokeIcons.clipboard
+                            title: qsTr("Paste clip on double-click")
+                            description: qsTr("Double-clicking a clip in the Shelf copies and pastes it into the active window, then restores the previous clipboard. Turn off to only copy.")
+                            Toggle {
+                                objectName: "shelfPasteOnDoubleClick"
+                                label: qsTr("Paste clip on double-click")
+                                checked: shelfControls.controls.pasteOnDoubleClick !== false
+                                onToggled: (on) => shelfControls.setOption("pasteOnDoubleClick", on)
+                            }
+                        }
+                        Divider { width: parent.width }
                         ListRow {
                             width: parent.width
                             iconPath: StrokeIcons.clipboard
@@ -3844,6 +3880,65 @@ Item {
                     rows: page.featureRows.control
                     extra: controlExtra
                     onOpenPermissions: page.showSection("permissions")
+                }
+
+                // macOS Accessibility permission, required for incoming mouse and keyboard control.
+                Card {
+                    id: macAccessibilityCard
+                    readonly property bool platformExcluded: !page.onMac
+                    visible: !platformExcluded
+                    width: parent.width
+                    property bool granted: page.onMac ? AppController.accessibilityGranted() : true
+                    Timer {
+                        interval: 2000
+                        repeat: true
+                        running: page.onMac && page.active && page.sectionShown("control") && !macAccessibilityCard.granted
+                        onTriggered: macAccessibilityCard.granted = AppController.accessibilityGranted()
+                    }
+                    Connections {
+                        target: page
+                        function onActiveChanged() {
+                            if (page.onMac && page.active)
+                                macAccessibilityCard.granted = AppController.accessibilityGranted()
+                        }
+                    }
+                    ListRow {
+                        objectName: "macAccessibilityRow"
+                        readonly property bool platformExcluded: !page.onMac
+                        width: parent.width
+                        iconPath: StrokeIcons.settingsShield
+                        title: qsTr("Accessibility")
+                        description: macAccessibilityCard.granted
+                            ? qsTr("Allowed. Other devices can move this Mac's pointer and type here.")
+                            : qsTr("Needed so another PC or phone can move this Mac's pointer and type here. Turn on NectarLink in System Settings › Privacy & Security › Accessibility.")
+                        Row {
+                            spacing: 10
+                            Row {
+                                anchors.verticalCenter: parent.verticalCenter
+                                visible: macAccessibilityCard.granted
+                                spacing: 6
+                                StatusDot {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    online: true
+                                }
+                                Txt {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    role: "bodySmall"
+                                    muted: true
+                                    text: qsTr("Allowed")
+                                }
+                            }
+                            Button {
+                                objectName: "macAccessibilityAllowButton"
+                                anchors.verticalCenter: parent.verticalCenter
+                                visible: !macAccessibilityCard.granted
+                                variant: "tonal"
+                                size: "sm"
+                                text: qsTr("Allow…")
+                                onClicked: AppController.openAccessibilitySettings()
+                            }
+                        }
+                    }
                 }
 
                 // OBS Studio, for Deck tiles that run "obs:" commands.
@@ -6706,6 +6801,10 @@ Item {
             readonly property bool isPc: parent ? parent.role === "pc" : false
             readonly property string deviceName: parent ? parent.deviceName : ""
             readonly property bool isBeside: Preferences.phoneBeside === deviceCard.deviceId
+            readonly property bool peerCanTakePointer: {
+                void settingsLogic.revision
+                return !deviceCard.isPc || deviceCard.isBeside || AppController.peerTakesPointer(deviceCard.deviceId)
+            }
             readonly property var besideAll: {
                 try { return JSON.parse(Preferences.besideOptions || "{}") } catch (e) { return {} }
             }
@@ -6743,13 +6842,14 @@ Item {
                 deviceId: deviceCard.deviceId
                 deviceName: deviceCard.deviceName
             }
-            Divider { width: parent.width; visible: Qt.platform.os === "windows" }
+            Divider { width: parent.width; visible: Qt.platform.os === "windows" && deviceCard.peerCanTakePointer }
             // The phone beside the PC: the mouse goes over the edge of the screen to it (#107).
             // Another PC too: its mouse and keyboard, over that edge (D432).
             ListRow {
+                objectName: "besideThisPcRow"
                 width: parent.width
                 readonly property bool platformExcluded: Qt.platform.os !== "windows"
-                visible: !platformExcluded
+                visible: !platformExcluded && deviceCard.peerCanTakePointer
                 iconPath: StrokeIcons.desktop
                 title: qsTr("Beside this PC")
                 newKey: "beside-this-pc"
