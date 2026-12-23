@@ -36,6 +36,8 @@ fn with_everything() -> Settings {
         phone_sound_output: Some("{0.0.0.00000000}.{output}".into()),
         phone_app_outputs: [("abc".into(), [("com.example.music".into(), "speaker".into())].into())].into(),
         call_mic: Some("{0.0.1.00000000}.{headset}".into()),
+        call_output: Some("{0.0.0.00000000}.{speakers}".into()),
+        call_playback_volume: 72,
         clipboard_excluded_apps: vec!["KeePassXC.exe".into()],
         phone_beside: "abc".into(),
         phone_beside_side: "left".into(),

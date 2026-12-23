@@ -7,6 +7,7 @@ SettingsSection {
     required property Item page
     required property SettingsLogic settingsLogic
     required property OnDemand callMicSheet
+    required property CallOutputSheet callOutputSheet
     required property OnDemand callAudioTestSheet
 
     settingsSection: "calls"
@@ -71,6 +72,31 @@ SettingsSection {
                             PhoneCall.refreshCallMics()
                             callMicSheet.open()
                         }
+                    }
+                }
+                ListRow {
+                    visible: Qt.platform.os === "windows"
+                    width: parent.width
+                    iconPath: Icons.speaker
+                    title: callOutputSheet.title
+                    description: callOutputSheet.output.name
+                    Component.onCompleted: PhoneCall.refreshCallOutputs()
+                    Button {
+                        variant: "outline"
+                        size: "sm"
+                        text: qsTranslate("SettingsPage", "Output")
+                        onClicked: callOutputSheet.openForCalls()
+                    }
+                }
+                ListRow {
+                    visible: Qt.platform.os === "windows"
+                    width: parent.width
+                    iconPath: Icons.speaker
+                    title: callVolumeSlider.label
+                    description: callVolumeSlider.valueText
+                    CallVolumeSlider {
+                        id: callVolumeSlider
+                        width: 200
                     }
                 }
                 Divider { width: parent.width; visible: PhoneCall.callAudioTestAvailable }

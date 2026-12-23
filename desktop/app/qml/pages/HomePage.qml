@@ -908,6 +908,11 @@ Item {
         id: phoneSoundOutputSheet
     }
 
+    readonly property CallOutputSheet callOutput: callOutputSheet
+    CallOutputSheet {
+        id: callOutputSheet
+    }
+
     // Notifications from the last day that are gone from the phone.
     AppsSheet {
         id: appsSheet
