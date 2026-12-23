@@ -25638,7 +25638,7 @@ What it needs
     <message>
         <location filename="../qml/components/SettingsUpdatesSection.qml" line="83"/>
         <source>Checks %1 for updates and tells your phone.</source>
-        <translation type="unfinished"></translation>
+        <translation>يبحث عن التحديثات في %1 ويخبر هاتفك.</translation>
     </message>
     <message>
         <location filename="../qml/components/SettingsUpdatesSection.qml" line="99"/>
@@ -29067,56 +29067,61 @@ What it needs
     </message>
     <message>
         <location filename="rust_strings.h" line="1276"/>
+        <source>No newer package is available for this installation.</source>
+        <translation>لا توجد حزمة أحدث متاحة لهذا التثبيت.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1277"/>
         <source>The download was damaged, so it wasn&apos;t installed. Try again.</source>
         <translation>كان التنزيل تالفًا، لذا لم يُثبَّت. حاول مجددًا.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1277"/>
+        <location filename="rust_strings.h" line="1278"/>
         <source>The update couldn&apos;t be downloaded. Check your internet connection and try again.</source>
         <translation>تعذر تنزيل التحديث. تحقق من اتصالك بالإنترنت وحاول مرة أخرى.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1278"/>
+        <location filename="rust_strings.h" line="1279"/>
         <source>The update couldn&apos;t be saved. Check that there&apos;s free space and try again.</source>
         <translation>تعذّر حفظ التحديث. تأكد من وجود مساحة خالية وحاول مجددًا.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1279"/>
+        <location filename="rust_strings.h" line="1280"/>
         <source>The update couldn&apos;t be started. Try again.</source>
         <translation>تعذّر بدء التحديث. حاول مجددًا.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1280"/>
+        <location filename="rust_strings.h" line="1281"/>
         <source>The update didn&apos;t install</source>
         <translation>لم يتم تثبيت التحديث</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1281"/>
+        <location filename="rust_strings.h" line="1282"/>
         <source>The update is installed. Restart NectarLink to use it.</source>
         <translation>تم تثبيت التحديث. أعد تشغيل NectarLink لاستخدامه.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1284"/>
+        <location filename="rust_strings.h" line="1285"/>
         <source>Update now, or later from Settings.</source>
         <translation>حدّث الآن، أو لاحقًا من الإعدادات.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1285"/>
+        <location filename="rust_strings.h" line="1286"/>
         <source>Updates for this copy come from your package manager.</source>
         <translation>تأتي التحديثات لهذه النسخة من مدير الحزم لديك.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1286"/>
+        <location filename="rust_strings.h" line="1287"/>
         <source>Your phone reconnects on its own.</source>
         <translation>يعيد هاتفك الاتصال من تلقاء نفسه.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1283"/>
+        <location filename="rust_strings.h" line="1284"/>
         <source>Update</source>
         <translation>تحديث</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1282"/>
+        <location filename="rust_strings.h" line="1283"/>
         <source>There&apos;s no update to install.</source>
         <translation>لا يوجد تحديث للتثبيت.</translation>
     </message>
@@ -29874,87 +29879,87 @@ What it needs
 <context>
     <name>WebShare</name>
     <message>
-        <location filename="rust_strings.h" line="1287"/>
+        <location filename="rust_strings.h" line="1288"/>
         <source>Choose files</source>
         <translation>اختيار الملفات</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1290"/>
+        <location filename="rust_strings.h" line="1291"/>
         <source>Didn&apos;t go through</source>
         <translation>لم يكتمل</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1291"/>
+        <location filename="rust_strings.h" line="1292"/>
         <source>Download</source>
         <translation>تنزيل</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1292"/>
+        <location filename="rust_strings.h" line="1293"/>
         <source>Files</source>
         <translation>الملفات</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1293"/>
+        <location filename="rust_strings.h" line="1294"/>
         <source>Files from %1</source>
         <translation>ملفات من %1</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1294"/>
+        <location filename="rust_strings.h" line="1295"/>
         <source>Not enough room on %1</source>
         <translation>لا توجد مساحة كافية على %1</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1295"/>
+        <location filename="rust_strings.h" line="1296"/>
         <source>Nothing to download yet.</source>
         <translation>لا يوجد ما يُنزَّل بعد.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1296"/>
+        <location filename="rust_strings.h" line="1297"/>
         <source>Reconnecting…</source>
         <translation>جارٍ إعادة الاتصال…</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1298"/>
+        <location filename="rust_strings.h" line="1299"/>
         <source>Send files to %1</source>
         <translation>إرسال الملفات إلى %1</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1299"/>
+        <location filename="rust_strings.h" line="1300"/>
         <source>Sending…</source>
         <translation>جارٍ الإرسال…</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1300"/>
+        <location filename="rust_strings.h" line="1301"/>
         <source>Sent</source>
         <translation>تم الإرسال</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1302"/>
+        <location filename="rust_strings.h" line="1303"/>
         <source>This share has ended. Ask for a new QR code.</source>
         <translation>انتهت هذه المشاركة. اطلب رمز QR جديدًا.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1303"/>
+        <location filename="rust_strings.h" line="1304"/>
         <source>or drop them here</source>
         <translation>أو أفلتها هنا</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1288"/>
+        <location filename="rust_strings.h" line="1289"/>
         <source>Copied</source>
         <translation>تم النسخ</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1289"/>
+        <location filename="rust_strings.h" line="1290"/>
         <source>Copy</source>
         <translation>نسخ</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1297"/>
+        <location filename="rust_strings.h" line="1298"/>
         <source>Selected. Copy it from your browser&apos;s menu.</source>
         <translation>تم التحديد. انسخه من قائمة المتصفح.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1301"/>
+        <location filename="rust_strings.h" line="1302"/>
         <source>Text</source>
         <translation>نص</translation>
     </message>
@@ -30267,209 +30272,209 @@ What it needs
 <context>
     <name>Webcam</name>
     <message>
-        <location filename="rust_strings.h" line="1304"/>
+        <location filename="rust_strings.h" line="1305"/>
         <source>%1 is away from this PC. Bring it closer to use its screen.</source>
         <translation>%1 بعيد عن هذا الكمبيوتر. قرّبه لاستخدام شاشته.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1305"/>
+        <location filename="rust_strings.h" line="1306"/>
         <source>Allow NectarLink Webcam in System Settings › General › Login Items &amp; Extensions › Camera Extensions, then try again.</source>
         <translation>اسمح بـ NectarLink Webcam في إعدادات النظام › عام › عناصر تسجيل الدخول والامتدادات › امتدادات الكاميرا، ثم حاول مرة أخرى.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1308"/>
+        <location filename="rust_strings.h" line="1309"/>
         <source>Choose a video file before starting the webcam.</source>
         <translation>اختر ملف فيديو قبل تشغيل كاميرا الويب.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1309"/>
+        <location filename="rust_strings.h" line="1310"/>
         <source>Choose a window before starting the webcam.</source>
         <translation>اختر نافذة قبل تشغيل كاميرا الويب.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1311"/>
+        <location filename="rust_strings.h" line="1312"/>
         <source>Couldn&apos;t open that video file. Try an MP4, MOV, or WMV video.</source>
         <oldsource>Couldn&apos;t decode that video file.</oldsource>
         <translation>تعذّر فتح ملف الفيديو هذا. جرّب فيديو بتنسيق MP4 أو MOV أو WMV.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1313"/>
+        <location filename="rust_strings.h" line="1314"/>
         <source>Couldn&apos;t start that webcam source.</source>
         <oldsource>Couldn&apos;t read frames from ffmpeg.</oldsource>
         <translation>تعذّر تشغيل مصدر كاميرا الويب هذا.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1312"/>
+        <location filename="rust_strings.h" line="1313"/>
         <source>Couldn&apos;t start capturing that window.</source>
         <translation>تعذّر بدء التقاط تلك النافذة.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1306"/>
+        <location filename="rust_strings.h" line="1307"/>
         <source>Another app&apos;s virtual camera is running. NectarLink&apos;s will be removed when you restart your PC.</source>
         <translation>الكاميرا الافتراضية لتطبيق آخر قيد التشغيل. ستُزال كاميرا NectarLink عند إعادة تشغيل الكمبيوتر.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1307"/>
+        <location filename="rust_strings.h" line="1308"/>
         <source>Another app&apos;s virtual camera is running. Restart your PC to add NectarLink&apos;s.</source>
         <translation>الكاميرا الافتراضية لتطبيق آخر قيد التشغيل. أعد تشغيل الكمبيوتر لإضافة كاميرا NectarLink.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1310"/>
+        <location filename="rust_strings.h" line="1311"/>
         <source>Couldn&apos;t get administrator rights for this.</source>
         <translation>تعذّر الحصول على صلاحيات المسؤول لهذا.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1314"/>
+        <location filename="rust_strings.h" line="1315"/>
         <source>If other apps only show a still image after updating, restart your PC.</source>
         <translation>إذا بقيت صورة الكاميرا ثابتة في التطبيقات الأخرى بعد التحديث، فأعد تشغيل الكمبيوتر.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1315"/>
+        <location filename="rust_strings.h" line="1316"/>
         <source>Looping %1 · %2 × %3 · %4 fps</source>
         <translation>تكرار %1 · %2 × %3 · %4 إطار/ث</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1316"/>
+        <location filename="rust_strings.h" line="1317"/>
         <source>Move NectarLink.app to the Applications folder, then try again.</source>
         <translation>انقل NectarLink.app إلى مجلد التطبيقات، ثم حاول مرة أخرى.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1317"/>
+        <location filename="rust_strings.h" line="1318"/>
         <source>Opening video file…</source>
         <translation>جارٍ فتح ملف الفيديو…</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1318"/>
+        <location filename="rust_strings.h" line="1319"/>
         <source>PC window</source>
         <translation>نافذة الكمبيوتر</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1319"/>
+        <location filename="rust_strings.h" line="1320"/>
         <source>Phone camera</source>
         <translation>كاميرا الهاتف</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1320"/>
+        <location filename="rust_strings.h" line="1321"/>
         <source>Phone screen</source>
         <translation>شاشة الهاتف</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1321"/>
+        <location filename="rust_strings.h" line="1322"/>
         <source>Playing a video file needs Windows&apos; Media Feature Pack. Add it in Settings › System › Optional features.</source>
         <translation>يتطلب تشغيل ملف فيديو Media Feature Pack من Windows. أضفه من الإعدادات › النظام › الميزات الاختيارية.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1322"/>
+        <location filename="rust_strings.h" line="1323"/>
         <source>Screen mirroring is turned off for this phone.</source>
         <translation>نسخ الشاشة متوقف لهذا الهاتف.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1323"/>
+        <location filename="rust_strings.h" line="1324"/>
         <source>Starting camera on %1…</source>
         <translation>جارٍ بدء تشغيل الكاميرا على %1…</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1324"/>
+        <location filename="rust_strings.h" line="1325"/>
         <source>Starting window capture…</source>
         <translation>جارٍ بدء التقاط النافذة…</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1325"/>
+        <location filename="rust_strings.h" line="1326"/>
         <source>Stopped reading the video file.</source>
         <translation>توقفت قراءة ملف الفيديو.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1326"/>
+        <location filename="rust_strings.h" line="1327"/>
         <source>Streaming %1 · %2 × %3 · %4 fps</source>
         <translation>بث %1 · %2 × %3 · %4 إطار/ث</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1327"/>
+        <location filename="rust_strings.h" line="1328"/>
         <source>Streaming %1 × %2 · %3 fps from %4</source>
         <translation>بث %1 × %2 · %3 إطار/ث من %4</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1328"/>
+        <location filename="rust_strings.h" line="1329"/>
         <source>Streaming %1&apos;s screen · %2 × %3 · %4 fps</source>
         <translation>بث شاشة %1 · %2 × %3 · %4 إطار/ث</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1329"/>
+        <location filename="rust_strings.h" line="1330"/>
         <source>That file didn&apos;t produce any video frames.</source>
         <translation>لم ينتج هذا الملف أي إطارات فيديو.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1330"/>
+        <location filename="rust_strings.h" line="1331"/>
         <source>That file doesn&apos;t have a video track this PC can read.</source>
         <translation>لا يحتوي هذا الملف على مسار فيديو يستطيع هذا الكمبيوتر قراءته.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1331"/>
+        <location filename="rust_strings.h" line="1332"/>
         <source>That window is no longer open.</source>
         <translation>تلك النافذة لم تعد مفتوحة.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1332"/>
+        <location filename="rust_strings.h" line="1333"/>
         <source>The camera extension isn&apos;t inside this copy of NectarLink.app.</source>
         <translation>امتداد الكاميرا غير موجود داخل هذه النسخة من NectarLink.app.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1333"/>
+        <location filename="rust_strings.h" line="1334"/>
         <source>The camera extension request failed (%1).</source>
         <translation>فشل طلب امتداد الكاميرا (%1).</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1334"/>
+        <location filename="rust_strings.h" line="1335"/>
         <source>The camera extension request failed: %1</source>
         <translation>فشل طلب امتداد الكاميرا: %1</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1335"/>
+        <location filename="rust_strings.h" line="1336"/>
         <source>The camera extension request was canceled.</source>
         <translation>تم إلغاء طلب امتداد الكاميرا.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1336"/>
+        <location filename="rust_strings.h" line="1337"/>
         <source>The camera extension wasn&apos;t approved in time. Click Set up again, then turn on NectarLink Webcam in System Settings › General › Login Items &amp; Extensions › Camera Extensions.</source>
         <translation>لم تتم الموافقة على امتداد الكاميرا في الوقت المحدد. انقر على «إعداد» مرة أخرى، ثم فعّل NectarLink Webcam في إعدادات النظام › عام › عناصر تسجيل الدخول والامتدادات › امتدادات الكاميرا.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1337"/>
+        <location filename="rust_strings.h" line="1338"/>
         <source>The camera extension will be ready after you restart your Mac.</source>
         <translation>سيكون امتداد الكاميرا جاهزًا بعد إعادة تشغيل جهاز Mac.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1338"/>
+        <location filename="rust_strings.h" line="1339"/>
         <source>The phone isn&apos;t connected.</source>
         <translation>الهاتف غير متصل.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1339"/>
+        <location filename="rust_strings.h" line="1340"/>
         <source>The selected video file couldn&apos;t be found.</source>
         <translation>تعذّر العثور على ملف الفيديو المحدد.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1340"/>
+        <location filename="rust_strings.h" line="1341"/>
         <source>The selected window was closed.</source>
         <translation>أُغلقت النافذة المحددة.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1341"/>
+        <location filename="rust_strings.h" line="1342"/>
         <source>The v4l2loopback module didn&apos;t load. Install it with your package manager, then try again.</source>
         <translation>لم تُحمَّل وحدة v4l2loopback. ثبّتها باستخدام مدير الحزم، ثم حاول مرة أخرى.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1342"/>
+        <location filename="rust_strings.h" line="1343"/>
         <source>The virtual camera couldn&apos;t be removed. Try again.</source>
         <translation>تعذّرت إزالة الكاميرا الافتراضية. حاول مرة أخرى.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1343"/>
+        <location filename="rust_strings.h" line="1344"/>
         <source>The virtual camera couldn&apos;t be set up. Try again.</source>
         <translation>تعذّر إعداد الكاميرا الافتراضية. حاول مرة أخرى.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1344"/>
+        <location filename="rust_strings.h" line="1345"/>
         <source>This PC can&apos;t decode that video file&apos;s format.</source>
         <translation>لا يستطيع هذا الكمبيوتر فك ترميز تنسيق ملف الفيديو هذا.</translation>
     </message>
@@ -30478,67 +30483,67 @@ What it needs
         <translation type="vanished">لا يستطيع هذا الكمبيوتر فك تشفير فيديو كاميرا الهاتف.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1345"/>
+        <location filename="rust_strings.h" line="1346"/>
         <source>This copy of NectarLink doesn&apos;t include the camera extension. Install NectarLink from its DMG into the Applications folder.</source>
         <translation>لا تتضمن هذه النسخة من NectarLink امتداد الكاميرا. ثبّت NectarLink من ملف DMG الخاص به في مجلد التطبيقات.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1346"/>
+        <location filename="rust_strings.h" line="1347"/>
         <source>This phone can&apos;t share its screen. Update NectarLink on the phone.</source>
         <translation>لا يستطيع هذا الهاتف مشاركة شاشته. حدّث NectarLink على الهاتف.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1347"/>
+        <location filename="rust_strings.h" line="1348"/>
         <source>This phone&apos;s app doesn&apos;t support Webcam yet. Update NectarLink on the phone.</source>
         <translation>تطبيق هذا الهاتف لا يدعم كاميرا الويب بعد. حدّث NectarLink على الهاتف.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1348"/>
+        <location filename="rust_strings.h" line="1349"/>
         <source>To use this phone&apos;s screen as a webcam, turn on Screen mirroring and Webcam for it.</source>
         <translation>لاستخدام شاشة هذا الهاتف ككاميرا ويب، شغّل نسخ الشاشة وكاميرا الويب له.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1349"/>
+        <location filename="rust_strings.h" line="1350"/>
         <source>Video file</source>
         <translation>ملف فيديو</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1350"/>
+        <location filename="rust_strings.h" line="1351"/>
         <source>Waiting for %1 to share its screen…</source>
         <translation>في انتظار أن يشارك %1 شاشته…</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1351"/>
+        <location filename="rust_strings.h" line="1352"/>
         <source>Waiting for your approval: turn on NectarLink Webcam in System Settings › General › Login Items &amp; Extensions › Camera Extensions.</source>
         <translation>في انتظار موافقتك: فعّل NectarLink Webcam في إعدادات النظام › عام › عناصر تسجيل الدخول والامتدادات › امتدادات الكاميرا.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1352"/>
+        <location filename="rust_strings.h" line="1353"/>
         <source>Webcam is turned off for this phone.</source>
         <translation>كاميرا الويب متوقفة لهذا الهاتف.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1353"/>
+        <location filename="rust_strings.h" line="1354"/>
         <source>Window capture isn&apos;t available on macOS yet.</source>
         <translation>التقاط النوافذ غير متاح على macOS بعد.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1354"/>
+        <location filename="rust_strings.h" line="1355"/>
         <source>macOS didn&apos;t let this copy of NectarLink install the camera extension: its signature or provisioning profile doesn&apos;t allow system extensions.</source>
         <translation>لم يسمح macOS لهذه النسخة من NectarLink بتثبيت امتداد الكاميرا: توقيعها أو ملف التزويد الخاص بها لا يسمح بامتدادات النظام.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1355"/>
+        <location filename="rust_strings.h" line="1356"/>
         <source>macOS rejected the camera extension: %1</source>
         <translation>رفض macOS امتداد الكاميرا: %1</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1356"/>
+        <location filename="rust_strings.h" line="1357"/>
         <source>video file</source>
         <translation>ملف فيديو</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1357"/>
+        <location filename="rust_strings.h" line="1358"/>
         <source>window</source>
         <translation>نافذة</translation>
     </message>
