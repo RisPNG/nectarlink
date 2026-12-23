@@ -78,4 +78,49 @@ class WindowShapeTest {
         val dxRightEdge = clampScrollDelta(1079f, 500f, 1080f)
         assertEquals(0f, dxRightEdge, 0f)
     }
+
+    @Test
+    fun pcDpiMatchesWhenUncappedAndScalesDownWithMaxSize() {
+        // 1200x800 logical at 150% (1800x1200, 240 dpi) fits within Balanced (1920).
+        assertEquals(240, WindowShape.resizeDpi(1800, 1200, maxSize = 1920, askedDpi = 240, baseDpi = 352, zoom = 100))
+        // Smoother (1280) scales pixels by 1280/1800 and scales density by the same ratio.
+        assertEquals(171, WindowShape.resizeDpi(1800, 1200, maxSize = 1280, askedDpi = 240, baseDpi = 352, zoom = 100))
+        // Already capped by PC at 1920x1152 (154 dpi), then capped again by Smoother (1280).
+        assertEquals(103, WindowShape.resizeDpi(1920, 1152, maxSize = 1280, askedDpi = 154, baseDpi = 352, zoom = 100))
+        // Extremes clamp to Android's safe density bounds.
+        assertEquals(72, WindowShape.resizeDpi(1920, 1200, maxSize = 960, askedDpi = 80, baseDpi = 352, zoom = 100))
+        assertEquals(1000, WindowShape.resizeDpi(800, 600, maxSize = 1920, askedDpi = 1200, baseDpi = 352, zoom = 100))
+    }
+
+    @Test
+    fun missingDpiKeepsPhoneDensityScaledByZoom() {
+        // Older PCs and Flex mode off omit dpi and keep phone-derived density * zoom.
+        assertEquals(352, WindowShape.resizeDpi(1800, 1200, maxSize = 1920, askedDpi = null, baseDpi = 352, zoom = 100))
+        assertEquals(281, WindowShape.resizeDpi(1800, 1200, maxSize = 1920, askedDpi = null, baseDpi = 352, zoom = 80))
+        assertEquals(72, WindowShape.resizeDpi(800, 600, maxSize = 1920, askedDpi = null, baseDpi = 120, zoom = 50))
+    }
+
+    @Test
+    fun flexModeOffGetsThePhonesOwnSizeAndDensity() {
+        val limit = WindowShape.maxSize(4096)
+        assertEquals(Triple(1080, 2340, 440), WindowShape.phoneOwn(limit, 1080, 2340, 440))
+        // Upright however the phone is held, with sides an encoder takes.
+        assertEquals(Triple(1080, 2408, 480), WindowShape.phoneOwn(limit, 2409, 1081, 480))
+        // Every other window is limited as before.
+        assertEquals(1920, WindowShape.maxSize(1920))
+        assertEquals(1920, WindowShape.maxSize(2400))
+        assertEquals(320, WindowShape.maxSize(100))
+        assertEquals(null, WindowShape.phoneOwn(1920, 1080, 2340, 440))
+    }
+
+    @Test
+    fun zoomingAWindowOfFixedSizeKeepsItsSize() {
+        // Rounding to encoder steps would make it 1088x2336 and restart the picture.
+        assertEquals(1080 to 2340, WindowShape.unchanged(1080, 2340, shown = 1080 to 2340, asked = 1080 to 2340))
+        // The encoder made the picture smaller; the window is still the size asked for.
+        assertEquals(1440 to 3120, WindowShape.unchanged(1104, 2400, shown = 1104 to 2400, asked = 1440 to 3120))
+        // Turned with its app.
+        assertEquals(2340 to 1080, WindowShape.unchanged(2340, 1080, shown = 2340 to 1080, asked = 1080 to 2340))
+        assertEquals(null, WindowShape.unchanged(800, 600, shown = 1080 to 2340, asked = 1080 to 2340))
+    }
 }

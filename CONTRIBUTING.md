@@ -10,7 +10,7 @@ and these guidelines still change often.
   [docs/technical/protocol-overview.md](docs/technical/protocol-overview.md), and
   [docs/technical/building-and-testing.md](docs/technical/building-and-testing.md)
   to understand how NectarLink works today. See [docs/PLAN.md](docs/PLAN.md)
-  for the original product roadmap and historical design notes.
+  for the original plan from October 2026.
 - For anything bigger than a small fix, open an issue first so we can agree on
   the approach.
 - Be kind. Everyone is expected to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
@@ -61,10 +61,10 @@ Without Qt, `./scripts/check.ps1 -Core` runs what CI's Core job runs (add
 
 A pull request that changes only docs (Markdown, `docs/` apart from
 `docs/design/`, `LICENSES/`) skips CI's builds; the rule is in
-`.github/scripts/docs-only.sh`. The core's tests read `CHANGELOG.md`, so a
-change to it still runs them. Other pull requests build the parts of the
-project they touch (only the Android app for a change in `android/`, for
-example), and changes to `Cargo.toml`, `Cargo.lock` or the CI workflow build
+`.github/scripts/docs-only.sh`. The core's tests read `CHANGELOG.md` and
+`CHANGELOG.zh-CN.md`, so a change to either still runs them. Other pull requests
+build the parts of the project they touch (only the Android app for a change in
+`android/`, for example), and changes to `Cargo.toml`, `Cargo.lock` or the CI workflow build
 everything; the rules are in `.github/scripts/ci_surfaces.py`. main always
 builds everything. To see what a branch's pull request would build, run CI
 by hand on the branch with `pr_scope` ticked.
@@ -74,6 +74,18 @@ The desktop app's shared QML components have tests in
 through `./scripts/qml-tests.ps1`. The Rust singletons the components read
 are stubbed in `desktop/app/tests/qml/stubs`; a test that needs one more
 adds it there.
+
+## Changelog entries
+
+Start an entry in `CHANGELOG.md` with its point in bold: What's new in both
+apps shows only that line. In Simplified Chinese it shows the line's
+translation from `CHANGELOG.zh-CN.md`, looked up by the English. You don't have
+to write it: a line that's new or reworded shows in English until it has one,
+and CI only warns. To add it, run
+`python .github/scripts/whats_new_zh.py --update`, which lists the lines that
+are missing, and write the Chinese under yours. If you reword an entry that has
+its Chinese, the same command puts that under **Unused**, to move back under
+the new line.
 
 ## Following code that moved
 
@@ -104,8 +116,9 @@ These come from the plan and will grow into a full style guide:
   or keys. The [daily count](core/nectarlink-core/src/diag/usage.rs) sends
   version, channel, platform, OS version, phone make and model on Android,
   yesterday's feature outcome counts and a random 128-bit ID only for counting
-  installs. It defaults on for PC, GitHub and Google Play and off for F-Droid.
-  Debug builds skip it. Google Play waits a day before the first count.
+  installs. It defaults on for PC and the GitHub build and off for F-Droid;
+  the Google Play build asks once and stays off without a yes.
+  Debug builds skip it. Android waits a day before the first count.
   Turning it off in Settings > Storage and privacy deletes the ID. Turning it
   back on creates a new one. PCs also honor `NECTARLINK_NO_DAILY_COUNT=1`.
 - **All user-facing strings are translatable**: `qsTr` in QML,

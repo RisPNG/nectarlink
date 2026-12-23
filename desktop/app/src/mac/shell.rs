@@ -47,12 +47,6 @@ pub fn open_maps(address: &str) -> Result<(), String> {
     open_url(&url)
 }
 
-/// Returns `true` if `scheme` is recognized.
-#[allow(dead_code)]
-pub fn is_url_scheme_registered(scheme: &str) -> bool {
-    matches!(scheme.trim(), "http" | "https" | "mailto" | "maps")
-}
-
 /// Starts a program with arguments via `open` or direct process spawn.
 #[allow(dead_code)]
 pub fn run(program: &Path, arguments: &str) -> Result<(), String> {
@@ -63,28 +57,30 @@ pub fn run(program: &Path, arguments: &str) -> Result<(), String> {
     super::spawn_and_reap(cmd).map_err(|e| e.to_string())
 }
 
-/// Locks the Mac screen.
+/// Locks the Mac screen with its own shortcut, Control-Command-Q, and checks
+/// that it did. The key is asked for by its letter: by position it's another
+/// letter on a French or Dvorak keyboard.
 pub fn lock() -> Result<(), String> {
-    // Legacy macOS (< Big Sur): CGSession -suspend locked the screen directly.
-    // Modern macOS (11+) removed CGSession, so it falls back to osascript.
-    let status = std::process::Command::new(
-        "/System/Library/CoreServices/Menu Extras/User.menu/Contents/Resources/CGSession",
+    let mut shortcut = || {
+        let script =
+            r#"tell application "System Events" to keystroke "q" using {control down, command down}"#;
+        let output = std::process::Command::new("osascript")
+            .args(["-e", script])
+            .output()
+            .map_err(|e| e.to_string())?;
+        if output.status.success() {
+            Ok(())
+        } else {
+            Err(String::from_utf8_lossy(&output.stderr).trim().to_string())
+        }
+    };
+    let mut ways: [crate::lock_check::LockWay; 1] = [("shortcut", &mut shortcut)];
+    crate::lock_check::lock_and_check(
+        &mut ways,
+        "This Mac didn't lock",
+        super::session_lock_state,
+        std::thread::sleep,
     )
-    .arg("-suspend")
-    .status();
-    if status.is_ok_and(|s| s.success()) {
-        return Ok(());
-    }
-    // Fallback to osascript with status check
-    let output = std::process::Command::new("osascript")
-        .args(["-e", r#"tell application "System Events" to key code 12 using {control down, command down}"#])
-        .output()
-        .map_err(|e| e.to_string())?;
-    if output.status.success() {
-        Ok(())
-    } else {
-        Err(String::from_utf8_lossy(&output.stderr).trim().to_string())
-    }
 }
 
 /// Puts the Mac to sleep.
@@ -173,18 +169,27 @@ mod urlencoding {
     }
 }
 
-/// Moves `path` to the Trash in the user's home folder.
-pub fn recycle_file(path: &Path) -> Result<(), String> {
-    let trash = dirs::home_dir().ok_or("no home folder")?.join(".Trash");
-    std::fs::create_dir_all(&trash).map_err(|e| e.to_string())?;
-    let name = path.file_name().ok_or("no file name")?;
-    let mut target = trash.join(name);
-    let mut number = 1;
-    while target.exists() {
-        target = trash.join(format!("{} {number}", name.to_string_lossy()));
-        number += 1;
+/// Moves `path` to the Trash: the one of its own drive, with Put Back. Where
+/// the drive has none (a network share, say) the file stays.
+#[allow(unsafe_code)]
+pub fn recycle_file(path: &Path) -> Result<(), crate::folder_sync::NotRecycled> {
+    use std::os::unix::ffi::OsStrExt;
+
+    use crate::folder_sync::NotRecycled;
+
+    unsafe extern "C" {
+        /// 0 when it's in the Trash, 1 when its drive has none, -1 otherwise.
+        fn nl_mac_trash_file(path: *const std::ffi::c_char) -> i32;
     }
-    std::fs::rename(path, &target).map_err(|e| e.to_string())
+
+    let path = std::ffi::CString::new(path.as_os_str().as_bytes())
+        .map_err(|_| NotRecycled::Failed("a file name with a NUL in it".into()))?;
+    // SAFETY: a NUL-terminated path that outlives the call.
+    match unsafe { nl_mac_trash_file(path.as_ptr()) } {
+        0 => Ok(()),
+        1 => Err(NotRecycled::NoBin),
+        _ => Err(NotRecycled::Failed("the Trash refused a file".into())),
+    }
 }
 
 #[cfg(test)]

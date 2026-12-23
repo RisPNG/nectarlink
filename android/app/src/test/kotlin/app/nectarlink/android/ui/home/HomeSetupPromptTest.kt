@@ -42,6 +42,26 @@ class HomeSetupPromptTest {
     }
 
     @Test
+    fun aPhoneThatKeepsClosingTheAppIsAskedForItsOwnSetting() {
+        val closed = allAllowed.copy(closedOften = true)
+        assertEquals(setOf(HomeSetupPrompt.CLOSED), HomeSetupPrompt.missing(closed))
+        assertEquals(setOf(HomeSetupPrompt.CLOSED), HomeSetupPrompt.needed(HomeSetupPrompt.missing(closed)))
+        // Android's own battery setting comes first.
+        assertEquals(
+            setOf(HomeSetupPrompt.BACKGROUND),
+            HomeSetupPrompt.missing(closed.copy(backgroundUnrestricted = false)),
+        )
+    }
+
+    @Test
+    fun onlyTheEssentialsAreAskedForUntilAPcAskedForMore() {
+        val missing = setOf(HomeSetupPrompt.NOTIFICATIONS, HomeSetupPrompt.SMS, HomeSetupPrompt.PHOTOS, HomeSetupPrompt.CLIPBOARD)
+        assertEquals(setOf(HomeSetupPrompt.NOTIFICATIONS), HomeSetupPrompt.needed(missing))
+        assertEquals(setOf(HomeSetupPrompt.NOTIFICATIONS, HomeSetupPrompt.SMS), HomeSetupPrompt.needed(missing, wanted = setOf("sms")))
+        assertTrue(HomeSetupPrompt.needed(missing - HomeSetupPrompt.NOTIFICATIONS).isEmpty())
+    }
+
+    @Test
     fun hiddenUntilSomethingNewNeedsSettingUp() {
         val missing = setOf(HomeSetupPrompt.NOTIFICATIONS, HomeSetupPrompt.CALLS)
         // Never hidden: shows while something is missing.

@@ -17,6 +17,8 @@ import app.nectarlink.android.core.Core
 import app.nectarlink.android.elevated.Elevated
 import app.nectarlink.android.notifications.NotificationListener
 import app.nectarlink.android.service.ConnectionService
+import app.nectarlink.android.tasks.TaskReminderRules
+import app.nectarlink.android.tasks.TaskReminders
 import app.nectarlink.android.ui.Preferences
 import app.nectarlink.android.update.AppUpdater
 import kotlinx.coroutines.CoroutineScope
@@ -71,8 +73,10 @@ class NectarlinkApplication : Application(), DefaultLifecycleObserver {
             BankingPause.init(this)
             BankingPause.restoreIfStranded(this)
         }
-        // The media volume, left at zero by an earlier version of sound sharing.
-        app.nectarlink.android.mirror.PhoneQuiet.restore(this)
+        // The media volume, if the app stopped while the phone's sound played on the PC.
+        app.nectarlink.android.mirror.PhoneQuiet.end(this)
+        // The rotation, if it stopped while a PC had the phone turned.
+        app.nectarlink.android.mirror.PhoneRotation.giveBack(this)
         // The call volume, if it stopped while a call's sound was on a PC (#133).
         app.nectarlink.android.calls.CallEarpiece.end(this)
         Elevated.init(this)
@@ -87,6 +91,7 @@ class NectarlinkApplication : Application(), DefaultLifecycleObserver {
         Elevated.onChange = {
             core.refreshNotificationAccess()
             core.onElevatedChanged()
+            app.nectarlink.android.mirror.PhoneRotation.giveBack(this)
             app.nectarlink.android.banking.AssistOnDemand.reconcile(this)
         }
         Elevated.onClipboardChanged = { text, html, timestampMs -> core.onElevatedClipboardChanged(text, html, timestampMs) }
@@ -101,9 +106,19 @@ class NectarlinkApplication : Application(), DefaultLifecycleObserver {
 
         // After Quit, opening NectarLink in any way starts it again.
         registerActivityLifecycleCallbacks(ResumeOnOpen(::resumeAfterQuit))
+        // What a PC's taps may reach (its own screens are for the phone's owner).
+        registerActivityLifecycleCallbacks(app.nectarlink.android.mirror.PcInput.Screens)
         ProcessLifecycleOwner.get().lifecycle.addObserver(this)
         getSharedPreferences("appearance", Context.MODE_PRIVATE)
             .registerOnSharedPreferenceChangeListener(prefListener)
+
+        // Desk clock reminders (#1470): the alarm is gone after a force stop or when Android's
+        // exact alarm permission is taken away. A moment later, so an alarm that started the
+        // app is handled as itself.
+        scope.launch {
+            delay(REMINDERS_DELAY_MS)
+            TaskReminders.check(this@NectarlinkApplication, TaskReminderRules.Trigger.Check)
+        }
 
         // USB-only starts through UsbWakeReceiver or a visible activity, not a widget redraw.
         fun startInBackground() {
@@ -208,6 +223,7 @@ class NectarlinkApplication : Application(), DefaultLifecycleObserver {
 
     companion object {
         const val STOP_DELAY_MS = 5_000L
+        private const val REMINDERS_DELAY_MS = 5_000L
         const val STOP_IDLE_DEBOUNCE_MS = 2_000L
     }
 }

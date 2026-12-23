@@ -121,13 +121,15 @@ if [[ -z "${SIGN_IDENTITY}" ]]; then
     echo "warning: no SIGN_IDENTITY; the bundle is only ad-hoc signed" >&2
 fi
 
+# ${a[@]+"${a[@]}"} below: in macOS's own bash (3.2), an empty array is an
+# unset variable to `set -u`.
 # sign_path <path> [entitlements]: Developer ID with the hardened runtime, or
 # ad-hoc without it (it would refuse the bundled Qt frameworks).
 sign_path() {
     local target="$1" entitlements="${2:-}"
     local args=(--force --sign "${SIGN_IDENTITY:--}")
     if [[ -n "${SIGN_IDENTITY}" ]]; then
-        args+=(--options runtime --timestamp "${KEYCHAIN_ARGS[@]}")
+        args+=(--options runtime --timestamp ${KEYCHAIN_ARGS[@]+"${KEYCHAIN_ARGS[@]}"})
         [[ -z "${entitlements}" ]] || args+=(--entitlements "${entitlements}")
     else
         args+=(--timestamp=none)
@@ -139,12 +141,12 @@ sign_path() {
 notarize() {
     local path="$1" out
     echo "Notarizing $(basename "${path}")..."
-    out="$(xcrun notarytool submit "${path}" "${NOTARY_ARGS[@]}" --wait --output-format json)"
+    out="$(xcrun notarytool submit "${path}" ${NOTARY_ARGS[@]+"${NOTARY_ARGS[@]}"} --wait --output-format json)"
     if [[ "$(printf '%s' "${out}" | plutil -extract status raw -o - - 2>/dev/null)" != "Accepted" ]]; then
         local id
         id="$(printf '%s' "${out}" | plutil -extract id raw -o - - 2>/dev/null || true)"
         echo "error: notarization of $(basename "${path}") was not accepted" >&2
-        [[ -z "${id}" ]] || xcrun notarytool log "${id}" "${NOTARY_ARGS[@]}" >&2 || true
+        [[ -z "${id}" ]] || xcrun notarytool log "${id}" ${NOTARY_ARGS[@]+"${NOTARY_ARGS[@]}"} >&2 || true
         exit 1
     fi
 }
@@ -277,7 +279,7 @@ if [[ "${SKIP_VCAM:-0}" != "1" ]]; then
         test -x "${EXT_DEST}/Contents/MacOS/${EXT_NAME%.systemextension}"
         mv "${EXT_DEST}" "${VCAM_BUILD}/${EXT_NAME}"
     fi
-    SIGN_BUNDLE="${SIGN_BUNDLE:-}" ARCHS="${DMG_ARCH}" VERSION="${VERSION}" BUNDLE_VERSION="${BUNDLE_VERSION}" TEAM_ID="${TEAM_ID}" \
+    SIGN_BUNDLE="${SIGN_BUNDLE:-}" ARCHS="${DMG_ARCH}" VERSION="${VERSION}" TEAM_ID="${TEAM_ID}" \
         HOST_BUNDLE_ID="${HOST_BUNDLE_ID}" EXT_PROFILE="${VCAM_PROFILE}" \
         PROFILE_KEYS="$([[ "${VCAM_PROFILES}" == "1" ]] && echo 1 || echo 0)" \
         bash "${VCAM_DIR}/build-vcam-extension.sh" "${VCAM_BUILD}"
@@ -356,7 +358,8 @@ echo "Bundling Qt frameworks via ${MACDEPLOYQT}..."
 # Gone: the other styles, Qt SQL and its drivers (with
 # LocalStorage, their only user), Particles, VectorImage, XmlListModel and
 # Qt's design and tooling modules, the TLS and network information plugins
-# (for Qt's own networking, which the app doesn't use), Windows icons, and
+# (for Qt's own networking, which the app doesn't use), Windows icons, SVG
+# files (the app draws its icons as paths and shows only photo formats), and
 # type descriptions only Qt's tools read.
 FRAMEWORKS_DIR="${CONTENTS_DIR}/Frameworks"
 PLUGINS_DIR="${CONTENTS_DIR}/PlugIns"
@@ -376,7 +379,9 @@ for plugin in qmllocalstorageplugin particlesplugin qquickvectorimageplugin qqui
     rm -f "${PLUGINS_DIR}/quick/lib${plugin}.dylib"
 done
 rm -rf "${PLUGINS_DIR}/sqldrivers" "${PLUGINS_DIR}/tls" "${PLUGINS_DIR}/networkinformation"
-rm -f "${PLUGINS_DIR}/imageformats/libqico.dylib"
+rm -f "${PLUGINS_DIR}/imageformats/libqico.dylib" "${PLUGINS_DIR}/imageformats/libqsvg.dylib" \
+    "${PLUGINS_DIR}/iconengines/libqsvgicon.dylib"
+rm -rf "${FRAMEWORKS_DIR}/QtSvg.framework"
 for module in QtQuick/Controls/FluentWinUI3 QtQuick/Controls/Imagine QtQuick/Controls/Material \
     QtQuick/Controls/Universal QtQuick/LocalStorage QtQuick/Particles QtQuick/VectorImage QtQuick/Shapes/DesignHelpers \
     QtQuick/tooling QtQml/DesignSupport QtQml/XmlListModel; do
@@ -456,7 +461,7 @@ fi
 # --- Signing -----------------------------------------------------------------
 
 # Inside out: libraries and frameworks before the app (--deep is deprecated).
-echo "Signing ${SIGN_IDENTITY:+with ${SIGN_IDENTITY}}${SIGN_IDENTITY:-ad-hoc}..."
+echo "Signing with ${SIGN_IDENTITY:-an ad-hoc signature}..."
 while IFS= read -r -d '' lib; do
     sign_path "${lib}"
 done < <(find "${CONTENTS_DIR}" -type f \( -name '*.dylib' -o -name '*.so' \) -print0)

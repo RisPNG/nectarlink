@@ -41,7 +41,7 @@ Item {
                                  proximity: "", awayControl: false })
             tryVerify(() => logic.devices.length === 1)
             AppController.capsRevision++
-            waitForRendering(section)
+            waitForRendering(section, 500)
         }
 
         function cleanup() {
@@ -78,10 +78,20 @@ Item {
                 p1: { power: "basic", permissions: [{ id: "contacts", allowed: false }], allows: null, canAsk: false }
             }
             AppController.capsRevision++
-            waitForRendering(section)
+            waitForRendering(section, 500)
             compare(findChild(section, "off:storage"), null)
             verify(!findChild(section, "ask:permission:contacts").visible)
-            compare(findChild(section, "missing:contacts").reason, "Open NectarLink on Pixel 9 to allow it.")
+            compare(findChild(section, "missing:contacts").reason, "")
+            const once = findChild(section, "changedThere")
+            verify(once.visible, "said once, at the top")
+            compare(once.text, "To change these, open NectarLink on Pixel 9.")
+
+            // Everything allowed already: nothing to change.
+            AppController.peerPermissionsFor = {
+                p1: { power: "elevated", permissions: [{ id: "contacts", allowed: true }], allows: null, canAsk: false }
+            }
+            AppController.capsRevision++
+            tryCompare(findChild(section, "changedThere"), "visible", false)
         }
 
         function test_the_header_counts_what_is_left_to_allow() {

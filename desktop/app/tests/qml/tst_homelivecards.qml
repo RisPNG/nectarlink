@@ -133,7 +133,7 @@ Item {
             return [c.x, c.w].join()
         }
         function settle() {
-            waitForRendering(root, 1000)
+            waitForRendering(root, 500)
             wait(30)
         }
         // Where every other card is, as "id x,y,width".

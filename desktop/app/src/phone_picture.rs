@@ -473,7 +473,8 @@ pub fn pick_custom(path: PathBuf) {
                     CUSTOM_HEIGHT,
                     CUSTOM_QUALITY,
                 );
-                if jpeg.is_empty() { Err("unreadable") } else { Ok(jpeg) }
+                let jpeg = jpeg.as_ref().map_or(&[][..], |jpeg| jpeg.bytes());
+                if jpeg.is_empty() { Err("unreadable") } else { Ok(jpeg.to_vec()) }
             })
             .and_then(|jpeg| keep(&dir, CUSTOM_PREFIX, &jpeg).map_err(|_| "unreadable"));
         with(|s| {
@@ -502,6 +503,9 @@ fn file_name(prefix: &str, bytes: &[u8]) -> String {
 
 /// Keeps `bytes` in `dir` as `prefix`'s one picture, removing the ones before.
 fn keep(dir: &Path, prefix: &str, bytes: &[u8]) -> std::io::Result<PathBuf> {
+    if !crate::icons::is_picture(bytes) {
+        return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "not a picture"));
+    }
     std::fs::create_dir_all(dir)?;
     let path = dir.join(file_name(prefix, bytes));
     if !path.exists() {
@@ -619,6 +623,13 @@ mod tests {
         assert!(second.exists());
         let leftovers: Vec<_> = std::fs::read_dir(dir.path()).unwrap().flatten().collect();
         assert_eq!(leftovers.len(), 1, "no part files left behind");
+    }
+
+    #[test]
+    fn only_a_picture_is_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(keep(dir.path(), &phone(1), b"<svg/>").is_err());
+        assert_eq!(kept(dir.path(), &phone(1)), None);
     }
 
     #[test]

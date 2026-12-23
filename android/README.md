@@ -71,10 +71,6 @@ camera app) open the app and pair.
 
 ## Release & Signing
 
-The GitHub release build checks for updates from the repository in [distribution.properties](../distribution.properties). A positive distribution build number selects its signed stable feed and appears in Settings as `+build.N`. Increase the number for every release, including after a base version change. Android adds it to the base version code. When a release only updates the desktop, the phone uses the version and release notes attached to the last signed APK.
-
-Under **Settings → Help and about**, you can check now or choose whether to check daily and install updates automatically. Android may ask you to allow installs from NectarLink or confirm an update. The replacement APK must use the same signing identity. Debug builds do not update themselves. Play and F-Droid handle updates for their own builds.
-
 Release builds enable R8 code and resource shrinking (`isMinifyEnabled = true`,
 `isShrinkResources = true` with `proguard-rules.pro` keeping JNA, UniFFI
 bindings, Conscrypt, and the Elevated shell helper entrypoint).
@@ -83,14 +79,13 @@ No signing keys or passwords are stored in the repository:
 
 - **Android:** set `NECTARLINK_KEYSTORE` (path to the `.jks` keystore, key alias
   `nectarlink`) and `NECTARLINK_KEYSTORE_PASSWORD` in the environment before
-  running `./gradlew assembleGithubRelease`. In CI (`.github/workflows/release.yml`),
-  these come from the `ANDROID_KEYSTORE` (base64) and
-  `ANDROID_KEYSTORE_PASSWORD` repository secrets, and the temporary `.jks` file
-  is deleted immediately after `apksigner verify`. When `NECTARLINK_KEYSTORE` is
+  running `./gradlew assembleGithubRelease`. In CI a job of its own signs the
+  finished APK ([releasing](../docs/technical/releasing.md#signing)). When `NECTARLINK_KEYSTORE` is
   unset locally, `assembleGithubRelease` signs `app-github-release.apk` with the debug key,
   for testing only; never publish that build.
 - **Windows:** `./scripts/package.ps1` builds `Nectarlink-<version>-x64-setup.exe`,
   and `.github/workflows/release.yml` publishes `SHA256SUMS.txt` alongside the
-  release artifacts so both the Windows and Android in-app updaters verify the
-  SHA-256 digest before installing.
+  release artifacts. The in-app updaters on Windows and Android take the SHA-256
+  they check a download against from the channel's signed feed, which is made from
+  those sums.
 

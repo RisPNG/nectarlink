@@ -32,7 +32,6 @@ pub mod qobject {
         /// For installs: "fresh", "update", "reinstall" or "older".
         #[qproperty(QString, kind)]
         #[qproperty(QString, version)]
-        #[qproperty(QString, android_url, cxx_name = "androidUrl")]
         #[qproperty(QString, installed_version, cxx_name = "installedVersion")]
         #[qproperty(bool, dark)]
         #[qproperty(bool, reduce_motion, cxx_name = "reduceMotion")]
@@ -85,7 +84,6 @@ pub struct SetupRust {
     phase: QString,
     kind: QString,
     version: QString,
-    android_url: QString,
     installed_version: QString,
     dark: bool,
     reduce_motion: bool,
@@ -119,10 +117,9 @@ fn mode() -> Option<&'static Mode> {
 
 impl cxx_qt::Initialize for qobject::Setup {
     fn initialize(mut self: Pin<&mut Self>) {
-        let this_version = crate::version::CURRENT;
+        let this_version = env!("CARGO_PKG_VERSION");
         let installed = setup::installed();
         self.as_mut().set_version(QString::from(this_version));
-        self.as_mut().set_android_url(QString::from(setup::ANDROID_URL));
         self.as_mut().set_installed_version(QString::from(
             installed.as_ref().map(|i| i.version.as_str()).unwrap_or_default(),
         ));
@@ -130,7 +127,7 @@ impl cxx_qt::Initialize for qobject::Setup {
         self.as_mut().set_reduce_motion(crate::platform::reduce_motion());
         self.as_mut().set_phase(QString::from("welcome"));
         self.as_mut().set_icon_url(QString::from(&setup::icon_url(192)));
-        self.as_mut().set_qr_url(QString::from(&setup::android_qr("#2C1600", "#FFFFFF")));
+        self.as_mut().set_qr_url(QString::from(&setup::android_qr([0x2C, 0x16, 0x00], [0xFF; 3])));
         match mode() {
             Some(Mode::Remove { installed }) => {
                 *INSTALLED_DIR.lock().unwrap_or_else(|e| e.into_inner()) = Some(installed.clone());

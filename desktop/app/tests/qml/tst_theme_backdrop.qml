@@ -29,6 +29,28 @@ Item {
     TestCase {
         name: "ThemeBackdrop"
 
+        // The bars over the mirror and the camera are near black in every
+        // theme: "on" and "recording" have to show there in light mode too.
+        function luminance(color) {
+            const part = (v) => v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)
+            return 0.2126 * part(color.r) + 0.7152 * part(color.g) + 0.0722 * part(color.b)
+        }
+        function test_colors_on_dark_bars_show_in_every_theme_data() {
+            const rows = []
+            for (const theme of ["bloom", "hive", "glass", "graphite", "fluent"]) {
+                for (const mode of ["light", "dark"])
+                    rows.push({ tag: theme + " " + mode, theme: theme, mode: mode })
+            }
+            return rows
+        }
+        function test_colors_on_dark_bars_show_in_every_theme(data) {
+            Preferences.theme = data.theme
+            Preferences.colorMode = data.mode
+            const bar = luminance(Qt.color("#121212"))
+            for (const color of [Theme.primaryOnDark, Theme.errorOnDark, Theme.overlayInk])
+                verify((luminance(color) + 0.05) / (bar + 0.05) >= 4.5, data.tag + ": " + color)
+        }
+
         function test_graphite_button_shadow() {
             Preferences.theme = "graphite"
             Preferences.colorMode = "light"
@@ -44,6 +66,7 @@ Item {
             Preferences.amoled = false
             Preferences.fluentBackdrop = "mica"
             Preferences.backdrop = true
+            Appearance.contrastColors = ""
         }
 
         // Glass is translucent by design: turning the Mica switch off (in
@@ -220,6 +243,50 @@ Item {
                 fuzzyCompare(Theme.scrim.a, 0.5, 0.005, look)
                 compare(Theme.heroBorder, Theme.outlineVariant, look)
             }
+        }
+
+        // Bloom in light mode: the page takes the deeper tone, cards the light
+        // surface, tiles the tonal color, so each stands out from the one
+        // under it. The phone's card keeps its peach. Dark is as it was.
+        function test_blooms_light_surfaces_step_from_page_to_card_to_tile() {
+            Preferences.theme = "bloom"
+            Preferences.colorMode = "light"
+            Preferences.seed = "honey"
+            verify(Theme.bloomLight)
+            compare(Theme.tonedSurface.toString(), "#f7e9da")
+            compare(Theme.cardColor.toString(), "#fff8f3")
+            compare(Theme.tileColor.toString(), "#f3e0cb")
+            compare(Theme.heroColor.toString(), "#ffe6cb")
+            compare(Theme.pageFill(Theme.surfaceContainerHigh), Theme.surface)
+            // Home keeps its own look: toned cards, with deeper tiles on them.
+            compare(Theme.homeCardColor, Theme.tonedSurface)
+            verify(Theme.homeTileColor !== Theme.homeCardColor)
+            verify(Theme.homeTileColor !== Theme.tileColor)
+            Preferences.colorMode = "dark"
+            verify(!Theme.bloomLight)
+            compare(Theme.cardColor, Theme.tonedSurface)
+            compare(Theme.homeCardColor, Theme.cardColor)
+            compare(Theme.homeTileColor, Theme.tileColor)
+            compare(Theme.pageFill(Theme.surfaceContainerHigh), Theme.surfaceContainerHigh)
+        }
+
+        // Windows' high contrast: its colors and nothing else, in any theme.
+        function test_high_contrast_takes_over_every_theme() {
+            const colors = { dark: true, window: "#000000", text: "#ffffff", highlight: "#1aebff",
+                             highlightText: "#000000", link: "#ffff00" }
+            Appearance.contrastColors = JSON.stringify(colors)
+            for (const look of ["hive", "bloom", "glass", "graphite", "fluent"]) {
+                Preferences.theme = look
+                compare(Theme.surface.toString(), "#000000", look)
+                compare(Theme.surfaceContent.toString(), "#ffffff", look)
+                compare(Theme.primary.toString(), "#1aebff", look)
+                compare(Theme.cardBorder.toString(), "#ffffff", look + " outlines its cards")
+                verify(Theme.dark && !Theme.backdropWanted, look)
+                compare(Theme.fontDisplay, Theme.fontUi, look + " reads in plain type")
+            }
+            Appearance.contrastColors = ""
+            Preferences.theme = "hive"
+            verify(Theme.hive)
         }
 
         function test_amoled_applies_to_graphite_bloom_and_glass() {

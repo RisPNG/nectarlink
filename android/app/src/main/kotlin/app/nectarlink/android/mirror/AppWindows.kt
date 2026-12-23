@@ -73,8 +73,11 @@ class AppWindows(
         val pkg: String,
         val userId: Int,
     ) {
-        /** The PC's zoom, in percent of [dpi]. */
-        @Volatile var zoom: Int = 100
+        /** The display's active density, starting at the phone-derived [dpi]. */
+        @Volatile var currentDpi: Int = dpi
+
+        /** The size last asked for: the helper's word on an older one may still be on its way. */
+        @Volatile var asked: Pair<Int, Int> = width to height
         @Volatile var display: Int = -1
         /** Whether a picture has gone to the PC yet. */
         @Volatile var shown = false
@@ -101,10 +104,19 @@ class AppWindows(
         instance = this
     }
 
+    /** Whether [pc] has an app window open. */
+    fun hasOpen(pc: String): Boolean = windows.keys.any { it.first == pc }
+
+    /** Whether [options]' app may open in a window at all, before anyone is asked. */
+    fun mayOpen(options: MirrorOptions): Boolean {
+        val pkg = options.app ?: return false
+        return pkg != context.packageName && !BankingPause.isPaused(context) && pkg !in BankingPause.apps(context)
+    }
+
     /** Runs the PC's app on a display of its own and streams it; false if it can't. */
     fun open(pc: String, options: MirrorOptions): Boolean {
         val pkg = options.app ?: return false
-        if (pkg == context.packageName || BankingPause.isPaused(context) || pkg in BankingPause.apps(context)) return false
+        if (!mayOpen(options)) return false
         val userId = options.appUser?.toInt() ?: 0
         if (userId !in 0..MAX_APP_USER) return false
         if (userId > 0) {
@@ -116,7 +128,7 @@ class AppWindows(
             }
             if ((pkg to userId) !in allowlist) return false
         }
-        val maxSize = options.maxSize.toInt().coerceIn(320, 1920)
+        val maxSize = WindowShape.maxSize(options.maxSize.coerceAtMost(WindowShape.PHONE_SIZE.toUInt()).toInt())
         val (width, height, dpi) = size(maxSize)
         // The phone stays as it is: the helper gives the window a display
         // that runs while the phone sleeps, or wakes the phone when it
@@ -276,18 +288,21 @@ class AppWindows(
 
     /**
      * The PC resized an app window: its own size, fit to encoder limits, so
-     * the picture fills a window of any shape, at the PC's [zoom] (percent
-     * of the window's usual density); tell the helper.
+     * the picture fills a window of any shape. When [dpi] is set, it controls
+     * the display density (scaled down with [window.maxSize] if capped);
+     * otherwise the window's initial phone density is scaled by [zoom].
      */
-    fun resize(pc: String, session: UInt, width: Int, height: Int, zoom: Int) {
+    fun resize(pc: String, session: UInt, width: Int, height: Int, zoom: Int, dpi: Int? = null) {
         val window = windows[pc to session] ?: return
-        val (newW, newH) = WindowShape.exact(width, height, window.maxSize)
-        if (newW == window.width && newH == window.height && zoom == window.zoom) return
+        val (newW, newH) = WindowShape.unchanged(width, height, window.width to window.height, window.asked)
+            ?: WindowShape.exact(width, height, window.maxSize)
+        val newDpi = WindowShape.resizeDpi(width, height, window.maxSize, dpi, window.dpi, zoom)
+        if (window.asked == newW to newH && newDpi == window.currentDpi) return
+        window.asked = newW to newH
         window.width = newW
         window.height = newH
-        window.zoom = zoom
-        val dpi = (window.dpi * zoom / 100).coerceIn(72, 1000)
-        window.socket.resize(newW, newH, dpi)
+        window.currentDpi = newDpi
+        window.socket.resize(newW, newH, newDpi)
     }
 
     /** The display a PC's window runs on, once it has one. */
@@ -411,6 +426,7 @@ class AppWindows(
     /** The phone's screen shape scaled to fit [maxSize] (see [WindowShape]), upright, and its density likewise. */
     private fun size(maxSize: Int): Triple<Int, Int, Int> {
         val (w, h) = screen()
+        WindowShape.phoneOwn(maxSize, w, h, context.resources.displayMetrics.densityDpi)?.let { return it }
         val (shortSide, longSide) = minOf(w, h) to maxOf(w, h)
         val (fitW, fitH) = WindowShape.fit(shortSide, longSide, maxSize.coerceAtLeast(320), w, h)
         val scale = fitH.toFloat() / longSide
@@ -517,6 +533,10 @@ class AppWindows(
 
         @Volatile private var instance: AppWindows? = null
         @Volatile private var lastListedSecondary: Pair<Long, Set<Pair<String, Int>>>? = null
+
+        /** Whether [display] is one an app runs on for a PC. */
+        fun isWindowDisplay(display: Int): Boolean =
+            display > 0 && instance?.windows?.values?.any { it.display == display } == true
 
         fun closeAllCurrent() {
             instance?.closeAll()
@@ -654,6 +674,18 @@ class AppWindows(
                 }
             }
 
+            // An app's clones carry its name: told apart by the one given on the phone, or a number (#1513).
+            val clones = apps.filter { it.userId != null && it.profileKind == "clone" }
+                .associateBy { CloneNames.Clone(it.pkg, it.userId!!.toInt(), it.label) }
+            val numbers = CloneNames.numbers(clones.keys.toList()) { pkg ->
+                found.filter { it.activityInfo.packageName == pkg }
+                    .mapTo(HashSet()) { it.activityInfo.loadLabel(manager).toString().trim() }
+            }
+            for ((clone, entry) in clones) {
+                val number = numbers[clone] ?: continue
+                entry.label = context.getString(R.string.app_clone_label, entry.label.take(MAX_CLONED_LABEL), number)
+            }
+
             // All the icons in one answer have a budget: past it, the core
             // drops the icons of the apps listed last (#1223). Over it, the
             // biggest are drawn smaller until all fit.
@@ -690,7 +722,7 @@ class AppWindows(
         /** An app on its way into the list, with where its icon comes from. */
         private class Listed(
             val pkg: String,
-            val label: String,
+            var label: String,
             val source: IconSource,
             val userId: UInt? = null,
             val profileKind: String? = null,
@@ -755,6 +787,9 @@ class AppWindows(
         private val NO_ICON = ByteArray(0)
 
         private const val MAX_APP_USER = 100_000
+
+        /** A PC keeps 100 characters of a name: room for a clone's number after it. */
+        private const val MAX_CLONED_LABEL = 70
 
         /** The first of [source]'s icons that draws within [maxBytes], at the biggest size that does. */
         private fun iconWithin(source: IconSource, maxBytes: Int, used: MutableSet<String>): ByteArray? {

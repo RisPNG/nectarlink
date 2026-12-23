@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,6 +44,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.nectarlink.android.R
+import app.nectarlink.android.ui.kit.TextButton
 import app.nectarlink.core.PenContact
 import app.nectarlink.core.PenSample
 import app.nectarlink.core.PenTool
@@ -315,6 +315,7 @@ internal suspend fun PointerInputScope.penInput(
     aspect: () -> Float,
     zoom: () -> PcZoom,
     canSend: () -> Boolean,
+    zoomSpills: () -> Boolean = { false },
     adjust: (PenSample) -> PenSample,
     send: (List<PenSample>) -> Unit,
     onNear: (Boolean) -> Unit,
@@ -351,13 +352,18 @@ internal suspend fun PointerInputScope.penInput(
                 onSample(pen.last)
                 continue
             }
-            val viewport = PcMirrorMath.computeVideoViewport(size.width.toFloat(), size.height.toFloat(), aspect())
+            val cw = size.width.toFloat()
+            val ch = size.height.toFloat()
+            val viewport = PcMirrorMath.computeVideoViewport(cw, ch, aspect())
             val currentZoom = zoom()
+            val bounds = PcMirrorMath.zoomBounds(cw, ch, viewport, zoomSpills())
+            // What of the picture is in view: its frame, or zoomed in full screen, what it covers.
+            val shown = PcMirrorMath.shownRect(viewport, currentZoom, bounds)
             fun place(at: Offset): Pair<Float, Float> {
-                // Zoomed, the picture stays in its frame: off it, the pen is at the edge in view.
+                // Off the picture in view, the pen is at its edge.
                 val inFrame = Offset(
-                    at.x.coerceIn(viewport.left, viewport.right),
-                    at.y.coerceIn(viewport.top, viewport.bottom),
+                    at.x.coerceIn(shown.left, shown.right),
+                    at.y.coerceIn(shown.top, shown.bottom),
                 )
                 val (x, y) = PcMirrorMath.unzoom(inFrame.x, inFrame.y, viewport, currentZoom)
                 return PcMirrorMath.mapTouchToNormalized(x, y, viewport, clampOutside = true) ?: (0.5f to 0.5f)
@@ -372,7 +378,7 @@ internal suspend fun PointerInputScope.penInput(
             val samples = penSamples(event, change, pen.last, tipDown, ::place)
             val touching = samples.last().contact == PenContact.TOUCH
             if (touching && !tipDown) {
-                strokeOffPicture = !viewport.contains(change.position.x, change.position.y)
+                strokeOffPicture = !shown.contains(change.position.x, change.position.y)
             }
             val lifted = tipDown && !touching
             tipDown = touching

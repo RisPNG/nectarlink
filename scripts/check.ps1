@@ -85,7 +85,7 @@ try {
         $coreCrates = @(
             "-p", "nectarlink-protocol", "-p", "nectarlink-feed-signature", "-p", "nectarlink-core",
             "-p", "nectarlink-actions", "-p", "nectarlink-mcp", "-p", "nectarlink-ffi",
-            "-p", "nectarlink-cli", "-p", "nectarlink-adb", "-p", "xtask"
+            "-p", "nectarlink-cli", "-p", "nectarlink-adb", "-p", "nectarlink-desktop-logic", "-p", "xtask"
         )
         Invoke-Step "Core Clippy" { cargo clippy --locked @coreCrates --all-targets -- -D warnings }
         if (-not $Fast) {
@@ -103,12 +103,14 @@ try {
         Invoke-Step "Generated tokens" { cargo xtask tokens --check }
         Invoke-Step "Generated strings" { cargo xtask strings --check }
         Invoke-Step "Generated icons" { cargo xtask icons --check }
+        Invoke-Step "Generated capabilities" { cargo xtask capabilities --check }
 
     } else {
         Invoke-Step "Generated files" {
             cargo xtask tokens --check
             if ($LASTEXITCODE -eq 0) { cargo xtask strings --check }
             if ($LASTEXITCODE -eq 0) { cargo xtask icons --check }
+            if ($LASTEXITCODE -eq 0) { cargo xtask capabilities --check }
         }
     }
 
@@ -120,8 +122,10 @@ try {
             & $pythonExe @pythonOptions -m unittest discover -s .github/scripts -p "test_*.py"
             if ($LASTEXITCODE -eq 0) { & $pythonExe @pythonOptions .github/scripts/check_log_privacy.py }
         }
+        Invoke-Step "What's new in Chinese" { & $pythonExe @pythonOptions .github/scripts/whats_new_zh.py }
         Invoke-Step "Move check and QML files" {
             & $pythonExe @pythonOptions scripts/move-check.py --self-test
+            if ($LASTEXITCODE -eq 0) { & $pythonExe @pythonOptions scripts/record-moves.py --self-test }
             if ($LASTEXITCODE -eq 0) { & $pythonExe @pythonOptions scripts/check-qml-files.py }
         }
         Invoke-Step "QML mirroring" {

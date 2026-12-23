@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.nectarlink.android.elevated
 
+import android.media.AudioManager
 import app.nectarlink.android.BuildConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -41,12 +42,47 @@ class InputServerCommandsTest {
         assertTrue(InputServer.isAllowedCommand("svc wifi enable"))
         assertTrue(InputServer.isAllowedCommand("hotspot on"))
         assertTrue(InputServer.isAllowedCommand("settings put system screen_brightness 128"))
+        // #1447: automatic brightness, and the ring, notification and alarm volumes only.
+        for (on in listOf(true, false)) assertTrue(InputServer.isAllowedCommand(InputServer.autoBrightnessCommand(on)))
+        assertFalse(InputServer.isAllowedCommand("settings put system screen_brightness_mode 2"))
+        for (stream in listOf(AudioManager.STREAM_RING, AudioManager.STREAM_NOTIFICATION, AudioManager.STREAM_ALARM)) {
+            assertTrue(InputServer.isAllowedCommand(InputServer.volumeCommand(stream, 7)))
+        }
+        assertFalse(InputServer.isAllowedCommand(InputServer.volumeCommand(AudioManager.STREAM_VOICE_CALL, 3)))
+        assertFalse(InputServer.isAllowedCommand("media volume --stream 2 --set 7; reboot"))
+        assertFalse(InputServer.isAllowedCommand("media volume --stream 2 --set -1"))
         assertTrue(InputServer.isAllowedCommand("settings put system accelerometer_rotation 0"))
         assertTrue(InputServer.isAllowedCommand("settings put system user_rotation 1"))
         assertFalse(InputServer.isAllowedCommand("settings put system user_rotation 4"))
         assertFalse(InputServer.isAllowedCommand("settings put system accelerometer_rotation 1; reboot"))
         assertFalse(InputServer.isAllowedCommand("settings put system user_rotation 1 && reboot"))
-        assertTrue(InputServer.isAllowedCommand(COMPILE_APP_COMMAND))
+    }
+
+    @Test
+    fun notificationAccessTurnsOffAndOnForItsOwnUserAndNothingElse() {
+        // #1625: the line the app sends, for the personal user and a work profile.
+        for (user in listOf(0, 10)) {
+            val line = InputServer.listenerReconnectCommand(user)
+            assertTrue(InputServer.isAllowedCommand(line))
+            assertEquals(user, InputServer.listenerReconnectUser(line))
+        }
+        assertNull(InputServer.listenerReconnectUser("notification-listener reconnect "))
+        assertNull(InputServer.listenerReconnectUser("notification-listener reconnect -1"))
+        assertNull(InputServer.listenerReconnectUser("notification-listener reconnect 0; reboot"))
+        assertNull(InputServer.listenerReconnectUser("notification-listener reconnect 0 com.other/.Listener"))
+        assertFalse(InputServer.isAllowedCommand("notification-listener reconnect 0 && reboot"))
+        assertFalse(InputServer.isAllowedCommand("cmd notification allow_listener com.other/.Listener"))
+
+        // Off, then on, for NectarLink's own listener and that user only.
+        val component = "${BuildConfig.APPLICATION_ID}/${app.nectarlink.android.notifications.NotificationListener::class.java.name}"
+        assertEquals(InputServer.LISTENER, app.nectarlink.android.notifications.NotificationListener::class.java.name)
+        assertEquals(
+            listOf(
+                listOf("cmd", "notification", "disallow_listener", component, "10"),
+                listOf("cmd", "notification", "allow_listener", component, "10"),
+            ),
+            InputServer.listenerReconnectCommands(10).map { it.toList() },
+        )
     }
 
     @Test

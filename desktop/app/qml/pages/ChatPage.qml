@@ -23,6 +23,23 @@ Item {
         : ""
     // The note of this PC's being changed in the box ("" for none).
     property string editingId: ""
+    // The new note that was in the box when the change began: back after it.
+    property string keptNote: ""
+    // The device the box's text is for. What's typed to one stays when you
+    // look at another, or at another page (the app keeps it, as Messages' does).
+    property string draftDevice: ""
+    function draftKey(device) { return "chat|" + device }
+    function saveDraft() {
+        stopEditing()
+        if (draftDevice.length > 0)
+            Messages.saveDraft(draftKey(draftDevice), input.text)
+    }
+    function showDraft() {
+        draftDevice = deviceId
+        input.text = deviceId.length > 0 ? Messages.draft(draftKey(deviceId)) : ""
+    }
+    // A note that didn't go out, before whatever was typed since.
+    function putBack(note, typed) { return typed.trim().length > 0 ? note + "\n" + typed : note }
     // A note's text is at most this long.
     readonly property int maxChars: 8192
     readonly property int typedChars: Array.from(input.text).length
@@ -43,27 +60,33 @@ Item {
         itemMenu.close()
         itemMenu.target = null
         pictureViewer.close()
-        stopEditing()
-        input.text = ""
+        saveDraft()
+        showDraft()
         ChatModel.device = deviceId
         noteList.followLatest = true
     }
     Component.onCompleted: {
+        showDraft()
         ChatModel.device = deviceId
         ChatModel.setInFront(inFront)
         input.forceActiveFocus()
     }
     Component.onDestruction: {
+        saveDraft()
         ChatModel.setInFront(false)
         ChatModel.device = ""
     }
 
     Connections {
         target: ChatModel
-        // Not sent: back in the box, unless something else was typed since.
-        function onSendFailed(text) {
-            if (input.text.length === 0 && page.editingId.length === 0)
-                input.text = text
+        // Not sent: back in the box of the device it was for.
+        function onSendFailed(device, text) {
+            if (device !== page.deviceId)
+                Messages.saveDraft(page.draftKey(device), page.putBack(text, Messages.draft(page.draftKey(device))))
+            else if (page.editingId.length > 0)
+                page.keptNote = page.putBack(text, page.keptNote)
+            else
+                input.text = page.putBack(text, input.text)
         }
     }
 
@@ -92,22 +115,9 @@ Item {
         return unixSecs > 0 ? new Date(unixSecs * 1000).toDateString() : ""
     }
 
-    // "Today", "Yesterday", or the date, for separators.
-    function dayLabel(unixSecs) {
-        const date = new Date(unixSecs * 1000)
-        const today = new Date()
-        const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1)
-        if (date.toDateString() === today.toDateString()) return qsTr("Today")
-        if (date.toDateString() === yesterday.toDateString()) return qsTr("Yesterday")
-        const locale = Qt.locale()
-        if (date.getFullYear() !== today.getFullYear())
-            return date.toLocaleDateString(locale, Locale.LongFormat)
-        const pattern = locale.dateFormat(Locale.LongFormat)
-            .replace(/\s*yyyy\s*(?:'年'|年)\s*|[,\s]+yyyy\b|\byyyy[,\s]+/g, "")
-        return date.toLocaleDateString(locale, pattern)
-    }
-
     function startEditing(noteId, text) {
+        if (editingId.length === 0)
+            keptNote = input.text
         editingId = noteId
         input.text = text
         input.cursorPosition = input.length
@@ -117,7 +127,8 @@ Item {
         if (editingId.length === 0)
             return
         editingId = ""
-        input.text = ""
+        input.text = keptNote
+        keptNote = ""
     }
 
     // Context menu for a note or attachment (#1302).
@@ -173,8 +184,7 @@ Item {
             return
         if (editingId.length > 0) {
             ChatModel.edit(editingId, text)
-            editingId = ""
-            input.text = ""
+            stopEditing()
             return
         }
         if (ChatModel.sending)
@@ -192,32 +202,12 @@ Item {
         height: parent.height
 
         // ---- No notes yet ----
-        Column {
-            anchors.centerIn: noteList
-            width: Math.min(parent.width - 48, 420)
-            spacing: 12
+        EmptyState {
+            anchors.fill: noteList
             visible: ChatModel.count === 0
-            Icon {
-                anchors.horizontalCenter: parent.horizontalCenter
-                size: 40
-                name: Icons.messages
-                stroke: 1.5
-                color: Theme.surfaceContentVariant
-            }
-            Txt {
-                width: parent.width
-                horizontalAlignment: Text.AlignHCenter
-                role: "title"
-                text: qsTr("No notes yet")
-            }
-            Txt {
-                width: parent.width
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                role: "body"
-                muted: true
-                text: qsTr("What you write here shows on %1, and the other way round.").arg(page.name)
-            }
+            iconPath: Icons.messages
+            title: qsTr("No notes yet")
+            body: qsTr("What you write here shows on %1, and the other way round.").arg(page.name)
         }
 
         ScrollRail { flick: noteList; wheel: false }
@@ -239,7 +229,10 @@ Item {
             spacing: 6
             cacheBuffer: 960
             // A short chat sits at the bottom, by the box.
-            topMargin: Math.max(16, height - contentHeight - bottomMargin)
+            topMargin: 16
+            function sitAtBottom() {
+                topMargin = Math.max(16, height - contentHeight - bottomMargin)
+            }
             bottomMargin: 8
             boundsBehavior: Flickable.StopAtBounds
             model: ChatModel
@@ -253,8 +246,16 @@ Item {
                     positionViewAtEnd()
             }
             onCountChanged: Qt.callLater(keepAtEnd)
-            onContentHeightChanged: if (followLatest) Qt.callLater(keepAtEnd)
-            onHeightChanged: if (followLatest) Qt.callLater(keepAtEnd)
+            onContentHeightChanged: {
+                sitAtBottom()
+                if (followLatest)
+                    Qt.callLater(keepAtEnd)
+            }
+            onHeightChanged: {
+                sitAtBottom()
+                if (followLatest)
+                    Qt.callLater(keepAtEnd)
+            }
             onMovementStarted: followLatest = false
             onMovementEnded: noteEnd()
             onFlickEnded: noteEnd()
@@ -284,7 +285,7 @@ Item {
                 required property string media
                 required property string mediaUrl
                 readonly property string dayLabel: index === 0 || page.dayKey(timestamp) !== page.dayKey(prevTimestamp)
-                    ? page.dayLabel(timestamp) : ""
+                    ? Format.day(timestamp * 1000) : ""
                 width: noteList.width
                 height: shown.item ? shown.item.height : 0
 
@@ -417,7 +418,7 @@ Item {
             anchors.margins: 16
             height: Math.min(Math.max(input.contentHeight + 22, 48), 160)
             radius: Theme.graphite ? Theme.radiusSm : 24
-            color: Theme.graphite ? "transparent" : Theme.surfaceContainerHighest
+            color: Theme.graphite ? "transparent" : Theme.pageFill(Theme.surfaceContainerHighest)
             border.width: input.activeFocus ? 2 : 1
             border.color: input.activeFocus ? Theme.primary : Theme.outlineVariant
 
@@ -449,18 +450,11 @@ Item {
                 contentHeight: input.contentHeight
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
-                TextEdit {
+                FieldArea {
                     id: input
+                    objectName: "chatInput"
                     width: inputScroll.width
-                    wrapMode: TextEdit.Wrap
                     readOnly: !page.canWrite
-                    font.family: Theme.fontUi
-                    font.variableAxes: Theme.fieldAxes
-                    font.pixelSize: Theme.textPx(14)
-                    renderType: Theme.textRenderType
-                    color: Theme.surfaceContent
-                    selectionColor: Theme.primaryContainer
-                    selectedTextColor: Theme.primaryContainerContent
                     Accessible.name: page.editingId.length > 0 ? qsTr("Editing note") : qsTr("Note to %1").arg(page.name)
                     Accessible.description: page.reason
                     // Enter sends; Shift+Enter starts a new line; Esc stops changing a note.
@@ -479,14 +473,7 @@ Item {
                         else if (cursorRectangle.y + cursorRectangle.height > inputScroll.contentY + inputScroll.height)
                             inputScroll.contentY = cursorRectangle.y + cursorRectangle.height - inputScroll.height
                     }
-                    Txt {
-                        visible: Theme.hintShown(input)
-                        role: "body"
-                        muted: true
-                        elide: Text.ElideRight
-                        width: input.width
-                        text: page.reason.length > 0 ? page.reason : qsTr("Note to %1").arg(page.name)
-                    }
+                    hint: page.reason.length > 0 ? page.reason : qsTr("Note to %1").arg(page.name)
                 }
             }
             IconButton {
@@ -544,8 +531,9 @@ Item {
         onClosed: input.forceActiveFocus()
     }
 
-    FileDialog {
+    FilePicker {
         id: saveAsDialog
+        what: "save_picture"
         property string entryId: ""
         title: qsTr("Save picture as")
         fileMode: FileDialog.SaveFile
@@ -553,8 +541,9 @@ Item {
         onRejected: pictureViewer.forceActiveFocus()
     }
 
-    FileDialog {
+    FilePicker {
         id: filePicker
+        what: "chat_files"
         title: qsTr("Send files to %1").arg(page.name)
         fileMode: FileDialog.OpenFiles
         onAccepted: page.sendFiles(selectedFiles.map(url => url.toString()))
@@ -635,6 +624,7 @@ Item {
                 }
                 Button {
                     id: confirmClearChat
+                    variant: "danger"
                     iconPath: Icons.trash
                     text: qsTr("Clear chat")
                     onClicked: {
@@ -693,6 +683,7 @@ Item {
                 Button {
                     id: confirmDelete
                     objectName: "confirmDeleteNote"
+                    variant: "danger"
                     iconPath: Icons.trash
                     text: qsTr("Delete")
                     onClicked: {

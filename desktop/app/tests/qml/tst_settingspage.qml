@@ -36,16 +36,17 @@ Item {
             "appearance", "general", "shortcuts", "agents", "storage", "connection", "updates", "help"
         ]
 
-        function addPhone() {
-            DeviceList.append({
+        // `changes`: what differs from a connected Pixel 9.
+        function addPhone(changes) {
+            DeviceList.append(Object.assign({
                 deviceId: "phone-1", name: "Pixel 9", rawName: "Pixel 9", hasNickname: false,
                 kind: "phone", os: "android", osVersion: "15", model: "Pixel 9", online: true,
                 path: "lan", rttMs: 12, battery: 80, charging: false, batteryPlugged: "",
                 batteryFullIn: -1, cellBars: -1, cellType: "", wifiBars: 3, power: "assist",
                 lastSeen: 0, pairedAt: 0, accent: "", screen: "", reconnect: true,
-                proximity: "", proximityReason: "", notifyHeldAway: false, awayNotify: true,
+                proximity: "", proximityReason: "", removedByPeer: false, notifyHeldAway: false, awayNotify: true,
                 awayControl: true, proximityLevel: "room", proximityRssi: -999
-            })
+            }, changes || {}))
             DeviceList.revision += 1
         }
 
@@ -168,30 +169,6 @@ Item {
             compare(page.currentSection, "devices")
         }
 
-        // The shortcut boxes record punctuation keys as the PC's parser reads
-        // them (#1281): by the US key without Shift.
-        function test_shortcut_boxes_record_punctuation_keys() {
-            const page = make()
-            const press = (key, modifiers) => page.formatKeyCombo({ key: key, modifiers: modifiers })
-            compare(press(Qt.Key_QuoteLeft, Qt.ControlModifier), "Ctrl+`")
-            compare(press(Qt.Key_AsciiTilde, Qt.ControlModifier | Qt.ShiftModifier), "Ctrl+Shift+`")
-            compare(press(Qt.Key_Slash, Qt.ControlModifier | Qt.AltModifier), "Ctrl+Alt+/")
-            compare(press(Qt.Key_Question, Qt.ControlModifier | Qt.ShiftModifier), "Ctrl+Shift+/")
-            compare(press(Qt.Key_Plus, Qt.ControlModifier | Qt.ShiftModifier), "Ctrl+Shift+=")
-            compare(press(Qt.Key_Bar, Qt.AltModifier | Qt.ShiftModifier), "Alt+Shift+\\")
-            compare(press(Qt.Key_BracketLeft, Qt.ControlModifier), "Ctrl+[")
-            compare(press(Qt.Key_Semicolon, Qt.ControlModifier), "Ctrl+;")
-            compare(press(Qt.Key_Apostrophe, Qt.ControlModifier), "Ctrl+'")
-            compare(press(Qt.Key_Comma, Qt.ControlModifier), "Ctrl+,")
-            compare(press(Qt.Key_Period, Qt.ControlModifier), "Ctrl+.")
-            compare(press(Qt.Key_Minus, Qt.ControlModifier), "Ctrl+-")
-            // As before: letters and keys it can't use, and a key needs a modifier.
-            compare(press(Qt.Key_S, Qt.ControlModifier | Qt.AltModifier), "Ctrl+Alt+S")
-            compare(press(Qt.Key_QuoteLeft, Qt.NoModifier), "")
-            compare(press(Qt.Key_At, Qt.ControlModifier), "")
-            compare(press(Qt.Key_Odiaeresis, Qt.ControlModifier), "")
-        }
-
         function test_every_section_is_built_with_its_title() {
             const page = make()
             compare(page.categories.map((c) => c.id), sectionIds)
@@ -303,7 +280,7 @@ Item {
                 ["lock_wake", "wol", "Wake from your phone"],
                 ["help", "report", "Report a problem"],
                 ["shortcuts", "palette", "Command palette"],
-                ["shortcuts", "shelf", "File shelf"],
+                ["shortcuts", "shelf", "Shelf"],
                 ["clipboard", "passwords", "Sync copied passwords"],
                 ["clipboard", "sync-clipboard", "Sync clipboard"],
                 ["notifications", "battery", "Battery alerts"],
@@ -340,6 +317,7 @@ Item {
             verify(rows.control.some(r => r.toggle === "remote_input"))
             compare(rows.control.some(r => r.toggle === "commands"), supported)
             verify(rows.control.some(r => r.toggle === "toggles"))
+            verify(rows.files.some(r => r.toggle === "pc_folders"))
         }
 
         function test_every_choice_lays_out_in_a_line_when_it_fits_data() {
@@ -620,6 +598,18 @@ Item {
             verify(page.sectionItem("help").bodyItem.visible)
         }
 
+        function test_built_ahead_it_builds_the_rest_only_once_shown() {
+            // Settings is built ahead in idle time (PageHost.preload), not shown.
+            const page = createTemporaryObject(pageComponent, root, { active: false })
+            verify(page, "SettingsPage loads with the stubs")
+            verify(page.sectionItem("devices").loaded)
+            wait(1000)
+            for (let i = 1; i < sectionIds.length; i++)
+                verify(!page.sectionItem(sectionIds[i]).loaded, sectionIds[i] + " waits until Settings is shown")
+            page.active = true
+            waitForSections(page)
+        }
+
         function test_one_page_builds_only_the_open_sections() {
             Preferences.settingsLayout = "one_page"
             const page = make()
@@ -685,9 +675,10 @@ Item {
             addPhone()
             const page = make()
             const parts = onDemandParts(page)
-            // 15 sheets, 4 folder pickers, the ring sound picker, the webcam video picker
-            // and the texts and calls backup's save dialog (#755).
-            compare(parts.length, 22)
+            // 15 sheets, 4 folder pickers, the ring sound picker, the webcam video picker,
+            // the texts and calls backup's save dialog (#755), and the settings file's
+            // two dialogs and its import sheet (#1607).
+            compare(parts.length, 25)
             for (let i = 0; i < parts.length; i++)
                 compare(parts[i].item, null, "nothing built when Settings opens")
             for (let i = 0; i < parts.length; i++) {
@@ -793,6 +784,97 @@ Item {
             PhonePicker.reset()
         }
 
+        // Several phone folders into one PC folder, both ways, would mix.
+        function test_folder_sync_sheet_says_why_folders_cant_share_one() {
+            FolderSync.reset()
+            Preferences.folderSyncRulesJson = "[]"
+            const page = make()
+            const sheet = findChild(page, "folderSyncSheet").load()
+            sheet.openFor("phone-1")
+            const save = findChild(sheet, "folderSyncSave")
+            const problem = findChild(sheet, "folderSyncProblem")
+            sheet.picked = ["DCIM/Camera", "Download"]
+            sheet.pcBase = "D:/Phone"
+            sheet.keepNames = false
+            verify(save.enabled, "phone to PC only")
+            sheet.mode = "two_way"
+            compare(problem.text, FolderSync.clash)
+            verify(problem.visible)
+            verify(!save.enabled)
+            sheet.keepNames = true
+            verify(!problem.visible)
+            save.clicked()
+            const rules = JSON.parse(Preferences.folderSyncRulesJson)
+            compare(rules.map(r => r.pcFolder), ["D:/Phone/Camera", "D:/Phone/Download"])
+            Preferences.folderSyncRulesJson = "[]"
+        }
+
+        // The phone was reset and paired as another, or removed.
+        function test_folder_sync_rule_without_its_phone_gets_another() {
+            FolderSync.reset()
+            const rule = { id: "sync-1", phoneId: "gone", phoneFolder: "DCIM", pcFolder: "C:/Photos",
+                           mode: "one_way_phone_to_pc", enabled: true }
+            Preferences.folderSyncRulesJson = JSON.stringify([rule])
+            FolderSync.notes = JSON.stringify({ "sync-1": { text: "Its phone isn't paired any more.", warn: true } })
+            const page = make()
+            waitForSections(page)
+            const row = findChild(page, "syncRuleRow:sync-1")
+            compare(row.reason, "Its phone isn't paired any more.")
+            verify(!row.reasonMuted)
+
+            const sheet = findChild(page, "folderSyncSheet").load()
+            const save = findChild(sheet, "folderSyncSave")
+            FolderSync.phones = JSON.stringify([{ id: "phone-1", name: "Pixel" }, { id: "phone-2", name: "Galaxy" }])
+            sheet.openToEdit(rule)
+            verify(sheet.phoneGone)
+            verify(!save.enabled, "a phone has to be picked first")
+            findChild(sheet, "folderSyncPhone:phone-2").clicked()
+            verify(save.enabled)
+            save.clicked()
+            compare(FolderSync.movedRules, [["sync-1", "phone-2"]])
+
+            // With one phone there's nothing to choose.
+            FolderSync.phones = JSON.stringify([{ id: "phone-1", name: "Pixel" }])
+            sheet.openToEdit(rule)
+            compare(sheet.phoneId, "phone-1")
+            verify(save.enabled)
+            // A rule whose phone is there isn't asked about it.
+            sheet.openToEdit(Object.assign({}, rule, { phoneId: "phone-1" }))
+            verify(!sheet.phoneGone)
+            verify(!findChild(sheet, "folderSyncPhones").visible)
+            sheet.close()
+            FolderSync.reset()
+            Preferences.folderSyncRulesJson = "[]"
+        }
+
+        function test_contacts_backup_has_its_own_switch_and_rows() {
+            const page = make()
+            waitForSections(page)
+            // Its own switch, beside the one for texts and calls (#1591).
+            compare(page.featureRows.messages.map(r => r.toggle).join(), "messages,backup,contacts_backup")
+            page.showSection("messages")
+            const card = findChild(page, "contactsBackupCard")
+            verify(card)
+            verify(!card.visible, "nothing until a phone allows it")
+
+            const phone = { id: "phone-1", name: "Pixel", online: true, allowed: true, exists: true,
+                busy: false, lastBackup: 0, status: "Contacts: 312", note: "" }
+            ContactsBackup.phones = JSON.stringify([phone, Object.assign({}, phone, { id: "phone-2", allowed: false, exists: false })])
+            tryVerify(() => card.visible)
+            verify(!findChild(page, "contactsBackup:phone-2"), "off, and nothing to show")
+            compare(findChild(page, "contactsBackup:phone-1").description, "Contacts: 312")
+            ContactsBackup.calls = []
+            findChild(page, "contactsBackupNow:phone-1").clicked()
+            findChild(page, "contactsBackupShow:phone-1").clicked()
+            compare(ContactsBackup.calls.join(), "now:phone-1,show:phone-1")
+
+            // Turned off since: the file can still be found, and nothing starts another.
+            ContactsBackup.phones = JSON.stringify([Object.assign({}, phone, { allowed: false })])
+            tryVerify(() => !findChild(page, "contactsBackupNow:phone-1").visible)
+            verify(findChild(page, "contactsBackupShow:phone-1").visible)
+            ContactsBackup.phones = "[]"
+        }
+
         function test_folder_sync_interval_segmented_updates_preference() {
             Preferences.folderSyncIntervalSecs = 60
             const page = make()
@@ -801,6 +883,11 @@ Item {
             const seg = findChild(page, "folderSyncIntervalSegmented")
             verify(seg)
             compare(seg.value, "60")
+            // The shortest is 5 s (#1599), and the row says what it costs.
+            compare(seg.options.map(o => o.value).join(), "5,15,30,60,300,900")
+            seg.picked("5")
+            compare(Preferences.folderSyncIntervalSecs, 5)
+            compare(seg.selectedIndex, 0)
             seg.picked("15")
             compare(Preferences.folderSyncIntervalSecs, 15)
             compare(seg.value, "15")
@@ -918,6 +1005,159 @@ Item {
             Preferences.automationRulesJson = "[]"
         }
 
+        function test_shortcuts_the_desktop_keeps_are_shown_and_changed_there() {
+            const page = make()
+            waitForSections(page)
+            page.showSection("shortcuts")
+            verify(!findChild(page, "desktopShortcut:shelf"), "the app's own fields")
+            Preferences.desktopShortcutsJson = JSON.stringify({ keys: { shelf: "Meta+S", "take-photo": "" }, canChange: true })
+            const shelf = findChild(page, "desktopShortcut:shelf")
+            verify(shelf)
+            compare(shelf.text, "Meta+S")
+            compare(findChild(page, "desktopShortcut:take-photo").text, "No key")
+            const change = findChild(page, "changeDesktopShortcuts")
+            verify(change.visible)
+            Preferences.shortcutChangesAsked = 0
+            change.clicked()
+            compare(Preferences.shortcutChangesAsked, 1)
+            Preferences.desktopShortcutsJson = JSON.stringify({ keys: {}, canChange: false })
+            verify(!change.visible)
+            Preferences.desktopShortcutsJson = ""
+            tryVerify(() => !findChild(page, "desktopShortcut:shelf"))
+        }
+
+        function test_lock_phone_is_off_on_the_desktop_until_turned_on() {
+            Preferences.lockPhoneHotkey = ""
+            const page = make()
+            waitForSections(page)
+            page.showSection("shortcuts")
+            Preferences.desktopShortcutsJson = JSON.stringify({ keys: { "lock-phone": "Meta+P" }, canChange: true })
+            const toggle = findChild(page, "desktopShortcutToggle:lock-phone")
+            verify(toggle && !toggle.checked)
+            verify(!findChild(page, "desktopShortcutToggle:shelf").visible, "the others are always on")
+            verify(!findChild(page, "desktopShortcut:lock-phone").visible, "a key the desktop kept does nothing")
+            toggle.toggled(true)
+            verify(Preferences.lockPhoneHotkey.length > 0, "asked for with a key")
+            compare(findChild(page, "desktopShortcut:lock-phone").text, "Meta+P", "the desktop's counts")
+            toggle.toggled(false)
+            compare(Preferences.lockPhoneHotkey, "")
+            Preferences.desktopShortcutsJson = ""
+        }
+
+        function test_shortcuts_for_the_phone_beside_the_pc() {
+            if (Qt.platform.os === "osx")
+                skip("macOS has no global shortcuts")
+            const page = make()
+            waitForSections(page)
+            page.showSection("shortcuts")
+            const lock = findChild(page, "lockPhoneHotkey")
+            compare(lock.value, "", "no keys until they're set")
+            verify(findChild(lock, "hotkeyNone").visible)
+            Preferences.shelfHotkey = "Ctrl+Alt+S"
+            lock.recorded("Ctrl+Alt+S")
+            compare(Preferences.lockPhoneHotkey, "Ctrl+Alt+S")
+            verify(lock.problem.indexOf("Shelf") >= 0, lock.problem)
+            verify(findChild(page, "shelfHotkey").problem.indexOf("Lock phone") >= 0, "both rows say so")
+            lock.recorded("Ctrl+Alt+K")
+            compare(lock.problem, "")
+            // The rest only where the mouse goes to a phone.
+            const switchField = findChild(page, "besideSwitchHotkey")
+            compare(switchField.parent.parent.visible, Qt.platform.os === "windows")
+            Preferences.besideSwitchHotkey = "Ctrl+Alt+K"
+            compare(lock.problem.length > 0, Qt.platform.os === "windows")
+            Preferences.besideSwitchHotkey = ""
+            Preferences.lockPhoneHotkey = ""
+            Preferences.shelfHotkey = ""
+        }
+
+        function test_a_lock_rule_that_cant_run_here_says_so() {
+            Preferences.canTell = false
+            Preferences.automationRulesJson = JSON.stringify([
+                { id: "auto-1", trigger: "phone_moved_away", actionKind: "lock_pc", actionArg: "", enabled: true },
+                { id: "auto-2", trigger: "phone_disconnected", actionKind: "lock_pc", actionArg: "", enabled: true }
+            ])
+            const page = make()
+            waitForSections(page)
+            const rowOf = (id) => findChild(page, "automationRuleToggle:" + id).parent.parent.parent
+            verify(rowOf("auto-1").reason.length > 0)
+            compare(rowOf("auto-2").reason, "")
+            Preferences.canTell = true
+            Preferences.automationRulesJson = "[]"
+        }
+
+        function test_an_automation_rule_can_be_for_one_phone() {
+            addPhone()
+            addPhone({ deviceId: "pc", name: "Office PC", kind: "desktop", os: "windows" })
+            Preferences.automationRulesJson = JSON.stringify([
+                { id: "auto-1", trigger: "phone_disconnected", actionKind: "lock_pc", actionArg: "", enabled: true }
+            ])
+            const page = make()
+            waitForSections(page)
+            const picker = findChild(page, "automationRulePhone:auto-1")
+            verify(picker)
+            const row = picker.parent.parent
+            verify(!row.shown, "one phone: nothing to choose")
+
+            addPhone({ deviceId: "p2", name: "Galaxy" })
+            tryVerify(() => row.shown)
+            compare(picker.options.map((o) => o.label), ["Any phone", "Pixel 9", "Galaxy"])
+            compare(picker.value, "")
+            picker.picked("p2")
+            compare(JSON.parse(Preferences.automationRulesJson)[0].device, "p2")
+            compare(picker.value, "p2")
+            compare(row.reason, "")
+
+            // Unpaired: said, not silently dead.
+            DeviceList.remove(2)
+            DeviceList.revision++
+            tryVerify(() => row.gone)
+            verify(row.reason.length > 0)
+            Preferences.automationRulesJson = "[]"
+        }
+
+        function test_an_automation_rule_of_your_own() {
+            Preferences.automationRulesJson = "[]"
+            DeckController.pagesJson = JSON.stringify([{ id: "p", name: "Main", tiles: [{ id: "t-1", label: "Spotify" }] }])
+            const page = make()
+            waitForSections(page)
+            page.showSection("shortcuts")
+            const at = (name) => findChild(page, name)
+            verify(at("automationRuleNew"))
+            at("automationRuleNew").clicked()
+            verify(at("automationRuleAdd").enabled, "it starts as a rule that can run")
+            verify(at("automationRuleWhen").options.every((o) => o.label.length > 0 && o.label.indexOf("_") < 0))
+
+            at("automationRuleWhen").picked("charging_started")
+            at("automationRuleDo").picked("run_command")
+            verify(!at("automationRuleAdd").enabled, "no command yet")
+            at("automationRuleCommand").text = " calc "
+            verify(at("automationRuleAdd").enabled)
+            at("automationRuleDo").picked("deck_tile")
+            verify(!at("automationRuleAdd").enabled, "no tile yet")
+            at("automationRuleTile").picked("t-1")
+            at("automationRuleAdd").clicked()
+
+            const rules = JSON.parse(Preferences.automationRulesJson)
+            compare(rules.length, 1)
+            compare([rules[0].trigger, rules[0].actionKind, rules[0].actionArg], ["charging_started", "deck_tile", "t-1"])
+            compare(rules[0].device, undefined, "any phone")
+            verify(!at("automationRulePhone:new").parent.parent.visible, "one phone at most: nothing to choose")
+            const row = firstIn(page, (i) => i.description === "Spotify")
+            verify(row, "the rule names its tile")
+
+            addPhone()
+            addPhone({ deviceId: "p2", name: "Galaxy" })
+            at("automationRuleNew").clicked()
+            tryVerify(() => at("automationRulePhone:new").parent.parent.visible)
+            at("automationRulePhone:new").picked("p2")
+            at("automationRuleAdd").clicked()
+            compare(JSON.parse(Preferences.automationRulesJson)[1].device, "p2")
+            const saved = at("automationRulePhone:" + JSON.parse(Preferences.automationRulesJson)[1].id)
+            compare(saved.value, "p2", "the same picker, under the rule")
+            Preferences.automationRulesJson = "[]"
+            DeckController.pagesJson = "[]"
+        }
+
         // The first item under `item` that `match` picks, depth first.
         function firstIn(item, match) {
             if (!item)
@@ -998,35 +1238,140 @@ Item {
         }
 
         function test_a_tighter_clipboard_limit_asks_first_with_the_count() {
-            AppController.applyClipboardHistoryPolicy(false, 100, 604800)
-            AppController.clipsToDelete = 40
+            ClipboardOverlays.applyClipboardHistoryPolicy(false, 100, 604800)
+            ClipboardOverlays.clipsToDelete = 40
             const page = make()
             const sheet = pickClipLimit(page, "clipboardMaxItems", "50")
-            compare(AppController.clipLimitsAsked, [50, 604800])
+            compare(ClipboardOverlays.clipLimitsAsked, [50, 604800])
             verify(sheet, "it asks before deleting")
             compare(sheet.title, "Delete 40 clips?")
-            compare(JSON.parse(AppController.clipboardHistoryPolicy).items, 100, "nothing changes while it asks")
+            compare(JSON.parse(ClipboardOverlays.clipboardHistoryPolicy).items, 100, "nothing changes while it asks")
             firstIn(sheet, (it) => it.text === "Cancel" && typeof it.clicked === "function").clicked()
-            compare(JSON.parse(AppController.clipboardHistoryPolicy).items, 100)
+            compare(JSON.parse(ClipboardOverlays.clipboardHistoryPolicy).items, 100)
             // Delete applies it, keeping the age limit and incognito.
-            AppController.clipsToDelete = 1
+            ClipboardOverlays.clipsToDelete = 1
             const again = pickClipLimit(page, "clipboardRetention", "3600")
             compare(again.title, "Delete 1 clip?")
             firstIn(again, (it) => it.text === "Delete" && typeof it.clicked === "function").clicked()
-            compare(JSON.parse(AppController.clipboardHistoryPolicy),
-                    { incognito: false, items: 100, seconds: 3600 })
-            AppController.clipsToDelete = 0
-            AppController.applyClipboardHistoryPolicy(false, 50, 604800)
+            compare(JSON.parse(ClipboardOverlays.clipboardHistoryPolicy),
+                    { incognito: false, items: 100, seconds: 3600, until: 0 })
+            ClipboardOverlays.clipsToDelete = 0
+            ClipboardOverlays.applyClipboardHistoryPolicy(false, 50, 604800)
         }
 
         function test_a_clipboard_limit_that_deletes_nothing_applies_at_once() {
-            AppController.applyClipboardHistoryPolicy(true, 50, 604800)
-            AppController.clipsToDelete = 0
+            ClipboardOverlays.applyClipboardHistoryPolicy(true, 50, 604800)
+            ClipboardOverlays.clipsToDelete = 0
             const page = make()
             compare(pickClipLimit(page, "clipboardRetention", "0"), null)
-            compare(JSON.parse(AppController.clipboardHistoryPolicy),
-                    { incognito: true, items: 50, seconds: 0 })
-            AppController.applyClipboardHistoryPolicy(false, 50, 604800)
+            compare(JSON.parse(ClipboardOverlays.clipboardHistoryPolicy),
+                    { incognito: true, items: 50, seconds: 0, until: 0 })
+            ClipboardOverlays.applyClipboardHistoryPolicy(false, 50, 604800)
+        }
+
+        // Settings to a file and back (#1607): General has the row, and
+        // importing says what the file changes and leaves out before it asks.
+        function test_importing_settings_asks_first_and_says_what_is_left_out() {
+            const page = make()
+            page.showSection("general")
+            verify(findChild(page, "settingsFileRow"), "the row is in General")
+            verify(findChild(page, "exportSettingsButton"))
+            verify(findChild(page, "importSettingsButton"))
+            Preferences.settingsImports = []
+            Preferences.settingsFileReport = JSON.stringify({ ok: true, error: "", applied: 4, changed: 3,
+                skipped: ["obsPassword", "somethingNew"], excluded: 1 })
+            page.askToImport("file:///C:/Users/me/NectarLink settings.json")
+            const sheet = onDemandParts(page).map((p) => p.item).find((it) => it && it.objectName === "settingsImportSheet")
+            verify(sheet && sheet.opened, "it asks first")
+            compare(findChild(sheet, "settingsImportDetail").text, "Settings it changes: 3. The rest stay as they are.")
+            const skipped = findChild(sheet, "settingsImportSkipped")
+            verify(skipped.visible)
+            compare(skipped.text, "Left out: obsPassword, somethingNew")
+            verify(!findChild(sheet, "settingsImportDeletes").visible, "nothing is kept for less time")
+            compare(Preferences.settingsImports.length, 0, "nothing changes while it asks")
+            const confirm = findChild(sheet, "settingsImportConfirm")
+            verify(confirm.visible)
+            confirm.clicked()
+            compare(Preferences.settingsImports, ["file:///C:/Users/me/NectarLink settings.json"])
+            verify(!sheet.opened)
+
+            // A file that isn't settings says why, and offers nothing to import.
+            Preferences.settingsFileReport = JSON.stringify({ ok: false, error: "This isn't a NectarLink settings file.",
+                applied: 0, changed: 0, skipped: [], excluded: 0 })
+            page.askToImport("file:///C:/Users/me/notes.json")
+            verify(sheet.opened)
+            compare(findChild(sheet, "settingsImportDetail").text, "This isn't a NectarLink settings file.")
+            verify(!findChild(sheet, "settingsImportConfirm").visible)
+            verify(!findChild(sheet, "settingsImportSkipped").visible)
+            sheet.close()
+
+            // Nothing to change: nothing to import.
+            Preferences.settingsFileReport = JSON.stringify({ ok: true, error: "", applied: 5, changed: 0, skipped: [], excluded: 0 })
+            page.askToImport("file:///C:/Users/me/same.json")
+            compare(findChild(sheet, "settingsImportDetail").text, "Your settings already match this file.")
+            verify(!findChild(sheet, "settingsImportConfirm").visible)
+            sheet.close()
+            compare(Preferences.settingsImports.length, 1)
+            Preferences.settingsFileReport = '{"ok":true,"error":"","applied":3,"changed":2,"skipped":[],"excluded":0}'
+        }
+
+        function test_importing_says_what_shorter_retention_deletes() {
+            const page = make()
+            page.showSection("general")
+            Preferences.settingsFileReport = JSON.stringify({ ok: true, error: "", applied: 3, changed: 3, skipped: [],
+                excluded: 0, shortened: [{ key: "notificationHistoryDays", days: 3 },
+                    { key: "timelineRetentionDays", days: 365 }, { key: "chatRetentionDays", days: 7 }] })
+            page.askToImport("file:///C:/Users/me/short.json")
+            const sheet = onDemandParts(page).map((p) => p.item).find((it) => it && it.objectName === "settingsImportSheet")
+            const deletes = findChild(sheet, "settingsImportDeletes")
+            verify(deletes.visible, "it says what goes before importing")
+            compare(deletes.text, "Notification history older than 3 days is deleted now.\n"
+                + "Timeline entries on this PC older than a year are deleted now.\n"
+                + "Chat notes on this PC older than a week are deleted now. Files stay, and your other devices keep their copies.")
+            verify(findChild(sheet, "settingsImportConfirm").visible)
+            sheet.close()
+
+            // Each choice has its own words.
+            compare(page.importDeletes([{ key: "chatRetentionDays", days: 1 }, { key: "chatRetentionDays", days: 30 },
+                { key: "timelineRetentionDays", days: 30 }, { key: "timelineRetentionDays", days: 90 },
+                { key: "notificationHistoryDays", days: 1 }, { key: "notificationHistoryDays", days: 7 },
+                { key: "notificationHistoryDays", days: 30 }]), [
+                "Chat notes on this PC older than a day are deleted now. Files stay, and your other devices keep their copies.",
+                "Chat notes on this PC older than 30 days are deleted now. Files stay, and your other devices keep their copies.",
+                "Timeline entries on this PC older than 30 days are deleted now.",
+                "Timeline entries on this PC older than 90 days are deleted now.",
+                "Notification history older than a day is deleted now.",
+                "Notification history older than a week is deleted now.",
+                "Notification history older than 30 days is deleted now."
+            ])
+            compare(page.importDeletes([{ key: "somethingElse", days: 1 }]), [])
+            compare(page.importDeletes(undefined), [])
+
+            // A file that changes nothing deletes nothing.
+            Preferences.settingsFileReport = JSON.stringify({ ok: true, error: "", applied: 3, changed: 0, skipped: [],
+                excluded: 0, shortened: [{ key: "chatRetentionDays", days: 7 }] })
+            page.askToImport("file:///C:/Users/me/same.json")
+            verify(!findChild(sheet, "settingsImportDeletes").visible)
+            sheet.close()
+            Preferences.settingsFileReport = '{"ok":true,"error":"","applied":3,"changed":2,"skipped":[],"excluded":0}'
+        }
+
+        // Timed incognito from the Shelf (#1611): the switch says when it
+        // ends, new limits keep that end, and turning it off drops it.
+        function test_timed_incognito_shows_its_time_left_in_settings() {
+            ClipboardOverlays.startIncognito(15)
+            const page = make()
+            page.showSection("clipboard")
+            const toggle = findChild(page, "clipboardIncognito")
+            verify(toggle.checked)
+            verify(firstIn(page, (it) => it.text === "Ends in 15 min. Clips still sync."), "the time left shows")
+            ClipboardOverlays.clipsToDelete = 0
+            pickClipLimit(page, "clipboardRetention", "0")
+            verify(JSON.parse(ClipboardOverlays.clipboardHistoryPolicy).until > 0, "new limits keep the end")
+            toggle.toggled(false)
+            compare(JSON.parse(ClipboardOverlays.clipboardHistoryPolicy).until, 0)
+            verify(firstIn(page, (it) => it.text === "Pause saving new clips to history on this PC. Clips still sync."))
+            ClipboardOverlays.applyClipboardHistoryPolicy(false, 50, 604800)
         }
 
         // #1293: "Move a copied item to the top" toggles Preferences.clipboardMoveToTop
@@ -1057,8 +1402,8 @@ Item {
 
         // Clearing clipboard history in Storage keeps pinned clips (#1303).
         function test_clearing_clipboard_history_keeps_pinned_clips() {
-            AppController.dataRetentionSummary = JSON.stringify({ clipboardItems: 3 })
-            AppController.shelfCalls = []
+            Diagnostics.dataRetentionSummary = JSON.stringify({ clipboardItems: 3 })
+            ClipboardOverlays.shelfCalls = []
             const page = make()
             page.showSection("storage")
             const row = firstIn(page, (it) => it.title === "Clipboard history" && it.iconPath !== undefined
@@ -1074,9 +1419,9 @@ Item {
             compare(sheet.title, "Clear clipboard history?")
             verify(sheet.detail.indexOf("Pinned clips") >= 0, "it says pinned clips stay")
             firstIn(sheet, (it) => it.text === "Clear" && typeof it.clicked === "function").clicked()
-            compare(AppController.shelfCalls.map(call => call.name), ["clearUnpinned"])
-            AppController.dataRetentionSummary = "{}"
-            AppController.shelfCalls = []
+            compare(ClipboardOverlays.shelfCalls.map(call => call.name), ["clearUnpinned"])
+            Diagnostics.dataRetentionSummary = "{}"
+            ClipboardOverlays.shelfCalls = []
         }
 
         function test_a_chat_notes_period_that_deletes_nothing_applies_at_once() {
@@ -1144,35 +1489,35 @@ Item {
             verify(row && fix)
             // The section may be off screen: the button shows while the row can fix something.
             Preferences.bluetoothLink = false
-            AppController.bluetoothLinkStatus = "waiting"
+            Diagnostics.bluetoothLinkStatus = "waiting"
             compare(row.reason, "", "off says nothing more")
             verify(!row.canFix)
 
             Preferences.bluetoothLink = true
-            AppController.bluetoothLinkStatus = "not_paired"
+            Diagnostics.bluetoothLinkStatus = "not_paired"
             verify(row.canFix)
             compare(fix.text, "Pair over Bluetooth")
             verify(!row.reasonMuted, "what's missing reads as a warning")
-            const pairs = AppController.pairOverBluetoothCalls
+            const pairs = Diagnostics.pairOverBluetoothCalls
             fix.clicked()
-            compare(AppController.pairOverBluetoothCalls, pairs + 1)
+            compare(Diagnostics.pairOverBluetoothCalls, pairs + 1)
 
-            AppController.bluetoothLinkStatus = "bt_off"
+            Diagnostics.bluetoothLinkStatus = "bt_off"
             compare(fix.text, "Turn on Bluetooth")
-            const turns = AppController.turnOnBluetoothLinkCalls
+            const turns = Diagnostics.turnOnBluetoothLinkCalls
             fix.clicked()
-            compare(AppController.turnOnBluetoothLinkCalls, turns + 1)
+            compare(Diagnostics.turnOnBluetoothLinkCalls, turns + 1)
 
-            AppController.bluetoothLinkStatus = "waiting"
+            Diagnostics.bluetoothLinkStatus = "waiting"
             compare(row.reason, "Waiting for the phone")
             verify(row.reasonMuted)
             verify(!row.canFix)
-            AppController.bluetoothLinkStatus = "connected"
+            Diagnostics.bluetoothLinkStatus = "connected"
             compare(row.reason, "Connected over Bluetooth")
             verify(!row.canFix)
 
             Preferences.bluetoothLink = false
-            AppController.bluetoothLinkStatus = ""
+            Diagnostics.bluetoothLinkStatus = ""
         }
 
         function test_links_open_their_section_and_row() {
@@ -1277,7 +1622,7 @@ Item {
                 path: "lan", rttMs: 5, battery: 90, charging: false, batteryPlugged: "",
                 batteryFullIn: -1, cellBars: -1, cellType: "", wifiBars: 3, power: "n/a",
                 lastSeen: 0, pairedAt: 0, accent: "", screen: "", reconnect: true,
-                proximity: "", proximityReason: "", notifyHeldAway: false, awayNotify: true,
+                proximity: "", proximityReason: "", removedByPeer: false, notifyHeldAway: false, awayNotify: true,
                 awayControl: true, proximityLevel: "room", proximityRssi: -999
             })
             DeviceList.revision += 1

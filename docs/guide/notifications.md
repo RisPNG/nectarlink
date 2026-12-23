@@ -25,6 +25,16 @@ NectarLink mirrors your phone's notifications to your PC in real time. You can r
 4. Click the `x` button on any notification (or focus it with Tab or the Up and Down arrow keys and press `Delete`) to clear it. Click the copy icon to copy a notification's text, or click **Clear all** at the top of the page to clear every notification (or every notification from the phone you filtered to). It asks first, and it stays hidden while you search. Dismissals synchronize both ways: clearing a notification on your PC removes it from your phone's notification shade, and swiping it away on your phone removes it from your PC. After you dismiss a notification, group, or feed on the PC, a brief **Undo** bar lets you restore it locally if you clicked by mistake.
 5. Click a notification card on your PC while `Elevated` is active (on Android 11+) to open that phone app directly on your PC in its own `app window`. On Android 12 or newer, the window opens on the notification's own conversation or screen, as tapping it on the phone would, and a notification that a tap would clear is cleared from the phone. If that app's window is already open, the notification opens in it and the window comes to the front. When the app can't open it in the window (the notification is gone from the phone, or Android doesn't allow it), the window shows the app's start screen.
 
+### Badge on the App Icon
+
+The count of texts you haven't read here and missed calls you haven't looked at, for every paired phone together, shows on NectarLink's icons so you can tell something's waiting without opening it:
+
+- **macOS:** a number on the Dock icon and beside the menu bar icon. While something is live in the menu bar (a call, a transfer), that shows instead.
+- **Windows:** a red dot on the taskbar button and on the tray icon.
+- **Linux:** a red dot on the tray icon, and a number on the launcher entry in docks that show Unity launcher badges (GNOME's Dash to Dock, KDE Plasma's task manager). Stock GNOME has neither, and shows nothing there.
+
+It counts the same texts and calls as the rail's badges, and clears as you read them. Turn it off with **Badge on the app icon** in **Settings › Notifications**. It's on by default.
+
 ### Replying Inline and Running Notification Actions
 
 1. When a notification supports direct reply (such as a chat message or email), click **Reply** on the notification card in the app or type directly into the Windows notification popup.
@@ -66,8 +76,8 @@ When an incoming notification or SMS contains a 4-to-8-digit one-time verificati
 
 If you accidentally swipe away an alert on your phone or want to check a notification from earlier in the day:
 
-1. In the **Notifications** card on PC Home, switch the filter from **Active** to **History**.
-2. NectarLink displays dismissed notifications from the last day by default (up to 300 items; longer if you choose, see below), complete with search filtering by app name or text.
+1. In the **Notifications** card on PC Home, click **History** (the clock). It shows once something was dismissed.
+2. NectarLink displays dismissed notifications from the last day by default (longer if you choose, see below), with a search by app or text.
 3. You can clear the history at any time, turn it off, or choose how long it stays (1 day to 30 days) in **Settings › Storage and privacy**.
 
 ### Forwarding PC Notifications to Your Phone (Optional)
@@ -90,7 +100,9 @@ Your phone can keep its notifications from a PC while you're away from it, so th
    - **On the same network**: near while the phone reaches the PC on your local network or a USB cable. Works on any phone and PC.
    - **At the desk**: like the same room, but closer. Tap **Measure where I sit** with the phone where you usually keep it.
 
-While you're away, the PC's Home says **Notifications held while <phone> is away**, and pop-ups already on screen go. Nothing is lost: when you're back, the feed fills in with what's on the phone, without pop-ups. If the phone **can't tell** whether it's near (Bluetooth off on the phone, no permission, or the PC isn't sending its signal), it counts as away and says why on both devices. **I'm at <PC>** on the phone counts as near for an hour.
+While you're away, the PC's Home says **Notifications held while <phone> is away**, and pop-ups already on screen go. New texts, calls and photos stay on the phone the same way: the PC still shows older ones. Nothing is lost: when you're back, the feed, **Messages**, **Calls** and **Photos** fill in with what's on the phone, without pop-ups.
+
+The other switch there, **Mirroring and control only while I'm near**, also covers photos, sending texts and calling from the PC. If the phone **can't tell** whether it's near (Bluetooth off on the phone, no permission, or the PC isn't sending its signal), it counts as away and says why on both devices. **I'm at <PC>** on the phone counts as near for an hour.
 
 On the PC, **Settings › Notifications › Don't receive while your phone is away** shows what the phone is set to. Only the phone can change it; **Ask on phone** opens the setting there.
 
@@ -98,11 +110,10 @@ On the PC, **Settings › Notifications › Don't receive while your phone is aw
 
 All notification settings live in **Settings › Notifications** (and **Settings › Clipboard** / **Settings › Storage and privacy**) on the PC:
 
-- **Follow phone Do not disturb** (`Settings › Notifications`, default: **Off**): When turned on, your PC silences popup toasts whenever your phone is in Do Not Disturb mode. Notifications still arrive quietly in the NectarLink feed so you can read them when you want. Incoming calls (phone calls and calls in apps like Telegram) follow your phone the same way: a call your phone's Do Not Disturb lets through, such as a starred contact or a repeat caller if you allow those, still pops up on the PC, and the rest only show on Home and in your missed calls.
+- **Follow the phone's Do Not Disturb** (`Settings › Notifications`, default: **Off**): When turned on, your PC silences popup toasts whenever your phone is in Do Not Disturb mode. Notifications still arrive quietly in the NectarLink feed so you can read them when you want. Incoming calls (phone calls and calls in apps like Telegram) follow your phone the same way: a call your phone's Do Not Disturb lets through, such as a starred contact or a repeat caller if you allow those, still pops up on the PC, and the rest only show on Home and in your missed calls.
 - **Badge counts** (`Settings › Notifications`, default: **New since you looked**): What the badge on **Notifications** in the left rail counts. **New since you looked** counts what came since you last opened **Notifications** or a notification; **Everything on the phone** counts every notification still on the phone that you can clear.
 - **Keep pop-ups paused after a restart** (`Settings › Notifications`, default: **Off**): **Pause pop-ups** on Home normally lasts until NectarLink quits. With this on, it stays paused through restarts until you press **Resume pop-ups**.
 - **Media during notification sounds** (`Settings › Notifications`, default: **Nothing**): When a notification makes a sound on your phone, music or video playing on the PC pauses (**Pause**) or its volume goes down to a quarter (**Lower the volume**), and comes back a moment after the last sound. The phone only says so for notifications that really made a sound: not silent ones, not ones Do Not Disturb holds back, and not while the ringer is on vibrate or silent. During a call, **Media during calls** decides instead. The PC only does it for notifications it would pop up, so an app set to **No pop-ups**, paused pop-ups and **Quiet while this PC is locked** leave the media alone. Needs Android 10 or later on the phone.
-- **Notification profile on Home**: From the Phone Controls card on PC Home, you can switch your phone's notification profile between **All**, **Priority only** (Do Not Disturb), and **Silent**.
 - **Forward PC notifications** (`Settings › Notifications`, default: **Off**): Sends the PC's alerts to connected phones. On Linux that's other apps' notifications; on Windows and macOS only your automations' alerts (see above).
 - **Disconnect alerts** (`Settings › Notifications`, default: **Off**): Shows a notification on this PC when a connected phone disconnects and stays disconnected for 5 seconds, so brief reconnect blips and quitting NectarLink stay quiet. Reconnecting clears the notification.
 - **Quiet hours** (`Settings › Notifications`): Opens Windows **System › Notifications** settings so you can configure automatic Focus / Do Not Disturb schedules on Windows 11.

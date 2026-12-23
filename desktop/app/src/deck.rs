@@ -36,6 +36,9 @@ struct RuntimeState {
     state: DeckState,
     path: Option<PathBuf>,
     last_mtime: Option<SystemTime>,
+    /// The user's layout couldn't be read, so the default shows. It isn't
+    /// saved over; it's read again before the first edit.
+    unread: bool,
 }
 
 static DECK: Mutex<Option<RuntimeState>> = Mutex::new(None);
@@ -128,7 +131,13 @@ pub fn init(data_dir: &Path) {
         let _ = default.save(&path);
     }
     let mut mtime = file_mtime(&path);
-    let config = load_config(&path, &mut mtime);
+    let read = load_config(&path, &mut mtime);
+    let unread = read.is_none();
+    if unread {
+        // So a later look at the file finds it new.
+        mtime = None;
+    }
+    let config = read.unwrap_or_else(DeckConfig::default_deck);
     let initial_state = DeckState {
         volume: 50,
         muted: false,
@@ -143,7 +152,8 @@ pub fn init(data_dir: &Path) {
     let wire_layout = phone_layout(&config, platform::shell::can_screen_off());
     {
         let mut guard = lock(&DECK);
-        *guard = Some(RuntimeState { config, state: initial_state, path: Some(path), last_mtime: mtime });
+        *guard =
+            Some(RuntimeState { config, state: initial_state, path: Some(path), last_mtime: mtime, unread });
     }
     core_host::host().hub.update(|_| Changes::DECK);
 
@@ -174,7 +184,10 @@ pub fn init(data_dir: &Path) {
         }
         // Windows reports audio changes as they happen; the poll only
         // picks up edits to deck.json while the Deck page is open.
-        platform::audio::watch(|| core_host::spawn(refresh_live_state()));
+        platform::audio::watch(|| {
+            crate::speakers::devices_changed();
+            core_host::spawn(refresh_live_state());
+        });
         // Wi-Fi and Bluetooth switched on the PC itself, now and then (#636):
         // only while someone can see them (the Deck page, or a phone's Deck).
         // macOS doesn't report the radios yet, so nothing to look at there.
@@ -251,19 +264,22 @@ pub fn init(data_dir: &Path) {
     });
 }
 
-fn load_config(path: &Path, mtime: &mut Option<SystemTime>) -> DeckConfig {
-    let config = DeckConfig::load(path);
-    let Some(migrated) = migrate_tile_ids(&config) else { return config };
+/// The layout in `path`; `None` while something holds the file.
+fn load_config(path: &Path, mtime: &mut Option<SystemTime>) -> Option<DeckConfig> {
+    let config = DeckConfig::load_if_readable(path)
+        .inspect_err(|e| tracing::warn!(error = %e, "can't read deck.json; it's left as it is"))
+        .ok()?;
+    let Some(migrated) = migrate_tile_ids(&config) else { return Some(config) };
     if file_mtime(path) != *mtime {
-        return config;
+        return Some(config);
     }
     // Phones can keep these IDs across connections. Only advertise them once saved.
     if let Err(e) = migrated.save(path) {
         tracing::warn!(error = %e, "failed to save migrated Deck tile IDs");
-        return config;
+        return Some(config);
     }
     *mtime = file_mtime(path);
-    migrated
+    Some(migrated)
 }
 
 fn reload_from_disk_if_modified() {
@@ -275,8 +291,9 @@ fn reload_from_disk_if_modified() {
         if mtime.is_none() || mtime == rt.last_mtime {
             return;
         }
-        let fresh = load_config(path, &mut mtime);
+        let Some(fresh) = load_config(path, &mut mtime) else { return };
         rt.last_mtime = mtime;
+        rt.unread = false;
         if fresh == rt.config {
             return;
         }
@@ -429,7 +446,19 @@ fn commit_config(mutate: impl FnOnce(&mut DeckConfig)) {
             state: sample_live_state(),
             path: Some(core_host::host().data_dir.join(FILE_NAME)),
             last_mtime: None,
+            unread: false,
         });
+        if rt.unread
+            && let Some(path) = &rt.path
+        {
+            let mut mtime = file_mtime(path);
+            // The edit goes on the user's own layout, not on the default that
+            // stood in for it, or nowhere.
+            let Some(config) = load_config(path, &mut mtime) else { return };
+            rt.config = config;
+            rt.last_mtime = mtime;
+            rt.unread = false;
+        }
         mutate(&mut rt.config);
         if let Some(clean) = rt.config.clone().sanitized() {
             rt.config = clean;
@@ -481,14 +510,7 @@ pub fn handle_set_audio(peer: &DeviceId, volume: Option<u8>, muted: Option<bool>
             // Everything the PC plays, a call's other side too, would go to the
             // phone: one this PC hasn't allowed asks here first. Stopping never asks.
             if on && !crate::settings::pc_audio_phones().contains(&peer.to_string()) {
-                core_host::host().hub.update(|s| {
-                    if s.pc_audio_prompt == Some(*peer) {
-                        return Changes::NONE;
-                    }
-                    s.pc_audio_prompt = Some(*peer);
-                    Changes::REMOTE
-                });
-                crate::bridge::app::request_activation();
+                core_host::host().hub.update(|s| s.ask(*peer, crate::state::AskKind::Sound, None));
                 return Ok(());
             }
             play_on_phone(on.then_some(*peer));
@@ -529,7 +551,12 @@ pub fn handle_set_audio_by_keys(
 pub fn play_on_phone(phone: Option<DeviceId>) {
     let on = phone.is_some();
     crate::pc_audio_stream::set_target(phone);
-    crate::pc_audio_stream::set_enabled(on);
+    if on {
+        crate::pc_audio_stream::set_enabled(true);
+    } else {
+        // Silent there now, also for a phone that watches with sound.
+        crate::pc_audio_stream::stop();
+    }
     let _ =
         crate::settings::Settings::update(&core_host::host().data_dir, |s| s.stream_pc_audio_to_phone = on);
     crate::settings::set_stream_pc_audio_to_phone(on);

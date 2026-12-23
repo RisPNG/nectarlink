@@ -2,8 +2,9 @@
 //! The chat between two paired devices (#698, docs/protocol/chat.md): notes
 //! typed on one show on the other, beside the files, links and clips they
 //! already share. Each note is a timeline entry of kind `message`, its text
-//! in `detail` and `chat:<id>` in `ref_id`, so history, search and the
-//! timeline's retention apply to it as to everything else shared.
+//! in `detail` and `chat:<id>` in `ref_id`, so history and search
+//! apply to it as to everything else shared. Clearing the timeline and its
+//! limits leave notes: they have their own.
 //!
 //! A note is changed only by the device that wrote it, and deleted by
 //! either; both act only on notes of the chat with the device that asks.
@@ -54,6 +55,12 @@ pub(crate) async fn handle(shared: &Arc<Shared>, session: &Arc<Session>, env: &E
             let note: ChatMessage = env.body()?;
             let reply = if !note.is_valid() {
                 Envelope::error(ErrorCode::BadMessage, "invalid chat note")
+            } else if !shared.remote.lock().unwrap_or_else(|e| e.into_inner()).allow_noticed(
+                peer,
+                crate::remote::Noticed::Note,
+                std::time::Instant::now(),
+            ) {
+                Envelope::error(ErrorCode::Busy, "too many notes at once")
             } else {
                 // Sent again after a lost reply: it's here already.
                 if !shared.store.chat_note_exists(&peer, &ref_id(&note.id))? {

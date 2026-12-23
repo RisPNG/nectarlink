@@ -125,7 +125,10 @@ fn proximity_settings_and_phone_toggles_round_trip() {
             wifi: true,
             bluetooth: false,
             location: Some(true),
-            keep_sound_on_phone: None,
+            ring_volume: Some(70),
+            notification_volume: Some(50),
+            alarm_volume: Some(90),
+            auto_brightness: Some(true),
         },
         PhoneToggles {
             dnd: false,
@@ -136,7 +139,10 @@ fn proximity_settings_and_phone_toggles_round_trip() {
             wifi: false,
             bluetooth: true,
             location: None,
-            keep_sound_on_phone: None,
+            ring_volume: None,
+            notification_volume: None,
+            alarm_volume: None,
+            auto_brightness: None,
         },
     ]);
 }
@@ -199,6 +205,7 @@ fn device_info_and_battery_round_trip_when_already_clean() {
             wifi_bars: Some(4),
             unplug_at: Some(80),
             plug_in_at: Some(20),
+            saver: true,
         },
         Battery {
             level: 5,
@@ -210,6 +217,7 @@ fn device_info_and_battery_round_trip_when_already_clean() {
             wifi_bars: None,
             unplug_at: None,
             plug_in_at: None,
+            saver: false,
         },
     ]);
 }
@@ -222,16 +230,18 @@ fn what_the_app_sends_is_cleaned_on_the_way_in() {
         plugged: Some("toaster".into()),
         full_in: Some(30),
         cell_bars: Some(9),
-        cell_type: None,
+        cell_type: Some("  5G\n".into()),
         wifi_bars: Some(7),
         unplug_at: None,
         plug_in_at: None,
+        saver: false,
     };
     let clean = round_trip::<_, core::Battery>(wild);
     assert_eq!(clean.level, 100);
     assert_eq!(clean.plugged, None);
     assert_eq!(clean.full_in, None, "no time to full while not charging");
     assert_eq!((clean.cell_bars, clean.wifi_bars), (Some(4), Some(4)));
+    assert_eq!(clean.cell_type.as_deref(), Some("5G"));
 
     let info = DeviceInfo {
         name: "Pixel 9".into(),
@@ -270,6 +280,8 @@ fn notifications_round_trip_with_live_items_and_conversations() {
     };
     let conversation = NotificationConversation {
         v: 1,
+        id: None,
+        unnamed: false,
         title: "Family".into(),
         group: true,
         avatar: Some(vec![9, 9]),
@@ -437,6 +449,11 @@ fn queue_statuses_and_pairing_failures_keep_their_reasons() {
     assert_eq!(PairingFailure::from(F::Unreachable), PairingFailure::Unreachable);
     assert_eq!(PairingFailure::from(F::NotPairing), PairingFailure::NotPairing);
     assert_eq!(PairingFailure::from(F::Other("x".into())), PairingFailure::Other { message: "x".into() });
+    use nectarlink_core::PairingUnreached as U;
+    assert_eq!(PairingUnreached::from(U::NoNetwork), PairingUnreached::NoNetwork);
+    assert_eq!(PairingUnreached::from(U::OtherNetwork), PairingUnreached::OtherNetwork);
+    assert_eq!(PairingUnreached::from(U::ShutOut), PairingUnreached::ShutOut);
+    assert_eq!(PairingUnreached::from(U::NoAnswer), PairingUnreached::NoAnswer);
 }
 
 #[test]
@@ -541,7 +558,6 @@ fn records_for_the_app_keep_every_field() {
         duration_secs: 0,
         ref_id: Some("t:1".into()),
         clip_available: false,
-        image_data_url: None,
     });
     assert_eq!(
         timeline,
@@ -678,6 +694,7 @@ fn an_exception_in_the_app_maps_to_a_safe_failure() {
     );
     assert_eq!(MediaFailure::from(unexpected()), MediaFailure::Failed { reason: "boom".into() });
     assert_eq!(StorageFailure::from(unexpected()), StorageFailure::Failed { reason: "boom".into() });
+    assert_eq!(ReadFailure::from(unexpected()), ReadFailure::Failed { reason: "boom".into() });
 }
 
 #[test]

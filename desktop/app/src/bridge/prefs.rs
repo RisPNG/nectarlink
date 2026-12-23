@@ -4,14 +4,7 @@
 #![allow(clippy::too_many_arguments)]
 
 use crate::i18n::tr;
-use std::{
-    path::PathBuf,
-    pin::Pin,
-    sync::{
-        Mutex,
-        atomic::{AtomicU64, Ordering},
-    },
-};
+use std::{path::PathBuf, pin::Pin};
 
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::{QString, QUrl};
@@ -22,6 +15,16 @@ use crate::{
 };
 
 pub use super::deck::DeckControllerRust;
+
+mod codecs;
+mod folders;
+mod init;
+mod saving;
+mod transfer;
+
+use codecs::*;
+use folders::*;
+use saving::*;
 
 #[cxx_qt::bridge]
 pub mod qobject {
@@ -50,10 +53,18 @@ pub mod qobject {
         #[qproperty(QString, fluent_backdrop, cxx_name = "fluentBackdrop")]
         /// Hive's comb breathes and pulses.
         #[qproperty(bool, comb_motion)]
+        /// Animations step at the screen's own refresh rate.
+        #[qproperty(bool, smooth_motion)]
+        /// A device's battery on its button in the sidebar (#1019).
+        #[qproperty(bool, battery_on_devices)]
+        /// What setup turned off for the first phone that pairs, with commas between.
+        #[qproperty(QString, first_phone_off, cxx_name = "firstPhoneOff")]
         #[qproperty(bool, close_to_tray)]
         /// The user has said what closing the window does; the first close
         /// asks until then (#814).
         #[qproperty(bool, close_choice_made)]
+        /// Hide NectarLink's system tray (or menu bar) icon (#1514).
+        #[qproperty(bool, hide_tray_icon, cxx_name = "hideTrayIcon")]
         /// The tray icon in one colour, matching the taskbar.
         #[qproperty(bool, tray_one_colour, cxx_name = "trayOneColour")]
         /// What left-clicking the tray icon does (a `TrayClickAction` key).
@@ -98,6 +109,10 @@ pub mod qobject {
         #[qproperty(bool, suggest_clipboard_actions)]
         /// Copy one-time codes from phone notifications and SMS automatically.
         #[qproperty(bool, auto_copy_otp)]
+        /// Open a text or call notification clicked in the app's list in Messages or Calls.
+        #[qproperty(bool, open_notifications_in_app, cxx_name = "openNotificationsInApp")]
+        /// Show the count of unread texts and missed calls on the app's icons.
+        #[qproperty(bool, app_icon_badge, cxx_name = "appIconBadge")]
         /// Take an automatically copied code off the clipboard after 45 seconds.
         #[qproperty(bool, clear_copied_otp, cxx_name = "clearCopiedOtp")]
         /// Mark a text conversation read on the phone when it's read here.
@@ -115,6 +130,7 @@ pub mod qobject {
         /// Mute this PC while a phone plays its sound (#1082): Stream PC audio
         /// to phone, Play on phone or Sound on phone.
         #[qproperty(bool, mute_while_watched, cxx_name = "muteWhileWatched")]
+        #[qproperty(bool, boost_phone_speaker, cxx_name = "boostPhoneSpeaker")]
         #[qproperty(i32, pc_screen_resolution)]
         #[qproperty(i32, pc_screen_fps, cxx_name = "pcScreenFps")]
         /// This PC's name on other devices, or "" for its hostname (#648).
@@ -189,10 +205,8 @@ pub mod qobject {
         #[qproperty(i32, battery_low_threshold)]
         /// How much of a phone's sound is held before it plays, in ms.
         #[qproperty(i32, phone_sound_buffer_ms)]
-        /// The playback endpoint for phone sound; empty means system default.
-        #[qproperty(QString, phone_sound_output, cxx_name = "phoneSoundOutput")]
-        #[qproperty(i32, phone_app_outputs_revision, cxx_name = "phoneAppOutputsRevision")]
-        /// Goes up when an app is pinned or unpinned, so Apps reads the pins again.
+        /// Goes up when an app is pinned or unpinned, hidden or shown again, or
+        /// turned-off apps are hidden or shown, so Apps reads them again.
         #[qproperty(i32, pins_revision, cxx_name = "pinsRevision")]
         /// The devices pinned to the sidebar (#873): a JSON list of device
         /// IDs, in the user's order. Changed with `setRailPinned` and
@@ -204,6 +218,9 @@ pub mod qobject {
         #[qproperty(QString, rail_pages, cxx_name = "railPages")]
         /// Whether the sidebar page order differs from the default.
         #[qproperty(bool, rail_pages_custom, cxx_name = "railPagesCustom")]
+        /// The movable pages hidden from the sidebar (#1608): a JSON list of
+        /// page keys. Changed with `setRailPageHidden`.
+        #[qproperty(QString, hidden_rail_pages, cxx_name = "hiddenRailPages")]
         /// How big the app draws, in percent. Takes effect after a restart.
         #[qproperty(i32, ui_scale)]
         /// How big text draws, in percent, on top of `ui_scale` (#733): 100, 112 or 125.
@@ -212,6 +229,8 @@ pub mod qobject {
         #[qproperty(QString, font_family, cxx_name = "fontFamily")]
         /// How text is drawn (#785): "auto", "sharp" or "smooth".
         #[qproperty(QString, text_rendering, cxx_name = "textRendering")]
+        /// Reduce motion (#1605): "system" follows the desktop, "on" or "off".
+        #[qproperty(QString, reduce_motion, cxx_name = "reduceMotion")]
         /// What the phone picture on Home shows: "theme", "wallpaper" (each
         /// phone's own) or "custom" (see PhonePicture).
         #[qproperty(QString, phone_picture, cxx_name = "phonePicture")]
@@ -256,6 +275,16 @@ pub mod qobject {
         #[qproperty(bool, type_otp_hotkey_on, cxx_name = "typeOtpHotkeyOn")]
         /// Its keys (e.g. `"Ctrl+Alt+O"`).
         #[qproperty(QString, type_otp_hotkey, cxx_name = "typeOtpHotkey")]
+        /// The global hotkeys for the phone beside this PC (`beside_shortcuts`),
+        /// empty until set: the mouse to it and back, that side on or off
+        /// (Windows), and locking the phone (Windows and Linux).
+        #[qproperty(QString, beside_switch_hotkey, cxx_name = "besideSwitchHotkey")]
+        #[qproperty(QString, beside_left_hotkey, cxx_name = "besideLeftHotkey")]
+        #[qproperty(QString, beside_right_hotkey, cxx_name = "besideRightHotkey")]
+        #[qproperty(QString, lock_phone_hotkey, cxx_name = "lockPhoneHotkey")]
+        /// The global shortcuts Windows refused because another app has
+        /// them, one a line. Not a setting.
+        #[qproperty(QString, taken_hotkeys)]
         /// AI agents may use NectarLink (MCP, the CLI, the v2 API). Off by default.
         #[qproperty(bool, agent_access_enabled)]
         /// Every agent is read-only.
@@ -370,6 +399,9 @@ pub mod qobject {
         #[qproperty(QString, folder_sync_rules_json)]
         /// JSON array of configured `AutomationRule` items.
         #[qproperty(QString, automation_rules_json)]
+        /// The global shortcuts as the desktop has them, where it keeps the keys
+        /// (Wayland): `{"keys":{"shelf":"Ctrl+Alt+S"},"canChange":true}`, else empty.
+        #[qproperty(QString, desktop_shortcuts_json)]
         /// Identifier or name of the monitor where the main window was last placed.
         #[qproperty(QString, window_screen)]
         /// Whether a saved main window `(x, y)` position exists.
@@ -398,21 +430,6 @@ pub mod qobject {
         #[qproperty(bool, home_can_redo, cxx_name = "homeCanRedo")]
         type Preferences = super::PreferencesRust;
 
-        #[qinvokable]
-        #[cxx_name = "choosePhoneSoundOutput"]
-        fn choose_phone_sound_output(self: Pin<&mut Preferences>, output: &QString);
-        #[qinvokable]
-        #[cxx_name = "phoneAppOutputs"]
-        fn phone_app_outputs(self: &Preferences, device: &QString) -> QString;
-        #[qinvokable]
-        #[cxx_name = "choosePhoneAppOutput"]
-        fn choose_phone_app_output(
-            self: Pin<&mut Preferences>,
-            device: &QString,
-            package: &QString,
-            output: &QString,
-            inherit: bool,
-        ) -> bool;
         /// Resets the setup walkthrough to step 0 and opens it again.
         #[qinvokable]
         fn restart_walkthrough(self: Pin<&mut Preferences>);
@@ -534,11 +551,6 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "validateIgnorePatterns"]
         fn validate_ignore_patterns(self: &Preferences, patterns: &QString) -> QString;
-        /// Where a phone folder could go on this PC (the user's Pictures,
-        /// Music, Videos or Documents), for the Add folder sheet.
-        #[qinvokable]
-        #[cxx_name = "suggestedSyncFolder"]
-        fn suggested_sync_folder(self: &Preferences, phone_folder: &QString) -> QString;
         /// The local path of a folder the picker chose (a `file:` URL), or empty.
         #[qinvokable]
         #[cxx_name = "localFolder"]
@@ -564,10 +576,6 @@ pub mod qobject {
             ignore_patterns: &QString,
             include_dotfiles: bool,
         );
-        /// `base` with the phone folder's name added, for "Keep each folder's name".
-        #[qinvokable]
-        #[cxx_name = "pcFolderKeepingName"]
-        fn pc_folder_keeping_name(self: &Preferences, base: &QString, phone_folder: &QString) -> QString;
         /// Enables or disables a folder sync rule by ID.
         #[qinvokable]
         fn set_folder_sync_rule_enabled(self: Pin<&mut Preferences>, rule_id: &QString, enabled: bool);
@@ -586,6 +594,9 @@ pub mod qobject {
             action: &QString,
             param: &QString,
         );
+        /// Adds the automation rule Settings' editor made, as JSON.
+        #[qinvokable]
+        fn save_automation_rule(self: Pin<&mut Preferences>, rule: &QString);
         /// Removes an automation rule by ID.
         #[qinvokable]
         fn remove_automation_rule(self: Pin<&mut Preferences>, rule_id: &QString);
@@ -610,6 +621,20 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "setClipboardExcludedAppMode"]
         fn set_clipboard_excluded_app_mode(self: Pin<&mut Preferences>, exe: &QString, mode: &QString);
+        /// Reads [`desktop_shortcuts_json`] again, as Settings shows it.
+        #[qinvokable]
+        fn refresh_desktop_shortcuts(self: Pin<&mut Preferences>);
+        /// Opens the desktop's own page to change them.
+        #[qinvokable]
+        fn change_desktop_shortcuts(self: &Preferences);
+        /// Whether this PC can tell if someone is using it, which "Lock PC when
+        /// phone moves away" needs.
+        #[qinvokable]
+        fn can_tell_if_used(self: &Preferences) -> bool;
+        /// Makes an automation rule run for one phone (its device ID), or for any with "".
+        #[qinvokable]
+        fn set_automation_rule_device(self: Pin<&mut Preferences>, rule_id: &QString, device: &QString);
+
         /// Enables or disables an automation rule by ID.
         #[qinvokable]
         fn set_automation_rule_enabled(self: Pin<&mut Preferences>, rule_id: &QString, enabled: bool);
@@ -621,6 +646,43 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "setAppPinned"]
         fn set_app_pinned(self: Pin<&mut Preferences>, device_id: &QString, pkg: &QString, on: bool);
+        /// Moves a pinned app to where another one is (#1623).
+        #[qinvokable]
+        #[cxx_name = "movePinnedApp"]
+        fn move_pinned_app(self: Pin<&mut Preferences>, device_id: &QString, key: &QString, to: &QString);
+        /// Saves the preferences to a settings file (#1607), from a picker's
+        /// `file:` URL; whether it did. Says so either way.
+        #[qinvokable]
+        #[cxx_name = "exportSettings"]
+        fn export_settings(self: &Preferences, url: &QString) -> bool;
+        /// What importing the settings file at a picker's URL would do, as
+        /// JSON `{ ok, error, applied, changed, skipped, excluded }`, without
+        /// changing anything (#1607).
+        #[qinvokable]
+        #[cxx_name = "checkSettingsFile"]
+        fn check_settings_file(self: &Preferences, url: &QString) -> QString;
+        /// Imports the settings file at a picker's URL (#1607): its valid keys
+        /// apply, the rest stay as they are. Says how it went; the same JSON
+        /// as `checkSettingsFile`.
+        #[qinvokable]
+        #[cxx_name = "importSettings"]
+        fn import_settings(self: Pin<&mut Preferences>, url: &QString) -> QString;
+        /// A phone's apps hidden from Apps (#1606) as a JSON list of app keys.
+        #[qinvokable]
+        #[cxx_name = "hiddenApps"]
+        fn hidden_apps(self: &Preferences, device_id: &QString) -> QString;
+        /// Hides an app from Apps, or shows it again (#1606).
+        #[qinvokable]
+        #[cxx_name = "setAppHidden"]
+        fn set_app_hidden(self: Pin<&mut Preferences>, device_id: &QString, key: &QString, on: bool);
+        /// Whether a phone's Apps page leaves out turned-off apps (#1606).
+        #[qinvokable]
+        #[cxx_name = "hideOffApps"]
+        fn hide_off_apps(self: &Preferences, device_id: &QString) -> bool;
+        /// Leaves turned-off apps out of a phone's Apps page, or shows them (#1606).
+        #[qinvokable]
+        #[cxx_name = "setHideOffApps"]
+        fn set_hide_off_apps(self: Pin<&mut Preferences>, device_id: &QString, on: bool);
         /// Pins a device to the sidebar (last), or unpins it (#873).
         #[qinvokable]
         #[cxx_name = "setRailPinned"]
@@ -641,6 +703,11 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "resetRailPages"]
         fn reset_rail_pages(self: Pin<&mut Preferences>);
+        /// Hides a sidebar page, or shows it again (#1608). Home and Settings
+        /// always stay.
+        #[qinvokable]
+        #[cxx_name = "setRailPageHidden"]
+        fn set_rail_page_hidden(self: Pin<&mut Preferences>, page: &QString, hidden: bool);
         /// Sets or clears a custom nickname for a device.
         #[qinvokable]
         fn set_nickname(self: Pin<&mut Preferences>, device_id: &QString, nickname: &QString);
@@ -800,8 +867,12 @@ pub struct PreferencesRust {
     backdrop: bool,
     fluent_backdrop: QString,
     comb_motion: bool,
+    smooth_motion: bool,
+    battery_on_devices: bool,
+    first_phone_off: QString,
     close_to_tray: bool,
     close_choice_made: bool,
+    hide_tray_icon: bool,
     tray_one_colour: bool,
     tray_left_click: QString,
     tray_double_click: QString,
@@ -824,6 +895,8 @@ pub struct PreferencesRust {
     offline_clipboard_retry: QString,
     suggest_clipboard_actions: bool,
     auto_copy_otp: bool,
+    open_notifications_in_app: bool,
+    app_icon_badge: bool,
     clear_copied_otp: bool,
     mark_read_on_phone: bool,
     show_chat_apps_in_messages: bool,
@@ -832,6 +905,7 @@ pub struct PreferencesRust {
     exclusive_playback: bool,
     discord_presence: bool,
     mute_while_watched: bool,
+    boost_phone_speaker: bool,
     pc_screen_resolution: i32,
     pc_screen_fps: i32,
     own_name: QString,
@@ -872,8 +946,6 @@ pub struct PreferencesRust {
     battery_full_threshold: i32,
     battery_low_threshold: i32,
     phone_sound_buffer_ms: i32,
-    phone_sound_output: QString,
-    phone_app_outputs_revision: i32,
     pins_revision: i32,
     home_layout_revision: i32,
     home_can_undo: bool,
@@ -886,10 +958,12 @@ pub struct PreferencesRust {
     rail_devices: QString,
     rail_pages: QString,
     rail_pages_custom: bool,
+    hidden_rail_pages: QString,
     ui_scale: i32,
     text_size: i32,
     font_family: QString,
     text_rendering: QString,
+    reduce_motion: QString,
     phone_picture: QString,
     default_native_text: bool,
     system_font: QString,
@@ -900,6 +974,8 @@ pub struct PreferencesRust {
     ring_sound_missing: bool,
     received_folder: QString,
     received_pick: u64,
+    /// The same for the recordings folder.
+    recordings_pick: u64,
     received_folder_is_default: bool,
     received_folder_unavailable: bool,
     timeline_retention_days: i32,
@@ -912,6 +988,11 @@ pub struct PreferencesRust {
     shelf_geometry: QString,
     type_otp_hotkey_on: bool,
     type_otp_hotkey: QString,
+    beside_switch_hotkey: QString,
+    beside_left_hotkey: QString,
+    beside_right_hotkey: QString,
+    lock_phone_hotkey: QString,
+    taken_hotkeys: QString,
     agent_access_enabled: bool,
     agent_read_only: bool,
     local_api_enabled: bool,
@@ -976,6 +1057,7 @@ pub struct PreferencesRust {
     community_prompt_at: u64,
     folder_sync_rules_json: QString,
     automation_rules_json: QString,
+    desktop_shortcuts_json: QString,
     window_screen: QString,
     has_window_position: bool,
     window_x: i32,
@@ -995,1016 +1077,54 @@ pub struct PreferencesRust {
     custom_recordings_folder: Option<PathBuf>,
     /// The picked ring sound (`None` means the default sound).
     ring_sound: Option<PathBuf>,
+    /// The settings this object last handed to the settings writer (at
+    /// first, what it started from): a save hands over what changed since.
+    saved_base: Option<Settings>,
 }
 
 impl cxx_qt::Initialize for qobject::Preferences {
     fn initialize(mut self: Pin<&mut Self>) {
-        let settings = Settings::load(&core_host::host().data_dir);
-        settings.apply_runtime();
-        self.as_mut().set_theme(QString::from(settings.theme.name()));
-        self.as_mut().set_seed(QString::from(&settings.seed));
-        self.as_mut().set_color_mode(QString::from(match settings.color_mode {
-            ColorMode::System => "system",
-            ColorMode::Light => "light",
-            ColorMode::Dark => "dark",
-        }));
-        self.as_mut().set_amoled(settings.amoled);
-        self.as_mut().set_backdrop(settings.backdrop);
-        self.as_mut().set_fluent_backdrop(QString::from(&settings.fluent_backdrop));
-        self.as_mut().set_comb_motion(settings.comb_motion);
-        self.as_mut().set_close_to_tray(settings.close_to_tray);
-        self.as_mut().set_close_choice_made(settings.close_choice_made);
-        self.as_mut().set_tray_one_colour(settings.tray_one_colour);
-        self.as_mut().set_tray_left_click(QString::from(&settings.tray_left_click));
-        self.as_mut().set_tray_double_click(QString::from(&settings.tray_double_click));
-        self.as_mut().set_tray_middle_click(QString::from(&settings.tray_middle_click));
-        self.as_mut().set_tray_middle_double_click(QString::from(&settings.tray_middle_double_click));
-        self.as_mut().set_tray_wheel(QString::from(&settings.tray_wheel));
-        self.as_mut().set_tray_hover(QString::from(&settings.tray_hover));
-        self.as_mut().set_media_tray(settings.media_tray);
-        self.as_mut().set_media_tray_keep(settings.media_tray_keep);
-        self.as_mut().set_media_tray_hover(QString::from(&settings.media_tray_hover));
-        self.as_mut().set_media_tray_left_click(QString::from(&settings.media_tray_left_click));
-        self.as_mut().set_media_tray_double_click(QString::from(&settings.media_tray_double_click));
-        self.as_mut().set_media_tray_middle_click(QString::from(&settings.media_tray_middle_click));
-        self.as_mut()
-            .set_media_tray_middle_double_click(QString::from(&settings.media_tray_middle_double_click));
-        self.as_mut().set_detailed_log(settings.detailed_log);
-        self.as_mut().set_local_contacts_system(settings.local_contacts_system);
-        self.as_mut().set_auto_clipboard(settings.auto_clipboard);
-        crate::clipboard::set_auto_send(settings.auto_clipboard);
-        self.as_mut().set_clipboard_history(settings.clipboard_history);
-        crate::clipboard::set_history_enabled(settings.clipboard_history);
-        self.as_mut().set_clipboard_move_to_top(settings.clipboard_move_to_top);
-        crate::clipboard::set_move_to_top(settings.clipboard_move_to_top);
-        let offline_retry =
-            crate::settings::normalize_offline_clipboard_retry(&settings.offline_clipboard_retry);
-        self.as_mut().set_offline_clipboard_retry(QString::from(offline_retry));
-        crate::clipboard::set_offline_retry(offline_retry);
-        self.as_mut().set_suggest_clipboard_actions(settings.suggest_clipboard_actions);
-        crate::clipboard::set_suggest_actions(settings.suggest_clipboard_actions);
-        self.as_mut().set_auto_copy_otp(settings.auto_copy_otp);
-        crate::notifications::set_auto_copy_otp(settings.auto_copy_otp);
-        self.as_mut().set_clear_copied_otp(settings.clear_copied_otp);
-        crate::otp::set_clear_copied(settings.clear_copied_otp);
-        self.as_mut().set_mark_read_on_phone(settings.mark_read_on_phone);
-        crate::messages::set_mark_read_on_phone(settings.mark_read_on_phone);
-        self.as_mut().set_show_chat_apps_in_messages(settings.show_chat_apps_in_messages);
-        crate::messages::set_show_chat_apps(settings.show_chat_apps_in_messages);
-        self.as_mut().set_call_media(QString::from(&settings.call_media));
-        self.as_mut().set_call_media_skip_quiet(settings.call_media_skip_quiet);
-        self.as_mut().set_exclusive_playback(settings.exclusive_playback);
-        crate::media::set_exclusive_playback(settings.exclusive_playback);
-        self.as_mut().set_discord_presence(settings.discord_presence);
-        crate::discord_presence::set_enabled(settings.discord_presence);
-        self.as_mut().set_mute_while_watched(settings.mute_while_watched);
-        self.as_mut().set_pc_screen_resolution(crate::settings::sane_pc_screen_resolution(
-            settings.pc_screen_resolution,
-        ));
-        self.as_mut().set_pc_screen_fps(crate::settings::sane_pc_screen_fps(settings.pc_screen_fps));
-        self.as_mut().set_own_name(QString::from(&settings.own_name));
-        self.as_mut().set_language(QString::from(&settings.language));
-        let shown = crate::i18n::effective(&settings.language);
-        self.as_mut().set_default_native_text(crate::i18n::native_text_here(
-            "auto",
-            &shown,
-            settings.theme.name(),
-        ));
-        self.as_mut().set_ui_language(QString::from(&shown));
-        self.as_mut().set_media_time(QString::from(&settings.media_time));
-        self.as_mut().set_media_view(QString::from(&settings.media_view));
-        self.as_mut().set_media_layout(QString::from(&settings.media_layout));
-        self.as_mut().set_media_show_open_app(settings.media_show_open_app);
-        self.as_mut().set_media_active_at_bottom(settings.media_active_at_bottom);
-        self.as_mut().set_media_solid_colour(settings.media_solid_colour);
-        self.as_mut().set_media_player_order(QString::from(&settings.media_player_order));
-        let custom_order =
-            serde_json::to_string(&settings.media_player_custom_order).unwrap_or_else(|_| "[]".into());
-        self.as_mut().set_media_player_custom_order(QString::from(&custom_order));
-        self.as_mut().set_settings_layout(QString::from(&settings.settings_layout));
-        self.as_mut().set_settings_layout_offer(settings.settings_layout_offer);
-        self.as_mut().rust_mut().settings_layout_offer_done = settings.settings_layout_offer_done;
-        crate::pc_mute::set_wanted(settings.mute_while_watched);
-        crate::calls::set_call_media(&settings.call_media, settings.call_media_skip_quiet);
-        self.as_mut().set_sync_dnd(settings.sync_dnd);
-        self.as_mut().set_notification_media(QString::from(&settings.notification_media));
-        crate::media_interruptions::set_notification_media(&settings.notification_media);
-        crate::notifications::set_sync_dnd(settings.sync_dnd);
-        self.as_mut().set_enter_sends(settings.enter_sends);
-        self.as_mut().set_right_click_long_press(settings.right_click_long_press);
-        self.as_mut().set_hide_mirror_toolbar(settings.hide_mirror_toolbar);
-        self.as_mut().set_mirror_toolbar_bottom(settings.mirror_toolbar_bottom);
-        self.as_mut().set_mirror_toolbar_left(settings.mirror_toolbar_left);
-        self.as_mut().set_mirror_toolbar_outside(settings.mirror_toolbar_outside);
-        self.as_mut().set_mirror_toolbar_layout(QString::from(settings.mirror_toolbar_layout.name()));
-        self.as_mut().set_quiet_when_locked(settings.quiet_when_locked);
-        crate::notifications::set_quiet_when_locked(settings.quiet_when_locked);
-        self.as_mut().set_hold_when_locked(settings.hold_when_locked);
-        crate::notifications::set_hold_when_locked(settings.hold_when_locked);
-        self.as_mut().set_notification_sound(settings.notification_sound);
-        self.as_mut().set_send_to_menu(settings.send_to_menu);
-        self.as_mut().set_auto_update(settings.auto_update);
-        self.as_mut().set_install_updates(settings.install_updates);
-        self.as_mut().set_daily_count(settings.daily_count);
-        // Shown as the channel in use, whether picked or the build's own.
-        self.as_mut().set_update_channel(QString::from(crate::updater::channel().as_str()));
-        self.as_mut().set_battery_alerts(settings.battery_alerts);
-        self.as_mut().set_disconnect_alerts(settings.disconnect_alerts);
-        crate::disconnect_alerts::set_enabled(settings.disconnect_alerts);
-        self.as_mut().set_battery_full_threshold(i32::from(settings.battery_full_threshold));
-        self.as_mut().set_battery_low_threshold(i32::from(settings.battery_low_threshold));
-        self.as_mut().set_phone_sound_buffer_ms(i32::from(settings.phone_sound_buffer_ms));
-        self.as_mut().set_phone_sound_output(QString::from(
-            settings.phone_sound_output.as_deref().unwrap_or_default(),
-        ));
-        self.as_mut().set_ui_scale(i32::from(settings.ui_scale));
-        self.as_mut().set_text_size(i32::from(settings.text_size));
-        // A face picked before the list showed families only is its family (#733).
-        let font_family =
-            crate::fonts::family_of(&settings.font_family, crate::bridge::native::ffi::font_family_installed);
-        self.as_mut().set_font_family(QString::from(&font_family));
-        self.as_mut().set_text_rendering(QString::from(&settings.text_rendering));
-        self.as_mut().set_phone_picture(QString::from(&settings.phone_picture));
-        crate::phone_picture::set_mode(&settings.phone_picture);
-        self.as_mut().set_system_font(QString::from(&crate::bridge::native::ffi::system_ui_font()));
-        self.as_mut().set_rail_devices(rail_devices_json(&settings.rail_devices));
-        self.as_mut().set_rail_pages(rail_pages_json(&settings.rail_pages));
-        self.as_mut().set_rail_pages_custom(!crate::settings::is_default_rail_pages(&settings.rail_pages));
-        let start_effective = crate::startup::effective(settings.start_with_windows);
-        self.as_mut().set_start_with_windows(start_effective);
-        self.as_mut().rust_mut().start_choice = settings.start_with_windows;
-        let effective_folder = crate::recordings::effective_folder(settings.recordings_folder.as_deref());
-        self.as_mut().set_recordings_folder(QString::from(&effective_folder.to_string_lossy().into_owned()));
-        self.as_mut().set_recordings_folder_is_default(settings.recordings_folder.is_none());
-        self.as_mut().rust_mut().custom_recordings_folder = settings.recordings_folder.clone();
-        self.as_mut().set_recordings_format(QString::from(settings.recordings_format.as_str()));
-        self.as_mut().show_ring_sound(settings.ring_sound.clone());
-        self.as_mut().show_received_folder();
-        self.as_mut()
-            .set_timeline_retention_days(i32::try_from(settings.timeline_retention_days).unwrap_or(i32::MAX));
-        self.as_mut()
-            .set_chat_retention_days(i32::try_from(settings.chat_retention_days).unwrap_or(i32::MAX));
-        self.as_mut().set_continuity_photo_hotkey(QString::from(&settings.continuity_photo_hotkey));
-        self.as_mut().set_continuity_scan_hotkey(QString::from(&settings.continuity_scan_hotkey));
-        self.as_mut().set_command_palette_hotkey(QString::from(&settings.command_palette_hotkey));
-        self.as_mut().set_shelf_hotkey(QString::from(&settings.shelf_hotkey));
-        self.as_mut().set_shelf_controls(QString::from(
-            &serde_json::to_string(&settings.shelf_controls).unwrap_or_default(),
-        ));
-        self.as_mut().set_shelf_geometry(QString::from(
-            &serde_json::to_string(&settings.shelf_geometry).unwrap_or_default(),
-        ));
-        self.as_mut().set_type_otp_hotkey_on(settings.type_otp_hotkey_on);
-        self.as_mut().set_type_otp_hotkey(QString::from(&settings.type_otp_hotkey));
-        crate::otp::set_type_shortcut(settings.type_otp_hotkey_on, &settings.type_otp_hotkey);
-        self.as_mut().set_agent_access_enabled(settings.agent_access_enabled);
-        self.as_mut().set_agent_read_only(settings.agent_read_only);
-        self.as_mut().set_local_api_enabled(settings.local_api_enabled);
-        self.as_mut().set_local_api_port(i32::from(settings.local_api_port));
-        self.as_mut().set_local_api_private(settings.local_api_private);
-        let token_path = crate::local_api::token_file_path();
-        self.as_mut().set_local_api_token_path(QString::from(&token_path.to_string_lossy().into_owned()));
-        self.as_mut().set_clipboard_auto_copy_received_files(settings.clipboard_auto_copy_received_files);
-        self.as_mut().set_open_shared_files(settings.open_shared_files);
-        self.as_mut().set_screen_edge_drop(settings.screen_edge_drop);
-        self.as_mut().set_screen_edge_drop_side(QString::from(&settings.screen_edge_drop_side));
-        self.as_mut().set_sync_wifi_only(settings.sync_wifi_only);
-        self.as_mut().set_folder_sync_interval_secs(crate::folder_sync::sane_interval_secs(
-            settings.folder_sync_interval_secs,
-        ) as i32);
-        self.as_mut().set_sync_passwords(settings.sync_passwords);
-        self.as_mut().set_smaller_copied_photo_png(settings.smaller_copied_photo_png);
-        self.as_mut().set_clipboard_excluded_apps_supported(cfg!(windows));
-        self.as_mut().set_clipboard_excluded_apps(clipboard_excluded_apps_json(
-            &settings.clipboard_excluded_apps,
-            &settings.clipboard_history_excluded_apps,
-            false,
-        ));
-        self.as_mut().set_keep_popups_paused(settings.keep_popups_paused);
-        self.as_mut().set_usb_debugging(settings.usb_debugging);
-        self.as_mut().set_bluetooth_link(settings.bluetooth_link);
-        self.as_mut().set_notification_history_days(settings.notification_history_days as i32);
-        self.as_mut().set_notification_badge_all(settings.notification_badge_all);
-        self.as_mut().set_mirror_quality(QString::from(crate::settings::mirror_quality().name()));
-        self.as_mut().set_mirror_fps(crate::settings::sane_mirror_fps(settings.mirror_fps) as i32);
-        self.as_mut().set_flow_follow_clipboard(settings.flow_follow_clipboard);
-        self.as_mut().set_nectar_island(settings.nectar_island);
-        self.as_mut().set_nectar_island_calls(settings.nectar_island_calls);
-        self.as_mut().set_nectar_island_transfers(settings.nectar_island_transfers);
-        self.as_mut().set_nectar_island_media(settings.nectar_island_media);
-        self.as_mut().set_nectar_island_notifications(settings.nectar_island_notifications);
-        self.as_mut().set_nectar_island_edge(QString::from(&settings.nectar_island_edge));
-        self.as_mut().set_nectar_island_position(QString::from(&settings.nectar_island_position));
-        self.as_mut().set_nectar_island_look(QString::from(&settings.nectar_island_look));
-        self.as_mut().set_nectar_island_pc_media(settings.nectar_island_pc_media);
-        self.as_mut().set_nectar_island_step_aside(settings.nectar_island_step_aside);
-        self.as_mut().set_nectar_island_show(QString::from(&settings.nectar_island_show));
-        self.as_mut().set_nectar_island_small(settings.nectar_island_small);
-        self.as_mut().set_nectar_island_size(i32::from(settings.nectar_island_size));
-        self.as_mut().set_menu_bar_status(settings.menu_bar_status);
-        self.as_mut().set_stream_pc_audio_to_phone(settings.stream_pc_audio_to_phone);
-        self.as_mut().set_share_pc_storage(settings.share_pc_storage);
-        self.as_mut().set_forward_pc_notifications_to_phone(settings.forward_pc_notifications_to_phone);
-        self.as_mut().set_phone_beside(QString::from(&settings.phone_beside));
-        self.as_mut().set_phone_beside_side(QString::from(&settings.phone_beside_side));
-        self.as_mut().set_hide_cursor_on_phone(settings.hide_cursor_on_phone);
-        self.as_mut().set_beside_options(QString::from(
-            &serde_json::to_string(&settings.beside_options).unwrap_or_else(|_| "{}".into()),
-        ));
-        self.as_mut().set_away_mode(settings.away_mode);
-        self.as_mut().set_network_interface(QString::from(&settings.network_interface));
-        self.as_mut().set_walkthrough_completed(settings.walkthrough_completed);
-        self.as_mut().set_walkthrough_step(i32::from(settings.walkthrough_step.min(6)));
-        self.as_mut().set_whats_new_dismissed(settings.whats_new_dismissed);
-        self.as_mut().rust_mut().seen_new_settings = settings.seen_new_settings.clone();
-        self.as_mut()
-            .set_new_settings(QString::from(&crate::new_settings::json(&settings.seen_new_settings)));
-        self.as_mut().set_hive_invite_dismissed(settings.hive_invite_dismissed);
-        self.as_mut().set_star_prompt_done(settings.star_prompt_done);
-        self.as_mut().set_star_prompt_updated(settings.star_prompt_updated);
-        self.as_mut().set_star_prompt_minutes(settings.star_prompt_minutes.min(i32::MAX as u32) as i32);
-        self.as_mut().set_community_prompt_done(settings.community_prompt_done);
-        self.as_mut().set_community_prompt_due(settings.community_prompt_due);
-        self.as_mut().set_community_prompt_count(settings.community_prompt_count.min(100) as i32);
-        self.as_mut().rust_mut().community_prompt_at = settings.community_prompt_at;
-        let folder_rules_json =
-            serde_json::to_string(&settings.folder_sync_rules).unwrap_or_else(|_| "[]".into());
-        self.as_mut().set_folder_sync_rules_json(QString::from(&folder_rules_json));
-        let automation_rules_json =
-            serde_json::to_string(&settings.automation_rules).unwrap_or_else(|_| "[]".into());
-        self.as_mut().set_automation_rules_json(QString::from(&automation_rules_json));
-        self.as_mut().set_window_screen(QString::from(settings.window_screen.as_deref().unwrap_or("")));
-        self.as_mut().set_has_window_position(settings.window_x.is_some() && settings.window_y.is_some());
-        self.as_mut().set_window_x(settings.window_x.unwrap_or(0));
-        self.as_mut().set_window_y(settings.window_y.unwrap_or(0));
-        self.as_mut().set_window_width(settings.window_width as i32);
-        self.as_mut().set_window_height(settings.window_height as i32);
-        self.as_mut().set_window_maximized(settings.window_maximized);
-        self.as_mut().set_hide_from_screen_capture_supported(
-            crate::bridge::native::ffi::hide_from_screen_capture_supported(),
-        );
-        self.as_mut().set_hide_from_screen_capture(settings.hide_from_screen_capture);
-        self.as_mut().set_clear_photo_thumbnails_on_disconnect(settings.clear_photo_thumbnails_on_disconnect);
-        crate::platform::tray::update_hotkeys(
-            &settings.continuity_photo_hotkey,
-            &settings.continuity_scan_hotkey,
-            &settings.command_palette_hotkey,
-            &settings.shelf_hotkey,
-        );
-        crate::recordings::init(&settings);
+        // The settings read once at startup, with every save since: not the file again.
+        let settings = Settings::clone(&crate::settings::saved(&core_host::host().data_dir));
+        self.as_mut().project_settings(settings);
 
         // Save after any change (connected after loading, so loading doesn't
-        // rewrite the file).
-        self.as_mut()
-            .on_theme_changed(|mut p| {
-                let theme = String::from(&p.theme);
-                let language = String::from(&p.ui_language);
-                crate::i18n::apply_text_rendering(&String::from(&p.text_rendering), &language, &theme);
-                p.as_mut().set_default_native_text(crate::i18n::native_text_here("auto", &language, &theme));
-                p.save();
-            })
-            .release();
-        self.as_mut().on_seed_changed(|p| p.save()).release();
-        self.as_mut().on_color_mode_changed(|p| p.save()).release();
-        self.as_mut().on_amoled_changed(|p| p.save()).release();
-        self.as_mut().on_backdrop_changed(|p| p.save()).release();
-        self.as_mut().on_fluent_backdrop_changed(|p| p.save()).release();
-        self.as_mut().on_comb_motion_changed(|p| p.save()).release();
-        self.as_mut().on_media_time_changed(|p| p.save()).release();
-        self.as_mut().on_media_view_changed(|p| p.save()).release();
-        self.as_mut().on_media_layout_changed(|p| p.save()).release();
-        self.as_mut().on_media_show_open_app_changed(|p| p.save()).release();
-        self.as_mut().on_media_active_at_bottom_changed(|p| p.save()).release();
-        self.as_mut().on_media_solid_colour_changed(|p| p.save()).release();
-        self.as_mut().on_media_player_order_changed(|p| p.save()).release();
-        self.as_mut().on_media_player_custom_order_changed(|p| p.save()).release();
-        self.as_mut().on_settings_layout_changed(|p| p.save()).release();
-        self.as_mut().on_close_to_tray_changed(|p| p.save()).release();
-        self.as_mut().on_close_choice_made_changed(|p| p.save()).release();
-        self.as_mut()
-            .on_tray_one_colour_changed(|p| {
-                #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
-                crate::platform::tray::set_one_colour(p.tray_one_colour);
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_tray_left_click_changed(|p| {
-                crate::settings::set_tray_left_click(&String::from(&p.tray_left_click));
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_tray_double_click_changed(|p| {
-                crate::settings::set_tray_double_click(&String::from(&p.tray_double_click));
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_tray_middle_click_changed(|p| {
-                crate::settings::set_tray_middle_click(&String::from(&p.tray_middle_click));
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_tray_middle_double_click_changed(|p| {
-                crate::settings::set_tray_middle_double_click(&String::from(&p.tray_middle_double_click));
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_tray_wheel_changed(|p| {
-                crate::settings::set_tray_wheel(&String::from(&p.tray_wheel));
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_tray_hover_changed(|p| {
-                crate::settings::set_tray_hover(&String::from(&p.tray_hover));
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_media_tray_changed(|p| {
-                crate::settings::set_media_tray(p.media_tray, p.media_tray_keep);
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_media_tray_keep_changed(|p| {
-                crate::settings::set_media_tray(p.media_tray, p.media_tray_keep);
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_media_tray_hover_changed(|p| {
-                crate::settings::set_media_tray_hover(&String::from(&p.media_tray_hover));
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_media_tray_left_click_changed(|p| {
-                crate::settings::set_media_tray_left_click(&String::from(&p.media_tray_left_click));
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_media_tray_double_click_changed(|p| {
-                crate::settings::set_media_tray_double_click(&String::from(&p.media_tray_double_click));
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_media_tray_middle_click_changed(|p| {
-                crate::settings::set_media_tray_middle_click(&String::from(&p.media_tray_middle_click));
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_media_tray_middle_double_click_changed(|p| {
-                crate::settings::set_media_tray_middle_double_click(&String::from(
-                    &p.media_tray_middle_double_click,
-                ));
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_detailed_log_changed(|p| {
-                crate::logging::set_detailed(p.detailed_log);
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_local_contacts_system_changed(|p| {
-                crate::local_contacts::configure(p.local_contacts_system);
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_auto_clipboard_changed(|p| {
-                crate::clipboard::set_auto_send(p.auto_clipboard);
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_clipboard_history_changed(|p| {
-                crate::clipboard::set_history_enabled(p.clipboard_history);
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_clipboard_move_to_top_changed(|p| {
-                crate::clipboard::set_move_to_top(p.clipboard_move_to_top);
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_offline_clipboard_retry_changed(|mut p| {
-                let raw = String::from(&p.offline_clipboard_retry);
-                let normalized = crate::settings::normalize_offline_clipboard_retry(&raw);
-                if raw != normalized {
-                    p.as_mut().set_offline_clipboard_retry(QString::from(normalized));
-                    return;
-                }
-                crate::clipboard::set_offline_retry(normalized);
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_suggest_clipboard_actions_changed(|p| {
-                crate::clipboard::set_suggest_actions(p.suggest_clipboard_actions);
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_auto_copy_otp_changed(|p| {
-                crate::notifications::set_auto_copy_otp(p.auto_copy_otp);
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_clear_copied_otp_changed(|p| {
-                crate::otp::set_clear_copied(p.clear_copied_otp);
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_type_otp_hotkey_on_changed(|p| {
-                crate::otp::set_type_shortcut(p.type_otp_hotkey_on, &String::from(&p.type_otp_hotkey));
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_type_otp_hotkey_changed(|p| {
-                crate::otp::set_type_shortcut(p.type_otp_hotkey_on, &String::from(&p.type_otp_hotkey));
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_mark_read_on_phone_changed(|p| {
-                crate::messages::set_mark_read_on_phone(p.mark_read_on_phone);
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_show_chat_apps_in_messages_changed(|p| {
-                crate::messages::set_show_chat_apps(p.show_chat_apps_in_messages);
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_language_changed(|mut p| {
-                let shown = crate::i18n::install(&String::from(&p.language));
-                let theme = String::from(&p.theme);
-                crate::i18n::apply_text_rendering(&String::from(&p.text_rendering), &shown, &theme);
-                p.as_mut().set_default_native_text(crate::i18n::native_text_here("auto", &shown, &theme));
-                p.as_mut().set_ui_language(QString::from(&shown));
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_own_name_changed(|p| {
-                crate::settings::set_own_name(String::from(&p.own_name).trim().to_owned());
-                crate::core_host::rename_this_pc();
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_mute_while_watched_changed(|p| {
-                crate::pc_mute::set_wanted(p.mute_while_watched);
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_pc_screen_resolution_changed(|p| {
-                crate::settings::set_pc_screen_quality(p.pc_screen_resolution, p.pc_screen_fps);
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_pc_screen_fps_changed(|p| {
-                crate::settings::set_pc_screen_quality(p.pc_screen_resolution, p.pc_screen_fps);
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_exclusive_playback_changed(|p| {
-                crate::media::set_exclusive_playback(p.exclusive_playback);
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_discord_presence_changed(|p| {
-                crate::discord_presence::set_enabled(p.discord_presence);
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_call_media_changed(|p| {
-                crate::calls::set_call_media(&String::from(&p.call_media), p.call_media_skip_quiet);
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_call_media_skip_quiet_changed(|p| {
-                crate::calls::set_call_media(&String::from(&p.call_media), p.call_media_skip_quiet);
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_hold_when_locked_changed(|p| {
-                crate::notifications::set_hold_when_locked(p.hold_when_locked);
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_notification_sound_changed(|p| {
-                crate::platform::toast::set_sound(p.notification_sound);
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_quiet_when_locked_changed(|p| {
-                crate::notifications::set_quiet_when_locked(p.quiet_when_locked);
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_enter_sends_changed(|p| {
-                crate::settings::set_enter_sends(p.enter_sends);
-                p.save();
-            })
-            .release();
-        self.as_mut().on_right_click_long_press_changed(|p| p.save()).release();
-        self.as_mut().on_hide_mirror_toolbar_changed(|p| p.save()).release();
-        self.as_mut().on_mirror_toolbar_bottom_changed(|p| p.save()).release();
-        self.as_mut().on_mirror_toolbar_left_changed(|p| p.save()).release();
-        self.as_mut().on_mirror_toolbar_outside_changed(|p| p.save()).release();
-        self.as_mut().on_mirror_toolbar_layout_changed(|p| p.save()).release();
-        self.as_mut()
-            .on_notification_media_changed(|p| {
-                crate::media_interruptions::set_notification_media(&String::from(&p.notification_media));
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_sync_dnd_changed(|p| {
-                crate::notifications::set_sync_dnd(p.sync_dnd);
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_send_to_menu_changed(|p| {
-                crate::send_to::set_enabled(p.send_to_menu);
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_auto_update_changed(|p| {
-                crate::updater::set_auto(p.auto_update);
-                set_machine_auto_in_background(p.auto_update && p.install_updates);
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_daily_count_changed(|p| {
-                crate::bridge::report::set_daily_count(p.daily_count);
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_install_updates_changed(|p| {
-                crate::updater::set_auto_install(p.install_updates);
-                set_machine_auto_in_background(p.auto_update && p.install_updates);
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_update_channel_changed(|p| {
-                if let Some(channel) = crate::version::Channel::parse(&String::from(&p.update_channel)) {
-                    crate::updater::set_channel(channel);
-                    p.save();
-                }
-            })
-            .release();
-        self.as_mut()
-            .on_battery_alerts_changed(|p| {
-                crate::battery::set_enabled(p.battery_alerts);
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_disconnect_alerts_changed(|p| {
-                crate::disconnect_alerts::set_enabled(p.disconnect_alerts);
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_battery_full_threshold_changed(|p| {
-                let val = p.battery_full_threshold.clamp(50, 100) as u8;
-                crate::settings::set_battery_full_threshold(val);
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_phone_sound_buffer_ms_changed(|p| {
-                crate::settings::set_phone_sound_buffer_ms(p.phone_sound_buffer_ms.clamp(20, 500) as u16);
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_battery_low_threshold_changed(|p| {
-                crate::settings::set_battery_low_threshold(p.battery_low_threshold.clamp(5, 50) as u8);
-                p.save();
-            })
-            .release();
-        self.as_mut().on_ui_scale_changed(|p| p.save()).release();
-        self.as_mut().on_text_size_changed(|p| p.save()).release();
-        self.as_mut()
-            .on_phone_picture_changed(|p| {
-                crate::phone_picture::set_mode(&crate::settings::normalize_phone_picture(&String::from(
-                    &p.phone_picture,
-                )));
-                p.save();
-            })
-            .release();
-        self.as_mut().on_font_family_changed(|p| p.save()).release();
-        self.as_mut()
-            .on_text_rendering_changed(|p| {
-                crate::i18n::apply_text_rendering(
-                    &String::from(&p.text_rendering),
-                    &String::from(&p.ui_language),
-                    &String::from(&p.theme),
-                );
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_start_with_windows_changed(|mut p| {
-                let on = p.start_with_windows;
-                p.as_mut().rust_mut().start_choice = Some(on);
-                if p.start_put_back == Some(on) {
-                    p.as_mut().rust_mut().start_put_back = None;
-                } else {
-                    // The sign-in entry is a registry or file write: off the
-                    // GUI thread, in order with the other switches.
-                    let qt = p.qt_thread();
-                    crate::switch_worker::run(move || {
-                        let Err(e) = crate::startup::apply(on) else { return };
-                        tracing::warn!(error = %e, "can't change starting at sign-in");
-                        let _ = qt.queue(move |mut p| {
-                            // Changed again since: that change decides.
-                            if p.start_with_windows != on {
-                                return;
-                            }
-                            p.as_mut().rust_mut().start_put_back = Some(!on);
-                            p.as_mut().set_start_with_windows(!on);
-                            p.as_mut().switch_failed(
-                                QString::from("startWithWindows"),
-                                QString::from(&tr!(
-                                    "Prefs",
-                                    "Couldn't change this. Your system didn't allow it."
-                                )),
-                            );
-                        });
-                    });
-                }
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_recordings_format_changed(|p| {
-                let fmt = RecordingFormat::from_str_lossy(&String::from(&p.recordings_format));
-                crate::recordings::set_format(fmt);
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_timeline_retention_days_changed(|p| {
-                let days = p.timeline_retention_days.max(0) as u32;
-                if let Some(node) = core_host::node() {
-                    let _ = node.set_timeline_retention(nectarlink_core::TimelineRetention {
-                        max_days: days,
-                        max_entries: nectarlink_core::DEFAULT_TIMELINE_MAX_ENTRIES,
-                    });
-                }
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_chat_retention_days_changed(|p| {
-                if let Some(node) = core_host::node()
-                    && let Err(e) = node.set_chat_retention_days(p.chat_retention_days.max(0) as u32)
-                {
-                    tracing::warn!(error = %e, "can't apply chat retention");
-                }
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_continuity_photo_hotkey_changed(|p| {
-                crate::platform::tray::update_hotkeys(
-                    &String::from(&p.continuity_photo_hotkey),
-                    &String::from(&p.continuity_scan_hotkey),
-                    &String::from(&p.command_palette_hotkey),
-                    &String::from(&p.shelf_hotkey),
-                );
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_continuity_scan_hotkey_changed(|p| {
-                crate::platform::tray::update_hotkeys(
-                    &String::from(&p.continuity_photo_hotkey),
-                    &String::from(&p.continuity_scan_hotkey),
-                    &String::from(&p.command_palette_hotkey),
-                    &String::from(&p.shelf_hotkey),
-                );
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_command_palette_hotkey_changed(|p| {
-                crate::platform::tray::update_hotkeys(
-                    &String::from(&p.continuity_photo_hotkey),
-                    &String::from(&p.continuity_scan_hotkey),
-                    &String::from(&p.command_palette_hotkey),
-                    &String::from(&p.shelf_hotkey),
-                );
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_shelf_hotkey_changed(|p| {
-                crate::platform::tray::update_hotkeys(
-                    &String::from(&p.continuity_photo_hotkey),
-                    &String::from(&p.continuity_scan_hotkey),
-                    &String::from(&p.command_palette_hotkey),
-                    &String::from(&p.shelf_hotkey),
-                );
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_agent_access_enabled_changed(|p| {
-                let settings = p.current_settings();
-                // Agents are held to it now; saving, and starting or stopping
-                // the server, follow off the GUI thread.
-                crate::agents::set_switches_now(&settings);
-                save_in_background(settings);
-            })
-            .release();
-        self.as_mut()
-            .on_agent_read_only_changed(|p| {
-                let settings = p.current_settings();
-                crate::agents::set_switches_now(&settings);
-                save_in_background(settings);
-            })
-            .release();
-        self.as_mut()
-            .on_local_api_enabled_changed(|mut p| {
-                let token_path = crate::local_api::token_file_path();
-                p.as_mut()
-                    .set_local_api_token_path(QString::from(&token_path.to_string_lossy().into_owned()));
-                let settings = p.current_settings();
-                // Off, or private data off, holds now; saving, the token file
-                // and starting the server follow off the GUI thread.
-                crate::local_api::set_switches_now(&settings);
-                save_in_background(settings);
-            })
-            .release();
-        self.as_mut()
-            .on_local_api_private_changed(|p| {
-                let settings = p.current_settings();
-                crate::local_api::set_switches_now(&settings);
-                save_in_background(settings);
-            })
-            .release();
-        self.as_mut()
-            .on_local_api_port_changed(|mut p| {
-                let token_path = crate::local_api::token_file_path();
-                p.as_mut()
-                    .set_local_api_token_path(QString::from(&token_path.to_string_lossy().into_owned()));
-                save_in_background(p.current_settings());
-            })
-            .release();
-        self.as_mut()
-            .on_clipboard_auto_copy_received_files_changed(|p| {
-                crate::settings::set_clipboard_auto_copy_received_files(p.clipboard_auto_copy_received_files);
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_open_shared_files_changed(|p| {
-                crate::settings::set_open_shared_files(p.open_shared_files);
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_screen_edge_drop_changed(|p| {
-                crate::settings::set_screen_edge_drop(
-                    p.screen_edge_drop,
-                    &String::from(&p.screen_edge_drop_side),
-                );
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_screen_edge_drop_side_changed(|p| {
-                crate::settings::set_screen_edge_drop(
-                    p.screen_edge_drop,
-                    &String::from(&p.screen_edge_drop_side),
-                );
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_mirror_fps_changed(|p| {
-                crate::settings::set_mirror_fps(u32::try_from(p.mirror_fps).unwrap_or(60));
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_mirror_quality_changed(|p| {
-                crate::settings::set_mirror_quality(&String::from(p.mirror_quality()));
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_sync_passwords_changed(|p| {
-                crate::settings::set_sync_passwords(p.sync_passwords);
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_smaller_copied_photo_png_changed(|p| {
-                crate::settings::set_smaller_copied_photo_png(p.smaller_copied_photo_png);
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_notification_badge_all_changed(|p| {
-                crate::settings::set_notification_badge_all(p.notification_badge_all);
-                crate::badges::publish();
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_keep_popups_paused_changed(|p| {
-                crate::settings::set_keep_popups_paused(p.keep_popups_paused);
-                p.save();
-            })
-            .release();
-        // Saved for the next start: the core reads it once (#439).
-        self.as_mut().on_usb_debugging_changed(|p| p.save()).release();
-        self.as_mut().on_bluetooth_link_changed(|p| p.save()).release();
-        self.as_mut()
-            .on_notification_history_days_changed(|p| {
-                crate::state::set_history_days(u32::try_from(p.notification_history_days).unwrap_or(1));
-                // Shorter now: what's past it goes right away.
-                let now = crate::state::unix_ms(std::time::SystemTime::now());
-                crate::core_host::host().hub.update(|s| s.prune_history(now));
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_sync_wifi_only_changed(|p| {
-                crate::settings::set_sync_wifi_only(p.sync_wifi_only);
-                p.save();
-                crate::photo_backup::look_again();
-            })
-            .release();
-        self.as_mut()
-            .on_folder_sync_interval_secs_changed(|p| {
-                let sane = crate::folder_sync::sane_interval_secs(
-                    u32::try_from(p.folder_sync_interval_secs)
-                        .unwrap_or(crate::folder_sync::DEFAULT_INTERVAL_SECS),
-                );
-                crate::settings::set_folder_sync_interval_secs(sane);
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_flow_follow_clipboard_changed(|p| {
-                crate::settings::set_flow_follow_clipboard(p.flow_follow_clipboard);
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_nectar_island_changed(|p| {
-                crate::settings::set_nectar_island(p.nectar_island);
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_nectar_island_calls_changed(|p| {
-                crate::settings::set_nectar_island_calls(p.nectar_island_calls);
-                p.save();
-            })
-            .release();
-        self.as_mut().on_nectar_island_transfers_changed(|p| p.save()).release();
-        self.as_mut().on_nectar_island_media_changed(|p| p.save()).release();
-        self.as_mut().on_nectar_island_notifications_changed(|p| p.save()).release();
-        self.as_mut().on_nectar_island_edge_changed(|p| p.save()).release();
-        self.as_mut().on_nectar_island_position_changed(|p| p.save()).release();
-        self.as_mut().on_nectar_island_look_changed(|p| p.save()).release();
-        self.as_mut().on_nectar_island_pc_media_changed(|p| p.save()).release();
-        self.as_mut().on_nectar_island_step_aside_changed(|p| p.save()).release();
-        self.as_mut().on_nectar_island_show_changed(|p| p.save()).release();
-        self.as_mut().on_nectar_island_small_changed(|p| p.save()).release();
-        self.as_mut().on_nectar_island_size_changed(|p| p.save()).release();
-        self.as_mut()
-            .on_menu_bar_status_changed(|p| {
-                crate::settings::set_menu_bar_status(p.menu_bar_status);
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_stream_pc_audio_to_phone_changed(|p| {
-                crate::settings::set_stream_pc_audio_to_phone(p.stream_pc_audio_to_phone);
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_share_pc_storage_changed(|p| {
-                crate::settings::set_share_pc_storage(p.share_pc_storage);
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_forward_pc_notifications_to_phone_changed(|p| {
-                crate::settings::set_forward_pc_notifications_to_phone(p.forward_pc_notifications_to_phone);
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_phone_beside_changed(|p| {
-                crate::settings::set_phone_beside(
-                    &p.phone_beside.to_string(),
-                    &p.phone_beside_side.to_string(),
-                );
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_phone_beside_side_changed(|p| {
-                crate::settings::set_phone_beside(
-                    &p.phone_beside.to_string(),
-                    &p.phone_beside_side.to_string(),
-                );
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_hide_cursor_on_phone_changed(|p| {
-                crate::settings::set_hide_cursor_on_phone(p.hide_cursor_on_phone);
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_away_mode_changed(|p| {
-                crate::settings::set_away_mode(p.away_mode);
-                p.save();
-            })
-            .release();
-        self.as_mut().on_network_interface_changed(|p| p.save()).release();
-        self.as_mut().on_walkthrough_completed_changed(|p| p.save()).release();
-        self.as_mut()
-            .on_walkthrough_step_changed(|mut p| {
-                let clamped = p.walkthrough_step.clamp(0, 6);
-                if p.walkthrough_step != clamped {
-                    p.as_mut().set_walkthrough_step(clamped);
-                    return;
-                }
-                p.save();
-            })
-            .release();
-        self.as_mut().on_whats_new_dismissed_changed(|p| p.save()).release();
-        self.as_mut().on_hive_invite_dismissed_changed(|p| p.save()).release();
-        self.as_mut().on_star_prompt_done_changed(|p| p.save()).release();
-        self.as_mut().on_star_prompt_minutes_changed(|p| p.save()).release();
-        self.as_mut().on_community_prompt_done_changed(|p| p.save()).release();
-        self.as_mut().on_community_prompt_due_changed(|p| p.save()).release();
-        self.as_mut().on_community_prompt_count_changed(|p| p.save()).release();
-        self.as_mut()
-            .on_hide_from_screen_capture_changed(|p| {
-                crate::bridge::native::ffi::set_hide_from_screen_capture(p.hide_from_screen_capture);
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_clear_photo_thumbnails_on_disconnect_changed(|p| {
-                crate::settings::set_clear_photo_thumbnails_on_disconnect(
-                    p.clear_photo_thumbnails_on_disconnect,
-                );
-                if p.clear_photo_thumbnails_on_disconnect {
-                    crate::photos::clear_offline_devices_cache();
-                }
-                p.save();
-            })
-            .release();
+        // rewrite the file). One settings area at a time, in this order.
+        self.as_mut().connect_appearance();
+        self.as_mut().connect_tray();
+        self.as_mut().connect_logging_and_contacts();
+        self.as_mut().connect_clipboard();
+        self.as_mut().connect_messages_and_language();
+        self.as_mut().connect_media_and_calls();
+        self.as_mut().connect_notifications();
+        self.as_mut().connect_input_and_mirror_toolbar();
+        self.as_mut().connect_interruptions();
+        self.as_mut().connect_send_to_and_updates();
+        self.as_mut().connect_alerts();
+        self.as_mut().connect_text_and_scale();
+        self.as_mut().connect_startup_and_recordings();
+        self.as_mut().connect_retention();
+        self.as_mut().connect_hotkeys();
+        self.as_mut().connect_agents_and_local_api();
+        self.as_mut().connect_files();
+        self.as_mut().connect_mirror_quality();
+        self.as_mut().connect_passwords_and_photo_copies();
+        self.as_mut().connect_badges_and_popups();
+        self.as_mut().connect_next_start();
+        self.as_mut().connect_history_and_sync();
+        self.as_mut().connect_island();
+        self.as_mut().connect_pc_and_phone();
+        self.as_mut().connect_prompts();
+        self.as_mut().connect_privacy();
 
+        // What the first save is compared with: all of the above.
+        let started = self.current_settings();
+        self.as_mut().rust_mut().saved_base = Some(started);
         super::subscribe(self.qt_thread(), crate::state::Changes::PREFS, Self::refresh_runtime_flags);
+        #[cfg(windows)]
+        {
+            *PREFERENCES.lock().unwrap_or_else(|e| e.into_inner()) = Some(self.qt_thread());
+        }
         // Asking Windows takes a moment: not on this thread.
         let qt = self.qt_thread();
         nectarlink_core::threads::spawn("update-channel-shared", move || {
@@ -2014,15 +1134,73 @@ impl cxx_qt::Initialize for qobject::Preferences {
     }
 }
 
+/// Whether `rule` would share a folder with one of `others` that runs, which
+/// the user is told.
+fn sync_clash(
+    rule: &crate::folder_sync::FolderSyncRule,
+    others: &[crate::folder_sync::FolderSyncRule],
+) -> bool {
+    let others = crate::folder_sync::rules_with_a_phone(others.to_vec());
+    let clash = crate::folder_sync::first_clash(std::slice::from_ref(rule), &others);
+    if let Some(clash) = &clash {
+        super::app::show_message(crate::folder_sync::clash_text(clash));
+    }
+    clash.is_some()
+}
+
+/// The Settings object's thread, for a shortcut that changes a setting.
+#[cfg(windows)]
+static PREFERENCES: std::sync::Mutex<Option<cxx_qt::CxxQtThread<qobject::Preferences>>> =
+    std::sync::Mutex::new(None);
+
+/// Beside this PC on or off on `side` ("left" or "right"), from any thread
+/// (#1411).
+#[cfg(windows)]
+pub fn toggle_beside(side: &'static str) {
+    let qt = PREFERENCES.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    if let Some(qt) = qt {
+        let _ = qt.queue(move |p| p.toggle_beside_on(side));
+    }
+}
+
 impl qobject::Preferences {
+    /// Off when a device is on that side now. Otherwise on there: the device
+    /// on the other side moves over, or the last one comes back.
+    #[cfg(windows)]
+    fn toggle_beside_on(mut self: Pin<&mut Self>, side: &str) {
+        let beside = self.phone_beside().to_string();
+        let side = QString::from(side);
+        if !beside.is_empty() && *self.phone_beside_side() == side {
+            self.set_phone_beside(QString::default());
+            return;
+        }
+        let device = if beside.is_empty() {
+            crate::beside_shortcuts::device_to_put_beside().map(|d| d.to_string())
+        } else {
+            Some(beside)
+        };
+        let Some(device) = device else { return crate::beside_shortcuts::say_beside_is_off() };
+        self.as_mut().set_phone_beside_side(side);
+        self.as_mut().set_phone_beside(QString::from(&device));
+        // The edge lights up for a moment, as in Settings: it's on.
+        self.preview_beside_zone();
+    }
+
     fn refresh_runtime_flags(mut self: Pin<&mut Self>) {
         // The folder for received files may have gone away or come back.
         self.as_mut().show_received_folder();
-        let on = crate::pc_audio_stream::is_enabled();
+        self.as_mut().refresh_desktop_shortcuts();
+        let taken = QString::from(&crate::hotkey_keys::taken().join("\n"));
+        if *self.taken_hotkeys() != taken {
+            self.as_mut().set_taken_hotkeys(taken);
+        }
+        let on = crate::pc_audio_stream::speaker_on();
         if *self.stream_pc_audio_to_phone() != on {
             self.as_mut().set_stream_pc_audio_to_phone(on);
         }
-        let disk = Settings::load(&core_host::host().data_dir);
+        // With the changes still on their way to the file: one the user just
+        // made here must not be set back to what the file says.
+        let disk = crate::settings::planned(&core_host::host().data_dir);
         let disk_theme = QString::from(disk.theme.name());
         let disk_mode = QString::from(match disk.color_mode {
             ColorMode::System => "system",
@@ -2048,45 +1226,40 @@ impl qobject::Preferences {
         // An unpaired device left the sidebar (core_host): show it, and save
         // it here, in order with this object's other saves.
         let rail = rail_devices_json(&crate::settings::rail_devices());
-        if *self.rail_devices() != rail {
+        let unpinned = *self.rail_devices() != rail;
+        if unpinned {
             self.as_mut().set_rail_devices(rail);
+        }
+        // Nor does it start this PC's sound on its own any more.
+        if unpinned || disk.pc_audio_phones.len() > crate::settings::pc_audio_phones().len() {
+            self.as_mut().save();
+        }
+        // The phone beside this PC was paired again: its handler saves it.
+        let beside = String::from(self.phone_beside());
+        if let Ok(old) = beside.parse::<nectarlink_core::DeviceId>()
+            && let Some(replaced) = core_host::node().and_then(|node| node.replaced_devices().ok())
+            && let Some((_, new)) = replaced.into_iter().find(|(from, _)| *from == old)
+        {
+            self.as_mut().set_phone_beside(QString::from(&new.to_string()));
+        }
+        // So did a synced folder's phone.
+        let rules = QString::from(
+            &serde_json::to_string(&crate::settings::folder_sync_rules()).unwrap_or_else(|_| "[]".into()),
+        );
+        if *self.folder_sync_rules_json() != rules {
+            self.as_mut().set_folder_sync_rules_json(rules);
+            self.as_mut().save();
+        }
+        // And an automation rule's.
+        let rules = QString::from(
+            &serde_json::to_string(&crate::settings::automation_rules()).unwrap_or_else(|_| "[]".into()),
+        );
+        if *self.automation_rules_json() != rules {
+            self.as_mut().set_automation_rules_json(rules);
             self.as_mut().save();
         }
         // Only read: writing this snapshot back could undo a save that came
         // in between.
-    }
-
-    pub fn choose_phone_sound_output(mut self: Pin<&mut Self>, output: &QString) {
-        #[cfg(any(windows, target_os = "linux"))]
-        crate::settings::PHONE_SOUND_OUTPUT.send_replace((!output.is_empty()).then(|| String::from(output)));
-        if self.phone_sound_output() != output {
-            self.as_mut().set_phone_sound_output(output.clone());
-            self.save();
-        }
-    }
-
-    pub fn phone_app_outputs(&self, device: &QString) -> QString {
-        let all = crate::settings::PHONE_APP_OUTPUTS.borrow();
-        let outputs = all.get(&String::from(device));
-        QString::from(&outputs.map(|apps| serde_json::json!(apps).to_string()).unwrap_or_else(|| "{}".into()))
-    }
-
-    pub fn choose_phone_app_output(
-        mut self: Pin<&mut Self>,
-        device: &QString,
-        package: &QString,
-        output: &QString,
-        inherit: bool,
-    ) -> bool {
-        let Some(device) = super::parse_device(device) else { return false };
-        let endpoint = (!inherit).then(|| String::from(output));
-        if !crate::settings::set_phone_app_output(device.to_string(), String::from(package), endpoint) {
-            return false;
-        }
-        let revision = self.phone_app_outputs_revision().wrapping_add(1);
-        self.as_mut().set_phone_app_outputs_revision(revision);
-        self.save();
-        true
     }
 
     pub fn restart_walkthrough(mut self: Pin<&mut Self>) {
@@ -2173,8 +1346,7 @@ impl qobject::Preferences {
         if *self.window_maximized() != maximized {
             self.as_mut().set_window_maximized(maximized);
         }
-        let settings = self.current_settings();
-        let _ = settings.save_preferences(&core_host::host().data_dir);
+        self.save();
     }
 
     pub fn save_shelf_controls(mut self: Pin<&mut Self>, controls: &QString) {
@@ -2251,7 +1423,15 @@ impl qobject::Preferences {
         let port = u16::try_from(port).ok().filter(|&p| p >= 1024).unwrap_or(current_port);
         let protected = if replace_password {
             let password = String::from(password);
-            if password.is_empty() { None } else { crate::settings::protect_obs_password(&password) }
+            if password.is_empty() {
+                None
+            } else if let Some(sealed) = crate::settings::protect_obs_password(&password) {
+                Some(sealed)
+            } else {
+                // The one from before stays: better than none, without a word.
+                crate::bridge::app::show_message(tr!("Prefs", "Couldn't save the password."));
+                current_password
+            }
         } else {
             current_password
         };
@@ -2279,6 +1459,39 @@ impl qobject::Preferences {
 
     pub fn set_app_pinned(mut self: Pin<&mut Self>, device_id: &QString, pkg: &QString, on: bool) {
         crate::settings::set_app_pinned(&String::from(device_id), &String::from(pkg), on);
+        let next = self.pins_revision().wrapping_add(1);
+        self.as_mut().set_pins_revision(next);
+        self.save();
+    }
+
+    pub fn move_pinned_app(mut self: Pin<&mut Self>, device_id: &QString, key: &QString, to: &QString) {
+        if !crate::settings::move_pinned_app(&String::from(device_id), &String::from(key), &String::from(to))
+        {
+            return;
+        }
+        let next = self.pins_revision().wrapping_add(1);
+        self.as_mut().set_pins_revision(next);
+        self.save();
+    }
+
+    pub fn hidden_apps(&self, device_id: &QString) -> QString {
+        let hidden = crate::settings::hidden_apps(&String::from(device_id));
+        QString::from(&serde_json::to_string(&hidden).unwrap_or_else(|_| "[]".into()))
+    }
+
+    pub fn set_app_hidden(mut self: Pin<&mut Self>, device_id: &QString, key: &QString, on: bool) {
+        crate::settings::set_app_hidden(&String::from(device_id), &String::from(key), on);
+        let next = self.pins_revision().wrapping_add(1);
+        self.as_mut().set_pins_revision(next);
+        self.save();
+    }
+
+    pub fn hide_off_apps(&self, device_id: &QString) -> bool {
+        crate::settings::apps_hide_off(&String::from(device_id))
+    }
+
+    pub fn set_hide_off_apps(mut self: Pin<&mut Self>, device_id: &QString, on: bool) {
+        crate::settings::set_apps_hide_off(&String::from(device_id), on);
         let next = self.pins_revision().wrapping_add(1);
         self.as_mut().set_pins_revision(next);
         self.save();
@@ -2319,6 +1532,20 @@ impl qobject::Preferences {
 
     pub fn reset_rail_pages(self: Pin<&mut Self>) {
         self.apply_rail_pages(Vec::new());
+    }
+
+    pub fn set_rail_page_hidden(mut self: Pin<&mut Self>, page: &QString, hidden: bool) {
+        let list = crate::settings::with_rail_page_hidden(
+            &crate::settings::hidden_rail_pages(),
+            &String::from(page),
+            hidden,
+        );
+        crate::settings::set_hidden_rail_pages(&list);
+        let json = hidden_rail_pages_json(&crate::settings::hidden_rail_pages());
+        if *self.hidden_rail_pages() != json {
+            self.as_mut().set_hidden_rail_pages(json);
+            self.save();
+        }
     }
 
     fn apply_rail_pages(mut self: Pin<&mut Self>, list: Vec<String>) {
@@ -2536,14 +1763,30 @@ impl qobject::Preferences {
     }
 
     pub fn choose_recordings_folder(mut self: Pin<&mut Self>, url: &QString) {
-        let Some(path) = picked_folder(url, "recordings") else {
+        let pick = self.recordings_pick.wrapping_add(1);
+        self.as_mut().rust_mut().recordings_pick = pick;
+        let Some(path) = local_folder(url, "recordings") else {
             return;
         };
-        self.as_mut().rust_mut().custom_recordings_folder = Some(path.clone());
-        self.as_mut().set_recordings_folder(QString::from(&path.to_string_lossy().into_owned()));
-        self.as_mut().set_recordings_folder_is_default(false);
-        crate::recordings::set_folder(Some(path));
-        self.save();
+        let qt = self.qt_thread();
+        // Tries a file in it, which on a network drive can take seconds.
+        nectarlink_core::threads::spawn("recordings-folder", move || {
+            let writable = crate::settings::folder_is_writable(&path);
+            let _ = qt.queue(move |mut p| {
+                if p.recordings_pick != pick {
+                    return;
+                }
+                if !writable {
+                    folder_unwritable("recordings");
+                    return;
+                }
+                p.as_mut().rust_mut().custom_recordings_folder = Some(path.clone());
+                p.as_mut().set_recordings_folder(QString::from(&path.to_string_lossy().into_owned()));
+                p.as_mut().set_recordings_folder_is_default(false);
+                crate::recordings::set_folder(Some(path));
+                p.save();
+            });
+        });
     }
 
     pub fn choose_received_folder(mut self: Pin<&mut Self>, url: &QString) {
@@ -2591,6 +1834,8 @@ impl qobject::Preferences {
 
     pub fn reset_recordings_folder(mut self: Pin<&mut Self>) {
         let default = crate::recordings::default_folder();
+        let pick = self.recordings_pick.wrapping_add(1);
+        self.as_mut().rust_mut().recordings_pick = pick;
         self.as_mut().rust_mut().custom_recordings_folder = None;
         self.as_mut().set_recordings_folder(QString::from(&default.to_string_lossy().into_owned()));
         self.as_mut().set_recordings_folder_is_default(true);
@@ -2663,31 +1908,20 @@ impl qobject::Preferences {
             return;
         }
         let mut rules = crate::settings::folder_sync_rules();
-        // The same pair twice would sync it twice.
-        if rules
-            .iter()
-            .any(|r| r.phone_id == phone_id && r.phone_folder == phone_trimmed && r.pc_folder == pc_trimmed)
-        {
+        let mut rule = crate::folder_sync::FolderSyncRule::between(
+            &phone_id,
+            phone_trimmed,
+            pc_trimmed.to_owned(),
+            &String::from(mode),
+        );
+        if sync_clash(&rule, &rules) {
             return;
         }
-        let next_id = new_rule_id("sync", rules.iter().map(|r| r.id.as_str()));
-        // Anything unknown gets the mode that can't change the phone.
-        let mode = match String::from(mode) {
-            m if m == crate::folder_sync::MODE_PC_TO_PHONE || m == crate::folder_sync::MODE_TWO_WAY => m,
-            _ => crate::folder_sync::MODE_PHONE_TO_PC.to_owned(),
-        };
-        let patterns = crate::folder_sync::parse_ignore_patterns(&String::from(ignore_patterns));
-        rules.push(crate::folder_sync::FolderSyncRule {
-            id: next_id,
-            phone_id,
-            phone_folder: phone_trimmed,
-            pc_folder: pc_trimmed.to_owned(),
-            remove_deleted: remove_deleted && mode != crate::folder_sync::MODE_PC_TO_PHONE,
-            mode,
-            enabled: true,
-            ignore_patterns: patterns,
-            include_dotfiles,
-        });
+        rule.id = new_rule_id("sync", rules.iter().map(|r| r.id.as_str()));
+        rule.remove_deleted = remove_deleted && rule.mode != crate::folder_sync::MODE_PC_TO_PHONE;
+        rule.ignore_patterns = crate::folder_sync::parse_ignore_patterns(&String::from(ignore_patterns));
+        rule.include_dotfiles = include_dotfiles;
+        rules.push(rule);
         let json = serde_json::to_string(&rules).unwrap_or_else(|_| "[]".into());
         crate::settings::set_folder_sync_rules(rules);
         self.as_mut().set_folder_sync_rules_json(QString::from(&json));
@@ -2699,11 +1933,6 @@ impl qobject::Preferences {
             Some((line, _)) => QString::from(&tr!("FolderSync", "Invalid ignore pattern on line %1.", line)),
             None => QString::default(),
         }
-    }
-
-    pub fn suggested_sync_folder(&self, phone_folder: &QString) -> QString {
-        let path = crate::folder_sync::suggested_pc_folder(&String::from(phone_folder));
-        QString::from(&path.map(|p| p.to_string_lossy().into_owned()).unwrap_or_default())
     }
 
     pub fn local_folder(&self, url: &QString) -> QString {
@@ -2740,12 +1969,20 @@ impl qobject::Preferences {
         if pc_trimmed.is_empty() {
             return;
         }
-        let mode = match String::from(mode) {
-            m if m == crate::folder_sync::MODE_PC_TO_PHONE || m == crate::folder_sync::MODE_TWO_WAY => m,
-            _ => crate::folder_sync::MODE_PHONE_TO_PC.to_owned(),
-        };
         let patterns = crate::folder_sync::parse_ignore_patterns(&String::from(ignore_patterns));
         let mut rules = crate::settings::folder_sync_rules();
+        let Some(phone) = rules.iter().find(|r| r.id == id).map(|r| r.phone_id.clone()) else { return };
+        let wanted = crate::folder_sync::FolderSyncRule::between(
+            &phone,
+            phone_trimmed.clone(),
+            pc_trimmed.clone(),
+            &String::from(mode),
+        );
+        let others: Vec<_> = rules.iter().filter(|r| r.id != id).cloned().collect();
+        if sync_clash(&wanted, &others) {
+            return;
+        }
+        let mode = wanted.mode;
         let Some(rule) = rules.iter_mut().find(|r| r.id == id) else { return };
         // Other folders: what was synced before says nothing about them.
         let moved = rule.phone_folder != phone_trimmed || rule.pc_folder != pc_trimmed;
@@ -2765,16 +2002,6 @@ impl qobject::Preferences {
         self.save();
     }
 
-    pub fn pc_folder_keeping_name(&self, base: &QString, phone_folder: &QString) -> QString {
-        let base = folder_from_url(base)
-            .map(|p| p.to_string_lossy().into_owned())
-            .unwrap_or_else(|| String::from(base));
-        QString::from(
-            &crate::folder_sync::pc_folder_keeping_name(&base, &String::from(phone_folder))
-                .unwrap_or_default(),
-        )
-    }
-
     pub fn remove_folder_sync_rule(mut self: Pin<&mut Self>, rule_id: &QString) {
         let id = String::from(rule_id);
         let mut rules = crate::settings::folder_sync_rules();
@@ -2788,7 +2015,12 @@ impl qobject::Preferences {
     pub fn set_folder_sync_rule_enabled(mut self: Pin<&mut Self>, rule_id: &QString, enabled: bool) {
         let id = String::from(rule_id);
         let mut rules = crate::settings::folder_sync_rules();
+        let others: Vec<_> = rules.iter().filter(|r| r.id != id).cloned().collect();
         if let Some(rule) = rules.iter_mut().find(|r| r.id == id) {
+            // The switch goes back by itself when nothing changed.
+            if enabled && sync_clash(rule, &others) {
+                return;
+            }
             rule.enabled = enabled;
         }
         let json = serde_json::to_string(&rules).unwrap_or_else(|_| "[]".into());
@@ -2817,16 +2049,39 @@ impl qobject::Preferences {
         if trig.is_empty() || act.is_empty() {
             return;
         }
+        let arg = String::from(param).trim().to_owned();
         let mut rules = crate::settings::automation_rules();
-        let next_id = new_rule_id("auto", rules.iter().map(|r| r.id.as_str()));
-        rules.push(crate::automations::AutomationRule {
-            id: next_id,
-            name: format!("{trig} → {act}"),
-            enabled: true,
-            trigger: trig,
-            action_kind: act,
-            action_arg: String::from(param).trim().to_owned(),
-        });
+        // The same rule twice would act twice: the one there is turned on.
+        if let Some(same) = rules
+            .iter_mut()
+            .find(|r| r.trigger == trig && r.action_kind == act && r.action_arg == arg && r.device.is_none())
+        {
+            same.enabled = true;
+        } else {
+            let next_id = new_rule_id("auto", rules.iter().map(|r| r.id.as_str()));
+            rules.push(crate::automations::AutomationRule {
+                id: next_id,
+                name: format!("{trig} → {act}"),
+                enabled: true,
+                trigger: trig,
+                action_kind: act,
+                action_arg: arg,
+                device: None,
+            });
+        }
+        let json = serde_json::to_string(&rules).unwrap_or_else(|_| "[]".into());
+        crate::settings::set_automation_rules(rules);
+        self.as_mut().set_automation_rules_json(QString::from(&json));
+        self.save();
+    }
+
+    pub fn save_automation_rule(mut self: Pin<&mut Self>, rule: &QString) {
+        let mut rules = crate::settings::automation_rules();
+        let id = new_rule_id("auto", rules.iter().map(|r| r.id.as_str()));
+        let Some(rule) = crate::automations::rule_from_editor(&String::from(rule), id) else {
+            return;
+        };
+        rules.push(rule);
         let json = serde_json::to_string(&rules).unwrap_or_else(|_| "[]".into());
         crate::settings::set_automation_rules(rules);
         self.as_mut().set_automation_rules_json(QString::from(&json));
@@ -2837,6 +2092,40 @@ impl qobject::Preferences {
         let id = String::from(rule_id);
         let mut rules = crate::settings::automation_rules();
         rules.retain(|r| r.id != id);
+        let json = serde_json::to_string(&rules).unwrap_or_else(|_| "[]".into());
+        crate::settings::set_automation_rules(rules);
+        self.as_mut().set_automation_rules_json(QString::from(&json));
+        self.save();
+    }
+
+    pub fn refresh_desktop_shortcuts(self: Pin<&mut Self>) {
+        #[cfg(target_os = "linux")]
+        {
+            let now = QString::from(&crate::platform::tray::desktop_shortcuts_json());
+            if *self.desktop_shortcuts_json() != now {
+                self.set_desktop_shortcuts_json(now);
+            }
+        }
+        #[cfg(not(target_os = "linux"))]
+        let _ = self;
+    }
+
+    pub fn change_desktop_shortcuts(&self) {
+        #[cfg(target_os = "linux")]
+        crate::platform::tray::change_desktop_shortcuts();
+    }
+
+    pub fn can_tell_if_used(&self) -> bool {
+        crate::automations::can_tell_if_used()
+    }
+
+    pub fn set_automation_rule_device(mut self: Pin<&mut Self>, rule_id: &QString, device: &QString) {
+        let id = String::from(rule_id);
+        let device = String::from(device);
+        let mut rules = crate::settings::automation_rules();
+        if let Some(rule) = rules.iter_mut().find(|r| r.id == id) {
+            rule.device = (!device.is_empty()).then_some(device);
+        }
         let json = serde_json::to_string(&rules).unwrap_or_else(|_| "[]".into());
         crate::settings::set_automation_rules(rules);
         self.as_mut().set_automation_rules_json(QString::from(&json));
@@ -2962,8 +2251,12 @@ impl qobject::Preferences {
             backdrop: p.backdrop,
             fluent_backdrop: crate::settings::normalize_fluent_backdrop(&String::from(&p.fluent_backdrop)),
             comb_motion: p.comb_motion,
+            smooth_motion: p.smooth_motion,
+            battery_on_devices: p.battery_on_devices,
+            first_phone_off: String::from(&p.first_phone_off),
             close_to_tray: p.close_to_tray,
             close_choice_made: p.close_choice_made,
+            hide_tray_icon: p.hide_tray_icon,
             tray_one_colour: p.tray_one_colour,
             // Whatever is saved now is the choice, not the old default.
             tray_icon_default_applied: true,
@@ -3005,6 +2298,8 @@ impl qobject::Preferences {
             .into(),
             suggest_clipboard_actions: p.suggest_clipboard_actions,
             auto_copy_otp: p.auto_copy_otp,
+            open_notifications_in_app: p.open_notifications_in_app,
+            app_icon_badge: p.app_icon_badge,
             clear_copied_otp: p.clear_copied_otp,
             mark_read_on_phone: p.mark_read_on_phone,
             show_chat_apps_in_messages: p.show_chat_apps_in_messages,
@@ -3016,6 +2311,7 @@ impl qobject::Preferences {
             exclusive_playback: p.exclusive_playback,
             discord_presence: p.discord_presence,
             mute_while_watched: p.mute_while_watched,
+            boost_phone_speaker: p.boost_phone_speaker,
             pc_screen_resolution: crate::settings::sane_pc_screen_resolution(p.pc_screen_resolution),
             pc_screen_fps: crate::settings::sane_pc_screen_fps(p.pc_screen_fps),
             own_name: String::from(&p.own_name).trim().to_owned(),
@@ -3063,24 +2359,35 @@ impl qobject::Preferences {
             update_channel: String::from(&p.update_channel),
             battery_alerts: p.battery_alerts,
             disconnect_alerts: p.disconnect_alerts,
-            battery_full_threshold: p.battery_full_threshold.clamp(50, 100) as u8,
-            battery_low_threshold: p.battery_low_threshold.clamp(5, 50) as u8,
-            phone_sound_buffer_ms: p.phone_sound_buffer_ms.clamp(20, 500) as u16,
+            battery_full_threshold: crate::settings::within(
+                p.battery_full_threshold,
+                &crate::settings::BATTERY_FULL_THRESHOLDS,
+            ),
+            battery_low_threshold: crate::settings::within(
+                p.battery_low_threshold,
+                &crate::settings::BATTERY_LOW_THRESHOLDS,
+            ),
+            phone_sound_buffer_ms: crate::settings::within(
+                p.phone_sound_buffer_ms,
+                &crate::settings::PHONE_SOUND_BUFFERS_MS,
+            ),
             phone_sound_volume: crate::settings::phone_sound_volume(),
-            phone_sound_output: (!p.phone_sound_output.is_empty())
-                .then(|| String::from(&p.phone_sound_output)),
-            phone_app_outputs: crate::settings::PHONE_APP_OUTPUTS.borrow().clone(),
             ui_scale: u16::try_from(p.ui_scale).unwrap_or(100),
             text_size: u16::try_from(p.text_size).unwrap_or(100),
             font_family: crate::settings::normalize_font_family(&String::from(&p.font_family)),
             text_rendering: crate::settings::normalize_text_rendering(&String::from(&p.text_rendering)),
+            reduce_motion: crate::motion::normalize(&String::from(&p.reduce_motion)).into(),
             phone_picture: crate::settings::normalize_phone_picture(&String::from(&p.phone_picture)),
             keep_screen_off: crate::settings::keep_screen_off_phones(),
             device_nicknames: crate::settings::device_nicknames(),
             pinned_apps: crate::settings::pinned_apps_all(),
+            hidden_apps: crate::settings::hidden_apps_all(),
+            apps_hide_off: crate::settings::apps_hide_off_phones(),
+            incognito_until: crate::settings::incognito_until(),
             home_layouts: crate::settings::home_layouts_all(),
             rail_devices: crate::settings::rail_devices(),
             rail_pages: crate::settings::rail_pages(),
+            hidden_rail_pages: crate::settings::hidden_rail_pages(),
             shelf_device: crate::settings::shelf_device(),
             shelf_controls: serde_json::from_str(&String::from(&p.shelf_controls)).unwrap_or_default(),
             shelf_geometry: serde_json::from_str(&String::from(&p.shelf_geometry)).unwrap_or_default(),
@@ -3097,8 +2404,6 @@ impl qobject::Preferences {
             phone_mic_output: crate::phone_mic::chosen_output(),
             phone_mic_gain: crate::phone_mic::gain(),
             call_mic: crate::call_audio::chosen_mic(),
-            call_output: crate::call_audio::chosen_output(),
-            call_playback_volume: crate::call_audio::volume(),
             timeline_retention_days: p.timeline_retention_days.max(0) as u32,
             chat_retention_days: p.chat_retention_days.max(0) as u32,
             continuity_photo_hotkey: String::from(&p.continuity_photo_hotkey),
@@ -3107,6 +2412,10 @@ impl qobject::Preferences {
             shelf_hotkey: String::from(&p.shelf_hotkey),
             type_otp_hotkey_on: p.type_otp_hotkey_on,
             type_otp_hotkey: String::from(&p.type_otp_hotkey).trim().to_owned(),
+            beside_switch_hotkey: String::from(&p.beside_switch_hotkey),
+            beside_left_hotkey: String::from(&p.beside_left_hotkey),
+            beside_right_hotkey: String::from(&p.beside_right_hotkey),
+            lock_phone_hotkey: String::from(&p.lock_phone_hotkey),
             agent_access_enabled: p.agent_access_enabled,
             agent_read_only: p.agent_read_only,
             local_api_enabled: p.local_api_enabled,
@@ -3167,6 +2476,7 @@ impl qobject::Preferences {
             forward_pc_notifications_to_phone: p.forward_pc_notifications_to_phone,
             phone_beside: p.phone_beside.to_string(),
             phone_beside_side: p.phone_beside_side.to_string(),
+            phone_beside_last: crate::settings::phone_beside_last(),
             hide_cursor_on_phone: p.hide_cursor_on_phone,
             beside_options: crate::settings::beside_options_all(),
             away_mode: p.away_mode,
@@ -3197,228 +2507,18 @@ impl qobject::Preferences {
         }
     }
 
-    fn save(self: Pin<&mut Self>) {
-        save_in_background(self.current_settings());
+    /// Saves what changed since the last save, in the background.
+    fn save(mut self: Pin<&mut Self>) {
+        let settings = self.current_settings();
+        let base = self.as_mut().rust_mut().saved_base.replace(settings.clone());
+        crate::settings::save_changes(
+            &core_host::host().data_dir,
+            base.as_ref(),
+            &settings,
+            preferences_saved,
+        );
     }
-}
-
-/// The pinned sidebar devices as QML reads them: a JSON list of IDs.
-fn rail_devices_json(devices: &[String]) -> QString {
-    QString::from(&serde_json::to_string(devices).unwrap_or_else(|_| "[]".into()))
-}
-
-/// The sidebar's movable pages as QML reads them: always all movable page keys
-/// in the effective order.
-fn rail_pages_json(pages: &[String]) -> QString {
-    let full = crate::settings::effective_rail_pages(pages);
-    QString::from(&serde_json::to_string(&full).unwrap_or_else(|_| "[]".into()))
-}
-
-/// The excluded clipboard apps as QML reads them:
-/// `[{ exe, name, icon, mode }]`, sorted by display name so switching an app's
-/// mode never jumps its row.
-fn clipboard_excluded_apps_json(excluded: &[String], history_only: &[String], lookup_icons: bool) -> QString {
-    QString::from(&clipboard_entries_json(excluded, history_only, lookup_icons))
-}
-
-fn clipboard_entries_json(excluded: &[String], history_only: &[String], lookup_icons: bool) -> String {
-    let tagged: Vec<(String, &str)> = excluded
-        .iter()
-        .map(|exe| (exe.clone(), crate::settings::ClipboardAppExclusion::Excluded.as_str()))
-        .chain(
-            history_only
-                .iter()
-                .map(|exe| (exe.clone(), crate::settings::ClipboardAppExclusion::HistoryOnly.as_str())),
-        )
-        .collect();
-    #[cfg(windows)]
-    let mut entries = crate::platform::clipboard::describe_excluded_apps(&tagged, lookup_icons);
-    #[cfg(not(windows))]
-    let mut entries: Vec<crate::clipboard::ExcludedAppEntry> = {
-        let _ = lookup_icons;
-        tagged
-            .into_iter()
-            .map(|(exe, mode)| crate::clipboard::ExcludedAppEntry {
-                name: crate::clipboard::display_name_from_exe(&exe),
-                exe,
-                icon: String::new(),
-                mode: mode.to_owned(),
-            })
-            .collect()
-    };
-    entries.sort_by(|a, b| {
-        a.name
-            .to_lowercase()
-            .cmp(&b.name.to_lowercase())
-            .then_with(|| a.exe.to_ascii_lowercase().cmp(&b.exe.to_ascii_lowercase()))
-    });
-    serde_json::to_string(&entries).unwrap_or_else(|_| "[]".into())
-}
-
-/// The pinned sidebar devices that are still paired, so a place counted in
-/// the sidebar (which shows only those) is a place in the list.
-fn paired_rail_devices() -> Vec<String> {
-    let paired: Vec<String> =
-        core_host::host().hub.read(|s| s.devices.iter().map(|d| d.id.to_string()).collect());
-    crate::settings::rail_devices_among(crate::settings::rail_devices(), &paired)
-}
-
-/// Tells the update task whether updates install by themselves: files under
-/// a shared folder, so off the GUI thread, in order with the other switches.
-/// A failure only means the task keeps its last answer (it's logged); the
-/// switch itself has taken effect in the app.
-fn set_machine_auto_in_background(on: bool) {
-    crate::switch_worker::run(move || crate::updater::set_machine_auto(on, true));
-}
-
-/// Saves off the UI thread (the write is flushed to disk, which can take a
-/// moment), newest settings last even when changes come in quick succession.
-fn save_in_background(settings: Settings) {
-    static NEXT: AtomicU64 = AtomicU64::new(0);
-    static WRITTEN: Mutex<u64> = Mutex::new(0);
-    let seq = NEXT.fetch_add(1, Ordering::SeqCst) + 1;
-    let save = move |settings: Settings| {
-        let mut written = WRITTEN.lock().unwrap_or_else(|e| e.into_inner());
-        if *written > seq {
-            return; // A newer save already ran.
-        }
-        if let Err(e) = settings.save_preferences(&core_host::host().data_dir) {
-            tracing::warn!(error = %e, "can't save preferences");
-        } else {
-            crate::local_api::sync_from_settings();
-            crate::agents::sync_from_settings();
-        }
-        *written = seq;
-    };
-    let fallback = settings.clone();
-    if let Err(e) = std::thread::Builder::new().name("save-preferences".into()).spawn(move || save(settings))
-    {
-        // Better a moment on the UI thread than a change that's lost.
-        tracing::warn!(error = %e, "can't save preferences in the background");
-        save(fallback);
-    }
-}
-
-/// An ID for a new folder sync or automation rule that no existing rule
-/// has. Counting rules gave a new rule a deleted one's number while another
-/// rule still had it, so removing either removed both.
-fn new_rule_id<'a>(prefix: &str, taken: impl Iterator<Item = &'a str>) -> String {
-    let taken: std::collections::HashSet<&str> = taken.collect();
-    let mut n = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX));
-    loop {
-        let id = format!("{prefix}-{n}");
-        if !taken.contains(id.as_str()) {
-            return id;
-        }
-        n = n.wrapping_add(1);
-    }
-}
-
-/// The folder a picker's `file:` URL (or a plain path) names, with this
-/// system's separators: Qt gives `C:/x`, and a network share keeps its `//`.
-fn folder_from_url(url: &QString) -> Option<PathBuf> {
-    let raw = match QUrl::from(url).to_local_file().map(|p| String::from(&p)).filter(|s| !s.is_empty()) {
-        Some(local) => local,
-        // Not a `file:` URL: a plain path, or a place with no folder on disk
-        // behind it (Windows' Home or Gallery), which isn't one.
-        None => Some(String::from(url)).filter(|text| names_a_path(text))?,
-    };
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return None;
-    }
-    #[cfg(windows)]
-    let trimmed = trimmed.replace('/', "\\");
-    Some(PathBuf::from(trimmed))
-}
-
-/// Whether `text` reads as a path rather than a URL: nothing before a colon
-/// that could be a URL's scheme, or a single letter, a Windows drive
-/// (`D:/Phone`).
-fn names_a_path(text: &str) -> bool {
-    let Some((scheme, _)) = text.trim().split_once(':') else {
-        return true;
-    };
-    let is_scheme = scheme.len() > 1
-        && scheme.starts_with(|c: char| c.is_ascii_alphabetic())
-        && scheme.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'));
-    !is_scheme
-}
-
-/// The folder a folder picker chose for `what` ("recordings", "received
-/// files"), when files can be saved in it. Otherwise the user hears why
-/// (#1102): a choice that just doesn't stick looks like a picker that's broken.
-fn local_folder(url: &QString, what: &str) -> Option<PathBuf> {
-    let Some(path) = folder_from_url(url) else {
-        tracing::warn!(what, "the folder picker gave no folder on this PC");
-        crate::bridge::app::show_message(tr!(
-            "Prefs",
-            "That isn't a folder on this PC. Choose a folder on one of its drives."
-        ));
-        return None;
-    };
-    Some(path)
-}
-
-fn folder_unwritable(what: &str) {
-    tracing::warn!(what, "the folder picked can't take files");
-    crate::bridge::app::show_message(tr!(
-        "Prefs",
-        "Files can't be saved in that folder. Choose another one."
-    ));
-}
-
-fn picked_folder(url: &QString, what: &str) -> Option<PathBuf> {
-    let path = local_folder(url, what)?;
-    if !crate::settings::folder_is_writable(&path) {
-        folder_unwritable(what);
-        return None;
-    }
-    tracing::info!(what, "a new folder was picked");
-    Some(path)
 }
 
 #[cfg(test)]
-mod tests {
-    use super::new_rule_id;
-
-    #[test]
-    fn only_paths_count_as_folders_without_a_file_url() {
-        use super::names_a_path;
-        assert!(names_a_path(r"D:\Phone"));
-        assert!(names_a_path("D:/plain"));
-        assert!(names_a_path(r"\\server\share"));
-        assert!(names_a_path("/home/me/Music"));
-        assert!(names_a_path("Relative folder"));
-        assert!(names_a_path("/home/me/a:b"), "a colon further on");
-        // Places the Windows picker can show that aren't folders on disk.
-        assert!(!names_a_path("shell:::{F874310E-B6B7-47DC-BC84-B9E6B38F5903}"));
-        assert!(!names_a_path("clsid:{20D04FE0-3AEA-1069-A2D8-08002B30309D}"));
-        assert!(!names_a_path("file:"));
-        assert!(!names_a_path("https://example.com/folder"));
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn a_chosen_folder_reads_as_a_windows_path() {
-        use super::folder_from_url;
-        use cxx_qt_lib::QString;
-        let path = |url: &str| folder_from_url(&QString::from(url)).map(|p| p.to_string_lossy().into_owned());
-        assert_eq!(path("file:///C:/Users/me/Phone%20sync").as_deref(), Some(r"C:\Users\me\Phone sync"));
-        assert_eq!(path("file://server/share/photos").as_deref(), Some(r"\\server\share\photos"));
-        assert_eq!(path("D:/plain").as_deref(), Some(r"D:\plain"));
-        assert_eq!(path("  "), None);
-    }
-
-    #[test]
-    fn a_new_rule_never_gets_an_id_in_use() {
-        // The old scheme: rules 1 and 2, rule 1 deleted, the next one became 2 again.
-        let first = new_rule_id("sync", ["sync-2"].into_iter());
-        assert!(first.starts_with("sync-") && first != "sync-2");
-        let second = new_rule_id("sync", ["sync-2", first.as_str()].into_iter());
-        assert_ne!(second, first);
-        assert!(new_rule_id("auto", std::iter::empty()).starts_with("auto-"));
-    }
-}
+mod tests;

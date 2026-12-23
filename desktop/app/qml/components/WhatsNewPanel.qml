@@ -41,18 +41,23 @@ ModalLayer {
             for (const item of group.items)
                 out.push({ kind: "item", text: item, first: false })
             if (group.more > 0)
-                out.push({ kind: "more", text: qsTr("and %1 more").arg(group.more), first: false })
+                out.push({ kind: "more", text: qsTr("and %n more", "", group.more), first: false })
         }
         return out
     }
 
     function open() {
-        try { notes = JSON.parse(AppController.whatsNew()) } catch (e) {}
-        AppController.markWhatsNewSeen()
+        try { notes = JSON.parse(Updater.whatsNew()) } catch (e) {}
+        Updater.markWhatsNewSeen()
         rows = buildRows(notes)
         list.positionViewAtBeginning()
         opened = true
         card.forceActiveFocus(Qt.PopupFocusReason)
+    }
+
+    function openNotes() {
+        Links.open("releases")
+        close()
     }
 
     // `keyboard`: closed with Esc, so focus goes back to the button (and its
@@ -140,6 +145,7 @@ ModalLayer {
                 }
             }
             IconButton {
+                id: closeButton
                 anchors.right: parent.right
                 anchors.rightMargin: 8
                 anchors.verticalCenter: parent.verticalCenter
@@ -148,7 +154,7 @@ ModalLayer {
                 iconPath: Icons.close
                 iconSize: Theme.iconXs
                 label: qsTr("Close")
-                onClicked: panel.close()
+                onClicked: panel.close(Theme.focusVisible(closeButton))
             }
         }
 
@@ -170,7 +176,7 @@ ModalLayer {
                 required property var modelData
                 width: ListView.view.width
                 height: modelData.kind === "head" ? (modelData.first ? 28 : 36)
-                    : modelData.kind === "more" ? 24
+                    : modelData.kind === "more" ? 32
                     : itemText.implicitHeight + 6
 
                 Txt {
@@ -179,6 +185,7 @@ ModalLayer {
                     anchors.bottomMargin: 4
                     text: row.modelData.kind === "head" ? row.modelData.text : ""
                     role: "label"
+                    verbatim: true
                     color: Theme.primary
                 }
                 Rectangle {
@@ -203,14 +210,18 @@ ModalLayer {
                     maximumLineCount: 2
                     elide: Text.ElideRight
                 }
-                Txt {
+                // The rest of the list, in the full notes.
+                Button {
+                    objectName: "whatsNewMore"
                     visible: row.modelData.kind === "more"
                     anchors.left: parent.left
-                    anchors.leftMargin: 12
+                    anchors.leftMargin: 12 - padding / 2
                     anchors.verticalCenter: parent.verticalCenter
+                    variant: "text"
+                    size: "sm"
                     text: row.modelData.kind === "more" ? row.modelData.text : ""
-                    role: "caption"
-                    muted: true
+                    Accessible.description: qsTr("Release notes on GitHub")
+                    onClicked: panel.openNotes()
                 }
             }
 
@@ -240,10 +251,7 @@ ModalLayer {
                 size: "sm"
                 iconPath: Icons.openExternal
                 text: qsTr("Release notes on GitHub")
-                onClicked: {
-                    Links.open("releases")
-                    panel.close()
-                }
+                onClicked: panel.openNotes()
             }
         }
     }

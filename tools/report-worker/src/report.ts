@@ -4,6 +4,8 @@
 export const SCHEMAS = [1];
 export const MAX_REQUEST = 64 * 1024;
 export const MAX_BODY = 60 * 1024;
+/** The longest issue or comment GitHub takes, in characters. */
+export const MAX_ISSUE = 65_536;
 
 export const AREAS: Record<string, string> = {
   connection: "Connection",
@@ -52,7 +54,7 @@ export function parse(value: unknown): Report | string {
   if (typeof v.schema !== "number" || !SCHEMAS.includes(v.schema)) return "schema";
   if (typeof v.rid !== "string" || !RID.test(v.rid)) return "rid";
   if (v.kind !== "person" && v.kind !== "crash") return "kind";
-  if (typeof v.area !== "string" || !(v.area in AREAS)) return "area";
+  if (typeof v.area !== "string" || !Object.hasOwn(AREAS, v.area)) return "area";
   if (v.sig !== undefined && (typeof v.sig !== "string" || !SIG.test(v.sig))) return "sig";
   if (v.kind === "crash" && v.sig === undefined) return "sig";
   if (typeof v.summary !== "string" || v.summary.length > 200) return "summary";
@@ -62,7 +64,7 @@ export function parse(value: unknown): Report | string {
   if (v.reply_hash !== undefined && (typeof v.reply_hash !== "string" || !HASH.test(v.reply_hash))) {
     return "reply_hash";
   }
-  return {
+  const report: Report = {
     schema: v.schema,
     rid: v.rid,
     kind: v.kind,
@@ -74,6 +76,9 @@ export function parse(value: unknown): Report | string {
     body: v.body,
     reply_hash: v.reply_hash as string | undefined,
   };
+  // The code fence around the text can make it longer than GitHub takes.
+  if (issueBody(report).length > MAX_ISSUE) return "body";
+  return report;
 }
 
 /**
@@ -86,9 +91,10 @@ export function replyBody(rid: string, text: string): string {
     .replace(/\r\n?/g, "\n")
     .replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, "")
     .trim()
+    .replace(/&/g, "&\u200b")
     .replace(/@/g, "@\u200b")
     .replace(/#(?=\d)/g, "#\u200b")
-    .replace(/\]\(/g, "]\u200b(")
+    .replace(/\](?=[(:])/g, "]\u200b")
     .replace(/!\[/g, "!\u200b[")
     .replace(/:\/\//g, ":\u200b//")
     .replace(/(www)\./gi, "$1\u200b.")
@@ -142,7 +148,9 @@ export function labels(r: Report): string[] {
 function fencedReport(r: Report): string[] {
   const longest = Math.max(0, ...Array.from(r.body.matchAll(/`+/g), (m) => m[0].length));
   const fence = "`".repeat(Math.max(3, longest + 1));
-  const body = r.body.replace(/\r\n?/g, "\n").replace(/\n+$/, "");
+  // The app reads the service's own markers from its comments, so a report's
+  // text never holds one: a zero-width space splits "<!--".
+  const body = r.body.replace(/\r\n?/g, "\n").replace(/\n+$/, "").replace(/<!--/g, "<\u200b!--");
   return [
     `${fence}text`,
     body,

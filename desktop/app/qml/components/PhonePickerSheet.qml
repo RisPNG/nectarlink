@@ -216,10 +216,10 @@ Sheet {
                         : PhonePicker.photosStatus === "offline" ? qsTr("%1 isn't connected").arg(sheet.deviceName)
                         : qsTr("Couldn't load photos")
                     hint: !sheet.photosAvailable ? qsTr("Turn on photos and file transfers for this phone first.")
-                        : PhonePicker.photosStatus === "off" ? qsTr("Enable Photos in Settings.")
-                        : PhonePicker.photosStatus === "unsupported" ? qsTr("Grant photos permission on %1.").arg(sheet.deviceName)
+                        : PhonePicker.photosStatus === "off" ? qsTr("Turn on Photos in Settings.")
+                        : PhonePicker.photosStatus === "unsupported" ? qsTr("Allow photos on %1.").arg(sheet.deviceName)
                         : PhonePicker.photosStatus === "offline" ? qsTr("Connect %1 to choose a photo.").arg(sheet.deviceName)
-                        : qsTr("Unable to load photos.")
+                        : qsTr("Couldn't load photos.")
                     onRetried: PhonePicker.loadPhotos()
                 }
                 Notice {
@@ -256,6 +256,7 @@ Sheet {
 
                     delegate: Item {
                         id: tile
+                        required property int index
                         required property string id
                         required property string name
                         required property real date
@@ -271,11 +272,28 @@ Sheet {
                         Accessible.name: qsTr("%1, %2").arg(name).arg(new Date(date).toLocaleDateString(Qt.locale(), Locale.ShortFormat))
                         Accessible.onPressAction: tile.pick()
                         function pick() { if (!sheet.busy) PhonePicker.pickPhoto(id) }
+                        // The arrow keys go from photo to photo.
+                        function step(by) {
+                            const to = index + by
+                            if (to < 0 || to >= grid.count)
+                                return
+                            grid.positionViewAtIndex(to, GridView.Contain)
+                            const next = grid.itemAtIndex(to)
+                            if (next)
+                                next.forceActiveFocus(Qt.TabFocusReason)
+                        }
                         Keys.onPressed: (event) => {
-                            if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) {
-                                tile.pick()
-                                event.accepted = true
+                            const across = Math.max(1, Math.floor(grid.width / grid.cellWidth))
+                            const onward = LayoutMirroring.enabled ? -1 : 1
+                            switch (event.key) {
+                            case Qt.Key_Return: case Qt.Key_Enter: case Qt.Key_Space: tile.pick(); break
+                            case Qt.Key_Left: tile.step(-onward); break
+                            case Qt.Key_Right: tile.step(onward); break
+                            case Qt.Key_Up: tile.step(-across); break
+                            case Qt.Key_Down: tile.step(across); break
+                            default: return
                             }
+                            event.accepted = true
                         }
 
                         Rectangle {
@@ -284,8 +302,6 @@ Sheet {
                             radius: Theme.radiusSm
                             color: Theme.surfaceContainerHigh
                             clip: true
-                            border.width: Theme.focusVisible(tile) ? 2 : 0
-                            border.color: Theme.primary
                             Icon {
                                 anchors.centerIn: parent
                                 size: 24
@@ -312,6 +328,15 @@ Sheet {
                                 visible: tile.picking
                                 color: Theme.scrim
                                 Spinner { anchors.centerIn: parent; color: "white" }
+                            }
+                            // Over the picture, which would cover the card's own border.
+                            Rectangle {
+                                anchors.fill: parent
+                                visible: Theme.focusVisible(tile)
+                                radius: parent.radius
+                                color: "transparent"
+                                border.width: 3
+                                border.color: Theme.primary
                             }
                         }
                         MouseArea {
@@ -396,6 +421,7 @@ Sheet {
                                         anchors.verticalCenter: parent.verticalCenter
                                         text: crumb.modelData.name.length > 0 ? crumb.modelData.name : qsTr("Phone")
                                         iconPath: crumb.index === 0 ? Icons.phone : ""
+                                        verbatim: true
                                         selected: crumb.last
                                         interactive: !crumb.last && PhonePicker.filesStatus !== "loading"
                                         onClicked: PhonePicker.openFolder(crumb.modelData.path)
@@ -424,11 +450,11 @@ Sheet {
                         : PhonePicker.filesStatus === "unsupported" ? qsTr("Allow files on %1").arg(sheet.deviceName)
                         : PhonePicker.filesStatus === "offline" ? qsTr("%1 isn't connected").arg(sheet.deviceName)
                         : qsTr("Couldn't open the folder")
-                    hint: !sheet.filesAvailable ? qsTr("Turn on Phone storage for this phone in Settings first.")
+                    hint: !sheet.filesAvailable ? qsTr("Turn on this phone's storage in Settings › Files first.")
                         : PhonePicker.filesStatus === "off" ? qsTr("Allow this PC to browse files in the NectarLink app on the phone, then try again.")
-                        : PhonePicker.filesStatus === "unsupported" ? qsTr("Grant access to files in the NectarLink app on %1.").arg(sheet.deviceName)
+                        : PhonePicker.filesStatus === "unsupported" ? qsTr("Allow access to files in the NectarLink app on %1.").arg(sheet.deviceName)
                         : PhonePicker.filesStatus === "offline" ? qsTr("Connect %1 to choose a file.").arg(sheet.deviceName)
-                        : qsTr("Unable to list that folder.")
+                        : qsTr("Couldn't open that folder.")
                     onRetried: PhonePicker.openFolder(PhonePicker.folder)
                 }
                 Notice {

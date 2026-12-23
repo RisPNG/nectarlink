@@ -160,7 +160,7 @@ fn mpris_xesam_url_for(player: &str, title: &str) -> Option<PathBuf> {
     use std::collections::HashMap;
     use zbus::zvariant::OwnedValue;
 
-    let conn = zbus::blocking::Connection::session().ok()?;
+    let conn = crate::platform::session_bus().ok()?;
     let reply = conn
         .call_method(
             Some("org.freedesktop.DBus"),
@@ -215,15 +215,11 @@ fn mpris_xesam_url_for(player: &str, title: &str) -> Option<PathBuf> {
             continue;
         };
         if path.is_file() && path.file_name().and_then(|n| n.to_str()).is_some_and(playable) {
-            if title.trim().is_empty() {
+            // With two players open, the one playing something else is passed over.
+            let named = path.file_name().and_then(|n| n.to_str()).is_some_and(|n| names(title, n) > 0);
+            if named || title.trim().is_empty() {
                 return Some(path);
             }
-            if let Some(fname) = path.file_name().and_then(|n| n.to_str())
-                && names(title, fname) > 0
-            {
-                return Some(path);
-            }
-            return Some(path);
         }
     }
     None

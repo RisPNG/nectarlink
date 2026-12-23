@@ -75,6 +75,7 @@ Item {
 
         function init() {
             Preferences.resetRailPages()
+            Preferences.hiddenRailPages = "[]"
             Preferences.theme = "bloom"
             Preferences.colorMode = "light"
             nav.compact = false
@@ -86,11 +87,12 @@ Item {
             reorderSheet.hiddenPages = []
             selectedSpy.clear()
             sheetSpy.clear()
-            waitForRendering(nav)
+            waitForRendering(nav, 500)
         }
 
         function cleanup() {
             Preferences.resetRailPages()
+            Preferences.hiddenRailPages = "[]"
             Preferences.theme = "bloom"
             Preferences.colorMode = "light"
             nav.compact = false
@@ -160,7 +162,7 @@ Item {
             compare(selectedSpy.count, 0, "dragging does not switch pages")
 
             // Dragging far outside cancels without moving.
-            waitForRendering(nav)
+            waitForRendering(nav, 500)
             mousePress(nav, x, notifY)
             mouseMove(nav, x, notifY + 14, -1, Qt.LeftButton)
             mouseMove(nav, 260, callsY, -1, Qt.LeftButton)
@@ -268,7 +270,7 @@ Item {
                 Preferences.theme = look
                 for (const compactMode of [false, true]) {
                     second.compact = compactMode
-                    waitForRendering(second)
+                    waitForRendering(second, 500)
                     compare(second.shownPages[1], "photos", look + " compact=" + compactMode)
                     const photosItem = root.find(second, "navItem_photos")
                     const settingsItem = root.find(second, "navItem_settings")
@@ -281,7 +283,7 @@ Item {
 
         function test_hidden_pages_by_capability_preserve_order() {
             nav.hiddenPages = ["calls", "deck"]
-            waitForRendering(nav)
+            waitForRendering(nav, 500)
             compare(nav.shownPages, [
                 "home", "notifications", "messages", "photos", "apps", "guide", "settings"
             ])
@@ -294,7 +296,7 @@ Item {
 
             // When hidden pages return, Calls and Deck stayed in their relative places.
             nav.hiddenPages = []
-            waitForRendering(nav)
+            waitForRendering(nav, 500)
             compare(nav.shownPages, [
                 "home", "notifications", "calls", "photos", "messages", "apps", "deck", "guide", "settings"
             ])
@@ -324,7 +326,7 @@ Item {
 
         function test_reorder_sheet_moves_pages_and_resets() {
             reorderSheet.open()
-            waitForRendering(reorderSheet)
+            waitForRendering(reorderSheet, 500)
 
             const resetBtn = root.find(reorderSheet, "railPagesResetBtn")
             verify(resetBtn !== null)
@@ -354,11 +356,66 @@ Item {
             verify(!resetBtn.enabled)
         }
 
+        function test_sheet_hides_and_shows_pages_but_not_home_or_settings() {
+            reorderSheet.open()
+            waitForRendering(reorderSheet, 500)
+
+            // Home and Settings can't be hidden: they have no switch.
+            const homeSwitch = root.find(reorderSheet, "railPageShown_home")
+            const settingsSwitch = root.find(reorderSheet, "railPageShown_settings")
+            verify(!homeSwitch || !homeSwitch.visible, "Home has no visible switch")
+            verify(!settingsSwitch || !settingsSwitch.visible, "Settings has no visible switch")
+
+            // Every other page has one, on while it shows in the sidebar.
+            const deckSwitch = root.find(reorderSheet, "railPageShown_deck")
+            verify(deckSwitch && deckSwitch.visible && deckSwitch.checked)
+            compare(deckSwitch.label, "Show Deck in the sidebar")
+            deckSwitch.toggled(false)
+            compare(JSON.parse(Preferences.hiddenRailPages), ["deck"])
+            tryCompare(deckSwitch, "checked", false)
+
+            // A hidden page keeps its row and its place, so it can come back.
+            const deckRow = root.find(reorderSheet, "railPageRow_deck")
+            verify(deckRow && deckRow.hiddenByUser)
+            compare(reorderSheet.shownPages, [
+                "home", "notifications", "messages", "calls", "photos", "apps", "deck", "guide", "settings"
+            ])
+
+            // The rail leaves it out, and the order of the rest stays.
+            nav.hiddenPages = JSON.parse(Preferences.hiddenRailPages)
+            tryCompare(nav, "shownPages", [
+                "home", "notifications", "messages", "calls", "photos", "apps", "guide", "settings"
+            ])
+
+            deckSwitch.toggled(true)
+            compare(JSON.parse(Preferences.hiddenRailPages), [])
+            tryCompare(deckSwitch, "checked", true)
+            verify(!deckRow.hiddenByUser)
+        }
+
+        function test_hiding_the_page_on_show_goes_home() {
+            root.currentPage = "photos"
+            selectedSpy.clear()
+            nav.hiddenPages = ["deck"]
+            compare(selectedSpy.count, 0, "hiding another page stays put")
+            nav.hiddenPages = ["photos", "deck"]
+            compare(selectedSpy.count, 1)
+            compare(selectedSpy.signalArguments[0][0], "home")
+            compare(root.currentPage, "home")
+
+            // Opened later from the Command Palette or a link, it stays open.
+            selectedSpy.clear()
+            root.currentPage = "photos"
+            waitForRendering(nav, 500)
+            compare(selectedSpy.count, 0)
+            compare(root.currentPage, "photos")
+        }
+
         function test_model_rebuild_mid_drag_clears_drag_state() {
             const box = createTemporaryObject(scrolledRailComponent, root)
             verify(box && box.nav)
             const sNav = box.nav
-            waitForRendering(sNav)
+            waitForRendering(sNav, 500)
 
             const x = sNav.width / 2
             const notifY = sNav.pitch * 1 + sNav.itemHeight / 2

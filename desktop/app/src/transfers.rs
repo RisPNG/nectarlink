@@ -118,10 +118,20 @@ pub fn cancel_queue_item(id: &str) {
     cancel(id_owned);
 }
 
-/// Cancels all active (`Waiting` / `Sending`) queued items for `device` (or all paired devices when `None`).
+/// Cancels the queued items still to go for `device` (or every device when
+/// `None`): the ones the queue panel lists. An item already sending with its
+/// own row in Transfers is left alone; that row has its own cancel button.
 pub fn cancel_all_queued(device: Option<DeviceId>) {
-    if let Some(node) = core_host::node() {
-        let _ = node.cancel_all_queue_items(device);
+    let Some(node) = core_host::node() else { return };
+    let ids: Vec<String> = core_host::host().hub.read(|s| {
+        s.send_queue
+            .iter()
+            .filter(|i| device.is_none_or(|d| i.peer == d) && counts_as_waiting(s, i))
+            .map(|i| i.id.clone())
+            .collect()
+    });
+    for id in ids {
+        let _ = node.cancel_queue_item(&id);
     }
 }
 
@@ -145,8 +155,8 @@ pub fn clear_finished_queue(device: Option<DeviceId>) {
 }
 
 /// How a file or folder picker went, from QML's `PickerOpener` (#1328):
-/// `opened`, `fallback` (Qt's own picker, after Windows' didn't show),
-/// `reopened` (one Qt still counted as open was closed first) or `failed`.
+/// `opened`, `fallback` (Qt's own picker, after Windows' didn't show or one
+/// Qt still counted as open was closed) or `failed`.
 /// Each goes to the log; a picker that never opened is also said in a toast.
 pub fn picker_shown(what: &str, outcome: &str) {
     // Only names QML passes reach the log, whatever it's given.
@@ -154,7 +164,6 @@ pub fn picker_shown(what: &str, outcome: &str) {
     match outcome {
         "opened" => tracing::info!(what, "opened the file picker"),
         "fallback" => tracing::warn!(what, "the system's file picker didn't show; opened Qt's"),
-        "reopened" => tracing::warn!(what, "a file picker was still counted as open; opened it again"),
         _ => tracing::warn!(what, outcome, "the file picker didn't open"),
     }
     if let Some(message) = picker_problem(outcome) {
@@ -165,7 +174,7 @@ pub fn picker_shown(what: &str, outcome: &str) {
 /// What the person is told after a picker `outcome`: only when none opened.
 fn picker_problem(outcome: &str) -> Option<String> {
     match outcome {
-        "opened" | "fallback" | "reopened" => None,
+        "opened" | "fallback" => None,
         _ => Some(tr!(
             "Transfers",
             "The file picker didn't open. You can drag files onto this window instead."
@@ -183,21 +192,23 @@ fn queue_reason(reason: &str) -> String {
         return tr!("Transfers", "File was modified before sending: %1", name);
     }
     if let Some(name) = reason.strip_prefix("Cannot read source file: ") {
-        return tr!("Transfers", "Cannot read source file: %1", name);
+        return tr!("Transfers", "Couldn't read the file: %1", name);
     }
     match reason {
-        "Refused by receiving device" => tr!("Transfers", "Refused by receiving device"),
+        "Refused by receiving device" => tr!("Transfers", "The other device refused it"),
         "Device unreachable" => tr!("Transfers", "Device unreachable"),
         "Not enough storage space on receiving device" => {
-            tr!("Transfers", "Not enough storage space on receiving device")
+            tr!("Transfers", "Not enough space on the other device")
         }
         "Interrupted by shutdown" => tr!("Transfers", "Interrupted by shutdown"),
-        "BLAKE3 integrity check failed" => tr!("Transfers", "BLAKE3 integrity check failed"),
+        "BLAKE3 integrity check failed" => tr!("Transfers", "The file arrived damaged. Send it again."),
         "File sharing is disabled for this device" => {
             tr!("Transfers", "File sharing is disabled for this device")
         }
-        "Cannot read source files" => tr!("Transfers", "Cannot read source files"),
-        "Failed to send" => tr!("Transfers", "Failed to send"),
+        "Cannot read source files" => tr!("Transfers", "Couldn't read the files"),
+        "Failed to send" => tr!("Transfers", "Couldn't send"),
+        // A queued link that went out but got no answer: it may not have opened.
+        "Sent, but the device didn't answer" => tr!("Errors", "The device didn't answer in time."),
         "Expired (camera requests expire after 2 minutes)" => {
             tr!("Transfers", "Expired (camera requests expire after 2 minutes)")
         }
@@ -249,87 +260,101 @@ fn queue_labels(item: &nectarlink_core::QueueItem) -> (String, String) {
 
 /// Serializes the current `send_queue` into `(json, waiting_count, has_failed_or_expired)`.
 pub fn send_queue_snapshot() -> (String, i32, bool) {
+    core_host::host().hub.read(build_send_queue_snapshot)
+}
+
+/// Whether a queued item already has its own row in Transfers: it is being
+/// sent and the transfer shows its progress there. Home and the queue panel
+/// leave such items out of the queue.
+pub(crate) fn has_live_row(s: &crate::state::AppState, item: &nectarlink_core::QueueItem) -> bool {
+    matches!(item.status, nectarlink_core::QueueStatus::Sending)
+        && s.transfers.iter().any(|t| t.transfer.id == item.id)
+}
+
+/// Whether a queued item counts as still to go: waiting, or being sent
+/// without its own row in Transfers. The queue panel, the sync badge and
+/// the tray all count with this.
+pub(crate) fn counts_as_waiting(s: &crate::state::AppState, item: &nectarlink_core::QueueItem) -> bool {
+    match item.status {
+        nectarlink_core::QueueStatus::Waiting => true,
+        nectarlink_core::QueueStatus::Sending => !has_live_row(s, item),
+        _ => false,
+    }
+}
+
+fn build_send_queue_snapshot(s: &crate::state::AppState) -> (String, i32, bool) {
     use nectarlink_core::{QueueKind, QueueStatus};
 
-    core_host::host().hub.read(|s| {
-        let mut waiting_count: i32 = 0;
-        let mut has_failed_or_expired = false;
-        let mut arr = Vec::with_capacity(s.send_queue.len());
+    let mut waiting_count: i32 = 0;
+    let mut has_failed_or_expired = false;
+    let mut arr = Vec::with_capacity(s.send_queue.len());
 
-        for item in &s.send_queue {
-            let (status_str, reason) = match &item.status {
-                QueueStatus::Waiting => {
-                    waiting_count = waiting_count.saturating_add(1);
-                    ("waiting", "")
-                }
-                QueueStatus::Sending => {
-                    waiting_count = waiting_count.saturating_add(1);
-                    ("sending", "")
-                }
-                QueueStatus::Failed { error } => {
-                    has_failed_or_expired = true;
-                    ("failed", error.as_str())
-                }
-                QueueStatus::Expired { error } => {
-                    has_failed_or_expired = true;
-                    ("expired", error.as_str())
-                }
-            };
-            let (title, subtitle) = queue_labels(item);
-            let icon = match item.kind {
-                QueueKind::Folder => "folder",
-                QueueKind::Files | QueueKind::HandoffDocument | QueueKind::Recording => "file",
-                QueueKind::Clipboard | QueueKind::ClipboardImage => "clipboard",
-                QueueKind::Link => "link",
-                QueueKind::TaskNotify => "task",
-                QueueKind::CameraRequest => "camera",
-            };
-            let device_name = s.name_of(&item.peer).filter(|n| !n.trim().is_empty()).unwrap_or_else(|| {
-                if item.peer_name.trim().is_empty() {
-                    tr!("App", "your phone")
-                } else {
-                    item.peer_name.clone()
-                }
-            });
-            let progress = if item.bytes_total == 0 {
-                0.0
-            } else {
-                (item.bytes_done as f64 / item.bytes_total as f64).clamp(0.0, 1.0)
-            };
-            // A sending item whose transfer has its own row in Transfers;
-            // Home shows that row and leaves this one out of the queue.
-            let live = s.transfers.iter().any(|t| t.transfer.id == item.id);
-            let over_bluetooth = s
-                .devices
-                .iter()
-                .find(|d| d.id == item.peer)
-                .is_some_and(|d| waits_on_bluetooth(item.kind, &d.link));
-            arr.push(serde_json::json!({
-                "id": item.id,
-                "deviceId": item.peer.to_string(),
-                "deviceName": device_name,
-                "kind": item.kind.as_str(),
-                "icon": icon,
-                "title": title,
-                "subtitle": subtitle,
-                "status": status_str,
-                "reason": queue_reason(reason),
-                "totalBytes": item.bytes_total,
-                "doneBytes": item.bytes_done,
-                "progress": progress,
-                "filesTotal": item.files_total,
-                "filesDone": item.files_done,
-                "createdAt": item.created_at,
-                "expiresAt": item.expires_at,
-                "attempts": item.attempts,
-                "live": live,
-                "overBluetooth": over_bluetooth,
-            }));
+    for item in &s.send_queue {
+        // The JSON flag stays true for any item with a transfer row, so
+        // the panel's own filter keeps matching it.
+        let live = s.transfers.iter().any(|t| t.transfer.id == item.id);
+        if counts_as_waiting(s, item) {
+            waiting_count = waiting_count.saturating_add(1);
         }
+        let (status_str, reason) = match &item.status {
+            QueueStatus::Waiting => ("waiting", ""),
+            QueueStatus::Sending => ("sending", ""),
+            QueueStatus::Failed { error } => {
+                has_failed_or_expired = true;
+                ("failed", error.as_str())
+            }
+            QueueStatus::Expired { error } => {
+                has_failed_or_expired = true;
+                ("expired", error.as_str())
+            }
+        };
+        let (title, subtitle) = queue_labels(item);
+        let icon = match item.kind {
+            QueueKind::Folder => "folder",
+            QueueKind::Files | QueueKind::HandoffDocument | QueueKind::Recording => "file",
+            QueueKind::Clipboard | QueueKind::ClipboardImage => "clipboard",
+            QueueKind::Link => "link",
+            QueueKind::TaskNotify => "task",
+            QueueKind::CameraRequest => "camera",
+        };
+        let device_name = s.name_of(&item.peer).filter(|n| !n.trim().is_empty()).unwrap_or_else(|| {
+            if item.peer_name.trim().is_empty() { tr!("App", "your phone") } else { item.peer_name.clone() }
+        });
+        let progress = if item.bytes_total == 0 {
+            0.0
+        } else {
+            (item.bytes_done as f64 / item.bytes_total as f64).clamp(0.0, 1.0)
+        };
+        let over_bluetooth = s
+            .devices
+            .iter()
+            .find(|d| d.id == item.peer)
+            .is_some_and(|d| waits_on_bluetooth(item.kind, &d.link));
+        arr.push(serde_json::json!({
+            "id": item.id,
+            "deviceId": item.peer.to_string(),
+            "deviceName": device_name,
+            "kind": item.kind.as_str(),
+            "icon": icon,
+            "title": title,
+            "subtitle": subtitle,
+            "status": status_str,
+            "reason": queue_reason(reason),
+            "totalBytes": item.bytes_total,
+            "doneBytes": item.bytes_done,
+            "progress": progress,
+            "filesTotal": item.files_total,
+            "filesDone": item.files_done,
+            "createdAt": item.created_at,
+            "expiresAt": item.expires_at,
+            "attempts": item.attempts,
+            "live": live,
+            "overBluetooth": over_bluetooth,
+        }));
+    }
 
-        let json = serde_json::Value::Array(arr).to_string();
-        (json, waiting_count, has_failed_or_expired)
-    })
+    let json = serde_json::Value::Array(arr).to_string();
+    (json, waiting_count, has_failed_or_expired)
 }
 
 /// Whether a queued item is held only because the device is reached over
@@ -485,6 +510,24 @@ mod select_tests {
     }
 }
 
+/// Under a LocalSend device's request: that it isn't paired, and if its name is one of the
+/// paired devices', that it isn't that one. Anyone nearby can pick any name.
+fn request_note(device: &str, folder: &str) -> String {
+    let same_name = core_host::host()
+        .hub
+        .read(|s| s.devices.iter().any(|d| d.info.name.trim().eq_ignore_ascii_case(device.trim())));
+    if same_name {
+        tr!(
+            "Transfers",
+            "Not your paired %1: a device nearby uses the same name. Accept only if you expect this. It saves to %2.",
+            device,
+            folder
+        )
+    } else {
+        tr!("Transfers", "Not a paired device. Accept to save to %1.", folder)
+    }
+}
+
 /// A Windows notification when files from a phone or LocalSend peer are requested or saved.
 pub fn on_event(event: &NodeEvent) {
     let NodeEvent::Transfer(t) = event else { return };
@@ -505,11 +548,7 @@ pub fn on_event(event: &NodeEvent) {
             device: TOAST_GROUP.into(),
             key: format!("req:{}", t.id),
             title: tr!("Transfers", "%1 wants to send %2", device, title(t)),
-            body: tr!(
-                "Transfers",
-                "Accept in NectarLink to save to %1",
-                core_host::folder_label(&core_host::downloads_dir())
-            ),
+            body: request_note(&device, &core_host::folder_label(&core_host::downloads_dir())),
             attribution: "LocalSend".into(),
             icon: None,
             image: None,
@@ -530,7 +569,8 @@ pub fn on_event(event: &NodeEvent) {
         return crate::recordings::on_done(t.clone());
     }
     let Some(first) = saved.first() else { return };
-    if saved.len() <= 10 {
+    // Not a stranger's: the next paste would be a file someone nearby chose.
+    if saved.len() <= 10 && !nectarlink_core::is_from_app(&t.id) && !t.id.starts_with("ls_") {
         let _ = crate::clipboard::copy_received_files_to_clipboard(saved);
     }
     let auto_open = t.open_on_arrival
@@ -589,13 +629,36 @@ mod tests {
 
     #[test]
     fn only_a_picker_that_never_opened_is_told() {
-        for shown in ["opened", "fallback", "reopened"] {
+        for shown in ["opened", "fallback"] {
             assert_eq!(picker_problem(shown), None, "{shown}");
         }
         for not_shown in ["failed", "", "anything else"] {
             let said = picker_problem(not_shown).expect("told");
             assert!(said.contains("didn't open") && said.contains("drag files"), "{said}");
         }
+    }
+
+    // PickerOpener never opens again a picker it closed while Qt still
+    // counted it open: Windows' picker thread answers late, and opened again
+    // at once Qt's next thread crashed with no picker (#1626). So each picker
+    // needs Qt's own drawn one beside it, or a second press opens nothing.
+    #[test]
+    fn every_picker_opener_call_has_qts_own_picker_beside_it() {
+        let sources = [
+            ("HomePage.qml", include_str!("../qml/pages/HomePage.qml")),
+            ("HomeLocalSendPeers.qml", include_str!("../qml/components/HomeLocalSendPeers.qml")),
+        ];
+        let mut calls = 0;
+        for (name, source) in sources {
+            for (at, _) in source.match_indices("pickers.open(") {
+                let call = &source[at..];
+                let call = &call[..call.find(')').expect("closed call") + 1];
+                calls += 1;
+                assert!(!call.contains("null)"), "{name}: {call} has no fallback");
+                assert_eq!(call.matches(',').count(), 2, "{name}: {call}");
+            }
+        }
+        assert!(calls >= 7, "found {calls} pickers.open calls");
     }
 
     #[test]
@@ -613,5 +676,74 @@ mod tests {
         for light in [QueueKind::Clipboard, QueueKind::Link, QueueKind::TaskNotify] {
             assert!(!waits_on_bluetooth(light, &bt), "{light:?} goes over Bluetooth");
         }
+    }
+
+    #[test]
+    fn live_sending_items_do_not_increment_waiting_count() {
+        use nectarlink_core::{QueueItem, QueueKind, QueueStatus};
+        let peer = DeviceId([7; 32]);
+        let make_item = |id: &str, status: QueueStatus| QueueItem {
+            id: id.into(),
+            seq: 1,
+            peer,
+            peer_name: "Pixel".into(),
+            kind: QueueKind::Files,
+            status,
+            created_at: 1_700_000_000_000,
+            expires_at: 1_700_600_000_000,
+            attempts: 0,
+            title: "photo.jpg".into(),
+            detail: String::new(),
+            bytes_total: 1024,
+            bytes_done: 0,
+            files_total: 1,
+            files_done: 0,
+            files: Vec::new(),
+        };
+        let make_transfer = |id: &str| crate::state::TransferView {
+            transfer: Transfer {
+                id: id.into(),
+                device: peer,
+                direction: Direction::Outgoing,
+                names: vec!["photo.jpg".into()],
+                files: 1,
+                total: 1024,
+                done: 128,
+                state: TransferState::Running,
+                recording: false,
+                markers: Vec::new(),
+                open_on_arrival: false,
+                share_on_arrival: false,
+            },
+            rate: 0.0,
+            sampled: std::time::Instant::now(),
+        };
+
+        // A live sending item has its own Transfer row and must not bump waiting_count.
+        let mut s = crate::state::AppState::default();
+        s.transfers.push(make_transfer("t-live"));
+        s.send_queue.push(make_item("t-live", QueueStatus::Sending));
+        let (json, waiting, has_failed) = build_send_queue_snapshot(&s);
+        assert_eq!(waiting, 0);
+        assert!(!has_failed);
+        let parsed: serde_json::Value = serde_json::from_str(&json).expect("valid json");
+        assert_eq!(parsed[0]["live"], serde_json::Value::Bool(true));
+
+        // A non-live Sending item (e.g. clipboard/link) and a Waiting item (even with a
+        // matching Transfer row) still count as waiting; Failed only sets has_failed.
+        s.transfers.push(make_transfer("t-wait-live"));
+        s.send_queue.push(make_item("t-sending-queue", QueueStatus::Sending));
+        s.send_queue.push(make_item("t-wait-live", QueueStatus::Waiting));
+        s.send_queue.push(make_item("t-failed", QueueStatus::Failed { error: "offline".into() }));
+        let (_, waiting, has_failed) = build_send_queue_snapshot(&s);
+        assert_eq!(waiting, 2);
+        assert!(has_failed);
+        // The tray counts with the same rule.
+        assert_eq!(s.send_queue.iter().filter(|i| counts_as_waiting(&s, i)).count(), 2);
+    }
+
+    #[test]
+    fn a_link_sent_without_an_answer_reads_as_no_answer() {
+        assert_eq!(queue_reason("Sent, but the device didn't answer"), "The device didn't answer in time.");
     }
 }

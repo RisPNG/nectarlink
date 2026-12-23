@@ -28,6 +28,42 @@ Item {
         Sheet { id: backgroundSheet; Button { id: backgroundButton; text: "Next" } }
         Sheet { id: prompt; Button { id: confirmPrompt; text: "Confirm" } }
     }
+    // As the main window is: a page's sheets open over all of it.
+    Window {
+        id: hostWindow
+        readonly property Item sheetHost: contentItem
+        width: 500
+        height: 300
+        Item {
+            id: hostedPage
+            x: 100
+            width: 400
+            height: 300
+            Sheet {
+                id: hosted
+                Txt { role: "headline"; text: "Rename the page" }
+                footer: Button { id: footerButton; text: "Save"; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter }
+            }
+        }
+    }
+    // The one empty state every page uses.
+    EmptyState {
+        id: empty
+        parent: root
+        z: -1
+        iconPath: Icons.photo
+        title: "No photos"
+        body: "Nothing here yet."
+        onAction: root.actions++
+    }
+    property int actions: 0
+    // The column every page's content stands in.
+    Item {
+        id: wide
+        width: 1400
+        height: 10
+        PageColumn { id: pageColumn }
+    }
     Sheet {
         id: nested
         Button { id: nestedButton; text: "Back" }
@@ -110,6 +146,59 @@ Item {
             tryCompare(backgroundButton, "activeFocus", true)
         }
 
+        // The rail and the title bar dim too, and every sheet is in the middle.
+        function test_a_pages_sheet_covers_the_window_and_hides_with_its_page() {
+            hostWindow.show()
+            // The window has its size once it's up.
+            tryCompare(hostWindow.contentItem, "width", 500)
+            hosted.open()
+            compare(hosted.parent, hostWindow.contentItem)
+            compare(hosted.width, 500)
+            compare(hosted.Accessible.name, "Rename the page")
+            verify(hosted.visible)
+            hostedPage.visible = false
+            verify(!hosted.visible, "another page shows: its sheet goes with it")
+            hostedPage.visible = true
+            verify(hosted.visible, "and is back with the page")
+            const card = findChild(hosted, "sheetCard")
+            const at = footerButton.mapToItem(card, 0, footerButton.height)
+            verify(at.y <= card.height && at.y > card.height - 72, "its footer stays in the card")
+            hosted.close()
+            tryVerify(() => !hosted.visible, 2000)
+            hostWindow.hide()
+        }
+
+        function test_an_empty_state_offers_one_thing_to_do() {
+            const reconnect = findChild(empty, "emptyReconnect")
+            const action = findChild(empty, "emptyAction")
+            verify(!reconnect.visible && !action.visible)
+            empty.actionText = "Try again"
+            verify(action.visible)
+            action.clicked()
+            compare(root.actions, 1)
+            const calls = AppController.syncNowCalls
+            empty.offline = true
+            verify(reconnect.visible && !action.visible)
+            reconnect.clicked()
+            compare(AppController.syncNowCalls, calls + 1)
+            empty.offline = false
+            empty.actionText = ""
+            const content = findChild(empty, "emptyStateContent")
+            verify(content.y < (empty.height - content.height) / 2, "a little above the middle")
+        }
+
+        function test_every_page_starts_at_the_same_edge() {
+            compare(pageColumn.x, Theme.contentPadding)
+            compare(pageColumn.width, 1040)
+            wide.width = 700
+            compare(pageColumn.width, 700 - Theme.contentPadding * 2)
+            wide.width = 1400
+            wide.LayoutMirroring.enabled = true
+            wide.LayoutMirroring.childrenInherit = true
+            compare(pageColumn.x + pageColumn.width, 1400 - Theme.contentPadding)
+            wide.LayoutMirroring.enabled = false
+        }
+
         function test_palette_over_sheet() {
             sheet.open()
             allowButton.forceActiveFocus()
@@ -178,7 +267,7 @@ Item {
 
         function test_bottom_right_button_keeps_room_for_halo_and_shadow() {
             sheet.open()
-            waitForRendering(sheet)
+            waitForRendering(sheet, 500)
 
             const card = findChild(sheet, "sheetCard")
             const flick = findChild(sheet, "sheetFlick")
@@ -208,7 +297,7 @@ Item {
         function test_tall_sheet_scrolls_and_keeps_bleed_at_top_and_bottom() {
             root.spacerHeight = 500
             sheet.open()
-            waitForRendering(sheet)
+            waitForRendering(sheet, 500)
 
             const card = findChild(sheet, "sheetCard")
             const flick = findChild(sheet, "sheetFlick")
@@ -222,7 +311,7 @@ Item {
             verify(body.mapToItem(flick, 0, 0).y >= 4, "top bleed at scroll start")
 
             flick.contentY = flick.contentHeight - flick.height
-            waitForRendering(sheet)
+            waitForRendering(sheet, 500)
 
             const allowCardBottom = card.height - allow.mapToItem(card, 0, allow.height).y
             verify(Math.abs(allowCardBottom - 24) < 1, "24 px bottom padding at scroll end: " + allowCardBottom)

@@ -30,8 +30,6 @@ Item {
         return null
     }
 
-    SignalSpy { id: reads; target: Photos; signalName: "idRead" }
-
     TestCase {
         name: "PhotosViewer"
         when: windowShown
@@ -48,12 +46,40 @@ Item {
             PhoneFiles.section = "photos"
         }
 
+        // The photo comes over first; the window never waits for it, and a
+        // thumbnail is never dragged in its place.
+        function test_a_photo_dragged_out_comes_over_first() {
+            Photos.dragReady = ""
+            Photos.prepared = []
+            Photos.dragged = []
+            page.dragPhoto("p1")
+            compare(Photos.prepared, ["p1"])
+            verify(page.dragWaiting)
+            compare(Photos.dragged.length, 0)
+            Photos.dragReady = "p1"
+            tryVerify(() => Photos.dragged.length === 1)
+            verify(!page.dragWaiting)
+
+            // Let go before it came: nothing is dropped where the pointer is.
+            page.dragPhoto("p2")
+            page.releaseDrag()
+            verify(!page.dragWaiting)
+            Photos.dragReady = "p2"
+            wait(20)
+            compare(Photos.dragged, ["p1"])
+            // The next drag starts at once.
+            page.dragPhoto("p2")
+            tryVerify(() => Photos.dragged.length === 2)
+            compare(Photos.prepared, ["p1", "p2"])
+            Photos.dragReady = ""
+        }
+
         function test_thumbnail_change_skips_day_scan_without_selection() {
-            reads.clear()
+            Photos.reads.count = 0
             Photos.revision++
-            compare(reads.count, 0)
+            compare(Photos.reads.count, 0)
             page.toggleDay(0)
-            verify(reads.count > 0)
+            verify(Photos.reads.count > 0)
             page.clearSelection()
         }
 
@@ -252,7 +278,11 @@ Item {
             const viewerBtn = find(page, "viewerDelete")
             verify(viewerBtn !== null)
             compare(viewerBtn.Accessible.description, "")
+            compare(viewerBtn.Accessible.name, "Delete")
+            compare(viewerBtn.text, "", "an icon until it asks")
             viewerBtn.clicked()
+            compare(viewerBtn.text, "Move to the phone's trash?")
+            verify(viewerBtn.danger)
             compare(viewerBtn.Accessible.description, "Press again to move it to the phone's trash")
             page.stepViewer(1)
             compare(viewerBtn.Accessible.description, "")
@@ -332,14 +362,67 @@ Item {
             verify(page.selectedIds.indexOf("p500") < 0)
         }
 
+        function test_ctrl_a_and_delete_work_in_the_grid() {
+            page.forceActiveFocus()
+            const before = Photos.deleted.length
+            keyClick(Qt.Key_A, Qt.ControlModifier)
+            compare(page.selectedCount, 3)
+            keyClick(Qt.Key_Delete)
+            verify(page.confirmDelete)
+            compare(Photos.deleted.length, before)
+            keyClick(Qt.Key_Delete)
+            compare(Photos.deleted.length, before + 3)
+            compare(page.selectedCount, 0)
+        }
+
+        function test_tab_stays_in_the_open_viewer() {
+            page.forceActiveFocus()
+            page.openViewer(0)
+            const viewer = find(page, "viewerDelete")
+            tryVerify(() => viewer.visible)
+            for (let i = 0; i < 20; i++) {
+                keyClick(Qt.Key_Tab)
+                const at = root.Window.window.activeFocusItem
+                let inGrid = false
+                for (let p = at; p; p = p.parent)
+                    inGrid = inGrid || p.objectName === "photosGrid"
+                verify(!inGrid, "Tab " + i + " went behind the viewer")
+            }
+            page.viewerIndex = -1
+        }
+
+        function test_moving_a_turned_photo_keeps_the_turn() {
+            page.openViewer(0)
+            find(page, "stageImage").rotateRight()
+            const turns = page.viewerRotationTurns([page.viewedItem.id])
+            verify(turns !== 0)
+            const sheet = moveSheetOf(page)
+            sheet.ask([page.viewedItem.id])
+            compare(sheet.turns, turns)
+            sheet.close()
+        }
+        function moveSheetOf(item) {
+            for (const kid of item.children)
+                if (kid.turns !== undefined && kid.ask !== undefined)
+                    return kid
+            return null
+        }
+
         function test_rotate_buttons_turn_photo_and_reset_on_next_photo() {
             page.openViewer(0)
             const stage = find(page, "stageImage")
-            const leftBtn = find(page, "viewerRotateLeft")
-            const rightBtn = find(page, "viewerRotateRight")
-            verify(stage !== null && leftBtn !== null && rightBtn !== null)
-            tryCompare(leftBtn, "visible", true)
-            tryCompare(rightBtn, "visible", true)
+            const more = find(page, "viewerMore")
+            const menu = findChild(page, "photosContextMenu")
+            verify(stage !== null && more !== null)
+            tryCompare(more, "visible", true)
+            more.clicked()
+            tryCompare(menu, "opened", true)
+            compare(menu.entries.filter(e => !e.separator).map(e => e.key),
+                    ["rotateLeft", "rotateRight", "open", "saveToFolder", "move"])
+            keyClick(Qt.Key_Escape)
+            tryCompare(menu, "opened", false)
+            const leftBtn = { clicked: () => page.photoMenuChosen("rotateLeft") }
+            const rightBtn = { clicked: () => page.photoMenuChosen("rotateRight") }
             compare(stage.rotationDegrees, 0)
             compare(stage.rotationTurns, 0)
 
@@ -398,10 +481,13 @@ Item {
             Photos.revision++
             page.openViewer(0)
             const stage = find(page, "stageImage")
-            const leftBtn = find(page, "viewerRotateLeft")
-            const rightBtn = find(page, "viewerRotateRight")
-            verify(!leftBtn.visible)
-            verify(!rightBtn.visible)
+            const menu = findChild(page, "photosContextMenu")
+            find(page, "viewerMore").clicked()
+            tryCompare(menu, "opened", true)
+            verify(!menu.entries.some(e => e.key === "rotateLeft" || e.key === "rotateRight"))
+            keyClick(Qt.Key_Escape)
+            tryCompare(menu, "opened", false)
+            verify(find(page, "viewerPlay").visible, "a video keeps its Play button")
             page.forceActiveFocus()
             keyClick(Qt.Key_R, Qt.ControlModifier)
             keyClick(Qt.Key_BracketRight)

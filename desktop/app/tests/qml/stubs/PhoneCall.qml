@@ -13,6 +13,7 @@ QtObject {
     property bool controls: false
     property bool callAudio: false
     property bool callAudioAvailable: false
+    property bool callAudioKept: false
     property real since: 0
     property string app: ""
     property string caller: ""
@@ -57,20 +58,19 @@ QtObject {
     function openBluetoothSettings() {}
     function press(key) {}
     function refreshCallMics() {}
-    function setHold(on) {}
+    function setHold(on) { held = on }
     function setSpeakerOn(on) {}
     property bool speaker: false
-    function volume(up) {}
-    property string callOutputs: "[]"
-    property string callOutput: ""
-    property int callPlaybackVolume: 100
-    property int outputRefreshes: 0
-    property int savedCallVolume: -1
-    function refreshCallOutputs() { outputRefreshes++ }
-    function chooseCallOutput(id) { callOutput = id }
-    function setCallPlaybackVolume(level, done) {
-        callPlaybackVolume = level
-        if (done)
-            savedCallVolume = level
-    }
+    // The volume steps asked for (tst_callcard).
+    property var volumeSteps: []
+    function volume(up) { volumeSteps = volumeSteps.concat([up]) }
+
+    // An app's voice chat (VoiceChatCard on CallsPage).
+    property string voiceChatStatus: "off"
+    property string voiceChats: "[]"
+    property string voiceChat: ""
+    property bool voiceChatStarting: false
+    function findVoiceChats() {}
+    function moveVoiceChat(pkg) {}
+    function stopVoiceChat() {}
 }

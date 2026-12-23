@@ -4,7 +4,7 @@ import app.nectarlink
 
 // Settings › Calls: what media playing on this PC does while a phone call
 // rings or goes on (#1090), on Preferences.callMedia ("pause", "lower" or
-// "nothing", CallMedia in settings.rs), and whether a call the phone keeps
+// "nothing", CallMedia in settings/types.rs), and whether a call the phone keeps
 // quiet leaves it alone until it's answered, on
 // Preferences.callMediaSkipQuiet.
 Column {
@@ -32,7 +32,7 @@ Column {
         title: qsTr("Media during calls")
         description: callMediaRows.canPause
             ? qsTr("While your phone rings or is in a call. Paused media plays again and the volume goes back when it ends.")
-            : qsTr("NectarLink can lower the volume on macOS but cannot pause playback.")
+            : qsTr("On a Mac, NectarLink can lower the volume but can't pause playback.")
         property string searchKeywords: qsTr("Pause media during calls")
         Segmented {
             maxWidth: Math.max(180, callMediaRow.width - 32)
@@ -48,6 +48,7 @@ Column {
         id: callQuietRow
         visible: callMediaRows.effectiveMedia !== "nothing"
         width: parent.width
+        subRow: true
         title: qsTr("Not for calls my phone keeps quiet")
         description: qsTr("When Do Not Disturb, vibrate or silent keeps a call from ringing on your phone, media here keeps playing until you answer.")
         Toggle {

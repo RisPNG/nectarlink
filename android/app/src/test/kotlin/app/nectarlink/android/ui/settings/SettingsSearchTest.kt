@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.nectarlink.android.ui.settings
 
-import app.nectarlink.android.BuildConfig
+import app.nectarlink.android.notifications.PermissionAsks
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -77,6 +77,28 @@ class SettingsSearchTest {
     }
 
     @Test
+    fun everythingAPcMayUseHasASwitchOnItsPage() {
+        val rows = rowsOn(SettingsPage.Device(STUDIO.id), GITHUB)
+        for (access in DeviceAccess.entries) assertTrue(access.name, access.row in rows)
+        // Another phone only gets notifications of these.
+        val tablet = search("pixel tablet").map { it.row }
+        assertEquals(listOf(DeviceAccess.NOTIFICATIONS), DeviceAccess.entries.filter { it.row in tablet })
+        // A PC's "Allow on phone" lands on the switch itself.
+        val ask = "allow:messages"
+        assertEquals(
+            SettingsLink(SettingsPage.Device("studio"), SettingRow.DEV_USE_MESSAGES.key),
+            settingsLinkFor(PermissionAsks.targetFor(ask)!!, PermissionAsks.rowFor(ask), "studio"),
+        )
+    }
+
+    @Test
+    fun theBestMatchComesFirst() {
+        assertEquals(SettingRow.RING_SOUND, search("ring").first().row)
+        assertEquals(SettingRow.USB_ONLY, search("usb").first().row)
+        assertEquals(SettingRow.BATTERY_LIMITS, search("battery").first().row)
+    }
+
+    @Test
     fun anyCaseEveryWordAndNothingForBlankOrNonsense() {
         assertEquals(search("RELAY servers").map { it.row }, search("relay SERVERS").map { it.row })
         assertTrue(search("relay servers").any { it.row == SettingRow.RELAY })
@@ -98,8 +120,7 @@ class SettingsSearchTest {
 
     @Test
     fun onlyGithubOffersPcHistoryBackup() {
-        val row = SettingRow.DEV_BACKUP
-        for (context in listOf(GITHUB, PLAY, FDROID)) {
+        for (context in listOf(GITHUB, PLAY, FDROID)) for (row in listOf(SettingRow.DEV_BACKUP, SettingRow.DEV_BACKUP_CONTACTS)) {
             val offered = context == GITHUB
             assertEquals(offered, context.backup)
             assertEquals(offered, row in rowsOn(SettingsPage.Device(STUDIO.id), context))
@@ -126,8 +147,6 @@ class SettingsSearchTest {
         }
         // Only the GitHub build updates itself.
         assertTrue(SettingRow.UPDATE_CHECK in github)
-        assertEquals(!BuildConfig.SINGLE_FEED, SettingRow.UPDATE_CHANNEL in github)
-        assertEquals(!BuildConfig.SINGLE_FEED, search("Nightly", GITHUB).any { it.row == SettingRow.UPDATE_CHANNEL })
         assertFalse(SettingRow.UPDATE_CHECK in fdroid)
         // Search follows: Play doesn't find GitHub, GitHub finds it.
         assertTrue(search("github", PLAY).none { it.row == SettingRow.GITHUB })

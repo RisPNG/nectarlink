@@ -8,6 +8,10 @@
 #include <QtQuick/QSGRendererInterface>
 
 #include <algorithm>
+#include <atomic>
+
+// main.rs: logs the [PERF] cold_start_first_frame_ms line.
+extern "C" void nectarlink_note_first_frame();
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -23,6 +27,11 @@
 #include <QtGui/QMouseEvent>
 #include <cstring>
 #include <dlfcn.h>
+#endif
+
+#ifdef _WIN32
+// win/badge.rs: the taskbar button was made, so it gets its badge.
+extern "C" void nl_win_taskbar_button_created();
 #endif
 
 namespace {
@@ -481,6 +490,13 @@ NativeWindow::NativeWindow(QWindow *parent)
     setPersistentSceneGraph(false);
     setPersistentGraphics(false);
     connect(this, &QQuickWindow::sceneGraphInitialized, this, &NativeWindow::checkAdapter, Qt::DirectConnection);
+    // The first frame the app presents, once a run. Direct: frameSwapped comes
+    // on the render thread, and a queued stamp would be late.
+    connect(this, &QQuickWindow::frameSwapped, this, [] {
+        static std::atomic<bool> noted { false };
+        if (!noted.exchange(true))
+            nectarlink_note_first_frame();
+    }, Qt::ConnectionType(Qt::DirectConnection | Qt::SingleShotConnection));
     connect(this, &QWindow::visibilityChanged, this, [this](QWindow::Visibility) {
         emit windowVisibilityChanged();
     });
@@ -539,6 +555,26 @@ void NativeWindow::setDarkFrame(bool dark)
     applyFrame();
     emit darkFrameChanged();
 }
+
+void NativeWindow::setSurfaceColor(const QColor &color)
+{
+    if (m_surfaceColor == color)
+        return;
+    m_surfaceColor = color;
+#ifndef _WIN32
+    applyFrame();
+#endif
+    emit surfaceColorChanged();
+}
+
+#ifndef _WIN32
+QColor NativeWindow::frameColor() const
+{
+    if (m_surfaceColor.isValid())
+        return m_surfaceColor;
+    return m_darkFrame ? QColor(0x14, 0x13, 0x11) : QColor(0xF8, 0xF6, 0xF2);
+}
+#endif
 
 void NativeWindow::setCaptionHeight(qreal height)
 {
@@ -673,8 +709,13 @@ void NativeWindow::setCloseGuard(bool on)
 
 bool NativeWindow::event(QEvent *event)
 {
-    if (QQmlEngine *engine = qmlEngine(this))
-        register_qml_engine(engine);
+    // Once: this runs for every event, each mouse move too.
+    if (!m_engineRegistered) {
+        if (QQmlEngine *engine = qmlEngine(this)) {
+            m_engineRegistered = true;
+            register_qml_engine(engine);
+        }
+    }
     if (event->type() == QEvent::Close) {
         if (m_closeGuard && !close_guard_suspended()) {
             event->ignore();
@@ -740,13 +781,13 @@ void NativeWindow::applyFrame()
         DwmSetWindowAttribute(hwnd, kCaptionColor, &none, sizeof(none));
     }
 #elif defined(__linux__)
-    setColor(m_darkFrame ? QColor(0x14, 0x13, 0x11) : QColor(0xF8, 0xF6, 0xF2));
+    setColor(frameColor());
     if (!property("_nl_linux_filter").toBool()) {
         setProperty("_nl_linux_filter", true);
         installEventFilter(new LinuxWindowEventFilter(this));
     }
 #else
-    setColor(m_darkFrame ? QColor(0x14, 0x13, 0x11) : QColor(0xF8, 0xF6, 0xF2));
+    setColor(frameColor());
 #endif
 }
 
@@ -818,6 +859,12 @@ bool NativeWindow::nativeEvent(const QByteArray &eventType, void *message, qintp
     if (eventType != "windows_generic_MSG")
         return QQuickWindow::nativeEvent(eventType, message, result);
     const MSG *msg = static_cast<const MSG *>(message);
+
+    // Windows makes a window's taskbar button when it's first shown, and again
+    // if Explorer restarts; the button starts without its badge.
+    static const UINT taskbarButtonCreated = RegisterWindowMessageW(L"TaskbarButtonCreated");
+    if (msg->message == taskbarButtonCreated)
+        nl_win_taskbar_button_created();
 
     switch (msg->message) {
     case WM_NCCALCSIZE:

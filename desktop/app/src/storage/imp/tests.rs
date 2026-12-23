@@ -1,0 +1,216 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use super::*;
+
+#[test]
+fn names_windows_cant_store_are_left_out() {
+    for name in ["photo.jpg", "Notes", ".nomedia", "a b.txt", "café.png"] {
+        assert!(windows_can_store(name), "{name}");
+    }
+    // #463: Android allows these, and one of them failed the whole listing.
+    for name in ["aux.c", "AUX", "a:b.txt", "trailing.", "space ", "C:x", "what?", "com1.log"] {
+        assert!(!windows_can_store(name), "{name}");
+    }
+}
+
+#[test]
+fn a_burst_of_changes_reads_a_folder_now_and_once_more() {
+    let phone = DeviceId([1; 32]);
+    let other = DeviceId([2; 32]);
+    let mut rereads = Rereads::default();
+    assert!(rereads.begin(phone, "DCIM"), "the first change reads it");
+    for _ in 0..50 {
+        assert!(!rereads.begin(phone, "DCIM"), "the rest wait for that read");
+    }
+    assert!(rereads.begin(phone, "Download"), "another folder is its own");
+    assert!(rereads.begin(other, "DCIM"), "and another phone's");
+    assert!(rereads.finish(phone, "DCIM"), "once more for what came meanwhile");
+    assert!(!rereads.finish(phone, "DCIM"), "and that's all");
+    assert!(rereads.begin(phone, "DCIM"), "a later change reads it again");
+    assert!(!rereads.finish(phone, "DCIM"));
+    assert!(!rereads.finish(phone, "Download"));
+    assert!(!rereads.finish(other, "DCIM"));
+    assert!(rereads.0.is_empty(), "nothing left behind");
+}
+
+#[test]
+fn a_name_finds_what_the_phone_takes_for_the_same() {
+    let entry =
+        |name: &str| nectarlink_core::StorageEntry { name: name.into(), size: 1, modified: 1, is_dir: false };
+    // "é" as one character on the phone.
+    let entries = [entry("readme.txt"), entry("Caf\u{e9}.jpg"), entry("Makefile"), entry("makefile")];
+    let found = |name: &str| find_named(&entries, name).map(|e| e.name.as_str());
+    assert_eq!(found("readme.txt"), Some("readme.txt"));
+    assert_eq!(found("README.txt"), Some("readme.txt"));
+    assert_eq!(found("Cafe\u{301}.jpg"), Some("Caf\u{e9}.jpg"), "é as two characters, as macOS writes it");
+    assert_eq!(found("makefile"), Some("makefile"), "the exact one first");
+    assert_eq!(found("Makefile"), Some("Makefile"));
+    assert_eq!(found("read me.txt"), None);
+}
+
+#[test]
+fn a_placeholder_keeps_which_version_of_the_file_it_shows() {
+    let version = PhoneVersion { size: 42, modified: 1_700_000_000_123 };
+    assert_eq!(version_in(&identity_of(Some(version))), Some(version));
+    assert_eq!(version_in(&identity_of(None)), None);
+    assert!(!identity_of(None).is_empty());
+    // Made by an earlier version, or not ours to read.
+    assert_eq!(version_in(b"DCIM/a:1.jpg\x0042:1700000000123"), Some(version));
+    assert_eq!(version_in(b"DCIM/a.jpg"), None);
+    assert_eq!(version_in(b"DCIM/a.jpg\0x:1"), None);
+    assert_eq!(version_in(&[0xff, 0, b'1']), None);
+}
+
+#[test]
+fn a_file_edited_on_the_phone_is_shown_anew() {
+    let old = PhoneVersion { size: 10, modified: 1_700_000_000_000 };
+    let new = PhoneVersion { size: 25, modified: 1_700_000_900_000 };
+    assert_eq!(compare_shown(Some(old), old, old, true), Shown::Current);
+    assert_eq!(compare_shown(Some(old), old, new, true), Shown::Outdated);
+    assert_eq!(compare_shown(Some(old), old, new, false), Shown::Outdated);
+    // Sent from here: the date on the PC stays its own.
+    assert_eq!(compare_shown(Some(new), old, new, true), Shown::Current);
+    // An older file put back on the phone.
+    assert_eq!(compare_shown(Some(new), new, old, true), Shown::Outdated);
+    // Without a version kept, only what's certain counts.
+    assert_eq!(compare_shown(None, old, old, true), Shown::Current);
+    assert_eq!(compare_shown(None, old, new, true), Shown::Outdated);
+    assert_eq!(compare_shown(None, new, old, true), Shown::MaybeNewer);
+    assert_eq!(compare_shown(None, new, old, false), Shown::Outdated, "nothing here to lose");
+}
+
+#[test]
+fn a_file_saved_again_while_its_sent_is_sent_once_more() {
+    let mut uploads = Uploads::default();
+    assert!(uploads.begin("a.txt"));
+    assert!(!uploads.begin("a.txt"), "the save during the upload");
+    assert!(!uploads.begin("a.txt"), "and another");
+    assert!(uploads.finish("a.txt", Sent::Done), "once more for what came meanwhile");
+    assert!(!uploads.finish("a.txt", Sent::Done), "and that's all");
+    // It changed without a word from Windows: the sender noticed.
+    assert!(uploads.begin("a.txt"));
+    assert!(uploads.finish("a.txt", Sent::Changed));
+    assert!(!uploads.finish("a.txt", Sent::Done));
+    assert!(uploads.active.is_empty());
+}
+
+#[test]
+fn what_couldnt_be_sent_is_kept_and_tried_later() {
+    let mut uploads = Uploads::default();
+    assert_eq!(uploads.retry_in(), None, "nothing to send");
+    for name in ["a.txt", "b.txt"] {
+        assert!(uploads.begin(name));
+    }
+    assert!(!uploads.begin("a.txt"));
+    assert!(!uploads.finish("a.txt", Sent::Waiting), "the phone is away: not again at once");
+    assert!(!uploads.finish("b.txt", Sent::Busy));
+    assert_eq!(uploads.unsent(), ["a.txt", "b.txt"]);
+    assert_eq!(uploads.retry_in(), Some(Uploads::FIRST_RETRY));
+    assert_eq!(uploads.retry_in(), None, "one task waits for all");
+    uploads.retry_due();
+    assert_eq!(uploads.retry_in(), Some(Uploads::FIRST_RETRY * 2));
+    uploads.retry_due();
+    for name in ["a.txt", "b.txt"] {
+        assert!(uploads.begin(name), "tried again");
+        assert!(!uploads.finish(name, Sent::Done));
+    }
+    assert!(uploads.unsent().is_empty());
+    assert_eq!(uploads.delay, Uploads::FIRST_RETRY, "it went through: the wait starts over");
+    for _ in 0..20 {
+        uploads.waiting.insert("c.txt".into());
+        assert!(uploads.retry_in().is_some());
+        uploads.retry_due();
+    }
+    assert_eq!(uploads.delay, Uploads::LAST_RETRY);
+}
+
+#[test]
+fn a_device_that_takes_no_changes_isnt_asked_again() {
+    let mut uploads = Uploads::default();
+    assert!(uploads.begin("a.txt"));
+    assert!(!uploads.begin("a.txt"));
+    assert!(!uploads.finish("a.txt", Sent::Refused));
+    assert!(uploads.unsent().is_empty());
+    assert_eq!(uploads.retry_in(), None);
+}
+
+#[test]
+fn a_failed_folder_waits_longer_each_time_up_to_half_an_hour() {
+    let start = std::time::Instant::now();
+    let mut retry = RetryLater::new("Pixel", "Pixel", start);
+    assert!(retry.waits("Pixel", "Pixel", start));
+    assert!(!retry.waits("Pixel", "Pixel", start + RetryLater::FIRST));
+
+    let mut now = start + RetryLater::FIRST;
+    retry.failed_again("Pixel", "Pixel", now);
+    assert_eq!(retry.delay, RetryLater::FIRST * 2);
+    assert!(retry.waits("Pixel", "Pixel", now + RetryLater::FIRST));
+    for _ in 0..10 {
+        now = retry.next;
+        retry.failed_again("Pixel", "Pixel", now);
+    }
+    assert_eq!(retry.delay, RetryLater::MOST);
+}
+
+#[test]
+fn a_renamed_phone_is_tried_again_at_once() {
+    let now = std::time::Instant::now();
+    let mut retry = RetryLater::new("Pixel", "Pixel", now);
+    assert!(!retry.waits("Pixel 9", "Pixel 9", now));
+    retry.failed_again("Pixel 9", "Pixel 9", now);
+    assert_eq!(retry.delay, RetryLater::FIRST, "a new name starts the wait over");
+}
+
+#[test]
+fn converts_unix_ms_to_filetime_and_back() {
+    let unix_ms = 1_710_000_000_123i64;
+    let ticks = unix_ms_to_filetime_ticks(unix_ms);
+    assert_eq!(ticks, EPOCH_DIFF_100NS + unix_ms * 10_000);
+    assert_eq!(filetime_ticks_to_unix_ms(ticks), unix_ms);
+    assert_eq!(unix_ms_to_filetime_ticks(-500), EPOCH_DIFF_100NS);
+    assert_eq!(
+        filetime_ticks_to_unix_ms(unix_ms_to_filetime_ticks(-500)),
+        crate::storage_thumbs::normalize_mtime(-500)
+    );
+    assert_eq!(filetime_ticks_to_unix_ms(EPOCH_DIFF_100NS - 500 * 10_000), 0);
+    assert_eq!(filetime_ticks_to_unix_ms(0), 0);
+}
+
+#[test]
+fn normalizes_relative_paths_and_sanitizes_folder_names() {
+    let root = Path::new(r"C:\Users\alice\Nectarlink\Pixel 9");
+    assert_eq!(relative_path_under_root(root, root), Some(String::new()));
+    assert_eq!(
+        relative_path_under_root(root, Path::new(r"C:\Users\alice\Nectarlink\Pixel 9\DCIM\Camera\a.jpg")),
+        Some("DCIM/Camera/a.jpg".into())
+    );
+    assert_eq!(
+        relative_path_under_root(root, Path::new(r"C:\Users\alice\Nectarlink\Pixel 9 Pro\DCIM")),
+        None
+    );
+    // "İ" lowercases to two characters: the path still splits in the right place.
+    let turkish = Path::new(r"C:\Users\alice\Nectarlink\İpek's Phone");
+    assert_eq!(
+        relative_path_under_root(turkish, Path::new(r"C:\Users\alice\Nectarlink\İpek's Phone\DCIM\a.jpg")),
+        Some("DCIM/a.jpg".into())
+    );
+    assert_eq!(
+        relative_path_under_root(root, Path::new(r"c:\users\ALICE\nectarlink\pixel 9\Download")),
+        Some("Download".into())
+    );
+
+    assert_eq!(sanitize_folder_name("Pixel 9 (test)"), "Pixel 9 (test)");
+    assert_eq!(sanitize_folder_name("My:Phone*1?"), "My Phone 1");
+    assert_eq!(sanitize_folder_name("CON"), "CON phone");
+}
+
+#[test]
+fn phones_with_the_same_name_get_their_own_folders() {
+    let (a, b, c) = (DeviceId([1; 32]), DeviceId([2; 32]), DeviceId([3; 32]));
+    let folders = folder_names([(a, "Galaxy A35"), (b, "galaxy a35"), (c, "Pixel 9")].into_iter());
+    assert_eq!(folders[&a], format!("Galaxy A35 ({})", a.short()));
+    assert_eq!(folders[&b], format!("galaxy a35 ({})", b.short()));
+    assert_ne!(folders[&a].to_lowercase(), folders[&b].to_lowercase());
+    // A phone with a name of its own keeps its plain folder.
+    assert_eq!(folders[&c], "Pixel 9");
+}

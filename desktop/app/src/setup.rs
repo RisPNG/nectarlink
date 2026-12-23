@@ -16,6 +16,9 @@
 //! from phones (`Downloads\Nectarlink`), voice recordings and synced folders
 //! belong to the user and are kept.
 //!
+//! On Linux there's neither window: the package manager, or `install.sh`,
+//! installs and removes the app.
+//!
 //! The renamed copies matter: the installer closes running copies of
 //! `nectarlink-desktop.exe` by name, which would otherwise include these.
 
@@ -33,11 +36,7 @@ pub const INSTALLER_ARG: &str = "--installer";
 pub const INSTALLED_ARG: &str = "--installed";
 
 /// Where the Android app is downloaded (the done screen's QR code and link).
-pub const ANDROID_URL: &str = if nectarlink_core::distribution::SINGLE_FEED {
-    nectarlink_core::distribution::RELEASES
-} else {
-    nectarlink_core::distribution::LATEST
-};
+pub const ANDROID_URL: &str = "https://github.com/thtbee/nectarlink/releases/latest";
 
 const APP_EXE: &str = if cfg!(windows) { "nectarlink-desktop.exe" } else { "nectarlink-desktop" };
 #[cfg(windows)]
@@ -60,6 +59,7 @@ pub enum Mode {
 }
 
 /// The copy already on this PC, from its Apps entry.
+#[cfg_attr(not(windows), allow(dead_code))]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Installed {
     pub dir: PathBuf,
@@ -76,83 +76,9 @@ pub fn installed() -> Option<Installed> {
     dir.join(APP_EXE).is_file().then_some(Installed { dir, version })
 }
 
-#[cfg(target_os = "linux")]
-pub fn installed() -> Option<Installed> {
-    if let Some(version) = dpkg_installed_version("nectarlink") {
-        let dir = PathBuf::from("/usr/bin");
-        if dir.join(APP_EXE).is_file() {
-            return Some(Installed { dir, version });
-        }
-    }
-    if let Some(local_data) = dirs::data_local_dir() {
-        let user_dir = local_data.join("nectarlink-app");
-        let exe = user_dir.join(APP_EXE);
-        if exe.is_file() {
-            let version = read_installed_version(&user_dir, &exe).unwrap_or_default();
-            return Some(Installed { dir: user_dir, version });
-        }
-    }
-    for candidate in ["/opt/nectarlink", "/usr/local/bin", "/usr/bin"] {
-        let dir = PathBuf::from(candidate);
-        let exe = dir.join(APP_EXE);
-        if exe.is_file() {
-            let version = read_installed_version(&dir, &exe).unwrap_or_default();
-            return Some(Installed { dir, version });
-        }
-    }
-    None
-}
-
-#[cfg(not(any(windows, target_os = "linux")))]
+#[cfg(not(windows))]
 pub fn installed() -> Option<Installed> {
     None
-}
-
-#[cfg(target_os = "linux")]
-fn dpkg_installed_version(pkg: &str) -> Option<String> {
-    let out = std::process::Command::new("dpkg-query")
-        .args(["-W", "-f=${db:Status-Status}\\t${Version}\\n", pkg])
-        .stdin(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .output()
-        .ok()?;
-    if !out.status.success() {
-        return None;
-    }
-    parse_dpkg_query_output(&String::from_utf8_lossy(&out.stdout))
-}
-
-#[cfg(any(target_os = "linux", test))]
-fn parse_dpkg_query_output(output: &str) -> Option<String> {
-    let line = output.lines().next()?.trim();
-    let (status, version) = line.split_once('\t')?;
-    if status.eq_ignore_ascii_case("installed") && !version.trim().is_empty() {
-        Some(version.trim().to_owned())
-    } else {
-        None
-    }
-}
-
-#[cfg(target_os = "linux")]
-fn read_installed_version(dir: &Path, exe: &Path) -> Option<String> {
-    if let Ok(text) = std::fs::read_to_string(dir.join("VERSION")) {
-        let trimmed = text.trim();
-        if !trimmed.is_empty() {
-            return Some(trimmed.to_owned());
-        }
-    }
-    let out = std::process::Command::new(exe)
-        .arg("--version")
-        .stdin(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .output()
-        .ok()?;
-    if !out.status.success() {
-        return None;
-    }
-    let text = String::from_utf8_lossy(&out.stdout);
-    let token = text.split_whitespace().last()?.trim();
-    (!token.is_empty()).then(|| token.to_owned())
 }
 
 /// How this install relates to the copy already on the PC.
@@ -198,10 +124,7 @@ impl Step {
         match self {
             Step::Closing => tr!("Setup", "Closing NectarLink"),
             Step::Files => tr!("Setup", "Copying files"),
-            #[cfg(not(target_os = "linux"))]
             Step::Firewall => tr!("Setup", "Allowing through Windows Firewall"),
-            #[cfg(target_os = "linux")]
-            Step::Firewall => tr!("Setup", "Setting up the firewall"),
             Step::Updates => tr!("Setup", "Setting up updates"),
             Step::Shortcuts => tr!("Setup", "Adding shortcuts"),
             Step::Cleanup => tr!("Setup", "Removing files"),
@@ -306,63 +229,9 @@ fn install_params(desktop_shortcut: bool, placement: Option<&Placement>, progres
     params
 }
 
-#[cfg(target_os = "linux")]
-pub fn install(
-    installer: &Path,
-    _desktop_shortcut: bool,
-    _placement: Option<&Placement>,
-    mut on_event: impl FnMut(Event),
-) -> Outcome {
-    let name = installer.file_name().and_then(|s| s.to_str()).unwrap_or_default();
-    if name.ends_with(".deb") {
-        on_event(Event::Step(Step::Closing));
-        on_event(Event::Step(Step::Files));
-        let path_str = installer.to_string_lossy();
-        match crate::platform::elevated::run_elevated(
-            Path::new("sh"),
-            &["-e", "-c", "apt-get install -y -- \"$1\" || dpkg -i -- \"$1\"", "sh", &path_str],
-        ) {
-            Ok(0) => {
-                on_event(Event::Step(Step::Shortcuts));
-                on_event(Event::Done);
-                Outcome::Done
-            }
-            Ok(126 | 127) => Outcome::Declined,
-            Ok(code) => Outcome::Failed(tr!("Setup", "Setup stopped with code %1.", code)),
-            Err(e) => Outcome::Failed(tr!("Setup", "Couldn't start setup: %1", e)),
-        }
-    } else if name.ends_with(".tar.gz") {
-        on_event(Event::Step(Step::Closing));
-        on_event(Event::Step(Step::Files));
-        let path_str = installer.to_string_lossy();
-        match crate::platform::elevated::run_elevated(
-            Path::new("sh"),
-            &[
-                "-e",
-                "-c",
-                "dir=$(mktemp -d) && trap 'rm -rf \"$dir\"' EXIT && tar -C \"$dir\" -xzf \"$1\" && set -- \"$dir\"/Nectarlink-*/install.sh && [ -x \"$1\" ] && \"$1\"",
-                "sh",
-                &path_str,
-            ],
-        ) {
-            Ok(0) => {
-                on_event(Event::Step(Step::Shortcuts));
-                on_event(Event::Done);
-                Outcome::Done
-            }
-            Ok(126 | 127) => Outcome::Declined,
-            Ok(code) => Outcome::Failed(tr!("Setup", "Setup stopped with code %1.", code)),
-            Err(e) => Outcome::Failed(tr!("Setup", "Couldn't start setup: %1", e)),
-        }
-    } else {
-        // Only the .deb and the tarball install this way; the Windows
-        // installer's switches mean nothing to anything else.
-        Outcome::Failed(tr!("Setup", "Couldn't start setup: %1", name))
-    }
-}
-
-/// The app installs from a disk image on macOS, not through this setup.
-#[cfg(not(any(windows, target_os = "linux")))]
+/// The app installs from a disk image on macOS and as a package on Linux, not
+/// through this setup.
+#[cfg(not(windows))]
 pub fn install(
     installer: &Path,
     _desktop_shortcut: bool,
@@ -396,67 +265,11 @@ pub fn remove(installed: &Path, mut on_event: impl FnMut(Event)) -> Outcome {
     outcome
 }
 
-#[cfg(target_os = "linux")]
-pub fn remove(installed: &Path, mut on_event: impl FnMut(Event)) -> Outcome {
-    on_event(Event::Step(Step::Closing));
-    let _ = crate::platform::autostart::set_enabled(false);
-    crate::platform::jumplist::unregister();
-    let _ = crate::send_to::remove_all();
-    crate::storage::unregister_all();
-
-    on_event(Event::Step(Step::Cleanup));
-    if let Some(local_data) = dirs::data_local_dir() {
-        let user_app_dir = local_data.join("nectarlink-app");
-        if installed == user_app_dir {
-            let _ = std::fs::remove_dir_all(&user_app_dir);
-            if let Some(home) = dirs::home_dir() {
-                let _ = std::fs::remove_file(home.join(".local/bin/nectarlink-desktop"));
-            }
-            let _ = std::fs::remove_file(local_data.join("applications/nectarlink.desktop"));
-            let _ = std::fs::remove_file(local_data.join("metainfo/org.nectarlink.desktop.metainfo.xml"));
-            remove_user_data();
-            on_event(Event::Done);
-            return Outcome::Done;
-        }
-    }
-    let res = if dpkg_installed_version("nectarlink").is_some()
-        || Path::new("/var/lib/dpkg/info/nectarlink.list").is_file()
-    {
-        crate::platform::elevated::run_elevated(Path::new("dpkg"), &["-r", "nectarlink"])
-    } else if installed == Path::new("/opt/nectarlink") {
-        crate::platform::elevated::run_elevated(
-            Path::new("rm"),
-            &["-rf", "--", "/opt/nectarlink", "/usr/local/bin/nectarlink-desktop"],
-        )
-    } else {
-        crate::platform::elevated::run_elevated(
-            Path::new("rm"),
-            &[
-                "-rf",
-                "--",
-                "/opt/nectarlink",
-                "/usr/local/bin/nectarlink-desktop",
-                "/usr/bin/nectarlink-desktop",
-            ],
-        )
-    };
-    match res {
-        Ok(0) => {
-            remove_user_data();
-            on_event(Event::Done);
-            Outcome::Done
-        }
-        Ok(126 | 127) => Outcome::Declined,
-        Ok(code) => Outcome::Failed(tr!("Setup", "Uninstall stopped with code %1.", code)),
-        Err(e) => Outcome::Failed(tr!("Setup", "Couldn't uninstall NectarLink: %1", e)),
-    }
-}
-
 /// Removes this user's settings, pairings, history and caches. Received
 /// files, recordings and synced folders live elsewhere and stay.
 /// On macOS the app is removed by moving it to the Trash; this removes this
 /// user's data.
-#[cfg(not(any(windows, target_os = "linux")))]
+#[cfg(not(windows))]
 pub fn remove(_installed: &Path, mut on_event: impl FnMut(Event)) -> Outcome {
     remove_user_data();
     on_event(Event::Done);
@@ -509,6 +322,11 @@ fn run_tracked(
     mut on_event: impl FnMut(Event),
 ) -> Outcome {
     let _ = std::fs::remove_file(progress);
+    // The installer starts in this program's folder, which a folder dialog may
+    // have changed to the one picked: setup can't make a new one while
+    // something runs in it.
+    #[cfg(windows)]
+    let _ = std::env::set_current_dir(std::env::temp_dir());
     let process = match crate::platform::elevated::start(program, params) {
         Ok(process) => process,
         Err(crate::platform::elevated::Error::Declined) => return Outcome::Declined,
@@ -571,22 +389,7 @@ fn new_events(path: &Path, read: &mut usize) -> Vec<Event> {
 
 #[cfg_attr(not(windows), allow(dead_code))]
 fn progress_file(what: &str) -> PathBuf {
-    #[cfg(target_os = "linux")]
-    {
-        use std::os::unix::fs::{DirBuilderExt, MetadataExt};
-        let uid = std::fs::metadata("/proc/self").map(|m| m.uid()).unwrap_or(0);
-        let dir = dirs::runtime_dir()
-            .or_else(dirs::cache_dir)
-            .filter(|p| p.is_absolute())
-            .map(|base| base.join("nectarlink"))
-            .unwrap_or_else(|| std::env::temp_dir().join(format!("nectarlink-{uid}")));
-        let _ = std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&dir);
-        dir.join(format!("nectarlink-{what}-{}.progress", std::process::id()))
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
-        std::env::temp_dir().join(format!("nectarlink-{what}-{}.progress", std::process::id()))
-    }
+    std::env::temp_dir().join(format!("nectarlink-{what}-{}.progress", std::process::id()))
 }
 
 /// Starts the installed app as this user, not elevated. Through Explorer, so
@@ -607,22 +410,7 @@ pub fn open_app(dir: &Path) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
-#[cfg(target_os = "linux")]
-pub fn open_app(dir: &Path) -> Result<(), String> {
-    let app = dir.join(APP_EXE);
-    if !app.is_file() {
-        return Err(format!("{} is missing", app.display()));
-    }
-    std::process::Command::new(&app)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .spawn()
-        .map(|_| ())
-        .map_err(|e| e.to_string())
-}
-
-#[cfg(not(any(windows, target_os = "linux")))]
+#[cfg(not(windows))]
 pub fn open_app(dir: &Path) -> Result<(), String> {
     let app = dir.join(APP_EXE);
     if !app.is_file() {
@@ -730,32 +518,36 @@ fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// The window's QR code for the Android app, as an SVG data URL.
-pub fn android_qr(dark: &str, light: &str) -> String {
-    match crate::qr::encode(ANDROID_URL) {
-        Ok(qr) => format!(
-            "data:image/svg+xml;utf8,<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"-2 -2 {s} {s}\" \
-             shape-rendering=\"crispEdges\"><rect x=\"-2\" y=\"-2\" width=\"{s}\" height=\"{s}\" fill=\"{light}\"/>\
-             <path d=\"{path}\" fill=\"{dark}\"/></svg>",
-            s = qr.size + 4,
-            path = qr.path,
-            light = light.replace('#', "%23"),
-            dark = dark.replace('#', "%23"),
-        ),
-        Err(_) => String::new(),
-    }
+/// How many pixels a side [`android_qr`] is: what the window asks for.
+const QR_SIDE: usize = 248;
+
+/// The window's QR code for the Android app, as a PNG data URL. `dark` and
+/// `light` are its colors (red, green, blue).
+pub fn android_qr(dark: [u8; 3], light: [u8; 3]) -> String {
+    let Ok(pixels) = crate::qr::pixels(ANDROID_URL, QR_SIDE, 2) else { return String::new() };
+    let bgra = pixels
+        .into_iter()
+        .flat_map(|is_dark| {
+            let [r, g, b] = if is_dark { dark } else { light };
+            [b, g, r, 0xFF]
+        })
+        .collect();
+    png_url(&crate::platform::image::Bitmap { width: QR_SIDE as u32, height: QR_SIDE as u32, bgra })
 }
 
 /// The app icon as a PNG data URL, at `size` pixels.
 pub fn icon_url(size: usize) -> String {
-    use data_encoding::BASE64;
     let mut bgra = crate::mark::render(size);
     for px in bgra.as_chunks_mut::<4>().0 {
         px.swap(0, 2);
     }
-    let bitmap = crate::platform::image::Bitmap { width: size as u32, height: size as u32, bgra };
-    crate::platform::image::encode_png(&bitmap)
-        .map(|png| format!("data:image/png;base64,{}", BASE64.encode(&png)))
+    png_url(&crate::platform::image::Bitmap { width: size as u32, height: size as u32, bgra })
+}
+
+/// `bitmap` as a PNG data URL, or "" if it can't be made.
+fn png_url(bitmap: &crate::platform::image::Bitmap) -> String {
+    crate::platform::image::encode_png(bitmap)
+        .map(|png| format!("data:image/png;base64,{}", data_encoding::BASE64.encode(&png)))
         .unwrap_or_default()
 }
 
@@ -809,13 +601,6 @@ mod tests {
     }
 
     #[test]
-    fn dpkg_query_output_parses_only_installed_packages() {
-        assert_eq!(parse_dpkg_query_output("installed\t0.1.0\n"), Some("0.1.0".to_owned()));
-        assert_eq!(parse_dpkg_query_output("config-files\t0.1.0\n"), None);
-        assert_eq!(parse_dpkg_query_output("not-installed\t\n"), None);
-    }
-
-    #[test]
     fn new_events_reads_only_what_was_added() {
         let dir = std::env::temp_dir().join(format!("nectarlink-setup-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -842,9 +627,15 @@ mod tests {
     }
 
     #[test]
-    fn qr_is_an_svg_data_url() {
-        let url = android_qr("#2C1600", "#FFFFFF");
-        assert!(url.starts_with("data:image/svg+xml;utf8,<svg"));
-        assert!(url.contains("%232C1600"));
+    fn the_qr_code_is_a_png_in_the_colors_asked_for() {
+        let url = android_qr([0x2C, 0x16, 0x00], [0xFF, 0xFF, 0xFF]);
+        let png = url.strip_prefix("data:image/png;base64,").expect("a PNG data URL");
+        let png = data_encoding::BASE64.decode(png.as_bytes()).unwrap();
+        let shown = crate::platform::image::decode(&png).unwrap();
+        assert_eq!((shown.width, shown.height), (QR_SIDE as u32, QR_SIDE as u32));
+        let expected = crate::qr::pixels(ANDROID_URL, QR_SIDE, 2).unwrap();
+        for (px, is_dark) in shown.bgra.as_chunks::<4>().0.iter().zip(expected) {
+            assert_eq!(*px, if is_dark { [0x00, 0x16, 0x2C, 0xFF] } else { [0xFF; 4] });
+        }
     }
 }

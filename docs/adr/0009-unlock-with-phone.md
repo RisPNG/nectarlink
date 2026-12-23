@@ -87,10 +87,15 @@ What each side holds:
   whose address is on this network: private or link-local, or one the other
   device announced over mDNS here that is also on one of this device's own
   subnets. Tailnet and CGNAT (`100.64.0.0/10`) addresses don't count, since
-  they reach a phone on mobile data too, and neither does an address announced
+  they reach a phone on mobile data too. Neither does a private address at the
+  other end of a VPN, or on a network this device isn't on itself, or one announced
   here once but reached later from elsewhere. Away mode doesn't widen it, and a
   session with no selected path is refused. Both sides check before the phone
-  asks its owner, and the PC checks again before opening the password.
+  asks its owner, and the PC checks again before opening the password. The
+  check is of the address packets come from: two devices, one on each side's
+  network, can pass the encrypted packets on and look local to both. They
+  can't read or change them, and the phone still asks for the biometric, so
+  what's left is a question its owner didn't expect.
   Optionally, BLE proximity (the beacon already in `ble_beacon`).
 - **Rate limit:** 5 failed attempts in 15 minutes locks the feature for 15
   minutes, and the tile says so. A failed attempt is a key that doesn't open
@@ -219,8 +224,8 @@ What each side holds:
   pipe client checks the server is the NectarLink next to the DLL and connects
   at identification level; 40 s cap; panics caught). Its tile carries a picture
   (Windows 10 and later list a provider under "Sign-in options" by it), is never
-  the default (the user picks it), and asks the phone as soon as it's picked,
-  once per lock screen; its arrow asks again. What LogonUI asked and what it answered go to
+  the default (the user picks it), and picking it asks nothing: only its arrow
+  asks the phone. What LogonUI asked and what it answered go to
   the Application event log (source "NectarLink Unlock"), never names, SIDs or
   passwords.
 - PC app: `win/unlock.rs` (registration, the SYSTEM-only pipe answering
@@ -245,6 +250,7 @@ What each side holds:
 ## Consequences
 
 - A security-critical component that needs its own tests and a VM test plan.
+  Nobody outside the project has reviewed it yet (2026-12-22).
 - More install surface: a DLL registered machine-wide when enabled.
 - The core and protocol parts can be built and tested now, independently of
   the credential provider.

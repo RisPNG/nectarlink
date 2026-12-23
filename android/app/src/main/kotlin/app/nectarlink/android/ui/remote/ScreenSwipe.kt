@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -55,6 +54,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
 import app.nectarlink.android.R
+import app.nectarlink.android.ui.WaitingSpinner
 import app.nectarlink.android.ui.remote.ScreenSwipeMath as M
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -266,10 +266,10 @@ internal class ScreenSwipeState(private val scope: CoroutineScope) {
         cancel(dragOffset, 0f)
     }
 
-    /** The Screen button: the next screen, round to the first after the last. */
-    fun cycle() {
-        if (count < 2 || dragging) return
-        switchTo((anchor + 1) % count, 1, offset, 0f)
+    /** A screen picked from the list: straight to it, sliding in from the side it lies on. */
+    fun goTo(target: Int) {
+        if (count < 2 || dragging || target == anchor || target !in 0 until count) return
+        switchTo(target, if (target > anchor) 1 else -1, offset, 0f)
     }
 
     private fun switchTo(target: Int, dir: Int, from: Float, velocity: Float) {
@@ -431,6 +431,8 @@ internal fun Modifier.swipePage(
     aspect: () -> Float,
     baseCorner: Dp,
     alpha: () -> Float = { 1f },
+    // False lets a zoomed picture draw past its frame (full screen); the viewer clips it.
+    clip: () -> Boolean = { true },
 ): Modifier = layout { measurable, constraints ->
     val cw = constraints.maxWidth.toFloat().coerceAtLeast(1f)
     val ch = constraints.maxHeight.toFloat().coerceAtLeast(1f)
@@ -446,7 +448,7 @@ internal fun Modifier.swipePage(
             scaleX = s
             scaleY = s
             shape = RoundedCornerShape(swipe.cornerPx(base))
-            clip = true
+            this.clip = clip()
             this.alpha = alpha()
         }
     }
@@ -505,7 +507,7 @@ internal fun ScreenCard(number: Int, width: Int, height: Int, ring: Boolean, mod
             // The ring's place is kept, so the label doesn't move when it shows.
             Box(Modifier.padding(top = 6.dp).size(20.dp)) {
                 if (ring) {
-                    CircularProgressIndicator(
+                    WaitingSpinner(
                         modifier = Modifier.size(20.dp),
                         strokeWidth = 2.dp,
                         color = Color.White.copy(alpha = 0.85f),

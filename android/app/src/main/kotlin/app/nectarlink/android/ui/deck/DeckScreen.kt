@@ -11,10 +11,12 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,27 +26,26 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -58,11 +59,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -71,13 +72,13 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -90,6 +91,11 @@ import app.nectarlink.android.core.Device
 import app.nectarlink.android.ui.home.PcAudioOutputsDialog
 import app.nectarlink.android.ui.icons.NectarIconSize
 import app.nectarlink.android.ui.icons.NectarIcons
+import app.nectarlink.android.ui.kit.OutlinedButton
+import app.nectarlink.android.ui.kit.TextButton
+import app.nectarlink.android.ui.kit.ToolTitle
+import app.nectarlink.android.ui.kit.buttonShape
+import app.nectarlink.android.ui.remote.ControlBlocked
 import app.nectarlink.android.ui.theme.LocalReducedMotion
 import app.nectarlink.core.DeckLayout
 import app.nectarlink.core.DeckPage
@@ -108,6 +114,8 @@ fun DeckScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     embeddedInDesk: Boolean = false,
+    /** The system bar the last tiles scroll clear of. */
+    bottomInset: Dp = 0.dp,
     onBusyChange: (Boolean) -> Unit = {},
     onSwipeLockChange: (Boolean) -> Unit = {},
 ) {
@@ -233,14 +241,12 @@ fun DeckScreen(
     val pages = layout.pages.ifEmpty { fallbackDefaultLayout(context).pages }
     val pagerState = rememberPagerState(pageCount = { pages.size })
     val isFullScreen = !embeddedInDesk && fullScreen
+    val edge = if (isFullScreen || isLandscape) 8.dp else 12.dp
 
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(
-                horizontal = 16.dp,
-                vertical = if (isFullScreen || isLandscape) 8.dp else 12.dp,
-            ),
+            .padding(start = 16.dp, top = edge, end = 16.dp),
         verticalArrangement = Arrangement.spacedBy(if (isLandscape) 8.dp else 12.dp),
     ) {
         // Header row: Back, PC name + status dot, Full-screen toggle (hidden when Desk owns full screen)
@@ -256,26 +262,13 @@ fun DeckScreen(
             }
             Spacer(Modifier.width(4.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        device.name,
-                        style = if (isLandscape) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Surface(
-                        shape = CircleShape,
-                        color = if (device.online) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                        modifier = Modifier.size(8.dp),
-                    ) {}
-                }
+                ToolTitle(tool = stringResource(R.string.action_deck_pc), deviceName = device.name, online = device.online)
                 if (!isFullScreen && !isLandscape) {
                     Text(
                         stringResource(R.string.deck_hint, device.name),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
+                        maxLines = 4,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -293,8 +286,18 @@ fun DeckScreen(
             }
         }
 
-        // Compact PC audio header bar (volume, mute, and active output device)
-        if (!isFullScreen && device.online) {
+        if (device.online && access == Core.RemoteAccess.Denied) {
+            ControlBlocked(
+                title = stringResource(R.string.remote_denied_title, device.name),
+                text = stringResource(R.string.remote_denied_text, device.name),
+                modifier = Modifier.weight(1f),
+            )
+            return@Column
+        }
+
+        // Compact PC audio header bar (volume, mute, and active output device), once the
+        // PC said how it's set: until then there's no volume to show or change.
+        if (!isFullScreen && device.online && device.deckState != null) {
             DeckAudioHeaderBar(
                 pcName = device.name,
                 liveState = liveState,
@@ -311,11 +314,6 @@ fun DeckScreen(
             DeckBanner(
                 title = stringResource(R.string.remote_offline_text, device.name),
                 text = null,
-            )
-        } else if (access == Core.RemoteAccess.Denied) {
-            DeckBanner(
-                title = stringResource(R.string.remote_denied_title, device.name),
-                text = stringResource(R.string.remote_denied_text, device.name),
             )
         } else if (commandsDenied) {
             DeckBanner(
@@ -377,16 +375,12 @@ fun DeckScreen(
                     )
                 }
             } else {
-                val largeFont = LocalConfiguration.current.fontScale >= 1.2f
-                val columns = when {
-                    isLandscape -> if (largeFont) 3 else 4
-                    largeFont -> 2
-                    else -> 3
-                }
+                // Three on a phone, more on a tablet or an open foldable, fewer with large text.
+                val fontScale = LocalConfiguration.current.fontScale.coerceIn(1f, 1.5f)
                 LazyVerticalGrid(
-                    columns = GridCells.Fixed(columns),
+                    columns = GridCells.Adaptive(((if (isLandscape) 130 else 100) * fontScale).dp),
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(vertical = 4.dp),
+                    contentPadding = PaddingValues(top = 4.dp, bottom = 4.dp + edge + bottomInset),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
@@ -516,14 +510,14 @@ private fun DeckAudioHeaderBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                FilledTonalButton(
-                    onClick = { onSetPcAudio(null, !liveState.muted) },
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                ) {
-                    Text(
-                        stringResource(if (liveState.muted) R.string.pc_audio_unmute else R.string.pc_audio_mute),
-                        style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1,
+                // An icon, as on Desk clock: in words it leaves the bar no room in some languages.
+                IconButton(onClick = { onSetPcAudio(null, !liveState.muted) }) {
+                    Icon(
+                        painterResource(NectarIcons.forMute(liveState.muted)),
+                        contentDescription = stringResource(
+                            if (liveState.muted) R.string.pc_audio_unmute else R.string.pc_audio_mute,
+                        ),
+                        modifier = Modifier.size(NectarIconSize.Md),
                     )
                 }
                 Slider(
@@ -549,12 +543,16 @@ private fun DeckAudioHeaderBar(
                         stringResource(R.string.deck_volume_percent, shownVolume)
                     },
                     style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 96.dp),
                 )
             }
             if (defaultOutput != null) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .heightIn(min = 48.dp)
                         .clickable(role = Role.Button) { showOutputs = true }
                         .padding(horizontal = 4.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -744,7 +742,8 @@ private fun DeckTileButton(
     val palette = tilePalette(highlighted)
     val currentOnPress by rememberUpdatedState(onPress)
 
-    var pressed by remember { mutableStateOf(false) }
+    val touches = remember { MutableInteractionSource() }
+    val pressed by touches.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (pressed && !reducedMotion) 0.96f else 1f,
         animationSpec = if (reducedMotion) snap() else spring(stiffness = Spring.StiffnessHigh),
@@ -774,31 +773,16 @@ private fun DeckTileButton(
                 scaleX = scale
                 scaleY = scale
             }
-            .semantics(mergeDescendants = true) {
-                role = Role.Button
-                contentDescription = a11yDescription
-                if (enabled) {
-                    onClick(label = a11yDescription) {
-                        currentOnPress()
-                        true
-                    }
-                }
-            }
-            .pointerInput(enabled, tile.id) {
-                if (!enabled) return@pointerInput
-                detectTapGestures(
-                    onPress = {
-                        pressed = true
-                        try {
-                            if (tryAwaitRelease()) {
-                                currentOnPress()
-                            }
-                        } finally {
-                            pressed = false
-                        }
-                    },
-                )
-            },
+            .clip(MaterialTheme.shapes.large)
+            .semantics(mergeDescendants = true) { contentDescription = a11yDescription }
+            // A keyboard and a D-pad reach it too, and the ripple shows a press under Reduce motion.
+            .clickable(
+                interactionSource = touches,
+                indication = LocalIndication.current,
+                enabled = enabled,
+                role = Role.Button,
+                onClick = { currentOnPress() },
+            ),
     ) {
         // The tile's picture fills it, under a shade that keeps the label
         // readable; the Surface clips it to the tile's rounded shape.
@@ -846,7 +830,7 @@ private fun DeckTileButton(
                 if (badge != null) {
                     Spacer(Modifier.width(6.dp))
                     Surface(
-                        shape = CircleShape,
+                        shape = buttonShape(),
                         color = if (highlighted) palette.accent else palette.iconWell,
                         contentColor = if (highlighted) MaterialTheme.colorScheme.onPrimary else palette.fg,
                     ) {
@@ -857,6 +841,11 @@ private fun DeckTileButton(
                             maxLines = 1,
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis,
+                            autoSize = TextAutoSize.StepBased(
+                                minFontSize = 7.sp,
+                                maxFontSize = MaterialTheme.typography.labelSmall.fontSize,
+                                stepSize = 0.5.sp,
+                            ),
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                         )
                     }

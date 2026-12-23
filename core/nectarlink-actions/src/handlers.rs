@@ -7,18 +7,105 @@ use std::path::PathBuf;
 
 use nectarlink_core::{CallCommand, LinkState, MediaAction, Transfer, TransferState};
 use schemars::JsonSchema;
-use serde::{Deserialize, de::DeserializeOwned};
+use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::{
+    check::parse,
     def::HandlerFuture,
     error::{ActionError, Code},
     gateway::Ctx,
-    untrusted::{FIELD_MAX, clean, clean_message, clean_opt, search_query, shown_contains},
+    untrusted::{
+        FIELD_MAX, clean, clean_message, clean_notification, clean_opt, search_query, shown_contains,
+        spelled_out,
+    },
 };
 
-fn parse<T: DeserializeOwned>(args: Value) -> Result<T, ActionError> {
-    serde_json::from_value(args).map_err(|e| ActionError::invalid(format!("Invalid arguments: {e}")))
+/// What the schema can't say about the arguments of an action here, checked
+/// before the user is asked. Handlers use the same functions.
+pub(crate) fn check(id: &str, args: &Value) -> Result<(), ActionError> {
+    match id {
+        "sms.send" => check_sms(&parse(args.clone())?),
+        "call.dial" => check_number(&parse::<DialArgs>(args.clone())?.number),
+        "call.control" => {
+            let a: CallControlArgs = parse(args.clone())?;
+            call_command(&a.command, a.digit.as_deref()).map(drop)
+        }
+        "link.open" => web_address(&parse::<LinkArgs>(args.clone())?.url).map(drop),
+        "files.send" => parse::<FilesSendArgs>(args.clone())?
+            .paths
+            .iter()
+            .try_for_each(|p| crate::paths::checked(p).map(drop)),
+        "media.control" => {
+            let a: MediaControlArgs = parse(args.clone())?;
+            if matches!(a.action, MediaKind::Seek) && a.position_ms.is_none() {
+                return Err(ActionError::invalid("seek needs position_ms."));
+            }
+            Ok(())
+        }
+        _ => Ok(()),
+    }
+}
+
+fn check_sms(a: &SmsSendArgs) -> Result<(), ActionError> {
+    if a.to.is_empty() || a.to.len() > 10 {
+        return Err(ActionError::invalid("Give 1 to 10 phone numbers."));
+    }
+    for n in &a.to {
+        let digits = n.chars().filter(char::is_ascii_digit).count();
+        if !(3..=20).contains(&digits) || !n.chars().all(|c| c.is_ascii_digit() || " +-()".contains(c)) {
+            return Err(ActionError::invalid(format!("{n:?} isn't a phone number.")));
+        }
+    }
+    if a.body.trim().is_empty() || a.body.chars().count() > 1600 {
+        return Err(ActionError::invalid("The text must be 1 to 1600 characters."));
+    }
+    Ok(())
+}
+
+fn check_number(number: &str) -> Result<(), ActionError> {
+    let digits = number.chars().filter(char::is_ascii_digit).count();
+    if !(2..=20).contains(&digits) || !number.chars().all(|c| c.is_ascii_digit() || " +-()*#".contains(c)) {
+        return Err(ActionError::invalid("That isn't a phone number."));
+    }
+    Ok(())
+}
+
+fn call_command(kind: &CallKind, digit: Option<&str>) -> Result<CallCommand, ActionError> {
+    Ok(match kind {
+        CallKind::Answer => CallCommand::Answer,
+        CallKind::Decline => CallCommand::Decline,
+        CallKind::Silence => CallCommand::Silence,
+        CallKind::Mute => CallCommand::Mute(true),
+        CallKind::Unmute => CallCommand::Mute(false),
+        CallKind::Speaker => CallCommand::Speaker(true),
+        CallKind::Earpiece => CallCommand::Speaker(false),
+        CallKind::Hold => CallCommand::Hold(true),
+        CallKind::Unhold => CallCommand::Hold(false),
+        CallKind::Dtmf => {
+            let digit = digit.and_then(|d| {
+                let mut chars = d.chars();
+                chars
+                    .next()
+                    .filter(|c| chars.next().is_none() && (c.is_ascii_digit() || *c == '*' || *c == '#'))
+            });
+            CallCommand::Dtmf(
+                digit.ok_or_else(|| ActionError::invalid("dtmf needs one digit: 0-9, * or #."))?,
+            )
+        }
+    })
+}
+
+fn web_address(url: &str) -> Result<&str, ActionError> {
+    let url = url.trim();
+    let lower = url.to_ascii_lowercase();
+    if !(lower.starts_with("https://") || lower.starts_with("http://"))
+        || url.len() > 2048
+        || url.contains(char::is_whitespace)
+    {
+        return Err(ActionError::invalid("Only http and https addresses can be opened."));
+    }
+    Ok(url)
 }
 
 fn ok() -> Value {
@@ -338,16 +425,32 @@ handler!(notifications_list, ListArgs, |ctx, a| {
 /// The longest notification title an agent is shown.
 const NOTIFICATION_TITLE_MAX: usize = 300;
 
+/// A notification's title, text and button labels as an agent is shown them:
+/// a one-time code in one is hidden in all ([`clean_notification`]).
+fn notification_shown(
+    n: &nectarlink_protocol::messages::Notification,
+    show_codes: bool,
+) -> (Option<String>, Option<String>, Vec<String>) {
+    let labels: Vec<&str> = n.actions.iter().map(|a| a.title.as_str()).collect();
+    clean_notification(
+        n.title.as_deref().map(|t| (t, NOTIFICATION_TITLE_MAX)),
+        n.text.as_deref().map(|t| (t, FIELD_MAX)),
+        &labels,
+        show_codes,
+    )
+}
+
 fn notification_json(n: &nectarlink_protocol::messages::Notification, show_codes: bool) -> Value {
+    let (title, body, labels) = notification_shown(n, show_codes);
     json!({
         "key": n.key,
-        "app": n.app,
+        "app": clean(&n.app, 200),
         "app_name": clean(&n.app_name, 80),
-        "title": n.title.as_deref().map(|t| clean_message(t, NOTIFICATION_TITLE_MAX, show_codes)),
-        "body": n.text.as_deref().map(|t| clean_message(t, FIELD_MAX, show_codes)),
+        "title": title,
+        "body": body,
         "posted": n.when,
         "ongoing": n.ongoing,
-        "actions": n.actions.iter().map(|a| json!({ "id": a.id, "label": clean(&a.title, 80), "takes_text": a.reply })).collect::<Vec<_>>(),
+        "actions": n.actions.iter().zip(labels).map(|(a, label)| json!({ "id": a.id, "label": label, "takes_text": a.reply })).collect::<Vec<_>>(),
     })
 }
 
@@ -358,10 +461,10 @@ fn notification_matches(
     query: &str,
     show_codes: bool,
 ) -> bool {
+    let (title, body, _) = notification_shown(n, show_codes);
     n.app.to_lowercase().contains(query)
         || clean(&n.app_name, 80).to_lowercase().contains(query)
-        || n.title.as_deref().is_some_and(|t| shown_contains(t, NOTIFICATION_TITLE_MAX, show_codes, query))
-        || n.text.as_deref().is_some_and(|t| shown_contains(t, FIELD_MAX, show_codes, query))
+        || [title, body].iter().flatten().any(|shown| shown.to_lowercase().contains(query))
 }
 
 handler!(notifications_history, ListArgs, |ctx, a| {
@@ -426,16 +529,51 @@ handler!(phone_notify, PhoneNotifyArgs, |ctx, a| {
 // ---- Messages ----
 
 handler!(sms_threads, ListArgs, |ctx, a| {
-    let threads = ctx.node()?.sms_threads(ctx.device()?, limit(a.limit)).await?;
-    Ok(json!({ "threads": threads.iter().map(|t| json!({
+    let query = search_query(a.query.as_deref());
+    // A search looks through as many conversations as the phone sends in one
+    // answer, then keeps `limit` of those that match.
+    let ask = if query.is_some() { nectarlink_protocol::messages::sms::MAX_PAGE } else { limit(a.limit) };
+    let threads = ctx.node()?.sms_threads(ctx.device()?, ask).await?;
+    let shown = threads
+        .iter()
+        .filter(|t| query.as_deref().is_none_or(|q| sms_thread_matches(t, q, ctx.show_codes)))
+        .take(limit(a.limit) as usize);
+    Ok(json!({ "threads": shown.map(|t| json!({
         "id": t.id,
-        "addresses": t.addresses,
+        "addresses": t.addresses.iter().map(|a| clean(a, 80)).collect::<Vec<_>>(),
         "names": t.names.iter().map(|n| clean(n, 80)).collect::<Vec<_>>(),
-        "snippet": clean_message(&t.snippet, 300, ctx.show_codes),
+        "snippet": clean_message(&t.snippet, SNIPPET_MAX, ctx.show_codes),
         "date": t.date,
         "unread": t.unread,
-    })).collect::<Vec<_>>(), "_untrusted": ["threads[].names", "threads[].snippet"] }))
+    })).collect::<Vec<_>>(), "_untrusted": ["threads[].addresses", "threads[].names", "threads[].snippet"] }))
 });
+
+/// The most characters of a conversation's snippet an agent is shown.
+const SNIPPET_MAX: usize = 300;
+
+/// Whether `query` (from [`search_query`]) occurs in a text conversation's
+/// names, numbers or snippet as [`sms_threads`] shows them, so a search can't
+/// find a hidden code. A number is also found written another way: "06 12"
+/// finds `0612345678`.
+fn sms_thread_matches(t: &nectarlink_core::SmsThread, query: &str, show_codes: bool) -> bool {
+    let digits = number_digits(query);
+    t.names.iter().any(|n| clean(n, 80).to_lowercase().contains(query))
+        || t.addresses.iter().any(|a| {
+            a.to_lowercase().contains(query)
+                || digits
+                    .as_deref()
+                    .is_some_and(|d| a.chars().filter(char::is_ascii_digit).collect::<String>().contains(d))
+        })
+        || shown_contains(&t.snippet, SNIPPET_MAX, show_codes, query)
+}
+
+/// The digits of `query` when it is written like a phone number (digits, with
+/// spaces, `+`, `-`, `(`, `)` or `.`), so it is found however a number is spaced.
+fn number_digits(query: &str) -> Option<String> {
+    let digits: String = query.chars().filter(char::is_ascii_digit).collect();
+    (!digits.is_empty() && query.chars().all(|c| c.is_ascii_digit() || " +-().".contains(c)))
+        .then_some(digits)
+}
 
 handler!(sms_messages, ThreadArgs, |ctx, a| {
     let msgs = ctx.node()?.sms_messages(ctx.device()?, a.thread, None, limit(a.limit)).await?;
@@ -445,23 +583,12 @@ handler!(sms_messages, ThreadArgs, |ctx, a| {
         "body": clean_message(&m.body, FIELD_MAX, ctx.show_codes),
         "date": m.date,
         "outgoing": m.outgoing,
-        "attachments": m.parts.iter().map(|p| json!({ "id": p.id, "mime": p.mime, "size": p.size })).collect::<Vec<_>>(),
-    })).collect::<Vec<_>>(), "_untrusted": ["messages[].body"] }))
+        "attachments": m.parts.iter().map(|p| json!({ "id": p.id, "mime": clean(&p.mime, 80), "size": p.size })).collect::<Vec<_>>(),
+    })).collect::<Vec<_>>(), "_untrusted": ["messages[].from", "messages[].body", "messages[].attachments[].mime"] }))
 });
 
 handler!(sms_send, SmsSendArgs, |ctx, a| {
-    if a.to.is_empty() || a.to.len() > 10 {
-        return Err(ActionError::invalid("Give 1 to 10 phone numbers."));
-    }
-    for n in &a.to {
-        let digits = n.chars().filter(char::is_ascii_digit).count();
-        if !(3..=20).contains(&digits) || !n.chars().all(|c| c.is_ascii_digit() || " +-()".contains(c)) {
-            return Err(ActionError::invalid(format!("{n:?} isn't a phone number.")));
-        }
-    }
-    if a.body.trim().is_empty() || a.body.chars().count() > 1600 {
-        return Err(ActionError::invalid("The text must be 1 to 1600 characters."));
-    }
+    check_sms(&a)?;
     let count = a.to.len();
     ctx.node()?.sms_send(ctx.device()?, a.to, a.body).await?;
     Ok(json!({ "sent": true, "recipients": count }))
@@ -477,21 +604,35 @@ fn require_chat_notifications(ctx: &Ctx, device: nectarlink_core::DeviceId) -> R
 handler!(chat_threads, ListArgs, |ctx, a| {
     let device = ctx.device()?;
     require_chat_notifications(&ctx, device)?;
+    let query = search_query(a.query.as_deref());
     let threads = ctx.node()?.chat_threads(device);
-    Ok(
-        json!({ "threads": threads.iter().filter(|t| !ctx.host.is_app_hidden(&t.app)).take(limit(a.limit) as usize).map(|t| json!({
+    let shown = threads
+        .iter()
+        .filter(|t| !ctx.host.is_app_hidden(&t.app))
+        .filter(|t| query.as_deref().is_none_or(|q| chat_thread_matches(t, q, ctx.show_codes)))
+        .take(limit(a.limit) as usize);
+    Ok(json!({ "threads": shown.map(|t| json!({
         "id": t.thread_id,
         "app_name": clean(&t.app_name, 80),
         "title": clean(&t.title, 200),
         "group": t.is_group,
-        "snippet": clean_message(&t.snippet, 300, ctx.show_codes),
+        "snippet": clean_message(&t.snippet, SNIPPET_MAX, ctx.show_codes),
         "last_sender": clean_opt(t.last_sender.as_deref(), 80),
         "updated_ms": t.updated_ms,
         "unread": t.unread,
         "can_reply": t.active && t.reply_action_id.is_some(),
-    })).collect::<Vec<_>>(), "_untrusted": ["threads[].title", "threads[].snippet", "threads[].last_sender"] }),
-    )
+    })).collect::<Vec<_>>(), "_untrusted": ["threads[].app_name", "threads[].title", "threads[].snippet", "threads[].last_sender"] }))
 });
+
+/// Whether `query` (from [`search_query`]) occurs in a chat conversation's
+/// title, app, last sender or snippet as [`chat_threads`] shows them, so a
+/// search can't find a hidden code.
+fn chat_thread_matches(t: &nectarlink_core::ChatThreadRecord, query: &str, show_codes: bool) -> bool {
+    clean(&t.title, 200).to_lowercase().contains(query)
+        || clean(&t.app_name, 80).to_lowercase().contains(query)
+        || t.last_sender.as_deref().is_some_and(|s| clean(s, 80).to_lowercase().contains(query))
+        || shown_contains(&t.snippet, SNIPPET_MAX, show_codes, query)
+}
 
 handler!(chat_messages, ThreadArgs, |ctx, a| {
     let device = ctx.device()?;
@@ -525,7 +666,7 @@ handler!(call_state, DeviceOnly, |ctx, _a| {
     let device = ctx.device()?;
     let calls: Vec<Value> =
         ctx.host.calls().into_iter().filter(|(d, _)| *d == device).map(|(_, c)| c).collect();
-    Ok(json!({ "calls": calls, "_untrusted": ["calls[].name"] }))
+    Ok(json!({ "calls": calls, "_untrusted": ["calls[].number", "calls[].name"] }))
 });
 
 handler!(call_log, ListArgs, |ctx, a| {
@@ -536,46 +677,25 @@ handler!(call_log, ListArgs, |ctx, a| {
         "direction": e.direction,
         "date": e.date,
         "duration_s": e.duration,
-    })).collect::<Vec<_>>(), "_untrusted": ["calls[].name"] }))
+    })).collect::<Vec<_>>(), "_untrusted": ["calls[].number", "calls[].name"] }))
 });
 
 handler!(call_sims, DeviceOnly, |ctx, _a| {
-    let sims = ctx.node()?.call_sims(ctx.device()?).await?;
+    let mut sims = ctx.node()?.call_sims(ctx.device()?).await?;
+    for sim in &mut sims.sims {
+        sim.label = clean(&sim.label, 80);
+    }
     Ok(serde_json::to_value(sims).unwrap_or_default())
 });
 
 handler!(call_dial, DialArgs, |ctx, a| {
-    let digits = a.number.chars().filter(char::is_ascii_digit).count();
-    if !(2..=20).contains(&digits) || !a.number.chars().all(|c| c.is_ascii_digit() || " +-()*#".contains(c)) {
-        return Err(ActionError::invalid("That isn't a phone number."));
-    }
+    check_number(&a.number)?;
     ctx.node()?.call_dial(ctx.device()?, a.number, a.sim).await?;
     Ok(ok())
 });
 
 handler!(call_control, CallControlArgs, |ctx, a| {
-    let command = match a.command {
-        CallKind::Answer => CallCommand::Answer,
-        CallKind::Decline => CallCommand::Decline,
-        CallKind::Silence => CallCommand::Silence,
-        CallKind::Mute => CallCommand::Mute(true),
-        CallKind::Unmute => CallCommand::Mute(false),
-        CallKind::Speaker => CallCommand::Speaker(true),
-        CallKind::Earpiece => CallCommand::Speaker(false),
-        CallKind::Hold => CallCommand::Hold(true),
-        CallKind::Unhold => CallCommand::Hold(false),
-        CallKind::Dtmf => {
-            let digit = a.digit.as_deref().and_then(|d| {
-                let mut chars = d.chars();
-                chars
-                    .next()
-                    .filter(|c| chars.next().is_none() && (c.is_ascii_digit() || *c == '*' || *c == '#'))
-            });
-            CallCommand::Dtmf(
-                digit.ok_or_else(|| ActionError::invalid("dtmf needs one digit: 0-9, * or #."))?,
-            )
-        }
-    };
+    let command = call_command(&a.command, a.digit.as_deref())?;
     ctx.node()?.call_command(ctx.device()?, a.call, command).await?;
     Ok(ok())
 });
@@ -587,7 +707,7 @@ handler!(contacts_search, ListArgs, |ctx, a| {
         "name": clean(&c.name, 120),
         "numbers": c.numbers.iter().map(|n| clean(&n.number, 40)).collect::<Vec<_>>(),
         "starred": c.starred,
-    })).collect::<Vec<_>>(), "_untrusted": ["contacts[].name"] }))
+    })).collect::<Vec<_>>(), "_untrusted": ["contacts[].name", "contacts[].numbers"] }))
 });
 
 // ---- Clipboard ----
@@ -703,23 +823,20 @@ handler!(files_send, FilesSendArgs, |ctx, a| {
 });
 
 handler!(link_open, LinkArgs, |ctx, a| {
-    let url = a.url.trim();
-    let lower = url.to_ascii_lowercase();
-    if !(lower.starts_with("https://") || lower.starts_with("http://"))
-        || url.len() > 2048
-        || url.contains(char::is_whitespace)
-    {
-        return Err(ActionError::invalid("Only http and https addresses can be opened."));
-    }
-    ctx.node()?.open_link(ctx.device()?, url.to_owned()).await?;
-    Ok(ok())
+    let url = web_address(&a.url)?.to_owned();
+    let device = ctx.device()?;
+    let node = ctx.node()?;
+    // Offline, it waits and opens when the device is back, maybe days later.
+    let queued = !crate::gateway::is_online(node, device)?;
+    node.open_link(device, url).await?;
+    Ok(json!({ "ok": true, "queued": queued }))
 });
 
 fn transfer_device(t: &Value) -> Option<nectarlink_core::DeviceId> {
     t.get("device").and_then(Value::as_str).and_then(|d| d.parse().ok())
 }
 
-fn may_see_transfer(ctx: &Ctx, device: nectarlink_core::DeviceId) -> bool {
+pub(crate) fn may_see_transfer(ctx: &Ctx, device: nectarlink_core::DeviceId) -> bool {
     ctx.may_see(device, crate::def::Scope::Files)
         || (ctx.devices.is_none()
             && ctx
@@ -755,7 +872,9 @@ pub fn transfer_json(t: &Transfer) -> Value {
     {
         map.insert(
             "saved".into(),
-            json!(saved.iter().map(|p| p.to_string_lossy().into_owned()).collect::<Vec<_>>()),
+            // The name comes from the sender. A path is used as it is, so a hidden
+            // character is spelled out rather than left out.
+            json!(saved.iter().map(|p| spelled_out(&p.to_string_lossy())).collect::<Vec<_>>()),
         );
     }
     obj
@@ -788,7 +907,7 @@ handler!(transfers_list, NoArgs, |ctx, _a| {
             transfers = extra;
         }
     }
-    Ok(json!({ "transfers": transfers, "_untrusted": ["transfers[].names"] }))
+    Ok(json!({ "transfers": transfers, "_untrusted": ["transfers[].names", "transfers[].saved"] }))
 });
 
 handler!(transfer_control, TransferControlArgs, |ctx, a| {
@@ -1011,5 +1130,93 @@ mod transfer_json_tests {
         let cancelled = transfer_json(&sample(TransferState::Cancelled));
         assert_eq!(cancelled["state"], "cancelled");
         assert!(cancelled.get("saved").is_none());
+    }
+}
+
+#[cfg(test)]
+mod thread_search_tests {
+    use nectarlink_core::{ChatThreadRecord, DeviceId, SmsThread};
+
+    use super::*;
+
+    fn q(s: &str) -> String {
+        search_query(Some(s)).unwrap()
+    }
+
+    fn sms(names: &[&str], addresses: &[&str], snippet: &str) -> SmsThread {
+        SmsThread {
+            id: "7".into(),
+            addresses: addresses.iter().map(|a| (*a).to_owned()).collect(),
+            names: names.iter().map(|n| (*n).to_owned()).collect(),
+            snippet: snippet.into(),
+            date: 1,
+            unread: 0,
+            fresh: None,
+            photo: None,
+        }
+    }
+
+    fn chat(title: &str, app_name: &str, last_sender: Option<&str>, snippet: &str) -> ChatThreadRecord {
+        ChatThreadRecord {
+            peer: DeviceId([1; 32]),
+            thread_id: "t".into(),
+            app: "org.chat".into(),
+            app_name: app_name.into(),
+            notification_key: "k".into(),
+            reply_action_id: None,
+            title: title.into(),
+            is_group: false,
+            snippet: snippet.into(),
+            last_sender: last_sender.map(str::to_owned),
+            updated_ms: 1,
+            unread: 0,
+            active: true,
+            avatar: None,
+            app_icon: None,
+        }
+    }
+
+    #[test]
+    fn a_text_conversation_is_found_by_name_number_or_snippet() {
+        let t = sms(&["Ana Lima"], &["+33612345678"], "See you at noon");
+        for found in ["ana", "LIMA", "+3361", "612345", "6 12 34 56", "(612) 345-678", "noon", "  see you  "]
+        {
+            assert!(sms_thread_matches(&t, &q(found), false), "{found}");
+        }
+        for missed in ["zzqqxx-nomatch", "bruno", "999", "midnight"] {
+            assert!(!sms_thread_matches(&t, &q(missed), false), "{missed}");
+        }
+    }
+
+    #[test]
+    fn a_hidden_code_cannot_be_found_in_a_text_conversation() {
+        let t = sms(&[], &["72975"], "Your login code is 482913");
+        for probe in ["4", "48", "482913"] {
+            assert!(!sms_thread_matches(&t, &q(probe), false), "{probe}");
+            assert!(sms_thread_matches(&t, &q(probe), true), "{probe} with codes allowed");
+        }
+        assert!(sms_thread_matches(&t, &q("login code"), false));
+        assert!(sms_thread_matches(&t, &q("729"), false));
+    }
+
+    #[test]
+    fn a_chat_conversation_is_found_by_title_app_sender_or_snippet() {
+        let t = chat("Climbing club", "Signal", Some("Bruno"), "Rope is in the car");
+        for found in ["climbing", "SIGNAL", "bruno", "rope is"] {
+            assert!(chat_thread_matches(&t, &q(found), false), "{found}");
+        }
+        for missed in ["zzqqxx-nomatch", "whatsapp", "org.chat", "ana"] {
+            assert!(!chat_thread_matches(&t, &q(missed), false), "{missed}");
+        }
+        let code = chat("Bank", "Messages", None, "Your login code is 482913");
+        assert!(!chat_thread_matches(&code, &q("4829"), false));
+        assert!(chat_thread_matches(&code, &q("4829"), true));
+    }
+
+    #[test]
+    fn only_a_number_like_query_matches_by_digits() {
+        assert_eq!(number_digits("+33 6 12-34 (56).78").as_deref(), Some("33612345678"));
+        assert_eq!(number_digits("ana 06"), None);
+        assert_eq!(number_digits("+ -"), None);
     }
 }

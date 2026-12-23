@@ -41,7 +41,7 @@ Item {
             WebShare.state = JSON.stringify({ state: "idle", problem: "" })
             WebShare.calls = []
             AppController.copied = ""
-            AppController.doctorRuns = 0
+            Diagnostics.doctorRuns = 0
         }
         function cleanup() {
             WebShare.state = JSON.stringify({ state: "idle", problem: "" })
@@ -53,7 +53,7 @@ Item {
         function click(name) {
             const item = findChild(sheet, name)
             verify(item && item.visible, name + " shows")
-            waitForRendering(sheet)
+            waitForRendering(sheet, 500)
             mouseClick(item)
         }
         function shown(name) {
@@ -176,7 +176,7 @@ Item {
             WebShare.state = root.liveState({ keptOut: true })
             verify(shown("webShareKeptOut"))
             click("webShareDoctor")
-            compare(AppController.doctorRuns, 1)
+            compare(Diagnostics.doctorRuns, 1)
             WebShare.state = root.liveState({ state: "ended", ended: "expired", keptOut: true })
             verify(!shown("webShareKeptOut"), "not once the link has ended")
         }
@@ -215,6 +215,37 @@ Item {
             sheet.open()
             WebShare.state = root.liveState({ urls: ["http://192.168.1.20:5000/abc/"] })
             verify(!shown("webShareOtherAddress"))
+        }
+
+        function test_a_transfer_row_stays_while_another_moves() {
+            sheet.open()
+            WebShare.state = root.liveState({})
+            const done = findChild(sheet, "webShareTransfer:7")
+            const running = findChild(sheet, "webShareTransfer:6")
+            verify(done && running)
+            compare(running.transfer.done, 1024)
+            const activity = JSON.parse(root.liveState({})).activity
+            activity[1].done = 1536
+            activity.unshift({ id: "8", way: "in", name: "new.jpg", peer: "192.168.1.9", done: 0, total: 5, state: "running", saved: false })
+            WebShare.state = root.liveState({ activity: activity })
+            verify(findChild(sheet, "webShareTransfer:8"))
+            verify(findChild(sheet, "webShareTransfer:7") === done, "the same row")
+            verify(findChild(sheet, "webShareTransfer:6") === running, "the same row")
+            compare(running.transfer.done, 1536)
+        }
+
+        function test_nothing_shared_says_what_the_other_device_can_do() {
+            sheet.open()
+            WebShare.state = root.liveState({})
+            verify(!shown("webShareNoFiles"))
+            WebShare.state = root.liveState({ files: [] })
+            verify(shown("webShareNoFiles"))
+            verify(findChild(sheet, "webShareNoFiles").text.indexOf("can still send") >= 0)
+            WebShare.state = root.liveState({ files: [], accepts: false })
+            verify(shown("webShareNoFiles"))
+            verify(findChild(sheet, "webShareNoFiles").text.indexOf("can still send") < 0)
+            WebShare.state = root.liveState({ files: [], state: "ended", ended: "expired" })
+            verify(!shown("webShareNoFiles"), "not once the link has ended")
         }
 
         function test_stop_sharing_closes_and_stops() {

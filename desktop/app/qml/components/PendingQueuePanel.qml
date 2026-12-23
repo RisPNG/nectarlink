@@ -19,22 +19,8 @@ ModalLayer {
     property bool opened: false
     property var rows: []
     property int waitingCount: 0
+    property bool hasFailedOrExpired: false
     signal syncRequested
-
-    function formatSize(bytes) {
-        if (!bytes || bytes <= 0)
-            return ""
-        if (bytes < 1024)
-            return qsTr("%1 B").arg(Math.round(bytes))
-        const units = [qsTr("%1 KB"), qsTr("%1 MB"), qsTr("%1 GB"), qsTr("%1 TB")]
-        let value = bytes / 1024
-        let unit = 0
-        while (value >= 1024 && unit < units.length - 1) {
-            value /= 1024
-            unit++
-        }
-        return units[unit].arg(value < 10 ? Qt.locale().toString(value, "f", 1) : Math.round(value))
-    }
 
     function formatQueuedAt(ms) {
         const ts = Number(ms || 0)
@@ -45,7 +31,7 @@ ModalLayer {
 
     function itemSubtitle(item) {
         const status = item.status || "waiting"
-        const sz = formatSize(Number(item.totalBytes || 0))
+        const sz = item.totalBytes > 0 ? Format.bytes(item.totalBytes) : ""
         if (status === "sending") {
             if (Number(item.totalBytes || 0) > 0) {
                 const pct = Math.round(Math.max(0, Math.min(1, Number(item.progress || 0))) * 100)
@@ -89,11 +75,14 @@ ModalLayer {
         const groups = []
         const byDevice = {}
         let active = 0
+        let failedOrExpired = false
         for (let i = 0; i < visibleItems.length; i++) {
             const item = visibleItems[i]
             const status = String(item.status || "waiting")
             if (status === "waiting" || status === "sending")
                 active++
+            else if (status === "failed" || status === "expired")
+                failedOrExpired = true
             const devId = String(item.deviceId || "")
             const devName = String(item.deviceName || "") || qsTr("Device")
             const key = devId.length > 0 ? devId : devName
@@ -134,6 +123,7 @@ ModalLayer {
                 flat.push(group.items[j])
         }
         waitingCount = active
+        hasFailedOrExpired = failedOrExpired
         rows = flat
     }
 
@@ -185,7 +175,7 @@ ModalLayer {
             ? panel.anchorItem.mapToItem(panel, rtl ? 0 : panel.anchorItem.width, panel.anchorItem.height)
             : Qt.point(rtl ? 8 : panel.width - 8, Theme.topBarHeight)
         readonly property int bodyHeight: panel.rows.length === 0 ? 52 : Math.max(52, list.contentHeight + 8)
-        readonly property bool showFooter: TransferList.waitingCount > 0 || TransferList.hasFailedOrExpiredQueue
+        readonly property bool showFooter: panel.waitingCount > 0 || panel.hasFailedOrExpired
         width: Math.min(380, panel.width - 16)
         height: Math.min(header.height + bodyHeight + (showFooter ? footer.height : 0) + 4, 480, panel.height - y - 12)
         x: Math.max(8, Math.min(rtl ? anchorPos.x : anchorPos.x - width, panel.width - width - 8))
@@ -200,7 +190,7 @@ ModalLayer {
         Behavior on y { enabled: !Theme.reduceMotion; NumberAnimation { duration: Theme.fadeFast; easing.type: Easing.OutCubic } }
 
         Accessible.role: Accessible.Dialog
-        Accessible.name: qsTr("Pending sends")
+        Accessible.name: qsTr("Waiting to send")
 
         MouseArea {
             anchors.fill: parent
@@ -221,7 +211,7 @@ ModalLayer {
 
                 Txt {
                     id: titleText
-                    text: qsTr("Pending sends")
+                    text: qsTr("Waiting to send")
                     role: "title"
                     size: 15
                 }
@@ -253,13 +243,14 @@ ModalLayer {
                     }
                 }
                 IconButton {
+                    id: closeButton
                     objectName: "pendingCloseBtn"
                     width: 28
                     height: 28
                     iconPath: Icons.close
                     iconSize: Theme.iconXs
                     label: qsTr("Close")
-                    onClicked: panel.close()
+                    onClicked: panel.close(Theme.focusVisible(closeButton))
                 }
             }
         }
@@ -301,6 +292,7 @@ ModalLayer {
                         anchors.verticalCenter: parent.verticalCenter
                         text: row.isHead ? row.modelData.deviceName : ""
                         role: "label"
+                        verbatim: true
                         color: Theme.primary
                     }
 
@@ -413,6 +405,7 @@ ModalLayer {
 
         Item {
             id: footer
+            objectName: "pendingQueueFooter"
             anchors.bottom: parent.bottom
             width: parent.width
             height: card.showFooter ? 42 : 0
@@ -427,7 +420,7 @@ ModalLayer {
 
                 Button {
                     objectName: "pendingClearBtn"
-                    visible: TransferList.hasFailedOrExpiredQueue
+                    visible: panel.hasFailedOrExpired
                     variant: "text"
                     size: "sm"
                     text: qsTr("Clear")
@@ -435,7 +428,7 @@ ModalLayer {
                 }
                 Button {
                     objectName: "pendingCancelAllBtn"
-                    visible: TransferList.waitingCount > 0
+                    visible: panel.waitingCount > 0
                     variant: "text"
                     size: "sm"
                     text: qsTr("Cancel all")

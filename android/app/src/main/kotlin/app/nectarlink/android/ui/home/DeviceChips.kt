@@ -29,6 +29,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.nectarlink.android.R
 import app.nectarlink.android.core.Device
+import app.nectarlink.android.ui.shownNames
 
 /**
  * Horizontal chip selector for paired devices when 2 or more are paired (#913),
@@ -45,6 +46,7 @@ internal fun DeviceChips(
     val onlineLabel = stringResource(R.string.home_device_status_online)
     val offlineLabel = stringResource(R.string.home_device_status_offline)
     val scheme = MaterialTheme.colorScheme
+    val names = shownNames(devices)
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -70,7 +72,7 @@ internal fun DeviceChips(
                         onClick = { onSelect(device.id) },
                     )
                     .semantics {
-                        contentDescription = "${device.name}, $statusWord"
+                        contentDescription = "${names[device.id] ?: device.name}, $statusWord"
                     },
             ) {
                 Row(
@@ -84,7 +86,7 @@ internal fun DeviceChips(
                             .drawBehind { drawCircle(dotColor) },
                     )
                     Text(
-                        text = device.name,
+                        text = names[device.id] ?: device.name,
                         style = MaterialTheme.typography.labelLarge,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,

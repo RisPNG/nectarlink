@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.nectarlink.android.ui.pairing
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -27,18 +25,20 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
+import app.nectarlink.android.ui.kit.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
+import app.nectarlink.android.ui.kit.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import app.nectarlink.android.ui.kit.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import app.nectarlink.android.ui.kit.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -46,7 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -54,20 +54,21 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import app.nectarlink.android.R
 import app.nectarlink.android.core.CoreState
-import app.nectarlink.android.core.LocalNetwork
 import app.nectarlink.android.core.PairingState
-import app.nectarlink.android.ui.home.openAppDetailsSettings
 import app.nectarlink.android.ui.icons.NectarIconSize
 import app.nectarlink.android.ui.icons.NectarIcons
 import app.nectarlink.android.ui.theme.LocalAppFonts
 import app.nectarlink.android.ui.theme.LocalReducedMotion
+import app.nectarlink.core.DeviceKind
 import app.nectarlink.core.DiscoveredDevice
 import app.nectarlink.core.PairingFailure
+import app.nectarlink.core.PairingUnreached
 import kotlinx.coroutines.delay
 
 /** What the user does on the pairing screen. */
@@ -77,11 +78,24 @@ interface PairingActions {
     fun join(link: String)
     fun pairNearby(id: String)
     fun confirm(matches: Boolean)
+
+    /** Shows the code of a device that asked to pair, or turns it down. */
+    fun compareAsk()
+    fun ignoreAsk()
     fun reset()
+
+    /** Starts the last try again, with the code scanned then. */
+    fun tryAgain()
+
+    /** What the last try that couldn't reach the PC points at. */
+    fun unreached(): PairingUnreached?
 
     /** A pairing link for another phone or tablet to scan, or null. */
     suspend fun showCode(): String?
 }
+
+/** How long "Paired", with what the other device is, stays up before the screen leaves. */
+private const val PAIRED_SHOWN_MS = 2_000L
 
 internal enum class PairingLayoutMode {
     Portrait,
@@ -132,6 +146,9 @@ fun PairingScreen(
     var nearby by rememberSaveable { mutableStateOf(false) }
     var showing by rememberSaveable { mutableStateOf(false) }
     var showCodeLink by remember { mutableStateOf<String?>(null) }
+    // The core couldn't make a code: said, with a way to try again.
+    var showCodeFailed by remember { mutableStateOf(false) }
+    var showCodeTry by remember { mutableIntStateOf(0) }
     val live = state.pairing
     // Leaving after a pairing or a cancel resets the pairing to idle, and idle
     // shows the scanner, which asks for the camera the moment it appears: a
@@ -150,9 +167,13 @@ fun PairingScreen(
         onStopOrDispose { actions.visible(false) }
     }
 
-    LaunchedEffect(showing) {
+    LaunchedEffect(showing, showCodeTry) {
+        showCodeFailed = false
         if (showing) {
-            if (showCodeLink == null) showCodeLink = actions.showCode()
+            if (showCodeLink == null) {
+                showCodeLink = actions.showCode()
+                showCodeFailed = showCodeLink == null
+            }
         } else {
             showCodeLink = null
         }
@@ -160,12 +181,16 @@ fun PairingScreen(
 
     LaunchedEffect(live) {
         if (live is PairingState.Paired) {
-            delay(1_400)
+            delay(PAIRED_SHOWN_MS)
             leaving = true
             actions.reset()
             onDone()
         }
     }
+
+    // On the nearby list a code is what the user came for.
+    val ask = state.pairingAsk
+    LaunchedEffect(ask, nearby) { if (ask != null && nearby) actions.compareAsk() }
 
     val toggleNearby: () -> Unit = { nearby = !nearby }
     val toggleShowing: () -> Unit = {
@@ -179,6 +204,7 @@ fun PairingScreen(
         onDone()
     }
 
+    CompositionLocalProvider(LocalCodeFailed provides if (showCodeFailed) { { showCodeTry++ } } else null) {
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
@@ -228,6 +254,7 @@ fun PairingScreen(
                 onCancel = cancel,
             )
         }
+    }
     }
 }
 
@@ -498,18 +525,30 @@ private fun PairingAnimatedContent(
         label = "pairing",
     ) { (current, showNearby, showCode) ->
         when (current) {
-            PairingState.Idle -> idleContent(showNearby, showCode)
-            PairingState.Joining -> Working(stringResource(R.string.pair_joining))
-            is PairingState.Connecting ->
+            // One column with and without an ask, so the camera goes on under it.
+            PairingState.Idle -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                state.pairingAsk?.let {
+                    PairingAskCard(it, actions)
+                    Spacer(Modifier.height(16.dp))
+                }
+                idleContent(showNearby, showCode)
+            }
+            PairingState.Joining -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Working(stringResource(R.string.pair_joining))
+                StillTrying()
+            }
+            is PairingState.Connecting -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Working(stringResource(R.string.pair_connecting, state.nameOf(current.peer) ?: ""))
+                StillTrying()
+            }
             is PairingState.Comparing -> Column(
                 modifier = nonIdleModifier,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 if (showCompareHint) {
-                    Compare(state.nameOf(current.peer), current.code, actions::confirm)
+                    Compare(state.comparedName(current), current, actions::confirm)
                 } else {
-                    CompareActions(current.code, actions::confirm)
+                    CompareActions(current, actions::confirm)
                 }
             }
             is PairingState.Confirmed -> Column(
@@ -520,33 +559,20 @@ private fun PairingAnimatedContent(
                 Spacer(Modifier.height(24.dp))
                 Working(stringResource(R.string.pair_waiting, state.nameOf(current.peer) ?: ""))
             }
-            is PairingState.Paired -> Outcome(true, stringResource(R.string.pair_done, current.name))
+            is PairingState.Paired -> Outcome(true, stringResource(R.string.pair_done, current.name), pairedAs(current.kind))
             is PairingState.Failed -> Column(
                 modifier = nonIdleModifier,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                // Without Android 17's local network permission no PC can be
-                // reached, and every try fails as unreachable: say why and
-                // offer the permission instead of blaming the network (#1204).
-                val context = LocalContext.current
-                var localNetwork by remember { mutableStateOf(LocalNetwork.granted(context)) }
-                val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-                    localNetwork = granted
-                    if (!granted) openAppDetailsSettings(context)
-                }
-                val blocked = current.failure == PairingFailure.Unreachable && !localNetwork
-                Outcome(
-                    false,
-                    if (blocked) stringResource(R.string.local_network_text) else failureText(current.failure),
-                )
+                val trouble = pairingTrouble(current.failure, actions)
+                Outcome(false, trouble.text, trouble.detail)
                 Spacer(Modifier.height(16.dp))
-                if (blocked) {
-                    Button(onClick = { ask.launch(LocalNetwork.PERMISSION) }) {
-                        Text(stringResource(R.string.action_allow))
+                trouble.steps.forEachIndexed { i, step ->
+                    if (i == 0) {
+                        Button(onClick = step.run) { Text(step.label) }
+                    } else {
+                        TextButton(onClick = step.run) { Text(step.label) }
                     }
-                    TextButton(onClick = actions::reset) { Text(stringResource(R.string.action_try_again)) }
-                } else {
-                    Button(onClick = actions::reset) { Text(stringResource(R.string.action_try_again)) }
                 }
             }
         }
@@ -584,7 +610,7 @@ private fun pairingHint(
         else -> stringResource(R.string.pair_scan_hint)
     }
     is PairingState.Comparing ->
-        stringResource(R.string.pair_compare_hint, state.nameOf(pairing.peer) ?: stringResource(R.string.your_pc))
+        stringResource(R.string.pair_compare_hint, state.comparedName(pairing) ?: stringResource(R.string.your_pc))
     else -> null
 }
 
@@ -636,6 +662,9 @@ private fun ShowCode(link: String?) {
     }
 }
 
+/** Tries again to make the code, once that failed; null otherwise. */
+private val LocalCodeFailed = androidx.compose.runtime.compositionLocalOf<(() -> Unit)?> { null }
+
 @Composable
 private fun QrCodeBox(link: String?, side: Dp) {
     val label = stringResource(R.string.pair_show_qr_desc)
@@ -648,7 +677,19 @@ private fun QrCodeBox(link: String?, side: Dp) {
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        if (link == null) {
+        val tryAgain = LocalCodeFailed.current
+        if (link == null && tryAgain != null) {
+            // On the code's white square, in every theme.
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    stringResource(R.string.pair_code_failed),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = androidx.compose.ui.graphics.Color.Black,
+                    textAlign = TextAlign.Center,
+                )
+                Button(onClick = tryAgain, modifier = Modifier.padding(top = 12.dp)) { Text(stringResource(R.string.action_try_again)) }
+            }
+        } else if (link == null) {
             CircularProgressIndicator()
         } else {
             QrCode(link)
@@ -796,7 +837,7 @@ private fun NearbyDeviceCards(devices: List<DiscoveredDevice>, onPair: (String) 
 }
 
 @Composable
-private fun Compare(peerName: String?, code: String, onConfirm: (Boolean) -> Unit) {
+private fun Compare(peerName: String?, comparing: PairingState.Comparing, onConfirm: (Boolean) -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             stringResource(R.string.pair_compare_hint, peerName ?: stringResource(R.string.your_pc)),
@@ -805,15 +846,24 @@ private fun Compare(peerName: String?, code: String, onConfirm: (Boolean) -> Uni
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(24.dp))
-        CompareActions(code, onConfirm)
+        CompareActions(comparing, onConfirm)
     }
 }
 
 @Composable
-private fun CompareActions(code: String, onConfirm: (Boolean) -> Unit) {
-    CodeDigits(code)
-    Spacer(Modifier.height(32.dp))
-    Button(onClick = { onConfirm(true) }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+private fun CompareActions(comparing: PairingState.Comparing, onConfirm: (Boolean) -> Unit) {
+    KeepUncovered()
+    val ready = rememberAnswerReady(comparing)
+    CodeDigits(comparing.code)
+    Spacer(Modifier.height(24.dp))
+    Text(
+        pairedDeviceMeans(comparing.kind),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+    )
+    Spacer(Modifier.height(24.dp))
+    Button(onClick = { onConfirm(true) }, enabled = ready, modifier = Modifier.fillMaxWidth().height(52.dp)) {
         Text(stringResource(R.string.action_codes_match))
     }
     Spacer(Modifier.height(8.dp))
@@ -832,23 +882,26 @@ private fun CodeDigits(code: String) {
         val digitWidth = codeDigitWidthDp(maxWidth.value, digitCount).dp
         val digitHeight = digitWidth * (56f / 44f)
         val fontSize = (26f * (digitWidth.value / 44f)).sp
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.semantics { contentDescription = code.toList().joinToString(" ") },
-        ) {
-            code.forEach { digit ->
-                Surface(
-                    shape = MaterialTheme.shapes.medium,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    modifier = Modifier.size(width = digitWidth, height = digitHeight),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(
-                            digit.toString(),
-                            fontFamily = LocalAppFonts.current.mono,
-                            fontSize = fontSize,
-                            fontWeight = FontWeight.Bold,
-                        )
+        // A number reads from the left in Arabic too, and has to match the PC's.
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.semantics { contentDescription = code.toList().joinToString(" ") },
+            ) {
+                code.forEach { digit ->
+                    Surface(
+                        shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.size(width = digitWidth, height = digitHeight),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                digit.toString(),
+                                fontFamily = LocalAppFonts.current.mono,
+                                fontSize = fontSize,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
                     }
                 }
             }
@@ -874,7 +927,7 @@ private fun Working(text: String) {
 }
 
 @Composable
-private fun Outcome(success: Boolean, text: String) {
+private fun Outcome(success: Boolean, text: String, detail: String? = null) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Surface(
             shape = CircleShape,
@@ -892,11 +945,32 @@ private fun Outcome(success: Boolean, text: String) {
         }
         Spacer(Modifier.height(16.dp))
         Text(text, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
+        if (detail != null) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                detail,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+        }
     }
 }
 
+/** What the paired device says it is, or null when it didn't. */
 @Composable
-private fun failureText(failure: PairingFailure): String = when (failure) {
+private fun pairedAs(kind: DeviceKind): String? = when {
+    kind == DeviceKind.UNKNOWN -> null
+    isPhoneKind(kind) -> stringResource(R.string.pair_done_as_phone)
+    else -> stringResource(R.string.pair_done_as_pc)
+}
+
+/** The name to show beside a code: what the device calls itself, or the name it's known by here. */
+internal fun CoreState.comparedName(comparing: PairingState.Comparing): String? =
+    comparing.name.ifEmpty { null } ?: nameOf(comparing.peer)
+
+@Composable
+internal fun failureText(failure: PairingFailure): String = when (failure) {
     PairingFailure.Rejected -> stringResource(R.string.pair_failed_rejected)
     PairingFailure.Declined -> stringResource(R.string.pair_failed_declined)
     PairingFailure.Expired -> stringResource(R.string.pair_failed_expired)

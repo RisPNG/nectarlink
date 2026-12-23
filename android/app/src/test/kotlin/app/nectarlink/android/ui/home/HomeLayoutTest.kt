@@ -319,7 +319,10 @@ class HomeLayoutTest {
         assertFalse(firstCardObj.has("hidden"))
         assertFalse(firstCardObj.has("folded"))
         assertFalse(firstCardObj.has("autoHide"))
+        // Only a card with items to choose has them.
         assertFalse(firstCardObj.has("items"))
+        val live = parsedObj.getJSONArray("cards").getJSONObject(original.cards.indexOfFirst { it.id == HomeCardIds.TRANSFERS })
+        assertFalse(live.has("items"))
 
         val reloaded = HomeLayoutRules.fromJson(json, HomeDeviceKind.PC)
         assertFalse(reloaded.corrupt)
@@ -610,6 +613,149 @@ class HomeLayoutTest {
             listOf(HomeCardIds.PEER, HomeCardIds.SEND_QUEUE, HomeCardIds.TRANSFERS),
             peer.cards.map { it.id }.take(3),
         )
+    }
+
+    /** A version 2 PC layout as 0.1.7 saved it, with [change] made by its owner. */
+    private fun savedByVersionTwo(change: (HomeCardEntry) -> HomeCardEntry = { it }): HomeLayout {
+        val items = mapOf(
+            HomeCardIds.CONTROL to listOf("remote", "deck", "desk", "webcam"),
+            HomeCardIds.SEND to listOf("sendFiles", "sendFolder", "sendClipboard", "browsePcFiles", "chat"),
+            HomeCardIds.SYSTEM_POWER to
+                listOf("radios", "record", "ring", "unlock", "lock", "sleep", "hibernate", "shutdown", "restart"),
+        )
+        val cards = HomeLayoutRules.defaultLayout(HomeDeviceKind.PC).cards.map { change(it.copy(items = items[it.id])) }
+        return HomeLayout(v = 2, cards = cards)
+    }
+
+    /** A version 3 PC layout as a test build saved it: the main actions on the PC's card, one Power tile. */
+    private fun savedByVersionThree(change: (HomeCardEntry) -> HomeCardEntry = { it }): HomeLayout {
+        val items = mapOf(
+            HomeCardIds.PC to listOf("remote", "sendFiles", "sendClipboard"),
+            HomeCardIds.CONTROL to listOf("deck", "desk", "webcam", "record"),
+            HomeCardIds.SEND to listOf("sendFolder", "browsePcFiles", "chat", "ring"),
+            HomeCardIds.SYSTEM_POWER to listOf("radios", "unlock", "lock", "power"),
+        )
+        val cards = HomeLayoutRules.defaultLayout(HomeDeviceKind.PC).cards.map { change(it.copy(items = items[it.id])) }
+        return HomeLayout(v = 3, cards = cards)
+    }
+
+    private fun load(saved: HomeLayout): HomeLayout {
+        val loaded = HomeLayoutRules.fromJson(HomeLayoutRules.toJson(saved), HomeDeviceKind.PC)
+        assertFalse(loaded.corrupt)
+        assertTrue("nothing counts as a new card", loaded.newCardIds.isEmpty())
+        // Saving it settles it: it loads the same again.
+        assertEquals(loaded.layout, HomeLayoutRules.fromJson(HomeLayoutRules.toJson(loaded.layout), HomeDeviceKind.PC).layout)
+        return loaded.layout
+    }
+
+    private fun HomeLayout.card(id: String): HomeCardEntry = cards.first { it.id == id }
+
+    private fun HomeLayout.items(id: String): List<String>? = card(id).items
+
+    @Test
+    fun aHomeSavedByVersionTwoOpensExactlyAsItWas() {
+        assertEquals(HomeLayoutRules.defaultLayout(HomeDeviceKind.PC), load(savedByVersionTwo()))
+
+        val arranged = savedByVersionTwo {
+            when (it.id) {
+                HomeCardIds.PC -> it.copy(size = CardSize.L)
+                HomeCardIds.CONTROL -> it.copy(items = listOf("webcam", "remote", "deck"))
+                HomeCardIds.SEND -> it.copy(size = CardSize.S, folded = true, items = listOf("chat", "sendFiles"))
+                HomeCardIds.SYSTEM_POWER -> it.copy(items = listOf("screenOff", "lock"))
+                HomeCardIds.SOUND, HomeCardIds.TIMELINE -> it.copy(hidden = true)
+                else -> it
+            }
+        }.let { it.copy(cards = it.cards.reversed()) }
+        assertEquals(arranged.cards, load(arranged).cards)
+
+        val hidden = savedByVersionTwo { if (it.id == HomeCardIds.CONTROL || it.id == HomeCardIds.SEND) it.copy(hidden = true) else it }
+        assertEquals(hidden.cards, load(hidden).cards)
+    }
+
+    @Test
+    fun anUntouchedHomeOfVersionThreeGetsEveryActionBackOnItsCard() {
+        assertEquals(HomeLayoutRules.defaultLayout(HomeDeviceKind.PC), load(savedByVersionThree()))
+        // Its sizes, folds, hidden cards and order stay.
+        val saved = savedByVersionThree {
+            when (it.id) {
+                HomeCardIds.PC -> it.copy(size = CardSize.L)
+                HomeCardIds.SEND -> it.copy(size = CardSize.S, folded = true)
+                HomeCardIds.TIMELINE -> it.copy(hidden = true)
+                else -> it
+            }
+        }.let { it.copy(cards = it.cards.reversed()) }
+        val layout = load(saved)
+        assertEquals(saved.cards.map { it.copy(items = null) }, layout.cards.map { it.copy(items = null) })
+        for (id in listOf(HomeCardIds.CONTROL, HomeCardIds.SEND, HomeCardIds.SYSTEM_POWER)) {
+            assertEquals(id, HomeLayoutRules.specFor(HomeDeviceKind.PC, id)!!.defaultItems, layout.items(id))
+        }
+        assertNull(layout.items(HomeCardIds.PC))
+    }
+
+    @Test
+    fun whatWasPickedInVersionThreeStaysInItsOrder() {
+        val layout = load(
+            savedByVersionThree {
+                when (it.id) {
+                    HomeCardIds.PC -> it.copy(items = listOf("remote", "sendFiles"))
+                    HomeCardIds.CONTROL -> it.copy(items = listOf("webcam", "deck"))
+                    HomeCardIds.SEND -> it.copy(items = listOf("chat", "ring", "sendFolder"))
+                    HomeCardIds.SYSTEM_POWER -> it.copy(items = listOf("power", "screenOff", "lock"))
+                    else -> it
+                }
+            },
+        )
+        assertEquals(listOf("remote", "webcam", "deck"), layout.items(HomeCardIds.CONTROL))
+        // Send clipboard was unticked: it doesn't come back.
+        assertEquals(listOf("sendFiles", "chat", "sendFolder"), layout.items(HomeCardIds.SEND))
+        // Record was unticked too. Ring PC was on Send, and Power stood for four actions.
+        assertEquals(
+            listOf("ring", "sleep", "hibernate", "shutdown", "restart", "screenOff", "lock"),
+            layout.items(HomeCardIds.SYSTEM_POWER),
+        )
+        // A card is never left empty.
+        val empty = load(
+            savedByVersionThree {
+                when (it.id) {
+                    HomeCardIds.PC -> it.copy(items = listOf("sendFiles"))
+                    HomeCardIds.CONTROL -> it.copy(items = listOf("record"))
+                    else -> it
+                }
+            },
+        )
+        assertEquals(HomeLayoutRules.specFor(HomeDeviceKind.PC, HomeCardIds.CONTROL)!!.defaultItems, empty.items(HomeCardIds.CONTROL))
+        assertTrue(HomeCardItemIds.RECORD in empty.items(HomeCardIds.SYSTEM_POWER).orEmpty())
+    }
+
+    @Test
+    fun hidingACardInVersionThreeDoesntLoseThePcCardsMainActions() {
+        // Control and Send were hidden while Control PC, Send files and Send clipboard were on the PC's card.
+        val layout = load(
+            savedByVersionThree { if (it.id == HomeCardIds.CONTROL || it.id == HomeCardIds.SEND) it.copy(hidden = true) else it },
+        )
+        assertFalse(layout.card(HomeCardIds.CONTROL).hidden)
+        assertEquals(listOf("remote"), layout.items(HomeCardIds.CONTROL))
+        assertFalse(layout.card(HomeCardIds.SEND).hidden)
+        assertEquals(listOf("sendFiles", "sendClipboard"), layout.items(HomeCardIds.SEND))
+        // Record and Ring PC were hidden with them.
+        assertEquals(
+            listOf("radios", "unlock", "lock", "sleep", "hibernate", "shutdown", "restart"),
+            layout.items(HomeCardIds.SYSTEM_POWER),
+        )
+
+        // Hidden already in version 2, it kept its actions, and stays hidden.
+        val before = listOf("sendFiles", "sendFolder", "sendClipboard", "browsePcFiles", "chat")
+        val hidden = load(
+            savedByVersionThree {
+                when (it.id) {
+                    HomeCardIds.PC -> it.copy(items = listOf("remote"))
+                    HomeCardIds.SEND -> it.copy(hidden = true, items = before)
+                    else -> it
+                }
+            },
+        )
+        assertTrue(hidden.card(HomeCardIds.SEND).hidden)
+        assertEquals(before, hidden.items(HomeCardIds.SEND))
     }
 
     @Test

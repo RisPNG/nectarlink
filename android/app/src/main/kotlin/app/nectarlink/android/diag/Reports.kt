@@ -43,6 +43,7 @@ import app.nectarlink.core.reportLatestAnswer
 import app.nectarlink.core.reportReplyAnswer
 import app.nectarlink.core.reportReplyRequest
 import app.nectarlink.core.reportReplySent
+import app.nectarlink.core.reportStart
 import app.nectarlink.core.reportThread
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -180,6 +181,8 @@ object Reports {
      * the log. True once it's sent or kept to send later. Blocking.
      */
     fun sendCrash(context: Context, card: CrashCard, devices: List<Device>): Boolean {
+        // Nothing a PC sent for an earlier report.
+        reportStart()
         reportPrepare(card.area, "", "", false, 15, phone(context), devices.map(::other))
         val outgoing = reportOutgoing(card.sig) ?: return false
         return when (deliver(outgoing, follow = true)) {
@@ -226,7 +229,10 @@ object Reports {
                 val ownReply = answers != null && notice is app.nectarlink.core.ReportNotice.Replied &&
                     reportThread(followed.rid, answers.first, answers.second)?.lastOrNull()?.who == "you"
                 if (ownReply) return@runCatching
-                val latest = answers?.let { (s, b) -> reportLatestAnswer(followed.rid, s, b) }
+                // Only an answer that wasn't there at the last check is a reply;
+                // a closing comes with the newest one there is.
+                val seen = if (notice is app.nectarlink.core.ReportNotice.Replied) followed.comments else 0uL
+                val latest = answers?.let { (s, b) -> reportLatestAnswer(followed.rid, s, b, seen) }
                 // A comment from someone outside the project isn't announced:
                 // its text never shows in the app.
                 if (notice is app.nectarlink.core.ReportNotice.Replied && answers?.first?.toInt() == 200 && latest == null) return@runCatching
@@ -255,14 +261,14 @@ object Reports {
         else -> "apk"
     }
 
-    /** Respect an earlier opt-out, but don't inherit a default-on install as consent. */
-    fun askDailyCount(context: Context): Boolean {
-        if (!BuildConfig.PLAY) return false
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        return !prefs.contains(KEY_PLAY_COUNT_CHOICE) && prefs.getBoolean(KEY_DAILY_COUNT, true)
-    }
+    /**
+     * Google Play build: off until the user switches it on, on setup's last page or in Settings.
+     * A default-on install from GitHub doesn't count as a yes.
+     */
+    private fun dailyCountUnanswered(context: Context): Boolean = BuildConfig.PLAY &&
+        !context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).contains(KEY_PLAY_COUNT_CHOICE)
 
-    fun dailyCountOn(context: Context): Boolean = !askDailyCount(context) &&
+    fun dailyCountOn(context: Context): Boolean = !dailyCountUnanswered(context) &&
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_DAILY_COUNT, BuildConfig.DAILY_COUNT_DEFAULT)
 
     fun setDailyCount(context: Context, on: Boolean) {
@@ -399,7 +405,7 @@ object Reports {
         Elevated.State.NotSetUp -> "not_set_up"
         Elevated.State.Waiting -> "waiting"
         Elevated.State.Starting -> "starting"
-        is Elevated.State.Running -> "running"
+        Elevated.State.Running -> "running"
         is Elevated.State.Failed -> "failed_" + state.reason.name.replace(Regex("(?<=[a-z])(?=[A-Z])"), "_").lowercase()
     }
 

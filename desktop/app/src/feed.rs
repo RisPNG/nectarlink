@@ -39,8 +39,12 @@ use crate::{
     version::{self, Channel},
 };
 
-pub use nectarlink_core::distribution::DOWNLOADS as RELEASE_DOWNLOADS;
-use nectarlink_core::distribution::{FEEDS, PROJECT as NOTES, RELEASES, SINGLE_FEED};
+/// Where the feeds are: `<FEEDS><channel>.sig.json`.
+const FEEDS: &str = "https://raw.githubusercontent.com/thtbee/nectarlink/channels/";
+/// The only place a feed's files may come from.
+pub const RELEASE_DOWNLOADS: &str = "https://github.com/thtbee/nectarlink/releases/download/";
+/// Release notes live on the repository's own pages.
+const NOTES: &str = "https://github.com/thtbee/nectarlink/";
 const SCHEMA: u32 = 1;
 
 /// A channel's newest build.
@@ -60,9 +64,6 @@ pub struct Feed {
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct FeedFile {
-    /// Partial releases keep the version and notes of the build each package came from.
-    pub version: Option<String>,
-    pub notes: Option<String>,
     pub name: String,
     pub url: String,
     pub sha256: String,
@@ -81,7 +82,7 @@ static HIGHEST: Mutex<Option<HashMap<Channel, u64>>> = Mutex::new(None);
 /// Where the app keeps [`HIGHEST`], in its data folder. The update task and
 /// the elevated update (no data folder of their own) keep it in memory only:
 /// they install nothing older than what runs anyway.
-const SEQ_FILE: &str = if SINGLE_FEED { "distribution-feed-seq.json" } else { "feed-seq.json" };
+const SEQ_FILE: &str = "feed-seq.json";
 
 /// A file name an updater may save under: plain characters only, never a path.
 pub fn is_plain_name(name: &str) -> bool {
@@ -92,7 +93,7 @@ pub fn is_plain_name(name: &str) -> bool {
 }
 
 /// Checks a feed's content; files that don't pass are dropped.
-fn validated(mut feed: Feed, channel: Channel, single_feed: bool) -> Result<Feed, String> {
+fn validated(mut feed: Feed, channel: Channel) -> Result<Feed, String> {
     if feed.schema != SCHEMA {
         return Err(format!("feed schema {} (this version reads {SCHEMA})", feed.schema));
     }
@@ -106,14 +107,10 @@ fn validated(mut feed: Feed, channel: Channel, single_feed: bool) -> Result<Feed
     if version::channel_of(&feed.version) != channel {
         return Err(format!("{} isn't a {} build", feed.version, channel.as_str()));
     }
-    if single_feed && (channel != Channel::Stable || !version::distribution_release(&feed.version)) {
-        return Err("invalid distribution version".into());
-    }
     if !feed.notes.starts_with(NOTES) {
         feed.notes = format!("{NOTES}releases");
     }
     feed.name = feed.name.filter(|n| n.len() <= 64 && !n.chars().any(char::is_control));
-    let original_count = feed.files.len();
     feed.files.retain(|f| {
         is_plain_name(&f.name)
             && f.url.starts_with(RELEASE_DOWNLOADS)
@@ -121,31 +118,8 @@ fn validated(mut feed: Feed, channel: Channel, single_feed: bool) -> Result<Feed
             && f.sha256.len() == 64
             && f.sha256.chars().all(|c| c.is_ascii_hexdigit())
     });
-    if single_feed && original_count != feed.files.len() {
-        return Err("invalid distribution download".into());
-    }
     for file in &mut feed.files {
         file.sha256.make_ascii_lowercase();
-        if single_feed {
-            let version = file.version.as_deref().ok_or("missing package version")?;
-            let tag = file
-                .notes
-                .as_deref()
-                .and_then(|s| s.strip_prefix(RELEASES))
-                .and_then(|s| s.strip_prefix("/tag/"))
-                .ok_or("invalid release page")?;
-            if !is_plain_name(tag)
-                || file.url != format!("{RELEASE_DOWNLOADS}{tag}/{}", file.name)
-                || file.size == 0
-                || !version::distribution_release(version)
-                || version::is_newer(version, &feed.version)
-            {
-                return Err(format!("invalid distribution package: {}", file.name));
-            }
-        } else {
-            file.version = None;
-            file.notes = None;
-        }
     }
     Ok(feed)
 }
@@ -155,11 +129,7 @@ fn validated(mut feed: Feed, channel: Channel, single_feed: bool) -> Result<Feed
 fn read_signed(body: &[u8], channel: Channel, keys: &[PublicKeys<'_>]) -> Result<(Feed, Stamp), String> {
     let text = signature::open_with(body, keys).map_err(|e| format!("feed: {e}"))?;
     let feed: Feed = serde_json::from_str(&text).map_err(|e| format!("feed: {e}"))?;
-    let stamp = Stamp::of(&text);
-    if SINGLE_FEED && (stamp.seq.is_none() || stamp.signed_at.is_none()) {
-        return Err("missing distribution stamp".into());
-    }
-    Ok((validated(feed, channel, SINGLE_FEED)?, stamp))
+    Ok((validated(feed, channel)?, Stamp::of(&text)))
 }
 
 fn unix_now() -> u64 {
@@ -199,9 +169,10 @@ fn highest_text(highest: &HashMap<Channel, u64>) -> String {
     serde_json::to_string(&named).unwrap_or_default()
 }
 
-/// Reject replays and expired feeds. A single distribution feed reports a failed check.
-/// With multiple channels, skip the old feed and keep looking.
-fn take(channel: Channel, feed: Feed, stamp: Stamp) -> Result<Option<Feed>, String> {
+/// A feed that may be read, or `None` (with a log line) for one that isn't
+/// news: a replay, or signed too long ago. Neither is an error, so a check
+/// never fails over one.
+fn take(channel: Channel, feed: Feed, stamp: Stamp) -> Option<Feed> {
     let mut highest = HIGHEST.lock().unwrap_or_else(|e| e.into_inner());
     let highest = highest.get_or_insert_with(|| {
         seq_file()
@@ -215,10 +186,7 @@ fn take(channel: Channel, feed: Feed, stamp: Stamp) -> Result<Option<Feed>, Stri
     {
         tracing::debug!(error = %e, "couldn't keep the feed's sequence");
     }
-    if SINGLE_FEED && verdict != Freshness::Fresh {
-        return Err("stale or replayed distribution feed".into());
-    }
-    Ok(match verdict {
+    match verdict {
         Freshness::Fresh => Some(feed),
         Freshness::Replayed { seq, highest } => {
             tracing::warn!(
@@ -237,7 +205,7 @@ fn take(channel: Channel, feed: Feed, stamp: Stamp) -> Result<Option<Feed>, Stri
             );
             None
         }
-    })
+    }
 }
 
 /// The channel's feed. `Ok(None)`: none is published (yet), or the one
@@ -249,13 +217,10 @@ pub fn fetch(channel: Channel) -> Result<Option<Feed>, String> {
         CACHE.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|c| c.get(&channel).cloned());
     match http::get_fresh(&url, signature::MAX_ENVELOPE, cached.as_ref().map(|(etag, ..)| etag.as_str())) {
         // Judged again: a feed that sat unchanged may have grown stale.
-        Ok(Fresh::NotModified) => {
-            let (_, feed, stamp) = cached.ok_or("no cached feed")?;
-            take(channel, feed, stamp)
-        }
+        Ok(Fresh::NotModified) => Ok(cached.and_then(|(_, feed, stamp)| take(channel, feed, stamp))),
         Ok(Fresh::Changed { body, etag }) => {
             let (feed, stamp) = read_signed(&body, channel, signature::PINNED)?;
-            let Some(feed) = take(channel, feed, stamp)? else { return Ok(None) };
+            let Some(feed) = take(channel, feed, stamp) else { return Ok(None) };
             let mut cache = CACHE.lock().unwrap_or_else(|e| e.into_inner());
             let cache = cache.get_or_insert_default();
             match etag {
@@ -264,7 +229,7 @@ pub fn fetch(channel: Channel) -> Result<Option<Feed>, String> {
             };
             Ok(Some(feed))
         }
-        Err(e) if !SINGLE_FEED && e == "HTTP 404" => Ok(None),
+        Err(e) if e == "HTTP 404" => Ok(None),
         Err(e) => Err(e),
     }
 }
@@ -280,10 +245,8 @@ mod tests {
             version: version.into(),
             name: Some("Amber Clover".into()),
             published: None,
-            notes: format!("{RELEASES}/tag/v1"),
+            notes: "https://github.com/thtbee/nectarlink/releases/tag/v1".into(),
             files: vec![FeedFile {
-                version: None,
-                notes: None,
                 name: "Nectarlink-0.1.5-nightly.7-x64-setup.exe".into(),
                 url: format!("{RELEASE_DOWNLOADS}v0.1.5-nightly.7/Nectarlink-0.1.5-nightly.7-x64-setup.exe"),
                 sha256: "A".repeat(64),
@@ -294,7 +257,7 @@ mod tests {
 
     #[test]
     fn a_good_feed_passes_with_its_hash_lowercased() {
-        let checked = validated(feed("nightly", "0.1.5-nightly.7"), Channel::Nightly, false).unwrap();
+        let checked = validated(feed("nightly", "0.1.5-nightly.7"), Channel::Nightly).unwrap();
         assert_eq!(checked.files.len(), 1);
         assert_eq!(checked.files[0].sha256, "a".repeat(64));
         assert_eq!(checked.name.as_deref(), Some("Amber Clover"));
@@ -302,14 +265,14 @@ mod tests {
 
     #[test]
     fn feeds_must_match_their_channel_and_schema() {
-        assert!(validated(feed("stable", "0.1.5-nightly.7"), Channel::Nightly, false).is_err());
-        assert!(validated(feed("nightly", "0.1.5"), Channel::Nightly, false).is_err());
-        assert!(validated(feed("stable", "0.1.5-nightly.7"), Channel::Stable, false).is_err());
-        assert!(validated(feed("stable", "0.1.5"), Channel::Stable, false).is_ok());
+        assert!(validated(feed("stable", "0.1.5-nightly.7"), Channel::Nightly).is_err());
+        assert!(validated(feed("nightly", "0.1.5"), Channel::Nightly).is_err());
+        assert!(validated(feed("stable", "0.1.5-nightly.7"), Channel::Stable).is_err());
+        assert!(validated(feed("stable", "0.1.5"), Channel::Stable).is_ok());
         let mut newer = feed("stable", "0.1.5");
         newer.schema = 2;
-        assert!(validated(newer, Channel::Stable, false).is_err());
-        assert!(validated(feed("stable", "latest"), Channel::Stable, false).is_err());
+        assert!(validated(newer, Channel::Stable).is_err());
+        assert!(validated(feed("stable", "latest"), Channel::Stable).is_err());
     }
 
     #[test]
@@ -324,7 +287,7 @@ mod tests {
             good,
         ];
         f.notes = "https://evil.example/notes".into();
-        let checked = validated(f, Channel::Nightly, false).unwrap();
+        let checked = validated(f, Channel::Nightly).unwrap();
         assert_eq!(checked.files.len(), 1);
         assert!(checked.notes.starts_with(NOTES));
     }
@@ -335,8 +298,7 @@ mod tests {
         let (key, _) = signature::SigningKey::generate("test").unwrap();
         let (ed25519, ml_dsa_65) = key.public_keys();
         let keys = [PublicKeys { id: "test", ed25519: &ed25519, ml_dsa_65: &ml_dsa_65 }];
-        let json = json.replace(r#""schema":1"#, r#""schema":1,"seq":1,"signed_at":1"#);
-        let signed = key.seal(&json).unwrap();
+        let signed = key.seal(json).unwrap();
         assert_eq!(read_signed(signed.as_bytes(), Channel::Stable, &keys).unwrap().0.version, "0.1.7");
         // Signed, but for the other channel: the feed's own checks still run.
         assert!(read_signed(signed.as_bytes(), Channel::Nightly, &keys).is_err());
@@ -366,12 +328,7 @@ mod tests {
         assert_eq!(feed.version, "0.1.7");
         assert_eq!(stamp, stamped(NOW, NOW));
         let old = json.replace(&format!(r#","seq":{NOW},"signed_at":{NOW}"#), "");
-        let result = read_signed(key.seal(&old).unwrap().as_bytes(), Channel::Stable, &keys);
-        if SINGLE_FEED {
-            assert!(result.is_err());
-            return;
-        }
-        let (feed, stamp) = result.unwrap();
+        let (feed, stamp) = read_signed(key.seal(&old).unwrap().as_bytes(), Channel::Stable, &keys).unwrap();
         assert_eq!(feed.version, "0.1.7");
         assert_eq!(stamp, Stamp::default());
     }
@@ -438,40 +395,13 @@ mod tests {
     }
 
     #[test]
-    fn distribution_downloads_are_pinned_to_the_package_release() {
-        let mut f = feed("stable", "0.1.7+build.5");
-        let file = &mut f.files[0];
-        file.version = Some("0.1.7+build.4".into());
-        file.name = "Nectarlink-0.1.7-x64-setup.exe".into();
-        file.notes = Some(format!("{RELEASES}/tag/v0.1.7-canary.abcdef12"));
-        file.url = format!("{RELEASE_DOWNLOADS}v0.1.7-canary.abcdef12/{}", file.name);
-        assert!(validated(f.clone(), Channel::Stable, true).is_ok());
-        for bad in [
-            f.files[0].url.replace("abcdef12", "87654321"),
-            f.files[0]
-                .url
-                .replace(RELEASE_DOWNLOADS, "https://github.com/another/nectarlink/releases/download/"),
-            format!("{RELEASE_DOWNLOADS}%2e%2e/other.exe"),
-        ] {
-            let mut invalid = f.clone();
-            invalid.files[0].url = bad;
-            assert!(validated(invalid, Channel::Stable, true).is_err());
-        }
-        for version in [None, Some("0.1.7-canary.abc"), Some("0.1.7+build.6")] {
-            f.files[0].version = version.map(str::to_string);
-            assert!(validated(f.clone(), Channel::Stable, true).is_err());
-        }
-    }
-
-    #[test]
     fn real_json_parses() {
         let json = br#"{"schema":1,"channel":"nightly","version":"0.1.5-nightly.7","name":"Amber Clover",
             "published":"2026-11-03T10:17:00Z","notes":"https://github.com/thtbee/nectarlink/releases/tag/v0.1.5-nightly.7",
             "files":[{"name":"Nectarlink-0.1.5-nightly.7-android.apk",
             "url":"https://github.com/thtbee/nectarlink/releases/download/v0.1.5-nightly.7/Nectarlink-0.1.5-nightly.7-android.apk",
             "sha256":"0000000000000000000000000000000000000000000000000000000000000000","size":12}],"later":"ignored"}"#;
-        let json = String::from_utf8_lossy(json).replace("https://github.com/thtbee/nectarlink/", NOTES);
-        let parsed: Feed = serde_json::from_str(&json).unwrap();
-        assert_eq!(validated(parsed, Channel::Nightly, false).unwrap().files.len(), 1);
+        let parsed: Feed = serde_json::from_slice(json).unwrap();
+        assert_eq!(validated(parsed, Channel::Nightly).unwrap().files.len(), 1);
     }
 }

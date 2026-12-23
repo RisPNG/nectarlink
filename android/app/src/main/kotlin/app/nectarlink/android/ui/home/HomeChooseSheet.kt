@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -19,6 +20,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -59,6 +61,7 @@ internal fun HomeChooseSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = glassModalContainerColor(),
+        contentColor = MaterialTheme.colorScheme.onSurface,
         scrimColor = glassModalScrimColor(),
     ) {
         Column(
@@ -92,33 +95,40 @@ internal fun HomeChooseSheet(
             ) {
                 items(rows, key = { it.itemId }) { row ->
                     val itemId = row.itemId
-                    val blocked = row.block != null
+                    val label = stringResource(homeCardItemLabelRes(cardId, itemId))
                     Surface(
                         shape = RoundedCornerShape(16.dp),
                         color = MaterialTheme.colorScheme.surfaceContainer,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Row(
+                            // The whole row ticks it, so TalkBack reads what the box is for.
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(start = 6.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+                                .toggleable(
+                                    value = row.checked,
+                                    enabled = row.block == null && !row.lastOne,
+                                    role = Role.Checkbox,
+                                ) { nowChecked ->
+                                    val next = if (nowChecked) order + itemId else order.filter { it != itemId }
+                                    if (next.isNotEmpty()) onUpdateItems(next)
+                                }
+                                .heightIn(min = 56.dp)
+                                .padding(start = 14.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Checkbox(
                                 checked = row.checked,
-                                enabled = !blocked && !row.lastOne,
-                                onCheckedChange = { nowChecked ->
-                                    val next = if (nowChecked) order + itemId else order.filter { it != itemId }
-                                    if (next.isNotEmpty()) onUpdateItems(next)
-                                },
+                                enabled = row.block == null && !row.lastOne,
+                                onCheckedChange = null,
                             )
                             Column(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .padding(horizontal = 4.dp),
+                                    .padding(start = 14.dp, end = 4.dp),
                             ) {
                                 Text(
-                                    text = stringResource(homeCardItemLabelRes(cardId, itemId)),
+                                    text = label,
                                     style = MaterialTheme.typography.bodyLarge,
                                     color = if (row.checked) {
                                         MaterialTheme.colorScheme.onSurface
@@ -146,7 +156,7 @@ internal fun HomeChooseSheet(
                                 ) {
                                     Icon(
                                         painter = painterResource(NectarIcons.ArrowUp),
-                                        contentDescription = stringResource(R.string.home_move_up),
+                                        contentDescription = stringResource(R.string.home_move_card_up, label),
                                         modifier = Modifier.size(NectarIconSize.Sm),
                                     )
                                 }
@@ -157,7 +167,7 @@ internal fun HomeChooseSheet(
                                 ) {
                                     Icon(
                                         painter = painterResource(NectarIcons.ArrowDown),
-                                        contentDescription = stringResource(R.string.home_move_down),
+                                        contentDescription = stringResource(R.string.home_move_card_down, label),
                                         modifier = Modifier.size(NectarIconSize.Sm),
                                     )
                                 }

@@ -10,9 +10,15 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../../.." && pwd)"
 
-# package-version.sh is checked separately.
-# shellcheck source=/dev/null
-source "${SCRIPT_DIR}/package-version.sh"
+VERSION="${VERSION:-$(awk -F'"' '/^version[[:space:]]*=[[:space:]]*"/ { print $2; exit }' "${REPO_ROOT}/Cargo.toml")}"
+if [[ -z "${VERSION}" ]]; then
+    echo "error: could not determine version from ${REPO_ROOT}/Cargo.toml" >&2
+    exit 1
+fi
+# Inside the package a nightly is 1.2.3~nightly.N: `~` sorts before the
+# release, as `-` does in our versions, so apt and dnf take the release over
+# its nightlies. File names keep the `-`.
+PKG_VERSION="$(printf '%s' "${VERSION}" | sed 's/-/~/')"
 
 ARCH="${ARCH:-$(uname -m)}"
 case "${ARCH}" in
@@ -25,11 +31,6 @@ OUT_DIR="${OUT_DIR:-${REPO_ROOT}/dist}"
 DEB="${DEB:-${OUT_DIR}/nectarlink_${VERSION}_${DEB_ARCH}.deb}"
 if [[ ! -f "${DEB}" ]]; then
     echo "error: ${DEB} not found; run build-deb.sh first" >&2
-    exit 1
-fi
-
-if [[ "$BUILD" -gt 0 && "$(dpkg-deb -f "$DEB" Version)" != "$PKG_VERSION" ]]; then
-    echo "error: $DEB is not the expected build $PKG_VERSION" >&2
     exit 1
 fi
 
@@ -52,10 +53,9 @@ done
 declare -A NEEDED=()
 for f in "${ELF_FILES[@]}"; do
     # Optional, loaded only when what they need is there: the FFmpeg video
-    # adapters (one per libavcodec version), Qt's GTK theme and its embedded
-    # (eglfs) display plugin.
+    # adapters (one per libavcodec version) and Qt's GTK theme.
     case "${f}" in
-        */libnectarlink-video-ffmpeg*|*/platformthemes/*|*/libqeglfs*) continue ;;
+        */libnectarlink-video-ffmpeg*|*/platformthemes/*) continue ;;
     esac
     while read -r lib; do
         [[ -n "${lib}" && -z "${BUNDLED[${lib}]:-}" ]] && NEEDED["${lib}"]=1

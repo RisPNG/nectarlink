@@ -1,10 +1,12 @@
-# NectarLink: Product & Engineering Plan
+# NectarLink: Original plan, October 2026
 
 > **NectarLink** connects Android phones and Windows PCs. It's one open-source app that replaces Phone Link, KDE Connect, scrcpy, LocalSend and Intel Unison.
 > *Bees carry nectar back to the hive. NectarLink carries everything between your phone and your PC.*
 > Status: **in active development (Qt Quick + Rust on Windows 11, Kotlin + Jetpack Compose on Android, shared Rust core).** Phase 1 and most of Phases 2 to 3 work end to end; see §3 for per-feature status. Last updated 2026-10-09.
 >
-> **Historical note:** This document is the original product and engineering plan (last updated 2026-10-09) and is kept as the roadmap and decision log. Several early assumptions below — including Windows-11-only desktop scope, unverified USB auto-pair/Bluetooth link notes, and a named-pipe local API — have evolved in the current implementation. For how NectarLink works today, see [`docs/technical/architecture.md`](technical/architecture.md), [`docs/technical/security-model.md`](technical/security-model.md), and [`docs/technical/protocol-overview.md`](technical/protocol-overview.md).
+> **Historical:** this is the plan from October 2026, kept as it was written. Much of it has changed since, and several features it calls deferred, parked or not built are in the app. For how NectarLink works today, see [`docs/technical/architecture.md`](technical/architecture.md), [`docs/technical/security-model.md`](technical/security-model.md) and the [user guide](guide/README.md).
+>
+> **Unlocking a PC with the phone** is in the app, off by default. The outside security review this plan asks for before shipping it hasn't happened. How it works and what it protects against: [ADR 0009](adr/0009-unlock-with-phone.md).
 
 ---
 
@@ -69,7 +71,7 @@
 | No 3rd-party call-audio capture on Android | Can't stream call audio over IP | Bluetooth **HFP** (PC acts as headset). The Windows `PhoneLineTransportDevice` API broke for unpackaged apps on 22H2+, yet Sefirah v3 ships Bluetooth calling, so it's feasible (likely needs package identity). **Spike early** |
 | Windows 11 virtual camera API (`MFCreateVirtualCamera`, build 22000+) | Phone-as-webcam needs no kernel driver | COM media-source DLL. Proven by open-source samples (VCamSample, BestCam) |
 | Virtual monitor on Windows needs an IddCx driver | Tablet-as-second-screen needs a signed driver | Later phase. Evaluate an MIT-licensed signed IddCx driver |
-| Unlock-PC-with-phone needs a custom Windows **credential provider** | Security-critical code running in the logon UI | Dedicated design + external security review before shipping (§3.11) |
+| Unlock-PC-with-phone needs a custom Windows **credential provider** | Security-critical code running in the logon UI | Dedicated design + external security review before shipping (§3.10) |
 
 
 ### 1.4 What we take from KDE Connect (inspiration only, no connection to it)
@@ -78,7 +80,7 @@ NectarLink does **not** pair with or talk to KDE Connect. We study what it does 
 - **Run commands**: user-defined PC commands triggered from the phone. Our custom commands / Deck actions, off by default.
 - **Presentation remote**: slide control plus a pointer. Our presentation remote with laser pointer.
 - **Remote input**: phone as touchpad and keyboard. Our touchpad / air mouse.
-- **Find my phone + ping**: simple and loved. Kept.
+- **Find phone + ping**: simple and loved. Kept.
 - **Battery and connectivity reports**: phone battery and signal on the PC. Kept.
 - **Bidirectional media control**: both devices control each other's players. Kept, plus the Windows media flyout.
 - **Browse phone storage from the PC**: KDE Connect uses SFTP; we use native Explorer integration.
@@ -225,7 +227,7 @@ current Android.
 | **Your PC in your pocket**: from anywhere (Away mode), browse and grab PC files, see what the PC is doing (Ping-me tasks, downloads), wake it (relayed Wake-on-LAN through another NectarLink device left at home), and later view/control the PC screen (reverse mirroring) (done) (PC file browsing, Ping-me status, relayed Wake-on-LAN, and reverse PC-to-phone screen mirroring implemented; reverse mirroring is off by default (`pc_mirror` toggle), prompts the PC user for consent on every session with a persistent stop banner, and requires `remote_input` for mouse/keyboard control) | P2 (files/status in P1 if Away mode lands early) |
 | **Proximity lock**: lock the PC when the phone walks away (BLE RSSI): deferred (requires continuous BLE RSSI hardware ranging; Android emulator lacks a BLE radio) | P2 |
 | **Automations**: triggers (connected, battery low, call started) → actions (done) | P2 |
-| Find my phone (ring even on silent), battery & signal in tray, low-battery alerts, measured phone screen preview & Home summary (done) | P0 |
+| Find phone (ring even on silent), battery & signal in tray, low-battery alerts, measured phone screen preview & Home summary (done) | P0 |
 
 ### 3.12 Platform & ecosystem
 | Feature | Tier |
@@ -345,7 +347,7 @@ Everything ships inside the single NectarLink APK. "Elevated" is **not a separat
 
 | Level | How you get it | Effort | Lasts | Adds (on top of the level above) |
 |---|---|---|---|---|
-| **Basic Basic** | Install + grant normal permissions | ~1 min | Forever | Notifications (non-sensitive), SMS/MMS, calls, contacts, files, photos, media both ways, PC→phone clipboard, webcam, Continuity Camera, voice recorder, voice typing, touchpad/air mouse/Deck, standard mirroring (consent prompt each session, view-only) |
+| **Basic** | Install + grant normal permissions | ~1 min | Forever | Notifications (non-sensitive), SMS/MMS, calls, contacts, files, photos, media both ways, PC→phone clipboard, webcam, Continuity Camera, voice recorder, voice typing, touchpad/air mouse/Deck, standard mirroring (consent prompt each session, view-only) |
 | **Assist Assist** | Turn on NectarLink's Accessibility service (one toggle, plus the "restricted settings" step for sideloaded installs) | ~1 min | Forever | Control the phone during standard mirroring, global actions (back/home/recents/lock) |
 | **Elevated Elevated** | Any one of the setup paths below | 1 to 3 min | Until phone reboot (auto re-arms) | **Auto** phone→PC clipboard, OTP/sensitive notifications, prompt-free mirroring with full control, phone audio to PC, **app windows**, type into the phone with the PC keyboard, Wi-Fi/BT/DND toggles from PC, install APKs from PC, self-whitelist from battery killers |
 

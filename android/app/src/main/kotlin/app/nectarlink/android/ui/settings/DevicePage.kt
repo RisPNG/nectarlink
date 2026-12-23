@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import app.nectarlink.android.ui.kit.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -63,6 +63,8 @@ internal fun DevicePage(
         bottomPadding = env.bottomPadding,
         header = { DeviceHeader(device) },
     ) {
+        DeviceAccessGroup(device) { toggle, allowed -> core.setDeviceAccess(device.id, toggle, allowed) }
+
         SettingsGroup(stringResource(R.string.settings_device_files)) {
             SwitchRow(
                 key = SettingRow.DEV_STORAGE.key,
@@ -152,7 +154,6 @@ internal fun DevicePage(
 
         SettingsGroup(stringResource(R.string.settings_device_clipboard_links)) {
             val notShared by ClipboardPeers.notShared(context).collectAsStateWithLifecycle()
-            val notAccepted by ClipboardPeers.notAccepted(context).collectAsStateWithLifecycle()
             SwitchRow(
                 key = SettingRow.DEV_CLIP_SHARE.key,
                 title = stringResource(R.string.clip_share_toggle),
@@ -165,7 +166,7 @@ internal fun DevicePage(
                 key = SettingRow.DEV_CLIP_ACCEPT.key,
                 title = stringResource(R.string.clip_accept_toggle),
                 hint = stringResource(R.string.clip_accept_hint),
-                checked = device.id !in notAccepted,
+                checked = CLIPBOARD_RECEIVE_TOGGLE !in device.accessOff,
                 icon = NectarIcons.Pref.Clipboard,
                 onCheckedChange = { on -> env.onSetClipboardAccepted(device.id, on) },
             )
@@ -179,7 +180,7 @@ internal fun DevicePage(
             )
         }
 
-        // A copy of this phone's texts, picture messages and call history on the PC (#755). Only reads.
+        // A copy of this phone's texts, picture messages and call history (#755), and of its contacts (#1591), on the PC. Only reads.
         if (pc && env.rowContext.backup) {
             SettingsGroup(stringResource(R.string.settings_device_backup)) {
                 SwitchRow(
@@ -189,6 +190,14 @@ internal fun DevicePage(
                     checked = device.backupAllowed,
                     icon = NectarIcons.Pref.Calls,
                     onCheckedChange = { core.setBackupAllowed(device.id, it) },
+                )
+                SwitchRow(
+                    key = SettingRow.DEV_BACKUP_CONTACTS.key,
+                    title = stringResource(R.string.backup_contacts_pc_toggle),
+                    hint = stringResource(R.string.backup_contacts_pc_toggle_hint),
+                    checked = device.contactsBackupAllowed,
+                    icon = NectarIcons.Pref.Name,
+                    onCheckedChange = { core.setContactsBackupAllowed(device.id, it) },
                 )
             }
         }

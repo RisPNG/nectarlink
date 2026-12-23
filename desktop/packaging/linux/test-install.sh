@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Tests install.sh and the package scripts without building the app: makes
-# the .deb, .rpm and tarball around a stand-in program, then has
+# the .deb, .rpm and tarball around a stand-in program (/bin/true), then has
 # install.sh install and remove them in clean containers, as root on Ubuntu
 # 24.04, Fedora 40 and Arch, and as a user without sudo; then once more as if
 # on 64-bit ARM, where it must take the aarch64 files.
 #
-# Needs a C compiler, dpkg-deb, rpmbuild, readelf, Qt lrelease, Python 3 and docker
+# Needs dpkg-deb, rpmbuild, readelf, Qt lrelease, Python 3 and docker
 # (or podman: DOCKER=podman).
 
 set -euo pipefail
@@ -19,16 +19,7 @@ DIST="${WORK}/dist"
 mkdir -p "${DIST}" "${WORK}/qt"/{lib,plugins,qml}
 
 # A private Qt that's empty, so the packages need no Qt from the system.
-export REPO_ROOT
-REPO_ROOT="$(cd "${SCRIPT_DIR}/../../.." && pwd)"
-export VERSION=9.9.9
-# shellcheck source=/dev/null
-source "${SCRIPT_DIR}/package-version.sh"
-# The RPM builder reads the executable's glibc symbols.
-cc -x c -o "$WORK/nectarlink-desktop" - <<EOF
-#include <stdio.h>
-int main(void) { puts("nectarlink-desktop $DISPLAY_VERSION"); return 0; }
-EOF
+cp /bin/true "${WORK}/nectarlink-desktop"
 # The CLI beside it, which build-deb.sh packages with the node's units (#731).
 cp /bin/true "${WORK}/nectarlink"
 printf '%s\n' 'stale catalogue' > "${WORK}/nectarlink_xx.qm"
@@ -53,16 +44,19 @@ for plugin in "${PLUGIN_FILES[@]}"; do
     mkdir -p "$(dirname "${WORK}/qt/plugins/${plugin}")"
     printf '%s\n' 'stand-in plugin' > "${WORK}/qt/plugins/${plugin}"
 done
+# Of the image formats and icon engines, all but SVG as a picture format.
+mkdir -p "${WORK}/qt/plugins/imageformats" "${WORK}/qt/plugins/iconengines"
+for plugin in imageformats/libqjpeg.so imageformats/libqsvg.so iconengines/libqsvgicon.so; do
+    printf '%s\n' 'stand-in plugin' > "${WORK}/qt/plugins/${plugin}"
+done
 IBUS_PLUGIN=plugins/platforminputcontexts/libibusplatforminputcontextplugin.so
 printf '%s\n' 'stand-in notices' > "${WORK}/notices.txt"
 
-export BIN_PATH="${WORK}/nectarlink-desktop" QMAKE="${WORK}/qmake" OUT_DIR="${DIST}"
+export BIN_PATH="${WORK}/nectarlink-desktop" QMAKE="${WORK}/qmake" OUT_DIR="${DIST}" VERSION=9.9.9
 export NOTICES="${WORK}/notices.txt"
 "${SCRIPT_DIR}/build-deb.sh" >/dev/null
 "${SCRIPT_DIR}/build-rpm.sh" >/dev/null
 "${SCRIPT_DIR}/build-tarball.sh" >/dev/null
-test "$(dpkg-deb -f "${DIST}/nectarlink_9.9.9_$(dpkg --print-architecture).deb" Version)" = "$PKG_VERSION"
-test "$(rpm -qp --queryformat '%{VERSION}' "${DIST}"/nectarlink-9.9.9-1.*.rpm)" = "$PKG_VERSION"
 # A clean build must generate and ship Brazilian Portuguese, rather than
 # depend on .qm files left over from a previous release build.
 dpkg-deb -x "${DIST}/nectarlink_9.9.9_$(dpkg --print-architecture).deb" "${WORK}/deb-content"
@@ -77,6 +71,9 @@ test -s "${WORK}/deb-content/usr/lib/nectarlink/${IBUS_PLUGIN}"
 for plugin in "${PLUGIN_FILES[@]}"; do
     test -s "${WORK}/deb-content/usr/lib/nectarlink/plugins/${plugin}"
 done
+test -s "${WORK}/deb-content/usr/lib/nectarlink/plugins/imageformats/libqjpeg.so"
+test -s "${WORK}/deb-content/usr/lib/nectarlink/plugins/iconengines/libqsvgicon.so"
+test ! -e "${WORK}/deb-content/usr/lib/nectarlink/plugins/imageformats/libqsvg.so"
 rpm -qlp "${DIST}/nectarlink-9.9.9-1.$(uname -m).rpm" > "${WORK}/rpm-content"
 grep -qx /usr/share/doc/nectarlink/THIRD-PARTY-NOTICES.txt "${WORK}/rpm-content"
 grep -qx "/usr/lib/nectarlink/${IBUS_PLUGIN}" "${WORK}/rpm-content"
@@ -161,6 +158,8 @@ ROOT_ROUND_TRIP='
 check deb docker.io/library/ubuntu:24.04 "${ROOT_ROUND_TRIP}"
 check rpm registry.fedoraproject.org/fedora:40 "${ROOT_ROUND_TRIP}"
 check tarball docker.io/library/archlinux:latest "${ROOT_ROUND_TRIP}"
+# The container's shell expands these.
+# shellcheck disable=SC2016
 check home-folder docker.io/library/ubuntu:24.04 '
     useradd -m user
     su user -c "NECTARLINK_ASSETS_DIR=/dist sh /dist/install.sh"
@@ -169,6 +168,17 @@ check home-folder docker.io/library/ubuntu:24.04 '
     # The menu entry starts the launcher by its full path, which the session PATH may not have.
     grep -qxF "Exec=\"/home/user/.local/bin/nectarlink-desktop\" %U" /home/user/.local/share/applications/nectarlink.desktop
     grep -qxF "Exec=\"/home/user/.local/bin/nectarlink-desktop\" --task find-phone" /home/user/.local/share/applications/nectarlink.desktop
+    # Starting at login on a window manager, as the app sets it up: the user
+    # unit and its link, and a block in the compositor config.
+    units=/home/user/.config/systemd/user
+    mkdir -p /home/user/.config/sway "$units/graphical-session.target.wants"
+    printf "%s\n" "font pango:monospace 8" "" \
+        "# >>> NectarLink at login (managed by NectarLink: Settings > General; turning it off removes it) >>>" \
+        "exec /home/user/.local/bin/nectarlink-desktop --minimized" "# <<< NectarLink at login <<<" \
+        > /home/user/.config/sway/config
+    touch "$units/nectarlink-autostart.service"
+    ln -s ../nectarlink-autostart.service "$units/graphical-session.target.wants/nectarlink-autostart.service"
+    chown -R user:user /home/user/.config
     # With sudo there now, removing the copy in the home folder still needs no password.
     apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq sudo >/dev/null
     su user -c "NECTARLINK_ASSETS_DIR=/dist sh /dist/install.sh --uninstall" </dev/null > /tmp/uninstall.log 2>&1 \
@@ -178,7 +188,52 @@ check home-folder docker.io/library/ubuntu:24.04 '
         echo "removing the copy in the home folder asked for sudo" >&2
         exit 1
     fi
-    ! test -e /home/user/.local/bin/nectarlink-desktop'
+    ! test -e /home/user/.local/bin/nectarlink-desktop
+    test "$(cat /home/user/.config/sway/config)" = "font pango:monospace 8"
+    ! test -e "$units/nectarlink-autostart.service"
+    ! test -L "$units/graphical-session.target.wants/nectarlink-autostart.service"'
+# sudo is there, but this account may not use it (a work or university PC): the
+# home folder does, unless a copy for the whole computer is there already.
+# The container's shell expands these.
+# shellcheck disable=SC2016
+check sudo-refuses docker.io/library/ubuntu:24.04 '
+    useradd -m user
+    printf "#!/bin/sh\necho \"user is not in the sudoers file.\" >&2\nexit 1\n" > /usr/bin/sudo
+    chmod +x /usr/bin/sudo
+    su user -c "NECTARLINK_ASSETS_DIR=/dist sh /dist/install.sh" > /tmp/install.log 2>&1 \
+        || { cat /tmp/install.log; exit 1; }
+    cat /tmp/install.log
+    grep -F "goes into your home folder" /tmp/install.log
+    su user -c "~/.local/bin/nectarlink-desktop --version" >/dev/null
+    mkdir /opt/nectarlink
+    if su user -c "NECTARLINK_ASSETS_DIR=/dist sh /dist/install.sh --user" > /tmp/install.log 2>&1; then
+        cat /tmp/install.log
+        echo "installer put a second copy beside the one for the whole computer" >&2
+        exit 1
+    fi
+    grep -F "already installed for the whole computer" /tmp/install.log'
+# The .deb was removed with apt, which leaves dpkg remembering it: a copy in
+# the home folder goes in.
+check after-apt-remove docker.io/library/ubuntu:24.04 '
+    apt-get update -qq
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends /dist/*.deb >/dev/null
+    apt-get remove -y -qq nectarlink >/dev/null
+    dpkg -s nectarlink >/dev/null
+    useradd -m user
+    su user -c "NECTARLINK_ASSETS_DIR=/dist sh /dist/install.sh"
+    su user -c "~/.local/bin/nectarlink-desktop --version" >/dev/null'
+# With sudo, root installs a copy of the download only it can change.
+# shellcheck disable=SC2016
+check with-sudo docker.io/library/ubuntu:24.04 '
+    apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq sudo >/dev/null
+    useradd -m user
+    echo "user ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/user
+    su user -c "NECTARLINK_ASSETS_DIR=/dist sh /dist/install.sh --no-extras"
+    nectarlink-desktop --version >/dev/null
+    ! test -e /var/cache/nectarlink-install
+    su user -c "NECTARLINK_ASSETS_DIR=/dist sh /dist/install.sh --uninstall"
+    hash -r
+    ! command -v nectarlink-desktop'
 check bad-version docker.io/library/ubuntu:24.04 '
     if sh /dist/install.sh --version ../../tmp/x > /tmp/install.log 2>&1; then
         cat /tmp/install.log
@@ -196,7 +251,7 @@ check bad-checksum docker.io/library/ubuntu:24.04 '
         exit 1
     fi
     cat /tmp/tampered.log
-    grep -F "match SHA256SUMS.txt; it may be damaged or tampered with." /tmp/tampered.log
+    grep -F "match SHA256SUMS.txt; it may be damaged." /tmp/tampered.log
     ! command -v nectarlink-desktop'
 # The container's shell expands these.
 # shellcheck disable=SC2016

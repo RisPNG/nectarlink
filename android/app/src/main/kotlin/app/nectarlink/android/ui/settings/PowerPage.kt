@@ -15,15 +15,18 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.layoutId
+import androidx.compose.ui.unit.LayoutDirection
+import app.nectarlink.android.core.CoreState
+import app.nectarlink.android.ui.kit.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import app.nectarlink.android.ui.kit.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import app.nectarlink.android.ui.kit.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -41,7 +44,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -61,7 +63,6 @@ import app.nectarlink.android.storage.PhoneStorage
 import app.nectarlink.android.ui.Disclosures
 import app.nectarlink.android.ui.rememberNotificationAction
 import app.nectarlink.android.ui.icons.NectarIcons
-import app.nectarlink.android.ui.theme.LocalGraphiteTheme
 import app.nectarlink.android.ui.theme.LocalReducedMotion
 import app.nectarlink.services.client.NectarlinkServiceContract
 import kotlinx.coroutines.Dispatchers
@@ -82,7 +83,7 @@ internal fun PowerPageContent(env: SettingsEnv) {
     val elevatedState by Elevated.state.collectAsStateWithLifecycle()
     // While Elevated says it runs, it asks the helper now and then whether it still answers (#528).
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
-    val running = elevatedState is Elevated.State.Running
+    val running = elevatedState == Elevated.State.Running
     LaunchedEffect(running, lifecycle) {
         if (!running) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
@@ -92,15 +93,13 @@ internal fun PowerPageContent(env: SettingsEnv) {
             }
         }
     }
-    val level = powerLevel(env.elevatedRunning, env.assistOn)
 
     GroupLabel(stringResource(R.string.settings_power_level))
     SettingsCardColumn {
-        BlockRow(SettingRow.POWER_LEVEL.key) {
-            PowerBar(level)
-        }
+        // They add up: each step's number, and a line down to the next.
         PowerStep(
-            key = "power.standard",
+            key = SettingRow.POWER_LEVEL.key,
+            number = 1,
             title = stringResource(R.string.walkthrough_power_standard_title),
             stateText = stringResource(R.string.settings_power_always_on),
             mark = StepMark.ON,
@@ -112,8 +111,7 @@ internal fun PowerPageContent(env: SettingsEnv) {
 
     // Assist: kept listed, only on demand, and the banking pause.
     val onDemand by AssistOnDemand.enabled.collectAsStateWithLifecycle()
-    val showOnDemand = BuildConfig.BANKING_PAUSE &&
-        (onDemand || (!state.hideElevated && (state.hasElevatedCapability(NectarlinkServiceContract.CAP_INPUT_INJECTION) || Elevated.isSetUp())))
+    val showOnDemand = offersAssistOnDemand(state, onDemand)
     val showKeepListed = !BuildConfig.PLAY
     if (showKeepListed || BuildConfig.BANKING_PAUSE) {
         GroupLabel(stringResource(R.string.walkthrough_power_assist_title))
@@ -151,9 +149,8 @@ internal fun PowerPageContent(env: SettingsEnv) {
     }
 
     // Elevated: turning Wireless debugging back on, and bringing NectarLink back if the phone closes it (#1165).
-    val showElevatedOptions = Elevated.isSetUp() && !state.hideElevated
-    val viaWireless = showElevatedOptions && !Elevated.usesShizuku() && !Elevated.rootActive &&
-        elevatedState != Elevated.State.Starting
+    val showElevatedOptions = offersElevatedOptions(state)
+    val viaWireless = offersWirelessSwitch(state, elevatedState)
     if (showElevatedOptions) {
         GroupLabel(stringResource(R.string.elevated_title))
         SettingsCardColumn {
@@ -189,6 +186,19 @@ internal fun PowerPageContent(env: SettingsEnv) {
         AndroidPermissionRows(env)
     }
 }
+
+// Which rows this page has now. Search asks the same, so it never finds one that isn't there.
+
+/** Assist only when needed: with Elevated to do without it, or on already. */
+internal fun offersAssistOnDemand(state: CoreState, on: Boolean): Boolean = BuildConfig.BANKING_PAUSE &&
+    (on || (!state.hideElevated && (state.hasElevatedCapability(NectarlinkServiceContract.CAP_INPUT_INJECTION) || Elevated.isSetUp())))
+
+/** Elevated's own options, once it's set up. */
+internal fun offersElevatedOptions(state: CoreState): Boolean = Elevated.isSetUp() && !state.hideElevated
+
+/** Turning Wireless debugging back on, where that's how Elevated runs. */
+internal fun offersWirelessSwitch(state: CoreState, elevated: Elevated.State): Boolean =
+    offersElevatedOptions(state) && !Elevated.usesShizuku() && !Elevated.rootActive && elevated != Elevated.State.Starting
 
 /** Every Android permission NectarLink uses, each opening Android's own screen for it. */
 @Composable
@@ -356,36 +366,20 @@ private fun SettingsCardScope.AppsListRow(env: SettingsEnv) {
     )
 }
 
-/** Three segments, lit up to the phone's level. */
-@Composable
-private fun PowerBar(level: PowerLevel) {
-    val scheme = MaterialTheme.colorScheme
-    val graphite = LocalGraphiteTheme.current
-    val lit = level.ordinal + 1
-    val label = stringResource(level.title)
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        modifier = Modifier.fillMaxWidth().semantics { stateDescription = label },
-    ) {
-        repeat(3) { i ->
-            Box(
-                Modifier
-                    .weight(1f)
-                    .height(6.dp)
-                    .clip(RoundedCornerShape(if (graphite) 0.dp else 3.dp))
-                    .drawBehind { drawRect(if (i < lit) scheme.primary else scheme.surfaceContainerHighest) },
-            )
-        }
-    }
-}
+/** Standard, Assist, Elevated. */
+private const val POWER_STEPS = 3
 
 /** How a power step's marker looks: done, working on it, needing you, or not yet. */
 internal enum class StepMark { ON, BUSY, WARN, OFF }
 
-/** One power level: its marker, name and state, what it adds, and what to tap. */
+/**
+ * One power level: its marker, name and state, what it adds, and what to tap. The levels add up,
+ * so each is a numbered step with a line down to the next, never something to pick one of.
+ */
 @Composable
 private fun SettingsCardScope.PowerStep(
     key: String,
+    number: Int,
     title: String,
     stateText: String,
     mark: StepMark,
@@ -396,11 +390,21 @@ private fun SettingsCardScope.PowerStep(
     val scheme = MaterialTheme.colorScheme
     val warn = warnColor()
     val reduced = LocalReducedMotion.current
+    val line = scheme.outlineVariant
     Row(
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier
             .fillMaxWidth()
+            .layoutId(LEAD_INSET)
             .settingsRow(key)
+            .drawBehind {
+                // Through the middle of the markers, from the first to the last.
+                val x = 30.dp.toPx().let { if (layoutDirection == LayoutDirection.Rtl) size.width - it else it }
+                val gap = 4.dp.toPx()
+                val top = 14.dp.toPx()
+                if (number > 1) drawLine(line, Offset(x, 0f), Offset(x, top - gap), 2.dp.toPx())
+                if (number < POWER_STEPS) drawLine(line, Offset(x, top + 28.dp.toPx() + gap), Offset(x, size.height), 2.dp.toPx())
+            }
             .padding(horizontal = 16.dp, vertical = 14.dp),
     ) {
         Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
@@ -418,7 +422,10 @@ private fun SettingsCardScope.PowerStep(
                     Modifier.size(28.dp).border(BorderStroke(2.dp, warn), CircleShape),
                     contentAlignment = Alignment.Center,
                 ) { Icon(painterResource(NectarIcons.Pref.Warning), contentDescription = null, tint = warn, modifier = Modifier.size(16.dp)) }
-                StepMark.OFF -> Box(Modifier.size(28.dp).border(BorderStroke(2.dp, scheme.outline), CircleShape))
+                StepMark.OFF -> Box(
+                    Modifier.size(28.dp).border(BorderStroke(1.dp, scheme.outlineVariant), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) { Text("$number", style = MaterialTheme.typography.labelLarge, color = scheme.outline) }
             }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -457,6 +464,7 @@ private fun SettingsCardScope.AssistStep(env: SettingsEnv) {
     val blocked = state.assistBlocked && !on
     PowerStep(
         key = SettingRow.POWER_ASSIST.key,
+        number = 2,
         title = stringResource(R.string.walkthrough_power_assist_title),
         stateText = stringResource(if (on) R.string.settings_sum_on else R.string.settings_state_off),
         mark = if (on) StepMark.ON else StepMark.OFF,
@@ -514,6 +522,7 @@ private fun SettingsCardScope.ElevatedStep(env: SettingsEnv, state: Elevated.Sta
     if (env.state.hideElevated) {
         PowerStep(
             key = SettingRow.POWER_ELEVATED.key,
+            number = POWER_STEPS,
             title = title,
             stateText = stringResource(R.string.settings_sum_on),
             mark = StepMark.ON,
@@ -522,9 +531,10 @@ private fun SettingsCardScope.ElevatedStep(env: SettingsEnv, state: Elevated.Sta
         )
         return
     }
-    if (env.state.harmonyNext && state !is Elevated.State.Running && state != Elevated.State.Starting) {
+    if (env.state.harmonyNext && state != Elevated.State.Running && state != Elevated.State.Starting) {
         PowerStep(
             key = SettingRow.POWER_ELEVATED.key,
+            number = POWER_STEPS,
             title = title,
             stateText = stringResource(R.string.settings_elevated_state_none),
             mark = StepMark.OFF,
@@ -564,7 +574,7 @@ private fun SettingsCardScope.ElevatedStep(env: SettingsEnv, state: Elevated.Sta
         Elevated.State.NotSetUp -> R.string.settings_elevated_state_none to StepMark.OFF
         Elevated.State.Waiting -> R.string.settings_elevated_state_waiting to StepMark.WARN
         Elevated.State.Starting -> R.string.settings_elevated_state_starting to StepMark.BUSY
-        is Elevated.State.Running -> R.string.settings_sum_on to StepMark.ON
+        Elevated.State.Running -> R.string.settings_sum_on to StepMark.ON
         is Elevated.State.Failed -> R.string.settings_elevated_state_stopped to StepMark.WARN
     }
     val detail = stringResource(
@@ -572,12 +582,10 @@ private fun SettingsCardScope.ElevatedStep(env: SettingsEnv, state: Elevated.Sta
             Elevated.State.NotSetUp -> R.string.elevated_not_set_up
             Elevated.State.Waiting -> if (Elevated.usesShizuku()) R.string.elevated_shizuku_waiting else R.string.elevated_waiting
             Elevated.State.Starting -> R.string.elevated_starting
-            is Elevated.State.Running -> when (state.backend) {
-                Elevated.Backend.WirelessDebugging -> R.string.elevated_running_wireless
-                Elevated.Backend.UsbDebugging -> R.string.elevated_running_usb
-                Elevated.Backend.Root -> R.string.elevated_running_root
-                Elevated.Backend.Shizuku -> R.string.elevated_running_shizuku
-                Elevated.Backend.SystemService -> R.string.elevated_running
+            Elevated.State.Running -> when {
+                Elevated.rootActive -> R.string.elevated_running_root
+                Elevated.shizukuActive -> R.string.elevated_running_shizuku
+                else -> R.string.elevated_running
             }
             is Elevated.State.Failed -> when (state.reason) {
                 Elevated.Reason.NotPaired -> R.string.elevated_not_paired
@@ -592,6 +600,7 @@ private fun SettingsCardScope.ElevatedStep(env: SettingsEnv, state: Elevated.Sta
     )
     PowerStep(
         key = SettingRow.POWER_ELEVATED.key,
+        number = POWER_STEPS,
         title = title,
         stateText = stringResource(stateText),
         mark = mark,
@@ -602,7 +611,7 @@ private fun SettingsCardScope.ElevatedStep(env: SettingsEnv, state: Elevated.Sta
                 // Shizuku and root show only when the phone has them, and nothing asks for
                 // either until the user picks it and taps Set up. To change the way it
                 // started, turn it off first.
-                if (methods.size > 1 && state !is Elevated.State.Running && state != Elevated.State.Starting) {
+                if (methods.size > 1 && state != Elevated.State.Running && state != Elevated.State.Starting) {
                     Text(stringResource(R.string.elevated_start_with), style = MaterialTheme.typography.labelLarge)
                     ChoiceChips(
                         options = methods.map { option ->
@@ -650,7 +659,7 @@ private fun SettingsCardScope.ElevatedStep(env: SettingsEnv, state: Elevated.Sta
                                 }
                             }
                         }) { Text(stringResource(R.string.elevated_try_again)) }
-                        is Elevated.State.Running -> OutlinedButton(onClick = { scope.launch { Elevated.forget() } }) {
+                        Elevated.State.Running -> OutlinedButton(onClick = { scope.launch { Elevated.forget() } }) {
                             Text(stringResource(R.string.elevated_turn_off))
                         }
                         Elevated.State.Starting -> Unit

@@ -130,8 +130,13 @@ data class HomeLayout(
     val cards: List<HomeCardEntry>,
 ) {
     companion object {
-        /** 2: Control comes before Now playing in the PC default (see [HomeLayoutRules.normalizeLoaded]). */
-        const val CURRENT_VERSION = 2
+        /**
+         * 2: Control comes before Now playing in the PC default.
+         * 3: from test builds, with the main actions on the PC's own card.
+         * 4: every action is on Control, Send or System & power again, as in version 2
+         * (see [HomeLayoutRules.normalizeLoaded]).
+         */
+        const val CURRENT_VERSION = 4
         const val MIN_COLUMNS = 1
         const val MAX_COLUMNS = 3
         const val DEFAULT_COLUMNS = 2
@@ -457,6 +462,8 @@ object HomeLayoutRules {
      *   right after the device card and the Control and Now playing cards that follow it
      * - Unsupported sizes clamped, lanes clamped 0..2, unsupported wide/hidden/autoHide dropped
      * - Unknown items dropped; empty items restored to default
+     * - A version 3 layout gets the actions back on the cards they came from
+     *   ([moveMainActionsBack]); an older one already has them there
      * - Wide bands normalized
      */
     fun normalizeLoaded(raw: HomeLayout, kind: HomeDeviceKind): Pair<HomeLayout, Set<String>> {
@@ -491,6 +498,9 @@ object HomeLayoutRules {
 
         if (raw.v < 2 && kind == HomeDeviceKind.PC) {
             moveControlAheadOfNowPlayingIfUnarranged(cleaned)
+        }
+        if (raw.v == 3 && kind == HomeDeviceKind.PC) {
+            moveMainActionsBack(cleaned, raw.cards)
         }
 
         val addedIds = LinkedHashSet<String>()
@@ -561,6 +571,90 @@ object HomeLayoutRules {
         if (nowPlaying < 0 || control < 0 || control < nowPlaying) return
         val controlEntry = cards.removeAt(control)
         cards.add(nowPlaying, controlEntry)
+    }
+
+    /** What each card showed by default in version 3. */
+    private val V3_ITEMS = mapOf(
+        HomeCardIds.PC to listOf(HomeCardItemIds.REMOTE, HomeCardItemIds.SEND_FILES, HomeCardItemIds.SEND_CLIPBOARD),
+        HomeCardIds.CONTROL to listOf(
+            HomeCardItemIds.DECK,
+            HomeCardItemIds.DESK,
+            HomeCardItemIds.WEBCAM,
+            HomeCardItemIds.RECORD,
+        ),
+        HomeCardIds.SEND to listOf(
+            HomeCardItemIds.SEND_FOLDER,
+            HomeCardItemIds.BROWSE_PC_FILES,
+            HomeCardItemIds.CHAT,
+            HomeCardItemIds.RING,
+        ),
+        HomeCardIds.SYSTEM_POWER to listOf(
+            HomeCardItemIds.RADIOS,
+            HomeCardItemIds.UNLOCK,
+            HomeCardItemIds.LOCK,
+            V3_POWER,
+        ),
+    )
+
+    /** Version 3's one tile for all the ways to turn the PC off, and the ones a card has by default. */
+    private const val V3_POWER = "power"
+    private val POWER_ITEMS = listOf(
+        HomeCardItemIds.SLEEP,
+        HomeCardItemIds.HIBERNATE,
+        HomeCardItemIds.SHUTDOWN,
+        HomeCardItemIds.RESTART,
+    )
+
+    /**
+     * Version 3 had Control PC, Send files and Send clipboard on the PC's own card, Record on
+     * Control, Ring PC on Send, and one Power tile. Each goes back to the card it belongs to:
+     * - An untouched layout gets today's defaults.
+     * - One its owner arranged keeps what was picked and its order; what comes back goes in its
+     *   default place, and nothing that was unticked returns.
+     * - A card hidden in version 3 while the PC's card still had its main actions shows again
+     *   with only those, so Home doesn't lose them. One hidden before that stays hidden.
+     */
+    private fun moveMainActionsBack(cards: MutableList<HomeCardEntry>, raw: List<HomeCardEntry>) {
+        val showed = V3_ITEMS.mapValues { (id, defaults) ->
+            raw.firstOrNull { it.id == id }?.items.orEmpty().distinct().ifEmpty { defaults }
+        }
+        fun shows(id: String, item: String) = cards.any { it.id == id && !it.hidden } && item in showed.getValue(id)
+        val main = showed.getValue(HomeCardIds.PC)
+        val record = shows(HomeCardIds.CONTROL, HomeCardItemIds.RECORD)
+        val ring = shows(HomeCardIds.SEND, HomeCardItemIds.RING)
+        cards.forEachIndexed { index, card ->
+            val spec = specFor(HomeDeviceKind.PC, card.id)
+            if (spec == null || card.id == HomeCardIds.PC || card.id !in V3_ITEMS) return@forEachIndexed
+            val own = showed.getValue(card.id)
+                .flatMap { if (it == V3_POWER) POWER_ITEMS else listOf(it) }
+                .filter { it in spec.choosableItems }
+                .distinct()
+            cards[index] = if (card.id == HomeCardIds.SYSTEM_POWER) {
+                val back = listOfNotNull(
+                    HomeCardItemIds.RECORD.takeIf { record },
+                    HomeCardItemIds.RING.takeIf { ring },
+                )
+                card.copy(items = withItemsInPlace(own, back, spec))
+            } else {
+                val back = main.filter { it in spec.defaultItems && it !in own }
+                if (card.hidden && back.isNotEmpty()) {
+                    card.copy(hidden = false, items = back)
+                } else {
+                    card.copy(items = withItemsInPlace(own, back, spec))
+                }
+            }
+        }
+    }
+
+    /** [items] with each of [added] after the nearest item that comes before it by default. */
+    private fun withItemsInPlace(items: List<String>, added: List<String>, spec: CardSpec): List<String> {
+        val result = items.toMutableList()
+        for (item in added) {
+            if (item in result) continue
+            val before = spec.defaultItems.take(spec.defaultItems.indexOf(item)).lastOrNull { it in result }
+            result.add(if (before == null) 0 else result.indexOf(before) + 1, item)
+        }
+        return result.ifEmpty { spec.defaultItems }
     }
 
     /**

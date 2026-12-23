@@ -63,6 +63,64 @@ Item {
             tryVerify(() => shapeIs(win, 16 / 9))
         }
 
+        // The phone dropped out: said within two seconds, on the last picture,
+        // long before the connection is given up.
+        function test_a_stopped_picture_says_so_until_the_next_one() {
+            const note = find(win.contentItem, (i) => i.objectName === "cameraStalled")
+            verify(!note.visible)
+            video(win).frames = 1
+            verify(!win.stalled)
+            tryVerify(() => note.visible, 4000)
+            tryCompare(video(win), "opacity", 0.5)
+            video(win).frames = 2
+            verify(!note.visible, "a new picture: it goes on")
+            Webcam.activeSource = "screen"
+            wait(2200)
+            verify(!win.stalled, "a phone's still screen sends nothing new, and that's fine")
+        }
+
+        function test_an_offline_phone_is_named_and_the_window_keeps_its_shape() {
+            DeviceList.clear()
+            DeviceList.append({ deviceId: "phone-1", name: "Pixel", kind: "phone", online: false })
+            DeviceList.revision += 1
+            try {
+                video(win).frameSize = Qt.size(1080, 1920)
+                tryVerify(() => shapeIs(win, 9 / 16))
+                Webcam.phase = "idle"
+                video(win).frameSize = Qt.size(0, 0)
+                wait(50)
+                verify(shapeIs(win, 9 / 16), "the last picture's shape")
+                verify(find(win.contentItem, (i) => i.text === "Pixel is offline." && i.visible))
+                const start = find(win.contentItem, (i) => i.text === "Start camera" && i.clicked !== undefined)
+                verify(!start.visible, "nothing to start while it's away")
+                DeviceList.setProperty(0, "online", true)
+                DeviceList.revision += 1
+                verify(start.visible)
+            } finally {
+                DeviceList.clear()
+                DeviceList.revision += 1
+            }
+        }
+
+        // White, but for one that's on: that has the theme's color for dark
+        // surfaces, on a patch of it, as in the mirror window.
+        function test_controls_over_the_picture_are_white_unless_on_in_every_theme() {
+            const wasOnTop = win.onTop
+            for (const look of ["bloom", "graphite", "hive"]) {
+                Preferences.theme = look
+                compare(button(win, Format.withKeys("Turn the picture (Ctrl+R)")).iconColor.toString(), "#ffffff", look)
+                win.onTop = false
+                const pin = button(win, "Keep on top")
+                compare(pin.iconColor.toString(), "#ffffff", look)
+                verify(!pin.lit, look)
+                win.onTop = true
+                verify(Qt.colorEqual(pin.iconColor, Theme.primaryOnDark), look)
+                verify(pin.lit, look)
+            }
+            win.onTop = wasOnTop
+            Preferences.theme = "bloom"
+        }
+
         function test_turning_turns_only_this_window() {
             const turn = button(win, "Turn the picture (Ctrl+R)")
             verify(turn)
@@ -165,8 +223,8 @@ Item {
         }
 
         function test_tab_and_backtab_wake_hidden_toolbar() {
-            const savedReduceMotion = AppController.reduceMotion
-            AppController.reduceMotion = true
+            const savedReduceMotion = Appearance.reduceMotion
+            Appearance.reduceMotion = true
             try {
                 win.requestActivate()
                 tryVerify(() => win.active)
@@ -220,7 +278,7 @@ Item {
                 compare(win.turn, 90)
             } finally {
                 Webcam.activeSource = "camera"
-                AppController.reduceMotion = savedReduceMotion
+                Appearance.reduceMotion = savedReduceMotion
             }
         }
     }

@@ -3,6 +3,7 @@ package app.nectarlink.android.core
 
 import app.nectarlink.android.webcam.WebcamRequest
 import app.nectarlink.core.ClipboardHistoryEntry
+import app.nectarlink.core.DeviceKind
 import app.nectarlink.core.DiscoveredDevice
 import app.nectarlink.core.Event
 import app.nectarlink.core.Feature
@@ -113,12 +114,21 @@ sealed interface PairingState {
     /** Dialing a nearby PC that is in pairing mode. */
     data class Connecting(val peer: String) : PairingState
     /** Both screens show this code; the user confirms it matches. */
-    data class Comparing(val peer: String, val code: String) : PairingState
+    data class Comparing(
+        val peer: String,
+        val code: String,
+        /** What the other device calls itself, and what it says it is. */
+        val name: String = "",
+        val kind: DeviceKind = DeviceKind.UNKNOWN,
+    ) : PairingState
     /** This user confirmed; waiting for the other device. */
     data class Confirmed(val peer: String, val code: String) : PairingState
-    data class Paired(val name: String) : PairingState
+    data class Paired(val name: String, val kind: DeviceKind = DeviceKind.UNKNOWN) : PairingState
     data class Failed(val failure: PairingFailure) : PairingState
 }
+
+/** A device that asks to pair by comparing codes; its code shows once the user takes it up. */
+data class PairingAsk(val peer: String, val code: String, val name: String, val kind: DeviceKind)
 
 /** Wake-on-LAN progress for an offline PC. */
 enum class WakeState {
@@ -145,6 +155,8 @@ data class Device(
     val wakeState: WakeState = WakeState.Idle,
     /** Whether this phone reconnects to it by itself; off after "Stop reconnecting". */
     val reconnect: Boolean = true,
+    /** It removed this phone over there: nothing dials it until they're paired again. */
+    val removedByPeer: Boolean = false,
     val battery: app.nectarlink.core.Battery? = null,
     val power: PowerLevel = PowerLevel.NOT_APPLICABLE,
     val features: List<Feature> = emptyList(),
@@ -162,6 +174,10 @@ data class Device(
     val controlAllowed: Boolean = false,
     /** Whether this PC may keep a backup of this phone's texts and calls (#755, off by default). */
     val backupAllowed: Boolean = false,
+    /** Whether this PC may keep this phone's contacts as a file (#1591, off by default). */
+    val contactsBackupAllowed: Boolean = false,
+    /** What of this phone it may not use: the names in [app.nectarlink.android.ui.settings.DeviceAccess] the user turned off. */
+    val accessOff: Set<String> = emptySet(),
 ) {
     /** A paired phone or tablet rather than a PC. */
     val isAndroid: Boolean
@@ -187,26 +203,16 @@ const val PHONE_SPEAKER_OUTPUT = "nectarlink:phone_speaker"
 private val deviceOrder: Comparator<Device> =
     compareByDescending<Device> { it.online }.thenBy { it.pairedAt }
 
-/**
- * The connected devices' ids, the one connected longest first: [previous] without those no longer
- * online in [devices], then the newly online ones in [devices]' order.
- */
-internal fun nextConnectedOrder(previous: List<String>, devices: List<Device>): List<String> {
-    val online = devices.filter { it.online }.map { it.id }
-    val kept = previous.filter { it in online }
-    return kept + online.filterNot { it in kept }
-}
-
 /** Everything the UI renders, folded from core events. */
 @androidx.compose.runtime.Immutable
 data class CoreState(
     val status: CoreStatus = CoreStatus.Starting,
     /** Paired devices, online first then in pairing order. */
     val devices: List<Device> = emptyList(),
-    /** The connected devices' ids, the one connected longest (as this app saw it) first. */
-    val connectedOrder: List<String> = emptyList(),
     val discovered: List<DiscoveredDevice> = emptyList(),
     val pairing: PairingState = PairingState.Idle,
+    /** Shown beside whatever the pairing screen is doing, which goes on. */
+    val pairingAsk: PairingAsk? = null,
     /** ID of the device making this phone ring, or null. */
     val ringingPeer: String? = null,
     val ringingDevices: Set<String> = emptySet(),
@@ -245,6 +251,8 @@ data class CoreState(
     val photoPartialAccess: Boolean = false,
     /** Whether Android lets NectarLink run unrestricted in the background. */
     val backgroundUnrestricted: Boolean = true,
+    /** The phone keeps closing NectarLink in the background, and its maker has a setting for that. */
+    val closedOften: Boolean = false,
     /** Whether Companion Device Manager association is active for waking when a PC BLE beacon is nearby. */
     val companionAssociated: Boolean = false,
     /** Whether the user allowed Do Not Disturb / silent mode control from a PC. */
@@ -306,6 +314,8 @@ data class CoreState(
     val dialingPause: DialingPause? = null,
     /** Nearby LocalSend devices discovered on the LAN. */
     val localsendPeers: List<LocalSendPeer> = emptyList(),
+    /** Paired devices that also answer LocalSend nearby: left out of [localsendPeers], they send through NectarLink. */
+    val localsendPairedHidden: Int = 0,
     /** IDs of paired PCs currently typing on this phone without mirroring. */
     val keyboardFromPc: Set<String> = emptySet(),
     /** Vibrant seed color (`0xRRGGBB`) extracted from currently playing phone or PC media artwork. */
@@ -329,6 +339,10 @@ data class CoreState(
                 android.os.Build.VERSION.SDK_INT,
             )
 
+    /** Whether Elevated can be set up here: not where the add-on covers it, nor on a system without a way to it. */
+    val elevatedOffered: Boolean
+        get() = !hideElevated && !harmonyNext
+
     /**
      * Whether a connected PC has "Phone as speaker" on: its deck state lists
      * this phone as an output. The PC stops sending audio during silence, so
@@ -344,6 +358,21 @@ data class CoreState(
             ?: discovered.firstOrNull { it.id == id }?.name
             ?: localsendPeers.firstOrNull { it.id == id }?.alias
 
+    /**
+     * [id]'s name for a question, told apart from another paired device that shows the same
+     * one: with its model where that differs, else by which was paired first. Empty when unknown.
+     */
+    fun distinctName(id: String): String {
+        val name = nameOf(id).orEmpty()
+        val same = devices.filter { it.name.trim().equals(name.trim(), ignoreCase = true) }
+        val device = same.firstOrNull { it.id == id }
+        if (device == null || same.size < 2) return name
+        val model = device.model?.takeIf { it.isNotBlank() }
+        if (model != null && same.none { it.id != id && it.model == model }) return "$name ($model)"
+        val place = same.sortedWith(compareBy({ it.pairedAt }, { it.id })).indexOf(device) + 1
+        return if (place > 1) "$name ($place)" else name
+    }
+
     fun withDevices(
         paired: List<PairedDevice>,
         storageAllowed: Set<String> = emptySet(),
@@ -352,6 +381,8 @@ data class CoreState(
         controlAllowed: Set<String> = emptySet(),
         linksOff: Set<String> = emptySet(),
         backupAllowed: Set<String> = emptySet(),
+        contactsBackupAllowed: Set<String> = emptySet(),
+        accessOff: Map<String, Set<String>> = emptyMap(),
     ): CoreState {
         val prevById = devices.associateBy { it.id }
         return copy(
@@ -366,9 +397,11 @@ data class CoreState(
                     unlockEnabled = p.id in unlockAllowed,
                     controlAllowed = p.id in controlAllowed,
                     backupAllowed = p.id in backupAllowed,
+                    contactsBackupAllowed = p.id in contactsBackupAllowed,
+                    accessOff = accessOff[p.id].orEmpty(),
                 )
             }.sortedWith(deviceOrder),
-        ).withConnectedOrder()
+        )
     }
 
     fun withWakeState(id: String, state: WakeState): CoreState =
@@ -391,6 +424,12 @@ data class CoreState(
     fun withBackupAllowed(id: String, allowed: Boolean): CoreState =
         update(id) { it.copy(backupAllowed = allowed) }
 
+    fun withContactsBackupAllowed(id: String, allowed: Boolean): CoreState =
+        update(id) { it.copy(contactsBackupAllowed = allowed) }
+
+    fun withDeviceAccess(id: String, toggle: String, allowed: Boolean): CoreState =
+        update(id) { it.copy(accessOff = if (allowed) it.accessOff - toggle else it.accessOff + toggle) }
+
     fun withProximitySettings(id: String, settings: app.nectarlink.core.ProximitySettings): CoreState =
         copy(proximitySettings = proximitySettings + (id to settings))
 
@@ -409,21 +448,24 @@ data class CoreState(
         }.sortedWith(deviceOrder),
         keyboardFromPc = emptySet(),
         micRequestFrom = null,
-    ).withConnectedOrder()
-
-    private fun withConnectedOrder(): CoreState {
-        val next = nextConnectedOrder(connectedOrder, devices)
-        return if (next == connectedOrder) this else copy(connectedOrder = next)
-    }
+    )
 
     /** Folds one core event into the state. */
-    fun reduce(event: Event): CoreState = reduceEvent(event).let { next ->
-        if (next.devices === devices) next else next.withConnectedOrder()
-    }
-
-    private fun reduceEvent(event: Event): CoreState = when (event) {
+    fun reduce(event: Event): CoreState = when (event) {
         is Event.DeviceAdded -> {
-            val device = event.device.toDevice()
+            // Paired again, it keeps its switches: the core kept them too.
+            val before = device(event.device.id)
+            val device = event.device.toDevice().let { added ->
+                if (before == null) added else added.copy(
+                    storageEnabled = before.storageEnabled,
+                    micEnabled = before.micEnabled,
+                    linksAllowed = before.linksAllowed,
+                    unlockEnabled = before.unlockEnabled,
+                    controlAllowed = before.controlAllowed,
+                    backupAllowed = before.backupAllowed,
+                    contactsBackupAllowed = before.contactsBackupAllowed,
+                )
+            }
             copy(devices = (devices.filterNot { it.id == device.id } + device).sortedWith(deviceOrder))
         }
         is Event.DeviceRemoved -> copy(
@@ -489,6 +531,7 @@ data class CoreState(
             )
         }
         is Event.ReconnectChanged -> update(event.id) { it.copy(reconnect = event.on) }
+        is Event.RemovedByPeer -> update(event.id) { it.copy(removedByPeer = event.removed) }
         is Event.Proximity -> {
             val view = event.view
             if (view == null) copy(proximity = proximity - event.id) else copy(proximity = proximity + (event.id to view))
@@ -503,12 +546,26 @@ data class CoreState(
         is Event.RemoteRing -> copy(ringingDevices = if (event.on) ringingDevices + event.id else ringingDevices - event.id)
         is Event.Discovered -> copy(discovered = discovered.filterNot { it.id == event.device.id } + event.device)
         is Event.DiscoveryExpired -> copy(discovered = discovered.filterNot { it.id == event.id })
-        is Event.PairingCode -> copy(pairing = PairingState.Comparing(event.peer, event.code))
-        is Event.Paired -> copy(pairing = PairingState.Paired(event.device.info.name))
+        is Event.PairingCode -> if (event.asked) {
+            // One the user didn't start doesn't take the scanner or the QR code away.
+            copy(pairingAsk = PairingAsk(event.peer, event.code, event.device.name, event.device.kind))
+        } else {
+            copy(
+                pairing = PairingState.Comparing(event.peer, event.code, event.device.name, event.device.kind),
+                pairingAsk = null,
+            )
+        }
+        is Event.Paired -> copy(
+            pairing = PairingState.Paired(event.device.info.name, event.device.info.kind),
+            pairingAsk = null,
+        )
         // Failures of attempts the UI isn't showing (a stranger's wrong code)
-        // don't open the pairing screen.
-        is Event.PairingFailed ->
-            if (pairing == PairingState.Idle) this else copy(pairing = PairingState.Failed(event.failure))
+        // don't open the pairing screen. An expired QR code leaves an ask open.
+        is Event.PairingFailed -> when {
+            pairing != PairingState.Idle -> copy(pairing = PairingState.Failed(event.failure))
+            pairingAsk != null && event.failure != PairingFailure.Expired -> copy(pairingAsk = null)
+            else -> this
+        }
         // PCs don't send notifications; nothing for the phone to show.
         is Event.NotificationsReset, is Event.NotificationPosted, is Event.NotificationRemoved -> this
         // The updater acts on it (Core); nothing shows.
@@ -681,6 +738,7 @@ internal fun PairedDevice.toDevice() = Device(
     link = link,
     canWake = canWake,
     reconnect = reconnect,
+    removedByPeer = removedByPeer,
 )
 
 /** Why the phone holds back from looking for its PCs on a network it has (#397). */

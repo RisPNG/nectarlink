@@ -269,22 +269,60 @@ class PhoneStorageTest {
     }
 
     @Test
+    fun sanitizeSafFolderNameStripsDelimiterControlCharsAndInvalidNames() {
+        assertEquals("Work2026", PhoneStorage.sanitizeSafFolderName("Work|2026"))
+        assertEquals("leading", PhoneStorage.sanitizeSafFolderName("|leading"))
+        assertEquals("Folder", PhoneStorage.sanitizeSafFolderName("|||"))
+        assertEquals("Folder", PhoneStorage.sanitizeSafFolderName("."))
+        assertEquals("Folder", PhoneStorage.sanitizeSafFolderName(".."))
+        assertEquals("Folder", PhoneStorage.sanitizeSafFolderName("  \u007F  "))
+        assertEquals("ab", PhoneStorage.sanitizeSafFolderName("a\u007Fb"))
+        assertEquals("sub", PhoneStorage.sanitizeSafFolderName(" /sub\\ "))
+
+        // Long multi-byte emoji names stay valid UTF-8 and leave room for deduplication suffixes.
+        val longEmoji = "\uD83D\uDCC1".repeat(80)
+        val sanitized = PhoneStorage.sanitizeSafFolderName(longEmoji)
+        assertTrue(PhoneStorage.isValidName(sanitized))
+        assertTrue(PhoneStorage.isValidName("$sanitized (2)"))
+        assertEquals(0, sanitized.length % 2)
+    }
+
+    @Test
+    fun parseSafEntryRecoversLegacyPipeNamesAndRejectsMalformedEntries() {
+        val legacyUri = "content://com.termux.documents/tree/primary%3AWork%7C2026"
+        assertEquals("Work|2026" to legacyUri, PhoneStorage.parseSafEntry("Work|2026|$legacyUri"))
+        assertEquals("Documents" to "content://tree/docs", PhoneStorage.parseSafEntry("Documents|content://tree/docs"))
+        assertEquals(null, PhoneStorage.parseSafEntry("|content://tree/docs"))
+        assertEquals(null, PhoneStorage.parseSafEntry("Documents|"))
+        assertEquals(null, PhoneStorage.parseSafEntry("NoDelimiter"))
+        // A legacy name that starts with a pipe is recovered, not dropped.
+        assertEquals("|leading" to "content://tree/x", PhoneStorage.parseSafEntry("|leading|content://tree/x"))
+        // The URI scheme matches in any case.
+        assertEquals("Work" to "CONTENT://tree/x", PhoneStorage.parseSafEntry("Work|CONTENT://tree/x"))
+        // Without a content URI, the first pipe splits the entry.
+        assertEquals("Work" to "file:///sdcard/Work", PhoneStorage.parseSafEntry("Work|file:///sdcard/Work"))
+
+        val recovered = PhoneStorage.filterPersistedSafEntries(
+            rawEntries = setOf("Work|2026|$legacyUri"),
+            persistedUris = setOf(legacyUri),
+            parseUri = { it },
+        )
+        assertEquals(listOf("Work|2026" to legacyUri), recovered)
+    }
+
+    @Test
     fun thumbnailsAcceptOnlyPhotoAndVideoExtensions() {
         assertTrue(PhoneStorage.isPhotoExtension("DCIM/Camera/IMG_001.JPG"))
         assertTrue(PhoneStorage.isPhotoExtension("photo.heic"))
         assertTrue(PhoneStorage.isPhotoExtension("shot.webp"))
         assertTrue(PhoneStorage.isVideoExtension("Movies/clip.MP4"))
         assertTrue(PhoneStorage.isVideoExtension("clip.mkv"))
-        assertTrue(PhoneStorage.isThumbnailable("DCIM/IMG_1.png"))
-        assertTrue(PhoneStorage.isThumbnailable("DCIM/VID_1.mov"))
 
-        assertFalse(PhoneStorage.isThumbnailable("Documents/report.pdf"))
-        assertFalse(PhoneStorage.isThumbnailable("Music/song.mp3"))
-        assertFalse(PhoneStorage.isThumbnailable("Pictures/vector.svg"))
-        assertFalse(PhoneStorage.isThumbnailable(".jpg"))
-        assertFalse(PhoneStorage.isThumbnailable("DCIM/.hidden.jpg".substringBeforeLast(".jpg")))
-        assertFalse(PhoneStorage.isThumbnailable("README"))
-        assertFalse(PhoneStorage.isThumbnailable("trailing."))
+        for (name in listOf(
+            "Documents/report.pdf", "Music/song.mp3", "Pictures/vector.svg", ".jpg", "DCIM/.hidden", "README", "trailing.",
+        )) {
+            assertFalse(name, PhoneStorage.isPhotoExtension(name) || PhoneStorage.isVideoExtension(name))
+        }
     }
 
     @Test
@@ -355,6 +393,24 @@ class PhoneStorageTest {
     }
 
     @Test
+    fun uploadsThatBrokeOffAreRemovedAfterADay() {
+        val dir = Files.createTempDirectory("staging").toFile()
+        try {
+            val now = System.currentTimeMillis()
+            val peer = File(dir, "pc").apply { mkdirs() }
+            val old = File(peer, "old.part").apply { writeText("half") }
+            val fresh = File(peer, "fresh.part").apply { writeText("half") }
+            assertTrue(old.setLastModified(now - 25L * 60 * 60 * 1000))
+            PhoneStorage.removeOldStaged(dir, now)
+            assertFalse(old.exists())
+            assertTrue("one that may still go on", fresh.exists())
+            PhoneStorage.removeOldStaged(File(dir, "missing"), now)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun aCopyReplacesAFileThatWontBeRenamedOnto() {
         val dir = Files.createTempDirectory("swap").toFile()
         try {
@@ -370,6 +426,100 @@ class PhoneStorageTest {
             PhoneStorage.swapIn(temp2, dest) { _, _ -> false }
             assertEquals("newer", dest.readText())
             assertFalse(temp2.exists())
+            assertEquals("nothing left behind", listOf("notes.txt"), dir.list()!!.toList())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    /** A copy that writes part of the file, then fails, as a full or removed SD card does. */
+    private val copyFailsOverDest: (File, File) -> Unit = { from, to ->
+        if (to.name == "notes.txt" && from.name.startsWith(".nectarlink-part")) {
+            to.writeText("ne")
+            throw java.io.IOException("No space left on device")
+        }
+        to.writeBytes(from.readBytes())
+    }
+
+    @Test
+    fun aFailedOverwriteLeavesTheFileThatWasThere() {
+        val dir = Files.createTempDirectory("swap").toFile()
+        try {
+            val temp = File(dir, ".nectarlink-part-x-notes.txt").apply { writeText("new") }
+            val dest = File(dir, "notes.txt").apply { writeText("old") }
+            // Storage that refuses every rename, and a write over the file that fails partway.
+            try {
+                PhoneStorage.swapIn(temp, dest, { _, _ -> false }, copyFailsOverDest)
+                fail("the failed write is reported")
+            } catch (_: java.io.IOException) {
+            }
+            assertEquals("old", dest.readText())
+            assertEquals("the new copy is left for the caller", "new", temp.readText())
+            assertEquals(setOf("notes.txt", temp.name), dir.list()!!.toSet())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun aFailedCopyAfterMovingTheFileAsidePutsItBack() {
+        val dir = Files.createTempDirectory("swap").toFile()
+        try {
+            val temp = File(dir, ".nectarlink-part-x-notes.txt").apply { writeText("new") }
+            val dest = File(dir, "notes.txt").apply { writeText("old") }
+            // Renames onto a file that's there fail, and the copy can't be renamed at all.
+            val rename: (File, File) -> Boolean = { from, to ->
+                !to.exists() && !from.name.startsWith(".nectarlink-part") && from.renameTo(to)
+            }
+            try {
+                PhoneStorage.swapIn(temp, dest, rename, copyFailsOverDest)
+                fail("the failed write is reported")
+            } catch (_: java.io.IOException) {
+            }
+            assertEquals("old", dest.readText())
+            assertEquals(setOf("notes.txt", temp.name), dir.list()!!.toSet())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun theFileThatWasThereIsKeptWhenItCantBePutBack() {
+        val dir = Files.createTempDirectory("swap").toFile()
+        try {
+            val temp = File(dir, ".nectarlink-part-x-notes.txt").apply { writeText("new") }
+            val dest = File(dir, "notes.txt").apply { writeText("old") }
+            // Every write over notes.txt fails, putting the old file back too.
+            val copy: (File, File) -> Unit = { from, to ->
+                if (to.name == "notes.txt") throw java.io.IOException("I/O error")
+                to.writeBytes(from.readBytes())
+            }
+            val message = try {
+                PhoneStorage.swapIn(temp, dest, { _, _ -> false }, copy)
+                null
+            } catch (e: java.io.IOException) {
+                e.message
+            }
+            val kept = dir.listFiles()!!.single { it.name.startsWith(".nectarlink-old") }
+            assertEquals("old", kept.readText())
+            assertTrue(message!!.contains(kept.name))
+            assertEquals("new", temp.readText())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun aFailedCopyLeavesNothingWhereNothingWas() {
+        val dir = Files.createTempDirectory("swap").toFile()
+        try {
+            val temp = File(dir, ".nectarlink-part-x-notes.txt").apply { writeText("new") }
+            try {
+                PhoneStorage.swapIn(temp, File(dir, "notes.txt"), { _, _ -> false }, copyFailsOverDest)
+                fail("the failed write is reported")
+            } catch (_: java.io.IOException) {
+            }
+            assertEquals(listOf(temp.name), dir.list()!!.toList())
         } finally {
             dir.deleteRecursively()
         }

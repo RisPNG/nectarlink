@@ -101,6 +101,31 @@ closed_enum! {
     }
 }
 
+impl Code {
+    /// Whether it says something went wrong.
+    pub fn is_failure(self) -> bool {
+        match self {
+            Code::Ok
+            | Code::Lan
+            | Code::Usb
+            | Code::UsbNetwork
+            | Code::Relay
+            | Code::Bluetooth
+            | Code::Cancelled => false,
+            Code::Denied
+            | Code::Declined
+            | Code::Rejected
+            | Code::Expired
+            | Code::Unreachable
+            | Code::NoSpace
+            | Code::Interrupted
+            | Code::Integrity
+            | Code::QueueFull
+            | Code::Other => true,
+        }
+    }
+}
+
 const CELLS: usize = 14 * 17;
 const _: () = assert!(Feature::ALL.len() * Code::ALL.len() == CELLS);
 
@@ -298,7 +323,7 @@ pub fn days(dir: &Path) -> Vec<Day> {
     file.days
 }
 
-fn today() -> String {
+pub(super) fn today() -> String {
     let (y, m, d) = super::layer::civil_from_days((now_secs() / 86_400) as i64);
     format!("{y:04}-{m:02}-{d:02}")
 }
@@ -370,6 +395,25 @@ mod tests {
         let file = read(dir.path());
         assert_eq!(file.days[0].counts.len(), 1);
         assert_eq!(file.days[0].counts["files"].len(), 1);
+    }
+
+    #[test]
+    fn the_report_service_counts_every_name() {
+        // It leaves out names it doesn't know, so a new one goes in its list too.
+        let list = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/report-worker/src/usage.ts");
+        let source = fs::read_to_string(list).unwrap();
+        let names = |list: &str| {
+            let start = source.find(&format!("export const {list} = [")).expect("the list is there");
+            let end = source[start..].find("];").expect("the list ends");
+            source[start..start + end].to_owned()
+        };
+        let (features, codes) = (names("FEATURES"), names("CODES"));
+        for f in Feature::ALL {
+            assert!(features.contains(&format!("\"{}\"", f.as_str())), "{f:?} isn't in FEATURES");
+        }
+        for c in Code::ALL {
+            assert!(codes.contains(&format!("\"{}\"", c.as_str())), "{c:?} isn't in CODES");
+        }
     }
 
     #[test]

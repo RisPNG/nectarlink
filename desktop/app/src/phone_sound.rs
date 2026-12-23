@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The phone's sound on this PC without a mirror window
 //! (`MirrorStart::sound_only`, docs/protocol/mirror.md): what the phone plays
-//! comes out of the PC's audio output. Opening the phone's mirror window
-//! takes over playback, keeping the same volume and output.
+//! comes out of the PC's speakers or headphones. Opening the phone's mirror
+//! window takes over, since that brings the sound too.
 
 use std::{
     sync::{
         Arc, Mutex,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
     time::Duration,
 };
 
 use nectarlink_core::{
-    DeviceId, Error, FeatureState, LinkState, MIRROR_SCREEN, MirrorAudioConfig, MirrorAudioRoutes,
-    MirrorConfig, MirrorSink, MirrorStart, NodeEvent,
+    DeviceId, Error, FeatureState, LinkState, MIRROR_SCREEN, MirrorAudioConfig, MirrorConfig, MirrorSink,
+    MirrorStart,
 };
 
 use crate::{
@@ -25,8 +25,6 @@ use crate::{
     state::{AppState, Changes},
 };
 
-mod routes;
-
 /// How long the phone's prompt may go unanswered.
 const ASK_TIMEOUT: Duration = Duration::from_secs(120);
 
@@ -36,12 +34,6 @@ enum Phase {
     Asking,
     /// Its sound is playing here.
     Playing,
-    /// Media playback ended, but this PC is still taking the phone's calls.
-    Ready,
-    /// The screen mirror took over the sound, while call routing stayed on.
-    Mirroring,
-    /// The user asked for sound before the connection was lost.
-    Reconnecting,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -50,43 +42,26 @@ struct Session {
     request: u64,
     phase: Phase,
     /// For app windows (`no_prompt`): the phone doesn't ask its user, so
-    /// while it's asked, nothing waits on anyone (#1061). It stops with the
-    /// last window, rather than because it was turned on here.
-    for_apps: bool,
-    /// Explicit phone sound has played for this request or one it resumed.
-    calls_armed: bool,
-    /// Capture mode reported by the phone, or empty for older phones.
-    capture: &'static str,
+    /// while it's asked, nothing waits on anyone (#1061).
+    quiet: bool,
 }
 
 impl Session {
-    fn ask(device: DeviceId, for_apps: bool, previous: Option<Self>) -> Self {
-        Self {
-            device,
-            request: NEXT_REQUEST.fetch_add(1, Ordering::Relaxed),
-            phase: Phase::Asking,
-            for_apps,
-            calls_armed: !for_apps && previous.is_some_and(|session| session.calls_armed),
-            capture: "",
-        }
-    }
-
     /// Asked for app windows and not playing yet: a phone that can't share
     /// its sound without asking ends it quietly, so there's nothing to show.
     fn waiting_quietly(self) -> bool {
-        self.for_apps && self.phase == Phase::Asking
+        self.quiet && self.phase == Phase::Asking
     }
 }
 
 /// The one phone whose sound plays here, if any.
 static ACTIVE: Mutex<Option<Session>> = Mutex::new(None);
-static NEXT_REQUEST: AtomicU64 = AtomicU64::new(1);
-// Read and write while holding ACTIVE so the request and roster agree.
-static ACTIVE_ROUTES: Mutex<Option<Arc<MirrorAudioRoutes>>> = Mutex::new(None);
-
-pub(crate) use routes::available as app_routes_available;
+static NEXT_REQUEST: AtomicU64 = AtomicU64::new(0);
 /// Serialize remote stop/start commands, including rapid source changes.
 static REMOTE: tokio::sync::Mutex<Option<Session>> = tokio::sync::Mutex::const_new(None);
+/// Whether it plays for the phone's app windows (it stops with the last
+/// one), rather than because it was turned on here.
+static FOR_APPS: AtomicBool = AtomicBool::new(false);
 
 fn active() -> Option<Session> {
     *ACTIVE.lock().unwrap_or_else(|e| e.into_inner())
@@ -97,51 +72,45 @@ fn changed() {
     core_host::host().hub.changed(Changes::MEDIA | Changes::MIRROR);
 }
 
+/// A callback from an old stream must not change a newer request, even
+/// when the user has switched away from and back to the same phone.
+fn replace_current(active: &mut Option<Session>, expected: Session, next: Option<Session>) -> bool {
+    if active.is_some_and(|s| s.device == expected.device && s.request == expected.request) {
+        *active = next;
+        true
+    } else {
+        false
+    }
+}
+
+fn update_current(expected: Session, next: Option<Session>) -> bool {
+    let replaced = replace_current(&mut ACTIVE.lock().unwrap_or_else(|e| e.into_inner()), expected, next);
+    if replaced {
+        changed();
+    }
+    replaced
+}
+
 fn is_current(session: Session) -> bool {
     active().is_some_and(|s| s.device == session.device && s.request == session.request)
 }
 
-/// Retires one stream by request ID, preserving an explicit request when it can still be used.
-fn retire_stream(
-    active: &mut Option<Session>,
-    expected: Session,
-    phase: Option<Phase>,
-    next: Option<Phase>,
-) -> Option<Session> {
-    let current = active.filter(|s| {
+fn take_current(active: &mut Option<Session>, expected: Session, phase: Option<Phase>) -> Option<Session> {
+    active.filter(|s| {
         s.device == expected.device
             && s.request == expected.request
             && phase.is_none_or(|phase| s.phase == phase)
     })?;
-    *active = next
-        .filter(|next| !current.for_apps && (*next == Phase::Reconnecting || current.calls_armed))
-        .map(|phase| Session { phase, ..current });
-    Some(current)
+    active.take()
 }
 
-fn clear_current(session: Session, phase: Option<Phase>, next: Option<Phase>) -> Option<Session> {
-    let current = retire_stream(
-        &mut ACTIVE.lock().unwrap_or_else(|e| e.into_inner()),
-        session,
-        phase,
-        next.filter(|phase| *phase == Phase::Reconnecting || cfg!(windows)),
-    )?;
-    changed();
-    Some(current)
-}
-
-fn link_lost(active: &mut Option<Session>, device: DeviceId) -> bool {
-    let Some(session) =
-        active.filter(|s| s.device == device && !matches!(s.phase, Phase::Mirroring | Phase::Reconnecting))
-    else {
-        return false;
-    };
-    *active = (!session.for_apps).then(|| Session {
-        request: NEXT_REQUEST.fetch_add(1, Ordering::Relaxed),
-        phase: Phase::Reconnecting,
-        ..session
-    });
-    true
+fn clear_current(session: Session, phase: Option<Phase>) -> bool {
+    let cleared =
+        take_current(&mut ACTIVE.lock().unwrap_or_else(|e| e.into_inner()), session, phase).is_some();
+    if cleared {
+        changed();
+    }
+    cleared
 }
 
 // ---- How loud it plays here (#577) ----
@@ -153,57 +122,12 @@ fn gain(level: u8) -> f32 {
     x * x
 }
 
-pub(crate) struct Playback {
-    player: Player,
-    #[cfg(any(windows, target_os = "linux"))]
-    format: MirrorAudioConfig,
-    #[cfg(any(windows, target_os = "linux"))]
-    output: tokio::sync::watch::Receiver<Option<String>>,
+/// Scales 16-bit little-endian PCM to the phone sound volume. Untouched at 100.
+pub fn apply_volume(data: &mut [u8]) {
+    scale(data, crate::settings::phone_sound_volume());
 }
 
-impl Playback {
-    pub(crate) fn start(format: MirrorAudioConfig) -> Option<Self> {
-        #[cfg(any(windows, target_os = "linux"))]
-        let mut output = crate::settings::PHONE_SOUND_OUTPUT.subscribe();
-        #[cfg(any(windows, target_os = "linux"))]
-        let device = output.borrow_and_update().clone();
-        #[cfg(not(any(windows, target_os = "linux")))]
-        let device = None;
-        Some(Self {
-            player: Self::open(&format, device)?,
-            #[cfg(any(windows, target_os = "linux"))]
-            format,
-            #[cfg(any(windows, target_os = "linux"))]
-            output,
-        })
-    }
-
-    fn open(format: &MirrorAudioConfig, device: Option<String>) -> Option<Player> {
-        let channels = u16::from(format.channels);
-        match device {
-            None => Player::start(format.rate, channels),
-            device => Player::start_on(device, format.rate, channels),
-        }
-        .inspect_err(|e| tracing::warn!(error = %e, "can't play the phone's sound"))
-        .ok()
-    }
-
-    pub(crate) fn push(&mut self, mut data: Vec<u8>) {
-        #[cfg(any(windows, target_os = "linux"))]
-        if self.output.has_changed().unwrap_or_default() {
-            let device = self.output.borrow_and_update().clone();
-            if let Some(player) = Self::open(&self.format, device) {
-                self.player = player;
-            }
-        }
-        if !crate::mirror::muted() {
-            scale(&mut data, crate::settings::phone_sound_volume());
-            self.player.push(data);
-        }
-    }
-}
-
-pub(crate) fn scale(data: &mut [u8], level: u8) {
+fn scale(data: &mut [u8], level: u8) {
     if level >= 100 {
         return;
     }
@@ -265,7 +189,7 @@ fn sharing_phone(s: &AppState, device: DeviceId) -> Option<(DeviceId, String)> {
     let phone = s.devices.iter().find(|d| d.id == device)?;
     (matches!(phone.link, LinkState::Online { .. })
         && s.matrices.get(&device).and_then(|m| m.state("mirroring.sound")) == Some(FeatureState::Available))
-    .then(|| (device, phone.info.name.clone()))
+    .then(|| (device, s.name_of(&device).unwrap_or_else(|| phone.info.name.clone())))
 }
 
 /// Whether `device`'s sound is playing here without its screen's window.
@@ -273,22 +197,15 @@ pub fn playing(device: &DeviceId) -> bool {
     state_for(active(), device) == "playing"
 }
 
-/// Whether the user enabled phone sound independently of any mirror window.
-pub fn routes_calls(device: DeviceId) -> bool {
-    active().is_some_and(|s| s.device == device && s.calls_armed)
-}
-
 fn state_for(session: Option<Session>, device: &DeviceId) -> &'static str {
     match session.filter(|s| s.device == *device && !s.waiting_quietly()) {
         None => "off",
         Some(Session { phase: Phase::Asking, .. }) => "asking",
         Some(Session { phase: Phase::Playing, .. }) => "playing",
-        Some(Session { phase: Phase::Ready | Phase::Mirroring, .. }) => "ready",
-        Some(Session { phase: Phase::Reconnecting, .. }) => "reconnecting",
     }
 }
 
-/// The phone's sound request state, including when only call routing remains.
+/// "off", "asking" (waiting for this phone) or "playing".
 pub fn state(device: &DeviceId) -> &'static str {
     state_for(active(), device)
 }
@@ -299,15 +216,6 @@ pub fn target() -> Option<DeviceId> {
     active().filter(|s| !s.waiting_quietly()).map(|session| session.device)
 }
 
-fn capture_for(session: Option<Session>, device: &DeviceId) -> &'static str {
-    session.filter(|s| s.device == *device && s.phase == Phase::Playing).map_or("", |s| s.capture)
-}
-
-/// The capture mode reported by this phone's current audio stream.
-pub fn capture(device: &DeviceId) -> &'static str {
-    capture_for(active(), device)
-}
-
 /// Starts or stops playing the selected phone's sound here.
 pub fn set_on(device: DeviceId, on: bool) {
     if !on {
@@ -315,44 +223,7 @@ pub fn set_on(device: DeviceId, on: bool) {
         return;
     }
     if let Some((device, name)) = phone(device) {
-        start(device, name, false, None);
-    }
-}
-
-/// The phone's user stopped sharing. Turn its switch off without asking it to stop again.
-pub fn stop_from_phone(device: DeviceId) {
-    if let Some(session) = active().filter(|s| s.device == device)
-        && let Some(session) = clear_current(session, None, None)
-    {
-        forget_remote(session);
-        if !session.for_apps {
-            crate::call_audio::stop(device);
-        }
-    }
-}
-
-pub fn on_event(event: &NodeEvent) {
-    let device = match event {
-        NodeEvent::LinkChanged { device, link: LinkState::Offline { .. } } => {
-            if link_lost(&mut ACTIVE.lock().unwrap_or_else(|e| e.into_inner()), *device) {
-                changed();
-            }
-            return;
-        }
-        NodeEvent::DeviceRemoved(device) => {
-            if let Some(session) = active().filter(|s| s.device == *device) {
-                clear_current(session, None, None);
-            }
-            return;
-        }
-        NodeEvent::LinkChanged { device, link: LinkState::Online { .. } } => *device,
-        NodeEvent::Capabilities(matrix) => matrix.device,
-        _ => return,
-    };
-    if let Some(session) = active().filter(|s| s.device == device && s.phase == Phase::Reconnecting)
-        && let Some((device, name)) = phone(device)
-    {
-        start(device, name, false, Some(session));
+        start(device, name, false);
     }
 }
 
@@ -362,87 +233,50 @@ pub fn for_app_windows(device: DeviceId, open: bool) {
     match active() {
         None if open => {
             let Some((_, name)) = phone(device) else { return };
-            start(device, name, true, None);
+            start(device, name, true);
         }
-        Some(session)
-            if session.device == device
-                && !open
-                && session.for_apps
-                && clear_current(session, None, None).is_some() =>
-        {
-            stop_remote(session);
+        Some(session) if session.device == device && !open && FOR_APPS.load(Ordering::Relaxed) => {
+            stop(session)
         }
         _ => {}
     }
 }
 
-/// Asks `device` for sound, or resumes an explicit request after reconnecting.
-/// `quiet`: for app windows, which work without it, so a phone that can't
-/// share it only says so in the log.
-fn start(device: DeviceId, name: String, quiet: bool, reconnecting: Option<Session>) {
+/// Asks `device` for its sound. `quiet`: for app windows, which work without
+/// it, so a phone that can't share it only says so in the log.
+fn start(device: DeviceId, name: String, quiet: bool) {
     let Some(node) = core_host::node() else { return };
-    let (session, previous, audio_routes) = {
+    let session = {
         let mut active = ACTIVE.lock().unwrap_or_else(|e| e.into_inner());
-        if reconnecting.is_some() && *active != reconnecting {
-            return;
-        }
         if let Some(current) = *active {
             // App windows must not replace sound explicitly turned on here.
             if quiet {
                 return;
             }
+            FOR_APPS.store(false, Ordering::Relaxed);
             // Asked for quietly for app windows, the phone may have gone
             // without: turned on here, it's asked again, and may ask its user.
-            if current.device == device
-                && matches!(current.phase, Phase::Asking | Phase::Playing)
-                && !current.waiting_quietly()
-            {
-                *active = Some(Session {
-                    for_apps: false,
-                    calls_armed: current.calls_armed || current.phase == Phase::Playing,
-                    ..current
-                });
-                drop(active);
-                if current.phase == Phase::Playing {
-                    crate::call_audio::start(device, true);
-                }
+            if current.device == device && !current.waiting_quietly() {
                 return;
             }
         }
-        let session = Session::ask(device, quiet, active.filter(|s| s.device == device));
-        let routes = routes::request(device, session.request).map(Arc::new);
-        if let Some(routes) = &routes {
-            if !node.peer_offers(device, nectarlink_core::MIRROR_SOUND_ROUTES) {
-                drop(active);
-                show_message(tr!(
-                    "PhoneSound",
-                    "Update NectarLink on %1 and turn on Elevated mode to use app audio outputs.",
-                    name
-                ));
-                return;
-            }
-            if !routes.is_valid() {
-                drop(active);
-                show_message(tr!("PhoneSound", "Check your app audio outputs and try again."));
-                return;
-            }
-        }
-        *ACTIVE_ROUTES.lock().unwrap_or_else(|e| e.into_inner()) = routes.clone();
-        let previous = active.replace(session);
-        (session, previous, routes)
+        FOR_APPS.store(quiet, Ordering::Relaxed);
+        let session = Session {
+            device,
+            request: NEXT_REQUEST.fetch_add(1, Ordering::Relaxed),
+            phase: Phase::Asking,
+            quiet,
+        };
+        *active = Some(session);
+        session
     };
-    if let Some(previous) = previous.filter(|s| s.calls_armed && s.device != device) {
-        crate::call_audio::stop(previous.device);
-    }
     changed();
     core_host::spawn(async move {
         let mut remote = REMOTE.lock().await;
         if !is_current(session) {
             return;
         }
-        if let Some(previous) = remote.take()
-            && reconnecting.is_none_or(|session| session.device != previous.device)
-        {
+        if let Some(previous) = remote.take() {
             node.mirror_stop(previous.device, MIRROR_SCREEN).await;
         }
         if !is_current(session) {
@@ -466,7 +300,6 @@ fn start(device: DeviceId, name: String, quiet: bool, reconnecting: Option<Sessi
             // App windows work without it: no screen-capture prompt for it (#1061).
             no_prompt: quiet,
             notification_key: None,
-            audio_routes: audio_routes.as_deref().cloned(),
             camera: false,
         };
         // The phone creates its remote volume session when the stream starts.
@@ -480,13 +313,7 @@ fn start(device: DeviceId, name: String, quiet: bool, reconnecting: Option<Sessi
         }
         if let Err(e) = node.mirror_start(device, options).await {
             *remote = None;
-            let offline = matches!(e, Error::Offline);
-            let next = if offline { Phase::Reconnecting } else { Phase::Ready };
-            if clear_current(session, Some(Phase::Asking), Some(next)).is_none() || offline {
-                return;
-            }
-            if audio_routes.is_some() && matches!(e, Error::Unsupported) {
-                show_message(routes::split_failed_message());
+            if !update_current(session, None) {
                 return;
             }
             if quiet {
@@ -499,11 +326,8 @@ fn start(device: DeviceId, name: String, quiet: bool, reconnecting: Option<Sessi
         drop(remote);
         // Nobody answered the phone's prompt: stop waiting.
         tokio::time::sleep(ASK_TIMEOUT).await;
-        if clear_current(session, Some(Phase::Asking), Some(Phase::Ready)).is_some() {
+        if clear_current(session, Some(Phase::Asking)) {
             stop_remote(session);
-            if audio_routes.is_some() {
-                show_message(routes::split_failed_message());
-            }
         }
     });
 }
@@ -535,6 +359,13 @@ fn start_problem(e: &Error, name: &str) -> String {
     }
 }
 
+/// Stops this request and tells its phone.
+fn stop(session: Session) {
+    if clear_current(session, None) {
+        stop_remote(session);
+    }
+}
+
 fn stop_remote(session: Session) {
     let Some(node) = core_host::node() else { return };
     core_host::spawn(async move {
@@ -546,23 +377,10 @@ fn stop_remote(session: Session) {
     });
 }
 
-fn forget_remote(session: Session) {
-    core_host::spawn(async move {
-        let mut remote = REMOTE.lock().await;
-        let _ = remote.take_if(|s| s.request == session.request);
-    });
-}
-
-/// Stops playing `device`'s sound here and tells the phone. The PC no longer
-/// takes its calls either.
+/// Stops playing `device`'s sound here and tells the phone.
 pub fn stop_for_window(device: DeviceId) {
-    if let Some(session) = active().filter(|s| s.device == device)
-        && let Some(session) = clear_current(session, None, None)
-    {
-        stop_remote(session);
-        if !session.for_apps {
-            crate::call_audio::stop(device);
-        }
+    if let Some(session) = active().filter(|s| s.device == device) {
+        stop(session);
     }
 }
 
@@ -575,9 +393,8 @@ pub fn stop_for_window(device: DeviceId) {
 pub fn stop_before_screen(
     device: DeviceId,
 ) -> Option<impl std::future::Future<Output = ()> + Send + 'static> {
-    let session = active().filter(|s| s.device == device && s.phase != Phase::Mirroring)?;
-    let session = clear_current(session, None, Some(Phase::Mirroring))?;
-    if !matches!(session.phase, Phase::Asking | Phase::Playing) {
+    let session = active().filter(|s| s.device == device)?;
+    if !clear_current(session, None) {
         return None;
     }
     let node = core_host::node()?;
@@ -592,11 +409,9 @@ pub fn stop_before_screen(
 
 /// The sink for `device`'s sound stream while it plays here without a window.
 pub fn sink(device: &DeviceId) -> Option<Arc<dyn MirrorSink>> {
-    let active = ACTIVE.lock().unwrap_or_else(|e| e.into_inner());
-    let session =
-        active.filter(|s| s.device == *device && matches!(s.phase, Phase::Asking | Phase::Playing))?;
-    let audio_routes = ACTIVE_ROUTES.lock().unwrap_or_else(|e| e.into_inner()).clone();
-    Some(Arc::new(Sink { session, audio_routes, player: Mutex::new(None) }))
+    active()
+        .filter(|s| s.device == *device)
+        .map(|session| Arc::new(Sink { session, player: Mutex::new(None) }) as Arc<dyn MirrorSink>)
 }
 
 /// What the PC says when it can't start playing a phone's sound.
@@ -618,14 +433,7 @@ fn cannot_play_message() -> String {
 /// Plays the sound stream; there's no picture with it.
 struct Sink {
     session: Session,
-    audio_routes: Option<Arc<MirrorAudioRoutes>>,
-    player: Mutex<Option<SoundPlayback>>,
-}
-
-enum SoundPlayback {
-    Mixed(Playback),
-    #[cfg(any(windows, target_os = "linux"))]
-    Split(Box<routes::SplitPlayback>),
+    player: Mutex<Option<Player>>,
 }
 
 impl MirrorSink for Sink {
@@ -635,89 +443,37 @@ impl MirrorSink for Sink {
 
     fn ended(&self) {}
 
-    fn accepts_audio_stream(&self, routed: bool) -> bool {
-        is_current(self.session) && routed == self.audio_routes.is_some()
-    }
-
-    fn accepts_audio_config(&self, config: &MirrorAudioConfig) -> bool {
-        is_current(self.session) && routes::matches_request(self.audio_routes.as_deref(), config)
-    }
-
     fn audio_config(&self, config: MirrorAudioConfig) {
         if !is_current(self.session) {
             return;
         }
-        let capture = match config.capture.as_deref() {
-            Some("copy") => "copy",
-            Some("media_only") => "media_only",
-            Some("device") => "device",
-            _ => "",
-        };
         // A new format: a new player (the old one ends when dropped).
-        let player = match &self.audio_routes {
-            #[cfg(any(windows, target_os = "linux"))]
-            Some(request) => {
-                if config.routes.as_ref().is_some_and(|routes| routes.slots.is_empty()) {
-                    if clear_current(self.session, None, None).is_some() {
-                        stop_remote(self.session);
-                        show_message(routes::split_failed_message());
-                    }
-                    return;
-                }
-                Some(SoundPlayback::Split(Box::new(routes::SplitPlayback::new(
-                    self.session.device,
-                    request.clone(),
-                    config,
-                ))))
-            }
-            #[cfg(not(any(windows, target_os = "linux")))]
-            Some(_) => return,
-            None => Playback::start(config).map(SoundPlayback::Mixed),
-        };
+        let player = Player::start(config.rate, u16::from(config.channels))
+            .inspect_err(|e| tracing::warn!(error = %e, "can't play the phone's sound"))
+            .ok();
         let playing = player.is_some();
         *self.player.lock().unwrap_or_else(|e| e.into_inner()) = player;
         if playing {
-            let playing = {
-                let mut active = ACTIVE.lock().unwrap_or_else(|e| e.into_inner());
-                if let Some(s) = active.as_mut().filter(|s| {
-                    s.request == self.session.request && matches!(s.phase, Phase::Asking | Phase::Playing)
-                }) {
-                    s.phase = Phase::Playing;
-                    s.calls_armed = !s.for_apps;
-                    s.capture = capture;
-                    true
-                } else {
-                    false
-                }
-            };
-            if playing {
-                changed();
-                tell_phone(self.session.device);
-                if routes_calls(self.session.device) {
-                    crate::call_audio::start(self.session.device, true);
-                }
-            }
+            update_current(self.session, Some(Session { phase: Phase::Playing, ..self.session }));
+            tell_phone(self.session.device);
         } else {
             // Nothing here can play it: stop and say why, rather than show
             // "asking" for two minutes and play nothing (#1263).
-            if clear_current(self.session, None, None).is_some() {
-                stop_remote(self.session);
-                if !self.session.for_apps {
-                    show_message(cannot_play_message());
-                }
+            stop(self.session);
+            if !self.session.quiet {
+                show_message(cannot_play_message());
             }
         }
     }
 
-    fn audio(&self, _time_us: u64, data: Vec<u8>) {
-        if !active().is_some_and(|s| s.request == self.session.request && s.phase == Phase::Playing) {
+    fn audio(&self, _time_us: u64, mut data: Vec<u8>) {
+        // The mirror window's mute is the phone's sound on this PC.
+        if !is_current(self.session) || crate::mirror::muted() {
             return;
         }
-        match self.player.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
-            Some(SoundPlayback::Mixed(player)) => player.push(data),
-            #[cfg(any(windows, target_os = "linux"))]
-            Some(SoundPlayback::Split(player)) => player.push(data),
-            None => {}
+        apply_volume(&mut data);
+        if let Some(player) = self.player.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+            player.push(data);
         }
     }
 
@@ -725,8 +481,14 @@ impl MirrorSink for Sink {
         self.player.lock().unwrap_or_else(|e| e.into_inner()).take();
         // An empty Elevated stream can be followed by the phone's consent
         // prompt. Keep waiting for that fallback until sound plays or times out.
-        if clear_current(self.session, Some(Phase::Playing), Some(Phase::Ready)).is_some() {
-            forget_remote(self.session);
+        if clear_current(self.session, Some(Phase::Playing)) {
+            let session = self.session;
+            core_host::spawn(async move {
+                let mut remote = REMOTE.lock().await;
+                if remote.is_some_and(|s| s.request == session.request) {
+                    *remote = None;
+                }
+            });
         }
     }
 }
@@ -739,99 +501,41 @@ mod tests {
     const SECOND: DeviceId = DeviceId([2; 32]);
 
     #[test]
-    fn ended_explicit_stream_leaves_calls_armed_until_stopped() {
-        let request = Session::ask(SECOND, false, None);
-        let playing = Session { phase: Phase::Playing, calls_armed: true, ..request };
+    fn ended_stream_clears_only_its_own_playing_request() {
+        let request = Session { device: SECOND, request: 1, phase: Phase::Asking, quiet: false };
+        let playing = Session { phase: Phase::Playing, ..request };
         let mut active = Some(playing);
-        assert_eq!(
-            retire_stream(&mut active, request, Some(Phase::Playing), Some(Phase::Ready)),
-            Some(playing)
-        );
-        assert_eq!(state_for(active, &SECOND), "ready");
-        assert_eq!(retire_stream(&mut active, request, Some(Phase::Playing), Some(Phase::Ready)), None);
-        retire_stream(&mut active, request, None, None);
-        assert_eq!(active, None);
-
-        let app_window = Session { for_apps: true, calls_armed: false, ..playing };
-        active = Some(app_window);
-        assert_eq!(
-            retire_stream(&mut active, app_window, Some(Phase::Playing), Some(Phase::Ready)),
-            Some(app_window)
-        );
-        assert_eq!(active, None);
-    }
-
-    #[test]
-    fn only_explicit_phone_sound_waits_to_resume_after_link_loss() {
-        let playing =
-            Session { phase: Phase::Playing, calls_armed: true, ..Session::ask(FIRST, false, None) };
-        for phase in [Phase::Playing, Phase::Ready] {
-            let previous = Session { phase, ..playing };
-            let mut active = Some(previous);
-            assert!(!link_lost(&mut active, SECOND));
-            assert!(link_lost(&mut active, FIRST));
-            let reconnecting = active.unwrap();
-            assert_eq!(state_for(active, &FIRST), "reconnecting");
-            assert_eq!(retire_stream(&mut active, previous, None, None), None);
-            assert!(!link_lost(&mut active, FIRST));
-            assert_eq!(retire_stream(&mut active, reconnecting, None, None), Some(reconnecting));
-            assert_eq!(active, None);
-        }
-
-        let mirroring = Session { phase: Phase::Mirroring, ..playing };
-        let mut active = Some(mirroring);
-        assert!(!link_lost(&mut active, FIRST));
-        assert_eq!(active, Some(mirroring));
-
-        let mut active = Some(Session { for_apps: true, calls_armed: false, ..playing });
-        assert!(link_lost(&mut active, FIRST));
-        assert_eq!(active, None);
-    }
-
-    #[test]
-    fn reconnection_keeps_calls_armed_while_media_waits_and_after_it_times_out() {
-        for (phase, calls_armed) in [(Phase::Asking, false), (Phase::Playing, true)] {
-            let mut active = Some(Session { phase, calls_armed, ..Session::ask(FIRST, false, None) });
-            assert!(link_lost(&mut active, FIRST));
-            let resumed = Session::ask(FIRST, false, active);
-            active = Some(resumed);
-            assert_eq!(state_for(active, &FIRST), "asking");
-            assert_eq!(resumed.calls_armed, calls_armed);
-
-            retire_stream(&mut active, resumed, Some(Phase::Asking), Some(Phase::Ready));
-            assert_eq!(state_for(active, &FIRST), if calls_armed { "ready" } else { "off" });
-            assert_eq!(active.is_some_and(|s| s.calls_armed), calls_armed);
-        }
+        assert_eq!(take_current(&mut active, request, None), Some(playing));
+        assert_eq!(take_current(&mut active, request, None), None);
+        // A locally stopped stream has already been cleared.
+        assert_eq!(take_current(&mut None, request, None), None);
     }
 
     #[test]
     fn timeouts_and_old_streams_cannot_end_playing_or_newer_requests() {
-        let old = Session::ask(SECOND, false, None);
-        let playing = Session { phase: Phase::Playing, calls_armed: true, ..old };
+        let old = Session { device: SECOND, request: 1, phase: Phase::Asking, quiet: false };
+        let playing = Session { phase: Phase::Playing, ..old };
         let mut active = Some(playing);
-        assert_eq!(retire_stream(&mut active, old, Some(Phase::Asking), None), None);
+        assert_eq!(take_current(&mut active, old, Some(Phase::Asking)), None);
         assert_eq!(active, Some(playing));
-        let new = Session::ask(SECOND, false, None);
+        let new = Session { request: 2, ..old };
         active = Some(new);
-        assert_eq!(retire_stream(&mut active, old, None, Some(Phase::Ready)), None);
+        assert_eq!(take_current(&mut active, old, None), None);
         assert_eq!(active, Some(new));
-        assert_eq!(retire_stream(&mut active, new, Some(Phase::Asking), None), Some(new));
+        assert_eq!(take_current(&mut active, new, Some(Phase::Asking)), Some(new));
     }
 
     #[test]
     fn empty_elevated_stream_keeps_waiting_for_phone_consent() {
-        let request = Session::ask(SECOND, false, None);
+        let request = Session { device: SECOND, request: 1, phase: Phase::Asking, quiet: false };
         let mut active = Some(request);
-        assert_eq!(retire_stream(&mut active, request, Some(Phase::Playing), Some(Phase::Ready)), None);
+        assert_eq!(take_current(&mut active, request, Some(Phase::Playing)), None);
         assert_eq!(active, Some(request));
         // The fallback capture can start on the same request.
-        let playing = Session { phase: Phase::Playing, calls_armed: true, ..request };
-        active = Some(playing);
+        let playing = Session { phase: Phase::Playing, ..request };
+        assert!(replace_current(&mut active, request, Some(playing)));
         assert_eq!(state_for(active, &SECOND), "playing");
-        assert_eq!(
-            retire_stream(&mut active, request, Some(Phase::Playing), Some(Phase::Ready)),
-            Some(playing)
-        );
+        assert_eq!(take_current(&mut active, request, Some(Phase::Playing)), Some(playing));
     }
 
     #[test]
@@ -858,6 +562,7 @@ mod tests {
                 battery: None,
                 power: PowerLevel::Basic,
                 reconnect: true,
+                removed_by_peer: false,
                 proximity: None,
             });
             state.matrices.insert(
@@ -895,68 +600,58 @@ mod tests {
 
     #[test]
     fn each_phone_shows_only_its_own_sound_state() {
-        for (phase, expected) in
-            [(Phase::Asking, "asking"), (Phase::Playing, "playing"), (Phase::Ready, "ready")]
-        {
-            let first =
-                Session { phase, calls_armed: phase != Phase::Asking, ..Session::ask(FIRST, false, None) };
-            let second = Session { device: SECOND, ..first };
+        for phase in [Phase::Asking, Phase::Playing] {
+            let first = Session { device: FIRST, request: 0, phase, quiet: false };
+            let second = Session { device: SECOND, request: 1, phase, quiet: false };
             assert_eq!(state_for(Some(first), &SECOND), "off");
             assert_eq!(state_for(Some(second), &FIRST), "off");
+            let expected = if phase == Phase::Asking { "asking" } else { "playing" };
             assert_eq!(state_for(Some(second), &SECOND), expected);
         }
         assert_eq!(state_for(None, &SECOND), "off");
     }
 
     #[test]
-    fn old_phone_callbacks_and_stop_do_not_clear_the_selected_phone() {
-        let first = Session { phase: Phase::Playing, calls_armed: true, ..Session::ask(FIRST, false, None) };
-        let second = Session::ask(SECOND, false, None);
-        let mut active = Some(second);
-        assert_eq!(retire_stream(&mut active, first, None, None), None);
-        assert_eq!(active, Some(second));
-        let playing = Session { phase: Phase::Playing, calls_armed: true, ..second };
-        active = Some(playing);
-        assert_eq!(state_for(active, &SECOND), "playing");
-        assert_eq!(retire_stream(&mut active, second, None, None), Some(playing));
-        assert_eq!(active, None);
-    }
-
-    #[test]
-    fn switching_back_does_not_accept_callbacks_from_the_old_request() {
-        let old = Session::ask(FIRST, false, None);
-        let new = Session::ask(FIRST, false, None);
-        let mut active = Some(new);
-        // A late error, end-of-stream, or timeout from the earlier request.
-        assert_eq!(retire_stream(&mut active, old, None, None), None);
-        assert_eq!(active, Some(new));
-    }
-
-    #[test]
     fn app_windows_quiet_request_shows_nothing_until_the_sound_plays() {
         // The phone doesn't ask its user for app windows' sound (#1061), so
         // Home doesn't say to allow it, and turning it on there asks again.
-        let quiet = Session::ask(SECOND, true, None);
+        let quiet = Session { device: SECOND, request: 1, phase: Phase::Asking, quiet: true };
         assert!(quiet.waiting_quietly());
         assert_eq!(state_for(Some(quiet), &SECOND), "off");
         let playing = Session { phase: Phase::Playing, ..quiet };
         assert!(!playing.waiting_quietly());
         assert_eq!(state_for(Some(playing), &SECOND), "playing");
         // Turned on here, it may ask: that shows.
-        let asked = Session { for_apps: false, ..quiet };
+        let asked = Session { quiet: false, ..quiet };
         assert!(!asked.waiting_quietly());
         assert_eq!(state_for(Some(asked), &SECOND), "asking");
     }
 
     #[test]
-    fn capture_status_is_only_visible_for_the_playing_phone() {
-        let request = Session::ask(FIRST, false, None);
-        let playing = Session { phase: Phase::Playing, capture: "copy", ..request };
-        assert_eq!(capture_for(None, &FIRST), "");
-        assert_eq!(capture_for(Some(request), &FIRST), "");
-        assert_eq!(capture_for(Some(playing), &SECOND), "");
-        assert_eq!(capture_for(Some(playing), &FIRST), "copy");
-        assert_eq!(capture_for(Some(Session { capture: "", ..playing }), &FIRST), "");
+    fn old_phone_callbacks_and_stop_do_not_clear_the_selected_phone() {
+        let first = Session { device: FIRST, request: 0, phase: Phase::Playing, quiet: false };
+        let second = Session { device: SECOND, request: 1, phase: Phase::Asking, quiet: false };
+        let mut active = Some(second);
+        assert!(!replace_current(&mut active, first, None));
+        assert!(!replace_current(&mut active, first, Some(first)));
+        assert_eq!(active, Some(second));
+        let playing = Session { phase: Phase::Playing, ..second };
+        assert!(replace_current(&mut active, second, Some(playing)));
+        assert_eq!(state_for(active, &SECOND), "playing");
+        assert!(replace_current(&mut active, second, None));
+        assert_eq!(active, None);
+    }
+
+    #[test]
+    fn switching_back_does_not_accept_callbacks_from_the_old_request() {
+        let old = Session { device: FIRST, request: 0, phase: Phase::Asking, quiet: false };
+        let new = Session { request: 2, ..old };
+        let mut active = Some(new);
+        // A late error, end-of-stream, or timeout from the earlier request.
+        assert!(!replace_current(&mut active, old, None));
+        // A late audio format must not mark the new request as playing.
+        assert!(!replace_current(&mut active, old, Some(Session { phase: Phase::Playing, ..old })));
+        assert_eq!(active, Some(new));
     }
 
     #[test]

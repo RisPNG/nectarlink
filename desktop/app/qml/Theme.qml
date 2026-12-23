@@ -11,37 +11,56 @@ import app.nectarlink
 QtObject {
     id: theme
 
-    readonly property bool hive: Preferences.theme === "hive"
-    readonly property bool graphite: Preferences.theme === "graphite"
-    readonly property bool glass: Preferences.theme === "glass" || Preferences.theme === "blurry"
+    // Windows' high contrast theme, while one is on (else null). It replaces
+    // the picked theme's colors with its own few, with Graphite's hairlines
+    // round every card and button, no transparency and plain type.
+    readonly property var contrast: Appearance.contrastColors !== "" ? JSON.parse(Appearance.contrastColors) : null
+    readonly property var contrastPalette: contrast ? {
+        primary: contrast.highlight, onPrimary: contrast.highlightText,
+        primaryContainer: contrast.highlight, onPrimaryContainer: contrast.highlightText,
+        secondaryContainer: contrast.window, onSecondaryContainer: contrast.text,
+        surface: contrast.window, surfaceContainerLow: contrast.window, surfaceContainer: contrast.window,
+        surfaceContainerHigh: contrast.window, surfaceContainerHighest: contrast.window,
+        onSurface: contrast.text, onSurfaceVariant: contrast.text,
+        outline: contrast.text, outlineVariant: contrast.text,
+        success: contrast.text, warning: contrast.text, error: contrast.text, onError: contrast.window
+    } : null
+    readonly property bool hive: !contrast && Preferences.theme === "hive"
+    readonly property bool graphite: contrast !== null || Preferences.theme === "graphite"
+    // Graphite's own type: the serif headings and the mono capitals.
+    readonly property bool graphiteType: graphite && !contrast
+    readonly property bool glass: !contrast && (Preferences.theme === "glass" || Preferences.theme === "blurry")
     // Windows 11 (WinUI 3): Mica, layered cards, 4 px controls, the system accent.
-    readonly property bool fluent: Preferences.theme === "fluent"
+    readonly property bool fluent: !contrast && Preferences.theme === "fluent"
     // Windows' accent ({ light, dark }), or null elsewhere: Fluent then uses its own blue.
-    readonly property var systemAccent: AppController.systemAccent !== ""
-        ? JSON.parse(AppController.systemAccent) : null
-    readonly property bool dark: Preferences.colorMode === "dark"
-                                 || (Preferences.colorMode === "system" && AppController.systemDark)
-    readonly property bool amoled: dark && Preferences.amoled && !fluent && !hive
+    readonly property var systemAccent: Appearance.systemAccent !== ""
+        ? JSON.parse(Appearance.systemAccent) : null
+    readonly property bool dark: contrast ? contrast.dark
+        : (Preferences.colorMode === "dark" || (Preferences.colorMode === "system" && Appearance.systemDark))
+    // Bloom in light mode: the page takes the deeper tone and the cards the
+    // light one, so a card, and a tile on it, stand out (see "Component colors").
+    readonly property bool bloomLight: !hive && !graphite && !glass && !fluent && !dark
+    readonly property bool amoled: !contrast && dark && Preferences.amoled && !fluent && !hive
         && (graphite || Preferences.seed === "black")
     // Hive dark with Pure black on: its own warm black ramp (tokens.json
     // "combBlack") rather than the cool one above, with hairlines in place
     // of glow.
     readonly property bool hiveAmoled: hive && dark && Preferences.amoled
-    readonly property bool reduceMotion: AppController.reduceMotion
+    readonly property bool reduceMotion: Appearance.reduceMotion
     // Whether the window asks Windows 11 for its backdrop. Glass is
     // translucent by design and always has its Acrylic, AMOLED included;
     // Fluent shows the one picked for it; Bloom and Graphite follow the Mica
     // switch unless pure black covers it; Hive keeps its own fixed colors.
-    readonly property bool backdropWanted: !hive
+    readonly property bool backdropWanted: !hive && !contrast
         && (glass || (fluent ? Preferences.fluentBackdrop !== "none" : (Preferences.backdrop && !amoled)))
     // The Mica switch in Settings: only for the themes it controls.
-    readonly property bool micaSwitchShown: !hive && !glass && !fluent
+    readonly property bool micaSwitchShown: !hive && !glass && !fluent && !contrast
 
     // ---- Hive's comb ----
     readonly property var comb: Tokens.data.themes.hive.comb
     // Breathes and pulses: the user's setting, never with reduced motion or
     // battery saver (it holds still then).
-    readonly property bool combMotion: hive && Preferences.combMotion && !reduceMotion && !AppController.powerSaver
+    readonly property bool combMotion: hive && Preferences.combMotion && !reduceMotion && !Appearance.powerSaver
                                        && !softwareRendering
     // Windows draws without a graphics driver (the main window says so):
     // every animated frame then costs CPU, so the comb keeps still.
@@ -74,8 +93,8 @@ QtObject {
     readonly property var bloomSeeds: Tokens.data.themes.bloom.seeds
     // Colors made from the desktop wallpaper (or null until they're known),
     // in the shape of a preset seed.
-    readonly property var wallpaperSeed: AppController.wallpaperColors !== ""
-        ? JSON.parse(AppController.wallpaperColors) : null
+    readonly property var wallpaperSeed: Appearance.wallpaperColors !== ""
+        ? JSON.parse(Appearance.wallpaperColors) : null
     // Material You color scheme extracted from the currently playing media artwork.
     readonly property var artworkSeed: {
         if (MediaList.activeColors === "")
@@ -89,8 +108,8 @@ QtObject {
     readonly property bool isArtworkSeed: Preferences.seed === "artwork"
     readonly property bool ambientBlurActive: glass
     // Material You color schemes from paired phones (`[{ id, key, name, label, hasAccent, scheme }]`).
-    readonly property var phoneSeeds: AppController.phoneColors !== ""
-        ? JSON.parse(AppController.phoneColors) : []
+    readonly property var phoneSeeds: Appearance.phoneColors !== ""
+        ? JSON.parse(Appearance.phoneColors) : []
     readonly property bool isPhoneSeed: Preferences.seed === "phone" || Preferences.seed.startsWith("phone:")
     readonly property var activePhoneSeed: {
         if (!isPhoneSeed)
@@ -129,14 +148,15 @@ QtObject {
         : (seed === "phone" || seed.startsWith("phone:"))
           ? activePhoneSeed
           : (seed === "wallpaper" ? wallpaperSeed : bloomSeeds[seed])
-    readonly property var palette: hive
+    readonly property var palette: contrast ? contrastPalette : hive
         ? Tokens.data.themes.hive.variants[dark ? (hiveAmoled ? "combBlack" : "comb") : "wax"]
         : (graphite
             ? Tokens.data.themes.graphite.variants[dark ? "slate" : "paper"]
             : (fluent
                 ? Tokens.data.themes.fluent.variants[dark ? "dark" : "light"]
                 : seedColors[dark ? "dark" : "light"]))
-    readonly property var status: graphite || hive || fluent ? palette : Tokens.data.themes.bloom.status[dark ? "dark" : "light"]
+    // By the palette itself, which may be the last theme's for a moment.
+    readonly property var status: palette.warning ? palette : Tokens.data.themes.bloom.status[dark ? "dark" : "light"]
 
     // ---- Color roles ----
     readonly property color primary: fluent && systemAccent ? systemAccent[dark ? "dark" : "light"] : palette.primary
@@ -144,13 +164,18 @@ QtObject {
     // The accent as the dark variant draws it, for surfaces that stay dark
     // in light mode (the Island's pill): the light variant's deep accent
     // barely shows on near-black.
-    readonly property var darkPalette: hive
+    readonly property var darkPalette: contrast ? contrastPalette : hive
         ? Tokens.data.themes.hive.variants.comb
         : (graphite
             ? Tokens.data.themes.graphite.variants.slate
             : (fluent ? Tokens.data.themes.fluent.variants.dark : seedColors.dark))
     readonly property color primaryOnDark: fluent && systemAccent ? systemAccent.dark : darkPalette.primary
     readonly property color primaryContentOnDark: darkPalette.onPrimary
+    // Drawn on pictures and video, which stay dark in every theme: the fill
+    // of a bar, its ink, and an error or a recording (primaryOnDark is on).
+    readonly property color overlayFill: Qt.rgba(0, 0, 0, 0.68)
+    readonly property color overlayInk: "#FFFFFF"
+    readonly property color errorOnDark: darkPalette.error || Tokens.data.themes.bloom.status.dark.error
     // Fluent: a light wash of the accent, so it follows the system accent too.
     readonly property color primaryContainer: fluent
         ? Qt.tint(palette.surfaceContainer, Qt.rgba(primary.r, primary.g, primary.b, dark ? 0.18 : 0.12))
@@ -210,10 +235,16 @@ QtObject {
                 ))
             : (amoled
                 ? Qt.tint(surfaceContainer, Qt.rgba(primaryContainer.r, primaryContainer.g, primaryContainer.b, 0.08))
-                : Qt.tint(
-                    surfaceContainer,
-                    Qt.rgba(primaryContainer.r, primaryContainer.g, primaryContainer.b, isPhoneSeed ? (dark ? 0.28 : 0.36) : (dark ? 0.16 : 0.22))
-                )))
+                : (bloomLight ? surface : tonedSurface)))
+    // Bloom's surface with a touch of the seed: cards in the dark, the page
+    // in the light.
+    readonly property color tonedSurface: Qt.tint(
+        surfaceContainer,
+        Qt.rgba(primaryContainer.r, primaryContainer.g, primaryContainer.b, isPhoneSeed ? (dark ? 0.28 : 0.36) : (dark ? 0.16 : 0.22)))
+    // What a filled box straight on the page (a search field, a bubble that
+    // came in, a row under the pointer) is drawn in: `fill` where that stands
+    // out, and the cards' light tone on Bloom's deeper light page.
+    function pageFill(fill) { return bloomLight ? surface : fill }
     // Hive: a faint honey edge, like wax around a cell.
     readonly property color cardBorder: fluent
         ? (dark ? Qt.rgba(0, 0, 0, 0.10) : Qt.rgba(0, 0, 0, 0.059))
@@ -234,12 +265,19 @@ QtObject {
                 Qt.rgba(1, 1, 1, dark ? (amoled ? 0.07 : 0.095) : 0.54),
                 Qt.rgba(primary.r, primary.g, primary.b, dark ? 0.07 : 0.05)
             )
-            : (amoled
+            : (bloomLight ? secondaryContainer
+                : amoled
                 ? Qt.tint(surfaceContainerHigh, Qt.rgba(primaryContainer.r, primaryContainer.g, primaryContainer.b, 0.10))
                 : Qt.tint(
                     surfaceContainerHigh,
-                    Qt.rgba(primaryContainer.r, primaryContainer.g, primaryContainer.b, isPhoneSeed ? (dark ? 0.32 : 0.42) : (dark ? 0.18 : 0.24))
+                    Qt.rgba(primaryContainer.r, primaryContainer.g, primaryContainer.b, isPhoneSeed ? 0.32 : 0.18)
                 )))
+    // Home keeps its own look in Bloom's light mode: toned cards on the light
+    // page (MainWindow, "pages"), and tiles a step deeper than the cards.
+    readonly property color homeCardColor: bloomLight ? tonedSurface : cardColor
+    readonly property color homeTileColor: bloomLight
+        ? Qt.tint(surfaceContainerHigh, Qt.rgba(primaryContainer.r, primaryContainer.g, primaryContainer.b, isPhoneSeed ? 0.42 : 0.24))
+        : tileColor
     readonly property color heroColor: fluent ? cardColor
         : hive
         ? Qt.tint(surface, Qt.rgba(primaryContainer.r, primaryContainer.g, primaryContainer.b,
@@ -348,10 +386,13 @@ QtObject {
     readonly property bool fontPicked: pickedFont !== ""
     readonly property string fontUi: fontPicked ? pickedFont : (fluent ? fluentText : "Figtree")
     readonly property string fontDisplay: fontPicked ? pickedFont
-        : (graphite ? "Instrument Serif" : (fluent ? fluentDisplay : "Figtree"))
+        : (graphiteType ? "Instrument Serif" : (fluent ? fluentDisplay : "Figtree"))
     readonly property string fontMono: "Space Mono"
-    // Graphite's labels: mono, unless a font is picked.
-    readonly property string fontLabel: graphite && !fontPicked ? fontMono : fontUi
+    // Graphite's capitals (Txt, "overline"): mono, unless a font is picked.
+    // Space Mono has no Arabic, Chinese, Japanese or Korean, where a stand-in
+    // drew thin typewriter letters, and capitals mean nothing there.
+    readonly property bool monoLabels: graphiteType && !arabic && !cjk
+    readonly property string fontLabel: monoLabels && !fontPicked ? fontMono : fontUi
     // Fonts with a weight axis that Txt sets to its exact weight.
     function variableFont(family) {
         return family === "Figtree" || family.startsWith("Segoe UI Variable")
@@ -470,16 +511,18 @@ QtObject {
     }
 
     // ---- Motion ----
-    // QML springs take a strength and a damping ratio; these are tuned to
-    // match the token springs (standard / snappy).
-    readonly property real springStandard: 3.6
-    readonly property real dampingStandard: 0.32
-    readonly property real springSnappy: 5.6
-    readonly property real dampingSnappy: 0.34
+    // The token springs ({ stiffness, damping }), for MotionSpring: it moves on
+    // every frame along the exact curve, where Qt's SpringAnimation steps in
+    // whole 16 ms ticks.
+    readonly property var springGentle: Tokens.data.motion.spring.gentle
+    readonly property var springStandard: Tokens.data.motion.spring.standard
+    readonly property var springSnappy: Tokens.data.motion.spring.snappy
+    // Three lengths are enough: small (a press, a fade out), medium (a sheet
+    // in, a pop) and large (something crossing the window).
     readonly property int fadeFast: Tokens.data.motion.fade.fast
     readonly property int fadeNormal: Tokens.data.motion.fade.normal
+    readonly property int moveLarge: 240
     // Fluent controls don't move or shrink: they change fill.
-    readonly property real hoverLift: reduceMotion || fluent ? 0 : Tokens.data.motion.hoverLift
     readonly property real pressScale: reduceMotion || fluent ? 1 : Tokens.data.motion.pressScale
     // Windows uses the arrow over controls; the hand is for links.
     readonly property int controlCursor: fluent ? Qt.ArrowCursor : Qt.PointingHandCursor

@@ -170,8 +170,7 @@ object BankingPause {
         )
     }
 
-    /** The banking apps the user chose, by package. */
-    /** The apps chosen; none in a build without banking pause (`BuildConfig.BANKING_PAUSE`). */
+    /** The banking apps the user chose, by package; none in a build without banking pause (`BuildConfig.BANKING_PAUSE`). */
     fun apps(context: Context): Set<String> =
         if (!BuildConfig.BANKING_PAUSE) emptySet() else prefs(context).getStringSet(APPS, emptySet()).orEmpty().toSet()
 
@@ -566,7 +565,7 @@ object BankingPause {
     /** The notification's Turn back on. */
     class ResumeReceiver : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action == ACTION_RESUME) resume(context.applicationContext)
+            if (intent.action == ACTION_RESUME && !app.nectarlink.android.mirror.PcInput.answeredByPc(context)) resume(context.applicationContext)
         }
     }
 }

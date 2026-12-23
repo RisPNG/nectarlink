@@ -19,8 +19,9 @@ use sha2::{Digest, Sha256};
 
 use super::{health, send};
 
-/// Zero bits the daily count's proof needs: a few milliseconds.
-pub const PROOF_BITS: u32 = 16;
+/// Zero bits the daily count's proof needs: a few milliseconds. Fewer in
+/// tests, which run unoptimized.
+pub const PROOF_BITS: u32 = if cfg!(test) { 8 } else { 16 };
 const FILE: &str = "count.json";
 /// Where the install's count ID is kept, beside [`FILE`].
 const ID_FILE: &str = "count-id";
@@ -189,7 +190,8 @@ mod tests {
         let hash: String = Sha256::digest(body.as_bytes()).iter().map(|b| format!("{b:02x}")).collect();
         let (t, n) = proof.split_once('.').unwrap();
         let digest = Sha256::digest(format!("{hash}|{t}|{n}").as_bytes());
-        assert!(digest[0] == 0 && digest[1] == 0);
+        let first = u32::from_be_bytes([digest[0], digest[1], digest[2], digest[3]]);
+        assert!(first.leading_zeros() >= PROOF_BITS);
 
         sent(dir.path(), now);
         assert!(due(dir.path(), &install(), now + 60).is_none());

@@ -147,11 +147,13 @@ https://github.com/user-attachments/assets/8561261f-bf59-4257-85b5-9ecde4827dd8
 - **Your PC's screen on the phone**, with control from the phone.
 - **Deck**: a Stream Deck style grid of buttons for the PC (media, shortcuts,
   apps, OBS Studio, commands), with live volume and mute.
+- **Your PC in your pocket**: look through the PC's folders and download from
+  them, on the devices you turn it on for. Read only.
 - **Lock, sleep and wake** the PC.
 
 **Camera and sound**
 - **Phone as a webcam** in Zoom, Teams, Meet, OBS and the Camera app.
-- **Continuity Camera**: take a photo or scan a document with the phone and
+- **Take photo and Scan document**: take a photo or scan a document with the phone and
   have it on the PC's clipboard.
 - **Phone as a speaker** for the PC's sound, and a **voice recorder** that
   saves straight to the PC.
@@ -175,7 +177,7 @@ in light and dark. In English, German, Turkish, Simplified Chinese, Traditional 
 | Pairing & mutual TLS | Yes | Yes | Yes |
 | Files & folder transfer | Yes | Yes | Yes |
 | Photos browser & download | Yes | Yes | Yes |
-| Continuity Camera | Yes | Yes | Yes |
+| Take photo and Scan document | Yes | Yes | Yes |
 | Calls & SMS viewer | Yes | Yes | Yes |
 | Phone quick toggles & volume | Yes | Yes | Yes |
 | Clipboard text & image sync | Yes | Yes | Yes (two-way text, incoming photo) |
@@ -194,8 +196,9 @@ in light and dark. In English, German, Turkish, Simplified Chinese, Traditional 
   with device keys exchanged when you pair. Keys are protected by Windows DPAPI,
   the macOS Keychain and the Android Keystore. On Linux, for now, only by file permissions.
 - **You decide what's shared.** Each paired device has its own feature
-  switches. Remote control of the PC, shell commands and phone storage are off
-  until you allow them.
+  switches, and on the phone you choose what each PC can use: texts, calls,
+  photos, the screen, the camera and more. Remote control of the PC, shell
+  commands, the PC's folders and phone storage are off until you allow them.
 - **The only internet traffic** is the update check against GitHub (which you
   can turn off), an optional daily count, problem reports you choose to send, and, if you turn it on,
   **Connect over mobile data**, which relays encrypted traffic it can't read.
@@ -394,7 +397,7 @@ A build from a commit between nightlies isn't in the cache and still builds loca
 - [Technical documentation](docs/technical/README.md): architecture, security model, protocol, storage, performance and builds
 - [Protocol v0](docs/protocol/v0.md) and the [capability registry](docs/protocol/capabilities.md)
 - [Architecture decision records](docs/adr) and the [design system](docs/design/README.md)
-- [Project plan and roadmap](docs/PLAN.md)
+- [Original plan, October 2026](docs/PLAN.md) (history)
 
 ## Questions and ideas
 

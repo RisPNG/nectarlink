@@ -131,7 +131,10 @@ class CoreStateEventsTest {
                 wifi = true,
                 bluetooth = false,
                 location = null,
-                keepSoundOnPhone = null,
+                ringVolume = 40u,
+                notificationVolume = 40u,
+                alarmVolume = 90u,
+                autoBrightness = null,
             ),
         ),
         Event.Mirroring(PC, 1u, true),
@@ -162,7 +165,7 @@ class CoreStateEventsTest {
         Event.RemoteRing(PC, true),
         Event.Discovered(DiscoveredDevice("n", "Nearby")),
         Event.DiscoveryExpired("n"),
-        Event.PairingCode("n", "123456"),
+        Event.PairingCode("n", "123456", DeviceInfo("Nearby", DeviceKind.DESKTOP, "windows", "1", null, null), false),
         Event.Paired(paired("n", "Nearby", DeviceKind.DESKTOP, 40)),
         Event.PairingFailed(PairingFailure.Expired),
         Event.Capabilities(PC, listOf(Feature("files.send", FeatureStatus.Available))),
@@ -171,6 +174,7 @@ class CoreStateEventsTest {
         Event.Proximity(PC, proximityView),
         Event.WakeInfoChanged(PC, true),
         Event.ReconnectChanged(PC, false),
+        Event.RemovedByPeer(PC, true),
         Event.DeckLayout(PC, DeckLayout(emptyList())),
         Event.DeckState(PC, deckState),
         Event.StorageRequested(PC),
@@ -185,7 +189,7 @@ class CoreStateEventsTest {
         val covered = (quiet + shown).map { it.javaClass.simpleName }
         assertEquals("each kind once", covered.size, covered.toSet().size)
         assertEquals(kinds, covered.toSet())
-        assertEquals(57, kinds.size)
+        assertEquals(58, kinds.size)
     }
 
     @Test
@@ -255,7 +259,6 @@ class CoreStateEventsTest {
                 micRequestFrom = PC,
                 keyboardFromPc = setOf(PC, PHONE),
             )
-        assertEquals(listOf(PC), state.connectedOrder)
 
         val removed = state.reduce(Event.DeviceRemoved(PC))
         assertEquals(listOf(PHONE), removed.devices.map { it.id })
@@ -268,7 +271,6 @@ class CoreStateEventsTest {
         assertEquals(setOf(PHONE), removed.keyboardFromPc)
         assertTrue(removed.proximitySettings.isEmpty())
         assertTrue(removed.proximity.isEmpty())
-        assertTrue(removed.connectedOrder.isEmpty())
     }
 
     @Test
@@ -287,12 +289,10 @@ class CoreStateEventsTest {
         assertFalse(gone.device(PC)!!.online)
         assertTrue(gone.keyboardFromPc.isEmpty())
         assertNull(gone.micRequestFrom)
-        assertTrue(gone.connectedOrder.isEmpty())
 
         // Coming online ends a wake.
         val back = gone.withWakeState(PC, WakeState.Waking).reduce(Event.LinkChanged(PC, online()))
         assertEquals(WakeState.Idle, back.device(PC)!!.wakeState)
-        assertEquals(listOf(PC), back.connectedOrder)
     }
 
     @Test
@@ -365,11 +365,27 @@ class CoreStateEventsTest {
         assertTrue(state.reduce(Event.DiscoveryExpired("n")).discovered.isEmpty())
 
         assertSame("not shown when nobody's pairing", state, state.reduce(Event.PairingFailed(PairingFailure.Rejected)))
-        state = state.copy(pairing = PairingState.Connecting("n")).reduce(Event.PairingCode("n", "123456"))
-        assertEquals(PairingState.Comparing("n", "123456"), state.pairing)
+        state = state.copy(pairing = PairingState.Connecting("n")).reduce(Event.PairingCode("n", "123456", DeviceInfo("Nearby", DeviceKind.DESKTOP, "windows", "1", null, null), false))
+        assertEquals(PairingState.Comparing("n", "123456", "Nearby", DeviceKind.DESKTOP), state.pairing)
         assertEquals(PairingState.Failed(PairingFailure.Declined), state.reduce(Event.PairingFailed(PairingFailure.Declined)).pairing)
         state = state.reduce(Event.Paired(paired("n", "Nearby", DeviceKind.DESKTOP, 40)))
-        assertEquals(PairingState.Paired("Nearby"), state.pairing)
+        assertEquals(PairingState.Paired("Nearby", DeviceKind.DESKTOP), state.pairing)
+    }
+
+    @Test
+    fun aDeviceThatAsksToPairDoesntReplaceWhatTheScreenShows() {
+        val tablet = DeviceInfo("Tab", DeviceKind.TABLET, "android", "16", null, null)
+        val asked = CoreState().reduce(Event.PairingCode("t", "654321", tablet, true))
+        assertEquals("the scanner stays", PairingState.Idle, asked.pairing)
+        assertEquals(PairingAsk("t", "654321", "Tab", DeviceKind.TABLET), asked.pairingAsk)
+
+        // Its end goes unseen; an expired QR code isn't its end.
+        val over = asked.reduce(Event.PairingFailed(PairingFailure.Declined))
+        assertEquals(PairingState.Idle, over.pairing)
+        assertNull(over.pairingAsk)
+        assertEquals(asked, asked.reduce(Event.PairingFailed(PairingFailure.Expired)))
+        // Pairing with another device in the meantime ends it too.
+        assertNull(asked.reduce(Event.Paired(paired("n", "Nearby", DeviceKind.DESKTOP, 40))).pairingAsk)
     }
 
     @Test

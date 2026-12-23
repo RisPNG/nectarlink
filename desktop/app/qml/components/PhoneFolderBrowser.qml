@@ -99,6 +99,7 @@ Item {
                             anchors.verticalCenter: parent.verticalCenter
                             text: crumb.modelData.name.length > 0 ? crumb.modelData.name : qsTr("Phone")
                             iconPath: crumb.index === 0 ? Icons.phone : ""
+                            verbatim: true
                             selected: crumb.last
                             interactive: !crumb.last && !browser.loading
                             onClicked: browser.openFolder(crumb.modelData.path)
@@ -135,7 +136,7 @@ Item {
                 wrapMode: Text.WordWrap
                 role: "body"
                 text: browser.status === "off" ? qsTr("Allow this PC to browse files in the NectarLink app on the phone, then try again.")
-                    : browser.status === "unsupported" ? qsTr("Grant access to files in the NectarLink app on the phone, then try again.")
+                    : browser.status === "unsupported" ? qsTr("Allow access to files in the NectarLink app on the phone, then try again.")
                     : browser.status === "offline" ? qsTr("The phone isn't connected.")
                     : qsTr("Couldn't open this folder.")
             }

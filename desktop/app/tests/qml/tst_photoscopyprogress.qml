@@ -38,11 +38,11 @@ Item {
         when: windowShown
 
         property bool savedReduceMotion: false
-        function initTestCase() { savedReduceMotion = AppController.reduceMotion }
-        function cleanupTestCase() { AppController.reduceMotion = savedReduceMotion }
+        function initTestCase() { savedReduceMotion = Appearance.reduceMotion }
+        function cleanupTestCase() { Appearance.reduceMotion = savedReduceMotion }
 
         function init() {
-            AppController.reduceMotion = true
+            Appearance.reduceMotion = true
             Photos.fill(3)
             Photos.saving = false
             Photos.downloadProgress = "{}"
@@ -107,7 +107,7 @@ Item {
 
             // Clicking "Show files" invokes Photos.showDownloadedFiles() without closing the card.
             // The card grows to fit its new rows first; a click before that misses.
-            waitForRendering(card)
+            waitForRendering(card, 500)
             tryVerify(() => showBtn.width > 0
                 && showBtn.mapToItem(card, 0, showBtn.height).y <= card.height)
             mouseClick(showBtn)

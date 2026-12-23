@@ -101,6 +101,9 @@ object NectarIcons {
     @DrawableRes val Lock: Int = R.drawable.ic_lock
     @DrawableRes val Window: Int = R.drawable.ic_web_asset
     @DrawableRes val Camera: Int = R.drawable.ic_photo_camera
+    @DrawableRes val CameraSwitch: Int = R.drawable.ic_cameraswitch
+    @DrawableRes val Flashlight: Int = R.drawable.ic_flashlight
+    @DrawableRes val FlashlightFilled: Int = R.drawable.ic_flashlight_filled
     @DrawableRes val Keyboard: Int = R.drawable.ic_keyboard
     @DrawableRes val KeyboardFilled: Int = R.drawable.ic_keyboard_filled
     @DrawableRes val Language: Int = R.drawable.ic_language
@@ -127,6 +130,7 @@ object NectarIcons {
     @DrawableRes val Backspace: Int = R.drawable.ic_backspace
     @DrawableRes val Fullscreen: Int = R.drawable.ic_fullscreen
     @DrawableRes val FullscreenExit: Int = R.drawable.ic_fullscreen_exit
+    @DrawableRes val ScreenRotation: Int = R.drawable.ic_screen_rotation
     @DrawableRes val ArrowLeft: Int = R.drawable.ic_arrow_left
     @DrawableRes val ArrowUp: Int = R.drawable.ic_arrow_up
     @DrawableRes val ArrowDown: Int = R.drawable.ic_arrow_down
@@ -135,6 +139,7 @@ object NectarIcons {
     // ---- Home cards & Edit Home (opsz 20) ----
     @DrawableRes val Edit: Int = R.drawable.ic_edit
     @DrawableRes val Redo: Int = R.drawable.ic_redo
+    @DrawableRes val Checklist: Int = R.drawable.ic_checklist
     @DrawableRes val DragIndicator: Int = R.drawable.ic_drag_indicator
     @DrawableRes val VisibilityOff: Int = R.drawable.ic_visibility_off
     @DrawableRes val Tune: Int = R.drawable.ic_tune
@@ -225,6 +230,10 @@ object NectarIcons {
         active -> MicFilled
         else -> Mic
     }
+
+    /** The camera's torch: filled while it's on. */
+    @DrawableRes
+    fun forTorch(on: Boolean): Int = if (on) FlashlightFilled else Flashlight
 
     /** Ring PC toggle: active filled ringing bell while ringing, outlined bell at rest. */
     @DrawableRes

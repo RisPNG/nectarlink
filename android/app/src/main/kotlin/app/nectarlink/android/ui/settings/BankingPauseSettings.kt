@@ -7,7 +7,6 @@ import android.content.pm.PackageManager
 import android.provider.Settings
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,15 +20,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import app.nectarlink.android.ui.kit.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import app.nectarlink.android.ui.kit.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import app.nectarlink.android.ui.kit.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -59,7 +58,6 @@ import app.nectarlink.android.banking.BankingServiceChoice
 import app.nectarlink.android.banking.BankingServiceChoices
 import app.nectarlink.android.banking.OpenWithPauseActivity
 import app.nectarlink.android.elevated.Elevated
-import app.nectarlink.android.ui.Disclosures
 import app.nectarlink.android.ui.Preferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -123,11 +121,12 @@ internal fun BankingPauseAccess(hideElevated: Boolean = false) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            // Play: what seeing the app in front means, before anything asks for usage access.
-            OutlinedButton(onClick = { Disclosures.before(context, Disclosures.Kind.UsageAccess) { picking = true } }) {
+            OutlinedButton(onClick = { picking = true }) {
                 Text(stringResource(R.string.banking_choose))
             }
         }
+        // Play: what seeing the app in front means, beside the buttons that lead to usage access.
+        if (BuildConfig.PLAY && !usage) Note(stringResource(R.string.disclosure_usage_text))
 
         if (chosen.isNotEmpty()) {
             when {
@@ -135,11 +134,9 @@ internal fun BankingPauseAccess(hideElevated: Boolean = false) {
                 !usage -> Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                     Note(stringResource(R.string.banking_needs_usage), Modifier.weight(1f).padding(end = 12.dp))
                     Button(onClick = {
-                        Disclosures.before(context, Disclosures.Kind.UsageAccess) {
-                            // Through Elevated when it's running, else Android's own page.
-                            if (!Elevated.grantUsageAccess()) openUsageAccessSettings(context)
-                            refreshUsageAccess()
-                        }
+                        // Through Elevated when it's running, else Android's own page.
+                        if (!Elevated.grantUsageAccess()) openUsageAccessSettings(context)
+                        refreshUsageAccess()
                     }) { Text(stringResource(R.string.action_allow)) }
                 }
                 paused -> Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
@@ -395,7 +392,10 @@ private fun AppPicker(initial: Set<String>, onDone: (Set<String>) -> Unit, onCan
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { selected = if (on) selected - app.pkg else selected + app.pkg }
+                                .toggleable(value = on, role = Role.Checkbox) { now ->
+                                    selected = if (now) selected + app.pkg else selected - app.pkg
+                                }
+                                .heightIn(min = 48.dp)
                                 .padding(vertical = 4.dp),
                         ) {
                             Checkbox(checked = on, onCheckedChange = null)

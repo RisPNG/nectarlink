@@ -37,7 +37,7 @@ pub fn seen(channel: Channel, version: &str) {
 pub fn on_event(event: &NodeEvent) {
     let NodeEvent::UpdateHint { device, channel, version } = event else { return };
     let Some(channel) = Channel::parse(channel) else { return };
-    if wanted(crate::updater::channel(), channel, version, crate::version::CURRENT) {
+    if wanted(crate::updater::channel(), channel, version, env!("CARGO_PKG_VERSION")) {
         tracing::info!(from = %device.short(), channel = channel.as_str(), version, "heard of a new build");
         crate::updater::check_soon();
     }

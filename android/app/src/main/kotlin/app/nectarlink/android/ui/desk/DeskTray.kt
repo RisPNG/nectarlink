@@ -40,6 +40,8 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -52,11 +54,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -71,6 +77,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.nectarlink.android.R
@@ -90,7 +97,7 @@ internal const val HOLD_TO_LOCK_MS = 700
 
 /**
  * The one tray (#1219), rising from the bottom on a tap: the song, its
- * transport and the PC's volume; then Remote, Deck and Lock PC; then Night,
+ * transport and the PC's volume; then Remote, Deck and Lock PC; then Night, Tasks,
  * Customize and Exit along the bottom edge. In landscape the song and its
  * controls take the left, the actions the right. With no player (media off,
  * PC asleep with no Wake) it's one column.
@@ -111,6 +118,7 @@ internal fun DeskTrayHost(
     onHolding: (Boolean) -> Unit,
     onHeight: (Int) -> Unit,
     onNight: () -> Unit,
+    onTasks: () -> Unit,
     onCustomize: () -> Unit,
     onExit: () -> Unit,
     onRemote: () -> Unit,
@@ -204,26 +212,24 @@ internal fun DeskTrayHost(
                             }
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        UtilityButton(
-                            icon = NectarIcons.DarkMode,
-                            label = stringResource(R.string.desk_night),
-                            on = night,
-                            stacked = landscape && small,
-                            onClick = onNight,
-                        )
-                        UtilityButton(
-                            icon = NectarIcons.Tune,
-                            label = stringResource(R.string.desk_customize),
-                            stacked = landscape && small,
-                            onClick = onCustomize,
-                        )
-                        UtilityButton(
-                            icon = NectarIcons.Close,
-                            label = stringResource(R.string.desk_leave),
-                            stacked = landscape && small,
-                            onClick = onExit,
-                        )
+                    val dim: @Composable RowScope.() -> Unit = {
+                        UtilityButton(NectarIcons.DarkMode, stringResource(R.string.desk_night), onNight, on = night)
+                    }
+                    val tasks: @Composable RowScope.() -> Unit = {
+                        UtilityButton(NectarIcons.Checklist, stringResource(R.string.desk_tasks), onTasks)
+                    }
+                    val customize: @Composable RowScope.() -> Unit = {
+                        UtilityButton(NectarIcons.Tune, stringResource(R.string.desk_customize), onCustomize)
+                    }
+                    val exit: @Composable RowScope.() -> Unit = {
+                        UtilityButton(NectarIcons.Close, stringResource(R.string.desk_leave), onExit)
+                    }
+                    val buttons = listOf(dim, tasks, customize, exit)
+                    // Four across; large text gets two rows, so the names stay readable.
+                    buttons.chunked(if (LocalDensity.current.fontScale > LARGE_TEXT) 2 else 4).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            row.forEach { button -> button() }
+                        }
                     }
                 }
                 if (two) {
@@ -338,6 +344,7 @@ private fun ColumnScope.Player(
                 Transport(
                     playing = playing,
                     gap = if (landscape && !small) 0.dp else 22.dp,
+                    graphite = look.graphite,
                     onPrevious = {
                         if (summary != null) {
                             core.pcMedia.command(device.id, summary.playerId, MediaAction.PREVIOUS)
@@ -378,22 +385,31 @@ private fun ColumnScope.Player(
 }
 
 @Composable
-private fun Transport(playing: Boolean, gap: Dp, onPrevious: () -> Unit, onPlay: () -> Unit, onNext: () -> Unit) {
-    val look = LocalDeskLook.current
+internal fun Transport(
+    playing: Boolean,
+    gap: Dp,
+    graphite: Boolean,
+    onPrevious: () -> Unit,
+    onPlay: () -> Unit,
+    onNext: () -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(gap)) {
-        RoundIcon(NectarIcons.SkipPrevious, stringResource(R.string.media_previous), 48.dp, 24.dp, null, colors.onSurface, onPrevious)
-        RoundIcon(
-            icon = NectarIcons.forPlayback(playing),
-            description = stringResource(R.string.deck_default_play_pause),
-            size = 56.dp,
-            iconSize = 28.dp,
-            fill = if (look.graphite) colors.onSurface else colors.primaryContainer,
-            tint = if (look.graphite) colors.surface else colors.onPrimaryContainer,
-            onClick = onPlay,
-            square = look.graphite,
-        )
-        RoundIcon(NectarIcons.SkipNext, stringResource(R.string.media_next), 48.dp, 24.dp, null, colors.onSurface, onNext)
+    // Media transport buttons follow playback time (left-to-right), never reading direction (#1600).
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(gap)) {
+            RoundIcon(NectarIcons.SkipPrevious, stringResource(R.string.media_previous), 48.dp, 24.dp, null, colors.onSurface, onPrevious)
+            RoundIcon(
+                icon = NectarIcons.forPlayback(playing),
+                description = stringResource(R.string.deck_default_play_pause),
+                size = 56.dp,
+                iconSize = 32.dp,
+                fill = if (graphite) colors.onSurface else colors.primaryContainer,
+                tint = if (graphite) colors.surface else colors.onPrimaryContainer,
+                onClick = onPlay,
+                square = graphite,
+            )
+            RoundIcon(NectarIcons.SkipNext, stringResource(R.string.media_next), 48.dp, 24.dp, null, colors.onSurface, onNext)
+        }
     }
 }
 
@@ -429,6 +445,25 @@ private fun RoundIcon(
     }
 }
 
+/**
+ * Reports a hold to [onHolding], and its end also when the control leaves the screen with
+ * the finger still on it: the tray stays up, and the pages stay put, only while it's true.
+ */
+@Composable
+internal fun rememberHoldReport(onHolding: (Boolean) -> Unit): (Boolean) -> Unit {
+    val report by rememberUpdatedState(onHolding)
+    val held = remember { booleanArrayOf(false) }
+    DisposableEffect(Unit) {
+        onDispose { if (held[0]) report(false) }
+    }
+    return remember {
+        { on ->
+            held[0] = on
+            report(on)
+        }
+    }
+}
+
 /** Mute, the PC's volume, and its level; the tray stays up while the slider is dragged. */
 @Composable
 private fun Volume(
@@ -444,6 +479,7 @@ private fun Volume(
     var dragging by remember { mutableStateOf<Float?>(null) }
     var lastSent by remember { mutableIntStateOf(-1) }
     val shown = (dragging ?: deck.volume.toFloat()).coerceIn(0f, 100f)
+    val hold = rememberHoldReport(onHolding)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = modifier) {
         RoundIcon(
             icon = NectarIcons.forMute(deck.muted),
@@ -458,7 +494,7 @@ private fun Volume(
         Slider(
             value = shown,
             onValueChange = { v ->
-                if (dragging == null) onHolding(true)
+                if (dragging == null) hold(true)
                 dragging = v
                 val rounded = v.roundToInt()
                 if (rounded != lastSent) {
@@ -469,7 +505,7 @@ private fun Volume(
             onValueChangeFinished = {
                 dragging = null
                 lastSent = -1
-                onHolding(false)
+                hold(false)
                 onTouch()
             },
             valueRange = 0f..100f,
@@ -512,7 +548,7 @@ private fun RowScope.ActionTile(icon: Int, label: String, onClick: () -> Unit) {
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 4.dp, vertical = 6.dp),
     ) {
-        Icon(painterResource(icon), contentDescription = null, tint = colors.onSurface, modifier = Modifier.size(22.dp))
+        Icon(painterResource(icon), contentDescription = null, tint = colors.onSurface, modifier = Modifier.size(24.dp))
         Text(look.caps(label, locale), style = look.label(12.5.sp).copy(color = colors.onSurface), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -523,7 +559,7 @@ private fun RowScope.ActionTile(icon: Int, label: String, onClick: () -> Unit) {
  * its action locks at once (a double tap is never a stray touch).
  */
 @Composable
-private fun RowScope.HoldToLock(onLock: () -> Unit, onLocked: () -> Unit, onHolding: (Boolean) -> Unit) {
+internal fun RowScope.HoldToLock(onLock: () -> Unit, onLocked: () -> Unit, onHolding: (Boolean) -> Unit) {
     val look = LocalDeskLook.current
     val colors = MaterialTheme.colorScheme
     val locale = LocalLocale.current.platformLocale
@@ -558,7 +594,7 @@ private fun RowScope.HoldToLock(onLock: () -> Unit, onLocked: () -> Unit, onHold
         else -> lockLabel
     }
     val currentOnLock by rememberUpdatedState(onLock)
-    val currentOnHolding by rememberUpdatedState(onHolding)
+    val hold = rememberHoldReport(onHolding)
     val lock = {
         currentOnLock()
         locked = true
@@ -574,24 +610,31 @@ private fun RowScope.HoldToLock(onLock: () -> Unit, onLocked: () -> Unit, onHold
             .then(if (look.graphite) Modifier.border(1.dp, colors.outlineVariant, shape) else Modifier)
             .drawBehind {
                 val progress = if (locked) 1f else fill.value
-                if (progress > 0f) drawRect(fillColor, size = size.copy(width = size.width * progress))
+                if (progress > 0f) {
+                    val fillWidth = size.width * progress
+                    val x = DeskDirection.holdFillStartX(size.width, fillWidth, layoutDirection == LayoutDirection.Rtl)
+                    drawRect(fillColor, topLeft = Offset(x, 0f), size = Size(fillWidth, size.height))
+                }
             }
             .pointerInput(Unit) {
                 detectTapGestures(
                     onPress = press@{
                         if (locked) return@press
-                        currentOnHolding(true)
-                        val run = scope.launch {
-                            fill.animateTo(1f, tween(HOLD_TO_LOCK_MS, easing = LinearEasing))
-                            lock()
+                        hold(true)
+                        try {
+                            val run = scope.launch {
+                                fill.animateTo(1f, tween(HOLD_TO_LOCK_MS, easing = LinearEasing))
+                                lock()
+                            }
+                            val released = tryAwaitRelease()
+                            if (run.isActive) {
+                                run.cancel()
+                                scope.launch { fill.animateTo(0f, tween(150)) }
+                                if (released) hint = true
+                            }
+                        } finally {
+                            hold(false)
                         }
-                        val released = tryAwaitRelease()
-                        if (run.isActive) {
-                            run.cancel()
-                            scope.launch { fill.animateTo(0f, tween(150)) }
-                            if (released) hint = true
-                        }
-                        currentOnHolding(false)
                     },
                 )
             }
@@ -606,7 +649,7 @@ private fun RowScope.HoldToLock(onLock: () -> Unit, onLocked: () -> Unit, onHold
             }
             .padding(horizontal = 4.dp, vertical = 6.dp),
     ) {
-        Icon(painterResource(NectarIcons.Lock), contentDescription = null, tint = ink, modifier = Modifier.size(22.dp))
+        Icon(painterResource(NectarIcons.Lock), contentDescription = null, tint = ink, modifier = Modifier.size(24.dp))
         Text(look.caps(label, locale), style = look.label(12.5.sp).copy(color = ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -658,17 +701,19 @@ private fun RowScope.UnlockTile(onUnlock: () -> Unit) {
             }
             .padding(horizontal = 4.dp, vertical = 6.dp),
     ) {
-        Icon(painterResource(NectarIcons.LockOpen), contentDescription = null, tint = ink, modifier = Modifier.size(22.dp))
+        Icon(painterResource(NectarIcons.LockOpen), contentDescription = null, tint = ink, modifier = Modifier.size(24.dp))
         Text(look.caps(label, locale), style = look.label(12.5.sp).copy(color = ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
-/** Night, Customize, Exit: along the bottom edge, quiet until on. */
+/** From this font scale on, four names don't fit side by side. */
+internal const val LARGE_TEXT = 1.3f
+
+/** Night, Tasks, Customize, Exit: along the bottom edge, the icon over its name, quiet until on. */
 @Composable
 private fun RowScope.UtilityButton(
     icon: Int,
     label: String,
-    stacked: Boolean,
     onClick: () -> Unit,
     on: Boolean? = null,
 ) {
@@ -687,33 +732,18 @@ private fun RowScope.UtilityButton(
     } else {
         Modifier.clickable(role = Role.Button, onClick = onClick)
     }
-    val content: @Composable () -> Unit = {
-        Icon(painterResource(icon), contentDescription = null, tint = ink, modifier = Modifier.size(if (stacked) 20.dp else 22.dp))
-        Text(
-            look.caps(label, locale),
-            style = look.label(if (stacked) 11.5.sp else 12.5.sp).copy(color = ink),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-    val base = Modifier
-        .weight(1f)
-        .heightIn(min = 48.dp)
-        .clip(shape)
-        .background(if (lit) (if (look.graphite) colors.onSurface else colors.primaryContainer) else Color.Transparent)
-        .then(tap)
-        .padding(horizontal = 6.dp, vertical = 4.dp)
-    if (stacked) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
-            modifier = base,
-        ) { content() }
-    } else {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = base,
-        ) { content() }
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+        modifier = Modifier
+            .weight(1f)
+            .heightIn(min = 48.dp)
+            .clip(shape)
+            .background(if (lit) (if (look.graphite) colors.onSurface else colors.primaryContainer) else Color.Transparent)
+            .then(tap)
+            .padding(horizontal = 4.dp, vertical = 4.dp),
+    ) {
+        Icon(painterResource(icon), contentDescription = null, tint = ink, modifier = Modifier.size(20.dp))
+        Text(look.caps(label, locale), style = look.label(11.5.sp).copy(color = ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

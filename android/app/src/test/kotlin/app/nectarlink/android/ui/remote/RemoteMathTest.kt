@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.nectarlink.android.ui.remote
 
+import android.content.pm.ActivityInfo
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -8,7 +9,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.math.abs
 
 class RemoteMathTest {
     @Test
@@ -132,11 +132,8 @@ class RemoteMathTest {
         assertTrue(joiner.hasTypedUtterance)
 
         // Subsequent utterances get a single leading space.
-        assertEquals("This is NectarLink.", joiner.next("This is NectarLink.").removePrefix(" ").also {
-            // Verify the actual returned string had the single leading space:
-        })
-        val third = joiner.next("How are you?")
-        assertEquals(" How are you?", third)
+        assertEquals(" This is NectarLink.", joiner.next("This is NectarLink."))
+        assertEquals(" How are you?", joiner.next("How are you?"))
 
         // Reset clears utterance history.
         joiner.reset()
@@ -160,8 +157,7 @@ class RemoteMathTest {
         assertEquals(emojis, emojiChunks.joinToString(""))
         // Verify no unpaired surrogates in any chunk.
         for (chunk in emojiChunks) {
-            assertFalse(chunk.any { it.isSurrogate() && !Character.isDefined(Character.codePointAt(chunk, 0)) })
-            assertEquals(0, abs(chunk.length % 2))
+            assertTrue(chunk.codePoints().noneMatch { it in 0xD800..0xDFFF })
         }
     }
 
@@ -322,25 +318,56 @@ class RemoteMathTest {
                 suppressWhileInLandscape = true,
             ),
         )
-        // When entered via button while holding phone in portrait, do not immediately auto-exit on portrait sensor reading.
+        // Full screen opened with its button stays when the phone is held upright: it works upright too.
         assertFalse(
             PcMirrorMath.shouldAutoExitFullScreen(
                 sensorDegrees = 0,
                 autoRotateEnabled = true,
                 isFullScreen = true,
                 enteredViaButton = true,
-                sawPhysicalLandscapeSinceEnter = false,
             ),
         )
-        // Once rotated to landscape and then back to portrait with auto-rotate enabled, auto-exit to portrait viewer.
+        // Full screen opened by turning the phone sideways closes when it's turned back upright.
         assertTrue(
             PcMirrorMath.shouldAutoExitFullScreen(
                 sensorDegrees = 0,
                 autoRotateEnabled = true,
                 isFullScreen = true,
-                enteredViaButton = true,
-                sawPhysicalLandscapeSinceEnter = true,
+                enteredViaButton = false,
             ),
+        )
+        // Not while still sideways.
+        assertFalse(
+            PcMirrorMath.shouldAutoExitFullScreen(
+                sensorDegrees = 90,
+                autoRotateEnabled = true,
+                isFullScreen = true,
+                enteredViaButton = false,
+            ),
+        )
+    }
+
+    @Test
+    fun fullScreenTurnsWithThePhoneOnlyAsItsRotationLockAllows() {
+        // With no rotate choice it follows the user's setting: a locked phone stays put.
+        // SENSOR would turn it even with rotation locked.
+        assertEquals(
+            ActivityInfo.SCREEN_ORIENTATION_USER,
+            PcMirrorMath.fullScreenOrientation(rotateLock = null, watching = false),
+        )
+        // The rotate button's choice holds, whatever the lock.
+        assertEquals(
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
+            PcMirrorMath.fullScreenOrientation(rotateLock = true, watching = false),
+        )
+        assertEquals(
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT,
+            PcMirrorMath.fullScreenOrientation(rotateLock = false, watching = false),
+        )
+        // Watching stays sideways.
+        assertEquals(
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
+            PcMirrorMath.fullScreenOrientation(rotateLock = null, watching = true),
         )
     }
 
@@ -373,6 +400,55 @@ class RemoteMathTest {
     }
 
     private val zoomViewport = PcMirrorMath.computeVideoViewport(2000f, 900f, 16f / 9f)
+
+    // A 16:9 picture letterboxed in an upright 1000 x 2000 full screen: 1000 x 562.5 at y = 718.75.
+    private val uprightViewport = PcMirrorMath.computeVideoViewport(1000f, 2000f, 16f / 9f)
+    private val uprightScreen = PcMirrorMath.zoomBounds(1000f, 2000f, uprightViewport, spills = true)
+
+    @Test
+    fun inTheCardAZoomStaysInThePicturesFrame() {
+        val zoom = PcMirrorMath.clampZoom(PcZoom(scale = 2f, x = 0.5f, y = -3f), uprightViewport)
+        assertEquals(0f, zoom.x, 0.001f)
+        assertEquals(-1f, zoom.y, 0.001f)
+    }
+
+    @Test
+    fun inFullScreenAZoomSmallerThanTheScreenStaysCentredOnThatSide() {
+        // Twice as big, the picture is 1125 high: still shorter than the screen, so centred.
+        val zoom = PcMirrorMath.clampZoom(PcZoom(scale = 2f, x = 0.5f, y = 0f), uprightViewport, uprightScreen)
+        assertEquals(0f, zoom.x, 0.001f)
+        val top = uprightViewport.top + zoom.y * uprightViewport.height
+        assertEquals((2000f - 1125f) / 2f, top, 0.01f)
+    }
+
+    @Test
+    fun inFullScreenAZoomTallerThanTheScreenCoversTheBarsToo() {
+        // Four times as big (2250 high), its top edge may reach the screen's top, past its old frame.
+        val zoom = PcMirrorMath.clampZoom(PcZoom(scale = 4f, x = 0f, y = 0f), uprightViewport, uprightScreen)
+        val top = uprightViewport.top + zoom.y * uprightViewport.height
+        assertEquals(0f, top, 0.01f)
+        // A touch where the black bar was now lands on the picture; unzoomed it doesn't.
+        assertTrue(PcMirrorMath.touchesPicture(500f, 100f, uprightViewport, zoom, uprightScreen))
+        assertFalse(PcMirrorMath.touchesPicture(500f, 100f, uprightViewport, PcZoom(), uprightScreen))
+    }
+
+    @Test
+    fun inFullScreenMousePanningKeepsAZoomTallerThanTheScreenCoveringIt() {
+        // Four times as big (2250 high) with its top at the screen's top: moving the pointer
+        // up doesn't pull the picture down and show black above it.
+        val zoom = PcMirrorMath.clampZoom(PcZoom(scale = 4f, x = 0f, y = -2f), uprightViewport, uprightScreen)
+        val panned = MouseModeMath.panToKeepPointer(zoom, PointerPos(0.5f, 0.05f), uprightViewport, uprightScreen)
+        val top = uprightViewport.top + panned.y * uprightViewport.height
+        assertEquals(0f, top, 0.01f)
+        // Nor the other way: at the PC's bottom edge the picture's bottom stays at the screen's.
+        val down = MouseModeMath.panToKeepPointer(zoom, PointerPos(0.5f, 1f), uprightViewport, uprightScreen)
+        val bottom = uprightViewport.top + (down.y + down.scale) * uprightViewport.height
+        assertEquals(2000f, bottom, 0.01f)
+        // Twice as big (1125 high) it's shorter than the screen, so it stays centred.
+        val small = PcMirrorMath.clampZoom(PcZoom(scale = 2f, x = 0f, y = 0f), uprightViewport, uprightScreen)
+        val kept = MouseModeMath.panToKeepPointer(small, PointerPos(0.5f, 0.01f), uprightViewport, uprightScreen)
+        assertEquals(small.y, kept.y, 0.001f)
+    }
 
     @Test
     fun pinchKeepsThePointUnderTheFingersWhereItWas() {

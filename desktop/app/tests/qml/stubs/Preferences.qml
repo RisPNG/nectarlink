@@ -10,6 +10,8 @@ QtObject {
     property bool amoled: false
     property bool enterSends: false
     property bool markReadOnPhone: false
+    property bool openNotificationsInApp: false
+    property bool appIconBadge: true
     property bool showChatAppsInMessages: true
     property bool starPromptDone: false
     property bool starPromptUpdated: false
@@ -23,12 +25,16 @@ QtObject {
     property int textSize: 100
     property string fontFamily: ""
     property string textRendering: "auto"
+    property string reduceMotion: "system"
     property string phonePicture: "theme"
     property bool defaultNativeText: false
     property string systemFont: "Stub System Font"
     property var stubFontFamilies: []
     function fontFamilies() { return JSON.stringify(stubFontFamilies) }
     property bool combMotion: false
+    property bool smoothMotion: true
+    property bool batteryOnDevices: true
+    property string firstPhoneOff: ""
     property bool backdrop: true
     property string fluentBackdrop: "mica"
     property string seed: ""
@@ -92,6 +98,42 @@ QtObject {
         pins = next
         pinsRevision++
     }
+    function movePinnedApp(device, key, to) {
+        const list = (pins[device] || []).slice()
+        const from = list.indexOf(key)
+        const at = list.indexOf(to)
+        if (from < 0 || at < 0 || from === at)
+            return
+        list.splice(from, 1)
+        list.splice(at, 0, key)
+        pins = Object.assign({}, pins, { [device]: list })
+        pinsRevision++
+    }
+    // Settings to a file and back (#1607): what checking a file answers, and the calls.
+    property string settingsFileReport: '{"ok":true,"error":"","applied":3,"changed":2,"skipped":[],"excluded":0}'
+    property var settingsExports: []
+    property var settingsImports: []
+    function exportSettings(url) { settingsExports = settingsExports.concat([url]); return true }
+    function checkSettingsFile(url) { return settingsFileReport }
+    function importSettings(url) { settingsImports = settingsImports.concat([url]); return settingsFileReport }
+    // Apps hidden from the Apps page, and phones whose page leaves out turned-off apps (#1606).
+    property var hidden: ({})
+    property var hideOff: ({})
+    function hiddenApps(device) { return JSON.stringify(hidden[device] || []) }
+    function setAppHidden(device, key, on) {
+        const next = Object.assign({}, hidden)
+        const list = (next[device] || []).filter(k => k !== key)
+        next[device] = on ? list.concat([key]) : list
+        hidden = next
+        pinsRevision++
+    }
+    function hideOffApps(device) { return hideOff[device] === true }
+    function setHideOffApps(device, on) {
+        const next = Object.assign({}, hideOff)
+        next[device] = on
+        hideOff = next
+        pinsRevision++
+    }
     property string settingsLayout: "sidebar"
     property bool settingsLayoutOffer: false
     property var layoutAnswers: []
@@ -112,6 +154,7 @@ QtObject {
     property string mirrorToolbarLayout: "top"
     property bool closeToTray: true
     property bool closeChoiceMade: false
+    property bool hideTrayIcon: false
 
     // ---- Home layouts (#476) ----
     // A small stand-in for home_layout.rs: enough rules for the page's menu,
@@ -392,6 +435,18 @@ QtObject {
         railPages = JSON.stringify(defaultRailPages)
     }
 
+    // Pages hidden from the sidebar (#1608): movable keys only, in the
+    // default order, as settings/runtime.rs keeps them.
+    property string hiddenRailPages: "[]"
+    function setRailPageHidden(page, hidden) {
+        let list = []
+        try { list = JSON.parse(hiddenRailPages) } catch (e) { list = [] }
+        const want = new Set(list.filter((k) => k !== page))
+        if (hidden && defaultRailPages.indexOf(page) >= 0)
+            want.add(page)
+        hiddenRailPages = JSON.stringify(defaultRailPages.filter((k) => want.has(k)))
+    }
+
     // What SettingsPage and HomePage read (tst_settingspage, tst_homepage).
     function addAutomationRule(json) {}
     function parseIgnoreLines(raw) {
@@ -470,6 +525,7 @@ QtObject {
     property int mirrorFps: 60
     property string mirrorQuality: "auto"
     property bool muteWhileWatched: false
+    property bool boostPhoneSpeaker: false
     property string networkInterface: ""
     property int notificationHistoryDays: 7
     property bool notificationSound: false
@@ -477,7 +533,6 @@ QtObject {
     function obsPort() { return 4455 }
     property bool openSharedFiles: false
     property string ownName: ""
-    function pcFolderKeepingName(base, phoneFolder) { return "" }
     property int pcScreenFps: 30
     property int pcScreenResolution: 1080
     property string phoneBeside: ""
@@ -507,6 +562,11 @@ QtObject {
     property bool recordingsFolderIsDefault: true
     property string recordingsFormat: "m4a"
     function removeAutomationRule(ruleId) {}
+    function saveAutomationRule(json) {
+        const rules = JSON.parse(automationRulesJson || "[]")
+        const rule = Object.assign({ id: "auto-" + (rules.length + 1), enabled: true }, JSON.parse(json))
+        automationRulesJson = JSON.stringify(rules.concat([rule]))
+    }
     function removeFolderSyncRule(ruleId) {}
     function resetAllHomeLayouts() { return false }
     function resetReceivedFolder() {}
@@ -518,6 +578,16 @@ QtObject {
     function ringSoundPatterns() { return "" }
     function saveObs(port, password, replacePassword) {}
     property bool sendToMenu: false
+    property string desktopShortcutsJson: ""
+    property int shortcutChangesAsked: 0
+    function refreshDesktopShortcuts() {}
+    function changeDesktopShortcuts() { shortcutChangesAsked++ }
+    property bool canTell: true
+    function canTellIfUsed() { return canTell }
+    function setAutomationRuleDevice(ruleId, device) {
+        automationRulesJson = JSON.stringify(JSON.parse(automationRulesJson || "[]")
+            .map((r) => r.id === ruleId ? Object.assign({}, r, { device: device || undefined }) : r))
+    }
     function setAutomationRuleEnabled(ruleId, enabled) {
         automationRulesJson = JSON.stringify(JSON.parse(automationRulesJson || "[]")
             .map((r) => r.id === ruleId ? Object.assign({}, r, { enabled: enabled }) : r))
@@ -540,7 +610,6 @@ QtObject {
     property bool startWithWindows: false
     function stopRingSoundPreview() {}
     property bool suggestClipboardActions: false
-    function suggestedSyncFolder(phoneFolder) { return phoneFolder ? "C:/Sync/" + String(phoneFolder).split("/").pop() : "" }
     property bool syncDnd: false
     function syncFoldersNow() {}
     property bool syncPasswords: false
@@ -602,6 +671,11 @@ QtObject {
     property bool trayOneColour: false
     property string typeOtpHotkey: ""
     property bool typeOtpHotkeyOn: false
+    property string besideSwitchHotkey: ""
+    property string besideLeftHotkey: ""
+    property string besideRightHotkey: ""
+    property string lockPhoneHotkey: ""
+    property string takenHotkeys: ""
     function undoResetAllHomeLayouts() { return false }
     property string updateChannel: "stable"
     property bool updateChannelShared: false

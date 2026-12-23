@@ -24,6 +24,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import app.nectarlink.android.calls.PhoneCalls
 import app.nectarlink.core.CallSim
+import app.nectarlink.core.ReadFailure
 import app.nectarlink.core.SmsAttachment
 import app.nectarlink.core.SmsMessage
 import app.nectarlink.core.SmsPart
@@ -76,7 +77,7 @@ internal class PhoneSms(context: Context, private val onChange: () -> Unit) {
 
     // ---- Conversations ----
 
-    fun threads(limit: Int): List<SmsThread> = guarded(emptyList()) {
+    fun threads(limit: Int): List<SmsThread> = reading {
         val addresses = canonicalAddresses()
         val contacts = Contacts()
         val uri = Uri.parse("content://mms-sms/conversations?simple=true")
@@ -92,7 +93,7 @@ internal class PhoneSms(context: Context, private val onChange: () -> Unit) {
         // A phone whose provider doesn't know the count still lists every conversation.
         val cursor = runCatching { resolver.query(uri, columns, null, null, "${Telephony.Threads.DATE} DESC") }
             .getOrElse { resolver.query(uri, columns.dropLast(1).toTypedArray(), null, null, "${Telephony.Threads.DATE} DESC") }
-        cursor?.use { c ->
+        (cursor ?: throw ReadFailure.Failed("no answer")).use { c ->
             val counted = c.columnCount == columns.size
             buildList {
                 while (size < limit && c.moveToNext()) {
@@ -122,7 +123,7 @@ internal class PhoneSms(context: Context, private val onChange: () -> Unit) {
                     )
                 }
             }
-        }.orEmpty()
+        }
     }
 
     /**
@@ -152,9 +153,19 @@ internal class PhoneSms(context: Context, private val onChange: () -> Unit) {
     }
 
     /** The names and numbers of the people in a conversation, to find its notification. */
-    fun peopleOf(thread: Long): List<String> {
-        val found = threads(THREAD_LOOKUP).firstOrNull { it.id == thread.toString() } ?: return emptyList()
-        return found.names.filter { it.isNotBlank() } + found.addresses
+    fun peopleOf(thread: Long): List<String> = guarded(emptyList()) {
+        val recipients = resolver.query(
+            Uri.parse("content://mms-sms/conversations?simple=true"),
+            arrayOf(Telephony.Threads.RECIPIENT_IDS),
+            "${Telephony.Threads._ID} = ?",
+            arrayOf(thread.toString()),
+            null,
+        )?.use { c -> if (c.moveToFirst()) c.getString(0) else null }.orEmpty()
+        val addresses = canonicalAddresses()
+        val listed = recipients.split(' ').mapNotNull { it.toLongOrNull()?.let(addresses::get) }
+        val people = SmsAddress.people(listed).ifEmpty { peopleFromMessages(thread) }
+        val contacts = Contacts()
+        people.mapNotNull { contacts.name(it)?.takeIf(String::isNotBlank) } + people
     }
 
     /**
@@ -205,8 +216,8 @@ internal class PhoneSms(context: Context, private val onChange: () -> Unit) {
 
     // ---- Messages ----
 
-    fun messages(thread: String, before: Long?, limit: Int): List<SmsMessage> = guarded(emptyList()) {
-        val threadId = thread.toLongOrNull() ?: return@guarded emptyList()
+    fun messages(thread: String, before: Long?, limit: Int): List<SmsMessage> = reading {
+        val threadId = thread.toLongOrNull() ?: return@reading emptyList()
         (sms(threadId, before, limit) + mms(threadId, before, limit))
             .sortedByDescending { it.date }
             .take(limit)
@@ -383,7 +394,8 @@ internal class PhoneSms(context: Context, private val onChange: () -> Unit) {
 
     /**
      * Sends a text or MMS to each recipient, on the SIM [sim] (an id from
-     * [sims]) or the phone's default; Android keeps it in Sent.
+     * [sims]) or the phone's default; Android keeps it in Sent, in the
+     * conversation with that number however it was written here.
      */
     fun send(to: List<String>, body: String, attachments: List<SmsAttachment> = emptyList(), sim: String? = null): Boolean =
         send(context, to, body, attachments, sim)
@@ -418,6 +430,14 @@ internal class PhoneSms(context: Context, private val onChange: () -> Unit) {
             Log.w(TAG, "can't list the SIMs: ${it.javaClass.name}")
             emptyList()
         }
+    }
+
+    /** For lists a PC asks for: one that can't be read is an error, as an empty one says there's nothing. */
+    private inline fun <T> reading(block: () -> T): T = try {
+        block()
+    } catch (e: Exception) {
+        Log.w(TAG, "can't read messages: ${e.javaClass.name}")
+        throw e as? ReadFailure ?: ReadFailure.Failed(e.javaClass.name)
     }
 
     private inline fun <T> guarded(fallback: T, block: () -> T): T = try {
@@ -507,8 +527,6 @@ internal class PhoneSms(context: Context, private val onChange: () -> Unit) {
         private const val TAG = "PhoneSms"
         private const val SETTLE_MS = 1000L
         private val WATCHED_URIS = listOf("content://mms-sms/", "content://sms", "content://mms")
-        /** Conversations looked through to find one's people. */
-        private const val THREAD_LOOKUP = 200
         /** Latest texts looked through for a conversation's people when the address list lacks them. */
         private const val PEOPLE_FROM_TEXTS = 20
         /** Most of an MMS text part read from its file. */
@@ -637,7 +655,7 @@ internal class PhoneSms(context: Context, private val onChange: () -> Unit) {
             if (!granted(context, Manifest.permission.SEND_SMS)) {
                 false
             } else {
-                val recipients = to.map { it.trim() }.filter { it.isNotEmpty() }
+                val recipients = asStored(context, to.map { it.trim() }.filter { it.isNotEmpty() })
                 if (recipients.isEmpty()) {
                     false
                 } else {
@@ -663,6 +681,31 @@ internal class PhoneSms(context: Context, private val onChange: () -> Unit) {
         }
 
         /**
+         * [to] written as the phone's conversations write each number ([SmsAddress.storedForm]),
+         * so a text sent from a PC is filed in the conversation it belongs to (#1616). As it is
+         * without access to the messages.
+         */
+        private fun asStored(context: Context, to: List<String>): List<String> {
+            if (to.isEmpty() || !canRead(context)) return to
+            val stored = runCatching {
+                context.contentResolver.query(
+                    Uri.parse("content://mms-sms/canonical-addresses"),
+                    arrayOf("address"),
+                    null,
+                    null,
+                    null,
+                )?.use { c -> buildList { while (c.moveToNext()) c.getString(0)?.let(::add) } }
+            }.getOrNull().orEmpty()
+            if (stored.isEmpty()) return to
+            val country = countryIso(context)
+            val e164 = HashMap<String, String?>()
+            val international = { number: String ->
+                e164.getOrPut(number) { runCatching { PhoneNumberUtils.formatNumberToE164(number, country) }.getOrNull() }
+            }
+            return to.map { SmsAddress.storedForm(it, stored, international) }
+        }
+
+        /**
          * One MMS to everyone in [to] (at least two numbers), text only or with
          * [attachments], on SIM [sim] or the default: a group text, so replies
          * go to the group (#720). Android's MMS service files it in the
@@ -675,7 +718,7 @@ internal class PhoneSms(context: Context, private val onChange: () -> Unit) {
             attachments: List<SmsAttachment> = emptyList(),
             sim: String? = null,
         ): Boolean = try {
-            val recipients = to.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+            val recipients = asStored(context, to.map { it.trim() }.filter { it.isNotEmpty() }).distinct()
             when {
                 !granted(context, Manifest.permission.SEND_SMS) -> false
                 recipients.size < 2 -> send(context, recipients, body, attachments, sim)
@@ -798,145 +841,6 @@ internal class PhoneSms(context: Context, private val onChange: () -> Unit) {
                 out.write(chunks[i] or 0x80)
             }
             out.write(chunks[0])
-        }
-
-        /**
-         * Decodes a WAP WSP `uintvar` starting at [offset]. Returns `(value, nextOffset)`
-         * or `null` if truncated or if the variable-length integer exceeds 5 octets / 31 bits.
-         */
-        internal fun readUintvar(pdu: ByteArray, offset: Int): Pair<Int, Int>? {
-            if (offset < 0 || offset >= pdu.size) return null
-            var result = 0L
-            var pos = offset
-            for (step in 0 until 5) {
-                if (pos >= pdu.size) return null
-                val b = pdu[pos++].toInt() and 0xFF
-                result = (result shl 7) or (b and 0x7F).toLong()
-                if (result > Int.MAX_VALUE) return null
-                if ((b and 0x80) == 0) {
-                    return result.toInt() to pos
-                }
-            }
-            return null
-        }
-
-        internal data class ParsedMmsPdu(
-            val messageType: Int,
-            val transactionId: String?,
-            val recipients: List<String>,
-            val textParts: List<String>,
-            val attachments: List<SmsAttachment>,
-        )
-
-        /**
-         * Bounds-checked parser for MMS `m-send-req` (`0x80`) and `m-retrieve-conf` (`0x84`)
-         * PDUs. Returns `null` on truncated or malformed headers instead of throwing.
-         */
-        internal fun parseMmsPdu(pdu: ByteArray): ParsedMmsPdu? {
-            if (pdu.size < 4) return null
-            var pos = 0
-            var messageType = -1
-            var transactionId: String? = null
-            val recipients = mutableListOf<String>()
-            var sawMultipart = false
-
-            while (pos < pdu.size) {
-                val header = pdu[pos++].toInt() and 0xFF
-                when (header) {
-                    0x8C -> { // X-Mms-Message-Type
-                        if (pos >= pdu.size) return null
-                        messageType = pdu[pos++].toInt() and 0xFF
-                    }
-                    0x98 -> { // X-Mms-Transaction-Id (NUL-terminated text-string)
-                        val nul = pdu.indexOfByte(0, pos)
-                        if (nul < 0) return null
-                        transactionId = String(pdu, pos, nul - pos, Charsets.UTF_8)
-                        pos = nul + 1
-                    }
-                    0x8D -> { // X-Mms-MMS-Version (short-integer)
-                        if (pos >= pdu.size) return null
-                        pos++
-                    }
-                    0x89 -> { // From (value-length + address or insert-address-token)
-                        if (pos >= pdu.size) return null
-                        val len = pdu[pos++].toInt() and 0xFF
-                        if (len > 30) return null
-                        if (pos + len > pdu.size) return null
-                        pos += len
-                    }
-                    0x97 -> { // To (NUL-terminated encoded-string)
-                        val nul = pdu.indexOfByte(0, pos)
-                        if (nul < 0) return null
-                        recipients += String(pdu, pos, nul - pos, Charsets.UTF_8)
-                            .removeSuffix("/TYPE=PLMN")
-                        pos = nul + 1
-                    }
-                    0x84 -> { // Content-Type
-                        if (pos >= pdu.size) return null
-                        val ct = pdu[pos++].toInt() and 0xFF
-                        if (ct != 0xA3 && ct != 0xB3) return null
-                        sawMultipart = true
-                        break
-                    }
-                    else -> return null
-                }
-            }
-
-            if (!sawMultipart || (messageType != 0x80 && messageType != 0x84)) return null
-            val (partCount, afterCount) = readUintvar(pdu, pos) ?: return null
-            if (partCount < 0 || partCount > 64) return null
-            pos = afterCount
-
-            val textParts = mutableListOf<String>()
-            val attachments = mutableListOf<SmsAttachment>()
-            for (i in 0 until partCount) {
-                val (headersLen, afterHeadersLen) = readUintvar(pdu, pos) ?: return null
-                val (dataLen, afterDataLen) = readUintvar(pdu, afterHeadersLen) ?: return null
-                pos = afterDataLen
-                if (headersLen <= 0 || dataLen < 0) return null
-                if (pos.toLong() + headersLen.toLong() + dataLen.toLong() > pdu.size.toLong()) return null
-
-                val headerStart = pos
-                val headerEnd = pos + headersLen
-                val dataStart = headerEnd
-                val dataEnd = dataStart + dataLen
-                pos = dataEnd
-
-                val firstHeaderByte = pdu[headerStart].toInt() and 0xFF
-                // text/plain as a well-known value (0x83), or in the general form:
-                // a short length, then 0x83 and its parameters (the charset).
-                val generalText = firstHeaderByte in 1..30 && headersLen > 1 &&
-                    (pdu[headerStart + 1].toInt() and 0xFF) == 0x83
-                if (firstHeaderByte == 0x83 || generalText) {
-                    textParts += String(pdu, dataStart, dataLen, Charsets.UTF_8)
-                } else {
-                    val nul = pdu.indexOfByte(0, headerStart, headerEnd)
-                    val mime = if (nul > headerStart) {
-                        String(pdu, headerStart, nul - headerStart, Charsets.US_ASCII)
-                    } else {
-                        "application/octet-stream"
-                    }
-                    attachments += SmsAttachment(
-                        mime = mime,
-                        data = pdu.copyOfRange(dataStart, dataEnd),
-                    )
-                }
-            }
-
-            return ParsedMmsPdu(
-                messageType = messageType,
-                transactionId = transactionId,
-                recipients = recipients,
-                textParts = textParts,
-                attachments = attachments,
-            )
-        }
-
-        private fun ByteArray.indexOfByte(target: Byte, from: Int, to: Int = size): Int {
-            for (i in from until minOf(to, size)) {
-                if (this[i] == target) return i
-            }
-            return -1
         }
     }
 }

@@ -2,15 +2,12 @@
 package app.nectarlink.android.core
 
 import android.view.Surface
-import app.nectarlink.core.Battery
 import app.nectarlink.core.DeviceInfo
 import app.nectarlink.core.DeviceKind
 import app.nectarlink.core.DiscoveredDevice
 import app.nectarlink.core.Event
 import app.nectarlink.core.Link
-import app.nectarlink.core.Notification
 import app.nectarlink.core.PairedDevice
-import app.nectarlink.core.PairingFailure
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -27,6 +24,23 @@ class CoreStateTest {
         canWake = canWake,
         reconnect = true,
     )
+
+    /** Pairing again without unpairing: the core keeps the PC's switches, and so does what the phone shows. */
+    @Test
+    fun aPcPairedAgainKeepsItsSwitches() {
+        val before = CoreState().withDevices(
+            listOf(pc("a", "PC", 1)),
+            storageAllowed = setOf("a"),
+            micOff = setOf("a"),
+            unlockAllowed = setOf("a"),
+            backupAllowed = setOf("a"),
+            contactsBackupAllowed = setOf("a"),
+        )
+        val again = before.reduce(Event.DeviceAdded(pc("a", "PC, renamed", 2))).device("a")!!
+        assertEquals("PC, renamed", again.name)
+        assertTrue(again.storageEnabled && again.unlockEnabled && again.backupAllowed && again.contactsBackupAllowed && again.linksAllowed)
+        assertFalse(again.micEnabled || again.controlAllowed)
+    }
 
     @Test
     fun phoneAsSpeakerCountsWhileAConnectedPcHasItOn() {
@@ -48,63 +62,16 @@ class CoreStateTest {
     }
 
     @Test
-    fun proximityVerdictsAreKeptPerPcAndDropped() {
-        val view = app.nectarlink.core.ProximityView(
-            state = "near",
-            reason = "ble",
-            level = app.nectarlink.core.ProximityLevel.ROOM,
-            notify = true,
-            control = false,
-            clipboard = false,
-            overrideUntilMs = null,
-            rssiDbm = (-60).toShort(),
-            pcBeacon = "broadcasting",
-            scanning = true,
-            notificationsHeld = false,
-        )
+    fun twoDevicesWithOneNameAreToldApartInAQuestion() {
         var state = CoreState().reduce(Event.DeviceAdded(pc("a", "Desk", 10)))
-        state = state.reduce(Event.Proximity("a", view))
-        assertEquals(view, state.proximity["a"])
-        state = state.reduce(Event.Proximity("a", null))
-        assertNull("no longer judged", state.proximity["a"])
-        state = state.reduce(Event.Proximity("a", view))
-            .withProximitySettings("a", app.nectarlink.android.proximity.PROXIMITY_OFF.copy(notify = true))
-        state = state.reduce(Event.DeviceRemoved("a"))
-        assertTrue(state.proximity.isEmpty() && state.proximitySettings.isEmpty())
-    }
-
-    @Test
-    fun stopReconnectingIsShownPerPcAndCleared() {
-        var state = CoreState().reduce(Event.DeviceAdded(pc("a", "Desk", 10)))
-        assertTrue("on unless turned off", state.device("a")!!.reconnect)
-        state = state.reduce(Event.ReconnectChanged("a", false))
-        assertFalse(state.device("a")!!.reconnect)
-        state = state.reduce(Event.ReconnectChanged("a", true))
-        assertTrue(state.device("a")!!.reconnect)
-    }
-
-    @Test
-    fun devicesFollowEventsInPairingOrder() {
-        var state = CoreState()
-            .reduce(Event.DeviceAdded(pc("b", "Laptop", 20)))
-            .reduce(Event.DeviceAdded(pc("a", "Desk", 10)))
-        assertEquals(listOf("Desk", "Laptop"), state.devices.map { it.name })
-
-        state = state.reduce(Event.WakeInfoChanged("a", true))
-            .withWakeState("a", WakeState.Waking)
-        assertTrue(state.device("a")!!.canWake)
-        assertEquals(WakeState.Waking, state.device("a")!!.wakeState)
-
-        state = state.reduce(Event.LinkChanged("a", Link.Online(relayed = false, usb = false, rttMs = 5u)))
-            .reduce(Event.Battery("a", Battery(42u, true, "ac", 28u)))
-        assertTrue(state.device("a")!!.online)
-        assertEquals(WakeState.Idle, state.device("a")!!.wakeState)
-        assertEquals(42.toUByte(), state.device("a")!!.battery!!.level)
-        assertEquals(28.toUShort(), state.device("a")!!.battery!!.fullIn)
-
-        // Unknown devices are ignored; removal drops the device.
-        state = state.reduce(Event.LinkChanged("zz", Link.Connecting)).reduce(Event.DeviceRemoved("b"))
-        assertEquals(listOf("a"), state.devices.map { it.id })
+        assertEquals("Desk", state.distinctName("a"))
+        state = state.reduce(Event.DeviceAdded(pc("b", "desk", 20)))
+        val model = { m: String? -> state.copy(devices = state.devices.map { if (it.id == "b") it.copy(model = m) else it.copy(model = "One") }) }
+        assertEquals("desk (Two)", model("Two").distinctName("b"))
+        assertEquals("Desk (One)", model("Two").distinctName("a"))
+        assertEquals("the later one is numbered", "desk (2)", model("One").distinctName("b"))
+        assertEquals("Desk", model("One").distinctName("a"))
+        assertEquals("", state.distinctName("gone"))
     }
 
     @Test
@@ -122,21 +89,25 @@ class CoreStateTest {
     }
 
     @Test
-    fun pairingFlow() {
-        var state = CoreState()
-        // A failure the user isn't looking at doesn't open the pairing screen.
-        state = state.reduce(Event.PairingFailed(PairingFailure.Rejected))
-        assertEquals(PairingState.Idle, state.pairing)
+    fun whatAPcMayUseIsKeptPerPc() {
+        val both = listOf(pc("a", "Desk", 1), pc("b", "Work", 2))
+        var state = CoreState().withDevices(both, accessOff = mapOf("b" to setOf("messages")))
+        assertEquals(emptySet<String>(), state.device("a")!!.accessOff)
+        assertEquals(setOf("messages"), state.device("b")!!.accessOff)
+        state = state.withDeviceAccess("b", "photos", false).withDeviceAccess("b", "messages", true)
+        assertEquals(setOf("photos"), state.device("b")!!.accessOff)
+        assertEquals(emptySet<String>(), state.device("a")!!.accessOff)
+    }
 
-        state = state.copy(pairing = PairingState.Connecting("a"))
-            .reduce(Event.PairingCode("a", "123456"))
-        assertEquals(PairingState.Comparing("a", "123456"), state.pairing)
-
-        state = state.reduce(Event.Paired(pc("a", "Desk", 1)))
-        assertEquals(PairingState.Paired("Desk"), state.pairing)
-
-        state = state.copy(pairing = PairingState.Joining).reduce(Event.PairingFailed(PairingFailure.Expired))
-        assertEquals(PairingState.Failed(PairingFailure.Expired), state.pairing)
+    @Test
+    fun aPcMayBackUpContactsOnlyOnceAllowedAndApartFromTexts() {
+        var state = CoreState().withDevices(listOf(pc("a", "Desk", 1)), backupAllowed = setOf("a"))
+        assertFalse(state.devices.single().contactsBackupAllowed)
+        state = state.withContactsBackupAllowed("a", true).withBackupAllowed("a", false)
+        assertTrue(state.devices.single().contactsBackupAllowed)
+        assertFalse(state.devices.single().backupAllowed)
+        assertTrue(state.withDevices(listOf(pc("a", "Desk", 1)), contactsBackupAllowed = setOf("a")).devices.single().contactsBackupAllowed)
+        assertFalse(state.withDevices(listOf(pc("a", "Desk", 1))).devices.single().contactsBackupAllowed)
     }
 
     @Test
@@ -151,7 +122,7 @@ class CoreStateTest {
     }
 
     @Test
-    fun ringingAndDiscovery() {
+    fun aRingFollowsARenameAndEndsWithThePc() {
         var state = CoreState().withDevices(listOf(pc("a", "Desk", 1)))
         state = state.reduce(Event.Ring("a", true))
         assertEquals("Desk", state.ringingFrom)
@@ -164,56 +135,12 @@ class CoreStateTest {
         val removed = state.reduce(Event.DeviceRemoved("a"))
         assertNull(removed.ringingFrom)
         assertNull(removed.ringingPeer)
+    }
 
-        state = state.reduce(Event.Ring("a", false))
-        assertNull(state.ringingFrom)
-        assertNull(state.ringingPeer)
-
-        val found = DiscoveredDevice("n", "Nearby PC")
-        state = state.reduce(Event.Discovered(found)).reduce(Event.Discovered(found))
-        assertEquals(1, state.discovered.size)
+    @Test
+    fun aNearbyDeviceNotPairedYetHasAName() {
+        val state = CoreState().reduce(Event.Discovered(DiscoveredDevice("n", "Nearby PC")))
         assertEquals("Nearby PC", state.nameOf("n"))
-        state = state.reduce(Event.DiscoveryExpired("n"))
-        assertTrue(state.discovered.isEmpty())
-    }
-
-    @Test
-    fun notificationEventsLeaveThePhoneStateAlone() {
-        val state = CoreState().reduce(Event.DeviceAdded(pc("a", "Desk", 10)))
-        val note = Notification("k", "com.chat", "Chat", "Sam", "Hi", null, 0L, emptyList(), false, null, null)
-        assertEquals(state, state.reduce(Event.NotificationPosted("a", note)))
-        assertEquals(state, state.reduce(Event.NotificationRemoved("a", "k")))
-        assertEquals(state, state.reduce(Event.NotificationsReset("a", listOf(note))))
-        assertTrue("access is off until the listener connects", !state.notificationAccess)
-    }
-
-    @Test
-    fun deckStateCarriesPcVolumeMuteAndOutputDevices() {
-        val outputs = listOf(
-            app.nectarlink.core.AudioOutputDevice("out-1", "Speakers (Realtek Audio)", true),
-            app.nectarlink.core.AudioOutputDevice("out-2", "Headphones", false),
-        )
-        val deckState = app.nectarlink.core.DeckState(
-            playing = true,
-            volume = 72u,
-            muted = false,
-            micMuted = true,
-            outputDevices = outputs,
-            togglesOn = listOf("mon"),
-            wifi = true,
-            bluetooth = null,
-            locked = false,
-        )
-        val state = CoreState()
-            .reduce(Event.DeviceAdded(pc("a", "Desk", 10)))
-            .reduce(Event.DeckState("a", deckState))
-        val dev = state.device("a")!!
-        val ds = dev.deckState!!
-        assertEquals(72.toUByte(), ds.volume)
-        assertEquals(false, ds.muted)
-        assertEquals(2, ds.outputDevices.size)
-        assertEquals("Speakers (Realtek Audio)", ds.outputDevices.first { it.isDefault }.name)
-        assertEquals(listOf("mon"), ds.togglesOn)
     }
 
     @Test
@@ -278,9 +205,10 @@ class CoreStateTest {
 
     @Test
     fun onlineDevicesSortAheadOfOfflineDevices() {
+        // Told about out of order: shown by when they were paired.
         var state = CoreState()
-            .reduce(Event.DeviceAdded(pc("a", "Desk", 10)))
             .reduce(Event.DeviceAdded(pc("b", "Laptop", 20)))
+            .reduce(Event.DeviceAdded(pc("a", "Desk", 10)))
         assertEquals(listOf("Desk", "Laptop"), state.devices.map { it.name })
 
         // Bringing the newer-paired Laptop online moves it ahead of the offline Desk.

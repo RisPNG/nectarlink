@@ -41,6 +41,8 @@ internal class AppCalls(private val context: Context, private val onChange: (Cal
         var declinedHere: Boolean = false,
         /** Whether Do Not Disturb keeps it from ringing, as it rang (#1058). */
         var quiet: Boolean? = null,
+        /** The app's uid, for its call sound on a PC; -1 where Android doesn't say. */
+        val uid: Int = -1,
     )
 
     private val byPkg = HashMap<String, Tracked>()
@@ -65,6 +67,8 @@ internal class AppCalls(private val context: Context, private val onChange: (Cal
     /** Whether [sbn] is a call in another app, which this reports instead of mirroring it as a notification. */
     fun isAppCall(sbn: StatusBarNotification): Boolean {
         val n = sbn.notification
+        // Most notifications end here, before Android is asked for the dialers.
+        if (!AppCallRules.mayBeCall(n.category, callType(n))) return false
         val ongoing = n.flags and (Notification.FLAG_ONGOING_EVENT or Notification.FLAG_FOREGROUND_SERVICE) != 0
         return AppCallRules.isAppCall(
             sbn.packageName,
@@ -123,6 +127,7 @@ internal class AppCalls(private val context: Context, private val onChange: (Cal
                 app = app,
                 answered = phase == CallPhase.ACTIVE,
                 quiet = quiet,
+                uid = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) sbn.uid else -1,
             )
             byPkg[sbn.packageName] = call
             report(call, if (phase == CallPhase.RINGING) photo() else null)
@@ -141,6 +146,14 @@ internal class AppCalls(private val context: Context, private val onChange: (Cal
         }
     }
 
+    /** The uid of the app holding call [id], or null when there's no such call or no uid for it. */
+    @Synchronized
+    fun uidOf(id: String): Int? = byPkg.values.firstOrNull { it.id == id }?.uid?.takeIf { it >= 0 }
+
+    /** Whether the app call [id] is still going. */
+    @Synchronized
+    fun has(id: String): Boolean = byPkg.values.any { it.id == id }
+
     /** A call notification went away: the call ends unless its app shows another soon. */
     @Synchronized
     fun removed(sbn: StatusBarNotification) {
@@ -155,6 +168,19 @@ internal class AppCalls(private val context: Context, private val onChange: (Cal
         }
         endings.put(call.pkg, end)?.let(main::removeCallbacks)
         main.postDelayed(end, END_AFTER_MS)
+    }
+
+    /**
+     * Ends every call whose notification isn't among [keys], the ones shown now: it went
+     * away while Android kept the notifications from this app.
+     */
+    @Synchronized
+    fun keepOnly(keys: Set<String>) {
+        for (call in byPkg.values.filter { it.key !in keys }) {
+            endings.remove(call.pkg)?.let(main::removeCallbacks)
+            byPkg.remove(call.pkg)
+            report(call, null, ended = true)
+        }
     }
 
     private fun startOf(n: Notification): Long =

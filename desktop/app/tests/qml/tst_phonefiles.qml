@@ -62,6 +62,9 @@ Item {
             AppController.featureStates = { "files.browse_phone": { state: "available" } }
             AppController.capsRevision++
             pane.confirmDeleteTimeoutMs = 5000
+            // The tests answer at once; the wait has a test of its own.
+            pane.confirmDeleteArmMs = 0
+            pane.confirmDelete = false
             pane.active = false
             pane.active = true
             root.listDownload()
@@ -72,7 +75,7 @@ Item {
         // earlier test closed, say): the mouse waits for it to go.
         function waitForTheList() {
             tryVerify(() => !find(pane, "filesNameSheet").visible, 2000, "no sheet over the list")
-            waitForRendering(pane)
+            waitForRendering(pane, 500)
         }
 
         // Presses `path`'s row and takes the pointer out of the list (onto the
@@ -201,6 +204,42 @@ Item {
             verify(!find(pane, "filesList").visible)
         }
 
+        function lock(feature) {
+            PhoneFiles.reset()
+            pane.asked = ""
+            AppController.asks = []
+            AppController.featureStates = { "files.browse_phone": Object.assign({ state: "locked" }, feature) }
+            AppController.capsRevision++
+        }
+
+        function test_a_phone_that_doesnt_share_is_asked_once_data() {
+            return [
+                { tag: "its switch for this PC", feature: { action: "allowOnPhone", target: "storage" }, ask: "phone|allow:storage" },
+                { tag: "Android's permission", feature: { action: "grantPermission", target: "storage" }, ask: "phone|permission:storage" }
+            ]
+        }
+        function test_a_phone_that_doesnt_share_is_asked_once(data) {
+            AppController.peerPermissionsFor = { phone: { canAsk: true } }
+            lock(data.feature)
+            const button = find(pane, "filesNoticeAction")
+            verify(button.visible)
+            compare(button.text, "Ask on phone")
+            button.clicked()
+            compare(AppController.asks, [data.ask])
+            verify(!button.visible, "sent: not again right away")
+            pane.askAgainMs = 50
+            pane.asked = ""
+            button.clicked()
+            tryVerify(() => button.visible, 2000, "it can be asked again later")
+            pane.askAgainMs = 60000
+        }
+
+        function test_an_older_phone_isnt_asked() {
+            AppController.peerPermissionsFor = { phone: { canAsk: false } }
+            lock({ action: "grantPermission", target: "storage" })
+            verify(!find(pane, "filesNoticeAction").visible, "it says where to go on the phone instead")
+        }
+
         function test_clicks_pick_one_ctrl_adds_shift_runs() {
             pane.selectOnly(1)
             compare(pane.selectedPaths, ["Download/IMG_1.jpg"])
@@ -262,6 +301,87 @@ Item {
             button.clicked()
             compare(PhoneFiles.deleted, ["Download/IMG_1.jpg", "Download/report.pdf"])
             verify(PhoneFiles.deletedForGood)
+        }
+
+        function test_a_held_key_or_a_double_click_doesnt_answer_delete() {
+            pane.confirmDeleteArmMs = 500
+            const list = find(pane, "filesList")
+            list.forceActiveFocus()
+            pane.selectOnly(3)
+            keyClick(Qt.Key_Delete)
+            verify(pane.confirmDelete)
+            keyClick(Qt.Key_Delete)
+            find(pane, "filesDelete").clicked()
+            compare(PhoneFiles.deleted.length, 0, "a second press right after the first")
+            pane.confirmDeleteArmMs = 0
+            pane.deleteSelected(true)
+            compare(PhoneFiles.deleted.length, 0, "a key held down never answers")
+            pane.confirmDelete = false
+            pane.deleteSelected(true)
+            verify(!pane.confirmDelete, "nor asks")
+            pane.deleteSelected()
+            pane.confirmDeleteArmMs = 100
+            wait(150)
+            keyClick(Qt.Key_Delete)
+            compare(PhoneFiles.deleted, ["Download/report.pdf"], "a press of its own does")
+        }
+
+        function test_asking_shows_only_the_question_data() {
+            return [{ tag: "wide", width: 1100 }, { tag: "narrow", width: 760 }]
+        }
+        function test_asking_shows_only_the_question(data) {
+            root.width = data.width
+            pane.selectOnly(1)
+            const info = find(pane, "filesPickedInfo")
+            const actions = find(pane, "filesPickedActions")
+            waitForPolish(root.Window.window)
+            verify(info.x + info.width <= actions.x, "the count and the actions don't overlap")
+            verify(!find(pane, "filesDeleteCancel").visible)
+            pane.deleteSelected()
+            waitForPolish(root.Window.window)
+            verify(find(pane, "filesDeleteCancel").visible)
+            verify(!find(pane, "filesSave").visible)
+            verify(!find(pane, "filesPickedMore").visible)
+            verify(info.x + info.width <= actions.x, "nor while it asks")
+            find(pane, "filesDeleteCancel").clicked()
+            verify(!pane.confirmDelete)
+            compare(pane.selectedCount, 1, "what's picked stays picked")
+            verify(find(pane, "filesSave").visible)
+            compare(PhoneFiles.deleted.length, 0)
+        }
+
+        function test_deleting_for_good_is_red_and_the_trash_isnt() {
+            const button = find(pane, "filesDelete")
+            pane.selectOnly(3)
+            compare(button.variant, "tonal")
+            pane.deleteSelected()
+            compare(button.variant, "danger")
+            pane.selectOnly(1)
+            pane.deleteSelected()
+            compare(button.variant, "fill")
+        }
+
+        function test_alt_up_goes_up_a_folder() {
+            const list = find(pane, "filesList")
+            list.forceActiveFocus()
+            pane.selectOnly(2)
+            list.currentIndex = 2
+            keyClick(Qt.Key_Up, Qt.AltModifier)
+            compare(PhoneFiles.folders, [""], "up to the phone's storage")
+        }
+
+        function test_a_range_starts_from_the_same_file_after_a_sort() {
+            pane.selectOnly(3)
+            PhoneFiles.fill("Download", [
+                PhoneFiles.row("report.pdf", false, false),
+                PhoneFiles.row("IMG_2.jpg", false, true),
+                PhoneFiles.row("IMG_1.jpg", false, true),
+                PhoneFiles.row("Receipts", true, false)
+            ])
+            pane.selectRange(1)
+            compare(pane.selectedPaths, ["Download/report.pdf", "Download/IMG_2.jpg"])
+            pane.selectRange(0)
+            compare(pane.selectedPaths, ["Download/report.pdf"], "the start itself")
         }
 
         function test_a_delete_that_asked_lets_go() {
@@ -471,7 +591,7 @@ Item {
 
         // A job with no size to go by sweeps, but only while it can be seen.
         function test_the_sweep_rests_while_the_pane_is_out_of_sight() {
-            AppController.reduceMotion = false
+            Appearance.reduceMotion = false
             try {
                 PhoneFiles.job = "save"
                 const sweep = find(pane, "filesJobSweep")
@@ -484,7 +604,7 @@ Item {
             } finally {
                 pane.visible = true
                 PhoneFiles.job = ""
-                AppController.reduceMotion = true
+                Appearance.reduceMotion = true
             }
         }
 
@@ -494,7 +614,7 @@ Item {
             PhoneFiles.jobName = "a-very-long-phone-backup-archive-2026-12-05.tar.gz"
             PhoneFiles.jobBytes = 50 * 1024 * 1024
             PhoneFiles.jobBytesDone = 12 * 1024 * 1024
-            waitForRendering(pane)
+            waitForRendering(pane, 500)
 
             const jobText = find(pane, "filesJobText")
             const jobBytes = find(pane, "filesJobBytes")
@@ -519,7 +639,7 @@ Item {
                 video,
                 PhoneFiles.row("notes.pdf", false, false)
             ])
-            waitForRendering(pane)
+            waitForRendering(pane, 500)
 
             compare(PhoneFiles.neededThumbs, ["DCIM/IMG_1.jpg", "DCIM/clip.mp4"],
                     "only photo and video rows ask for thumbnails")
@@ -535,7 +655,7 @@ Item {
             // Leaving the folder cancels the still-pending video thumbnail without cancelling the ready photo.
             PhoneFiles.folder = "Documents"
             PhoneFiles.fill("Documents", [PhoneFiles.row("notes.txt", false, false)])
-            waitForRendering(pane)
+            waitForRendering(pane, 500)
             verify(PhoneFiles.droppedThumbs.indexOf("DCIM/clip.mp4") >= 0,
                    "pending thumbnail is cancelled when its row leaves view")
             compare(PhoneFiles.droppedThumbs.indexOf("DCIM/IMG_1.jpg"), -1,

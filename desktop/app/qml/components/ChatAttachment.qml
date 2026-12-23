@@ -54,7 +54,11 @@ Item {
     readonly property string sizeText: gone
         ? (size.length > 0 ? qsTr("%1 · Moved or deleted").arg(size) : qsTr("Moved or deleted"))
         : size
-    readonly property bool showActions: hover.hovered || bubble.activeFocus || openButton.activeFocus
+    // A finger doesn't hover: its first tap beside the bubble shows the
+    // buttons for a while, rather than press one nobody can see.
+    property bool tapped: false
+    Timer { interval: 4000; running: attachment.tapped; onTriggered: attachment.tapped = false }
+    readonly property bool showActions: hover.hovered || tapped || bubble.activeFocus || openButton.activeFocus
                                         || folderButton.activeFocus || removeButton.activeFocus
     readonly property string timeText: new Date(timestamp * 1000).toLocaleTimeString(Qt.locale(), Locale.ShortFormat)
 
@@ -116,7 +120,7 @@ Item {
             ? preview.height + caption.implicitHeight + 18
             : leading.height + 16
         radius: 18
-        color: attachment.mine ? Theme.primaryContainer : Theme.surfaceContainerHigh
+        color: attachment.mine ? Theme.primaryContainer : Theme.pageFill(Theme.surfaceContainerHigh)
         border.width: Theme.focusVisible(bubble) ? 2 : (Theme.graphite ? 1 : 0)
         border.color: Theme.focusVisible(bubble) ? Theme.primary : Theme.outlineVariant
         activeFocusOnTab: true
@@ -304,7 +308,15 @@ Item {
         }
     }
 
+    MouseArea {
+        objectName: "actionsCover"
+        anchors.fill: actions
+        z: 3
+        enabled: !attachment.showActions
+        onPressed: attachment.tapped = true
+    }
     Row {
+        id: actions
         objectName: "actions"
         z: 2
         anchors.verticalCenter: bubble.verticalCenter

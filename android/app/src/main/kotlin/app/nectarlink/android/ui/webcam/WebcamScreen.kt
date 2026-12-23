@@ -3,39 +3,36 @@ package app.nectarlink.android.ui.webcam
 
 import android.Manifest
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -57,7 +54,9 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -68,9 +67,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.nectarlink.android.R
 import app.nectarlink.android.core.Core
 import app.nectarlink.android.core.Device
+import app.nectarlink.android.ui.kit.Button
+import app.nectarlink.android.ui.kit.FilledTonalButton
+import app.nectarlink.android.ui.kit.segmentShape
+import app.nectarlink.android.ui.rememberPermissionRequest
 import app.nectarlink.android.ui.detached
+import app.nectarlink.android.ui.icons.NectarIconSize
 import app.nectarlink.android.ui.icons.NectarIcons
+import app.nectarlink.android.ui.kit.ToolTitle
 import app.nectarlink.android.ui.remote.PcMirrorView
+import app.nectarlink.android.ui.remote.VIDEO_BACKDROP
+import app.nectarlink.android.ui.theme.CoversBackdrop
 import app.nectarlink.android.webcam.WebcamService
 
 @Composable
@@ -93,7 +100,8 @@ fun WebcamScreen(
 
     var hasCameraPermission by remember { mutableStateOf(WebcamService.hasPermission(context)) }
     var startAfterGrant by remember { mutableStateOf(false) }
-    val askCamera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+    val askCamera = rememberPermissionRequest { grants ->
+        val granted = grants[Manifest.permission.CAMERA] == true
         hasCameraPermission = WebcamService.hasPermission(context)
         WebcamService.refreshCapabilities(context)
         onAccessChanged()
@@ -106,6 +114,8 @@ fun WebcamScreen(
                 camera = initialCamera ?: session.camera,
             )
         } else {
+            // No: a PC that asked stops waiting.
+            if (!granted && startAfterGrant) core.webcamNotStarted(device.id)
             startAfterGrant = false
         }
     }
@@ -131,7 +141,7 @@ fun WebcamScreen(
                 )
             } else if (!hasCameraPermission) {
                 startAfterGrant = true
-                askCamera.launch(Manifest.permission.CAMERA)
+                askCamera.askQuietly(Manifest.permission.CAMERA)
             }
         }
     }
@@ -167,6 +177,7 @@ fun WebcamScreen(
     // PC -> phone: one pane whose viewer stays in place in and out of full screen, so
     // resizing the picture never stops the stream (which would end a one-time allow).
     if (showPcCamera) {
+        CoversBackdrop(pcCameraOn && pcCameraFullScreen)
         BackHandler(enabled = pcCameraOn && pcCameraFullScreen) { pcCameraFullScreen = false }
         PcCameraPane(
             device = device,
@@ -222,7 +233,7 @@ fun WebcamScreen(
                         Button(
                             onClick = {
                                 startAfterGrant = device.online
-                                askCamera.launch(Manifest.permission.CAMERA)
+                                askCamera.ask(Manifest.permission.CAMERA)
                             },
                         ) {
                             Text(stringResource(R.string.webcam_allow_camera))
@@ -262,7 +273,7 @@ fun WebcamScreen(
                     .fillMaxWidth()
                     .aspectRatio(16f / 9f)
                     .clip(MaterialTheme.shapes.extraLarge)
-                    .background(Color(0xFF101216)),
+                    .background(VIDEO_BACKDROP),
                 contentAlignment = Alignment.Center,
             ) {
                 if (isStreamingHere && hasCameraPermission) {
@@ -294,8 +305,9 @@ fun WebcamScreen(
                     }
                 }
 
-                // Overlay badge in top-left corner
-                Surface(
+                // Overlay badge in top-left corner, once there's a picture: before that, large
+                // text would run the two into each other.
+                if (isStreamingHere && hasCameraPermission) Surface(
                     shape = MaterialTheme.shapes.medium,
                     color = Color.Black.copy(alpha = 0.58f),
                     contentColor = Color.White,
@@ -345,7 +357,7 @@ fun WebcamScreen(
                                 containerColor = MaterialTheme.colorScheme.error,
                                 contentColor = MaterialTheme.colorScheme.onError,
                             ),
-                            modifier = Modifier.fillMaxWidth().height(ControlHeight),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = ControlHeight),
                         ) {
                             Text(stringResource(R.string.webcam_stop))
                         }
@@ -355,7 +367,7 @@ fun WebcamScreen(
                             onClick = {
                                 if (!hasCameraPermission) {
                                     startAfterGrant = true
-                                    askCamera.launch(Manifest.permission.CAMERA)
+                                    askCamera.ask(Manifest.permission.CAMERA)
                                 } else {
                                     WebcamService.start(
                                         context = context,
@@ -365,47 +377,30 @@ fun WebcamScreen(
                                     )
                                 }
                             },
-                            modifier = Modifier.fillMaxWidth().height(ControlHeight),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = ControlHeight),
                         ) {
                             Text(stringResource(R.string.webcam_start))
                         }
                     }
 
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        FilledTonalButton(
-                            onClick = {
-                                val next = if (session.camera == "front") "back" else "front"
-                                WebcamService.setCamera(next, context)
-                            },
-                            modifier = Modifier.weight(1.3f).height(ControlHeight),
-                        ) {
-                            // Says what tapping does (#68), not which camera is on.
-                            Text(
-                                stringResource(
-                                    if (session.camera == "front") R.string.webcam_switch_to_back else R.string.webcam_switch_to_front,
-                                ),
-                                textAlign = TextAlign.Center,
-                                maxLines = 2,
-                            )
-                        }
-
+                        CameraSwitch(
+                            icon = NectarIcons.CameraSwitch,
+                            label = stringResource(R.string.webcam_front_camera),
+                            on = session.camera == "front",
+                            onChange = { front -> WebcamService.setCamera(if (front) "front" else "back", context) },
+                        )
                         if (session.hasFlash) {
-                            OutlinedButton(
+                            CameraSwitch(
+                                icon = NectarIcons.forTorch(session.torchOn),
+                                label = stringResource(R.string.webcam_torch),
+                                on = session.torchOn,
                                 enabled = isStreamingHere,
-                                onClick = { WebcamService.setTorch(!session.torchOn) },
-                                modifier = Modifier.weight(1f).height(ControlHeight),
-                            ) {
-                                Text(
-                                    stringResource(
-                                        if (session.torchOn) R.string.webcam_turn_torch_off else R.string.webcam_turn_torch_on,
-                                    ),
-                                    textAlign = TextAlign.Center,
-                                    maxLines = 2,
-                                )
-                            }
+                                onChange = { WebcamService.setTorch(it) },
+                            )
                         }
                     }
 
@@ -436,8 +431,8 @@ fun WebcamScreen(
                         }
                     }
 
-                    // Zoom controls: presets + smooth high-contrast slider
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // Zoom controls: presets + smooth high-contrast slider, for a camera that zooms
+                    if (session.maxZoomRatio > session.minZoomRatio) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         val zoomLabel = stringResource(
                             R.string.webcam_zoom_label,
                             session.zoomRatio,
@@ -452,11 +447,13 @@ fun WebcamScreen(
                                 onClick = { WebcamService.setZoomRatio(1f) },
                                 label = { Text(stringResource(R.string.webcam_zoom_preset, 1)) },
                             )
-                            FilterChip(
-                                selected = kotlin.math.abs(session.zoomRatio - 2f) < 0.08f,
-                                onClick = { WebcamService.setZoomRatio(2f.coerceAtMost(session.maxZoomRatio)) },
-                                label = { Text(stringResource(R.string.webcam_zoom_preset, 2)) },
-                            )
+                            if (session.maxZoomRatio >= 2f) {
+                                FilterChip(
+                                    selected = kotlin.math.abs(session.zoomRatio - 2f) < 0.08f,
+                                    onClick = { WebcamService.setZoomRatio(2f) },
+                                    label = { Text(stringResource(R.string.webcam_zoom_preset, 2)) },
+                                )
+                            }
                             if (session.maxZoomRatio >= 4f) {
                                 FilterChip(
                                     selected = kotlin.math.abs(session.zoomRatio - 4f) < 0.08f,
@@ -488,6 +485,40 @@ fun WebcamScreen(
     }
 }
 
+/** One of the camera's switches: short enough for one line in large text, and on or off at a glance. */
+@Composable
+private fun RowScope.CameraSwitch(
+    icon: Int,
+    label: String,
+    on: Boolean,
+    onChange: (Boolean) -> Unit,
+    enabled: Boolean = true,
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        checked = on,
+        onCheckedChange = onChange,
+        enabled = enabled,
+        shape = MaterialTheme.shapes.large,
+        color = if (on) colors.secondaryContainer else colors.surfaceContainerHighest,
+        contentColor = (if (on) colors.onSecondaryContainer else colors.onSurface).copy(alpha = if (enabled) 1f else 0.5f),
+        modifier = Modifier
+            .weight(1f)
+            .fillMaxHeight()
+            .heightIn(min = ControlHeight)
+            .semantics { role = Role.Switch },
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(NectarIconSize.Md))
+            Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
 /** Back, the PC's name and whether it's online. */
 @Composable
 private fun WebcamHeader(device: Device, onBack: () -> Unit) {
@@ -502,16 +533,12 @@ private fun WebcamHeader(device: Device, onBack: () -> Unit) {
             )
         }
         Spacer(Modifier.width(4.dp))
-        Text(
-            device.name,
-            style = MaterialTheme.typography.titleLarge,
+        ToolTitle(
+            tool = stringResource(R.string.action_webcam_pc),
+            deviceName = device.name,
+            online = device.online,
             modifier = Modifier.weight(1f),
         )
-        Surface(
-            shape = CircleShape,
-            color = if (device.online) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-            modifier = Modifier.size(10.dp),
-        ) {}
     }
 }
 
@@ -526,7 +553,7 @@ private fun DirectionSelector(pcToPhone: Boolean, onChange: (Boolean) -> Unit) {
             SegmentedButton(
                 selected = pcToPhone == (i == 1),
                 onClick = { onChange(i == 1) },
-                shape = SegmentedButtonDefaults.itemShape(i, 2),
+                shape = segmentShape(i, 2),
                 icon = {},
                 modifier = Modifier.weight(1f),
             ) {
@@ -590,7 +617,7 @@ private fun PcCameraPane(
                     .fillMaxWidth()
                     .aspectRatio(16f / 9f)
                     .clip(MaterialTheme.shapes.extraLarge)
-                    .background(Color(0xFF101216))
+                    .background(VIDEO_BACKDROP)
             },
             contentAlignment = Alignment.Center,
         ) {
@@ -656,13 +683,13 @@ private fun PcCameraPane(
                                 containerColor = MaterialTheme.colorScheme.error,
                                 contentColor = MaterialTheme.colorScheme.onError,
                             ),
-                            modifier = Modifier.fillMaxWidth().height(ControlHeight),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = ControlHeight),
                         ) {
                             Text(stringResource(R.string.webcam_pc_camera_stop))
                         }
                         FilledTonalButton(
                             onClick = { onFullScreenChange(true) },
-                            modifier = Modifier.fillMaxWidth().height(ControlHeight),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = ControlHeight),
                         ) {
                             Text(stringResource(R.string.pc_mirror_fullscreen))
                         }
@@ -670,7 +697,7 @@ private fun PcCameraPane(
                         Button(
                             enabled = device.online,
                             onClick = { onViewingChange(true) },
-                            modifier = Modifier.fillMaxWidth().height(ControlHeight),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = ControlHeight),
                         ) {
                             Text(stringResource(R.string.webcam_pc_camera_start))
                         }

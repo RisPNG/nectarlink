@@ -4,7 +4,7 @@ import app.nectarlink
 
 // A pill button. Variants: "fill" (primary action), "tonal", "outline",
 // "text". Sizes: "md" (40 px) and "sm" (32 px). Works with mouse, touch and
-// keyboard (Tab to focus, Enter or Space to press).
+// keyboard (Tab to focus, Enter or Space to press). A held key presses once.
 FocusScope {
     id: button
     property string text
@@ -14,10 +14,40 @@ FocusScope {
     property string variant: "fill"
     property string size: "md"
     property bool busy: false
+    // Takes no press for this long (ms) after it appears, is enabled, gets
+    // this set, or arm() is called, so a click or a key meant for what was
+    // there a moment ago can't answer a question. 0: ready at once.
+    property int armAfterMs: 0
+    // Given less room than its words need, goes on on a second line instead
+    // of ending in "…": for a sentence that has to be read whole.
+    property bool wraps: false
     signal clicked
 
     readonly property bool small: size === "sm"
-    readonly property bool interactive: enabled && !busy
+    readonly property bool arming: armTimer.running
+    readonly property bool interactive: enabled && !busy && !arming
+
+    // Starts the wait again: the button stayed, but asks something new.
+    function arm() {
+        if (armAfterMs > 0 && visible && enabled)
+            armTimer.restart()
+        else
+            armTimer.stop()
+    }
+    function pressKey(event) {
+        if (event.key !== Qt.Key_Return && event.key !== Qt.Key_Enter && event.key !== Qt.Key_Space)
+            return
+        if (!interactive && !arming)
+            return
+        event.accepted = true
+        if (interactive && !event.isAutoRepeat)
+            clicked()
+    }
+    onArmAfterMsChanged: arm()
+    onVisibleChanged: arm()
+    onEnabledChanged: arm()
+    Component.onCompleted: arm()
+    Timer { id: armTimer; interval: button.armAfterMs }
     readonly property color background: {
         // A destructive choice: filled in the error color, in every look.
         if (variant === "danger")
@@ -61,27 +91,24 @@ FocusScope {
         return Theme.surfaceContent
     }
 
-    implicitHeight: Theme.fluent ? (small ? 28 : 32) : (small ? 32 : 40)
+    readonly property real lineHeight: Theme.fluent ? (small ? 28 : 32) : (small ? 32 : 40)
+    implicitHeight: wraps ? Math.max(lineHeight, label.contentHeight + 12) : lineHeight
     // Around the label, inside the pill.
     readonly property real padding: variant === "text" ? 20 : (Theme.fluent ? 24 : (small ? 26 : 36))
-    // The spinner or the icon before the label, with the gap after it.
+    // The spinner or the icon before the label, with the gap after it. The
+    // same while the button is hidden, so what makes room for it can ask.
     readonly property real lead: busy ? 16 + row.spacing
-        : (glyph.visible ? glyph.width + row.spacing : 0)
+        : (iconPath.length > 0 ? glyph.width + row.spacing : 0)
     // From the label's full width, not the Row's, so a button given less
     // room than this ends its label in "…" instead of growing past it.
     implicitWidth: lead + label.implicitWidth + padding
     activeFocusOnTab: true
-    opacity: enabled ? 1 : 0.38
+    opacity: enabled && !arming ? 1 : 0.38
 
     Accessible.role: Accessible.Button
     Accessible.name: text
     Accessible.onPressAction: if (interactive) button.clicked()
-    Keys.onPressed: (event) => {
-        if (interactive && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space)) {
-            button.clicked()
-            event.accepted = true
-        }
-    }
+    Keys.onPressed: (event) => button.pressKey(event)
 
     // Hive: a soft honey halo around a filled button under the pointer.
     Rectangle {
@@ -191,10 +218,12 @@ FocusScope {
                 text: button.text
                 role: "label"
                 color: button.foreground
-                size: Theme.graphite ? 11 : (button.small ? 13 : 14)
-                weight: Theme.fluent ? 400 : (Theme.graphite ? Theme.labelStyle.weight : Theme.typography.label.weight)
+                size: label.overline ? 11 : (button.small ? 13 : 14)
+                weight: Theme.fluent ? 400 : (label.overline ? Theme.labelStyle.weight : Theme.typography.label.weight)
                 font.underline: Theme.graphite && button.variant === "text"
-                maximumLineCount: 1
+                maximumLineCount: button.wraps ? 2 : 1
+                wrapMode: button.wraps ? Text.WordWrap : Text.NoWrap
+                horizontalAlignment: button.wraps ? Text.AlignHCenter : Text.AlignLeft
                 elide: Text.ElideRight
             }
         }

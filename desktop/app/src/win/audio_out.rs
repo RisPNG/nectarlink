@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Playing a mirrored phone's sound on the PC's speakers: 16-bit PCM from
-//! the phone goes through a small jitter buffer to the selected output
+//! the phone goes through a small jitter buffer to the default output
 //! device (WASAPI, shared mode), on a thread of its own.
 //!
 //! The buffer favors low delay: playback starts once a few packets are in,
@@ -8,6 +8,10 @@
 //! drops the oldest sound when it piles up, so the sound stays in step
 //! with the picture. When it keeps stalling, it gathers more before playing
 //! on (up to [`GROWN_MOST_MS`]), and less again once it's steady.
+//!
+//! It follows the output: another default device, or the chosen one plugged
+//! back in, is played on from then on, and while there's no output at all it
+//! waits for one.
 
 #![allow(unsafe_code)]
 
@@ -20,7 +24,6 @@ use std::{
     time::{Duration, Instant},
 };
 
-use tokio::sync::watch;
 use windows::Win32::{
     Foundation::{CloseHandle, HANDLE},
     Media::Audio::{
@@ -112,31 +115,31 @@ impl Player {
 
     /// As [`Player::start`], on the output device with this endpoint ID
     /// (from [`super::audio::output_devices`]), or the default one when
-    /// it's `None` or gone.
+    /// it's `None` or, for as long as it is, unplugged.
     pub fn start_on(device: Option<String>, rate: u32, channels: u16) -> std::io::Result<Player> {
-        Self::start_with_fallback(device, None, rate, channels)
-    }
-
-    /// Try the app endpoint, the global endpoint, and then the system default.
-    pub fn start_with_fallback(
-        device: Option<String>,
-        fallback: Option<String>,
-        rate: u32,
-        channels: u16,
-    ) -> std::io::Result<Player> {
         let (queue, packets) = sync_channel(QUEUE);
         std::thread::Builder::new().name("mirror-sound".into()).spawn(move || {
-            let mut attempts = 0;
-            // The output can go away (headphones unplugged): reopen it, with
-            // the default as a fallback, a few times in a row.
-            while attempts < 5 {
+            let mut failures = 0;
+            loop {
                 let began = Instant::now();
-                match play(device.as_deref(), fallback.as_deref(), rate, channels, &packets) {
-                    Ok(()) => return,
+                match play(device.as_deref(), rate, channels, &packets) {
+                    Ok(End::Dropped) => return,
+                    Ok(End::Moved) => {
+                        tracing::info!("the sound moves to another output");
+                        failures = 0;
+                    }
+                    // The device went away (headphones unplugged, a monitor
+                    // asleep), and there may be no other for a while.
                     Err(e) => {
-                        tracing::warn!(error = %e, "the sound stopped; reopening the output");
-                        attempts = next_attempt(attempts, began.elapsed());
-                        std::thread::sleep(Duration::from_millis(300));
+                        failures = next_failure(failures, began.elapsed());
+                        if failures == 1 {
+                            tracing::warn!(error = %e, "the sound stopped; looking for an output again");
+                        } else {
+                            tracing::debug!(error = %e, failures, "still no output to play on");
+                        }
+                        if !wait_without_output(&packets, next_wait(failures)) {
+                            return;
+                        }
                     }
                 }
             }
@@ -153,45 +156,57 @@ impl Player {
     }
 }
 
-/// The count of failed tries after one that played for `played`: a device that
-/// played a good while before going away (headphones unplugged, the default
-/// output changed) starts the count over, so a long session survives more
-/// than five switches.
-fn next_attempt(attempts: u32, played: Duration) -> u32 {
-    if played >= Duration::from_secs(5) { 1 } else { attempts + 1 }
+/// How playing on one device ended, when nothing went wrong.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum End {
+    /// The [`Player`] was dropped.
+    Dropped,
+    /// Another device is the one to play on now.
+    Moved,
 }
 
-/// Plays one PCM stream and follows its selected output without reopening the source.
-pub(crate) struct RoutedPlayer {
-    output: watch::Receiver<Option<String>>,
-    rate: u32,
-    channels: u16,
-    player: Player,
+/// The count of failed tries in a row after one that played for `played`: a
+/// device that played a good while before going away starts the count over.
+fn next_failure(failures: u32, played: Duration) -> u32 {
+    if played >= Duration::from_secs(5) { 1 } else { failures.saturating_add(1) }
 }
 
-impl RoutedPlayer {
-    pub(crate) fn start(
-        mut output: watch::Receiver<Option<String>>,
-        rate: u32,
-        channels: u16,
-    ) -> std::io::Result<Self> {
-        let player = match output.borrow_and_update().clone() {
-            None => Player::start(rate, channels),
-            selected => Player::start_on(selected, rate, channels),
-        }?;
-        Ok(Self { output, rate, channels, player })
-    }
+/// How long to wait before looking for an output again, after this many
+/// failed tries in a row: a moment at first, then every two seconds.
+fn next_wait(failures: u32) -> Duration {
+    Duration::from_millis(300 << failures.saturating_sub(1).min(3)).min(Duration::from_secs(2))
+}
 
-    pub(crate) fn push(&mut self, data: Vec<u8>) {
-        if self.output.has_changed().unwrap_or_default() {
-            let endpoint = self.output.borrow_and_update().clone();
-            match Player::start_on(endpoint, self.rate, self.channels) {
-                Ok(player) => self.player = player,
-                Err(error) => tracing::warn!(%error, "can't move the audio to another output"),
-            }
+/// Waits this long with no output, throwing away the sound that comes in
+/// meanwhile (it would be old by the time there's one). False when the
+/// [`Player`] was dropped.
+fn wait_without_output(packets: &Receiver<Vec<u8>>, wait: Duration) -> bool {
+    let until = Instant::now() + wait;
+    loop {
+        match packets.recv_timeout(until.saturating_duration_since(Instant::now())) {
+            Ok(_) => {}
+            Err(RecvTimeoutError::Timeout) => return true,
+            Err(RecvTimeoutError::Disconnected) => return false,
         }
-        self.player.push(data);
     }
+}
+
+/// The output to play on: the chosen one while it's plugged in and on, else
+/// the default one, with its ID.
+fn pick_output(
+    devices: &IMMDeviceEnumerator,
+    chosen: Option<&str>,
+) -> windows::core::Result<(IMMDevice, Option<String>)> {
+    // SAFETY: plain enumerator and endpoint calls on live objects. Windows
+    // finds an unplugged device by its ID too, so its state is asked for.
+    let device = unsafe {
+        chosen
+            .and_then(|id| devices.GetDevice(&windows::core::HSTRING::from(id)).ok())
+            .filter(|device| device.GetState().is_ok_and(|state| state == DEVICE_STATE_ACTIVE))
+            .map_or_else(|| devices.GetDefaultAudioEndpoint(eRender, eConsole), Ok)?
+    };
+    let id = super::audio::device_id_string(&device);
+    Ok((device, id))
 }
 
 /// The jitter buffer, in bytes of interleaved 16-bit samples.
@@ -372,18 +387,18 @@ impl Jitter {
     }
 }
 
-/// Plays until the sender is gone (`Ok`) or the device fails (`Err`).
+/// Plays until the sender is gone, another device is the one to play on, or
+/// the device fails (`Err`).
 fn play(
     device: Option<&str>,
-    fallback: Option<&str>,
     rate: u32,
     channels: u16,
     packets: &Receiver<Vec<u8>>,
-) -> windows::core::Result<()> {
+) -> windows::core::Result<End> {
     // SAFETY: balanced below; this thread is ours and uses only the MTA.
     unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.ok()?;
     let event = Event::new()?;
-    let result = render(device, fallback, rate, channels, packets, event.0);
+    let result = render(device, rate, channels, packets, event.0);
     drop(event);
     // SAFETY: pairs with CoInitializeEx above; every COM object is gone.
     unsafe { CoUninitialize() };
@@ -392,12 +407,11 @@ fn play(
 
 fn render(
     device: Option<&str>,
-    fallback: Option<&str>,
     rate: u32,
     channels: u16,
     packets: &Receiver<Vec<u8>>,
     event: HANDLE,
-) -> windows::core::Result<()> {
+) -> windows::core::Result<End> {
     let block = 2 * channels;
     let format = WAVEFORMATEX {
         wFormatTag: WAVE_FORMAT_PCM as u16,
@@ -413,40 +427,28 @@ fn render(
     // GetBuffer and ReleaseBuffer.
     unsafe {
         let devices: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
-        let open = |device: IMMDevice| -> windows::core::Result<(IAudioClient, IAudioRenderClient, u32)> {
-            let client: IAudioClient = device.Activate(CLSCTX_ALL, None)?;
-            // Windows converts the rate and channels to the device's own.
-            client.Initialize(
-                AUDCLNT_SHAREMODE_SHARED,
-                AUDCLNT_STREAMFLAGS_EVENTCALLBACK
-                    | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM
-                    | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY,
-                (DEVICE_BUFFER.as_nanos() / 100) as i64,
-                0,
-                &format,
-                None,
-            )?;
-            client.SetEventHandle(event)?;
-            let size = client.GetBufferSize()?;
-            let output = client.GetService()?;
-            client.Start()?;
-            Ok((client, output, size))
-        };
-        let chosen = [device, fallback].into_iter().flatten().find_map(|id| {
-            let device = devices.GetDevice(&windows::core::HSTRING::from(id)).ok()?;
-            if device.GetState().ok() != Some(DEVICE_STATE_ACTIVE) {
-                return None;
-            }
-            open(device)
-                .inspect_err(|e| tracing::warn!(error = %e, "can't open the selected sound output"))
-                .ok()
-        });
-        let (client, output, size) = match chosen {
-            Some(stream) => stream,
-            None => open(devices.GetDefaultAudioEndpoint(eRender, eConsole)?)?,
-        };
+        // Read first: a change while this opens is seen below.
+        let mut changes = super::audio::device_changes();
+        let chosen = device;
+        let (device, id) = pick_output(&devices, chosen)?;
+        let client: IAudioClient = device.Activate(CLSCTX_ALL, None)?;
+        // Windows converts the rate and channels to the device's own.
+        client.Initialize(
+            AUDCLNT_SHAREMODE_SHARED,
+            AUDCLNT_STREAMFLAGS_EVENTCALLBACK
+                | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM
+                | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY,
+            (DEVICE_BUFFER.as_nanos() / 100) as i64,
+            0,
+            &format,
+            None,
+        )?;
+        client.SetEventHandle(event)?;
+        let size = client.GetBufferSize()?;
+        let output: IAudioRenderClient = client.GetService()?;
         let mut jitter =
             Jitter::new(rate, channels, Sizes::for_buffer(crate::settings::phone_sound_buffer_ms()));
+        client.Start()?;
         tracing::debug!(rate, channels, frames = size, "playing a phone's sound");
         let result = loop {
             // Woken when the device wants sound (or after a while regardless,
@@ -465,7 +467,16 @@ fn render(
                 }
             }
             if gone {
-                break Ok(());
+                break Ok(End::Dropped);
+            }
+            // A stream stays on the device it was opened on: when the
+            // devices changed, see whether it's still the right one.
+            let now = super::audio::device_changes();
+            if now != changes {
+                changes = now;
+                if pick_output(&devices, chosen).is_ok_and(|(_, wanted)| wanted != id) {
+                    break Ok(End::Moved);
+                }
             }
             let free = match client.GetCurrentPadding() {
                 Ok(padding) => size - padding,
@@ -496,10 +507,10 @@ fn render(
 }
 
 /// An auto-reset event, closed when dropped.
-struct Event(HANDLE);
+pub(crate) struct Event(pub(crate) HANDLE);
 
 impl Event {
-    fn new() -> windows::core::Result<Event> {
+    pub(crate) fn new() -> windows::core::Result<Event> {
         // SAFETY: creates an unnamed event with default security.
         unsafe { CreateEventW(None, false, false, None) }.map(Event)
     }
@@ -567,9 +578,31 @@ mod tests {
 
     #[test]
     fn a_device_that_played_a_while_starts_the_tries_over() {
-        assert_eq!(next_attempt(0, Duration::from_millis(10)), 1);
-        assert_eq!(next_attempt(4, Duration::from_millis(10)), 5, "failing straight away still gives up");
-        assert_eq!(next_attempt(4, Duration::from_secs(60)), 1);
+        assert_eq!(next_failure(0, Duration::from_millis(10)), 1);
+        assert_eq!(next_failure(4, Duration::from_millis(10)), 5);
+        assert_eq!(next_failure(4, Duration::from_secs(60)), 1);
+        assert_eq!(next_failure(u32::MAX, Duration::ZERO), u32::MAX);
+    }
+
+    #[test]
+    fn an_output_is_looked_for_for_as_long_as_it_takes() {
+        let waits: Vec<u128> = (1..=6).map(|n| next_wait(n).as_millis()).collect();
+        assert_eq!(waits, [300, 600, 1200, 2000, 2000, 2000]);
+        assert_eq!(next_wait(u32::MAX), Duration::from_secs(2));
+    }
+
+    #[test]
+    fn sound_that_comes_in_without_an_output_is_thrown_away() {
+        let (queue, packets) = sync_channel(4);
+        for _ in 0..4 {
+            queue.try_send(vec![0u8; 4]).unwrap();
+        }
+        assert!(wait_without_output(&packets, Duration::from_millis(20)));
+        assert!(queue.try_send(vec![0u8; 4]).is_ok(), "there's room again");
+        drop(queue);
+        let began = Instant::now();
+        assert!(!wait_without_output(&packets, Duration::from_secs(30)), "the player is gone");
+        assert!(began.elapsed() < Duration::from_secs(10));
     }
 
     #[test]

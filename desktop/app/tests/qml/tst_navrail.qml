@@ -5,8 +5,8 @@ import app.nectarlink
 
 // The main window's navigation rail at tall and short heights across every
 // theme: the paired phone entry stays visible and reachable down to the
-// minimum window height, while middle destinations tighten, go compact and
-// scroll first.
+// minimum window height, while middle destinations tighten, go compact, show
+// only their icons, and scroll last, with Settings standing below them.
 Item {
     id: root
     width: Theme.railWidth
@@ -40,6 +40,9 @@ Item {
         name: "NavRail"
         when: windowShown
 
+        // Shorter than the usual minimum: a 1080p screen at 200 %.
+        readonly property int shortest: 480
+
         function init() {
             Preferences.theme = "hive"
             Preferences.colorMode = "dark"
@@ -69,7 +72,7 @@ Item {
 
         function test_unpinned_phone_stays_visible_at_every_allowed_height_in_all_themes() {
             const themes = ["hive", "bloom", "glass", "graphite", "fluent"]
-            const heights = [740, 730, 725, 710, 680, 650, Theme.layout.minWindow[1]]
+            const heights = [740, 730, 725, 710, 680, 650, Theme.layout.minWindow[1], shortest]
             const chip = root.find(rail, "railDeviceChip")
             const flick = root.find(rail, "railNavFlick")
             const pair = root.find(rail, "railPairButton")
@@ -79,7 +82,7 @@ Item {
                 Preferences.theme = look
                 for (const h of heights) {
                     root.height = h
-                    waitForRendering(rail)
+                    waitForRendering(rail, 500)
                     verify(chip.visible, look + " at height " + h + ": phone chip stays visible")
                     verify(chip.y >= flick.y + flick.height + 7.5,
                         look + " at height " + h + ": phone chip stays clear of nav flick")
@@ -99,7 +102,7 @@ Item {
             for (const look of ["hive", "bloom", "glass", "graphite", "fluent"]) {
                 Preferences.theme = look
                 root.height = Theme.layout.minWindow[1]
-                waitForRendering(rail)
+                waitForRendering(rail, 500)
                 verify(chip.visible, look + " at 125% text and min height")
                 verify(chip.y >= flick.y + flick.height + 7.5, look + " chip clear of nav at 125% text")
                 verify(chip.y + chip.height <= pair.y, look + " chip above pair at 125% text")
@@ -115,21 +118,37 @@ Item {
 
             // Tall window: full items, no scrolling.
             root.height = 740
-            waitForRendering(rail)
+            waitForRendering(rail, 500)
             verify(!col.compactItems)
             verify(!flick.overflows)
             compare(flick.contentY, 0)
 
-            // Minimum window height: compact items and scrollable middle list.
+            // Minimum window height: the icons alone, all of them in sight.
             root.height = Theme.layout.minWindow[1]
-            waitForRendering(rail)
-            verify(col.compactItems)
+            waitForRendering(rail, 500)
+            verify(col.iconOnly)
+            verify(!flick.overflows)
+            compare(settings.implicitHeight, 40)
+            verify(!root.find(settings, "navLabel").visible)
+            compare(settings.Accessible.name, settings.text, "a screen reader still names it")
+
+            // Shorter still: the pages scroll, and Settings stays below them.
+            root.height = shortest
+            waitForRendering(rail, 500)
             verify(flick.overflows)
+            verify(col.shownPages.indexOf("settings") < 0)
+            const pinned = root.find(rail, "navItem_settings")
+            const chip = root.find(rail, "railDeviceChip")
+            verify(pinned.visible && pinned.y >= flick.y + flick.height)
+            verify(pinned.y + pinned.height <= chip.y)
+            mouseClick(pinned)
+            compare(pageSpy.signalArguments[pageSpy.count - 1][0], "settings")
 
             // Selecting the last destination brings it into the visible scroll window.
-            rail.page = "settings"
-            tryVerify(() => settings.y + settings.height <= flick.contentY + flick.height + 0.5)
-            verify(settings.y >= flick.contentY - 0.5)
+            const guide = root.find(rail, "navItem_guide")
+            rail.page = "guide"
+            tryVerify(() => guide.y + guide.height <= flick.contentY + flick.height + 0.5)
+            verify(guide.y >= flick.contentY - 0.5)
 
             // Returning to Home scrolls back to the top.
             rail.page = "home"
@@ -137,7 +156,7 @@ Item {
 
             // Growing the window back clears scrolling.
             root.height = 740
-            waitForRendering(rail)
+            waitForRendering(rail, 500)
             verify(!flick.overflows)
             compare(flick.contentY, 0)
         }
@@ -153,7 +172,7 @@ Item {
             for (const look of ["hive", "bloom", "glass", "graphite", "fluent"]) {
                 Preferences.theme = look
                 root.height = Theme.layout.minWindow[1]
-                waitForRendering(rail)
+                waitForRendering(rail, 500)
                 verify(stack.visible, look + " stack visible at min height")
                 verify(stack.height >= stack.compactHeight, look + " stack keeps room for a device")
                 verify(stack.y >= flick.y + flick.height + 7.5, look + " stack clear of nav flick")
@@ -164,7 +183,7 @@ Item {
 
         function test_unpinned_phone_chip_stays_clickable_at_minimum_height() {
             root.height = Theme.layout.minWindow[1]
-            waitForRendering(rail)
+            waitForRendering(rail, 500)
             const chip = root.find(rail, "railDeviceChip")
             const pair = root.find(rail, "railPairButton")
             const home = root.find(rail, "navItem_home")
@@ -178,8 +197,8 @@ Item {
         }
 
         function test_drag_reorder_auto_scrolls_and_clamps_inside_scrolling_rail() {
-            root.height = Theme.layout.minWindow[1]
-            waitForRendering(rail)
+            root.height = shortest
+            waitForRendering(rail, 500)
 
             const flick = root.find(rail, "railNavFlick")
             const col = root.find(rail, "railNavColumn")
@@ -187,7 +206,7 @@ Item {
             const chip = root.find(rail, "railDeviceChip")
             const pair = root.find(rail, "railPairButton")
             verify(flick && col && indicator && chip && pair)
-            verify(flick.overflows, "rail scrolls at minimum height")
+            verify(flick.overflows, "rail scrolls in a very short window")
             compare(flick.contentY, 0)
 
             const x = flick.width / 2
@@ -203,12 +222,12 @@ Item {
             verify(col.autoScrollVelocity > 0, "near bottom edge triggers downward auto-scroll")
             const maxScroll = flick.contentHeight - flick.height
             tryVerify(() => flick.contentY >= maxScroll - 1, 2000, "auto-scroll reaches bottom")
-            compare(col.dragTo, col.itemCount - 2, "drop target clamped above Settings")
-            compare(indicator.y, (col.itemCount - 2) * col.pitch)
+            compare(col.dragTo, col.lastMovable, "drop target clamped above Settings")
+            compare(indicator.y, col.lastMovable * col.pitch)
             mouseRelease(flick, x, flick.height - 6)
 
             tryCompare(col, "shownPages", [
-                "home", "messages", "calls", "photos", "apps", "deck", "guide", "notifications", "settings"
+                "home", "messages", "calls", "photos", "apps", "deck", "guide", "notifications"
             ])
             compare(col.dragFrom, -1)
             compare(col.autoScrollVelocity, 0)
@@ -219,11 +238,11 @@ Item {
             // the viewport: auto-scrolls back up and clamps below Home; dropping
             // down onto the pair button outside the scroll viewport cancels.
             flick.contentY = maxScroll
-            waitForRendering(rail)
-            const lastMovableViewportY = (col.itemCount - 2) * col.pitch + col.itemHeight / 2 - flick.contentY
+            waitForRendering(rail, 500)
+            const lastMovableViewportY = col.lastMovable * col.pitch + col.itemHeight / 2 - flick.contentY
             mousePress(flick, x, lastMovableViewportY)
             mouseMove(flick, x, lastMovableViewportY - 14, -1, Qt.LeftButton)
-            compare(col.dragFrom, col.itemCount - 2)
+            compare(col.dragFrom, col.lastMovable)
             mouseMove(flick, x, 6, -1, Qt.LeftButton)
             verify(col.autoScrollVelocity < 0, "near top edge triggers upward auto-scroll")
             tryVerify(() => flick.contentY <= 1, 2000, "auto-scroll reaches top")
@@ -236,13 +255,13 @@ Item {
             compare(col.dragFrom, -1)
             wait(40)
             compare(col.shownPages, [
-                "home", "messages", "calls", "photos", "apps", "deck", "guide", "notifications", "settings"
+                "home", "messages", "calls", "photos", "apps", "deck", "guide", "notifications"
             ], "releasing over pair button cancels without changing order")
         }
 
         function test_keyboard_reorder_in_scrolling_rail_reveals_moved_item() {
-            root.height = Theme.layout.minWindow[1]
-            waitForRendering(rail)
+            root.height = shortest
+            waitForRendering(rail, 500)
 
             const flick = root.find(rail, "railNavFlick")
             const col = root.find(rail, "railNavColumn")
@@ -256,7 +275,7 @@ Item {
 
             keyClick(Qt.Key_Down, Qt.AltModifier)
             tryCompare(col, "shownPages", [
-                "home", "notifications", "messages", "calls", "photos", "apps", "guide", "deck", "settings"
+                "home", "notifications", "messages", "calls", "photos", "apps", "guide", "deck"
             ])
             tryVerify(() => {
                 const moved = root.find(rail, "navItem_deck")

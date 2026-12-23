@@ -6,9 +6,9 @@ import app.nectarlink
 // under it, lit while on. The phone's own settings (Do Not Disturb, Torch,
 // Wi-Fi, Bluetooth, Location, Instant Hotspot) pass their `feature`; one the
 // phone doesn't allow shows a lock and asks for `lockedClicked`. This PC's
-// toggles (Phone as speaker, Play on phone, Phone sound on this PC) have no
-// feature and pass `reason` while they can't be used: dimmed, no lock, the
-// reason on hover and for screen readers.
+// toggles (Phone as speaker, Play on phone, Phone sound on this PC, Phone as
+// microphone) have no feature and pass `reason` while they can't be used:
+// dimmed, no lock, the reason on hover and for screen readers.
 //
 // Like the switch, it lights up the moment it's pressed and holds that
 // while the phone answers, ignoring an older state that arrives in between,
@@ -113,7 +113,9 @@ FocusScope {
     Accessible.name: label
     Accessible.description: tip
     Accessible.checked: shownActive
+    Accessible.checkable: true
     Accessible.onPressAction: if (qbtn.enabled) qbtn.press()
+    Accessible.onToggleAction: if (qbtn.enabled) qbtn.press()
     Keys.onPressed: (event) => {
         if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) {
             event.accepted = true
@@ -231,8 +233,8 @@ FocusScope {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
                 role: "caption"
-                size: Theme.graphite ? 9 : 11
-                font.letterSpacing: Theme.graphite || Theme.cjk || Theme.arabic ? 0 : (graphiteLabel ? Theme.labelStyle.tracking : spec.tracking) * size
+                size: 11
+                font.letterSpacing: Theme.graphite || Theme.cjk || Theme.arabic ? 0 : spec.tracking * size
                 color: qbtn._content
                 text: qbtn.shortTitle
                 // "Phone sound" fits on two lines rather than ending in "…".

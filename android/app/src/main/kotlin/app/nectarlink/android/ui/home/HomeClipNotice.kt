@@ -4,7 +4,6 @@ package app.nectarlink.android.ui.home
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -42,6 +41,7 @@ import app.nectarlink.android.core.QueueItemUi
 import app.nectarlink.android.core.isClipboard
 import app.nectarlink.android.ui.icons.NectarIconSize
 import app.nectarlink.android.ui.icons.NectarIcons
+import app.nectarlink.android.ui.theme.Motion
 import app.nectarlink.core.FfiQueueKind
 import app.nectarlink.core.FfiQueueStatus
 
@@ -76,8 +76,8 @@ internal fun PendingClipNoticeHost(
     AnimatedVisibility(
         visible = visible && clips.isNotEmpty(),
         modifier = modifier,
-        enter = if (reducedMotion) EnterTransition.None else fadeIn(tween(180)) + slideInVertically(tween(220)) { it / 3 },
-        exit = if (reducedMotion) ExitTransition.None else fadeOut(tween(140)) + slideOutVertically(tween(180)) { it / 3 },
+        enter = if (reducedMotion) EnterTransition.None else fadeIn(Motion.fade()) + slideInVertically(Motion.standard()) { it / 3 },
+        exit = if (reducedMotion) ExitTransition.None else fadeOut(Motion.fade(Motion.FAST)) + slideOutVertically(Motion.standard()) { it / 3 },
     ) {
         PendingClipNotice(
             clips = shown,

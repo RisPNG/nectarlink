@@ -9,7 +9,7 @@ Sheet {
 
     property string snapshotJson: "null"
     readonly property var snapshot: JSON.parse(snapshotJson)
-    readonly property var probes: JSON.parse(AppController.relayProbes || "[]")
+    readonly property var probes: JSON.parse(Diagnostics.relayProbes || "[]")
     property string editError: ""
     readonly property var regions: [
         { key: "north_america_east", title: qsTr("North America · East") },
@@ -20,11 +20,11 @@ Sheet {
     ]
 
     function edit(url, action) {
-        const result = AppController.editRelay(url, action)
+        const result = Diagnostics.editRelay(url, action)
         switch (result) {
         case "":
             editError = ""
-            snapshotJson = AppController.relaySnapshot()
+            snapshotJson = Diagnostics.relaySnapshot()
             return true
         case "invalid":
             editError = qsTr("Enter an HTTP or HTTPS relay address without credentials, a path or a query.")
@@ -51,7 +51,7 @@ Sheet {
 
     onOpenedChanged: {
         if (opened) {
-            snapshotJson = AppController.relaySnapshot()
+            snapshotJson = Diagnostics.relaySnapshot()
             editError = ""
         }
     }
@@ -65,8 +65,8 @@ Sheet {
         interval: 2000
         repeat: true
         running: sheet.opened && sheet.visible && sheet.windowShown
-        onRunningChanged: if (running) sheet.snapshotJson = AppController.relaySnapshot()
-        onTriggered: sheet.snapshotJson = AppController.relaySnapshot()
+        onRunningChanged: if (running) sheet.snapshotJson = Diagnostics.relaySnapshot()
+        onTriggered: sheet.snapshotJson = Diagnostics.relaySnapshot()
     }
 
     Column {
@@ -80,7 +80,7 @@ Sheet {
                 width: parent.width - closeButton.width - parent.spacing
                 anchors.verticalCenter: parent.verticalCenter
                 role: "headline"
-                text: qsTr("Iroh relay servers")
+                text: qsTr("Relay servers")
             }
             Button {
                 id: closeButton
@@ -101,12 +101,12 @@ Sheet {
             width: parent.width
             wrapMode: Text.Wrap
             muted: true
-            text: qsTr("The switches control which servers iroh can select as a home relay for this device.")
+            text: qsTr("When your devices can't reach each other directly, a relay passes their traffic along, still encrypted. The switches choose which ones this PC may use.")
         }
-        Txt { role: "label"; text: qsTr("Home relays") }
+        Txt { role: "label"; text: qsTr("In use now") }
         Txt {
             visible: !sheet.snapshot || sheet.snapshot.home.length === 0
-            text: qsTr("No home relay selected")
+            text: qsTr("No relay in use")
             muted: true
         }
         Repeater {
@@ -139,9 +139,9 @@ Sheet {
 
         Button {
             variant: "tonal"
-            text: AppController.relayCheckBusy ? qsTr("Checking relays…") : qsTr("Check all relays")
-            enabled: sheet.snapshot !== null && !AppController.relayCheckBusy
-            onClicked: AppController.checkRelays()
+            text: Diagnostics.relayCheckBusy ? qsTr("Checking relays…") : qsTr("Check all relays")
+            enabled: sheet.snapshot !== null && !Diagnostics.relayCheckBusy
+            onClicked: Diagnostics.checkRelays()
         }
         Txt { role: "label"; text: qsTr("Custom relay address") }
         Row {
@@ -161,18 +161,11 @@ Sheet {
                     muted: true
                     visible: Theme.hintShown(address)
                 }
-                TextInput {
+                Field {
                     id: address
                     anchors.fill: parent
                     anchors.margins: 10
-                    color: Theme.surfaceContent
-                    font.family: Theme.fontUi
-                    font.variableAxes: Theme.fieldAxes
-                    font.pixelSize: Theme.textPx(14)
-                    renderType: Theme.textRenderType
                     maximumLength: 1024
-                    selectByMouse: true
-                    clip: true
                     Accessible.name: qsTr("Custom relay address")
                     onAccepted: sheet.addRelay()
                 }
@@ -228,16 +221,17 @@ Sheet {
                                     : serverRow.server.url
                             }
                             Row {
+                                anchors.left: parent.left
                                 spacing: 5
                                 StatusDot {
                                     anchors.verticalCenter: parent.verticalCenter
-                                    online: !AppController.relayCheckBusy
+                                    online: !Diagnostics.relayCheckBusy
                                         && !!serverRow.probe && serverRow.probe.rtt_ms !== null
                                 }
                                 Txt {
                                     muted: true
                                     role: "bodySmall"
-                                    text: AppController.relayCheckBusy ? qsTr("Checking…")
+                                    text: Diagnostics.relayCheckBusy ? qsTr("Checking…")
                                           : !serverRow.probe ? qsTr("Not checked")
                                           : serverRow.probe.rtt_ms !== null ? qsTr("%1 ms").arg(serverRow.probe.rtt_ms)
                                           : serverRow.probe.timed_out ? qsTr("Timed out") : qsTr("Unreachable")
@@ -258,7 +252,7 @@ Sheet {
                             Toggle {
                                 id: relaySwitch
                                 anchors.verticalCenter: parent.verticalCenter
-                                label: qsTr("Enable %1").arg(serverRow.server.url)
+                                label: qsTr("Use %1").arg(serverRow.server.url)
                                 checked: Boolean(serverRow.server.enabled)
                                 onToggled: function(enabled) {
                                     if (!sheet.edit(serverRow.server.url, enabled ? "enable" : "disable"))

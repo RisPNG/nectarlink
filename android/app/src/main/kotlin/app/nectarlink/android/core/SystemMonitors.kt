@@ -25,6 +25,7 @@ import android.os.BatteryManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.os.UserManager
 import android.provider.Settings
 import android.telephony.CellSignalStrengthCdma
@@ -158,12 +159,12 @@ internal fun modelName(manufacturer: String, model: String): String {
     return if (maker.isEmpty() || name.startsWith(maker, ignoreCase = true)) name else "$maker $name"
 }
 
-/** How this phone presents itself to PCs. */
 /** The phone's name in Android's settings (its model when it has none). */
 fun systemDeviceName(context: Context): String =
     Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME)
         ?.takeIf { it.isNotBlank() } ?: Build.MODEL
 
+/** How this phone presents itself to PCs. */
 fun deviceInfo(context: Context, activeMediaColor: UInt? = null): DeviceInfo {
     // The name the user gave it in NectarLink, else Android's (#648).
     val phoneName = app.nectarlink.android.ui.Preferences.ownName(context).trim().takeIf { it.isNotEmpty() }
@@ -437,16 +438,25 @@ fun batteryFrom(context: Context, intent: Intent): Battery? {
         cellBars = null,
         cellType = null,
         wifiBars = null,
+        saver = batterySaverOn(context),
     )
 }
 
-/** Reports the battery whenever it changes meaningfully. */
+private fun batterySaverOn(context: Context): Boolean =
+    context.getSystemService(PowerManager::class.java)?.isPowerSaveMode == true
+
+/** Reports the battery, and its saver going on or off, whenever it changes meaningfully. */
 class BatteryMonitor(private val context: Context, private val onChange: (Battery) -> Unit) {
     private var last: Battery? = null
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            val battery = batteryFrom(context, intent) ?: return
+            // The saver's own broadcast says nothing about the level: that stays as it was.
+            val battery = if (intent.action == PowerManager.ACTION_POWER_SAVE_MODE_CHANGED) {
+                last?.copy(saver = batterySaverOn(context))
+            } else {
+                batteryFrom(context, intent)
+            } ?: return
             if (battery != last) {
                 last = battery
                 onChange(battery)
@@ -459,7 +469,10 @@ class BatteryMonitor(private val context: Context, private val onChange: (Batter
     fun start() {
         // ACTION_BATTERY_CHANGED is sticky: the current state arrives at once.
         ContextCompat.registerReceiver(
-            context, receiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED,
+            context,
+            receiver,
+            IntentFilter(Intent.ACTION_BATTERY_CHANGED).apply { addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED) },
+            ContextCompat.RECEIVER_NOT_EXPORTED,
         )
     }
 

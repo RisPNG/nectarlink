@@ -5,10 +5,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -20,6 +18,8 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -50,7 +51,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -60,8 +60,13 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -78,17 +83,50 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import app.nectarlink.android.R
 import app.nectarlink.android.ui.icons.NectarIconSize
 import app.nectarlink.android.ui.icons.NectarIcons
+import app.nectarlink.android.ui.kit.cardBorder
+import app.nectarlink.android.ui.kit.ring
 import app.nectarlink.android.ui.theme.HIVE_AMOLED_HERO
 import app.nectarlink.android.ui.theme.LocalGlassTheme
 import app.nectarlink.android.ui.theme.LocalHiveAmoled
 import app.nectarlink.android.ui.theme.LocalHomeCardColors
 import app.nectarlink.android.ui.theme.LocalReducedMotion
+import app.nectarlink.android.ui.theme.Motion
 import app.nectarlink.android.ui.theme.hiveAmoledEdge
 import app.nectarlink.android.ui.theme.liquidGlassCard
+import kotlinx.coroutines.delay
+
+/** The corners of Home's cards, the same in every look. */
+internal val HOME_CARD_RADIUS = 28.dp
+
+/** How far the title row's press highlight reaches past the title, each side. */
+private val HEADER_OUTSET = 8.dp
+
+/** What presses a button from a keyboard or remote: while arranging, a card's own buttons do nothing. */
+private val PRESS_KEYS = setOf(Key.Enter, Key.NumPadEnter, Key.Spacebar, Key.DirectionCenter)
+
+/** Makes what follows [by] wider on each side than the place it takes. */
+private fun Modifier.outset(by: Dp): Modifier = layout { measurable, constraints ->
+    val room = by.roundToPx()
+    val placeable = measurable.measure(constraints.offset(horizontal = room * 2))
+    layout((placeable.width - room * 2).coerceAtLeast(0), placeable.height) { placeable.place(-room, 0) }
+}
+
+/** How a card's body opens and closes: with the card's height, the content fading over it. */
+@Composable
+internal fun foldIn(): EnterTransition =
+    if (LocalReducedMotion.current) EnterTransition.None else expandVertically(Motion.standard(IntSize.VisibilityThreshold)) + fadeIn(Motion.fade(Motion.FAST))
+
+@Composable
+internal fun foldOut(): ExitTransition =
+    if (LocalReducedMotion.current) ExitTransition.None else shrinkVertically(Motion.standard(IntSize.VisibilityThreshold)) + fadeOut(Motion.fade(Motion.FAST))
 
 /**
  * Shared frame for every customizable Home card:
@@ -96,10 +134,8 @@ import app.nectarlink.android.ui.theme.liquidGlassCard
  *   fold/unfold, long-press header for the quick menu, plus TalkBack Hide / Edit actions.
  * - Edit mode: dashed outline, grip, Move up/down buttons, overflow menu, S/M/L size chips,
  *   Choose / Hide controls, live-but-inert body (no dimming), and full TalkBack custom actions.
- *
- * Structured so phase 2 attaches drag-to-reorder on the grip/card without modifying callers.
  */
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun HomeCardFrame(
     entry: HomeCardEntry,
@@ -162,37 +198,26 @@ internal fun HomeCardFrame(
 
     var menuOpen by remember { mutableStateOf(false) }
 
-    // One-shot primary border flash when added from Add cards.
-    val flashAlpha = remember { Animatable(0f) }
+    // Lights up once when it was added from Add cards.
+    val flash = remember { Animatable(0f) }
     LaunchedEffect(flashTrigger) {
-        if (flashTrigger > 0) {
-            if (reducedMotion) {
-                flashAlpha.snapTo(0.85f)
-                kotlinx.coroutines.delay(240)
-                flashAlpha.snapTo(0f)
-            } else {
-                flashAlpha.snapTo(0f)
-                flashAlpha.animateTo(1f, tween(140))
-                flashAlpha.animateTo(0f, tween(420))
-            }
-        }
+        if (flashTrigger <= 0) return@LaunchedEffect
+        flash.animateTo(1f, Motion.fade(Motion.FAST))
+        if (reducedMotion) delay(400)
+        flash.animateTo(0f, Motion.fade(420))
     }
 
-    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
-    val chevronRotation by animateFloatAsState(
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val chevronRotation = animateFloatAsState(
         targetValue = if (entry.folded && !editing) (if (rtl) 90f else -90f) else 0f,
-        animationSpec = if (reducedMotion) {
-            tween(0)
-        } else {
-            spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 380f)
-        },
+        animationSpec = Motion.orSnap(reducedMotion, Motion.standard()),
         label = "card_fold_chevron",
     )
 
     val sizeLabel = stringResource(cardSizeNameRes(entry.size))
     val stateDesc = stringResource(R.string.home_card_state_position, position, totalVisible, sizeLabel)
-    val moveUpLabel = stringResource(R.string.home_move_up)
-    val moveDownLabel = stringResource(R.string.home_move_down)
+    val moveUpLabel = stringResource(R.string.home_move_card_up, title)
+    val moveDownLabel = stringResource(R.string.home_move_card_down, title)
     val smallerLabel = stringResource(R.string.home_make_smaller)
     val largerLabel = stringResource(R.string.home_make_larger)
     val chooseLabel = stringResource(R.string.home_choose_items)
@@ -211,8 +236,21 @@ internal fun HomeCardFrame(
         view.announceForAccessibility(message)
     }
 
+    val headerShown = editing || showHeader || entry.folded
+    val viewActions = buildList {
+        if (spec.hideable && onHide != null) {
+            add(CustomAccessibilityAction(hideLabel) {
+                onHide()
+                announce(hiddenAnnouncement)
+                true
+            })
+        }
+        add(CustomAccessibilityAction(editLabel) {
+            onEnterEdit()
+            true
+        })
+    }
     val dashedOutlineColor = if (heroSurface) inkColor.copy(alpha = 0.45f) else scheme.outline
-    val highlightColor = scheme.primary
 
     val cardModifier = modifier
         .fillMaxWidth()
@@ -220,7 +258,7 @@ internal fun HomeCardFrame(
             alpha = if (editing && ghostNote != null) 0.72f else 1f
         }
         .liquidGlassCard(
-            cornerRadius = 28.dp,
+            cornerRadius = HOME_CARD_RADIUS,
             isGlass = isGlass,
             baseColor = baseColor,
             outlineColor = if (isGlass) scheme.outlineVariant else hiveEdge,
@@ -230,7 +268,7 @@ internal fun HomeCardFrame(
                 Modifier.drawWithCache {
                     val strokePx = 1.5.dp.toPx()
                     val half = strokePx * 0.5f
-                    val radius = 28.dp.toPx()
+                    val radius = HOME_CARD_RADIUS.toPx()
                     val dash = PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f)
                     val stroke = Stroke(width = strokePx, pathEffect = dash)
                     onDrawWithContent {
@@ -248,18 +286,7 @@ internal fun HomeCardFrame(
                 Modifier
             },
         )
-        .drawBehind {
-            val activeAlpha = if (highlighted) 1f else flashAlpha.value
-            if (activeAlpha > 0.01f) {
-                val strokePx = 2.5.dp.toPx()
-                val radius = 28.dp.toPx()
-                drawRoundRect(
-                    color = highlightColor.copy(alpha = activeAlpha),
-                    cornerRadius = CornerRadius(radius, radius),
-                    style = Stroke(width = strokePx),
-                )
-            }
-        }
+        .ring(scheme.primary, HOME_CARD_RADIUS) { if (highlighted) 1f else flash.value }
         .semantics {
             if (editing) {
                 contentDescription = title
@@ -307,20 +334,9 @@ internal fun HomeCardFrame(
                         })
                     }
                 }
-            } else {
-                customActions = buildList {
-                    if (spec.hideable && onHide != null) {
-                        add(CustomAccessibilityAction(hideLabel) {
-                            onHide()
-                            announce(hiddenAnnouncement)
-                            true
-                        })
-                    }
-                    add(CustomAccessibilityAction(editLabel) {
-                        onEnterEdit()
-                        true
-                    })
-                }
+            } else if (!headerShown) {
+                // With a title they're on its row, which TalkBack can stop at.
+                customActions = viewActions
             }
         }
 
@@ -328,7 +344,6 @@ internal fun HomeCardFrame(
         Column(
             modifier = cardModifier.padding(horizontal = 18.dp, vertical = 14.dp),
         ) {
-            val headerShown = editing || showHeader || entry.folded
             // Card header row
             if (headerShown) {
                 Box(Modifier.fillMaxWidth()) {
@@ -337,6 +352,8 @@ internal fun HomeCardFrame(
                     } else {
                         Modifier
                             .fillMaxWidth()
+                            // The press highlight has room around the title, which stays in line with the card.
+                            .outset(HEADER_OUTSET)
                             .clip(RoundedCornerShape(10.dp))
                             .combinedClickable(
                                 role = Role.Button,
@@ -353,8 +370,9 @@ internal fun HomeCardFrame(
                                 } else {
                                     collapse { onToggleFold(); true }
                                 }
+                                customActions = viewActions
                             }
-                            .padding(vertical = 2.dp)
+                            .padding(horizontal = HEADER_OUTSET, vertical = 2.dp)
                     }
 
                     Row(
@@ -375,7 +393,7 @@ internal fun HomeCardFrame(
                             text = title,
                             style = MaterialTheme.typography.labelMedium,
                             color = mutedColor,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                             modifier = if (showFoldedSummary) Modifier else Modifier.weight(1f),
                         )
@@ -443,7 +461,7 @@ internal fun HomeCardFrame(
                                 tint = mutedColor,
                                 modifier = Modifier
                                     .size(NectarIconSize.Xs)
-                                    .graphicsLayer { rotationZ = chevronRotation },
+                                    .graphicsLayer { rotationZ = chevronRotation.value },
                             )
                         }
                     }
@@ -501,11 +519,12 @@ internal fun HomeCardFrame(
 
             // Inline size chips + Choose + Hide bar in edit mode
             if (editing) {
-                Row(
+                // Large text puts what doesn't fit on a row of its own.
+                FlowRow(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 4.dp, bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    itemVerticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     if (spec.sizes.size > 1) {
@@ -572,8 +591,8 @@ internal fun HomeCardFrame(
             } else {
                 AnimatedVisibility(
                     visible = editing || !entry.folded,
-                    enter = if (reducedMotion) EnterTransition.None else expandVertically() + fadeIn(tween(180)),
-                    exit = if (reducedMotion) ExitTransition.None else shrinkVertically() + fadeOut(tween(140)),
+                    enter = foldIn(),
+                    exit = foldOut(),
                 ) {
                     val bodyTop = when {
                         editing -> 2.dp
@@ -584,7 +603,7 @@ internal fun HomeCardFrame(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .then(if (editing) Modifier.clearAndSetSemantics {} else Modifier),
+                                .then(if (editing) Modifier.clearAndSetSemantics {}.onPreviewKeyEvent { it.key in PRESS_KEYS } else Modifier),
                         ) {
                             content()
                         }
@@ -622,7 +641,7 @@ private fun SizeSegmentedControl(
         border = BorderStroke(1.dp, borderColor),
     ) {
         Row(
-            modifier = Modifier.padding(2.dp),
+            modifier = Modifier.padding(2.dp).selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -678,6 +697,8 @@ private fun CardOptionsMenu(
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
+        // Graphite's and Pure black's menus share the page's colour: the line shows where they end.
+        border = cardBorder(),
     ) {
         if (editing) {
             if (canMoveUp) {

@@ -50,6 +50,10 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "backUpNow"]
         fn back_up_now(self: &PhotoBackup, device: &QString);
+        /// Copies every photo again, for a folder that was moved or emptied.
+        #[qinvokable]
+        #[cxx_name = "backUpAgain"]
+        fn back_up_again(self: &PhotoBackup, device: &QString);
         #[qinvokable]
         #[cxx_name = "openFolder"]
         fn open_folder(self: &PhotoBackup, device: &QString);
@@ -94,7 +98,13 @@ impl qobject::PhotoBackup {
             s.devices
                 .iter()
                 .filter(|d| !d.is_pc())
-                .map(|d| (d.id, d.info.name.clone(), matches!(d.link, LinkState::Online { .. })))
+                .map(|d| {
+                    (
+                        d.id,
+                        s.name_of(&d.id).unwrap_or_else(|| d.info.name.clone()),
+                        matches!(d.link, LinkState::Online { .. }),
+                    )
+                })
                 .collect()
         });
         let list: Vec<_> = phones
@@ -149,6 +159,12 @@ impl qobject::PhotoBackup {
     pub fn back_up_now(&self, device: &QString) {
         if let Some(id) = super::parse_device(device) {
             photo_backup::back_up_now(id);
+        }
+    }
+
+    pub fn back_up_again(&self, device: &QString) {
+        if let Some(id) = super::parse_device(device) {
+            photo_backup::back_up_again(id);
         }
     }
 

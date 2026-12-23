@@ -38,6 +38,10 @@ pub enum Request {
         url: Option<String>,
         #[serde(default)]
         text: Option<String>,
+        /// From a link clicked in another app, which may not be the user's own
+        /// idea: they pick the device, also when there's only one.
+        #[serde(default)]
+        ask: bool,
     },
     /// Show or update a watched CLI task (`nectarlink notify-when`) on a paired phone.
     TaskNotify {
@@ -163,8 +167,8 @@ fn dir(data_dir: &Path) -> PathBuf {
 }
 
 /// Leaves a request for the running instance (or for this one, if it turns
-/// out to be the first).
-pub fn queue(data_dir: &Path, request: &Request) -> io::Result<()> {
+/// out to be the first), and says where: the file goes once it's taken.
+pub fn queue(data_dir: &Path, request: &Request) -> io::Result<PathBuf> {
     let dir = dir(data_dir);
     fs::create_dir_all(&dir)?;
     let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos());
@@ -176,7 +180,9 @@ pub fn queue(data_dir: &Path, request: &Request) -> io::Result<()> {
     file.sync_all()?;
     drop(file);
     // Whole files only: the instance never reads one half-written.
-    fs::rename(&partial, dir.join(format!("{name}.json")))
+    let whole = dir.join(format!("{name}.json"));
+    fs::rename(&partial, &whole)?;
+    Ok(whole)
 }
 
 /// Takes the waiting requests, oldest first.
@@ -335,6 +341,7 @@ mod tests {
             files: vec![PathBuf::from(r"C:\files\photo.png")],
             url: Some("https://example.com".into()),
             text: Some("note".into()),
+            ask: true,
         };
         let jump = Request::Task { action: "find-phone".into() };
         let sms = Request::OpenMessages { to: vec!["+15105550101".into()], body: Some("hi".into()) };

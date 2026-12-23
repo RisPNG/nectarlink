@@ -67,30 +67,42 @@ FocusScope {
     }
 
     visible: shown
-    // In your hand it follows the pointer; otherwise the grid places it.
-    x: lifted ? homeGrid.heldPos.x : (slot ? slot.x : 0)
-    y: lifted ? homeGrid.heldPos.y
-        : (parent && parent.tops && parent.tops[cardId] !== undefined ? parent.tops[cardId] : 0)
+    // In your hand it follows the pointer; otherwise the grid places it, and
+    // it glides there on the standard spring.
+    MotionSpring {
+        id: glideX
+        target: frame.lifted ? frame.homeGrid.heldPos.x : (frame.slot ? frame.slot.x : 0)
+        stiffness: Theme.springStandard.stiffness
+        damping: Theme.springStandard.damping
+        restDistance: 0.25
+        restSpeed: 5
+        enabled: frame.glides
+    }
+    MotionSpring {
+        id: glideY
+        target: frame.lifted ? frame.homeGrid.heldPos.y
+            : (frame.parent && frame.parent.tops && frame.parent.tops[frame.cardId] !== undefined ? frame.parent.tops[frame.cardId] : 0)
+        stiffness: Theme.springStandard.stiffness
+        damping: Theme.springStandard.damping
+        restDistance: 0.25
+        restSpeed: 5
+        enabled: frame.glides
+    }
+    x: glideX.value
+    y: glideY.value
     width: slot ? slot.w : (parent ? parent.width : 0)
     implicitHeight: surface.implicitHeight
     height: implicitHeight
     z: picked || held ? 3 : (activeFocus ? 2 : 1)
     opacity: editing && resting ? 0.6 : 1
     scale: (picked || lifted) && !Theme.reduceMotion ? 1.02 : 1
-    activeFocusOnTab: editing && shown
+    // An item with the focus can't leave the Tab order: it does once that's gone.
+    activeFocusOnTab: (editing && shown) || activeFocus
 
     // No gliding while the pointer holds it: it moves with the pointer, and
     // a resized card's side stays under it.
     readonly property bool glides: parent !== null && parent.animating === true
                                    && !(held && homeGrid.pointerHeld)
-    Behavior on x {
-        enabled: frame.glides
-        SpringAnimation { spring: Theme.springStandard; damping: Theme.dampingStandard; epsilon: 0.25 }
-    }
-    Behavior on y {
-        enabled: frame.glides
-        SpringAnimation { spring: Theme.springStandard; damping: Theme.dampingStandard; epsilon: 0.25 }
-    }
 
     // A press on the card in Customize: past 6 px it's a drag.
     function pointerPressed(area, mouse) {
@@ -178,7 +190,7 @@ FocusScope {
         implicitHeight: column.implicitHeight + frame.padding * 2
         height: parent.height
         radius: frame.hero ? Theme.radiusXl : Theme.radiusLg
-        color: frame.hero ? Theme.heroColor : Theme.cardColor
+        color: frame.hero ? Theme.heroColor : Theme.homeCardColor
         border.width: frame.hero
             ? ((Theme.graphite || Theme.amoled || Theme.hiveAmoled) && !Theme.glass ? 1 : 0)
             : ((Theme.graphite || Theme.hive || Theme.fluent || Theme.ambientBlurActive || Theme.amoled) && !Theme.glass ? 1 : 0)
@@ -220,6 +232,7 @@ FocusScope {
     }
     Rectangle {
         id: flashRing
+        objectName: "cardFlash"
         anchors.fill: parent
         anchors.margins: -4
         radius: surface.radius + 4
@@ -234,7 +247,7 @@ FocusScope {
             property: "opacity"
             from: 1
             to: 0
-            duration: Theme.reduceMotion ? 600 : 1100
+            duration: Theme.reduceMotion ? 600 : 700
             easing.type: Easing.InQuad
         }
     }
@@ -312,7 +325,8 @@ FocusScope {
                                                 - (newPill.visible ? newPill.width + titleRow.spacing : 0)))
                     role: "caption"
                     weight: 600
-                    color: Theme.primary
+                    // The ink: the accent is too faint on a dimmed card.
+                    color: Theme.surfaceContent
                     elide: Text.ElideRight
                     text: frame.restingNote
                 }
@@ -366,7 +380,10 @@ FocusScope {
         Item {
             id: editRow
             width: parent.width
-            height: visible ? Math.max(sizes.height, hideButton.height) : 0
+            // Room under the sizes: the phone's picture reaches past its own
+            // row. On every card, so cards side by side still line up.
+            readonly property real below: 8
+            height: visible ? Math.max(sizes.height, hideButton.height) + below : 0
             // Not on a card with nothing to show: its sizes are in its menu,
             // and it stays one line while arranging.
             visible: frame.editing && !frame.resting
@@ -374,6 +391,7 @@ FocusScope {
             Row {
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
+                anchors.verticalCenterOffset: -editRow.below / 2
                 spacing: 8
                 Segmented {
                     id: sizes
@@ -394,6 +412,7 @@ FocusScope {
                 objectName: "cardHide"
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
+                anchors.verticalCenterOffset: -editRow.below / 2
                 visible: frame.spec.hideable === true
                 variant: "text"
                 size: "sm"

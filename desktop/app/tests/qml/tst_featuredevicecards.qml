@@ -10,7 +10,7 @@ import app.nectarlink
 Item {
     id: root
     width: 640
-    height: 900
+    height: 1300
 
     SettingsLogic {
         id: logic
@@ -30,6 +30,20 @@ Item {
         width: 600
         logic: logic
         rows: root.rows
+    }
+
+    // Talk through this PC: call sound or an app's voice chat, either one.
+    readonly property var callRows: [
+        { toggle: "call_audio", feature: ["calls.audio", "calls.audio_app"], anyFeature: true,
+          title: "Talk through this PC", kinds: ["phone", "tablet"] }
+    ]
+
+    FeatureDeviceCards {
+        id: callCards
+        y: 950
+        width: 600
+        logic: logic
+        rows: root.callRows
     }
 
     // Only the Uses line under the cards (Calls: Phone and Contacts).
@@ -77,7 +91,7 @@ Item {
                                  proximity: "", awayControl: false })
             tryVerify(() => logic.devices.length === 1)
             AppController.capsRevision++
-            waitForRendering(cards)
+            waitForRendering(cards, 500)
         }
 
         function cleanup() {
@@ -97,8 +111,9 @@ Item {
             verify(!row.reasonMuted)
             verify(!storageToggle().enabled)
             compare(storageToggle().Accessible.description, "Waiting for Pixel 9 to allow this")
+            fuzzyCompare(storageToggle().opacity, 0.38, 0.01)
             verify(storageAsk().visible)
-            compare(storageAsk().text, "Ask on phone")
+            compare(storageAsk().text, "Allow this on Pixel 9")
             // An allowed one is untouched.
             const files = findChild(cards, "row:files")
             compare(files.reason, "")
@@ -109,21 +124,21 @@ Item {
             mouseClick(storageAsk())
             compare(AppController.asks, ["p1|allow:storage"])
             tryCompare(storageRow(), "reason", "Sent. Finish on Pixel 9.")
-            verify(!storageAsk().visible)
+            tryVerify(() => !storageAsk())
         }
 
         function test_an_older_phone_gets_words_instead_of_a_button() {
             AppController.peerPermissionsFor = { p1: { power: "assist", permissions: [], allows: null, canAsk: false } }
             AppController.capsRevision++
-            tryCompare(storageRow(), "reason", "Waiting for Pixel 9 to allow this Open NectarLink on Pixel 9 to allow it.")
-            verify(!storageAsk().visible)
+            tryCompare(storageRow(), "reason", "Waiting for Pixel 9 to allow this · Open NectarLink on Pixel 9 to allow it.")
+            tryVerify(() => !storageAsk())
         }
 
         function test_a_phone_that_isnt_connected_has_no_ask_button() {
             DeviceList.setProperty(0, "online", false)
             tryVerify(() => logic.devices.length === 1 && !logic.devices[0].online)
-            waitForRendering(cards)
-            verify(!storageAsk().visible)
+            waitForRendering(cards, 500)
+            tryVerify(() => !storageAsk())
             compare(storageRow().reason, "Waiting for Pixel 9 to allow this")
         }
 
@@ -151,6 +166,7 @@ Item {
         function test_a_blocked_switch_that_is_on_still_turns_off() {
             AppController.setDeviceToggle("p1", "storage", true)
             tryCompare(storageToggle(), "enabled", true)
+            fuzzyCompare(storageToggle().opacity, 0.38, 0.01, "on, but not working")
             mouseClick(storageToggle())
             compare(AppController.deviceToggles("p1")[0].on, false)
         }
@@ -175,7 +191,7 @@ Item {
             compare(AppController.deviceToggles("p1")[0].on, true)
             // The write bumps the revision, then the capability matrix moves.
             AppController.capsRevision++
-            waitForRendering(cards)
+            waitForRendering(cards, 500)
             compare(storageToggle(), toggle, "the same switch, not a new one in its place")
             compare(storageRow(), row)
             compare(findChild(cards, "toggle:files"), files, "and its neighbours")
@@ -189,11 +205,11 @@ Item {
             DeviceList.setProperty(0, "proximity", "near")
             DeviceList.setProperty(0, "online", false)
             tryVerify(() => logic.devices.length === 1 && !logic.devices[0].online)
-            waitForRendering(cards)
+            waitForRendering(cards, 500)
             compare(storageToggle(), toggle, "the card wasn't made again")
             DeviceList.setProperty(0, "name", "Pixel 10")
             tryVerify(() => logic.devices[0].name === "Pixel 10")
-            waitForRendering(cards)
+            waitForRendering(cards, 500)
             compare(storageToggle(), toggle)
             compare(storageToggle().label, "Show the phone in File Explorer")
         }
@@ -260,6 +276,59 @@ Item {
             compare(logic.sectionStatus(root.rows).kind, "")
         }
 
+        // The call sound and voice chat features, and the switch on or off.
+        function setCallAudio(audio, app, on) {
+            AppController.deviceTogglesFor = { p1: [{ name: "call_audio", on: on }] }
+            AppController.featureStates = { "p1:calls.audio": audio, "p1:calls.audio_app": app }
+            AppController.capsRevision++
+            waitForRendering(callCards, 500)
+        }
+        function callRow() { return findChild(callCards, "row:call_audio") }
+        function callToggle() { return findChild(callCards, "toggle:call_audio") }
+
+        function test_a_phone_with_voice_chats_only_can_talk_through_this_pc_data() {
+            return [
+                { tag: "no Phone permission", audio: { state: "locked", action: "grantPermission", target: "phone" } },
+                { tag: "no call sound", audio: { state: "unsupported", reason: "android:12" } }
+            ]
+        }
+
+        function test_a_phone_with_voice_chats_only_can_talk_through_this_pc(data) {
+            setCallAudio(data.audio, { state: "available" }, false)
+            tryCompare(callRow(), "reason", "")
+            verify(!callRow().dimmed)
+            verify(callToggle().visible)
+            verify(callToggle().enabled)
+            tryVerify(() => !findChild(callCards, "ask:call_audio"))
+            // On, it raises no chip either.
+            setCallAudio(data.audio, { state: "available" }, true)
+            compare(logic.sectionStatus(root.callRows).kind, "")
+        }
+
+        function test_talk_through_this_pc_with_neither_says_what_to_fix() {
+            // Call sound needs the Phone permission, voice chats can't work: the permission.
+            setCallAudio({ state: "locked", action: "grantPermission", target: "phone" },
+                         { state: "unsupported", reason: "android:12" }, false)
+            tryCompare(callRow(), "reason", "Needs Phone on Pixel 9")
+            verify(callRow().dimmed)
+            verify(!callToggle().enabled)
+            tryVerify(() => findChild(callCards, "ask:call_audio"))
+            compare(logic.sectionStatus(root.callRows).kind, "")
+            setCallAudio({ state: "locked", action: "grantPermission", target: "phone" },
+                         { state: "unsupported", reason: "android:12" }, true)
+            compare(logic.sectionStatus(root.callRows).kind, "need")
+            // The other way round: still the one the phone can fix.
+            setCallAudio({ state: "unsupported", reason: "android:12" },
+                         { state: "locked", action: "allowOnPhone", target: "call_audio" }, false)
+            tryCompare(callRow(), "reason", "Waiting for Pixel 9 to allow this")
+            verify(!callToggle().enabled)
+            // Neither can work on this phone: no dead switch.
+            setCallAudio({ state: "unsupported", reason: "android:12" },
+                         { state: "unsupported", reason: "android:10" }, false)
+            tryCompare(callRow(), "reason", "Not on Pixel 9: needs Android 12")
+            verify(!callToggle().visible)
+        }
+
         function test_another_pc_gets_only_its_rows() {
             DeviceList.clear()
             AppController.deviceTogglesFor = { pc1: [{ name: "storage", on: false }, { name: "files", on: true }] }
@@ -267,7 +336,7 @@ Item {
                                  proximity: "", awayControl: false })
             tryVerify(() => logic.devices.length === 1 && logic.devices[0].id === "pc1")
             compare(logic.devices[0].role, "pc")
-            waitForRendering(cards)
+            waitForRendering(cards, 500)
             verify(findChild(cards, "row:files"))
             compare(findChild(cards, "row:storage"), null)
         }
@@ -276,7 +345,7 @@ Item {
             AppController.deviceTogglesFor = { p1: [{ name: "links", on: true }] }
             AppController.featureStates = { "p1:device.links_to_pc": { state: "available" } }
             AppController.capsRevision++
-            waitForRendering(cards)
+            waitForRendering(cards, 500)
             compare(findChild(cards, "row:links").title, "Open links from this phone")
 
             DeviceList.clear()
@@ -284,7 +353,7 @@ Item {
             DeviceList.append({ deviceId: "pc1", name: "Studio PC", kind: "laptop", os: "macos", online: false,
                                  proximity: "", awayControl: false })
             tryVerify(() => logic.devices.length === 1 && logic.devices[0].role === "pc")
-            waitForRendering(cards)
+            waitForRendering(cards, 500)
             const row = findChild(cards, "row:links")
             compare(row.title, "Open links from this PC")
             // No feature behind it: a plain switch, offline or not.

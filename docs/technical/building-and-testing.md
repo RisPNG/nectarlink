@@ -69,6 +69,36 @@ cargo build --release -p nectarlink-desktop
 
 The compiled executable is placed at `target/release/nectarlink-desktop.exe`.
 
+#### QML from disk (debug builds only)
+
+A change to a `.qml` file normally needs a build, because the QML is compiled
+into the executable. A debug build can load it from a folder instead, so a QML
+edit needs only a relaunch of the same executable:
+
+```powershell
+# Use a data folder of its own, so the instance doesn't meet the installed app.
+target\debug\nectarlink-desktop.exe --qml-from desktop\app\qml --data-dir $env:TEMP\nl-qml
+# The same with the environment variable (handy for scripts/ui-check.ps1):
+$env:NECTARLINK_QML_FROM = "$PWD\desktop\app\qml"
+```
+
+`--qml-from=<dir>` works too. When both are given, the flag wins. The app
+prints `nectarlink: loading QML from <dir> (debug build)` when it uses one.
+
+- The folder must have `App.qml` in it. A missing folder or `App.qml` stops the
+  app with a message; a file that would resolve outside the folder, or is
+  missing from it, is reported as a `dev-qml:` warning and its compiled copy
+  is used.
+- Edit, close the app, start it again. There is no live reload.
+- New component files work without a build, but add them to `QML` in
+  `desktop/app/build.rs` before the change lands. A new singleton still needs
+  a build.
+- QML's disk cache is off while it is used, and startup is a little slower
+  because every file is compiled at launch.
+- It is off unless asked for, so normal debug runs still test the compiled
+  QML. A release build has none of it, which
+  `python3 scripts/check-no-dev-qml.py target/release/nectarlink-desktop` checks (CI runs it after every release build).
+
 ### 3. Windows Virtual Camera DLL (`nectarlink-vcam`)
 
 ```powershell
@@ -93,9 +123,9 @@ target\release\nectarlink-desktop.exe --register-vcam
 > (`Stop-Service FrameServer`), copy it over the installed DLL, and run the
 > installed `nectarlink-desktop.exe --register-vcam` elevated.
 
-### 4. Design Tokens and Third-Party Notices (`cargo xtask`)
+### 4. Generated Files and Third-Party Notices (`cargo xtask`)
 
-[`tools/xtask`](../../tools/xtask/src/main.rs) generates platform design-system files from [`docs/design/tokens.json`](../../docs/design/tokens.json) and compiles the third-party license attribution bundle:
+[`tools/xtask`](../../tools/xtask/src/main.rs) generates platform design-system files from [`docs/design/tokens.json`](../../docs/design/tokens.json), the capability ID constants from [`docs/protocol/capabilities.json`](../../docs/protocol/capabilities.json), and the third-party license attribution bundle:
 
 ```powershell
 # Regenerate desktop/app/qml/Tokens.qml and android/.../ui/theme/Tokens.kt
@@ -103,6 +133,15 @@ cargo xtask tokens
 
 # Verify generated token files are up to date without modifying disk
 cargo xtask tokens --check
+
+# Regenerate the capability ID constants for the core and the Android app
+# (core/nectarlink-protocol/src/capabilities.rs and
+# android/.../core/CapabilityIds.kt) after editing capabilities.json
+cargo xtask capabilities
+
+# Check the list against the IDs each app is pinned to announce, and that both
+# generated files are up to date, without writing anything (CI runs this)
+cargo xtask capabilities --check
 
 # Write the third-party notices a desktop package ships (Windows by default;
 # the packaging scripts pass --target for Linux and macOS). A package that
@@ -155,28 +194,11 @@ Artifacts are written to `target/package/`:
 - `target/package/Nectarlink/` (staged portable directory)
 - `target/package/Nectarlink-<version>-x64-setup.exe` or `Nectarlink-<version>-arm64-setup.exe` (NSIS installer when `makensis.exe` is installed)
 
-### 7. Signed distribution updates
-
-The [distribution settings](../../distribution.properties) select the GitHub repository at build time. Build 0 keeps the standard Stable and Nightly channels. For a separate distribution, set the repository to its owner and name, pin its own public keys in [the verifier](../../core/nectarlink-feed-signature/src/lib.rs), and start at build 1. Increase the build number for every new release, including after a change of base version. Keep the release version in Cargo.toml. For example, build 12 of 0.1.7 reports 0.1.7+build.12. The version in the package filename stays 0.1.7. Commit these settings before building all the packages for that release.
-
-Windows, Linux, and the GitHub Android release build check the signed file at `channels/stable.sig.json` on the configured repository. A manual check works with automatic checks off. Windows can install through its scheduled task while idle. On Linux a user can enable automatic installation for their own writable AppImage or a tarball installed under their data directory. System packages require approval, and external package managers keep control of their installs. Android may ask for installation permission or confirmation. Keep the APK signing key consistent across releases. Debug APKs do not update themselves, and local release APKs signed with a debug key are for testing only.
-
-Build the [feed signer](../../core/nectarlink-feed-signature/src/main.rs) and set `FEED_SIGNING_KEY` for the signing process. Use the signer built from a trusted checkout with the distribution's public key. Publish a full GitHub release tagged `v0.1.7` or `v0.1.7-canary.0123abcd`, substituting the actual version and short commit. Run the following from the same checkout, listing the original, trusted local packages uploaded to that release. The [publisher](../../.github/scripts/distribution_feed.py) checks the GitHub hashes and file sizes, verifies the previous signature, and retains earlier packages for platforms omitted from the release.
-
-When publishing an APK, put the Android SDK build tools on PATH and pass the SHA-256 fingerprint of the trusted release certificate in hex. The publisher checks the APK version, signing certificate, and both supported architectures. Leave out the certificate argument for desktop-only releases.
-
-```sh
-cargo build --locked --release -p nectarlink-feed-signature
-python .github/scripts/distribution_feed.py --publish --apk-certificate-sha256 "$APK_CERT_SHA256" v0.1.7-canary.0123abcd dist/Nectarlink-0.1.7-x64-setup.exe dist/Nectarlink-0.1.7-android.apk
-```
-
-For the first release, use `--initial` in place of `--publish` and commit the resulting `target/stable.sig.json` at the root of a new `channels` branch. To start from a verified unnumbered release before build 1, use `--bootstrap` instead. Keep that branch separate from the application source. For later releases, omit `--publish` to preview the signed file locally. Only the signed list makes a package eligible for installation. The apps reject unsigned, replayed, and expired distribution feeds. If there has been no new release, use `--refresh --publish` with the same tag and unchanged packages before the 180-day expiry.
-
 ## Running the Test Suites
 
 ### Full Pre-Commit Verification (`scripts/check.ps1`)
 
-The canonical one-command verification script runs `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `scripts/check-headers.ps1`, `cargo xtask tokens --check`, and `cargo deny`:
+The canonical one-command verification script runs `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, the QML tests, `scripts/check-headers.ps1`, the generated-file checks (`cargo xtask tokens --check`, `strings --check`, `icons --check` and `capabilities --check`), and `cargo deny`:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\check.ps1
@@ -185,13 +207,15 @@ powershell -ExecutionPolicy Bypass -File scripts\check.ps1
 powershell -ExecutionPolicy Bypass -File scripts\check.ps1 -Android -Arm64
 ```
 
+Clippy doesn't need the desktop app's C++, so `desktop/app/build.rs` leaves it out there. For a quick `cargo check` of the desktop crate, set `NECTARLINK_LINT_ONLY=1` to do the same. Unset it for a build: nothing links with it.
+
 ### Targeted Rust Test Suites
 
 ```powershell
 # Protocol framing, pairing SAS/QR proofs, and video packetization tests
 cargo test -p nectarlink-protocol
 
-# Core unit tests (SQLite store v12, send_queue FIFO/TTL/replacement, ADB/USB tunnel, OKLab palette, clipboard vault)
+# Core unit tests (SQLite store and its migrations, send_queue FIFO/TTL/replacement, ADB/USB tunnel, OKLab palette, clipboard vault)
 cargo test -p nectarlink-core --lib
 
 # End-to-end two-device QUIC integration tests (pairing, capabilities, transfers, pause/resume)
@@ -206,9 +230,108 @@ cargo test -p nectarlink-core --release --features perf-tests --test scale_tests
 # UniFFI binding round-trip tests
 cargo test -p nectarlink-ffi
 
+# The desktop app's Qt-free logic (Home layout, list row edits, search,
+# EXIF rotation, versions and the rest): needs no Qt installed
+cargo test -p nectarlink-desktop-logic
+
 # Desktop notification store, localhost HTTP API auth/CORS guards, and vcam shared memory tests
 cargo test -p nectarlink-desktop -p nectarlink-vcam
 ```
+
+Test builds keep their nodes on `127.0.0.1` and leave mDNS off, so Windows Firewall
+never asks about a new test program. The few tests that need a real network are marked
+`#[ignore = "needs the real network"]`; CI runs them by name with
+`NECTARLINK_LOOPBACK_ONLY=0`. To keep a debug build of the whole app or the CLI on this
+computer too, start it with `NECTARLINK_LOOPBACK_ONLY=1`. Another device can't reach it
+then, but a second instance on the same computer can, with a pairing link. Release builds
+don't read the variable.
+
+### Performance Benches
+
+The benches are tests marked `#[ignore]`, so the normal runs skip them. Run
+them on a release build, with `--nocapture` to see what they print. To compare
+two commits, build each as its own test binary and run them alternately (see
+[`scripts/perf/README.md`](../../scripts/perf/README.md) for the rules).
+
+```powershell
+# Core probes: how the buffer for a received clipboard image grows
+# (bench=clip_rx), allocations per packet on the mirror receive path
+# (bench=mirror_rx) and the store under 1 to 8 threads (bench=store_contended);
+# every result is one [PERF] line
+cargo test --release -p nectarlink-core --features perf-tests --test perf_benches -- --ignored --nocapture --test-threads 1
+
+# Transfer benchmarks (the weekly workflow runs these and scale_tests)
+cargo test --locked --release -p nectarlink-core --features perf-tests --test transfer_bench -- --ignored --nocapture --test-threads 1
+
+# Reconnect time after a path change, a drop and return, and a restart, over
+# loopback (NECTARLINK_RECONNECT_CYCLES sets the cycles per case, 5 by default)
+cargo test -p nectarlink-core --test two_devices reconnect_times -- --ignored --nocapture
+```
+
+On Android, `PcMirrorDecoderTest` counts the PC mirror's output drainer
+wake-ups on a fake codec and a virtual clock, and runs with the unit tests:
+
+```powershell
+Push-Location android
+.\gradlew.bat testGithubDebugUnitTest --tests "app.nectarlink.android.ui.remote.PcMirrorDecoderTest"
+Pop-Location
+```
+
+### Media Sessions Under Page Heap
+
+Windows swaps what a media session says without a lock, so NectarLink reads it only from the
+session's own events ([#1510](https://github.com/thtbee/nectarlink/issues/1510)). To check it on a
+PC, run the stress test on a copy of the test program with page heap on, which ends the program at
+the first use of freed memory. The registry steps need an administrator PowerShell, and only touch
+the name of the copy:
+
+```powershell
+cargo test -p nectarlink-desktop --no-run    # prints the test program's path
+Copy-Item <that path> target\debug\deps\nl-media-stress.exe
+$key = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\nl-media-stress.exe'
+New-Item $key -Force | Out-Null
+Set-ItemProperty $key GlobalFlag 0x02000000 -Type DWord
+Set-ItemProperty $key PageHeapFlags 3 -Type DWord
+
+# How 0.1.7 read it: expected to end with an access violation (0xC0000005)
+$env:NECTARLINK_MEDIA_OLD_READ = '1'
+target\debug\deps\nl-media-stress.exe --ignored --nocapture a_player_that_updates_all_the_time; '{0:X8}' -f $LASTEXITCODE
+# How it's read now: passes (NECTARLINK_MEDIA_STRESS_SECS sets how long, 60 by default)
+Remove-Item Env:NECTARLINK_MEDIA_OLD_READ
+target\debug\deps\nl-media-stress.exe --ignored --nocapture a_player_that_updates_all_the_time
+
+Remove-Item $key    # page heap off again
+```
+
+### Performance Runners (`scripts/perf/`)
+
+These measure from outside the app, need no secrets and write their results to
+a folder you give them. Each one takes `--help` (for the PowerShell one,
+`Get-Help .\scripts\perf\desktop-startup-memory.ps1 -Full` works too). Point `--out`
+(or `-OutDir`) outside the repo. [`scripts/perf/README.md`](../../scripts/perf/README.md) has
+the full procedures; use a test instance and a test phone only.
+
+```powershell
+# Desktop startup, idle CPU and memory on every page (H9, H9b); a debug build
+# opens every page by itself, a release build only Timeline, Guide and Settings
+.\scripts\perf\desktop-startup-memory.ps1 -Exe target\debug\nectarlink-desktop.exe -OutDir $env:TEMP\nl-h9-debug
+.\scripts\perf\desktop-startup-memory.ps1 -Exe target\package\Nectarlink\nectarlink-desktop.exe -OutDir $env:TEMP\nl-h9-tray -Minimized
+
+# Phone battery while connected and idle (H12), off USB for the hour
+python scripts\perf\phone-battery-idle.py start --serial <serial> --out C:\perf\h12
+python scripts\perf\phone-battery-idle.py collect --serial <serial> --out C:\perf\h12
+
+# Reconnect time after real events (H13): mark each event, then read the log
+python scripts\perf\reconnect-times.py mark --markers C:\perf\h13\markers.txt --event wifi-change
+python scripts\perf\reconnect-times.py analyze --markers C:\perf\h13\markers.txt --log "C:\perf\h13-data\logs\nectarlink*.log" --out C:\perf\h13 --windows-resume
+
+# Crash classes over the last 30 days (H14) and flaky CI jobs (H15); need gh
+python scripts\perf\crash-classes.py --out C:\perf\h14 --days 30
+python scripts\perf\ci-flakes.py --out C:\perf\h15 --limit 50
+```
+
+The results so far are in [`docs/PERFORMANCE.md`](../PERFORMANCE.md) and
+[Performance Budgets](performance-budgets.md).
 
 ### Frame Times
 

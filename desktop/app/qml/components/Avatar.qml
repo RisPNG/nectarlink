@@ -47,7 +47,9 @@ Rectangle {
     Txt {
         visible: avatar.iconPath.length === 0 && avatar.strokeIconPath.length === 0
         anchors.centerIn: parent
-        text: avatar.name.length > 0 ? avatar.name.charAt(0).toUpperCase() : ""
+        // The first whole character: an emoji is two of a string's units,
+        // which Array.from() takes apart here.
+        text: avatar.name.length > 0 ? [...avatar.name][0].toUpperCase() : ""
         role: "label"
         weight: 700
         color: avatar.ink

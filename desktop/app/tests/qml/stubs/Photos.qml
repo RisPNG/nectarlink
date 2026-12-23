@@ -16,6 +16,10 @@ ListModel {
     property string albums: "[]"
     property string saveFolder: ""
     property string busyItem: ""
+    // The photo here to drag out, and what was asked for and dragged.
+    property string dragReady: ""
+    property var prepared: []
+    property var dragged: []
     property string downloadProgress: "{}"
     property var deleted: []
     property var savedCalls: []
@@ -61,9 +65,11 @@ ListModel {
             album: e.album, thumb: e.thumb, fullUrl: e.fullUrl
         })
     }
-    signal idRead()
+    // How often an id was read, in an object: a signal's spy counting inside
+    // a binding would make the binding depend on that count.
+    readonly property var reads: ({ count: 0 })
     function idAt(row) {
-        idRead()
+        reads.count++
         return row >= 0 && row < count ? get(row).itemId : ""
     }
     function dateAt(row) { return row >= 0 && row < count ? get(row).date : 0 }
@@ -97,7 +103,11 @@ ListModel {
     function copyRotated(id, quarterTurns) {
         copiedRotatedCalls = copiedRotatedCalls.concat([{ id: id, quarterTurns: quarterTurns }])
     }
-    function moveItems(ids, phone) { return true }
+    property var movedCalls: []
+    function moveItems(ids, phone, quarterTurns) {
+        movedCalls = movedCalls.concat([{ ids: ids, turns: quarterTurns }])
+        return true
+    }
     function selectionLimit() { return 500 }
     function openItem(id) {}
     function chooseSaveFolder(folder) {}
@@ -110,5 +120,9 @@ ListModel {
     }
     function needThumb(id) {}
     function dropThumb(id) {}
-    function startDrag(id) { return false }
+    function prepareDrag(id) { prepared = prepared.concat([id]) }
+    function startDrag(id) {
+        dragged = dragged.concat([id])
+        return true
+    }
 }

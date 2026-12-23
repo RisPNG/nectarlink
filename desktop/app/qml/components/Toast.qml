@@ -11,28 +11,49 @@ Rectangle {
     property string actionText: ""
     signal actionTriggered()
 
-    function show(message) {
-        label.text = message
-        actionText = ""
-        shown = true
-        timer.interval = toast.timeout
-        timer.restart()
-    }
+    // A plain message that comes while one with something to press shows
+    // waits for it: the newest, as older ones have been overtaken.
+    property string next
+
+    function show(message) { showWithAction(message, "") }
 
     function showWithAction(message, actionLabel) {
+        if (shown && hasAction && !actionLabel) {
+            next = message
+            return
+        }
         label.text = message
         actionText = actionLabel || ""
         shown = true
-        timer.interval = actionText.length > 0 ? toast.actionTimeout : toast.timeout
+        timer.interval = hasAction ? toast.actionTimeout : toast.timeout
         timer.restart()
+        if (typeof toast.Accessible.announce === "function")
+            toast.Accessible.announce(hasAction ? message + " " + actionText : message)
+    }
+
+    onShownChanged: {
+        if (shown || next.length === 0)
+            return
+        const waiting = next
+        next = ""
+        // A frame later: this one is on its way out.
+        Qt.callLater(() => toast.show(waiting))
     }
 
     property bool shown: false
     visible: opacity > 0
     anchors.horizontalCenter: parent.horizontalCenter
     anchors.bottom: parent.bottom
-    anchors.bottomMargin: shown || Theme.reduceMotion ? 24 : -height
-    Behavior on anchors.bottomMargin { enabled: !Theme.reduceMotion; SpringAnimation { spring: Theme.springStandard; damping: Theme.dampingStandard } }
+    anchors.bottomMargin: rise.value
+    MotionSpring {
+        id: rise
+        target: toast.shown || Theme.reduceMotion ? 24 : -toast.height
+        stiffness: Theme.springStandard.stiffness
+        damping: Theme.springStandard.damping
+        restDistance: 0.1
+        restSpeed: 5
+        enabled: !Theme.reduceMotion
+    }
     opacity: shown ? 1 : 0
     Behavior on opacity { NumberAnimation { duration: Theme.fadeFast } }
     z: 200
@@ -93,7 +114,8 @@ Rectangle {
 
             Keys.onPressed: (event) => {
                 if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) {
-                    trigger()
+                    if (!event.isAutoRepeat)
+                        trigger()
                     event.accepted = true
                 }
             }
@@ -116,15 +138,16 @@ Rectangle {
                 color: Theme.primaryContainerContent
             }
 
-            HoverHandler { id: chipHover; cursorShape: Qt.PointingHandCursor }
+            HoverHandler { id: chipHover; cursorShape: Theme.controlCursor }
             TapHandler { onTapped: actionChip.trigger() }
         }
     }
 
-    // Stays while the pointer is on it, so its action can be reached.
-    HoverHandler {
-        onHoveredChanged: if (hovered) timer.stop(); else if (toast.shown) timer.restart()
-    }
-    Timer { id: timer; interval: toast.timeout; onTriggered: toast.shown = false }
+    // Stays while the pointer is on it or the keyboard on its action, so
+    // that can be reached.
+    HoverHandler { id: over }
+    readonly property bool inUse: over.hovered || actionChip.activeFocus
+    onInUseChanged: if (inUse) timer.stop(); else if (shown) timer.restart()
+    Timer { id: timer; interval: toast.timeout; onTriggered: if (!toast.inUse) toast.shown = false }
 }
 

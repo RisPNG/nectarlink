@@ -56,11 +56,18 @@ Item {
         function shown(name) { return button(name).visible }
 
         function init() {
+            page.visible = true
+            page.deviceId = "dev-1"
             Mirror.reset()
             page.actionApp = null
             page.confirming = ""
             page.showAll = false
+            page.showHidden = false
+            Preferences.hidden = ({})
+            Preferences.hideOff = ({})
+            Preferences.pins = ({})
             findChild(page, "appActions").close()
+            findChild(page, "appsViewMenu").close()
             offer(true, true)
             showApps([chat, radio, workChat, services])
             wait(0)
@@ -388,6 +395,290 @@ Item {
             verify(!page.installDropped(["file:///C:/Downloads/notes.txt"]))
             verify(!page.hasApk(["file:///C:/Downloads/radio.apk.txt"]))
             compare(Mirror.installs.length, 1)
+        }
+
+        function listedKeys() { return page.shown.map(a => page.appKey(a)) }
+
+        // Turned-off apps are shown until the user leaves them out (#1606),
+        // for this phone only, and an app without the flag (an older phone) is on.
+        function test_turnedOffAppsAreShownUntilLeftOut() {
+            verify(listedKeys().indexOf("com.example.radio") >= 0)
+            verify(!page.hideOff)
+            const menuButton = button("appsViewMenuButton")
+            menuButton.clicked()
+            const menu = findChild(page, "appsViewMenu")
+            verify(menu.opened)
+            compare(menu.entries[0].key, "off")
+            verify(menu.entries[0].checked)
+            menu.chosen("off")
+            verify(page.hideOff)
+            compare(listedKeys().indexOf("com.example.radio"), -1)
+            verify(listedKeys().indexOf("com.example.chat") >= 0)
+            verify(!Preferences.hideOffApps("dev-2"))
+            compare(page.viewEntries()[0].checked, false)
+            page.pickView("off")
+            verify(listedKeys().indexOf("com.example.radio") >= 0)
+        }
+
+        // Hiding an app takes it off the page, Pinned included; Show hidden
+        // apps brings it back, marked, to show it on the page again (#1606).
+        function test_hiddenAppsLeaveThePageAndComeBack() {
+            Preferences.setAppPinned("dev-1", "com.example.chat", true)
+            compare(page.pinned.length, 1)
+            page.showActions(chat)
+            verify(shown("hideButton"))
+            compare(button("hideButton").text, "Hide from this page")
+            button("hideButton").clicked()
+            verify(!findChild(page, "appActions").opened)
+            compare(JSON.parse(Preferences.hiddenApps("dev-1")), ["com.example.chat"])
+            compare(listedKeys().indexOf("com.example.chat"), -1)
+            // The work profile's Chat is another app.
+            verify(listedKeys().indexOf("com.example.chat@10") >= 0)
+            compare(page.pinned.length, 0)
+            compare(page.hiddenCount, 1)
+            compare(page.viewEntries()[1].label, "Show hidden apps (1)")
+            verify(page.viewEntries()[1].enabled)
+
+            page.pickView("hidden")
+            verify(page.showHidden)
+            verify(listedKeys().indexOf("com.example.chat") >= 0)
+            page.showActions(chat)
+            compare(button("hideButton").text, "Show on this page")
+            button("hideButton").clicked()
+            compare(JSON.parse(Preferences.hiddenApps("dev-1")), [])
+            // Nothing hidden any more: the page lists as before.
+            verify(!page.showHidden)
+            compare(page.viewEntries()[1].enabled, false)
+        }
+
+        // ---- Opening at the top (#1627) ----
+
+        function manyApps(device) {
+            const list = []
+            for (let i = 0; i < 80; ++i)
+                list.push({ key: device + ".app" + i, pkg: device + ".app" + i, label: "App " + i, icon: "" })
+            return list
+        }
+        // The page's apps as they come in: nothing yet, then the list, pins and recent apps.
+        function loadPage(device, recentLater) {
+            const list = manyApps(device)
+            Preferences.setAppPinned(device, list[3].key, true)
+            Preferences.setAppPinned(device, list[7].key, true)
+            Mirror.apps = JSON.stringify(list)
+            Mirror.appsDevice = device
+            Mirror.appsState = "ready"
+            if (!recentLater)
+                Mirror.recentApps = JSON.stringify([list[1], list[2]])
+            return list
+        }
+        function grid() {
+            const g = findChild(page, "appsGrid")
+            verify(g !== null, "appsGrid")
+            return g
+        }
+        // The pinned and recent rows are on show, above All apps.
+        function settle(g) {
+            if (g.headerItem)
+                waitForItemPolished(g.headerItem)
+            g.forceLayout()
+            wait(0)
+        }
+        function verifyAtTop(g, why) {
+            settle(g)
+            verify(g.visible, why)
+            verify(g.headerItem.height > 0, why + ": header shown")
+            compare(g.contentY, g.originY, why + ": at the top")
+            compare(g.headerItem.y, g.contentY, why + ": header at the top of the view")
+        }
+
+        function test_opensAtTheTopWithPinnedAndRecent() {
+            Mirror.reset()
+            wait(0)
+            loadPage("dev-1", false)
+            verifyAtTop(grid(), "first load")
+        }
+
+        // ---- Putting pinned apps in order (#1623) ----
+
+        // Four apps pinned, one of them hidden from the page.
+        function pinFour() {
+            const list = manyApps("dev-1")
+            for (const i of [0, 1, 2, 3])
+                Preferences.setAppPinned("dev-1", list[i].key, true)
+            Preferences.setAppHidden("dev-1", list[1].key, true)
+            showApps(list)
+            settle(grid())
+            tryCompare(findChild(page, "pinnedApps"), "count", 3)
+        }
+        function pinOrder() { return Preferences.pins["dev-1"].map(k => k.replace("dev-1.app", "")).join("") }
+        function pin(i) {
+            const p = findChild(page, "pinnedApp_" + i)
+            verify(p !== null, "pinnedApp_" + i)
+            return p
+        }
+
+        function test_pinnedAppsMoveFromTheirMenu() {
+            pinFour()
+            page.showActions(page.pinned[0])
+            verify(shown("moveRow"))
+            verify(!button("moveLeftButton").enabled, "already first")
+            verify(button("moveRightButton").enabled)
+            button("moveRightButton").clicked()
+            verify(!findChild(page, "appActions").opened)
+            // Past the next one on show; the hidden one keeps its place.
+            tryVerify(() => pinOrder() === "1203")
+            page.showActions(page.pinned[2])
+            verify(!button("moveRightButton").enabled, "already last")
+            button("moveLeftButton").clicked()
+            tryVerify(() => pinOrder() === "1230")
+        }
+
+        function test_onlyPinnedAppsOnShowOfferToMove() {
+            pinFour()
+            page.showActions(page.apps[10])
+            verify(!shown("moveRow"), "not pinned")
+            findChild(page, "appActions").close()
+            // One pin has nowhere to go.
+            Preferences.pins = { "dev-1": ["dev-1.app0"] }
+            Preferences.pinsRevision++
+            page.showActions(page.apps[0])
+            verify(!shown("moveRow"), "the only pin")
+        }
+
+        function test_pinnedAppsMoveWithTheKeyboardAndKeepFocus() {
+            pinFour()
+            pin(0).forceActiveFocus(Qt.TabFocusReason)
+            keyClick(Qt.Key_Left, Qt.ControlModifier | Qt.ShiftModifier)
+            wait(20)
+            compare(pinOrder(), "0123", "nowhere to go")
+            pin(0).forceActiveFocus(Qt.TabFocusReason)
+            keyClick(Qt.Key_Right, Qt.ControlModifier | Qt.ShiftModifier)
+            tryVerify(() => pinOrder() === "1203")
+            tryVerify(() => pin(1).activeFocus)
+            keyClick(Qt.Key_Right, Qt.ControlModifier | Qt.ShiftModifier)
+            tryVerify(() => pinOrder() === "1230")
+            tryVerify(() => pin(2).activeFocus)
+            compare(Mirror.startedApps.length, 0)
+        }
+
+        function test_draggingAPinnedAppMovesItAndDoesNotOpenIt() {
+            pinFour()
+            const row = findChild(page, "pinnedApps")
+            const w = pin(0).width
+            const y = pin(0).height / 2
+            mousePress(row, w / 2, y)
+            mouseMove(row, w / 2 + 20, y, -1, Qt.LeftButton)
+            tryCompare(row, "dragFrom", 0)
+            mouseMove(row, w * 2.5, y, -1, Qt.LeftButton)
+            compare(row.dragTo, 2)
+            compare(pinOrder(), "0123", "nothing is saved until it's let go")
+            mouseRelease(row, w * 2.5, y)
+            tryVerify(() => pinOrder() === "1230")
+            compare(row.dragFrom, -1)
+            compare(Mirror.startedApps.length, 0)
+        }
+
+        function test_aDragLetGoElsewhereMovesNothing() {
+            pinFour()
+            const row = findChild(page, "pinnedApps")
+            const w = pin(0).width
+            const y = pin(0).height / 2
+            mousePress(row, w / 2, y)
+            mouseMove(row, w / 2 + 20, y, -1, Qt.LeftButton)
+            tryCompare(row, "dragFrom", 0)
+            mouseMove(row, w * 2.5, row.height + 200, -1, Qt.LeftButton)
+            mouseRelease(row, w * 2.5, row.height + 200)
+            compare(row.dragFrom, -1)
+            wait(20)
+            compare(pinOrder(), "0123")
+            compare(Mirror.startedApps.length, 0)
+        }
+
+        function test_pinnedAppsMakeRoomAcrossRows() {
+            pinFour()
+            const row = findChild(page, "pinnedApps")
+            compare([0, 1, 2, 3].map(i => row.slotDuringDrag(i, 0, 2)), [0, 0, 1, 3])
+            compare([0, 1, 2, 3].map(i => row.slotDuringDrag(i, 3, 1)), [0, 2, 3, 3])
+            // Past the last one is the last one; above the first is the first.
+            compare(row.dropIndex(10000, 0), 2)
+            compare(row.dropIndex(0, 10000), 2)
+            compare(row.dropIndex(-500, -500), 0)
+        }
+
+        // Recent apps arriving after the grid is laid out don't push the pinned row out of view.
+        function test_staysAtTheTopWhenTheRowsFillInLater() {
+            Mirror.reset()
+            wait(0)
+            const list = loadPage("dev-1", true)
+            const g = grid()
+            settle(g)
+            Mirror.recentApps = JSON.stringify([list[1], list[2]])
+            verifyAtTop(g, "recent came later")
+        }
+
+        // Going to another page and back (the page is hidden meanwhile) keeps it at the top.
+        function test_staysAtTheTopAfterLeavingAndComingBack() {
+            loadPage("dev-1", false)
+            const g = grid()
+            verifyAtTop(g, "before leaving")
+            page.active = false
+            page.visible = false
+            wait(0)
+            g.forceLayout()
+            page.visible = true
+            page.active = true
+            verifyAtTop(g, "came back")
+        }
+
+        // Switching phones opens the other phone's apps at the top.
+        function test_anotherPhoneOpensAtTheTop() {
+            const states = Object.assign({}, AppController.featureStates)
+            states["dev-2:mirroring.app_windows"] = { state: "available" }
+            AppController.featureStates = states
+            AppController.capsRevision++
+            loadPage("dev-1", false)
+            const g = grid()
+            verifyAtTop(g, "first phone")
+            page.deviceId = "dev-2"
+            wait(0)
+            loadPage("dev-2", false)
+            verifyAtTop(g, "second phone")
+            page.deviceId = "dev-1"
+            wait(0)
+            loadPage("dev-1", false)
+            verifyAtTop(g, "back to the first phone")
+        }
+
+        // Scrolled down, the rows changing above leave the view where the user put it.
+        function test_scrolledDownTheViewStays() {
+            const list = loadPage("dev-1", true)
+            const g = grid()
+            verifyAtTop(g, "loaded")
+            const headerBefore = g.headerItem.height
+            g.contentY = g.originY + 900
+            wait(0)
+            const item = g.itemAtIndex(40)
+            verify(item !== null)
+            const before = item.y - g.contentY
+            Mirror.recentApps = JSON.stringify([list[1]])
+            tryVerify(() => g.headerItem.height > headerBefore)
+            settle(g)
+            verify(g.contentY > g.originY + 500)
+            compare(g.itemAtIndex(40).y - g.contentY, before)
+        }
+
+        // Hidden apps are kept for each phone, and System apps lists them all.
+        function test_hiddenAppsAreKeptForEachPhone() {
+            Preferences.setAppHidden("dev-2", "com.example.chat", true)
+            verify(listedKeys().indexOf("com.example.chat") >= 0)
+            Preferences.setAppHidden("dev-1", "com.example.chat", true)
+            compare(listedKeys().indexOf("com.example.chat"), -1)
+            offer(true, true, true)
+            Mirror.allApps = JSON.stringify([chatListed, carrier])
+            page.showAll = true
+            verify(listedKeys().indexOf("com.example.chat") >= 0)
+            page.showActions(chatListed)
+            verify(!shown("hideButton"))
         }
     }
 }

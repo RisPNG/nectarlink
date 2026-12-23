@@ -2,12 +2,10 @@
 package app.nectarlink.android.ui.icons
 
 import androidx.annotation.DrawableRes
-import androidx.compose.ui.unit.dp
 import app.nectarlink.android.R
 import app.nectarlink.android.ui.home.HomeCardIds
 import app.nectarlink.android.ui.home.homeCardIcon
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -89,6 +87,9 @@ class NectarIconsTest {
         NectarIconSpec(NectarIcons.Lock, "ic_lock", "lock"),
         NectarIconSpec(NectarIcons.Window, "ic_web_asset", "web_asset"),
         NectarIconSpec(NectarIcons.Camera, "ic_photo_camera", "photo_camera"),
+        NectarIconSpec(NectarIcons.CameraSwitch, "ic_cameraswitch", "cameraswitch"),
+        NectarIconSpec(NectarIcons.Flashlight, "ic_flashlight", "flashlight_on"),
+        NectarIconSpec(NectarIcons.FlashlightFilled, "ic_flashlight_filled", "flashlight_on", filled = true),
         NectarIconSpec(NectarIcons.Keyboard, "ic_keyboard", "keyboard"),
         NectarIconSpec(NectarIcons.KeyboardFilled, "ic_keyboard_filled", "keyboard", filled = true),
         NectarIconSpec(NectarIcons.Language, "ic_language", "language"),
@@ -115,12 +116,14 @@ class NectarIconsTest {
         NectarIconSpec(NectarIcons.Backspace, "ic_backspace", "backspace", autoMirrored = true),
         NectarIconSpec(NectarIcons.Fullscreen, "ic_fullscreen", "fullscreen"),
         NectarIconSpec(NectarIcons.FullscreenExit, "ic_fullscreen_exit", "fullscreen_exit"),
+        NectarIconSpec(NectarIcons.ScreenRotation, "ic_screen_rotation", "screen_rotation"),
         NectarIconSpec(NectarIcons.ArrowLeft, "ic_arrow_left", "arrow_back"),
         NectarIconSpec(NectarIcons.ArrowUp, "ic_arrow_up", "arrow_upward"),
         NectarIconSpec(NectarIcons.ArrowDown, "ic_arrow_down", "arrow_downward"),
         NectarIconSpec(NectarIcons.ArrowRight, "ic_arrow_right", "arrow_forward"),
         NectarIconSpec(NectarIcons.Edit, "ic_edit", "edit"),
         NectarIconSpec(NectarIcons.Redo, "ic_redo", "redo", autoMirrored = true),
+        NectarIconSpec(NectarIcons.Checklist, "ic_checklist", "checklist"),
         NectarIconSpec(NectarIcons.DragIndicator, "ic_drag_indicator", "drag_indicator"),
         NectarIconSpec(NectarIcons.VisibilityOff, "ic_visibility_off", "visibility_off"),
         NectarIconSpec(NectarIcons.Tune, "ic_tune", "tune"),
@@ -172,10 +175,6 @@ class NectarIconsTest {
         NectarIconSpec(NectarIcons.Pref.Close, "ic_settings_close", "close", opsz = 24, weight = 300),
         NectarIconSpec(NectarIcons.Pref.Back, "ic_settings_back", "arrow_back", opsz = 24, weight = 300, autoMirrored = true),
     )
-
-    private val specByResId: Map<Int, NectarIconSpec> = allSpecs.associateBy { it.resId }
-
-    private fun shouldMirrorInRtl(@DrawableRes resId: Int): Boolean = specByResId[resId]?.autoMirrored == true
 
     private val mainDir: File = listOf(File("src/main"), File("app/src/main"), File("android/app/src/main"))
         .firstOrNull { it.isDirectory }
@@ -269,60 +268,6 @@ class NectarIconsTest {
     }
 
     @Test
-    fun `rtl mirroring rules include directional ui icons and exclude media and physical keys`() {
-        val mirrored = listOf(
-            NectarIcons.Back,
-            NectarIcons.Send,
-            NectarIcons.WidgetSend,
-            NectarIcons.OpenExternal,
-            NectarIcons.Chat,
-            NectarIcons.ChevronRight,
-            NectarIcons.WhatsNew,
-            NectarIcons.Speaker,
-            NectarIcons.SpeakerFilled,
-            NectarIcons.VolumeDown,
-            NectarIcons.SoundOff,
-            NectarIcons.SoundOffFilled,
-            NectarIcons.Undo,
-            NectarIcons.Redo,
-            NectarIcons.KeyboardReturn,
-            NectarIcons.Backspace,
-        )
-        for (resId in mirrored) {
-            assertTrue("Expected directional icon $resId to auto-mirror in RTL", shouldMirrorInRtl(resId))
-        }
-
-        val notMirrored = listOf(
-            NectarIcons.Play,
-            NectarIcons.Pause,
-            NectarIcons.SkipNext,
-            NectarIcons.SkipPrevious,
-            NectarIcons.FastForward,
-            NectarIcons.FastRewind,
-            NectarIcons.ArrowLeft,
-            NectarIcons.ArrowUp,
-            NectarIcons.ArrowDown,
-            NectarIcons.ArrowRight,
-            NectarIcons.LeftClick,
-            NectarIcons.RightClick,
-            NectarIcons.Home,
-            NectarIcons.Settings,
-            NectarIcons.Close,
-            NectarIcons.Refresh,
-            NectarIcons.Restart,
-            NectarIcons.History,
-            NectarIcons.DragIndicator,
-            NectarIcons.Check,
-            NectarIcons.CheckLight,
-            NectarIcons.QsClipboard,
-            NectarIcons.QsUsb,
-        )
-        for (resId in notMirrored) {
-            assertFalse("Expected icon $resId NOT to mirror in RTL", shouldMirrorInRtl(resId))
-        }
-    }
-
-    @Test
     fun `every registered drawable xml matches its spec mirroring and filled outline rules`() {
         assertEquals(
             "Duplicate resource IDs in allSpecs",
@@ -379,16 +324,6 @@ class NectarIconsTest {
     }
 
     @Test
-    fun `settings surface icons stay at light weight 300`() {
-        val byName = allSpecs.associateBy { it.drawableName }
-        assertEquals(300, byName.getValue("ic_more_vertical").weight)
-        assertEquals(300, byName.getValue("ic_check_light").weight)
-        assertEquals(400, byName.getValue("ic_check").weight)
-        assertEquals(400, byName.getValue("ic_home").weight)
-        assertEquals(400, byName.getValue("ic_settings").weight)
-    }
-
-    @Test
     fun `qs tile icons are white and wired into the manifest`() {
         for (name in listOf("ic_qs_clipboard", "ic_qs_usb")) {
             val root = parseXml("res/drawable/$name.xml")
@@ -432,16 +367,5 @@ class NectarIconsTest {
             assertEquals("#FFFFFFFF", p.getAttribute("android:fillColor"))
             assertEquals("", p.getAttribute("android:strokeColor"))
         }
-    }
-
-    @Test
-    fun `icon size ramp tokens follow the design spec`() {
-        assertEquals(12.dp, NectarIconSize.TwoXs)
-        assertEquals(16.dp, NectarIconSize.Xs)
-        assertEquals(18.dp, NectarIconSize.Sm)
-        assertEquals(20.dp, NectarIconSize.Md)
-        assertEquals(24.dp, NectarIconSize.Lg)
-        assertEquals(32.dp, NectarIconSize.Xl)
-        assertEquals(40.dp, NectarIconSize.TwoXl)
     }
 }

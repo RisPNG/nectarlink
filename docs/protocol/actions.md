@@ -38,7 +38,7 @@ t = "pc.power"           id = n   b = { action: "lock" | "sleep" | "hibernate" |
 t = "link.open"          id = n   b = { url: text, title?: text }
 t = "task.notify"        id = n   b = { id: text, title: text, active: bool, elapsed_ms: uint, exit_code?: int }
 t = "wake.relay"         id = n   b = { mac: bytes(6), broadcast?: text }
-t = "elevated.usb"       id = n   b = { apk: text, token: text, grants?: [text] }
+t = "elevated.usb.start" id = n   b = { apk: text, token: text, grants?: [text] }
 t = "elevated.usb.ready" re = n   b = { port: uint }
 t = "ok"                 re = n
 t = "pc.wake_info"                b = { macs: [text, ...], broadcasts?: [text, ...] }
@@ -76,8 +76,8 @@ Errors: `DENIED` when the user turned PC actions off for the phone (the
 `pc_actions` device toggle, on by default); `UNSUPPORTED` when the device
 doesn't do this, or for an action it doesn't know.
 
-Shutting down and restarting are deliberately not part of this version:
-they're too easy to set off by accident, and lose unsaved work.
+Shutting down and restarting are easy to set off by accident and lose unsaved
+work: an app **SHOULD** ask its user before it sends either.
 
 ### 2.2 `link.open`
 
@@ -102,6 +102,14 @@ a high-priority notification (`Open`, `Open in Maps`, or `Continue watching`)
 the user taps to open it. `INTERNAL` means it couldn't be opened or shown.
 `DENIED` means the receiver's user turned links off for the sender (the
 `links` device toggle, on by default).
+
+Links open at most once. When the peer is offline, or the session ends before
+the `link.open` request is written, the link waits in the send queue and opens
+once on reconnect. Once a `link.open` request has gone out on the wire, a lost
+answer fails the call (or marks a queued link failed, without retrying)
+instead of sending it a second time. "Written" means the control stream's
+writer took the request: one still in the session's outbox when the session
+ends never goes out.
 
 ### 2.3 `pc.wake_info` (Wake-on-LAN)
 
@@ -170,8 +178,8 @@ for phones that offer `beacon.uuid` too ([proximity](proximity.md) §5).
 Sent by a PC (`nectarlink notify-when <pid | -- command...>`) to report a
 watched process or command to a paired phone:
 
-- `id`: stable identifier for the task (`1..=64` ASCII graphic bytes).
-- `title`: human-readable task name (`1..=256` characters, e.g. `"cargo test"`).
+- `id`: stable identifier for the task (`1..=64` bytes of `A-Z`, `a-z`, `0-9`, `_`, `-`, `.` and `:`).
+- `title`: human-readable task name (`1..=120` characters, e.g. `"cargo test"`).
 - `active`: `true` while the command is running; `false` when it has finished
   or been cancelled.
 - `elapsed_ms`: milliseconds the command has been running (when `active` is

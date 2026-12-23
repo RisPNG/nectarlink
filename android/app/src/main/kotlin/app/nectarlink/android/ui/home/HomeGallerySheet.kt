@@ -40,7 +40,6 @@ import androidx.compose.ui.unit.dp
 import app.nectarlink.android.R
 import app.nectarlink.android.ui.icons.NectarIconSize
 import app.nectarlink.android.ui.icons.NectarIcons
-import app.nectarlink.android.core.CoreState
 import app.nectarlink.android.ui.theme.glassModalContainerColor
 import app.nectarlink.android.ui.theme.glassModalScrimColor
 
@@ -53,7 +52,9 @@ import app.nectarlink.android.ui.theme.glassModalScrimColor
 internal fun HomeGallerySheet(
     layout: HomeLayout,
     kind: HomeDeviceKind,
-    state: CoreState,
+    /** LocalSend and clipboard history are on: their cards need them. */
+    localSendEnabled: Boolean,
+    clipboardHistoryEnabled: Boolean,
     newCardIds: Set<String>,
     onAddCard: (String) -> Unit,
     onHideCard: (String) -> Unit,
@@ -71,6 +72,7 @@ internal fun HomeGallerySheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = glassModalContainerColor(),
+        contentColor = MaterialTheme.colorScheme.onSurface,
         scrimColor = glassModalScrimColor(),
     ) {
         Column(
@@ -126,7 +128,7 @@ internal fun HomeGallerySheet(
                 } else {
                     itemsIndexed(notOnHome, key = { _, card -> "add_${card.id}" }) { _, card ->
                         val spec = specById.getValue(card.id)
-                        val note = requirementNote(card.id, state)
+                        val note = requirementNote(card.id, localSendEnabled, clipboardHistoryEnabled)
                         GalleryAddRow(
                             cardId = card.id,
                             spec = spec,
@@ -164,9 +166,9 @@ internal fun HomeGallerySheet(
 }
 
 @Composable
-private fun requirementNote(cardId: String, state: CoreState): String? = when (cardId) {
-    HomeCardIds.LOCAL_SEND -> if (!state.localsendEnabled) stringResource(R.string.home_need_localsend) else null
-    HomeCardIds.CLIPBOARD -> if (!state.clipboardHistoryEnabled) stringResource(R.string.home_need_clipboard_history) else null
+private fun requirementNote(cardId: String, localSendEnabled: Boolean, clipboardHistoryEnabled: Boolean): String? = when (cardId) {
+    HomeCardIds.LOCAL_SEND -> if (!localSendEnabled) stringResource(R.string.home_need_localsend) else null
+    HomeCardIds.CLIPBOARD -> if (!clipboardHistoryEnabled) stringResource(R.string.home_need_clipboard_history) else null
     else -> null
 }
 
@@ -200,7 +202,7 @@ private fun GalleryAddRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // Schematic mini preview matching final-phone.html
+            // A small drawing of a card.
             Surface(
                 shape = RoundedCornerShape(12.dp),
                 color = scheme.surface,
@@ -370,7 +372,7 @@ internal fun GalleryOrderRow(
         ) {
             Icon(
                 painter = painterResource(NectarIcons.ArrowUp),
-                contentDescription = stringResource(R.string.home_move_up),
+                contentDescription = stringResource(R.string.home_move_card_up, title),
                 modifier = Modifier.size(NectarIconSize.Sm),
             )
         }
@@ -381,7 +383,7 @@ internal fun GalleryOrderRow(
         ) {
             Icon(
                 painter = painterResource(NectarIcons.ArrowDown),
-                contentDescription = stringResource(R.string.home_move_down),
+                contentDescription = stringResource(R.string.home_move_card_down, title),
                 modifier = Modifier.size(NectarIconSize.Sm),
             )
         }

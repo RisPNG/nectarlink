@@ -10,9 +10,11 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../../.." && pwd)"
 DESKTOP_DIR="${REPO_ROOT}/desktop/app"
 
-# package-version.sh is checked separately.
-# shellcheck source=/dev/null
-source "${SCRIPT_DIR}/package-version.sh"
+VERSION="${VERSION:-$(awk -F'"' '/^version[[:space:]]*=[[:space:]]*"/ { print $2; exit }' "${REPO_ROOT}/Cargo.toml")}"
+if [[ -z "${VERSION}" ]]; then
+    echo "error: could not determine version from ${REPO_ROOT}/Cargo.toml" >&2
+    exit 1
+fi
 
 ARCH="${ARCH:-$(uname -m)}"
 
@@ -34,7 +36,11 @@ if [[ -z "${QMAKE:-}" ]]; then
     fi
 fi
 
-build_desktop
+BIN_PATH="${BIN_PATH:-${REPO_ROOT}/target/release/nectarlink-desktop}"
+if [[ ! -f "${BIN_PATH}" ]]; then
+    echo "Building nectarlink-desktop (release)..."
+    (cd "${REPO_ROOT}" && cargo build --release -p nectarlink-desktop -p nectarlink-mcp)
+fi
 
 STAGE_DIR="$(mktemp -d -t nectarlink-appimage-XXXXXX)"
 trap 'rm -rf "${STAGE_DIR}"' EXIT
@@ -64,8 +70,7 @@ done
 
 # The AppImage's own desktop entry also names it for AppImage managers (#672);
 # the .deb and .rpm keep the plain one.
-REPOSITORY="$(sed -n 's/^repository=//p' "${REPO_ROOT}/distribution.properties")"
-awk -v version="$DISPLAY_VERSION" -v arch="${ARCH}" -v repository="$REPOSITORY" '
+awk -v version="${VERSION}" -v arch="${ARCH}" '
     { print }
     /^\[Desktop Entry\]$/ { in_entry = 1; next }
     in_entry && /^StartupWMClass=/ {
@@ -73,7 +78,7 @@ awk -v version="$DISPLAY_VERSION" -v arch="${ARCH}" -v repository="$REPOSITORY" 
         print "X-AppImage-Version=" version
         print "X-AppImage-Arch=" arch
         print "X-AppImage-Homepage=https://github.com/thtbee/nectarlink"
-        print "X-AppImage-UpdateURL=https://github.com/" repository
+        print "X-AppImage-UpdateURL=https://github.com/thtbee/nectarlink"
         in_entry = 0
     }
 ' "${SCRIPT_DIR}/nectarlink.desktop" > "${STAGE_DIR}/nectarlink.desktop"
@@ -161,6 +166,7 @@ fi
 # Nightlies get none: GitHub's newest pre-release is usually the canary, so
 # "latest-pre" would move a Nightly onto canaries. The app's own updater
 # keeps Nightlies current.
+REPOSITORY="${GITHUB_REPOSITORY:-thtbee/nectarlink}"
 case "${VERSION}" in
     *+canary*) update_tag="canary" ;;
     *-*) update_tag="" ;;

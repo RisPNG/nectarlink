@@ -3,16 +3,14 @@ package app.nectarlink.android.ui.recorder
 
 import android.Manifest
 import android.media.MediaPlayer
+import android.text.format.DateUtils
 import android.text.format.Formatter
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -27,31 +25,28 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -59,25 +54,38 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.nectarlink.android.R
 import app.nectarlink.android.core.Core
 import app.nectarlink.android.core.CoreState
 import app.nectarlink.android.core.Device
+import app.nectarlink.android.media.GuardPlayback
 import app.nectarlink.android.recorder.DeliveryState
 import app.nectarlink.android.recorder.RecorderService
 import app.nectarlink.android.recorder.SavedRecording
+import app.nectarlink.android.ui.kit.Button
+import app.nectarlink.android.ui.kit.FilledTonalButton
+import app.nectarlink.android.ui.kit.OutlinedButton
+import app.nectarlink.android.ui.kit.TextButton
+import app.nectarlink.android.ui.rememberPermissionRequest
 import app.nectarlink.android.ui.icons.NectarIcons
+import app.nectarlink.android.ui.kit.ToolTitle
 import app.nectarlink.android.ui.theme.LocalAppFonts
 import app.nectarlink.android.ui.theme.LocalReducedMotion
 import kotlin.math.sin
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -85,10 +93,12 @@ fun RecorderScreen(
     device: Device,
     state: CoreState,
     core: Core,
+    snackbar: SnackbarHostState,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val initialSession = remember { RecorderService.currentSession() }
     val session by remember {
         RecorderService.session.distinctUntilChanged { a, b ->
@@ -96,6 +106,8 @@ fun RecorderScreen(
                 a.paused == b.paused &&
                 a.pcId == b.pcId &&
                 a.markers == b.markers &&
+                a.silenced == b.silenced &&
+                a.problem == b.problem &&
                 (a.elapsedMs / 1000L) == (b.elapsedMs / 1000L)
         }
     }.collectAsStateWithLifecycle(initialValue = initialSession)
@@ -103,7 +115,8 @@ fun RecorderScreen(
 
     var hasMicPermission by remember { mutableStateOf(RecorderService.hasPermission(context)) }
     var startAfterGrant by remember { mutableStateOf(false) }
-    val askMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+    val askMic = rememberPermissionRequest { grants ->
+        val granted = grants[Manifest.permission.RECORD_AUDIO] == true
         hasMicPermission = granted
         if (granted && startAfterGrant) {
             startAfterGrant = false
@@ -157,9 +170,32 @@ fun RecorderScreen(
         playbackController.toggle(rec.id, file.absolutePath)
     }
 
-    DisposableEffect(playbackController) {
-        onDispose { playbackController.stop() }
+    // The recording leaves the list at once and its file once Undo is gone. One the app
+    // is closed on meanwhile goes at the next start.
+    val deletedText = stringResource(R.string.recorder_deleted)
+    val undoText = stringResource(R.string.send_queue_undo)
+    fun delete(rec: SavedRecording) {
+        if (playingId == rec.id) stopPlayback()
+        core.recordings.delete(rec.id)
+        // A second one takes the first one's place; that one's Undo is over.
+        snackbar.currentSnackbarData?.dismiss()
+        scope.launch {
+            var undone = false
+            try {
+                undone = withTimeoutOrNull(UNDO_MS) {
+                    snackbar.showSnackbar(deletedText, undoText, duration = SnackbarDuration.Indefinite)
+                } == SnackbarResult.ActionPerformed
+            } finally {
+                if (undone) core.recordings.restore(rec.id) else core.recordings.purge(rec.id)
+            }
+        }
     }
+
+    // Out of the app there's nothing to stop it with.
+    LifecycleStartEffect(playbackController) {
+        onStopOrDispose { playbackController.stop() }
+    }
+    GuardPlayback(playingId != null) { stopPlayback() }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -179,16 +215,11 @@ fun RecorderScreen(
                     )
                 }
                 Spacer(Modifier.width(4.dp))
-                Text(
-                    device.name,
-                    style = MaterialTheme.typography.titleLarge,
+                ToolTitle(
+                    tool = stringResource(R.string.recorder_screen_title),
+                    deviceName = device.name,
+                    online = device.online,
                     modifier = Modifier.weight(1f),
-                )
-                val dotColor = if (device.online) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
-                Spacer(
-                    modifier = Modifier
-                        .size(10.dp)
-                        .drawBehind { drawCircle(dotColor) },
                 )
             }
         }
@@ -216,7 +247,7 @@ fun RecorderScreen(
                         Button(
                             onClick = {
                                 startAfterGrant = false
-                                askMic.launch(Manifest.permission.RECORD_AUDIO)
+                                askMic.ask(Manifest.permission.RECORD_AUDIO)
                             },
                         ) {
                             Text(stringResource(R.string.recorder_allow_mic))
@@ -268,6 +299,20 @@ fun RecorderScreen(
                         },
                         style = MaterialTheme.typography.labelLarge,
                     )
+                    val trouble = if (session.active) {
+                        R.string.recorder_silenced.takeIf { session.silenced && !session.paused }
+                    } else {
+                        session.problem?.text
+                    }
+                    if (trouble != null) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = stringResource(trouble),
+                            style = MaterialTheme.typography.bodyMedium,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        )
+                    }
                     Spacer(Modifier.height(12.dp))
                     Text(
                         text = RecorderService.formatDuration(session.elapsedMs),
@@ -299,14 +344,13 @@ fun RecorderScreen(
                                     RecorderService.start(context, device.id)
                                 } else {
                                     startAfterGrant = true
-                                    askMic.launch(Manifest.permission.RECORD_AUDIO)
+                                    askMic.ask(Manifest.permission.RECORD_AUDIO)
                                 }
                             },
                             modifier = Modifier
                                 .height(64.dp)
                                 .fillMaxWidth(0.75f)
                                 .semantics { contentDescription = startDesc },
-                            shape = CircleShape,
                         ) {
                             Text(
                                 stringResource(R.string.recorder_start),
@@ -435,15 +479,15 @@ fun RecorderScreen(
                     playing = playingId == rec.id,
                     onPlayToggle = { togglePlayback(rec) },
                     onSend = { core.sendSavedRecording(device.id, rec.id) },
-                    onDelete = {
-                        if (playingId == rec.id) stopPlayback()
-                        core.recordings.delete(rec.id)
-                    },
+                    onDelete = { delete(rec) },
                 )
             }
         }
     }
 }
+
+/** How long Undo shows after Delete. */
+private const val UNDO_MS = 6_000L
 
 @Composable
 private fun LevelMeter(
@@ -494,7 +538,16 @@ private fun RecordingRow(
     onDelete: () -> Unit,
 ) {
     val context = LocalContext.current
-    val title = recording.fileName.removeSuffix(".m4a")
+    // The file's name is the same in every language, so the PC's copy is too; here it's a date.
+    val title = stringResource(
+        R.string.recorder_name,
+        DateUtils.formatDateTime(
+            context,
+            // When it began, as in the file's name.
+            recording.createdAtMs - recording.durationMs,
+            DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_MONTH,
+        ),
+    )
     val durationText = RecorderService.formatDuration(recording.durationMs)
     val sizeText = Formatter.formatShortFileSize(context, recording.sizeBytes)
     val markersText = if (recording.markers.isEmpty()) {

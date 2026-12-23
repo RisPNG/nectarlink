@@ -145,6 +145,30 @@ QtObject {
         const w = Math.max(minSpan, Math.min(gridColumns, c.w > 0 ? c.w : gridColumns))
         return ({ x: Math.max(0, Math.min(c.x || 0, gridColumns - w)), w: w })
     }
+    // Outside Customize the columns no card uses close up, so hiding the
+    // last card on one side leaves no blank strip (pederbe, #1622). This
+    // counts the used columns before each grid line; a card across all of
+    // them stretches over the result. Customize keeps every column, to put a
+    // card back into.
+    readonly property var displayLines: {
+        const used = Array(gridColumns).fill(editing)
+        for (const c of shownCards()) {
+            const s = spanOf(c)
+            if (s.w < gridColumns)
+                used.fill(true, s.x, s.x + s.w)
+        }
+        const lines = [0]
+        for (const occupied of used)
+            lines.push(lines[lines.length - 1] + (occupied ? 1 : 0))
+        return lines
+    }
+    readonly property int displayColumns: displayLines[gridColumns] || gridColumns
+    function displaySpanOf(c) {
+        const s = spanOf(c)
+        if (s.w === gridColumns)
+            return ({ x: 0, w: displayColumns })
+        return ({ x: displayLines[s.x], w: s.w })
+    }
     // A shown card's place in reading order (1-based) and how many show.
     function position(id) {
         const shown = shownCards().map(c => c.id)
@@ -158,8 +182,8 @@ QtObject {
             return ""
         if (stacked)
             return qsTr("position %1 of %2").arg(p.index).arg(p.count)
-        const s = spanOf(card(id))
-        if (s.w === gridColumns)
+        const s = displaySpanOf(card(id))
+        if (s.w === displayColumns)
             return qsTr("full width, %1 of %2").arg(p.index).arg(p.count)
         if (s.w === 1)
             return qsTr("column %1, %2 of %3").arg(s.x + 1).arg(p.index).arg(p.count)
@@ -202,7 +226,7 @@ QtObject {
     }
     // What a resize makes ("Large · 7 columns").
     function resizeText(columns, size) {
-        return qsTr("%1 · %2").arg(sizeName(size)).arg(qsTr("%n column(s)", "", columns))
+        return qsTr("%1 · %2").arg(sizeName(size)).arg(columns === 1 ? qsTr("1 column") : qsTr("%n columns", "", columns))
     }
     function sizeName(size) {
         return size === "s" ? qsTr("Small") : size === "l" ? qsTr("Large") : qsTr("Medium")
@@ -221,11 +245,11 @@ QtObject {
         case "typeOnPhone":
             return size === "s" ? qsTr("one row") : qsTr("with what you sent")
         case "notifications":
-            return qsTr("%n notification(s)", "", countFor(id, size))
+            return countFor(id, size) === 1 ? qsTr("1 notification") : qsTr("%n notifications", "", countFor(id, size))
         case "chat":
             return size === "s" ? qsTr("one row") : size === "l" ? qsTr("3 latest notes") : qsTr("latest note")
         case "timeline":
-            return qsTr("%n item(s)", "", countFor(id, size))
+            return countFor(id, size) === 1 ? qsTr("1 item") : qsTr("%n items", "", countFor(id, size))
         case "localSend":
             return qsTr("nearby devices")
         case "webcam":
@@ -251,7 +275,7 @@ QtObject {
         case "sendFiles": return qsTr("Send files")
         case "sendClipboard": return qsTr("Send clipboard")
         case "findPhone": return qsTr("Find phone")
-        case "continuity": return qsTr("Continuity Camera")
+        case "continuity": return qsTr("Take photo")
         case "webcam": return qsTr("Phone as webcam")
         case "openApp": return qsTr("Open an app")
         case "sendFolder": return qsTr("Send a folder")
@@ -264,6 +288,7 @@ QtObject {
         case "speaker": return qsTr("Phone as speaker")
         case "playOnPhone": return qsTr("Play on phone")
         case "phoneSound": return qsTr("Phone sound on this PC")
+        case "phoneMic": return qsTranslate("SettingsPage", "Phone as microphone")
         }
         return item
     }
@@ -526,15 +551,15 @@ QtObject {
         const s = spec(id)
         const entries = []
         const step = dir => stepTarget(layout, id, dir) !== null
-        entries.push({ key: "up", label: qsTr("Move up"), icon: Icons.arrowUp, hint: qsTr("Alt+Up"), enabled: step("up") })
-        entries.push({ key: "down", label: qsTr("Move down"), icon: Icons.arrowDown, hint: qsTr("Alt+Down"), enabled: step("down") })
+        entries.push({ key: "up", label: qsTr("Move up"), icon: Icons.arrowUp, hint: Format.withKeys(qsTr("Alt+Up")), enabled: step("up") })
+        entries.push({ key: "down", label: qsTr("Move down"), icon: Icons.arrowDown, hint: Format.withKeys(qsTr("Alt+Down")), enabled: step("down") })
         if (!stacked) {
-            entries.push({ key: "left", label: qsTr("Move left"), hint: qsTr("Alt+Left"), enabled: step("left") })
-            entries.push({ key: "right", label: qsTr("Move right"), hint: qsTr("Alt+Right"), enabled: step("right") })
+            entries.push({ key: "left", label: qsTr("Move left"), hint: Format.withKeys(qsTr("Alt+Left")), enabled: step("left") })
+            entries.push({ key: "right", label: qsTr("Move right"), hint: Format.withKeys(qsTr("Alt+Right")), enabled: step("right") })
             entries.push({ separator: true })
-            entries.push({ key: "wider", label: qsTr("Wider"), icon: Icons.wide, hint: qsTr("Shift+Right"),
+            entries.push({ key: "wider", label: qsTr("Wider"), icon: Icons.wide, hint: Format.withKeys(qsTr("Shift+Right")),
                            enabled: resizeTarget(layout, id, "right") !== null })
-            entries.push({ key: "narrower", label: qsTr("Narrower"), hint: qsTr("Shift+Left"),
+            entries.push({ key: "narrower", label: qsTr("Narrower"), hint: Format.withKeys(qsTr("Shift+Left")),
                            enabled: resizeTarget(layout, id, "left") !== null })
         }
         if (s.sizes.length > 1) {
@@ -553,7 +578,7 @@ QtObject {
         if (s.hideable)
             entries.push({ key: "hide", label: qsTr("Hide from Home"), icon: Icons.eyeOff, hint: qsTr("Del") })
         if (!editing)
-            entries.push({ key: "customize", label: qsTr("Customize Home…"), icon: Icons.edit, hint: "Ctrl+E" })
+            entries.push({ key: "customize", label: qsTr("Customize Home…"), icon: Icons.edit, hint: Format.keys("Ctrl+E") })
         return entries
     }
     function runMenu(id, key) {

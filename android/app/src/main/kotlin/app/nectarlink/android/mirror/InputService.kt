@@ -69,8 +69,40 @@ class InputService : AccessibilityService() {
     /** Drops what was typed into a password field once the screen goes off. */
     private var screenOff: BroadcastReceiver? = null
 
+    /** Whether window changes are listened to now: only around a PC's input (#1420). */
+    private val rest = AssistRest()
+    private val restCheck = Runnable { restWhenIdle() }
+
+    /** A PC types or taps through Assist: window changes matter again. */
+    private fun wake() {
+        if (!rest.used(SystemClock.uptimeMillis())) return
+        listenToWindows(true)
+        main.postDelayed(restCheck, AssistRest.AFTER_MS)
+    }
+
+    private fun restWhenIdle() {
+        val left = rest.restIn(SystemClock.uptimeMillis(), secret.holding)
+        if (left == null) listenToWindows(false) else main.postDelayed(restCheck, left)
+    }
+
+    /**
+     * Asks Android for window changes, or for nothing. Only what's asked for changes: the
+     * service stays on in Android's settings, so resting never costs the user the permission.
+     */
+    private fun listenToWindows(on: Boolean) {
+        runCatching {
+            val info = serviceInfo ?: return
+            info.eventTypes = if (on) AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED else 0
+            serviceInfo = info
+        }.onFailure { Log.w(TAG, "couldn't change what Assist listens to", it) }
+    }
+
     override fun onServiceConnected() {
         instance = this
+        listenToWindows(rest.awake)
+        // Connected again before it rested: the check stopped with the last connection.
+        main.removeCallbacks(restCheck)
+        if (rest.awake) main.postDelayed(restCheck, AssistRest.AFTER_MS)
         restoreSoftKeyboard()
         listenForScreenOff()
         SoftKeyboardHider.onServiceConnected()
@@ -124,7 +156,9 @@ class InputService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || !secret.holding) return
+        if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        lookAgainAt = 0L
+        if (!secret.holding) return
         // Another window or screen came up: a password field it left keeps
         // nothing (the keyboard coming up keeps the focus where it was).
         val focus = runCatching { findFocus(AccessibilityNodeInfo.FOCUS_INPUT) }.getOrNull()
@@ -167,8 +201,13 @@ class InputService : AccessibilityService() {
     }
 
     private fun handle(input: MirrorInputEvent) {
+        wake()
         when (input) {
-            is MirrorInputEvent.Touch -> touch(input.action, input.x, input.y)
+            is MirrorInputEvent.Touch -> {
+                // A tap may give a box the focus.
+                lookAgainAt = 0L
+                touch(input.action, input.x, input.y)
+            }
             is MirrorInputEvent.Scroll -> scroll(input.x, input.y, input.dx, input.dy)
             is MirrorInputEvent.Key -> key(input.key)
             is MirrorInputEvent.Text -> type(input.text)
@@ -404,6 +443,7 @@ class InputService : AccessibilityService() {
      * debugging (Security settings)), Assist pastes it into the field itself (#1509).
      */
     private fun typeOrPaste(typed: String, otherwise: (String) -> Boolean) {
+        wake()
         PcTyping.writeOr({ type(typed) }) {
             Log.i(TAG, "no field took the text; handing it on")
             if (otherwise(typed)) {
@@ -476,8 +516,10 @@ class InputService : AccessibilityService() {
      * Types [typed] into the focused editable field on [display] (an app window's
      * own display, API 30+). Never touches the default display or its clipboard (#1586).
      */
-    private fun typeOn(display: Int, typed: String): DisplayTypeResult =
-        editOn(display) { text, start, end -> Edit(text.replaceRange(start, end, typed), start + typed.length) }
+    private fun typeOn(display: Int, typed: String): DisplayTypeResult {
+        wake()
+        return editOn(display) { text, start, end -> Edit(text.replaceRange(start, end, typed), start + typed.length) }
+    }
 
     private fun editOn(display: Int, change: (String, Int, Int) -> Edit?): DisplayTypeResult {
         if (display <= Display.DEFAULT_DISPLAY || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
@@ -616,6 +658,7 @@ class InputService : AccessibilityService() {
      * found, never what's typed, so a report can say where it stopped (#220).
      */
     private fun pressAction(display: Int?): Boolean {
+        wake()
         // A sent box is emptied by its app: the next letter starts afresh.
         forgetFields()
         val field = (if (display == null) focused() else focusedOn(display))
@@ -642,36 +685,37 @@ class InputService : AccessibilityService() {
         for (root in roots) {
             root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.takeIf { isNodeEditable(it) }?.let { return it }
         }
-        for (root in roots) {
-            findEditable(root, requireFocused = true)?.let { return it }
-        }
-        return null
+        return findEditable(roots, focusedOnly = true)
     }
 
     private fun focused(): AccessibilityNodeInfo? {
         findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.takeIf { isNodeEditable(it) }?.let { return it }
         findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY)?.takeIf { isNodeEditable(it) }?.let { return it }
-        val roots = buildList {
-            rootInActiveWindow?.let { add(it) }
-            runCatching { windows }.getOrNull()?.forEach { w -> w.root?.let { add(it) } }
-        }
-        for (root in roots) {
-            findEditable(root, requireFocused = true)?.let { return it }
-        }
-        for (root in roots) {
-            findEditable(root, requireFocused = false)?.let { return it }
+        // Found nothing a moment ago: with letters coming in, not again for each of them.
+        val now = SystemClock.uptimeMillis()
+        if (now >= lookAgainAt) {
+            val roots = buildList {
+                rootInActiveWindow?.let { add(it) }
+                runCatching { windows }.getOrNull()?.forEach { w -> w.root?.let { add(it) } }
+            }
+            findEditable(roots, focusedOnly = false)?.let { return it }
+            lookAgainAt = SystemClock.uptimeMillis() + FieldSearch.LOOK_AGAIN_MS
         }
         return findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
     }
 
-    private fun findEditable(node: AccessibilityNodeInfo?, requireFocused: Boolean): AccessibilityNodeInfo? {
-        if (node == null) return null
-        if (isNodeEditable(node) && (!requireFocused || node.isFocused)) return node
-        for (i in 0 until node.childCount) {
-            findEditable(node.getChild(i), requireFocused)?.let { return it }
-        }
-        return null
-    }
+    /** When [focused] may go through the windows again after finding no text box (main thread only). */
+    private var lookAgainAt = 0L
+
+    private fun findEditable(roots: List<AccessibilityNodeInfo>, focusedOnly: Boolean): AccessibilityNodeInfo? =
+        FieldSearch.find(
+            roots,
+            focusedOnly,
+            children = { it.childCount },
+            child = { node, i -> node.getChild(i) },
+            editable = ::isNodeEditable,
+            focused = { it.isFocused },
+        )
 
     /** Why [typeOnOr] did or did not write into an app window's focused field (#1586). */
     internal enum class DisplayTypeResult {
@@ -707,10 +751,19 @@ class InputService : AccessibilityService() {
         /** Whether the user turned it on (and Android has it running). */
         val running: Boolean get() = instance != null
 
+        /** What Assist still has to do on the main thread, and what waits behind it. */
+        private val order = EditOrder { step -> Handler(Looper.getMainLooper()).post(step) }
+
+        /**
+         * Runs [step], input for the helper, at once, or behind what Assist still has to
+         * write, so a plain letter or a tap never overtakes an accented one (#1645).
+         */
+        fun behindEdits(step: () -> Unit) = order.behind(step)
+
         /** Queue Send behind typed text. Keep a plain Enter in the same queue slot. */
         fun pressSend(display: Int?, otherwise: () -> Boolean): Boolean {
             val service = instance ?: return false
-            return service.main.post {
+            return order.queue {
                 if (!service.pressAction(display) && !otherwise()) {
                     service.handle(MirrorInputEvent.Key("enter"))
                 }
@@ -719,7 +772,7 @@ class InputService : AccessibilityService() {
 
         fun handle(input: MirrorInputEvent) {
             val service = instance ?: return
-            service.main.post { service.handle(input) }
+            order.queue { service.handle(input) }
         }
 
         /**
@@ -733,7 +786,7 @@ class InputService : AccessibilityService() {
                 otherwise(text)
                 return
             }
-            service.main.post { service.typeOrPaste(text, otherwise) }
+            order.queue { service.typeOrPaste(text, otherwise) }
         }
 
         /**
@@ -752,7 +805,7 @@ class InputService : AccessibilityService() {
                 otherwise(DisplayTypeResult.UNAVAILABLE)
                 return
             }
-            val posted = service.main.post {
+            val posted = order.queue {
                 val result = if (instance === service) {
                     service.typeOn(display, text)
                 } else {
@@ -773,7 +826,7 @@ class InputService : AccessibilityService() {
          */
         fun forgetTyping() {
             val service = instance ?: return
-            service.main.post { service.forgetFields() }
+            order.note { service.forgetFields() }
         }
 
         /** Applies [hidden] on the running service (must be called on the main thread). */

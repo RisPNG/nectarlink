@@ -66,12 +66,12 @@ Item {
                 MediaList.lastCommands = []
                 MediaList.canOpenApp = false
                 MediaList.revision++
-                AppController.mediaFlyoutOpen = true
-                AppController.mediaFlyoutHover = false
-                AppController.mediaFlyoutNoActivate = false
-                AppController.closeFlyoutCalls = 0
-                AppController.lastCloseFromFocusLoss = false
-                AppController.activateFlyoutCalls = 0
+                ClipboardOverlays.mediaFlyoutOpen = true
+                ClipboardOverlays.mediaFlyoutHover = false
+                ClipboardOverlays.mediaFlyoutNoActivate = false
+                ClipboardOverlays.closeFlyoutCalls = 0
+                ClipboardOverlays.lastCloseFromFocusLoss = false
+                ClipboardOverlays.activateFlyoutCalls = 0
                 flyout.dismissed = false
                 flyout.noActivate = false
                 flyout.selection.preferredMediaSource = ""
@@ -89,7 +89,7 @@ Item {
 
             function test_shows_track_and_buttons_emit_actions() {
                 flyout.addTrack("phone-1", "com.spotify", "Spotify", "Golden Hour", "JVKE", true)
-                waitForRendering(flyout.contentItem)
+                waitForRendering(flyout.contentItem, 500)
 
                 compare(flyout.selection.activeMediaRow, 0)
                 verify(flyout.findByText("Golden Hour").length > 0, "track title is shown")
@@ -115,26 +115,26 @@ Item {
 
             function test_a_hover_flyout_is_promoted_by_a_click_but_never_by_closing() {
                 flyout.noActivate = true
-                AppController.mediaFlyoutHover = true
-                AppController.mediaFlyoutNoActivate = true
+                ClipboardOverlays.mediaFlyoutHover = true
+                ClipboardOverlays.mediaFlyoutNoActivate = true
 
                 // The hover timeout closes it: it stays unactivated on the way out.
                 flyout.dismiss(false)
-                compare(AppController.closeFlyoutCalls, 1)
-                compare(AppController.mediaFlyoutNoActivate, false)
+                compare(ClipboardOverlays.closeFlyoutCalls, 1)
+                compare(ClipboardOverlays.mediaFlyoutNoActivate, false)
                 compare(flyout.noActivate, true, "closing doesn't take focus")
 
                 // Once dismissed, no-activate going off doesn't promote it, even
                 // before the app has closed it.
-                AppController.mediaFlyoutOpen = true
-                AppController.mediaFlyoutNoActivate = true
-                AppController.mediaFlyoutNoActivate = false
+                ClipboardOverlays.mediaFlyoutOpen = true
+                ClipboardOverlays.mediaFlyoutNoActivate = true
+                ClipboardOverlays.mediaFlyoutNoActivate = false
                 compare(flyout.noActivate, true)
 
                 // While open, a click on the tray icon does promote it.
                 flyout.dismissed = false
-                AppController.mediaFlyoutNoActivate = true
-                AppController.mediaFlyoutNoActivate = false
+                ClipboardOverlays.mediaFlyoutNoActivate = true
+                ClipboardOverlays.mediaFlyoutNoActivate = false
                 compare(flyout.noActivate, false, "promoted")
             }
 
@@ -142,18 +142,18 @@ Item {
             function test_the_list_grows_the_flyout_up_to_three_rows() {
                 flyout.addTrack("phone-1", "com.music", "Music", "Phone song", "A", true)
                 flyout.addTrack("local", "aimp", "AIMP", "Night Drive", "Synth", false)
-                waitForRendering(flyout.contentItem)
+                waitForRendering(flyout.contentItem, 500)
                 tryCompare(flyout.selection, "activeMediaRow", 0)
                 wait(400)
                 const single = flyout.height
                 Preferences.mediaView = "list"
-                waitForRendering(flyout.contentItem)
+                waitForRendering(flyout.contentItem, 500)
                 tryVerify(() => flyout.height > single + 40, 2000, "one row adds to the height")
                 verify(flyout.findByText("Night Drive").length > 0)
 
                 for (let i = 0; i < 4; i++)
                     flyout.addTrack("local", "p" + i, "Player " + i, "Track " + i, "", false)
-                waitForRendering(flyout.contentItem)
+                waitForRendering(flyout.contentItem, 500)
                 const list = flyout.findAll(flyout.contentItem, (it) => it.objectName === "otherPlayersList" && it.visible)[0]
                 verify(list !== undefined)
                 compare(list.count, 5)
@@ -165,7 +165,7 @@ Item {
                 flyout.addTrack("phone-1", "com.music", "Music", "Phone song", "A", true)
                 flyout.addTrack("phone-1", "com.podcasts", "Podcasts", "Episode", "B", false)
                 Preferences.mediaView = "list"
-                waitForRendering(flyout.contentItem)
+                waitForRendering(flyout.contentItem, 500)
                 compare(flyout.selection.activeMediaRow, 0)
                 const row = flyout.findAll(flyout.contentItem, (it) => it.visible && it.name === "Episode" && it.where !== undefined)[0]
                 verify(row !== undefined, "the second phone player is listed")
@@ -187,7 +187,7 @@ Item {
 
             function test_esc_closes_the_flyout() {
                 flyout.addTrack("local", "aimp", "AIMP", "Night Drive", "Synth", true)
-                waitForRendering(flyout.contentItem)
+                waitForRendering(flyout.contentItem, 500)
 
                 flyout.requestActivate()
                 tryVerify(() => flyout.active)
@@ -197,14 +197,14 @@ Item {
 
                 compare(closedSpy.count, 1)
                 compare(closedSpy.signalArguments[0][0], false)
-                compare(AppController.closeFlyoutCalls, 1)
-                compare(AppController.mediaFlyoutOpen, false)
+                compare(ClipboardOverlays.closeFlyoutCalls, 1)
+                compare(ClipboardOverlays.mediaFlyoutOpen, false)
             }
 
             function test_open_source_app_sends_command_and_closes_flyout() {
                 MediaList.canOpenApp = true
                 flyout.addTrack("local", "Spotify.exe", "Spotify", "Golden Hour", "JVKE", true)
-                waitForRendering(flyout.contentItem)
+                waitForRendering(flyout.contentItem, 500)
 
                 const openBtn = flyout.findByAccessibleName("Open Spotify")[0]
                 verify(openBtn !== undefined, "Open Spotify button present")
@@ -215,7 +215,7 @@ Item {
                 compare(MediaList.lastCommands[0].player, "Spotify.exe")
                 compare(MediaList.lastCommands[0].action, "open_app")
                 compare(closedSpy.count, 1)
-                compare(AppController.mediaFlyoutOpen, false)
+                compare(ClipboardOverlays.mediaFlyoutOpen, false)
             }
         }
     }

@@ -1,0 +1,566 @@
+// SPDX-License-Identifier: MPL-2.0
+
+use super::*;
+
+#[tokio::test(flavor = "multi_thread")]
+async fn qr_pairing_connects_both_devices() {
+    let mut pc = device("Desktop", DeviceKind::Desktop).await;
+    let mut phone = device("Pixel", DeviceKind::Phone).await;
+    pair_qr(&mut pc, &mut phone).await;
+
+    assert!(!pc.node.is_pairing(), "pairing mode ends after a successful pairing");
+    let pc_peers = pc.node.paired_devices().unwrap();
+    assert_eq!(pc_peers.len(), 1);
+    assert_eq!(pc_peers[0].id, phone.node.device_id());
+    assert_eq!(pc_peers[0].info.name, "Pixel");
+    assert!(matches!(pc_peers[0].link, LinkState::Online { .. }));
+
+    let phone_peers = phone.node.paired_devices().unwrap();
+    assert_eq!(phone_peers.len(), 1);
+    assert_eq!(phone_peers[0].info.name, "Desktop");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn wrong_pairing_secret_is_rejected() {
+    let pc = device("Desktop", DeviceKind::Desktop).await;
+    let phone = device("Pixel", DeviceKind::Phone).await;
+
+    let mut uri = pc.node.pairing_start_qr().await.unwrap();
+    uri.secret[0] ^= 0xFF; // as if an attacker guessed or altered the code
+    let result = with_timeout("join", phone.node.pairing_join(&uri.to_uri())).await;
+    assert!(matches!(result, Err(Error::Denied)), "got {result:?}");
+    assert!(pc.node.paired_devices().unwrap().is_empty());
+    assert!(phone.node.paired_devices().unwrap().is_empty());
+    assert!(pc.node.is_pairing(), "a single wrong attempt doesn't end pairing mode");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn pairing_requires_pairing_mode() {
+    let pc = device("Desktop", DeviceKind::Desktop).await;
+    let phone = device("Pixel", DeviceKind::Phone).await;
+
+    // A link for the right device, but the PC isn't showing a code.
+    let uri = PairingUri {
+        id: pc.node.device_id(),
+        secret: [1; 16],
+        name: "Desktop".into(),
+        addrs: pc.node.direct_addrs().await,
+    };
+    let result = with_timeout("join", phone.node.pairing_join(&uri.to_uri())).await;
+    assert!(result.is_err(), "pairing without pairing mode must fail");
+    assert!(pc.node.paired_devices().unwrap().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn wrong_codes_leave_the_qr_code_usable() {
+    let pc = device("Desktop", DeviceKind::Desktop).await;
+    let phone = device("Pixel", DeviceKind::Phone).await;
+    let uri = pc.node.pairing_start_qr().await.unwrap();
+    let mut wrong = uri.clone();
+    wrong.secret[3] ^= 1;
+    for _ in 0..10 {
+        let result = with_timeout("join", phone.node.pairing_join(&wrong.to_uri())).await;
+        assert!(matches!(result, Err(Error::Denied)), "got {result:?}");
+    }
+    assert!(pc.node.is_pairing());
+    with_timeout("join", phone.node.pairing_join(&uri.to_uri())).await.expect("the right code still pairs");
+}
+
+/// The way to the PC opens only after the first dial gave up (its firewall is
+/// allowed, Wi-Fi wakes up): the same try still pairs, with no failure shown.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pc_that_can_be_reached_a_moment_later_still_pairs() {
+    let pc = device("Desktop", DeviceKind::Desktop).await;
+    let mut phone = device("Pixel", DeviceKind::Phone).await;
+    let mut uri = pc.node.pairing_start_qr().await.unwrap();
+    let addrs = std::mem::take(&mut uri.addrs);
+    let joiner = phone.node.clone();
+    let task = tokio::spawn(async move { joiner.pairing_join(&uri.to_uri()).await });
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    phone.node.add_known_addrs(pc.node.device_id(), &addrs);
+    with_timeout("join", task).await.unwrap().expect("pairing succeeds");
+    let failed = wait_for(&mut phone, "the outcome", |e| match e {
+        NodeEvent::Pairing(PairingEvent::Failed(why)) => Some(Some(why.clone())),
+        NodeEvent::Pairing(PairingEvent::Paired(_)) => Some(None),
+        _ => None,
+    })
+    .await;
+    assert_eq!(failed, None);
+}
+
+/// Cancel on the PC in the middle isn't the network's fault.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pc_that_cancels_isnt_called_unreachable() {
+    let (mut pc, mut phone, _) = start_nearby_setup().await;
+    let pc_id = pc.node.device_id();
+    let initiator = phone.node.clone();
+    let task = tokio::spawn(async move { initiator.pairing_start_nearby(pc_id).await });
+    sas_code(&mut phone).await;
+    sas_code(&mut pc).await;
+    pc.node.pairing_cancel();
+    let result = with_timeout("nearby pairing", task).await.unwrap();
+    assert!(matches!(result, Err(Error::Declined | Error::Denied)), "got {result:?}");
+    let why = wait_for(&mut phone, "the failure", |e| match e {
+        NodeEvent::Pairing(PairingEvent::Failed(why)) => Some(why.clone()),
+        _ => None,
+    })
+    .await;
+    assert!(matches!(why, PairingFailure::Declined | PairingFailure::Rejected), "got {why:?}");
+}
+
+/// A link from outside the app pairs by comparing codes, although it has the secret.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_link_from_outside_the_app_compares_codes() {
+    let mut pc = device("Desktop", DeviceKind::Desktop).await;
+    let mut phone = device("Pixel", DeviceKind::Phone).await;
+    let (pc_id, phone_id) = (pc.node.device_id(), phone.node.device_id());
+    let link = pc.node.pairing_start_qr().await.unwrap().to_uri();
+    phone.node.add_known_addrs(pc_id, &pc.node.direct_addrs().await);
+    let joiner = phone.node.clone();
+    let task = tokio::spawn(async move { joiner.pairing_join_compared(&link).await });
+
+    let code = |dev: &NodeEvent| match dev {
+        NodeEvent::Pairing(PairingEvent::SasCode { peer, code, device, asked }) => {
+            Some((*peer, code.clone(), device.kind, asked.to_owned()))
+        }
+        _ => None,
+    };
+    let at_phone = wait_for(&mut phone, "the phone's code", code).await;
+    let at_pc = wait_for(&mut pc, "the PC's code", code).await;
+    assert_eq!(at_phone.1, at_pc.1, "both show the same code");
+    assert_eq!((at_phone.0, at_phone.2, at_phone.3), (pc_id, DeviceKind::Desktop, false));
+    assert_eq!((at_pc.0, at_pc.2, at_pc.3), (phone_id, DeviceKind::Phone, true), "the PC was asked");
+
+    assert!(
+        matches!(pc.node.pairing_answer(&pc_id, &at_pc.1, true), Err(Error::NotPairing)),
+        "an answer about another device changes nothing"
+    );
+    phone.node.pairing_answer(&pc_id, &at_phone.1, true).unwrap();
+    pc.node.pairing_answer(&phone_id, &at_pc.1, true).unwrap();
+    with_timeout("pairing", task).await.unwrap().expect("pairing succeeds");
+    wait_online(&mut phone, pc_id).await;
+}
+
+/// A phone pairs only with another device: one reached at its own address is another app there.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_doesnt_pair_with_an_app_on_itself() {
+    init_logging();
+    let other = device("Desktop", DeviceKind::Desktop).await;
+    let dir = tempfile::tempdir().unwrap();
+    let mut config = NodeConfig::new(dir.path(), info("Pixel", DeviceKind::Phone), "0.0.1-test");
+    config.lan_discovery = false;
+    config.key_protector = Some(Arc::new(PlainKeyProtector));
+    config.pair_other_devices_only = true;
+    let phone = Node::start(config, Arc::new(RecordingPlatform::default())).await.expect("node starts");
+    let uri = other.node.pairing_start_qr().await.unwrap();
+    let result = with_timeout("join", phone.pairing_join(&uri.to_uri())).await;
+    assert!(matches!(result, Err(Error::Denied)), "got {result:?}");
+    assert!(phone.paired_devices().unwrap().is_empty());
+    assert!(other.node.paired_devices().unwrap().is_empty());
+    phone.shutdown().await;
+}
+
+async fn sas_code(dev: &mut TestDevice) -> String {
+    wait_for(dev, "6-digit code", |e| match e {
+        NodeEvent::Pairing(PairingEvent::SasCode { code, .. }) => Some(code.clone()),
+        _ => None,
+    })
+    .await
+}
+
+async fn start_nearby_setup() -> (TestDevice, TestDevice, Vec<SocketAddr>) {
+    let pc = device("Desktop", DeviceKind::Desktop).await;
+    let phone = device("Pixel", DeviceKind::Phone).await;
+    // The PC shows its pairing screen; the phone picks it from the nearby list.
+    pc.node.pairing_start_qr().await.unwrap();
+    let addrs = pc.node.direct_addrs().await;
+    phone.node.add_known_addrs(pc.node.device_id(), &addrs);
+    (pc, phone, addrs)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn nearby_pairing_with_matching_codes() {
+    let (mut pc, mut phone, _) = start_nearby_setup().await;
+    let pc_id = pc.node.device_id();
+    let initiator = phone.node.clone();
+    let task = tokio::spawn(async move { initiator.pairing_start_nearby(pc_id).await });
+
+    let (phone_code, pc_code) = (sas_code(&mut phone).await, sas_code(&mut pc).await);
+    assert_eq!(phone_code, pc_code, "both screens show the same code");
+    assert_eq!(phone_code.len(), 6);
+
+    phone.node.pairing_confirm(true).unwrap();
+    pc.node.pairing_confirm(true).unwrap();
+    with_timeout("nearby pairing", task).await.unwrap().expect("pairing succeeds");
+
+    wait_online(&mut phone, pc_id).await;
+    assert_eq!(pc.node.paired_devices().unwrap().len(), 1);
+    assert_eq!(phone.node.paired_devices().unwrap().len(), 1);
+}
+
+/// The PC's pairing screen lists the phone too, and its Pair button starts
+/// the pairing from the PC's side. The phone takes it while its own pairing
+/// screen is open (the app makes it accept pairing then, as a PC does).
+#[tokio::test(flavor = "multi_thread")]
+async fn nearby_pairing_started_from_the_pc() {
+    let mut pc = device("Desktop", DeviceKind::Desktop).await;
+    let mut phone = device("Pixel", DeviceKind::Phone).await;
+    let (pc_id, phone_id) = (pc.node.device_id(), phone.node.device_id());
+    // Both pairing screens are open: each device accepts pairing.
+    pc.node.pairing_start_qr().await.unwrap();
+    phone.node.pairing_start_qr().await.unwrap();
+    pc.node.add_known_addrs(phone_id, &phone.node.direct_addrs().await);
+
+    let initiator = pc.node.clone();
+    let task = tokio::spawn(async move { initiator.pairing_start_nearby(phone_id).await });
+    let (pc_code, phone_code) = (sas_code(&mut pc).await, sas_code(&mut phone).await);
+    assert_eq!(pc_code, phone_code, "both screens show the same code");
+    pc.node.pairing_confirm(true).unwrap();
+    phone.node.pairing_confirm(true).unwrap();
+    with_timeout("nearby pairing from the PC", task).await.unwrap().expect("pairing succeeds");
+
+    wait_online(&mut pc, phone_id).await;
+    assert_eq!(phone.node.paired_devices().unwrap().len(), 1);
+    assert_eq!(phone.node.paired_devices().unwrap()[0].id, pc_id);
+}
+
+/// A device that isn't accepting pairing refuses one started from the other
+/// side: what the phone did before its pairing screen accepted pairing.
+#[tokio::test(flavor = "multi_thread")]
+async fn nearby_pairing_is_refused_by_a_device_not_accepting_it() {
+    let mut pc = device("Desktop", DeviceKind::Desktop).await;
+    let phone = device("Pixel", DeviceKind::Phone).await;
+    let phone_id = phone.node.device_id();
+    pc.node.pairing_start_qr().await.unwrap();
+    pc.node.add_known_addrs(phone_id, &phone.node.direct_addrs().await);
+    let result = with_timeout("refused pairing", pc.node.pairing_start_nearby(phone_id)).await;
+    assert!(result.is_err(), "the phone isn't accepting pairing");
+    assert!(phone.node.paired_devices().unwrap().is_empty());
+    // Said as "open its pairing screen", not as a network problem (#514).
+    wait_for(&mut pc, "not pairing", |e| match e {
+        NodeEvent::Pairing(PairingEvent::Failed(PairingFailure::NotPairing)) => Some(()),
+        NodeEvent::Pairing(PairingEvent::Failed(other)) => panic!("failed as {other:?}"),
+        _ => None,
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn nearby_pairing_fails_if_either_user_declines() {
+    let (mut pc, mut phone, _) = start_nearby_setup().await;
+    let pc_id = pc.node.device_id();
+    let initiator = phone.node.clone();
+    let task = tokio::spawn(async move { initiator.pairing_start_nearby(pc_id).await });
+
+    sas_code(&mut phone).await;
+    sas_code(&mut pc).await;
+    phone.node.pairing_confirm(true).unwrap();
+    pc.node.pairing_confirm(false).unwrap(); // codes didn't match on the PC
+
+    let result = with_timeout("nearby pairing", task).await.unwrap();
+    assert!(matches!(result, Err(Error::Denied)), "the phone learns the PC rejected: {result:?}");
+    wait_for(&mut pc, "declined", |e| match e {
+        NodeEvent::Pairing(PairingEvent::Failed(PairingFailure::Declined)) => Some(()),
+        _ => None,
+    })
+    .await;
+    assert!(pc.node.paired_devices().unwrap().is_empty());
+    assert!(phone.node.paired_devices().unwrap().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn second_nearby_pairing_is_refused_while_one_awaits_confirmation() {
+    let (mut pc, mut phone_a, addrs) = start_nearby_setup().await;
+    let pc_id = pc.node.device_id();
+    let phone_b = device("Other", DeviceKind::Phone).await;
+    phone_b.node.add_known_addrs(pc_id, &addrs);
+
+    let initiator_a = phone_a.node.clone();
+    let task_a = tokio::spawn(async move { initiator_a.pairing_start_nearby(pc_id).await });
+    let (code_a, code_pc) = (sas_code(&mut phone_a).await, sas_code(&mut pc).await);
+    assert_eq!(code_a, code_pc);
+
+    // A second phone tries to pair while the PC is waiting for the user to
+    // confirm the first phone's 6-digit code.
+    let second = with_timeout("second nearby", phone_b.node.pairing_start_nearby(pc_id)).await;
+    assert!(matches!(second, Err(Error::Denied)), "second ceremony is refused: {second:?}");
+
+    // The first ceremony's decision channel is untouched and still completes.
+    phone_a.node.pairing_confirm(true).unwrap();
+    pc.node.pairing_confirm(true).unwrap();
+    with_timeout("first nearby", task_a).await.unwrap().expect("first pairing succeeds");
+    assert_eq!(pc.node.paired_devices().unwrap().len(), 1);
+    assert_eq!(pc.node.paired_devices().unwrap()[0].id, phone_a.node.device_id());
+    assert!(phone_b.node.paired_devices().unwrap().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn too_many_failed_nearby_attempts_end_pairing_mode() {
+    let (mut pc, mut phone, _) = start_nearby_setup().await;
+    let pc_id = pc.node.device_id();
+    for _ in 0..5 {
+        let initiator = phone.node.clone();
+        let task = tokio::spawn(async move { initiator.pairing_start_nearby(pc_id).await });
+        sas_code(&mut phone).await;
+        sas_code(&mut pc).await;
+        phone.node.pairing_confirm(false).unwrap();
+        let _ = with_timeout("nearby attempt", task).await.unwrap();
+        wait_for(&mut pc, "attempt failed", |e| match e {
+            NodeEvent::Pairing(PairingEvent::Failed(_)) => Some(()),
+            _ => None,
+        })
+        .await;
+    }
+    assert!(!pc.node.is_pairing(), "pairing mode ends after 5 failed nearby attempts");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn unpairing_is_mirrored_on_the_other_device() {
+    let mut pc = device("Desktop", DeviceKind::Desktop).await;
+    let mut phone = device("Pixel", DeviceKind::Phone).await;
+    pair_qr(&mut pc, &mut phone).await;
+    let pc_id = pc.node.device_id();
+
+    with_timeout("ring before unpair", phone.node.ring(pc_id, true)).await.unwrap();
+    with_timeout("unpair", phone.node.unpair(pc_id)).await.unwrap();
+    let phone_id = phone.node.device_id();
+    wait_for(&mut pc, "device removed", |e| match e {
+        NodeEvent::DeviceRemoved(id) if *id == phone_id => Some(()),
+        _ => None,
+    })
+    .await;
+    assert_eq!(*pc.platform.rings.lock().unwrap(), [true, false]);
+    assert!(pc.node.paired_devices().unwrap().is_empty());
+    assert!(phone.node.paired_devices().unwrap().is_empty());
+    assert!(matches!(pc.node.ring(phone_id, true).await, Err(Error::NotPaired)));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn qr_pairing_recovers_after_an_offline_unpair() {
+    let mut pc = device("Desktop", DeviceKind::Desktop).await;
+    let mut phone = device("Pixel", DeviceKind::Phone).await;
+    pair_qr(&mut pc, &mut phone).await;
+    let (pc_id, phone_id) = (pc.node.device_id(), phone.node.device_id());
+
+    // The phone is offline when the PC forgets it, so it cannot receive pair.revoke.
+    phone.node.shutdown().await;
+    wait_for(&mut pc, "phone offline", |e| match e {
+        NodeEvent::LinkChanged { device, link: LinkState::Offline { .. } } if *device == phone_id => Some(()),
+        _ => None,
+    })
+    .await;
+    with_timeout("offline unpair", pc.node.unpair(phone_id)).await.unwrap();
+    assert!(pc.node.paired_devices().unwrap().is_empty());
+
+    let TestDevice { node: old_node, dir, .. } = phone;
+    drop(old_node);
+    let mut phone = start_in(dir, "Pixel", DeviceKind::Phone).await;
+    assert_eq!(phone.node.device_id(), phone_id);
+    let stale = phone.node.paired_devices().unwrap();
+    assert_eq!(stale.len(), 1);
+    assert_eq!(stale[0].id, pc_id);
+
+    // Explicit pairing must work even with a stale pairing on the joining device.
+    pair_qr(&mut pc, &mut phone).await;
+    let pc_peers = pc.node.paired_devices().unwrap();
+    let phone_peers = phone.node.paired_devices().unwrap();
+    assert_eq!(pc_peers.len(), 1);
+    assert_eq!(pc_peers[0].id, phone_id);
+    assert_eq!(phone_peers.len(), 1);
+    assert_eq!(phone_peers[0].id, pc_id);
+    with_timeout("ring after pairing again", pc.node.ring(phone_id, true)).await.unwrap();
+
+    pc.node.shutdown().await;
+    phone.node.shutdown().await;
+}
+
+/// Nearby pairing between two devices that were paired before (#404): once
+/// after a normal unpair, and once after an unpair the PC never heard about,
+/// so the PC still has the phone.
+#[tokio::test(flavor = "multi_thread")]
+async fn nearby_pairing_works_again_after_unpairing() {
+    let mut pc = device("Desktop", DeviceKind::Desktop).await;
+    let mut phone = device("Pixel", DeviceKind::Phone).await;
+    pair_qr(&mut pc, &mut phone).await;
+    let (pc_id, phone_id) = (pc.node.device_id(), phone.node.device_id());
+
+    // Unpaired from the phone while both are online: both forget.
+    with_timeout("unpair", phone.node.unpair(pc_id)).await.unwrap();
+    wait_for(&mut pc, "device removed", |e| match e {
+        NodeEvent::DeviceRemoved(id) if *id == phone_id => Some(()),
+        _ => None,
+    })
+    .await;
+    assert!(pc.node.paired_devices().unwrap().is_empty());
+
+    nearby_pair(&mut pc, &mut phone).await;
+    with_timeout("ring after pairing again", pc.node.ring(phone_id, true)).await.unwrap();
+
+    // Unpaired on the phone while the PC is away: the PC keeps a stale pairing.
+    pc.node.shutdown().await;
+    let TestDevice { node: old_pc, dir, .. } = pc;
+    drop(old_pc);
+    with_timeout("offline unpair", phone.node.unpair(pc_id)).await.unwrap();
+    let mut pc = start_in(dir, "Desktop", DeviceKind::Desktop).await;
+    assert_eq!(pc.node.paired_devices().unwrap().len(), 1, "the PC still has the phone");
+
+    nearby_pair(&mut pc, &mut phone).await;
+    assert_eq!(pc.node.paired_devices().unwrap().len(), 1);
+    assert_eq!(phone.node.paired_devices().unwrap().len(), 1);
+    with_timeout("ring after the stale pairing", pc.node.ring(phone_id, true)).await.unwrap();
+
+    pc.node.shutdown().await;
+    phone.node.shutdown().await;
+}
+
+/// The PC shows its pairing screen, the phone picks it, both confirm.
+async fn nearby_pair(pc: &mut TestDevice, phone: &mut TestDevice) {
+    let (pc_id, phone_id) = (pc.node.device_id(), phone.node.device_id());
+    pc.node.pairing_start_qr().await.unwrap();
+    phone.node.add_known_addrs(pc_id, &pc.node.direct_addrs().await);
+    let initiator = phone.node.clone();
+    let task = tokio::spawn(async move { initiator.pairing_start_nearby(pc_id).await });
+    let (phone_code, pc_code) = (sas_code(phone).await, sas_code(pc).await);
+    assert_eq!(phone_code, pc_code);
+    phone.node.pairing_confirm(true).unwrap();
+    pc.node.pairing_confirm(true).unwrap();
+    with_timeout("nearby pairing", task).await.unwrap().expect("pairing succeeds");
+    wait_online(phone, pc_id).await;
+    wait_online(pc, phone_id).await;
+}
+
+/// A phone whose app reports `install_id` (the same on this phone after a reinstall).
+async fn phone_with_install_id(name: &'static str, install_id: &str) -> TestDevice {
+    init_logging();
+    let dir = tempfile::tempdir().unwrap();
+    let mut phone_info = info(name, DeviceKind::Phone);
+    phone_info.install_id = Some(install_id.into());
+    let mut config = NodeConfig::new(dir.path(), phone_info, "0.0.1-test");
+    config.lan_discovery = false;
+    config.away_mode = false;
+    config.key_protector = Some(Arc::new(PlainKeyProtector));
+    config.capabilities = vec!["media.control".into()];
+    let platform = Arc::new(RecordingPlatform::default());
+    let node = Node::start(config, platform.clone()).await.expect("node starts");
+    let events = node.events();
+    TestDevice { node, events, platform, dir, name }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_reinstalled_phone_replaces_its_old_pairing() {
+    const INSTALL: &str = "0123456789abcdef0123456789abcdef";
+    let mut pc = device("pc", DeviceKind::Desktop).await;
+    let mut old = phone_with_install_id("phone", INSTALL).await;
+    pair_qr(&mut pc, &mut old).await;
+    let old_id = old.node.device_id();
+    old.node.shutdown().await;
+    wait_for(&mut pc, "old phone offline", |e| match e {
+        NodeEvent::LinkChanged { device, link: LinkState::Offline { .. } } if *device == old_id => Some(()),
+        _ => None,
+    })
+    .await;
+
+    // Reinstalled: a new identity, the same install ID. Pairing it replaces the old entry.
+    let mut new = phone_with_install_id("phone", INSTALL).await;
+    let mut pc_events = pc.node.events();
+    pair_qr(&mut pc, &mut new).await;
+    let new_id = new.node.device_id();
+    let mut removed = false;
+    while let Ok(event) = pc_events.try_recv() {
+        removed |= matches!(event, NodeEvent::DeviceRemoved(device) if device == old_id);
+    }
+    assert!(removed, "the old entry is announced as removed");
+    assert_eq!(pc.node.replaced_devices().unwrap(), [(old_id, new_id)], "and who it is now");
+    let ids: Vec<nectarlink_core::DeviceId> =
+        pc.node.paired_devices().unwrap().into_iter().map(|d| d.id).collect();
+    assert_eq!(ids, vec![new_id]);
+
+    pc.node.shutdown().await;
+    new.node.shutdown().await;
+}
+
+/// The install ID a PC keeps for a phone.
+fn install_id_of(dev: &TestDevice, peer: nectarlink_core::DeviceId) -> Option<String> {
+    dev.node.paired_devices().unwrap().into_iter().find(|d| d.id == peer).and_then(|d| d.info.install_id)
+}
+
+/// The phone picks the PC from its nearby list and both confirm the code.
+async fn pair_nearby_from(initiator: &mut TestDevice, host: &mut TestDevice) {
+    host.node.pairing_start_qr().await.unwrap();
+    initiator.node.add_known_addrs(host.node.device_id(), &host.node.direct_addrs().await);
+    let (node, host_id) = (initiator.node.clone(), host.node.device_id());
+    let task = tokio::spawn(async move { node.pairing_start_nearby(host_id).await });
+    let (a, b) = (sas_code(initiator).await, sas_code(host).await);
+    assert_eq!(a, b, "both screens show the same code");
+    initiator.node.pairing_confirm(true).unwrap();
+    host.node.pairing_confirm(true).unwrap();
+    with_timeout("nearby pairing", task).await.unwrap().expect("pairing succeeds");
+    wait_online(initiator, host_id).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn two_pcs_see_different_install_ids_for_one_phone_and_never_its_secret() {
+    const INSTALL: &str = "0123456789abcdef0123456789abcdef";
+    let mut desk = device("desk", DeviceKind::Desktop).await;
+    let mut laptop = device("laptop", DeviceKind::Laptop).await;
+    let mut phone = phone_with_install_id("phone", INSTALL).await;
+    pair_qr(&mut desk, &mut phone).await;
+    pair_qr(&mut laptop, &mut phone).await;
+    let phone_id = phone.node.device_id();
+    let at_desk = install_id_of(&desk, phone_id).expect("the desk knows the phone's install ID");
+    let at_laptop = install_id_of(&laptop, phone_id).expect("the laptop knows the phone's install ID");
+    assert_ne!(at_desk, at_laptop, "each PC sees its own");
+    assert_ne!(at_desk, INSTALL, "the secret itself never goes");
+    assert_ne!(at_laptop, INSTALL, "the secret itself never goes");
+    // The PCs gave none (their apps have no secret here), and the phone shows none.
+    assert_eq!(install_id_of(&phone, desk.node.device_id()), None);
+
+    desk.node.shutdown().await;
+    laptop.node.shutdown().await;
+    phone.node.shutdown().await;
+}
+
+/// Nearby pairing gives the install ID only once both confirmed: the phone's
+/// in `pair.done`, a host phone's in its last `pair.confirm`. Either way a PC
+/// sees the same value as with a QR code, so a reinstalled phone replaces
+/// its old entry.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_reinstalled_phone_replaces_its_old_pairing_after_nearby_pairing() {
+    const INSTALL: &str = "0123456789abcdef0123456789abcdef";
+    let mut pc = device("pc", DeviceKind::Desktop).await;
+    let pc_id = pc.node.device_id();
+    let mut old = phone_with_install_id("phone", INSTALL).await;
+    let old_id = old.node.device_id();
+    pair_qr(&mut pc, &mut old).await;
+    let by_qr = install_id_of(&pc, old_id).expect("a QR pairing gives it");
+
+    // Paired again from the PC's side: the phone hosts, so its ID comes with
+    // its last confirmation.
+    with_timeout("unpair", pc.node.unpair(old_id)).await.unwrap();
+    wait_for(&mut old, "phone forgets the PC", |e| match e {
+        NodeEvent::DeviceRemoved(device) if *device == pc_id => Some(()),
+        _ => None,
+    })
+    .await;
+    pair_nearby_from(&mut pc, &mut old).await;
+    assert_eq!(install_id_of(&pc, old_id).as_deref(), Some(by_qr.as_str()), "the same in either flow");
+
+    old.node.shutdown().await;
+    wait_for(&mut pc, "old phone offline", |e| match e {
+        NodeEvent::LinkChanged { device, link: LinkState::Offline { .. } } if *device == old_id => Some(()),
+        _ => None,
+    })
+    .await;
+
+    // Reinstalled, and paired from the phone's nearby list: its ID comes with `pair.done`.
+    let mut new = phone_with_install_id("phone", INSTALL).await;
+    pair_nearby_from(&mut new, &mut pc).await;
+    let new_id = new.node.device_id();
+    assert_eq!(install_id_of(&pc, new_id).as_deref(), Some(by_qr.as_str()));
+    let ids: Vec<nectarlink_core::DeviceId> =
+        pc.node.paired_devices().unwrap().into_iter().map(|d| d.id).collect();
+    assert_eq!(ids, vec![new_id], "the old entry is replaced");
+
+    pc.node.shutdown().await;
+    new.node.shutdown().await;
+}

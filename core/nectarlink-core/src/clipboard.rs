@@ -14,6 +14,10 @@ use nectarlink_protocol::{
 
 use crate::{Error, Result, error::net, events::NodeEvent, node::Shared, session::Session};
 
+mod payload;
+#[cfg(test)]
+mod tests;
+
 /// How long an image may take to arrive, or to be answered: generous, for
 /// a large screenshot on a slow link.
 const IMAGE_TIMEOUT: Duration = Duration::from_secs(60);
@@ -85,13 +89,8 @@ pub(crate) async fn handle(shared: &Arc<Shared>, session: &Arc<Session>, env: &E
                         Envelope::empty(types::OK)
                     }
                     Ok(Ok(())) => {
-                        let peer_name = shared.peer_name(&peer);
-                        if !no_history
-                            && let Some((clip_id, evicted)) =
-                                shared.clipboard_history.record_received_text(&text, &peer_name, peer)
-                        {
-                            shared.record_timeline_clip(peer, &peer_name, true, "text", clip_id, evicted);
-                            shared.emit(NodeEvent::ClipboardHistoryChanged);
+                        if !no_history {
+                            record_text(shared, peer, text.clone(), true).await;
                         }
                         let suggestion = crate::clip_kind::classify_clip(&text);
                         if let Some(ref s) = suggestion {
@@ -158,15 +157,49 @@ pub(crate) async fn send_image(
         Ok::<(), Error>(())
     };
     tokio::time::timeout(IMAGE_TIMEOUT, exchange).await.map_err(|_| Error::Timeout)??;
-    let peer_name = shared.peer_name(&peer);
-    if !skip_history
-        && let Some((clip_id, evicted)) =
-            shared.clipboard_history.record_image_with_id(&image.mime, bytes, &peer_name, false)
-    {
-        shared.record_timeline_clip(peer, &peer_name, false, &image.mime, clip_id, evicted);
-        shared.emit(NodeEvent::ClipboardHistoryChanged);
+    if !skip_history {
+        record_image(shared, peer, image.mime, bytes.to_vec(), false).await;
     }
     Ok(())
+}
+
+/// Keeps a picture that went to or came from `peer` in the history and the Timeline, on
+/// a blocking thread: sealing and writing one takes a while.
+async fn record_image(shared: &Arc<Shared>, peer: DeviceId, mime: String, bytes: Vec<u8>, incoming: bool) {
+    let shared = shared.clone();
+    let _ = tokio::task::spawn_blocking(move || {
+        let peer_name = shared.peer_name(&peer);
+        let history = &shared.clipboard_history;
+        let recorded = if incoming {
+            history.record_received_image(&mime, &bytes, &peer_name, peer)
+        } else {
+            history.record_image_with_id(&mime, &bytes, &peer_name, false)
+        };
+        if let Some((clip_id, evicted)) = recorded {
+            shared.record_timeline_clip(peer, &peer_name, incoming, &mime, clip_id, evicted);
+            shared.emit(NodeEvent::ClipboardHistoryChanged);
+        }
+    })
+    .await;
+}
+
+/// Keeps a text that went to or came from `peer`, like [`record_image`].
+pub(crate) async fn record_text(shared: &Arc<Shared>, peer: DeviceId, text: String, incoming: bool) {
+    let shared = shared.clone();
+    let _ = tokio::task::spawn_blocking(move || {
+        let peer_name = shared.peer_name(&peer);
+        let history = &shared.clipboard_history;
+        let recorded = if incoming {
+            history.record_received_text(&text, &peer_name, peer)
+        } else {
+            history.record_text_with_id(&text, &peer_name, false)
+        };
+        if let Some((clip_id, evicted)) = recorded {
+            shared.record_timeline_clip(peer, &peer_name, incoming, "text", clip_id, evicted);
+            shared.emit(NodeEvent::ClipboardHistoryChanged);
+        }
+    })
+    .await;
 }
 
 /// Receives an image (the stream header was read) and puts it on the
@@ -212,16 +245,10 @@ async fn take_image(
     if !accepts(shared, &peer) {
         return Err((ErrorCode::Denied, "the clipboard is off for this device"));
     }
-    let size = usize::try_from(image.size).map_err(|_| (ErrorCode::BadMessage, "invalid image"))?;
-    let mut bytes = Vec::with_capacity(size.min(64 * 1024));
-    let mut buf = vec![0u8; 64 * 1024];
-    while bytes.len() < size {
-        let want = (size - bytes.len()).min(buf.len());
-        match recv.read(&mut buf[..want]).await {
-            Ok(Some(n)) if n > 0 => bytes.extend_from_slice(&buf[..n]),
-            _ => return Err((ErrorCode::BadMessage, "the image ended early")),
-        }
-    }
+    let bytes = payload::read(recv, image.size).await.map_err(|refused| match refused {
+        payload::Refused::Size => (ErrorCode::BadMessage, "invalid image"),
+        payload::Refused::EndedEarly => (ErrorCode::BadMessage, "the image ended early"),
+    })?;
     let platform = shared.platform.clone();
     let mime = image.mime;
     let no_history = image.no_history;
@@ -236,13 +263,8 @@ async fn take_image(
     .await;
     match written {
         Ok(Ok((mime, bytes))) => {
-            let peer_name = shared.peer_name(&peer);
-            if !no_history
-                && let Some((clip_id, evicted)) =
-                    shared.clipboard_history.record_received_image(&mime, &bytes, &peer_name, peer)
-            {
-                shared.record_timeline_clip(peer, &peer_name, true, &mime, clip_id, evicted);
-                shared.emit(NodeEvent::ClipboardHistoryChanged);
+            if !no_history {
+                record_image(shared, peer, mime, bytes, true).await;
             }
             shared.emit(NodeEvent::ClipboardReceived { device: peer });
             Ok(())

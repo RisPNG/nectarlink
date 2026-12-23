@@ -58,8 +58,8 @@ fn action_fields(action: &DeckAction) -> (String, bool, bool, bool, bool, String
         DeckAction::MediaPrevious => (String::new(), false, false, false, false, tr!("Deck", "Media key")),
         DeckAction::VolumeUp => (String::new(), false, false, false, false, "+2%".into()),
         DeckAction::VolumeDown => (String::new(), false, false, false, false, "−2%".into()),
-        DeckAction::VolumeMute => (String::new(), false, false, false, false, "Speaker".into()),
-        DeckAction::MicMute => (String::new(), false, false, false, false, "Microphone".into()),
+        DeckAction::VolumeMute => (String::new(), false, false, false, false, tr!("Deck", "Speaker")),
+        DeckAction::MicMute => (String::new(), false, false, false, false, tr!("Deck", "Microphone")),
         DeckAction::LockPc => (String::new(), false, false, false, false, "Win + L".into()),
         DeckAction::ScreenOff => (String::new(), false, false, false, false, String::new()),
         DeckAction::ShowDesktop => (String::new(), false, false, false, false, "Win + D".into()),
@@ -127,6 +127,20 @@ fn action_fields(action: &DeckAction) -> (String, bool, bool, bool, bool, String
     }
 }
 
+/// A live tile's status in the app's language. The core's words also go to
+/// phones as they are, so they're put into words here.
+fn shown_status(status: String) -> String {
+    let word = |word: &str| match word {
+        "Playing" => tr!("Deck", "Playing"),
+        "Paused" => tr!("Deck", "Paused"),
+        "Muted" => tr!("Deck", "Muted"),
+        "Live" => tr!("Deck", "Live"),
+        "No mic" => tr!("Deck", "No mic"),
+        other => other.to_owned(),
+    };
+    status.split(" · ").map(word).collect::<Vec<_>>().join(" · ")
+}
+
 /// An action as one entry of the editor's list (a macro step, a toggle's side).
 fn editor_step(action: &DeckAction, delay: u32) -> deck::EditorStep {
     let (param, ctrl, alt, shift, win, _) = action_fields(action);
@@ -166,7 +180,7 @@ impl qobject::DeckController {
                         let status = if kind == deck_kinds::TOGGLE {
                             if on { tr!("Deck", "On") } else { tr!("Deck", "Off") }
                         } else {
-                            st.tile_status(&kind).unwrap_or_default()
+                            st.tile_status(&kind).map(shown_status).unwrap_or_default()
                         };
                         states.insert(&t.id, serde_json::json!({ "on": on, "status": status }));
                         UiTile {
@@ -297,16 +311,16 @@ impl qobject::DeckController {
         let spawned = std::thread::Builder::new().name("deck-test".into()).spawn(move || {
             if let Err(e) = deck::execute_tile(&id) {
                 let message = match e.as_str() {
-                    "deck not initialized" => tr!("Deck", "Deck is not ready."),
+                    "deck not initialized" => tr!("Deck", "Deck isn't ready yet."),
                     "a toggle runs from its tile" => tr!("Deck", "Run the toggle from its tile."),
                     _ if e.starts_with("unknown tile ") => tr!("Deck", "Tile not found."),
-                    _ => tr!("Deck", "Could not run the tile: %1", e),
+                    _ => tr!("Deck", "Couldn't run the tile: %1", e),
                 };
                 show_message(message);
             }
         });
         if let Err(e) = spawned {
-            show_message(tr!("Deck", "Could not run the tile: %1", e));
+            show_message(tr!("Deck", "Couldn't run the tile: %1", e));
         }
     }
 

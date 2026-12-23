@@ -52,6 +52,21 @@ class PullRequests(unittest.TestCase):
         self.assertEqual(ran(pr("metadata/app.nectarlink.yml")), {"code", "android", "fast_profile"})
         self.assertEqual(ran(pr("fastlane/metadata/android/en-US/full_description.txt")), {"code", "android", "fast_profile"})
 
+    def test_the_play_builds_own_checks_run_when_it_changes(self):
+        for path in (
+            "android/app/src/play/AndroidManifest.xml",
+            "android/app/src/storeUpdates/kotlin/app/nectarlink/android/ui/UpdateCard.kt",
+            "android/app/src/main/AndroidManifest.xml",
+            "android/app/build.gradle.kts",
+            "android/gradle.properties",
+            "android/gradle/libs.versions.toml",
+            "android/app/proguard-rules.pro",
+            "android/scripts/check-store-build.py",
+        ):
+            self.assertEqual(ran(pr(path)), {"code", "android", "play", "fast_profile"}, path)
+        self.assertNotIn("play", ran(pr("android/app/src/github/kotlin/app/nectarlink/android/update/AppUpdater.kt")))
+        self.assertIn("play", ran(classify(["android/app/src/main/kotlin/A.kt"], "push")))
+
     def test_desktop_only(self):
         result = pr("desktop/app/qml/Home.qml")
         self.assertEqual(ran(result), {"code", "desktop", "fast_profile"})
@@ -114,8 +129,8 @@ class PullRequests(unittest.TestCase):
     def test_report_service(self):
         self.assertEqual(ran(pr("tools/report-worker/src/index.ts")), {"code", "worker", "fast_profile"})
 
-    def test_powertoys_helper(self):
-        self.assertEqual(ran(pr("tools/powertoys-extension/src/main.rs")), {"code", "powertoys", "fast_profile"})
+    def test_powertoys_example(self):
+        self.assertEqual(ran(pr("docs/guide/examples/powertoys/src/main.rs")), {"code", "powertoys", "fast_profile"})
         self.assertIn("powertoys", ran(classify([], "all")))
 
     def test_xtask_is_core_and_desktop(self):
@@ -133,6 +148,19 @@ class PullRequests(unittest.TestCase):
         self.assertEqual(result["core_os"], ["ubuntu-latest", "windows-latest"])
         self.assertNotIn("core", ran(pr("docs/design/palette.png")))
 
+    def test_desktop_logic_is_core_and_desktop(self):
+        # desktop/logic is tested with the core crates and linked by the app.
+        result = pr("desktop/logic/src/lib.rs")
+        self.assertTrue({"core", "desktop"} <= ran(result))
+        self.assertNotIn("android", ran(result))
+        self.assertEqual(result["core_os"], ["ubuntu-latest", "windows-latest"])
+
+    def test_the_home_layout_cases_reach_both_apps(self):
+        # The logic crate's Home layout tests and HomeLayoutSharedCasesTest read them.
+        result = pr("docs/design/home-layout-cases.json")
+        self.assertTrue({"core", "android"} <= ran(result))
+        self.assertEqual(result["core_os"], ["ubuntu-latest", "windows-latest"])
+
     def test_the_linux_tray_icon_is_desktop_code(self):
         # linux/tray.rs embeds it with include_str!.
         result = pr("desktop/packaging/linux/nectarlink-symbolic.svg")
@@ -148,8 +176,8 @@ class PullRequests(unittest.TestCase):
         self.assertIn("macos_release", ran(pr("assets/brand/icon-512.png")))
 
     def test_the_changelog_runs_the_core_tests(self):
-        # whats_new.rs embeds CHANGELOG.md and tests it.
-        for paths in (["CHANGELOG.md"], ["CHANGELOG.md", "android/app/build.gradle.kts"]):
+        # whats_new.rs embeds CHANGELOG.md and its Chinese, and tests them.
+        for paths in (["CHANGELOG.md"], ["CHANGELOG.zh-CN.md"], ["CHANGELOG.md", "android/app/build.gradle.kts"]):
             self.assertTrue({"core", "android", "desktop"} <= ran(pr(*paths)))
         self.assertEqual(classify(["CHANGELOG.md"], "push"), classify([], "all"))
 
@@ -172,7 +200,7 @@ class PullRequests(unittest.TestCase):
             self.assertEqual(len(pr(path)["core_os"]), 4, path)
 
     def test_docs_in_a_code_change_are_ignored(self):
-        self.assertEqual(ran(pr("README.md", "android/build.gradle.kts")), {"code", "android", "fast_profile"})
+        self.assertEqual(ran(pr("README.md", "android/build.gradle.kts")), {"code", "android", "play", "fast_profile"})
 
 
 class PlatformCode(unittest.TestCase):

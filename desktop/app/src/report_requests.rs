@@ -28,10 +28,7 @@ pub fn on_event(event: &NodeEvent) {
 }
 
 fn ask(device: DeviceId) {
-    let name = core_host::host()
-        .hub
-        .read(|s| s.devices.iter().find(|d| d.id == device).map(|d| d.info.name.clone()))
-        .unwrap_or_default();
+    let name = core_host::host().hub.read(|s| s.name_of(&device)).unwrap_or_default();
     let from = if name.is_empty() { tr!("ReportRequests", "Your phone") } else { name };
     toast::show(toast::Toast {
         device: TOAST_GROUP.into(),
@@ -89,7 +86,6 @@ pub fn who(who: &send::Who) -> String {
     match who {
         send::Who::Team => "NectarLink".into(),
         send::Who::You => tr!("ReportRequests", "You"),
-        send::Who::OtherReporter => tr!("ReportRequests", "Someone with the same problem"),
         send::Who::Someone(login) => login.clone(),
     }
 }

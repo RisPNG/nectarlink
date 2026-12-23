@@ -33,6 +33,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
@@ -40,11 +41,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.nectarlink.android.R
 import app.nectarlink.android.ui.WhatsNew
-import app.nectarlink.android.ui.WhatsNewButton
 import app.nectarlink.android.ui.WhatsNewDot
 import app.nectarlink.android.ui.icons.NectarIconSize
 import app.nectarlink.android.ui.icons.NectarIcons
-import app.nectarlink.android.ui.rememberWhatsNewOpener
+import app.nectarlink.android.ui.kit.cardBorder
 import kotlinx.coroutines.launch
 
 /** What Home's title row can show beside the title; Refresh always shows. */
@@ -62,7 +62,7 @@ internal const val HOME_HEADER_GAP_DP = 2f
  * line) is never cut (#1173). Long titles (Polish "Ekran główny") and a long
  * Guide label ([guideDp]) can't all share a phone's width with every action,
  * so actions move into a More options menu one by one until the title fits:
- * Guide first, then What's new, then Pair another PC, then Edit. Refresh
+ * Guide first, then What's new, then Pair a device, then Edit. Refresh
  * stays. Only when even that doesn't fit is the title cut.
  */
 internal fun fitHomeHeader(availableDp: Float, titleDp: Float, guideDp: Float, canEdit: Boolean): HomeHeaderFit {
@@ -101,6 +101,7 @@ internal fun HomeHeader(
     reducedMotion: Boolean,
     onOpenFeaturesGuide: () -> Unit,
     onEdit: () -> Unit,
+    onOpenWhatsNew: () -> Unit,
     onRefresh: () -> Unit,
     onPairNew: () -> Unit,
 ) {
@@ -110,7 +111,6 @@ internal fun HomeHeader(
     val guideStyle = MaterialTheme.typography.labelLarge
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
-    val openWhatsNew = rememberWhatsNewOpener()
     BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp)) {
         val available = maxWidth.value
         val fit = remember(title, guideLabel, titleStyle, guideStyle, density, available, canEdit) {
@@ -129,9 +129,9 @@ internal fun HomeHeader(
             Text(
                 title,
                 style = titleStyle,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).semantics { heading() },
             )
             if (HomeHeaderAction.GUIDE in fit.inRow) {
                 TextButton(
@@ -152,14 +152,14 @@ internal fun HomeHeader(
             }
             // What's new (#461), with a dot after an update brought something.
             if (HomeHeaderAction.WHATS_NEW in fit.inRow) {
-                WhatsNewButton(onClick = openWhatsNew, modifier = Modifier.size(HOME_HEADER_ICON_DP.dp))
+                WhatsNewButton(onClick = onOpenWhatsNew, modifier = Modifier.size(HOME_HEADER_ICON_DP.dp))
             }
             RefreshButton(reducedMotion, onRefresh)
             if (HomeHeaderAction.PAIR in fit.inRow) {
                 FilledTonalIconButton(onClick = onPairNew, modifier = Modifier.size(HOME_HEADER_ICON_DP.dp)) {
                     Icon(
                         painterResource(NectarIcons.QrScanner),
-                        contentDescription = stringResource(R.string.action_pair_new),
+                        contentDescription = stringResource(R.string.home_pair_device),
                         modifier = Modifier.size(NectarIconSize.Lg),
                     )
                 }
@@ -169,7 +169,7 @@ internal fun HomeHeader(
                     actions = fit.inMenu,
                     onOpenFeaturesGuide = onOpenFeaturesGuide,
                     onEdit = onEdit,
-                    onOpenWhatsNew = openWhatsNew,
+                    onOpenWhatsNew = onOpenWhatsNew,
                     onPairNew = onPairNew,
                 )
             }
@@ -179,6 +179,27 @@ internal fun HomeHeader(
 
 /** The Guide button's side padding, as before (#1173 measures with it). */
 private const val GUIDE_PADDING_DP = 8f
+
+/** A megaphone, with a dot while something is new. */
+@Composable
+private fun WhatsNewButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val pending by WhatsNew.pending.collectAsStateWithLifecycle()
+    val label = stringResource(R.string.update_whats_new)
+    val dotLabel = stringResource(R.string.whats_new_dot)
+    IconButton(
+        onClick = onClick,
+        modifier = modifier.semantics { contentDescription = if (pending) "$label, $dotLabel" else label },
+    ) {
+        Box {
+            Icon(
+                painterResource(NectarIcons.WhatsNew),
+                contentDescription = null,
+                modifier = Modifier.size(NectarIconSize.Lg),
+            )
+            if (pending) WhatsNewDot(Modifier.align(Alignment.TopEnd))
+        }
+    }
+}
 
 /** Reconnects and syncs with the PCs; spins once to say so. */
 @Composable
@@ -235,13 +256,13 @@ private fun HomeHeaderMenu(
                 if (dotShown) WhatsNewDot(Modifier.align(Alignment.TopEnd))
             }
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, border = cardBorder()) {
             actions.forEach { action ->
                 val (text, onPick) = when (action) {
                     HomeHeaderAction.GUIDE -> stringResource(R.string.home_guide_title) to onOpenFeaturesGuide
                     HomeHeaderAction.EDIT -> stringResource(R.string.home_edit) to onEdit
                     HomeHeaderAction.WHATS_NEW -> stringResource(R.string.update_whats_new) to onOpenWhatsNew
-                    HomeHeaderAction.PAIR -> stringResource(R.string.action_pair_new) to onPairNew
+                    HomeHeaderAction.PAIR -> stringResource(R.string.home_pair_device) to onPairNew
                 }
                 DropdownMenuItem(
                     text = { Text(text) },

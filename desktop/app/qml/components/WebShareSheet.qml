@@ -37,6 +37,12 @@ Sheet {
     // one runs (it's added).
     property bool writing: false
 
+    // The transfers as rows that stay while their progress moves, so a click
+    // on one isn't lost.
+    SyncModel { id: transfers }
+    onActivityChanged: transfers.sync(activity)
+    Component.onCompleted: transfers.sync(activity)
+
     // While the link works, only Stop sharing ends it: a stray click
     // outside shouldn't cut off someone's download.
     dismissable: !live && phase !== "starting"
@@ -51,12 +57,6 @@ Sheet {
         }
     }
 
-    function bytesText(bytes) {
-        if (bytes < 1024) return qsTr("%1 B").arg(Math.round(bytes))
-        if (bytes < 1024 * 1024) return qsTr("%1 KB").arg(Math.max(1, Math.round(bytes / 1024)))
-        if (bytes < 1024 * 1024 * 1024) return qsTr("%1 MB").arg((bytes / (1024 * 1024)).toFixed(1))
-        return qsTr("%1 GB").arg((bytes / (1024 * 1024 * 1024)).toFixed(1))
-    }
     function timeLeftText() {
         const left = (share.expiresAt || 0) - now
         if (left < 60000)
@@ -65,7 +65,7 @@ Sheet {
     }
     function activityText(item) {
         if (item.state === "running")
-            return qsTr("%1 of %2").arg(bytesText(item.done)).arg(bytesText(item.total))
+            return qsTr("%1 of %2").arg(Format.bytes(item.done)).arg(Format.bytes(item.total))
         if (item.state === "failed")
             return qsTr("Didn't finish")
         return item.way === "in" ? qsTr("Received") : qsTr("Downloaded")
@@ -78,8 +78,8 @@ Sheet {
         if (item.kind === "text")
             return qsTr("Text")
         if (item.kind === "folder")
-            return qsTr("%1 · %2").arg(qsTr("%n files", "", item.count || 0)).arg(bytesText(item.size))
-        return bytesText(item.size)
+            return qsTr("%1 · %2").arg(item.count === 1 ? qsTr("1 file") : qsTr("%n files", "", item.count || 0)).arg(Format.bytes(item.size))
+        return Format.bytes(item.size)
     }
     function rejectedText(item) {
         return item.why === "tooMany"
@@ -138,25 +138,29 @@ Sheet {
         onTriggered: sheet.now = Date.now()
     }
 
-    FileDialog {
+    FilePicker {
         id: startPicker
+        what: "share_files"
         title: qsTr("Choose files to share")
         fileMode: FileDialog.OpenFiles
         onAccepted: WebShare.start(sheet.urlsOf(startPicker), [], sheet.receive)
     }
-    FileDialog {
+    FilePicker {
         id: addPicker
+        what: "share_files"
         title: qsTr("Add files to share")
         fileMode: FileDialog.OpenFiles
         onAccepted: WebShare.addFiles(sheet.urlsOf(addPicker))
     }
-    FolderDialog {
+    FolderPicker {
         id: startFolderPicker
+        what: "share_folder"
         title: qsTr("Choose a folder to share")
         onAccepted: WebShare.start([selectedFolder.toString()], [], sheet.receive)
     }
-    FolderDialog {
+    FolderPicker {
         id: addFolderPicker
+        what: "share_folder"
         title: qsTr("Add a folder to share")
         onAccepted: WebShare.addFiles([selectedFolder.toString()])
     }
@@ -296,7 +300,7 @@ Sheet {
                         wrapMode: Text.WordWrap
                         visible: Theme.hintShown(textBox)
                     }
-                    TextEdit {
+                    FieldArea {
                         id: textBox
                         objectName: "webShareTextBox"
                         width: textScroll.width
@@ -477,7 +481,7 @@ Sheet {
                 variant: "tonal"
                 size: "sm"
                 text: qsTr("Connection Doctor")
-                onClicked: AppController.runDoctor()
+                onClicked: Diagnostics.runDoctor()
             }
         }
 
@@ -555,12 +559,15 @@ Sheet {
                     }
                 }
                 Txt {
+                    objectName: "webShareNoFiles"
                     width: parent.width
-                    visible: sheet.files.length === 0
+                    visible: sheet.live && sheet.files.length === 0
                     role: "bodySmall"
                     muted: true
                     wrapMode: Text.Wrap
-                    text: qsTr("None. The other device can still send files here.")
+                    text: sheet.share.accepts
+                          ? qsTr("None. The other device can still send files here.")
+                          : qsTr("Nothing is shared now. Add something for the other device to download.")
                 }
                 Repeater {
                     model: sheet.files
@@ -616,11 +623,14 @@ Sheet {
                     text: qsTr("Transfers")
                 }
                 Repeater {
-                    model: sheet.activity
+                    model: transfers
                     delegate: Item {
                         id: activityRow
-                        required property var modelData
-                        readonly property bool received: modelData.way === "in" && modelData.state === "done" && modelData.saved
+                        required property string rid
+                        required property string json
+                        readonly property var transfer: JSON.parse(json)
+                        readonly property bool received: transfer.way === "in" && transfer.state === "done" && transfer.saved
+                        objectName: "webShareTransfer:" + rid
                         width: lists.width
                         height: 48
                         Icon {
@@ -628,8 +638,8 @@ Sheet {
                             anchors.left: parent.left
                             anchors.leftMargin: 4
                             anchors.verticalCenter: parent.verticalCenter
-                            name: activityRow.modelData.way === "in" ? Icons.download : Icons.send
-                            color: activityRow.modelData.state === "failed" ? Theme.error : Theme.surfaceContentVariant
+                            name: activityRow.transfer.way === "in" ? Icons.download : Icons.send
+                            color: activityRow.transfer.state === "failed" ? Theme.error : Theme.surfaceContentVariant
                         }
                         Column {
                             anchors.left: wayIcon.right
@@ -641,29 +651,22 @@ Sheet {
                             Txt {
                                 width: parent.width
                                 elide: Text.ElideMiddle
-                                text: activityRow.modelData.name
+                                text: activityRow.transfer.name
                             }
                             Txt {
                                 width: parent.width
                                 role: "bodySmall"
-                                color: activityRow.modelData.state === "failed" ? Theme.error : Theme.surfaceContentVariant
+                                color: activityRow.transfer.state === "failed" ? Theme.error : Theme.surfaceContentVariant
                                 elide: Text.ElideRight
-                                text: sheet.activityText(activityRow.modelData)
+                                text: sheet.activityText(activityRow.transfer)
                             }
-                            Rectangle {
+                            ProgressBar {
                                 width: parent.width
                                 height: 3
-                                radius: 1.5
-                                visible: activityRow.modelData.state === "running"
+                                visible: activityRow.transfer.state === "running"
                                 color: Theme.surfaceContainerHigh
-                                Rectangle {
-                                    width: activityRow.modelData.total > 0
-                                           ? parent.width * Math.min(1, activityRow.modelData.done / activityRow.modelData.total) : 0
-                                    height: parent.height
-                                    radius: parent.radius
-                                    color: Theme.primary
-                                    Behavior on width { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
-                                }
+                                value: activityRow.transfer.total > 0 ? activityRow.transfer.done / activityRow.transfer.total : 0
+                                label: activityRow.transfer.name
                             }
                         }
                         Row {
@@ -676,13 +679,13 @@ Sheet {
                                 variant: "text"
                                 size: "sm"
                                 text: qsTr("Open")
-                                onClicked: WebShare.openReceived(activityRow.modelData.id)
+                                onClicked: WebShare.openReceived(activityRow.transfer.id)
                             }
                             Button {
                                 variant: "text"
                                 size: "sm"
                                 text: qsTr("Show in folder")
-                                onClicked: WebShare.showReceived(activityRow.modelData.id)
+                                onClicked: WebShare.showReceived(activityRow.transfer.id)
                             }
                         }
                     }

@@ -69,6 +69,13 @@ Item {
         }
     }
     Component {
+        id: homeComponent
+        HomePage {
+            anchors.fill: parent
+            active: true
+        }
+    }
+    Component {
         id: flickComponent
         Item {
             anchors.fill: parent
@@ -91,6 +98,29 @@ Item {
             width: root.width
             height: root.height
             active: true
+        }
+    }
+
+    Component { id: codeComponent; CodeDigits { code: "123456" } }
+    Component { id: progressComponent; ProgressBar { width: 200; value: 0.25 } }
+    Component {
+        id: tilesComponent
+        DeckTileGrid {
+            width: 800
+            page: Item {
+                property var currentTiles: ["a", "b", "c", "d"].map((id) => ({ id: id, label: id, kind: "volume_up", icon: "" }))
+                property var currentPage: ({ id: "main" })
+                property var tileStates: ({})
+                property int draggedTileIndex: -1
+                property int dropTargetIndex: -1
+                property bool onMac: false
+                function isTileHighlighted(kind, on) { return false }
+                function canTest(tile) { return false }
+                function iconPathFor(name, kind, on) { return Icons.deck }
+                function choiceLabel(kind) { return kind }
+                function openEditTile(tile) {}
+                function openAddTile() {}
+            }
         }
     }
 
@@ -144,9 +174,50 @@ Item {
             verify(root.edges(star).right <= pill.right)
         }
 
+        // The code has to match the other device's, whatever its language.
+        function test_the_pairing_code_reads_from_the_left() {
+            const code = createTemporaryObject(codeComponent, mirrored)
+            waitForRendering(code, 500)
+            const tiles = []
+            for (const child of code.children) {
+                if (child.modelData !== undefined)
+                    tiles.push(child)
+            }
+            tiles.sort((a, b) => a.mapToItem(root, 0, 0).x - b.mapToItem(root, 0, 0).x)
+            compare(tiles.map((t) => t.modelData).join(""), "123456")
+        }
+
+        function test_a_progress_bar_fills_from_the_right() {
+            const bar = createTemporaryObject(progressComponent, mirrored)
+            const fill = root.find(bar, "progressFill")
+            tryCompare(fill, "width", 50)
+            fuzzyCompare(fill.x, 150, 0.5)
+        }
+
+        function test_a_deck_tile_lands_where_it_was_dropped() {
+            const grid = createTemporaryObject(tilesComponent, mirrored)
+            waitForRendering(grid, 500)
+            const slots = []
+            for (const child of grid.children) {
+                if (child.modelData !== undefined)
+                    slots.push(child)
+            }
+            verify(slots[0].x > slots[1].x, "the first tile is on the right")
+            const from = slots[1].mapToItem(root, slots[1].width / 2, 70)
+            const to = slots[0].mapToItem(root, slots[0].width / 2, 70)
+            mousePress(root, from.x, from.y)
+            for (let i = 1; i <= 8; i++)
+                mouseMove(root, from.x + (to.x - from.x) * i / 8, from.y)
+            compare(grid.page.draggedTileIndex, 1)
+            compare(grid.page.dropTargetIndex, 0)
+            DeckController.moves = []
+            mouseRelease(root, to.x, to.y)
+            compare(DeckController.moves, ["main|1|0"])
+        }
+
         function test_a_settings_row_puts_its_control_on_the_left() {
             const row = createTemporaryObject(rowComponent, mirrored)
-            waitForRendering(row)
+            waitForRendering(row, 500)
             const control = root.edges(root.find(row, "rowTrailing"))
             const texts = root.edges(root.find(row, "rowTexts"))
             verify(control.left < 20, JSON.stringify(control))
@@ -156,7 +227,7 @@ Item {
 
             // Stacked under the title, it lines up with the title's start: its right.
             row.stackBelow = true
-            waitForRendering(row)
+            waitForRendering(row, 500)
             const under = root.edges(root.find(row, "rowTrailing"))
             const title = root.edges(root.find(row, "rowTexts"))
             fuzzyCompare(under.right, title.right, 0.5)
@@ -164,7 +235,7 @@ Item {
 
         function test_a_settings_header_mirrors_and_opens_with_left() {
             const header = createTemporaryObject(foldComponent, mirrored)
-            waitForRendering(header)
+            waitForRendering(header, 500)
             const chevron = root.edges(root.find(header, "foldChevron"))
             const texts = root.edges(root.find(header, "foldTexts"))
             const tile = root.edges(root.find(header, "foldTile"))
@@ -185,7 +256,7 @@ Item {
 
         function test_a_rail_badge_sits_on_the_icons_left() {
             const nav = createTemporaryObject(navComponent, mirrored)
-            waitForRendering(nav)
+            waitForRendering(nav, 500)
             const badge = root.find(nav, "navBadge")
             verify(badge.visible)
             verify(badge.x + badge.width / 2 < nav.width / 2, badge.x)
@@ -193,7 +264,7 @@ Item {
 
         function test_the_device_card_puts_the_phone_info_on_the_right() {
             const split = createTemporaryObject(splitComponent, mirrored)
-            waitForRendering(split)
+            waitForRendering(split, 500)
             verify(split.sideBySide)
             const info = root.edges(root.find(split, "deviceInfo"))
             const divider = root.edges(root.find(split, "deviceDivider"))
@@ -204,9 +275,48 @@ Item {
             verify(divider.left >= player.right, JSON.stringify([divider, player]))
         }
 
+        function test_the_phone_card_reads_from_the_right() {
+            DeviceList.clear()
+            DeviceList.append({
+                deviceId: "phone-1", name: "Pixel 9", rawName: "Pixel 9", hasNickname: false,
+                kind: "phone", os: "android", osVersion: "15", model: "Pixel 9", online: true,
+                path: "lan", rttMs: 12, battery: 80, charging: false, batteryPlugged: "",
+                batteryFullIn: -1, batteryUnplugAt: 0, batteryPlugInAt: 0, cellBars: -1, cellType: "", wifiBars: 3, power: "assist",
+                lastSeen: 0, pairedAt: 0, accent: "", screen: "", reconnect: true,
+                proximity: "", proximityReason: "", removedByPeer: false, notifyHeldAway: false, awayNotify: true,
+                awayControl: true, proximityLevel: "room", proximityRssi: -999
+            })
+            DeviceList.revision += 1
+            try {
+                const page = createTemporaryObject(homeComponent, mirrored)
+                tryVerify(() => root.find(page, "deviceInfo") !== null)
+                waitForRendering(page, 500)
+                const name = root.find(page, "deviceName")
+                compare(name.effectiveHorizontalAlignment, Text.AlignRight)
+                const info = root.edges(root.find(page, "deviceInfo"))
+                const words = root.edges(name)
+                verify(words.right <= info.right - 60, "left of the phone's picture: " + JSON.stringify([words, info]))
+                const player = root.edges(root.find(page, "devicePlayer"))
+                verify(player.right < info.left, "Now playing on the left")
+                // Small: the name beside its icon on the right, the actions on the left.
+                page.arrange.setSize("device", "s")
+                waitForRendering(page, 500)
+                const row = root.edges(root.find(page, "deviceRow"))
+                const text = root.edges(root.find(page, "deviceRowText"))
+                const actions = root.edges(root.find(page, "deviceRowActions"))
+                fuzzyCompare(text.right, row.right - 52, 1)
+                fuzzyCompare(actions.left, row.left, 1)
+                verify(actions.right < text.left)
+            } finally {
+                Preferences.resetHomeStub()
+                DeviceList.clear()
+                DeviceList.revision += 1
+            }
+        }
+
         function test_the_scroll_bar_is_on_the_left() {
             const holder = createTemporaryObject(flickComponent, mirrored)
-            waitForRendering(holder)
+            waitForRendering(holder, 500)
             verify(holder.rail.visible)
             verify(holder.rail.x < 20, holder.rail.x)
         }
@@ -214,7 +324,7 @@ Item {
         function test_settings_has_its_sidebar_on_the_right() {
             const page = createTemporaryObject(settingsComponent, mirrored)
             tryVerify(() => page.ready === undefined || page.ready, 5000)
-            waitForRendering(page)
+            waitForRendering(page, 500)
             verify(!page.onePage)
             const sidebar = root.edges(root.find(page, "settingsSidebar"))
             const content = root.edges(root.find(page, "settingsContent"))

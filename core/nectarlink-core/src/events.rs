@@ -56,6 +56,9 @@ pub struct PairedDevice {
     /// Whether this device reconnects to it by itself (see
     /// [`Node::set_reconnect`](crate::Node::set_reconnect)).
     pub reconnect: bool,
+    /// Whether it turned this device away because it was removed over there. Nothing
+    /// dials it then, until it's paired again or the user asks for a refresh.
+    pub removed_by_peer: bool,
 }
 
 /// A device found on the local network that could be paired with.
@@ -84,6 +87,24 @@ pub enum PairingFailure {
     Other(String),
 }
 
+/// Why the other device couldn't be reached to pair
+/// ([`PairingFailure::Unreachable`]), as far as this device can tell. Only
+/// for what the user is told; it's not counted or sent anywhere.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PairingUnreached {
+    /// This device is on no network the other one could be on: none at all,
+    /// or only mobile data or a VPN.
+    NoNetwork,
+    /// The other device is on another network than this one.
+    OtherNetwork,
+    /// It was heard on this network, but doesn't let this device in, as its
+    /// firewall does.
+    ShutOut,
+    /// On the same network, as far as can be told, but nothing came back: its
+    /// firewall, or a router that keeps devices apart.
+    NoAnswer,
+}
+
 /// Progress of a pairing ceremony.
 #[derive(Debug, Clone, PartialEq)]
 #[allow(clippy::large_enum_variant, reason = "a few events per pairing; boxing would only add an allocation")]
@@ -92,6 +113,12 @@ pub enum PairingEvent {
     SasCode {
         peer: DeviceId,
         code: String,
+        /// What the other device says it is, for the question.
+        device: DeviceInfo,
+        /// The other device started this over the network while a pairing
+        /// screen was open here: say who asks first, rather than put the code
+        /// over what the user is doing (scanning, showing a QR code).
+        asked: bool,
     },
     Paired(PairedDevice),
     Failed(PairingFailure),
@@ -292,6 +319,12 @@ pub enum NodeEvent {
         device: DeviceId,
         on: bool,
     },
+    /// A paired device was found to have removed this one (`removed`), or it connected
+    /// again after that ([`PairedDevice::removed_by_peer`]).
+    RemovedByPeer {
+        device: DeviceId,
+        removed: bool,
+    },
     /// A paired PC's Deck layout arrived or changed (`docs/protocol/deck.md`).
     DeckLayout {
         device: DeviceId,
@@ -302,8 +335,9 @@ pub enum NodeEvent {
         device: DeviceId,
         state: crate::DeckState,
     },
-    /// A paired PC asked to access this phone's storage while its `storage`
-    /// toggle is off (emitted once per PC so the phone UI can prompt the user).
+    /// A paired device asked for this device's files while its toggle for them
+    /// is off (`storage` on a phone, `pc_folders` on a PC). Emitted once per
+    /// device, so the app can say so.
     StorageRequested {
         device: DeviceId,
     },

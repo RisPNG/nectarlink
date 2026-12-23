@@ -11,6 +11,18 @@ import app.nectarlink
 QtObject {
     id: app
 
+    // The title bars Windows draws (a phone's screen, the camera) take the
+    // page's colour. A high contrast theme keeps the system's.
+    readonly property QtObject titleBars: QtObject {
+        function hex(c) { return Theme.contrast ? "" : String(Qt.rgba(c.r, c.g, c.b, 1)) }
+        readonly property string surface: hex(Theme.surface)
+        readonly property string text: hex(Theme.surfaceContent)
+        function apply() { Appearance.tintTitleBars(surface, text) }
+        onSurfaceChanged: Qt.callLater(apply)
+        onTextChanged: Qt.callLater(apply)
+        Component.onCompleted: apply()
+    }
+
     readonly property var mainWindow: mainLoader.item
     readonly property Loader mainLoader: Loader {
         active: false
@@ -26,7 +38,7 @@ QtObject {
     // layer-shell is active; otherwise it stays off on Wayland, while the X11
     // backend (QT_QPA_PLATFORM=xcb) shows it (docs/guide/known-limitations.md).
     readonly property Loader laserLoader: Loader {
-        active: AppController.laserActive
+        active: ClipboardOverlays.laserActive
             && (!Qt.platform.pluginName.startsWith("wayland") || AppController.layerShellSupported)
         source: active ? "qrc:/qt/qml/app/nectarlink/qml/LaserOverlay.qml" : ""
     }
@@ -39,7 +51,7 @@ QtObject {
     // The floating pill, or on a Mac the Island in the menu bar, whose card
     // opens from this window too (IslandWindow.qml).
     function syncIslandWindow() {
-        if (Preferences.nectarIsland || (Qt.platform.os === "osx" && Preferences.menuBarStatus)) {
+        if (Preferences.nectarIsland || (Qt.platform.os === "osx" && Preferences.menuBarStatus && !Preferences.hideTrayIcon)) {
             if (!app.islandWindow) {
                 const w = islandWindowComponent.createObject(app)
                 if (w) {
@@ -67,7 +79,7 @@ QtObject {
     property bool openingShelfFromEdge: false
 
     function updateShelfEdge() {
-        const sample = JSON.parse(AppController.shelfEdgeSample() || "[]")
+        const sample = JSON.parse(ClipboardOverlays.shelfEdgeSample() || "[]")
         let inZone = false
         let inShelf = false
         if (sample.length === 6 && sample[2] > 0 && sample[3] > 0) {
@@ -82,9 +94,9 @@ QtObject {
             }
             inZone = contains(shelfEdgeZone)
             inShelf = Boolean(shelfWindow && contains(shelfWindow))
-            if (inZone && !shelfEdgeInside && !AppController.shelfOpen) {
+            if (inZone && !shelfEdgeInside && !ClipboardOverlays.shelfOpen) {
                 openingShelfFromEdge = true
-                AppController.openShelfFromEdge()
+                ClipboardOverlays.openShelfFromEdge()
                 openingShelfFromEdge = false
             }
             shelfEdgeInside = inZone
@@ -115,7 +127,7 @@ QtObject {
     readonly property ShelfEdgeIndicator shelfEdgeIndicator: ShelfEdgeIndicator {
         zone: app.shelfEdgeZone
         style: app.shelfControls.edgeIndicator || "off"
-        shelfOpen: AppController.shelfOpen
+        shelfOpen: ClipboardOverlays.shelfOpen
     }
 
     readonly property BesideZonePreview besideZonePreview: BesideZonePreview {}
@@ -136,7 +148,7 @@ QtObject {
     }
 
     function syncShelfWindow() {
-        if (AppController.shelfOpen) {
+        if (ClipboardOverlays.shelfOpen) {
             trayTrimTimer.stop()
             if (!app.shelfWindow) {
                 const w = shelfWindowComponent.createObject(app, {
@@ -154,7 +166,7 @@ QtObject {
                 app.shelfWindow.destroy()
                 app.shelfWindow = null
             }
-            if (!app.mainWindow && Object.keys(app.openMirrors).length === 0 && !AppController.mediaFlyoutOpen && !AppController.edgeDropOpen
+            if (!app.mainWindow && Object.keys(app.openMirrors).length === 0 && !ClipboardOverlays.mediaFlyoutOpen && !ClipboardOverlays.edgeDropOpen
                     && !Webcam.windowOpen)
                 trayTrimTimer.restart()
         }
@@ -166,11 +178,11 @@ QtObject {
     }
 
     function syncMediaFlyoutWindow() {
-        if (AppController.mediaFlyoutOpen) {
+        if (ClipboardOverlays.mediaFlyoutOpen) {
             trayTrimTimer.stop()
             if (!app.mediaFlyoutWindow) {
                 const w = mediaFlyoutWindowComponent.createObject(app, {
-                    initialNoActivate: AppController.mediaFlyoutNoActivate
+                    initialNoActivate: ClipboardOverlays.mediaFlyoutNoActivate
                 })
                 if (w) {
                     w.openAppRequested.connect(app.showMain)
@@ -184,7 +196,7 @@ QtObject {
                 app.mediaFlyoutWindow.destroy()
                 app.mediaFlyoutWindow = null
             }
-            if (!app.mainWindow && Object.keys(app.openMirrors).length === 0 && !AppController.shelfOpen && !AppController.edgeDropOpen
+            if (!app.mainWindow && Object.keys(app.openMirrors).length === 0 && !ClipboardOverlays.shelfOpen && !ClipboardOverlays.edgeDropOpen
                     && !Webcam.windowOpen)
                 trayTrimTimer.restart()
         }
@@ -213,8 +225,8 @@ QtObject {
                 app.cameraWindow.destroy()
                 app.cameraWindow = null
             }
-            if (!app.mainWindow && Object.keys(app.openMirrors).length === 0 && !AppController.shelfOpen && !AppController.mediaFlyoutOpen
-                    && !AppController.edgeDropOpen)
+            if (!app.mainWindow && Object.keys(app.openMirrors).length === 0 && !ClipboardOverlays.shelfOpen && !ClipboardOverlays.mediaFlyoutOpen
+                    && !ClipboardOverlays.edgeDropOpen)
                 trayTrimTimer.restart()
         }
     }
@@ -225,7 +237,7 @@ QtObject {
     }
 
     function syncEdgeDropWindow() {
-        if (AppController.edgeDropOpen) {
+        if (ClipboardOverlays.edgeDropOpen) {
             trayTrimTimer.stop()
             if (!app.edgeDropWindow) {
                 const w = edgeDropWindowComponent.createObject(app)
@@ -240,7 +252,7 @@ QtObject {
                 app.edgeDropWindow.destroy()
                 app.edgeDropWindow = null
             }
-            if (!app.mainWindow && Object.keys(app.openMirrors).length === 0 && !AppController.shelfOpen && !AppController.mediaFlyoutOpen
+            if (!app.mainWindow && Object.keys(app.openMirrors).length === 0 && !ClipboardOverlays.shelfOpen && !ClipboardOverlays.mediaFlyoutOpen
                     && !Webcam.windowOpen)
                 trayTrimTimer.restart()
         }
@@ -276,7 +288,7 @@ QtObject {
                 }
             }
         }
-        if (!app.mainWindow && Object.keys(current).length === 0 && !AppController.shelfOpen && !AppController.mediaFlyoutOpen && !AppController.edgeDropOpen
+        if (!app.mainWindow && Object.keys(current).length === 0 && !ClipboardOverlays.shelfOpen && !ClipboardOverlays.mediaFlyoutOpen && !ClipboardOverlays.edgeDropOpen
                 && !Webcam.windowOpen)
             trayTrimTimer.restart()
     }
@@ -286,7 +298,7 @@ QtObject {
     readonly property Timer trayTrimTimer: Timer {
         interval: 350
         onTriggered: {
-            if (!app.mainWindow && Object.keys(app.openMirrors).length === 0 && !AppController.shelfOpen && !AppController.mediaFlyoutOpen && !AppController.edgeDropOpen
+            if (!app.mainWindow && Object.keys(app.openMirrors).length === 0 && !ClipboardOverlays.shelfOpen && !ClipboardOverlays.mediaFlyoutOpen && !ClipboardOverlays.edgeDropOpen
                     && !Webcam.windowOpen) {
                 gc()
                 AppController.trimWorkingSet()
@@ -294,9 +306,34 @@ QtObject {
         }
     }
 
+    // A phone that connects while the app sits in the tray brings its texts,
+    // photos and pictures; a minute later, once that's done, the same release
+    // as after closing the window (about 45 MB).
+    readonly property int onlineDevices: {
+        let n = 0
+        for (let i = 0; DeviceList.revision >= 0 && i < DeviceList.count; i++) {
+            if (DeviceList.roleAt(i, "online"))
+                n++
+        }
+        return n
+    }
+    property int onlineBefore: 0
+    onOnlineDevicesChanged: {
+        if (onlineDevices > onlineBefore && !mainWindow)
+            settledTimer.restart()
+        onlineBefore = onlineDevices
+    }
+    readonly property Timer settledTimer: Timer {
+        interval: 60000
+        onTriggered: app.trayTrimTimer.restart()
+    }
+
+    // Setup's choices for a phone that wasn't there yet.
+    readonly property FirstPhoneSharing firstPhoneSharing: FirstPhoneSharing {}
+
     function showMain() {
-        if (AppController.mediaFlyoutOpen)
-            AppController.closeMediaFlyout(false)
+        if (ClipboardOverlays.mediaFlyoutOpen)
+            ClipboardOverlays.closeMediaFlyout(false)
         AppController.setDockVisible(true)
         trayTrimTimer.stop()
         if (!mainLoader.active || !mainLoader.item) {
@@ -345,8 +382,10 @@ QtObject {
             AppController.quitNow()
             return
         }
-        // On macOS the Dock icon goes too: the menu bar icon is all that's left.
-        AppController.setDockVisible(false)
+        // On macOS the Dock icon goes too when the menu bar icon is shown;
+        // with the menu bar icon hidden, keep the Dock icon so the app stays reachable.
+        if (!Preferences.hideTrayIcon)
+            AppController.setDockVisible(false)
         // Unload after the close event has finished.
         Qt.callLater(() => {
             if (mainLoader.item)
@@ -363,9 +402,13 @@ QtObject {
             if (window)
                 window.bringToFront()
         })
-        AppController.shelfOpenChanged.connect(app.syncShelfWindow)
         Preferences.nectarIslandChanged.connect(app.syncIslandWindow)
         Preferences.menuBarStatusChanged.connect(app.syncIslandWindow)
+        Preferences.hideTrayIconChanged.connect(() => {
+            if (Preferences.hideTrayIcon)
+                AppController.setDockVisible(true)
+            app.syncIslandWindow()
+        })
         Preferences.besideZonePreviewRequested.connect(app.showBesideZonePreview)
         Preferences.phoneBesideChanged.connect(() => {
             if (!Preferences.phoneBeside)
@@ -380,7 +423,8 @@ QtObject {
         if (!startMinimized) {
             showMain()
         } else {
-            AppController.setDockVisible(false)
+            if (!Preferences.hideTrayIcon)
+                AppController.setDockVisible(false)
             trayTrimTimer.restart()
         }
     }
@@ -403,20 +447,10 @@ QtObject {
                 mainLoader.item.saveWindowState()
             Qt.quit()
         }
-        function onRingingFromChanged() {
-            if (AppController.ringingFrom.length > 0) {
-                app.showMain()
-                if (app.mainWindow)
-                    app.mainWindow.flash()
-            }
-        }
-        function onRemotePromptDeviceIdChanged() {
-            if (AppController.remotePromptDeviceId.length > 0) {
-                app.showMain()
-                if (app.mainWindow)
-                    app.mainWindow.flash()
-            }
-        }
+    }
+
+    readonly property Connections overlays: Connections {
+        target: ClipboardOverlays
         function onShelfOpenChanged() {
             app.syncShelfWindow()
         }
@@ -425,6 +459,25 @@ QtObject {
         }
         function onEdgeDropOpenChanged() {
             app.syncEdgeDropWindow()
+        }
+    }
+
+    // A ringing PC or a phone asking to control it brings the window up.
+    readonly property Connections prompts: Connections {
+        target: Prompts
+        function onRingingFromChanged() {
+            if (Prompts.ringingFrom.length > 0) {
+                app.showMain()
+                if (app.mainWindow)
+                    app.mainWindow.flash()
+            }
+        }
+        function onRemotePromptDeviceIdChanged() {
+            if (Prompts.remotePromptDeviceId.length > 0) {
+                app.showMain()
+                if (app.mainWindow)
+                    app.mainWindow.flash()
+            }
         }
     }
 

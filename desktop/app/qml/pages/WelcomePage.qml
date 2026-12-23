@@ -2,8 +2,8 @@
 import QtQuick
 import app.nectarlink
 
-// First run: pair a phone. Also covers the moment before the core is ready
-// and the (rare) case where it failed to start.
+// Shown until the core is ready, and in the rare case where it can't start.
+// Pairing is the walkthrough's and Home's.
 Item {
     id: page
 
@@ -42,20 +42,9 @@ Item {
                 wrapMode: Text.WordWrap
                 role: "body"
                 muted: true
-                text: page.status === "failed"
+                text: page.status === "failed" || page.status === "keyLocked"
                       ? qsTr("NectarLink couldn't start.")
                       : qsTr("Your phone and this PC, together. Pair once and they find each other from then on.")
-            }
-        }
-
-        Card {
-            width: parent.width
-            padding: 24
-            visible: page.status === "ready"
-            PairingPanel {
-                width: parent.width
-                cancellable: false
-                running: page.visible && page.status === "ready"
             }
         }
 
@@ -63,6 +52,15 @@ Item {
             anchors.horizontalCenter: parent.horizontalCenter
             visible: page.status === "starting"
             width: 28; height: 28
+        }
+
+        KeyLockedPanel {
+            width: parent.width
+            visible: page.status === "keyLocked"
+            detail: AppController.error
+            onNewKeyRequested: Pairing.makeNewKey()
+            onRetryRequested: Pairing.tryKeyAgain()
+            onLogsRequested: Qt.openUrlExternally(Diagnostics.logsUrl())
         }
 
         Column {
@@ -83,7 +81,7 @@ Item {
                 variant: "tonal"
                 iconPath: Icons.folder
                 text: qsTr("Open the logs folder")
-                onClicked: Qt.openUrlExternally(AppController.logsUrl())
+                onClicked: Qt.openUrlExternally(Diagnostics.logsUrl())
             }
         }
     }

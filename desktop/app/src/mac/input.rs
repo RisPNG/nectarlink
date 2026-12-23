@@ -20,11 +20,11 @@ use nectarlink_core::{ButtonAction, KeyMod, MouseButton, PowerAction, SlideActio
 
 use crate::mac_input::{
     CLICK_GAP, EVENT_SOURCE_COMBINED_SESSION, EVENT_SOURCE_HID_SYSTEM, FIELD_MOUSE_CLICK_STATE,
-    FIELD_MOUSE_DELTA_X, FIELD_MOUSE_DELTA_Y, FLAG_COMMAND, HID_EVENT_TAP, InputState, KeyAction, Rect,
-    SCROLL_UNIT_LINE, TextSegment, VK_ANSI_V, VK_RETURN, active_within_ms, button_event_type,
-    clamp_to_displays, display_size_points, motion_event_type, normalized_on_rect, resolve_key, slide_key,
-    split_text_chunks,
+    FIELD_MOUSE_DELTA_X, FIELD_MOUSE_DELTA_Y, FLAG_COMMAND, HID_EVENT_TAP, InputState, KeyAction, KeyLayout,
+    Rect, SCROLL_UNIT_LINE, TextSegment, VK_RETURN, active_within_ms, button_event_type, clamp_to_displays,
+    display_size_points, motion_event_type, normalized_on_rect, resolve_key, slide_key, split_text_chunks,
 };
+use crate::pointer_desk::Screen;
 
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -116,7 +116,30 @@ unsafe impl Send for EventSource {}
 
 static EVENT_SOURCE: Mutex<Option<EventSource>> = Mutex::new(None);
 static STATE: Mutex<InputState> = Mutex::new(InputState::new());
+/// The Mac's keyboard layout, kept up to date by `mac_system.mm`.
+static LAYOUT: Mutex<KeyLayout> = Mutex::new(KeyLayout::us());
 static LOGGED_NO_ACCESSIBILITY: AtomicBool = AtomicBool::new(false);
+
+fn layout() -> std::sync::MutexGuard<'static, KeyLayout> {
+    LAYOUT.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// What each key types now, from `nl_mac_system_watch`: at start, and each
+/// time the user picks another input source.
+///
+/// # Safety
+/// `units` points at `count` values that stay put during the call, or `count`
+/// is 0.
+#[allow(unsafe_code)]
+pub(super) unsafe extern "C" fn layout_changed(units: *const u16, count: usize) {
+    let units = if units.is_null() || count == 0 {
+        &[][..]
+    } else {
+        // SAFETY: the caller's promise above.
+        unsafe { std::slice::from_raw_parts(units, count) }
+    };
+    *layout() = KeyLayout::from_units(units);
+}
 
 /// Runs `f` with a shared `CGEventSourceRef` configured with zero local-event
 /// suppression interval (or null if CoreGraphics fails to allocate one).
@@ -297,23 +320,28 @@ fn post_unicode_chunk(units: &[u16]) {
     });
 }
 
-/// The main display's size in points, where another PC's mouse moves (D432).
-pub fn main_screen_size() -> Option<(i32, i32)> {
-    display_size_points(main_display_bounds()?)
+/// The displays another PC's mouse moves over (D432, #1450), the main one
+/// first, in points. A point is as large to the eye on each of them.
+pub fn pointer_screens() -> Vec<Screen> {
+    active_display_bounds()
+        .into_iter()
+        .filter_map(|bounds| {
+            let (width, height) = display_size_points(bounds)?;
+            Some(Screen::new(bounds.x.round() as i32, bounds.y.round() as i32, width, height, 1.0))
+        })
+        .collect()
 }
 
-/// Moves the cursor to `(x, y)` (`0.0..=1.0`) of the main display (D432).
-/// Posts drag events while a button is held so window/text dragging works in apps.
-pub fn move_to_main(x: f32, y: f32) {
-    if !x.is_finite() || !y.is_finite() || !can_inject() {
-        return;
+/// Puts the cursor on the point (`x`, `y`) of the displays' shared space (D432).
+pub fn put_pointer_at(x: i32, y: i32) {
+    if can_inject() {
+        move_to((f64::from(x), f64::from(y)));
     }
-    let Some(bounds) = main_display_bounds() else {
-        return;
-    };
-    let Some((tx, ty)) = normalized_on_rect(bounds, x, y) else {
-        return;
-    };
+}
+
+/// Moves the cursor there. Posts drag events while a button is held so
+/// window/text dragging works in apps.
+fn move_to((tx, ty): (f64, f64)) {
     let prev = current_cursor_location();
     let now = Instant::now();
     let (held, click_state, delta) = {
@@ -335,7 +363,12 @@ pub fn move_to_main(x: f32, y: f32) {
 /// Moves the cursor to normalized coordinates `(x, y)` (`0.0..=1.0`) on the main display.
 #[allow(dead_code)]
 pub fn move_absolute(x: f32, y: f32) {
-    move_to_main(x, y);
+    if !x.is_finite() || !y.is_finite() || !can_inject() {
+        return;
+    }
+    if let Some(to) = main_display_bounds().and_then(|bounds| normalized_on_rect(bounds, x, y)) {
+        move_to(to);
+    }
 }
 
 /// Moves the cursor relatively by `(dx, dy)` points from its current position,
@@ -427,22 +460,27 @@ pub fn mouse_button(button: MouseButton, action: ButtonAction) {
     }
 }
 
-/// Releases any mouse buttons still held down by remote input.
-pub fn release_held_buttons() {
-    let held = {
+/// Releases a single mouse button and clears its tracked held flag.
+pub fn release_button(button: MouseButton) {
+    {
         let mut s = STATE.lock().unwrap_or_else(|e| e.into_inner());
-        s.take_held_and_reset()
-    };
-    if held.is_empty() || !can_inject() {
+        let _ = s.take_held_button(button);
+    }
+    if !can_inject() {
         return;
     }
     let Some(pos) = current_cursor_location() else {
         return;
     };
-    for button in held {
-        let (event_type, cg_btn) = button_event_type(button, false);
-        post_mouse_event(event_type, cg_btn, pos, Some(1), None);
-    }
+    let (event_type, cg_btn) = button_event_type(button, false);
+    post_mouse_event(event_type, cg_btn, pos, Some(1), None);
+}
+
+/// Forgets the click count, last click and sub-pixel move and scroll of the
+/// device that drove the pointer last, when another device takes over or it
+/// leaves, so its click never pairs with the next device's into a double-click.
+pub fn reset_pointer_state() {
+    STATE.lock().unwrap_or_else(|e| e.into_inner()).reset_transient();
 }
 
 /// Scrolls the mouse wheel in line units (`dy > 0` scrolls down, `dx > 0` scrolls right).
@@ -493,7 +531,8 @@ pub fn press_key(key: &str, mods: &[KeyMod]) {
     if !can_inject() {
         return;
     }
-    let Some(action) = resolve_key(key, mods) else {
+    let action = resolve_key(key, mods, &layout());
+    let Some(action) = action else {
         return;
     };
     match action {
@@ -522,12 +561,15 @@ pub fn send_cmd_v() -> bool {
     if !can_inject() {
         return false;
     }
-    post_key(VK_ANSI_V, FLAG_COMMAND)
+    let Some((code, flags)) = layout().key(b'v', FLAG_COMMAND) else {
+        return false;
+    };
+    post_key(code, flags)
 }
 
 /// Whether the session received keyboard, mouse or trackpad input recently.
-pub fn is_user_active_within_ms(max_idle_ms: u32) -> bool {
+pub fn user_active_within_ms(max_idle_ms: u32) -> Option<bool> {
     // kCGEventSourceStateCombinedSessionState and kCGAnyInputEventType.
     let idle_secs = CGEventSourceSecondsSinceLastEventType(EVENT_SOURCE_COMBINED_SESSION, u32::MAX);
-    active_within_ms(idle_secs, max_idle_ms)
+    Some(active_within_ms(idle_secs, max_idle_ms))
 }

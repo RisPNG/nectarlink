@@ -66,7 +66,7 @@ Rectangle {
                     objectName: "homeUndo"
                     anchors.verticalCenter: parent.verticalCenter
                     iconPath: Icons.undo
-                    label: qsTr("Undo (Ctrl+Z)")
+                    label: Format.withKeys(qsTr("Undo (Ctrl+Z)"))
                     enabled: Preferences.homeCanUndo
                     onClicked: bar.controller.undo()
                 }
@@ -74,7 +74,7 @@ Rectangle {
                     objectName: "homeRedo"
                     anchors.verticalCenter: parent.verticalCenter
                     iconPath: Icons.redo
-                    label: qsTr("Redo (Ctrl+Shift+Z)")
+                    label: Format.withKeys(qsTr("Redo (Ctrl+Shift+Z)"))
                     enabled: Preferences.homeCanRedo
                     onClicked: bar.controller.redo()
                 }
@@ -122,7 +122,7 @@ Rectangle {
             role: "caption"
             muted: true
             wrapMode: Text.WordWrap
-            text: qsTr("Drag a card to move it, or its edges to resize it. With the keyboard, Tab to a card: arrow keys move it, Shift+arrow keys resize it. Calls, alerts and transfers always show at the top.")
+            text: qsTr("Drag a card to move it, or its edges to resize it. With the keyboard, Tab to a card: arrow keys move it, Shift+arrow keys resize it. The call, webcam and transfers cards show only while something is on, and can't be hidden.")
         }
     }
 }

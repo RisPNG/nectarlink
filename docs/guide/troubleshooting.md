@@ -4,17 +4,27 @@ If your phone and PC cannot find each other, disconnect when your phone screen t
 
 ## 1. Run the `Connection Doctor` First
 
-NectarLink includes a built-in diagnostic tool on Windows that automatically detects the most common network blockers and fixes what it can.
+NectarLink checks for what most often keeps devices apart, on Windows, Linux and macOS, and fixes what it can.
 
 1. On your PC, open **Settings › Connection**.
 2. Next to **Connection Doctor**, click **Check**.
 3. The `Connection Doctor` inspects these things and shows plain-language results with action buttons:
-   - **Windows or Linux Firewall**: Checks whether `nectarlink-desktop` is allowed to receive incoming UDP (QUIC) and mDNS packets (Windows Firewall on Windows, or `ufw` / `firewalld` on Linux). If a firewall rule is missing or blocked, click **Fix** to register the rule (requires Administrator / Polkit approval).
+   - **Windows or Linux Firewall**: Checks whether `nectarlink-desktop` is allowed to receive incoming UDP (QUIC) and mDNS packets (Windows Firewall on Windows, or `ufw` / `firewalld` on Linux). If a firewall rule is missing or blocked, click **Fix** to register the rule (requires Administrator / Polkit approval). On Windows the rule covers private and domain networks, never public ones.
    - **Network Profile and Local Discovery (`Public` vs. `Private` on Windows, `avahi-daemon` on Linux)**: Windows 11 often marks home Wi-Fi networks as **Public** by default, which blocks local device discovery and incoming connections. If your home Wi-Fi is set to **Public**, switch it to **Private** in **Windows Settings › Network & internet › Wi-Fi › `<Your Network>` properties › Network profile type**. On Linux, Connection Doctor also checks that `avahi-daemon` (mDNS), `fusermount3` (phone storage mount), and PipeWire / PulseAudio are available.
    - **Active VPN Interfaces**: Full-tunnel corporate or privacy VPNs often route local subnet traffic (`192.168.x.x` / `10.x.x.x`) into the VPN tunnel so your PC and phone cannot reach each other directly. Enable **Split tunneling** (or "Allow LAN traffic") in your VPN client's settings, or connect your phone over a USB cable (`On USB`), or turn on **Connect over mobile data** on both devices.
    - **Suspected Wi-Fi AP Isolation (Guest / Campus Wi-Fi)**: If your PC can hear your phone's multicast mDNS broadcasts (seen within the last 2 minutes) but every direct QUIC connection attempt times out, your Wi-Fi router has **AP Isolation** (Client Isolation) turned on. AP Isolation is common on hotel, campus, cafe, and "Guest" Wi-Fi networks. To connect on an isolated Wi-Fi network, either switch both devices to your main home Wi-Fi SSID, plug in a USB cable, or turn on **Connect over mobile data** on both devices.
    - **On the phone's hotspot but can't reach it**: When the PC is on the phone's own hotspot, the phone is the router, so AP isolation can't be what keeps them apart, and the Doctor shows **This PC is on `<phone>`'s hotspot but can't reach it** instead. Another network on the PC can get in the way, such as Windows' **Mobile hotspot** sharing the PC's connection. Turn it off, or connect with a USB cable.
    - **Reconnecting turned off**: After **Disconnect** or **Stop reconnecting**, the two stay apart on purpose, and the network isn't what's in the way. If it was used on the PC, the Doctor shows **Not reconnecting to `<phone>`**: select **Reconnect** on Home. If it was used on the phone, the PC still reaches the phone but is turned away, and the Doctor shows **`<phone>` is turning this PC away**: on the phone, tap **Reconnect** for this PC.
+   - **Removed on the other device**: If you removed the PC on the phone (or the phone on the PC) while the two were apart, the other one shows **Removed on `<device>`. Pair again or remove it.** and stops trying to connect. Its settings and history stay until you pair again or remove it there too.
+
+### Pairing says the PC can't be reached
+
+The phone keeps trying for about 25 seconds, by every address in the code and whatever it finds on the network. If nothing answers, it says what that points at, and **Try again** uses the same code, so there's nothing to scan again:
+
+- **This phone isn't on Wi-Fi**, or **on different networks**: tap **Wi-Fi settings** and connect the phone to the PC's network, not its guest network.
+- **This phone can see the PC, but the PC doesn't let it in**: the PC's firewall is in the way. The PC's pairing screen says so too, and **Allow** there fixes it. On Windows this usually means the network is set to **Public**, where NectarLink's firewall rule never lets devices in: if it's your home or work network, **Open settings** there and set it to **Private**.
+- **The PC didn't answer**: check the firewall with the `Connection Doctor`. If it's fine, the router keeps devices apart (AP isolation), or a VPN is in the way. A USB cable works in both cases.
+- **Android asks before an app talks to devices on your network** (Android 17): tap **Allow**.
 
 No shared Wi-Fi at all? Connect the PC to the phone's hotspot or USB tethering. The phone looks for paired PCs there even with only mobile data, and the connection stays between the two devices. On the hotspot, Home on the PC shows **Hotspot** for the phone and the phone shows **On your hotspot** for the PC, not the phone's mobile network; over USB tethering they show **USB network** and **On a USB network**.
 
@@ -45,6 +55,8 @@ Several Android manufacturers add their own proprietary background task killers 
 | **Huawei / Honor (EMUI)** | Open **Phone Manager (or System Optimizer) › App launch**, turn **Off** **Manage automatically** for NectarLink, and keep all three toggles (**Auto-launch**, **Secondary launch**, and **Run in background**) turned **On**. |
 | **Infinix / Tecno / itel (XOS / HiOS / itel OS)** | 1. Open **Android Settings › Apps › NectarLink › Battery** and select **Unrestricted**.<br>2. Open **Android Settings › Battery › Power Consumption Ranking › NectarLink**, and under **Power Consumption Behavior Control** choose **No Restrictions** instead of **Intelligent Management**.<br>3. Turn on **Auto-start** in **Phone Master** if your phone has it (adding a NectarLink widget to your Home screen also keeps it from being frozen). |
 
+If your phone closes NectarLink in the background three times in a week although it's **Unrestricted**, Home on the phone says **Your phone keeps closing NectarLink** and opens the maker's own setting. That's worked out on the phone and sent nowhere.
+
 ### Step 3: Automatic Recovery With `Elevated`
 
 If your phone still closes NectarLink in the background after the battery settings above (common on ColorOS, OxygenOS, and HyperOS), `Elevated` can bring it back for you. While `Elevated` is set up and running (through Wireless debugging, Shizuku, or root) and **Run in the background** is on, its shell helper watches for NectarLink's connection service closing unexpectedly and starts it again, waiting longer each time (5 seconds, 30 seconds, 2 minutes, then every 10 minutes) and stopping after 10 tries in a row so it never drains your battery.
@@ -60,7 +72,7 @@ When you download `Nectarlink-<version>-android.apk` in a mobile browser, Google
 - **If "More details" is shown**: Tap **More details › Install anyway**.
 - **If there is no "Install anyway" button (only "OK")**: Google Play Protect's **Enhanced Fraud Protection**, on in 185 markets including India, automatically blocks browser-sideloaded APKs that declare `READ_SMS`, `BIND_NOTIFICATION_LISTENER_SERVICE`, or `BIND_ACCESSIBILITY_SERVICE` in `AndroidManifest.xml`. To install:
   1. **Option A (On phone)**: Open **Google Play Store**, tap your **profile icon** (top right) › **Play Protect** › **Settings** (gear icon), and temporarily toggle off **Scan apps with Play Protect** (choose **Pause**). Install `Nectarlink-<version>-android.apk`, then turn **Scan apps with Play Protect** back on.
-  2. **Option B (Over USB from PC)**: Connect your phone with USB debugging enabled and run `adb install -r Nectarlink-<version>-android.apk`.
+  2. **Option B (Over USB from PC)**: Open **Settings › Install on a phone** on the PC and connect the phone with a cable. It takes you through USB debugging and installs NectarLink for you.
 
 ### Android 13+ "Restricted Settings" (Grayed-Out Notification or Accessibility Switch)
 
@@ -164,7 +176,16 @@ Windows N and KN editions (for example Windows 11 Pro N or Enterprise N LTSC) co
 
 - By design, a PC cannot turn on your phone's camera silently. Look at your phone and tap the **`<PC>` wants to use your camera** notification (or open NectarLink on your phone and tap **Webcam › Start webcam**).
 
-## 8. Reporting a Problem
+## 8. NectarLink on the PC Says It Can't Open Its Key
+
+Each device has a key of its own, and Windows and macOS keep it locked to your account. When someone else resets your Windows password (with a rescue tool, or from another administrator account), or NectarLink's data folder comes from another computer, the system can't open that key any more, and NectarLink says so instead of starting.
+
+- **Try again** helps if the system was only busy, or if you've just allowed NectarLink to use your Mac's Keychain.
+- **Start with a new key** starts over. Your settings, folders and history stay. Your phones see a new PC, so pair each of them again, and set up unlocking with your phone again if you use it. Copied text and links that were waiting to be sent are dropped.
+
+The old key isn't deleted: it stays in NectarLink's data folder as `identity-<number>.old`.
+
+## 9. Reporting a Problem
 
 On your PC, open **Settings › Help and about** and click **Report a problem** (also at the bottom of the `Connection Doctor`). Pick what it's about, say what happened, and NectarLink adds what helps us find the cause: app and system versions, what the Doctor checked, how features have been doing, recent crashes and the recent activity log. You see the whole report before anything leaves your PC, and you can leave any part out. **Send** files it as an issue for you and tells you its number, with no GitHub account needed; if the PC is offline, it goes out by itself later. **Open on GitHub** opens a new issue with the short parts filled in and copies the report to paste into it. Reports are public on GitHub.
 

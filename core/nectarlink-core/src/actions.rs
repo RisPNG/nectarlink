@@ -277,7 +277,7 @@ pub(crate) async fn wake(
 
     let targets =
         wake_targets(&info, &record.last_addrs, extra_targets, |ip| shared.is_lan_peer_ip(peer, ip));
-    let sock = tokio::net::UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0))
+    let sock = tokio::net::UdpSocket::bind((crate::loopback::any_v4(), 0))
         .await
         .map_err(|e| Error::Network(format!("can't bind Wake-on-LAN UDP socket: {e}")))?;
     if let Err(e) = sock.set_broadcast(true) {
@@ -395,6 +395,11 @@ pub(crate) async fn pc_power(shared: &Arc<Shared>, session: &Session, action: Po
     Ok(())
 }
 
+/// Why a queued link that went out but got no answer failed: it may have
+/// opened, so it isn't sent again on its own. The apps match this text to
+/// show it in the user's language.
+pub(crate) const LINK_NO_ANSWER: &str = "Sent, but the device didn't answer";
+
 pub(crate) fn is_transient_send_error(err: &Error) -> bool {
     matches!(err, Error::Offline | Error::Network(_) | Error::Timeout)
 }
@@ -404,20 +409,33 @@ pub(crate) async fn open_link_on_session(
     session: &Session,
     url: String,
     title_override: Option<String>,
-) -> Result<()> {
+) -> (Result<()>, bool) {
     if !valid_link(&url) {
-        return Err(Error::Internal("not a web or map link".into()));
+        return (Err(Error::Internal("not a web or map link".into())), false);
     }
-    if !shared.offers(&session.peer, LINKS)? {
-        return Err(Error::Unsupported);
+    match shared.offers(&session.peer, LINKS) {
+        Ok(true) => {}
+        Ok(false) => return (Err(Error::Unsupported), false),
+        Err(e) => return (Err(e), false),
     }
     let media_title = title_override.or_else(|| {
         let is_video = crate::handoff::extract_handoff_link(&url)
             .is_some_and(|h| h.kind == crate::handoff::HandoffKind::VideoLink);
         if is_video { shared.players.active_title() } else { None }
     });
-    let env = Envelope::new(types::LINK_OPEN, &LinkOpen { url: url.clone(), title: media_title.clone() })?;
-    session.request(env, crate::session::REQUEST_TIMEOUT).await?.expect(types::OK)?;
+    let link = LinkOpen { url: url.clone(), title: media_title.clone() };
+    let env = match Envelope::new(types::LINK_OPEN, &link) {
+        Ok(env) => env,
+        Err(e) => return (Err(e.into()), false),
+    };
+    let (reply, sent) = session.request_tracked(env, crate::session::REQUEST_TIMEOUT).await;
+    let reply = match reply {
+        Ok(env) => env,
+        Err(e) => return (Err(e), sent),
+    };
+    if let Err(e) = reply.expect(types::OK) {
+        return (Err(e.into()), sent);
+    }
     let (title, detail) = crate::handoff::timeline_link_title_and_detail(&url, media_title.as_deref());
     let _ = shared.record_timeline(crate::timeline::NewTimelineEntry {
         kind: crate::TimelineKind::Link,
@@ -432,7 +450,7 @@ pub(crate) async fn open_link_on_session(
         duration_secs: 0,
         ref_id: None,
     });
-    Ok(())
+    (Ok(()), true)
 }
 
 pub(crate) async fn open_link(shared: &Arc<Shared>, peer: DeviceId, url: String) -> Result<()> {
@@ -452,10 +470,30 @@ pub(crate) async fn open_link(shared: &Arc<Shared>, peer: DeviceId, url: String)
     if !shared.store.has_active_messages_for_peer(&peer).unwrap_or(false)
         && let Some(session) = shared.session(&peer)
     {
+        #[cfg(feature = "test-support")]
+        shared.holds.pass("open_link.send").await;
         match open_link_on_session(shared, &session, url.clone(), media_title.clone()).await {
-            Ok(()) => return Ok(()),
-            Err(e) if !is_transient_send_error(&e) => return Err(e),
-            Err(_) => {}
+            (Ok(()), _) => return Ok(()),
+            // Once the request went out it may already have opened on the peer
+            // even though its answer was lost: fail instead of queueing a
+            // second try.
+            (Err(e), true) => return Err(e),
+            (Err(e), false) if !is_transient_send_error(&e) => return Err(e),
+            (Err(_), false) => {
+                // Never went out on `session`. If a newer session already
+                // replaced it (the same guard `Node::request` uses), try once
+                // on the new one before falling back to the send queue.
+                if let Some(next) = shared.session(&peer)
+                    && !Arc::ptr_eq(&next, &session)
+                {
+                    match open_link_on_session(shared, &next, url.clone(), media_title.clone()).await {
+                        (Ok(()), _) => return Ok(()),
+                        (Err(e), true) => return Err(e),
+                        (Err(e), false) if !is_transient_send_error(&e) => return Err(e),
+                        (Err(_), false) => {}
+                    }
+                }
+            }
         }
     }
 
@@ -569,6 +607,24 @@ pub(crate) async fn task_notify(
     } else {
         Err(Error::Offline)
     }
+}
+
+/// Waits until `peer` may open one more link. A queue that was waiting sends them one
+/// after another, so past the limit each only waits a second for its turn; many at once
+/// run out of time and are turned away.
+async fn wait_for_link_turn(shared: &Shared, peer: DeviceId) -> bool {
+    for _ in 0..10 {
+        let mine = shared.remote.lock().unwrap_or_else(|e| e.into_inner()).allow_noticed(
+            peer,
+            crate::remote::Noticed::Link,
+            Instant::now(),
+        );
+        if mine {
+            return true;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    }
+    false
 }
 
 /// The extra capability a `pc.power` action needs beyond [`POWER`], if any,
@@ -689,6 +745,9 @@ pub(crate) async fn handle(shared: &Arc<Shared>, session: &Arc<Session>, env: &E
                 Envelope::error(ErrorCode::BadMessage, "not a web link")
             } else if !shared.toggle_on(&peer, LINKS_TOGGLE) {
                 Envelope::error(ErrorCode::Denied, "links are off for this device")
+            } else if !wait_for_link_turn(shared, peer).await {
+                tracing::warn!(peer = %peer.short(), "too many links at once");
+                Envelope::error(ErrorCode::Busy, "too many links at once")
             } else {
                 let platform = shared.platform.clone();
                 let url_for_open = url.clone();

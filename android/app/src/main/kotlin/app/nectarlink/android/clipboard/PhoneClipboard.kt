@@ -203,18 +203,11 @@ object PhoneClipboard {
                 } else {
                     val item = clip.getItemAt(choice.index)
                     val cs = item.text
-                    val html = item.htmlText?.takeIf(String::isNotBlank) ?: run {
-                        if (cs is android.text.Spanned &&
-                            cs.getSpans(0, cs.length, android.text.style.CharacterStyle::class.java).isNotEmpty()
-                        ) {
-                            android.text.Html.toHtml(cs, android.text.Html.TO_HTML_PARAGRAPH_LINES_CONSECUTIVE)
-                                .takeIf(String::isNotBlank)
-                        } else if (clip.description?.label == "host clipboard" && isRecentEcho(choice.text)) {
-                            lastWrittenHtml
-                        } else {
-                            null
+                    val html = item.htmlText?.takeIf(String::isNotBlank)
+                        ?: styledHtml(cs)
+                        ?: lastWrittenHtml.takeIf {
+                            clip.description?.label == "host clipboard" && isRecentEcho(choice.text)
                         }
-                    }
                     Read.Text(choice.text, html)
                 }
             }
@@ -347,7 +340,6 @@ object PhoneClipboard {
             .apply()
     }
 
-    /** Puts text (and optional HTML) a PC sent on the clipboard. */
     /** Whether what password managers mark sensitive also goes to PCs. */
     fun syncPasswords(context: Context): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(SYNC_PASSWORDS, false)
@@ -406,6 +398,7 @@ object PhoneClipboard {
         }
     }
 
+    /** Puts text (and optional HTML) a PC sent on the clipboard. */
     fun write(context: Context, text: String, html: String? = null): Boolean = runCatching {
         appContext = context.applicationContext
         val cleanHtml = html?.takeIf(String::isNotBlank)
@@ -446,12 +439,8 @@ object PhoneClipboard {
      * Puts an image a PC sent on the clipboard: kept in the app's bounded cache and
      * shared through its FileProvider, so the app that pastes (or a notification Save
      * action) can read it. Older cached images are pruned past [ClipboardSaver.MAX_CACHE_FILES]
-     * or [ClipboardSaver.MAX_CACHE_BYTES].
+     * or [ClipboardSaver.MAX_CACHE_BYTES]. Returns the cached file, or null when that failed.
      */
-    fun writeImage(context: Context, mime: String, bytes: ByteArray): Boolean =
-        writeImageFile(context, mime, bytes) != null
-
-    /** Same as [writeImage], returning the cached file on success. */
     internal fun writeImageFile(context: Context, mime: String, bytes: ByteArray): File? = runCatching {
         appContext = context.applicationContext
         val dir = File(context.cacheDir, IMAGE_DIR).apply { mkdirs() }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.nectarlink.android.ui.walkthrough
 
+import androidx.compose.ui.unit.dp
 import app.nectarlink.android.core.CoreState
 import app.nectarlink.android.ui.guide.FeatureArea
 import app.nectarlink.android.ui.guide.FeatureLiveBadge
@@ -36,6 +37,23 @@ class WalkthroughStateTest {
         }
         assertEquals(WalkthroughStep.Welcome, WalkthroughStep.fromIndex(-1))
         assertEquals(WalkthroughStep.Done, WalkthroughStep.fromIndex(99))
+    }
+
+    @Test
+    fun thePictureLeavesRoomForTheStep() {
+        assertEquals(StagePlace.TOP, stagePlace(411.dp, 891.dp, 1f))
+        assertEquals(StagePlace.BESIDE, stagePlace(891.dp, 411.dp, 1f))
+        // Split screen, or text twice as large: the step gets it all.
+        assertEquals(StagePlace.NONE, stagePlace(411.dp, 430.dp, 1f))
+        assertEquals(StagePlace.NONE, stagePlace(411.dp, 891.dp, 2f))
+        assertEquals(StagePlace.TOP, stagePlace(1280.dp, 800.dp, 1f))
+    }
+
+    @Test
+    fun nothingFadesAtTheTop() {
+        assertEquals(0f, fadeHeight(0f, 60f))
+        assertEquals(12f, fadeHeight(12f, 60f))
+        assertEquals(60f, fadeHeight(500f, 60f))
     }
 
     @Test
@@ -154,14 +172,16 @@ class WalkthroughStateTest {
             assertFalse("$context contains en dash: $text", text.contains('\u2013'))
             assertFalse("$context contains exclamation mark: $text", text.contains('!'))
             assertFalse("$context contains ASCII arrow: $text", text.contains("->"))
+            // What Windows calls its setting.
+            val ours = text.replace("Wake on Magic Packet", "")
             for (word in bannedWords) {
                 val pattern = Regex("\\b${Regex.escape(word)}\\b", RegexOption.IGNORE_CASE)
-                assertFalse("$context contains banned word '$word': $text", pattern.containsMatchIn(text))
+                assertFalse("$context contains banned word '$word': $text", pattern.containsMatchIn(ours))
             }
         }
 
         for (step in WalkthroughStep.entries) {
-            assertCleanCopy("WalkthroughStep.${step.name}", step.title)
+            assertNotEquals(0, step.titleRes)
         }
         for (area in FeatureArea.entries) {
             assertNotEquals(0, area.labelRes)
@@ -199,61 +219,59 @@ class WalkthroughStateTest {
             File("app/src/main/res/values/strings.xml"),
             File("android/app/src/main/res/values/strings.xml"),
         )
-        val stringsXml = stringsXmlCandidates.firstOrNull { it.exists() }
-        if (stringsXml != null) {
-            val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(stringsXml)
-            val nodeList = doc.getElementsByTagName("string")
-            val stringMap = mutableMapOf<String, String>()
-            for (i in 0 until nodeList.length) {
-                val node = nodeList.item(i)
-                val name = node.attributes?.getNamedItem("name")?.nodeValue ?: continue
-                val value = node.textContent ?: ""
-                stringMap[name] = value
-                if (name.startsWith("walkthrough_") || name.startsWith("guide_")) {
-                    assertCleanCopy("strings.xml[$name]", value)
-                }
-                if (name.endsWith("_needs") && name.startsWith("guide_")) {
-                    assertFalse(
-                        "strings.xml[$name] should not list baseline Standard power level: $value",
-                        value.contains("Standard power level", ignoreCase = true),
-                    )
-                }
+        val stringsXml = checkNotNull(stringsXmlCandidates.firstOrNull { it.exists() }) { "no strings.xml to check" }
+        val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(stringsXml)
+        val nodeList = doc.getElementsByTagName("string")
+        val stringMap = mutableMapOf<String, String>()
+        for (i in 0 until nodeList.length) {
+            val node = nodeList.item(i)
+            val name = node.attributes?.getNamedItem("name")?.nodeValue ?: continue
+            val value = node.textContent ?: ""
+            stringMap[name] = value
+            if (name.startsWith("walkthrough_") || name.startsWith("guide_")) {
+                assertCleanCopy("strings.xml[$name]", value)
             }
-
-            val expectedTitles = listOf(
-                "Notifications",
-                "Clipboard",
-                "Send files",
-                "Send queue",
-                "Now playing",
-                "Messages",
-                "Calls",
-                "Photos",
-                "Screen mirroring",
-                "App streams",
-                "Phone as webcam",
-                "Continuity camera",
-                "Voice recorder",
-                "Control PC",
-                "Deck",
-                "Desk Mode",
-                "Quick actions",
-                "Browse PC files",
-                "Wake PC",
-                "Elevated",
-                "Assist",
-                "Connection Doctor",
-            )
-            val actualGuideTitles = stringMap
-                .filterKeys { it.startsWith("guide_") && it.endsWith("_title") }
-                .values
-                .toSet()
-            for (expected in expectedTitles) {
-                assertTrue(
-                    "Missing exact in-app feature title '$expected' in guide_*_title strings",
-                    expected in actualGuideTitles,
+            if (name.endsWith("_needs") && name.startsWith("guide_")) {
+                assertFalse(
+                    "strings.xml[$name] should not list baseline Standard power level: $value",
+                    value.contains("Standard power level", ignoreCase = true),
                 )
             }
+        }
+
+        val expectedTitles = listOf(
+            "Notifications",
+            "Clipboard",
+            "Send files",
+            "Waiting to send",
+            "Now playing",
+            "Messages",
+            "Calls",
+            "Photos",
+            "Screen mirroring",
+            "Apps",
+            "Phone as webcam",
+            "Take photo and Scan document",
+            "Voice recorder",
+            "Control PC",
+            "Deck",
+            "Desk Mode",
+            "Quick actions",
+            "PC files",
+            "Wake PC",
+            "Elevated",
+            "Assist",
+            "Connection Doctor",
+        )
+        val actualGuideTitles = stringMap
+            .filterKeys { it.startsWith("guide_") && it.endsWith("_title") }
+            .values
+            .toSet()
+        for (expected in expectedTitles) {
+            assertTrue(
+                "Missing exact in-app feature title '$expected' in guide_*_title strings",
+                expected in actualGuideTitles,
+            )
         }
     }
 
@@ -311,10 +329,10 @@ class WalkthroughStateTest {
         assertNull(quickToggles.evaluateFixAction(fullRomState))
         assertEquals(FeatureLiveBadge.ConnectPcToCheck, appWindows.evaluateBadge(fullRomState))
 
-        val withElevated = FeaturesGuideCatalog.filter(FeatureArea.All, "", includeElevated = !fullRomState.hideElevated)
+        val withElevated = FeaturesGuideCatalog.offered(includeElevated = !fullRomState.hideElevated)
         assertFalse(withElevated.any { it.id == "elevated_mode" })
 
-        val withoutFullCaps = FeaturesGuideCatalog.filter(FeatureArea.All, "", includeElevated = !missingVirtualDisplay.hideElevated)
+        val withoutFullCaps = FeaturesGuideCatalog.offered(includeElevated = !missingVirtualDisplay.hideElevated)
         assertTrue(withoutFullCaps.any { it.id == "elevated_mode" })
     }
 }

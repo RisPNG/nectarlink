@@ -5,16 +5,22 @@ import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Process
+import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.core.content.IntentCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import app.nectarlink.android.NectarlinkApplication
 import app.nectarlink.android.R
@@ -22,8 +28,9 @@ import app.nectarlink.android.core.CoreStatus
 import app.nectarlink.android.core.Device
 import app.nectarlink.android.elevated.Elevated
 import app.nectarlink.android.files.OutgoingFiles
+import app.nectarlink.android.ui.Preferences
 import app.nectarlink.android.ui.finishOverlay
-import app.nectarlink.android.ui.systemDialog
+import app.nectarlink.android.ui.theme.NectarlinkTheme
 import java.security.MessageDigest
 import java.security.SecureRandom
 import kotlinx.coroutines.CoroutineScope
@@ -44,7 +51,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  * Files go the moment they're shared. A shared link, map location or text
  * asks first, showing what goes where: any app can open this screen, not only
  * the share sheet, and those open a page or replace the PC's clipboard. With
- * several PCs online, the user picks one, which is asking too. File progress
+ * several PCs online, the user picks one in the same sheet. File progress
  * and the confirmation are notifications.
  */
 class SendActivity : ComponentActivity() {
@@ -56,7 +63,7 @@ class SendActivity : ComponentActivity() {
         if (uris.isNullOrEmpty()) {
             closeActivity()
         } else {
-            runWhenCoreReady { sendFiles(uris, handoff = false) }
+            runWhenCoreReady { sendFiles(uris, fromApp = false) }
         }
     }
 
@@ -67,7 +74,7 @@ class SendActivity : ComponentActivity() {
     }
 
     private sealed interface SharePayload {
-        data class Files(val uris: List<Uri>, val handoff: Boolean) : SharePayload
+        data class Files(val uris: List<Uri>) : SharePayload
 
         data class Link(val url: String, val text: String) : SharePayload
 
@@ -98,6 +105,12 @@ class SendActivity : ComponentActivity() {
             return
         }
         val payload = parseSharePayload(intent)
+        if (payload == null && isEmptySendToPc(intent)) {
+            // A PC tapped in the app icon's menu: nothing to share yet, so pick files for it.
+            (application as NectarlinkApplication).core.start()
+            if (savedInstanceState == null) pickFilesLauncher.launch(arrayOf("*/*"))
+            return
+        }
         if (payload == null) {
             val msg = if (intent.action == Intent.ACTION_SEND_MULTIPLE) {
                 getString(R.string.transfer_nothing)
@@ -110,6 +123,10 @@ class SendActivity : ComponentActivity() {
 
         runWhenCoreReady { dispatchImmediate(payload) }
     }
+
+    private fun isEmptySendToPc(intent: Intent): Boolean =
+        intent.action == Intent.ACTION_SEND && !intent.getStringExtra(EXTRA_PC_ID).isNullOrBlank() &&
+            !intent.hasExtra(Intent.EXTRA_STREAM) && !intent.hasExtra(Intent.EXTRA_TEXT)
 
     private fun isTrustedInternalCall(intent: Intent): Boolean {
         if (!isValidInternalToken(internalToken(this), intent.getStringExtra(EXTRA_INTERNAL_TOKEN))) {
@@ -185,7 +202,7 @@ class SendActivity : ComponentActivity() {
             val html = intent.getStringExtra(Intent.EXTRA_HTML_TEXT)?.takeIf(String::isNotBlank)
             val link = text?.let(::handoffUrl)
             when {
-                validStreams.isNotEmpty() -> SharePayload.Files(uris = validStreams, handoff = true)
+                validStreams.isNotEmpty() -> SharePayload.Files(uris = validStreams)
                 stream != null -> null
                 !text.isNullOrBlank() && link != null -> SharePayload.Link(url = link, text = text)
                 !text.isNullOrBlank() -> SharePayload.Text(text = text, html = html)
@@ -198,7 +215,7 @@ class SendActivity : ComponentActivity() {
             if (validStreams.isEmpty()) {
                 null
             } else {
-                SharePayload.Files(uris = validStreams, handoff = false)
+                SharePayload.Files(uris = validStreams)
             }
         }
         else -> null
@@ -235,28 +252,44 @@ class SendActivity : ComponentActivity() {
 
     private fun dispatchImmediate(payload: SharePayload) {
         when (payload) {
-            is SharePayload.Files -> sendFiles(payload.uris, payload.handoff)
+            is SharePayload.Files -> sendFiles(payload.uris, fromApp = true)
             is SharePayload.Link -> sendLink(payload.url, payload.text)
             is SharePayload.Text -> confirmText(payload.text, payload.html)
         }
     }
 
-    /**
-     * Asks before [onConfirm] sends: the dialog shows [preview], what the share
-     * holds, and the title says where it goes. Cancel sends nothing.
-     */
-    private fun confirm(title: String, preview: String, action: Int, onConfirm: () -> Unit) {
+    /** What's asked now, or null while something is on its way or there was nothing to ask. */
+    private var asking by mutableStateOf<ShareAsk?>(null)
+    private var sheetSet = false
+
+    /** Shows [ask] in a sheet. A tap on a device there sends; closing it sends nothing. */
+    private fun ask(ask: ShareAsk) {
         sent = true
-        systemDialog()
-            .setTitle(title)
-            .setMessage(sharePreview(preview))
-            .setPositiveButton(action) { _, _ -> onConfirm() }
-            .setNegativeButton(R.string.action_cancel) { _, _ -> closeActivity() }
-            .setOnCancelListener { closeActivity() }
-            .show()
+        asking = ask.copy(
+            preview = ask.preview?.let(::sharePreview),
+            onPick = { device ->
+                asking = null
+                ask.onPick(device)
+            },
+        )
+        if (sheetSet) return
+        sheetSet = true
+        enableEdgeToEdge()
+        // The translucent theme is older than see-through bars: without this the status bar is a black strip.
+        window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
+        val preferences = Preferences(this)
+        setContent {
+            val appearance by preferences.appearance.collectAsStateWithLifecycle()
+            NectarlinkTheme(appearance = appearance) {
+                asking?.let { SendSheet(it, onDismiss = ::closeActivity) }
+            }
+        }
     }
 
-    /** Shared text goes to the PCs' clipboards once the user says so. */
+    /**
+     * Shared text goes to a PC's clipboard once the user says so. With several PCs they pick
+     * one, or all of them.
+     */
     private fun confirmText(text: String, html: String?) {
         val core = (application as NectarlinkApplication).core
         val explicit = targetPcId()
@@ -270,19 +303,32 @@ class SendActivity : ComponentActivity() {
             finishWith(getString(R.string.clip_no_pc))
             return
         }
-        confirm(
-            getString(R.string.share_confirm_text, targets.joinToString(", ") { it.name }),
-            text,
-            R.string.share_confirm_send,
-        ) { send(text, html) }
+        ask(
+            ShareAsk(
+                title = targets.singleOrNull()?.let { getString(R.string.share_confirm_text, it.name) } ?: getString(R.string.share_pick_text),
+                preview = text,
+                action = getString(R.string.share_confirm_send),
+                targets = targets,
+                toAll = targets.size > 1,
+                onPick = { device -> send(text, html, device?.id) },
+            ),
+        )
     }
 
-    /** A link opens on [pc] once the user says so. */
-    private fun confirmLink(pc: Device, url: String) {
+    /** A link opens on one of [pcs] once the user says so. */
+    private fun confirmLink(pcs: List<Device>, url: String) {
         val core = (application as NectarlinkApplication).core
-        confirm(getString(R.string.share_confirm_link, pc.name), url, R.string.clip_action_open) {
-            scope.launch { finishWith(core.openLinkOnPc(pc.id, url)) }
-        }
+        ask(
+            ShareAsk(
+                title = pcs.singleOrNull()?.let { getString(R.string.share_confirm_link, it.name) } ?: getString(R.string.link_pick_pc),
+                preview = url,
+                action = getString(R.string.clip_action_open),
+                targets = pcs,
+                onPick = { device ->
+                    if (device == null) closeActivity() else scope.launch { finishWith(core.openLinkOnPc(device.id, url)) }
+                },
+            ),
+        )
     }
 
     private fun targetPcId(): String? {
@@ -295,25 +341,32 @@ class SendActivity : ComponentActivity() {
         return null
     }
 
-    /** Files go to one PC: the connected one, or the one the user picks (queueing if offline). */
-    private fun sendFiles(uris: List<Uri>, handoff: Boolean = false) {
+    /**
+     * Files go to one PC: the connected one, or the one the user picks (queueing if offline).
+     * [fromApp]: another app handed them over, so the PC only saves them.
+     */
+    private fun sendFiles(uris: List<Uri>, fromApp: Boolean) {
         sent = true
         val core = (application as NectarlinkApplication).core
         val chosen = targetPcId()?.let { core.state.value.device(it) }
         if (chosen != null) {
-            sendFilesTo(chosen, uris, handoff)
+            sendFilesTo(chosen, uris, fromApp)
             return
         }
         val allPcs = core.state.value.devices
         val pcs = allPcs.filter { it.online }.ifEmpty { allPcs }
         when (pcs.size) {
             0 -> finishWith(getString(R.string.clip_no_pc))
-            1 -> sendFilesTo(pcs[0], uris, handoff)
-            else -> systemDialog()
-                .setTitle(R.string.transfer_pick_pc)
-                .setItems(pcs.map { it.name }.toTypedArray()) { _, which -> sendFilesTo(pcs[which], uris, handoff) }
-                .setOnCancelListener { closeActivity() }
-                .show()
+            1 -> sendFilesTo(pcs[0], uris, fromApp)
+            else -> ask(
+                ShareAsk(
+                    title = getString(R.string.transfer_pick_pc),
+                    preview = null,
+                    action = getString(R.string.share_confirm_send),
+                    targets = pcs,
+                    onPick = { pc -> if (pc == null) closeActivity() else sendFilesTo(pc, uris, fromApp) },
+                ),
+            )
         }
     }
 
@@ -324,7 +377,7 @@ class SendActivity : ComponentActivity() {
      * share. A connected PC's progress and the confirmation show as
      * notifications; an offline one queues, and says so.
      */
-    private fun sendFilesTo(pc: Device, uris: List<Uri>, handoff: Boolean) {
+    private fun sendFilesTo(pc: Device, uris: List<Uri>, fromApp: Boolean) {
         val core = (application as NectarlinkApplication).core
         val close = {
             if (!isFinishing && !isDestroyed) {
@@ -337,7 +390,7 @@ class SendActivity : ComponentActivity() {
             delay(OPEN_WAIT_MS)
             close()
         }
-        core.sendFiles(pc.id, uris, handoff, showOfflineToast = true) { runOnUiThread(close) }
+        core.sendFiles(pc.id, uris, fromApp, showOfflineToast = true) { runOnUiThread(close) }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -365,7 +418,7 @@ class SendActivity : ComponentActivity() {
             val pc = core.state.value.device(chosenPcId)
             if (pc != null) {
                 if (!pc.online || pc.has("device.links_to_pc")) {
-                    confirmLink(pc, url)
+                    confirmLink(listOf(pc), url)
                 } else {
                     confirmText(text, null)
                 }
@@ -376,24 +429,11 @@ class SendActivity : ComponentActivity() {
         val pcs = onlineLinkPcs.ifEmpty {
             if (core.state.value.devices.none { it.online }) core.state.value.devices else emptyList()
         }
-        when (pcs.size) {
-            0 -> confirmText(text, null)
-            1 -> confirmLink(pcs[0], url)
-            // Picking the PC is the user's step here.
-            else -> systemDialog()
-                .setTitle(R.string.link_pick_pc)
-                .setItems(pcs.map { it.name }.toTypedArray()) { _, which ->
-                    scope.launch { finishWith(core.openLinkOnPc(pcs[which].id, url)) }
-                }
-                .setOnCancelListener { closeActivity() }
-                .show()
-        }
+        if (pcs.isEmpty()) confirmText(text, null) else confirmLink(pcs, url)
     }
 
-    private fun send(text: String, html: String? = null) {
-        sent = true
+    private fun send(text: String, html: String?, pcId: String?) {
         val core = (application as NectarlinkApplication).core
-        val pcId = targetPcId()
         scope.launch { finishWith(core.sendClipboard(text, pcId, html)) }
     }
 

@@ -12,7 +12,7 @@ use std::{
 };
 
 use cxx_qt::{CxxQtType, Threading};
-use cxx_qt_lib::{QByteArray, QHash, QHashPair_i32_QByteArray, QList, QModelIndex, QString, QUrl, QVariant};
+use cxx_qt_lib::{QByteArray, QHash, QHashPair_i32_QByteArray, QModelIndex, QString, QUrl, QVariant};
 use nectarlink_core::{DeviceId, LinkState, TimelineEntry, TimelineKind, TimelineQuery};
 use serde_json::json;
 
@@ -132,7 +132,7 @@ pub mod qobject {
         /// Opens an attachment's file.
         #[qinvokable]
         fn open_attachment(self: &ChatModel, entry_id: &QString);
-        /// Shows an attachment's file in File Explorer.
+        /// Shows an attachment's file in the file manager.
         #[qinvokable]
         fn show_attachment_in_folder(self: &ChatModel, entry_id: &QString);
         /// The chat's pictures shown in place, oldest first, as JSON
@@ -164,7 +164,7 @@ pub mod qobject {
 
         /// A note couldn't be sent: its text, to put back in the box.
         #[qsignal]
-        fn send_failed(self: Pin<&mut ChatModel>, text: QString);
+        fn send_failed(self: Pin<&mut ChatModel>, device: QString, text: QString);
     }
 
     impl cxx_qt::Threading for ChatModel {}
@@ -327,6 +327,21 @@ impl cxx_qt::Initialize for qobject::ChatModel {
     }
 }
 
+/// A chat as read from the database, with a look at the files it names.
+#[derive(Default)]
+struct Loaded {
+    rows: Vec<Row>,
+    has_notes: bool,
+    has_more: bool,
+}
+
+impl Loaded {
+    fn read(node: &nectarlink_core::Node, peer: DeviceId, limit: u32) -> Loaded {
+        let (entries, has_more) = read_chat(node, peer, limit);
+        Loaded { rows: build_rows(&entries), has_notes: node.has_chat_notes(peer).unwrap_or(false), has_more }
+    }
+}
+
 impl qobject::ChatModel {
     fn peer(&self) -> Option<DeviceId> {
         super::parse_device(&self.device)
@@ -335,10 +350,41 @@ impl qobject::ChatModel {
     fn device_switched(mut self: Pin<&mut Self>) {
         self.as_mut().rust_mut().limit = PAGE_SIZE;
         chat::set_shown(self.peer());
-        self.refresh();
+        self.reload();
     }
 
+    /// Something changed: reads the chat again away from the GUI thread. What
+    /// the user asks for themselves ([`Self::reload`]) is shown at once.
     fn refresh(mut self: Pin<&mut Self>) {
+        static READS: crate::worker::Latest = crate::worker::Latest::new("chat-read");
+        self.as_mut().refresh_device();
+        let (Some(peer), Some(node)) = (self.peer(), core_host::node()) else { return self.reload() };
+        let limit = self.limit;
+        let qt = self.qt_thread();
+        READS.ask(
+            move || Loaded::read(&node, peer, limit),
+            move |loaded| {
+                let _ = qt.queue(move |model| {
+                    // Another chat was opened, or more of it, meanwhile.
+                    if model.peer() == Some(peer) && model.limit == limit {
+                        model.show(loaded);
+                    }
+                });
+            },
+        );
+    }
+
+    fn reload(mut self: Pin<&mut Self>) {
+        self.as_mut().refresh_device();
+        let loaded = match (self.peer(), core_host::node()) {
+            (Some(peer), Some(node)) => Loaded::read(&node, peer, self.limit),
+            _ => Loaded::default(),
+        };
+        self.show(loaded);
+    }
+
+    /// The device's name and what it can do now, which take no database.
+    fn refresh_device(mut self: Pin<&mut Self>) {
         // Never negative: QML reads it as `revision >= 0`.
         let revision = self.revision.checked_add(1).unwrap_or(0);
         self.as_mut().set_revision(revision);
@@ -358,19 +404,13 @@ impl qobject::ChatModel {
         };
         self.as_mut().set_device_name(QString::from(&name));
         self.as_mut().set_online(online);
-        self.as_mut().set_supported(supported);
-        let has_notes = match (peer, &node) {
-            (Some(peer), Some(node)) => node.has_chat_notes(peer).unwrap_or(false),
-            _ => false,
-        };
-        self.as_mut().set_has_notes(has_notes);
+        self.set_supported(supported);
+    }
 
-        let (entries, has_more) = match (peer, &node) {
-            (Some(id), Some(node)) => read_chat(node, id, self.limit),
-            _ => (Vec::new(), false),
-        };
+    fn show(mut self: Pin<&mut Self>, loaded: Loaded) {
+        let Loaded { rows: new, has_notes, has_more } = loaded;
+        self.as_mut().set_has_notes(has_notes);
         self.as_mut().set_has_more(has_more);
-        let new = build_rows(&entries);
         let root = QModelIndex::default();
         for edit in diff(&self.rows, &new, |r| r.entry.id) {
             match edit {
@@ -393,9 +433,12 @@ impl qobject::ChatModel {
                     }
                 }
                 Edit::Change(row) => {
+                    let (old, now) = (&self.rows[row], &new[row]);
+                    let roles =
+                        super::changed_roles(ROLES, USER_ROLE, |r| (role_value(old, r), role_value(now, r)));
                     self.as_mut().rust_mut().rows[row] = new[row].clone();
                     let index = self.index(row as i32, 0, &root);
-                    self.as_mut().data_changed(&index, &index, &QList::default());
+                    self.as_mut().data_changed(&index, &index, &roles);
                 }
             }
         }
@@ -411,11 +454,13 @@ impl qobject::ChatModel {
         }
         self.as_mut().set_sending(true);
         let qt = self.qt_thread();
+        // The device it was for: another may be shown by the time it fails.
+        let device = peer.to_string();
         chat::send(peer, text, move |failed| {
             let _ = qt.queue(move |mut object| {
                 object.as_mut().set_sending(false);
                 if let Some(text) = failed {
-                    object.send_failed(QString::from(&text));
+                    object.send_failed(QString::from(&device), QString::from(&text));
                 }
             });
         });
@@ -441,7 +486,7 @@ impl qobject::ChatModel {
             return false;
         }
         self.as_mut().rust_mut().limit = PAGE_SIZE;
-        self.refresh();
+        self.reload();
         true
     }
 
@@ -451,7 +496,7 @@ impl qobject::ChatModel {
         }
         let limit = self.limit.saturating_add(PAGE_SIZE);
         self.as_mut().rust_mut().limit = limit;
-        self.refresh();
+        self.reload();
     }
 
     pub fn open_attachment(&self, entry_id: &QString) {
@@ -647,7 +692,6 @@ mod tests {
             duration_secs: 0,
             ref_id: ref_id.map(Into::into),
             clip_available: false,
-            image_data_url: None,
         }
     }
 
@@ -687,7 +731,7 @@ mod tests {
     fn files_photos_and_recordings_sit_among_the_notes_in_time_order() {
         let dir = tempfile::tempdir().unwrap();
         let photo = dir.path().join("beach.png");
-        std::fs::write(&photo, b"png").unwrap();
+        std::fs::write(&photo, b"\x89PNG\r\n\x1a\n").unwrap();
         let photo = photo.to_string_lossy().into_owned();
         let (entries, has_more) = newest_first(
             vec![
@@ -764,17 +808,19 @@ mod tests {
     #[test]
     fn pictures_and_videos_are_told_apart_by_their_names() {
         let dir = tempfile::tempdir().unwrap();
-        let file = |name: &str| {
+        let save = |name: &str, content: &[u8]| {
             let path = dir.path().join(name);
-            std::fs::write(&path, b"x").unwrap();
+            std::fs::write(&path, content).unwrap();
             path.to_string_lossy().into_owned()
         };
+        let file = |name: &str| save(name, b"\xff\xd8\xff\xe0");
         let media =
             |target: &str| timeline::attachment(&sent(1, TimelineKind::File, 100, true, target)).media;
         assert_eq!(media(&file("IMG_1.JPG")), "image");
         assert_eq!(media(&file("clip.webp")), "image");
         assert_eq!(media(&file("trip.mp4")), "video");
         assert_eq!(media(&file("VID_2.MOV")), "video");
+        assert_eq!(media(&save("note.jpg", b"<svg/>")), "", "a picture by name only is a file");
         assert_eq!(media(&file("report.pdf")), "", "other files open in their own app");
         assert_eq!(media(&file("photo.heic")), "", "Qt can't draw HEIC");
         let two = format!("{}\n{}", file("a.jpg"), file("b.jpg"));

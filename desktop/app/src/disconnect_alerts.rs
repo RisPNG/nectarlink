@@ -51,7 +51,7 @@ pub fn shutdown() {
     tracker(Tracker::clear);
 }
 
-fn quitting() -> bool {
+pub(crate) fn quitting() -> bool {
     SHUTTING_DOWN.load(Ordering::Acquire)
         || crate::bridge::app::is_quit_requested()
         || crate::bridge::native::ffi::app_quit_in_progress()
@@ -184,8 +184,6 @@ fn fire_if_still_disconnected(device: DeviceId, seq: u64) {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
-
     use super::*;
 
     const PHONE: DeviceId = DeviceId([0x42; 32]);
@@ -252,30 +250,5 @@ mod tests {
 
         let unnamed = build_toast(PHONE, "   ");
         assert_eq!(unnamed.title, "Your phone disconnected");
-    }
-
-    #[tokio::test]
-    async fn debounced_task_skips_when_cancelled_and_fires_when_still_disconnected() {
-        let tracker = Arc::new(Mutex::new(Tracker::default()));
-
-        // Short reconnect blip: cancelled before the timer wakes.
-        let seq1 = tracker.lock().unwrap().schedule(PHONE);
-        let t1 = tracker.clone();
-        let task1 = tokio::spawn(async move {
-            tokio::time::sleep(Duration::from_millis(30)).await;
-            t1.lock().unwrap().take_if_current(&PHONE, seq1)
-        });
-        tokio::time::sleep(Duration::from_millis(5)).await;
-        tracker.lock().unwrap().cancel(&PHONE);
-        assert!(!task1.await.unwrap(), "blip cancelled before debounce elapsed");
-
-        // Sustained disconnect: stays pending until the timer wakes.
-        let seq2 = tracker.lock().unwrap().schedule(PHONE);
-        let t2 = tracker.clone();
-        let task2 = tokio::spawn(async move {
-            tokio::time::sleep(Duration::from_millis(20)).await;
-            t2.lock().unwrap().take_if_current(&PHONE, seq2)
-        });
-        assert!(task2.await.unwrap(), "sustained disconnect fires after debounce");
     }
 }

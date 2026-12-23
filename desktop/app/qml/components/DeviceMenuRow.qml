@@ -31,6 +31,7 @@ Item {
     activeFocusOnTab: true
     Accessible.role: Accessible.MenuItem
     Accessible.name: name + (online ? "" : ", " + qsTr("offline"))
+        + (battery.shown ? ", " + battery.description : "")
         + (waiting > 0 ? ", " + qsTr("%n new", "", waiting) : "")
     Accessible.checked: selected
     Accessible.onPressAction: row.picked()
@@ -60,7 +61,7 @@ Item {
     MouseArea {
         anchors.fill: parent
         acceptedButtons: Qt.LeftButton | Qt.RightButton
-        cursorShape: Qt.PointingHandCursor
+        cursorShape: Theme.controlCursor
         onClicked: (event) => {
             if (event.button === Qt.RightButton)
                 row.menuRequested(event.x, event.y, false)
@@ -110,7 +111,7 @@ Item {
     IconButton {
         id: pinButton
         objectName: "devicePin"
-        anchors.right: status.left
+        anchors.right: battery.shown ? battery.left : status.left
         anchors.rightMargin: 4
         anchors.verticalCenter: parent.verticalCenter
         iconPath: Icons.pin
@@ -126,6 +127,15 @@ Item {
         opacity: !enabled ? 0 : (row.pinned || rowHover.hovered || row.activeFocus || activeFocus ? 1 : 0)
         onActiveFocusChanged: if (activeFocus) row.focused()
         onClicked: row.pinToggled()
+    }
+    // Every device's battery in one place, pinned or not (#1019).
+    BatteryMark {
+        id: battery
+        objectName: "deviceMenuBattery"
+        anchors.right: status.left
+        anchors.rightMargin: 8
+        anchors.verticalCenter: parent.verticalCenter
+        deviceRow: row.deviceRow
     }
     StatusDot {
         id: status

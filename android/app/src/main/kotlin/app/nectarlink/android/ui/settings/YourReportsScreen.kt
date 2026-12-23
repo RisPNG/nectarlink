@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.nectarlink.android.ui.settings
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,24 +10,30 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
+import androidx.compose.runtime.derivedStateOf
+import app.nectarlink.android.ui.kit.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import app.nectarlink.android.ui.kit.PAGE_MAX_WIDTH
+import app.nectarlink.android.ui.kit.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,6 +71,8 @@ fun YourReportsScreen(
     // Answers by report; null once GitHub couldn't be reached.
     val threads = remember { mutableStateMapOf<String, List<ReportAnswer>?>() }
     var loading by remember { mutableStateOf(false) }
+    // Replies being written, by report: kept when Android makes the screen again.
+    var drafts by rememberSaveable { mutableStateOf<Map<String, String>>(emptyMap()) }
 
     fun load() {
         if (loading) return
@@ -83,49 +89,54 @@ fun YourReportsScreen(
     }
     LaunchedEffect(Unit) { load() }
 
-    BackHandler { onBack() }
-
+    val scroll = rememberScrollState()
+    val lifted by remember { derivedStateOf { scroll.value > 0 } }
     Column(
-        modifier = modifier
-            .fillMaxSize()
-            .windowInsetsPadding(WindowInsets.safeDrawing)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            TextButton(onClick = onBack, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
-                Text(stringResource(R.string.report_back))
-            }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(
-                stringResource(R.string.your_reports_title),
-                style = MaterialTheme.typography.headlineMedium,
-                modifier = Modifier.weight(1f),
-            )
-            if (loading) {
-                CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.padding(4.dp))
-            } else {
-                TextButton(onClick = ::load) { Text(stringResource(R.string.your_reports_check)) }
-            }
-        }
-        Text(
-            stringResource(R.string.your_reports_intro),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        SettingsTopBar(
+            title = stringResource(R.string.your_reports_title),
+            onBack = onBack,
+            lifted = lifted,
+            actions = {
+                if (loading) {
+                    CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.padding(horizontal = 12.dp).size(24.dp))
+                } else {
+                    TextButton(onClick = ::load) { Text(stringResource(R.string.your_reports_check)) }
+                }
+            },
         )
-        if (!loading && conversations.isEmpty()) {
-            Text(stringResource(R.string.your_reports_none), style = MaterialTheme.typography.bodyLarge)
-        }
-        conversations.forEach { conversation ->
-            Conversation(
-                conversation = conversation,
-                answers = threads[conversation.rid],
-                loaded = threads.containsKey(conversation.rid),
-                focused = conversation.rid == focusRid,
-                onSent = ::load,
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .widthIn(max = PAGE_MAX_WIDTH)
+                .fillMaxWidth()
+                .verticalScroll(scroll)
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Text(
+                stringResource(R.string.your_reports_intro),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (!loading && conversations.isEmpty()) {
+                Text(stringResource(R.string.your_reports_none), style = MaterialTheme.typography.bodyLarge)
+            }
+            conversations.forEach { conversation ->
+                key(conversation.rid) {
+                    Conversation(
+                        conversation = conversation,
+                        answers = threads[conversation.rid],
+                        loaded = threads.containsKey(conversation.rid),
+                        focused = conversation.rid == focusRid,
+                        reply = drafts[conversation.rid].orEmpty(),
+                        onReply = { drafts = drafts + (conversation.rid to it) },
+                        onSent = ::load,
+                    )
+                }
+            }
         }
     }
 }
@@ -136,12 +147,13 @@ private fun Conversation(
     answers: List<ReportAnswer>?,
     loaded: Boolean,
     focused: Boolean,
+    reply: String,
+    onReply: (String) -> Unit,
     onSent: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val uriHandler = LocalUriHandler.current
-    var reply by remember(conversation.rid) { mutableStateOf("") }
     var sending by remember(conversation.rid) { mutableStateOf(false) }
     var outcome by remember(conversation.rid) { mutableStateOf<ReportReplyOutcome?>(null) }
     val issue = conversation.issue
@@ -203,7 +215,7 @@ private fun Conversation(
             if (conversation.canReply) {
                 OutlinedTextField(
                     value = reply,
-                    onValueChange = { reply = it.take(2000) },
+                    onValueChange = { onReply(it.take(2000)) },
                     label = { Text(stringResource(R.string.report_reply_hint)) },
                     modifier = Modifier.fillMaxWidth().heightIn(min = 96.dp),
                 )
@@ -236,7 +248,7 @@ private fun Conversation(
                                 sending = false
                                 outcome = result
                                 if (result == ReportReplyOutcome.SENT) {
-                                    reply = ""
+                                    onReply("")
                                     onSent()
                                 }
                             }

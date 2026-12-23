@@ -38,6 +38,13 @@ pub mod qobject {
         #[qproperty(QString, number)]
         /// The caller's picture (a file URL), or empty.
         #[qproperty(QString, caller_photo, cxx_name = "callerPhoto")]
+        /// Voice chat list: "off" (the phone can't), "idle", "loading", "ready" or "failed".
+        #[qproperty(QString, voice_chat_status, cxx_name = "voiceChatStatus")]
+        /// Apps in a voice chat (JSON `[{ package, name }]`).
+        #[qproperty(QString, voice_chats, cxx_name = "voiceChats")]
+        /// The name of the picked voice chat on this PC, or empty.
+        #[qproperty(QString, voice_chat, cxx_name = "voiceChat")]
+        #[qproperty(bool, voice_chat_starting, cxx_name = "voiceChatStarting")]
         /// The app the call is in (WhatsApp...), empty for a phone call (#434).
         #[qproperty(QString, app)]
         /// When it was answered (Unix ms), or 0 when the phone didn't say.
@@ -77,6 +84,8 @@ pub mod qobject {
         #[qproperty(QString, hfp_detail, cxx_name = "hfpDetail")]
         /// The call in progress can sound on this PC (`call.audio`).
         #[qproperty(bool, call_audio_available, cxx_name = "callAudioAvailable")]
+        /// The phone doesn't let apps reach a call's sound, so it can't come here (#1431).
+        #[qproperty(bool, call_audio_kept, cxx_name = "callAudioKept")]
         /// The call sounds on this PC (or is moving here).
         #[qproperty(bool, call_audio, cxx_name = "callAudio")]
         /// The PC's microphones, as JSON `[{ id, name }]` (after `refreshCallMics`).
@@ -87,12 +96,6 @@ pub mod qobject {
         #[qproperty(bool, call_audio_test_available, cxx_name = "callAudioTestAvailable")]
         /// What the call audio test shows now (JSON, after `pollCallAudioTest`).
         #[qproperty(QString, call_audio_test, cxx_name = "callAudioTest")]
-        /// The PC's playback devices, as JSON `[{ id, name }]` (after `refreshCallOutputs`).
-        #[qproperty(QString, call_outputs, cxx_name = "callOutputs")]
-        /// The saved call playback endpoint, or `""` for the system default.
-        #[qproperty(QString, call_output, cxx_name = "callOutput")]
-        /// The PC playback level for routed calls.
-        #[qproperty(i32, call_playback_volume, cxx_name = "callPlaybackVolume", READ, NOTIFY)]
         type PhoneCall = super::PhoneCallRust;
     }
 
@@ -157,6 +160,18 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "openBluetoothSettings"]
         fn open_bluetooth_settings(self: Pin<&mut PhoneCall>);
+        /// Asks the phone which apps are in a voice chat (into `voiceChats`).
+        #[qinvokable]
+        #[cxx_name = "findVoiceChats"]
+        fn find_voice_chats(self: Pin<&mut PhoneCall>);
+        /// Moves a listed app's voice chat (its `package`) to this PC.
+        #[qinvokable]
+        #[cxx_name = "moveVoiceChat"]
+        fn move_voice_chat(self: Pin<&mut PhoneCall>, package: &QString);
+        /// Gives the voice chat's sound back to the phone.
+        #[qinvokable]
+        #[cxx_name = "stopVoiceChat"]
+        fn stop_voice_chat(self: Pin<&mut PhoneCall>);
         /// Moves the call's sound to this PC (true) or back to the phone.
         #[qinvokable]
         #[cxx_name = "moveCallAudio"]
@@ -181,18 +196,6 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "pollCallAudioTest"]
         fn poll_call_audio_test(self: Pin<&mut PhoneCall>);
-        /// Lists the PC's call playback devices again.
-        #[qinvokable]
-        #[cxx_name = "refreshCallOutputs"]
-        fn refresh_call_outputs(self: Pin<&mut PhoneCall>);
-        /// Calls play through this output from now on.
-        #[qinvokable]
-        #[cxx_name = "chooseCallOutput"]
-        fn choose_call_output(self: Pin<&mut PhoneCall>, id: &QString);
-        /// Applies the call playback level now and saves it once settled.
-        #[qinvokable]
-        #[cxx_name = "setCallPlaybackVolume"]
-        fn set_call_playback_volume(self: &PhoneCall, level: i32, done: bool);
     }
 }
 
@@ -216,6 +219,10 @@ pub struct PhoneCallRust {
     number: QString,
     caller_photo: QString,
     app: QString,
+    voice_chat_status: QString,
+    voice_chats: QString,
+    voice_chat: QString,
+    voice_chat_starting: bool,
     since: f64,
     can_end: bool,
     controls: bool,
@@ -237,14 +244,12 @@ pub struct PhoneCallRust {
     hfp_connected: bool,
     hfp_detail: QString,
     call_audio_available: bool,
+    call_audio_kept: bool,
     call_audio: bool,
     call_mics: QString,
     call_mic: QString,
     call_audio_test_available: bool,
     call_audio_test: QString,
-    call_outputs: QString,
-    call_output: QString,
-    call_playback_volume: i32,
     /// The call's ID on the phone, for its commands.
     call: Option<(DeviceId, String)>,
     /// What the Calls page last showed, to skip JSON updates that changed nothing.
@@ -257,13 +262,12 @@ impl cxx_qt::Initialize for qobject::PhoneCall {
         self.as_mut().set_call_log(QString::from("[]"));
         self.as_mut().set_contacts_status(QString::from("idle"));
         self.as_mut().set_contacts(QString::from("[]"));
+        self.as_mut().set_voice_chat_status(QString::from("off"));
+        self.as_mut().set_voice_chats(QString::from("[]"));
         self.as_mut().set_sims(QString::from("[]"));
         self.as_mut().set_call_mics(QString::from("[]"));
         self.as_mut().set_call_audio_test(QString::from("{}"));
         self.as_mut().set_call_audio_test_available(crate::call_audio_test::supported());
-        self.as_mut().set_call_outputs(QString::from("[]"));
-        self.as_mut().set_call_output(QString::from(&crate::call_audio::chosen_output().unwrap_or_default()));
-        self.as_mut().refresh_call_playback_volume();
         super::subscribe(self.qt_thread(), Changes::CALLS | Changes::CAPABILITIES, Self::refresh_state);
     }
 }
@@ -320,7 +324,7 @@ impl qobject::PhoneCall {
             Ok(()) => crate::bridge::app::show_message(crate::i18n::tr!("App", "Copied to clipboard.")),
             Err(reason) => {
                 tracing::warn!(reason, "can't copy");
-                crate::bridge::app::show_message(crate::i18n::tr!("App", "Could not copy to the clipboard."));
+                crate::bridge::app::show_message(crate::i18n::tr!("App", "Couldn't copy to the clipboard."));
             }
         }
     }
@@ -336,7 +340,6 @@ impl qobject::PhoneCall {
     }
 
     fn refresh_state(mut self: Pin<&mut Self>) {
-        self.as_mut().refresh_call_playback_volume();
         let preferred_device = super::parse_device(&self.rust().device);
         let active_call = calls::active_or_ringing(preferred_device);
         let call_device = active_call.as_ref().map(|(d, _, _)| *d).or(preferred_device);
@@ -379,24 +382,43 @@ impl qobject::PhoneCall {
         self.as_mut().set_silenced(is_ringing && call.as_ref().is_some_and(|c| c.silenced));
         self.as_mut().set_active(call.is_some());
 
-        let here = call_device.is_some_and(|d| crate::call_audio::device() == Some(d));
-        let link_audio = app.is_empty() && call_device.is_some_and(crate::call_audio::supported);
-        let hfp = if cfg!(target_os = "linux") && (here || link_audio) {
-            Default::default()
-        } else {
-            calls::hfp_status(call_device)
-        };
+        let hfp = calls::hfp_status(call_device);
         self.as_mut().set_hfp_available(hfp.available);
         self.as_mut().set_hfp_connected(hfp.connected);
         self.as_mut().set_hfp_detail(QString::from(&hfp.detail));
 
+        let here = call_device.is_some_and(crate::call_audio::call_here);
         self.as_mut().set_call_audio(here);
-        // An app call's sound stays on the phone (#434).
+        // App calls move too, where the phone offers call.audio.app.
         self.as_mut().set_call_audio_available(
-            !is_ringing && call.is_some() && app.is_empty() && (here || link_audio),
+            !is_ringing && (here || call_device.is_some_and(crate::call_audio::available)),
+        );
+        self.as_mut().set_call_audio_kept(
+            !is_ringing && !here && call_device.is_some_and(crate::call_audio::kept_by_phone),
         );
 
-        let view = calls::view();
+        let (status, chats) = preferred_device.map_or(("off", "[]".into()), crate::call_audio::chats_view);
+        self.as_mut().set_voice_chat_status(QString::from(status));
+        self.as_mut().set_voice_chats(QString::from(&chats));
+        let picked = preferred_device.and_then(crate::call_audio::chat_here);
+        self.as_mut().set_voice_chat_starting(picked.as_ref().is_some_and(|(_, starting)| *starting));
+        self.as_mut().set_voice_chat(QString::from(&picked.map(|(name, _)| name).unwrap_or_default()));
+
+        // Joining the call log with thousands of contacts takes a while: off the
+        // window's thread, and only the newest one asked for is shown.
+        static ASKED: AtomicU64 = AtomicU64::new(0);
+        let asked = ASKED.fetch_add(1, Ordering::AcqRel) + 1;
+        let qt = self.qt_thread();
+        nectarlink_core::threads::spawn("calls-view", move || {
+            let view = calls::view();
+            if ASKED.load(Ordering::Acquire) == asked {
+                let _ = qt.queue(move |call| call.show_view(view));
+            }
+        });
+    }
+
+    /// Shows the call log, contacts and SIMs.
+    fn show_view(mut self: Pin<&mut Self>, view: calls::View) {
         if self.rust().last_view.as_ref() != Some(&view) {
             let last = self.rust().last_view.as_ref();
             let log_changed = last.is_none_or(|v| v.call_log != view.call_log);
@@ -463,13 +485,7 @@ impl qobject::PhoneCall {
     }
 
     pub fn volume(&self, up: bool) {
-        if self.rust().call.as_ref().is_some_and(|(device, _)| crate::call_audio::playing_on_pc(*device)) {
-            let volume = crate::call_audio::volume();
-            let level = if up { volume.saturating_add(5).min(100) } else { volume.saturating_sub(5) };
-            crate::call_audio::set_volume(level, true);
-        } else {
-            self.send(CallCommand::Volume(up));
-        }
+        self.send(CallCommand::Volume(up));
     }
 
     /// Lists the microphones on a worker: asking Windows (WASAPI) or macOS
@@ -515,35 +531,31 @@ impl qobject::PhoneCall {
         }
     }
 
-    pub fn refresh_call_outputs(mut self: Pin<&mut Self>) {
-        let devices = crate::call_audio::outputs();
-        let list: Vec<_> =
-            devices.iter().map(|d| serde_json::json!({ "id": d.id, "name": d.name })).collect();
-        self.as_mut().set_call_outputs(QString::from(&serde_json::Value::from(list).to_string()));
-        self.set_call_output(QString::from(&crate::call_audio::chosen_output().unwrap_or_default()));
-    }
-
-    pub fn choose_call_output(self: Pin<&mut Self>, id: &QString) {
-        crate::call_audio::set_output(String::from(id));
-        self.set_call_output(QString::from(&crate::call_audio::chosen_output().unwrap_or_default()));
-    }
-
-    pub fn set_call_playback_volume(&self, level: i32, done: bool) {
-        crate::call_audio::set_volume(level.clamp(0, 100) as u8, done);
-    }
-
-    fn refresh_call_playback_volume(mut self: Pin<&mut Self>) {
-        let level = i32::from(crate::call_audio::volume());
-        if self.rust().call_playback_volume != level {
-            self.as_mut().rust_mut().call_playback_volume = level;
-            self.call_playback_volume_changed();
+    pub fn find_voice_chats(mut self: Pin<&mut Self>) {
+        if let Some(device) = super::parse_device(&self.rust().device) {
+            crate::call_audio::find_chats(device);
         }
+        self.as_mut().refresh_state();
+    }
+
+    pub fn move_voice_chat(mut self: Pin<&mut Self>, package: &QString) {
+        if let Some(device) = super::parse_device(&self.rust().device) {
+            crate::call_audio::start_chat(device, &String::from(package));
+        }
+        self.as_mut().refresh_state();
+    }
+
+    pub fn stop_voice_chat(mut self: Pin<&mut Self>) {
+        if let Some(device) = super::parse_device(&self.rust().device) {
+            crate::call_audio::stop(device);
+        }
+        self.as_mut().refresh_state();
     }
 
     pub fn move_call_audio(&self, here: bool) {
         let Some((device, _)) = self.rust().call.clone() else { return };
         if here {
-            crate::call_audio::start(device, false);
+            crate::call_audio::start(device);
         } else {
             crate::call_audio::stop(device);
         }

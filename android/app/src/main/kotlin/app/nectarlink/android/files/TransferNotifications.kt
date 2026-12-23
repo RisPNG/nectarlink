@@ -38,10 +38,14 @@ internal object TransferNotifications {
     private const val CHANNEL_RECEIVED = "received"
     private const val SENT_TIMEOUT_MS = 8_000L
     const val ACTION_CANCEL = "app.nectarlink.action.CANCEL_TRANSFER"
+    private const val ACTION_SAVE_AGAIN = "app.nectarlink.action.SAVE_RECEIVED_AGAIN"
     const val EXTRA_ID = "transfer"
 
     fun createChannels(context: Context) {
-        val manager = context.getSystemService(NotificationManager::class.java)
+        createChannels(context, context.getSystemService(NotificationManager::class.java) ?: return)
+    }
+
+    private fun createChannels(context: Context, manager: NotificationManager) {
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL_PROGRESS, context.getString(R.string.channel_transfers), NotificationManager.IMPORTANCE_LOW),
         )
@@ -121,18 +125,26 @@ internal object TransferNotifications {
 
     private val lastPosted = java.util.concurrent.ConcurrentHashMap<String, Posted>()
 
+    internal fun clearLastPostedForTest() {
+        lastPosted.clear()
+    }
+
     private fun idOf(transfer: Transfer) = transfer.id.hashCode()
+
+    /** A PC picks its transfers' IDs, so they're kept apart from the app's other notifications. */
+    private const val TAG = "transfer"
 
     private fun title(context: Context, transfer: Transfer): String = transferTitle(context.resources, transfer)
 
     /** Shows or updates a running transfer, or removes it once it ended. */
     fun update(context: Context, transfer: Transfer, pcName: String) {
         if (!allowed(context)) return
-        val manager = NotificationManagerCompat.from(context)
         val status = transfer.status
         if (status !is TransferStatus.Running && status !is TransferStatus.Waiting && status !is TransferStatus.Paused) {
             lastPosted.remove(transfer.id)
-            manager.cancel(idOf(transfer))
+            if (context.getSystemService(NotificationManager::class.java) != null) {
+                runCatching { NotificationManagerCompat.from(context).cancel(TAG, idOf(transfer)) }
+            }
             if (status is TransferStatus.Failed) failed(context, transfer, pcName)
             if (status is TransferStatus.Done && transfer.direction == TransferDirection.OUTGOING && !transfer.recording) {
                 sent(context, transfer, pcName)
@@ -286,6 +298,34 @@ internal object TransferNotifications {
         post(context, idOf(transfer), builder.build())
     }
 
+    /**
+     * [failed] files of [transfer] arrived but couldn't be copied to Downloads. They're
+     * kept, and Try again copies them once more.
+     */
+    fun unsaved(context: Context, transfer: Transfer, failed: Int, noSpace: Boolean) {
+        val again = PendingIntent.getBroadcast(
+            context,
+            idOf(transfer),
+            Intent(context, CancelReceiver::class.java).setAction(ACTION_SAVE_AGAIN).putExtra(EXTRA_ID, transfer.id),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val all = transfer.files.toInt()
+        val what = if (failed < all) {
+            context.getString(R.string.transfer_unsaved_some, failed, all)
+        } else {
+            context.getString(R.string.transfer_unsaved)
+        }
+        val text = if (noSpace) what + " " + context.getString(R.string.transfer_unsaved_no_space) else what
+        val notification = NotificationCompat.Builder(context, CHANNEL_RECEIVED)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(title(context, transfer))
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .addAction(0, context.getString(R.string.action_try_again), again)
+            .build()
+        post(context, idOf(transfer), notification)
+    }
+
     internal fun shareMimeType(types: List<String>): String {
         val first = types.first()
         val category = first.substringBefore('/')
@@ -386,14 +426,24 @@ internal object TransferNotifications {
         ) {
             return
         }
-        NotificationManagerCompat.from(context).notify(id, notification)
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        // Inside runCatching too: a dead system service or an OEM SecurityException
+        // drops this one notification instead of crashing.
+        runCatching {
+            createChannels(context, manager)
+            NotificationManagerCompat.from(context).notify(TAG, id, notification)
+        }
     }
 
-    /** "Cancel" on a progress notification. */
+    /** "Cancel" on a progress notification, and "Try again" where files couldn't be saved. */
     class CancelReceiver : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             val id = intent.getStringExtra(EXTRA_ID) ?: return
-            (context.applicationContext as NectarlinkApplication).core.cancelTransfer(id)
+            val core = (context.applicationContext as NectarlinkApplication).core
+            when (intent.action) {
+                ACTION_CANCEL -> core.cancelTransfer(id)
+                ACTION_SAVE_AGAIN -> core.saveReceivedAgain(id)
+            }
         }
     }
 }

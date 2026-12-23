@@ -10,7 +10,7 @@
 
 use std::{
     fs,
-    io::Read,
+    io::{Read, Seek, SeekFrom},
     path::{Path, PathBuf},
     sync::{Arc, Mutex, OnceLock},
 };
@@ -65,14 +65,17 @@ pub fn logs_dir(data_dir: &Path) -> PathBuf {
 /// logs to stderr only.
 pub fn init(data_dir: &Path) {
     diag::init_roots(data_dir);
-    let (filter, handle) =
-        reload::Layer::new(filter_for(crate::settings::Settings::load(data_dir).detailed_log));
+    let (filter, handle) = reload::Layer::new(filter_for(crate::settings::saved(data_dir).detailed_log));
     let _ = FILTER.set(handle);
     let dir = logs_dir(data_dir);
     let full = std::env::var_os("NECTARLINK_LOG_FULL").is_some_and(|v| v == "1");
     let (ring_layer, full_layer) = if full {
         let layer = match open_full_log(&dir) {
-            Ok(file) => Some(fmt::layer().with_ansi(false).with_writer(Mutex::new(file))),
+            // A line that can't be written is dropped: said on stderr instead, it
+            // would end the app when stderr is gone too (#1652).
+            Ok(file) => {
+                Some(fmt::layer().with_ansi(false).log_internal_errors(false).with_writer(Mutex::new(file)))
+            }
             Err(e) => {
                 eprintln!("nectarlink: can't open the log file: {e}");
                 None
@@ -91,7 +94,8 @@ pub fn init(data_dir: &Path) {
         (layer, None)
     };
     // Debug builds also log to the terminal.
-    let stderr_layer = cfg!(debug_assertions).then(|| fmt::layer().with_writer(std::io::stderr));
+    let stderr_layer =
+        cfg!(debug_assertions).then(|| fmt::layer().log_internal_errors(false).with_writer(std::io::stderr));
     let _ = tracing_subscriber::registry()
         .with(filter)
         .with(ring_layer)
@@ -110,12 +114,21 @@ pub fn tail(filter: &str) -> String {
     // Newest file first; the older one comes before it in the text.
     let mut text = String::new();
     for path in diag::ring::active_files().iter().rev() {
-        let Ok(file) = fs::File::open(path) else { continue };
-        let mut part = String::new();
-        let _ = file.take(VIEW_BYTES).read_to_string(&mut part);
-        text.push_str(&part);
+        let Ok(mut file) = fs::File::open(path) else { continue };
+        text.push_str(&end_of(&mut file, VIEW_BYTES).unwrap_or_default());
     }
     last_lines(&text, filter, VIEW_LINES)
+}
+
+/// The last `max` bytes of `file`, from the first whole line in them.
+fn end_of(file: &mut (impl Read + Seek), max: u64) -> std::io::Result<String> {
+    let len = file.seek(SeekFrom::End(0))?;
+    let from = len.saturating_sub(max);
+    file.seek(SeekFrom::Start(from))?;
+    let mut bytes = Vec::new();
+    file.take(max).read_to_end(&mut bytes)?;
+    let whole = if from == 0 { 0 } else { bytes.iter().position(|&b| b == b'\n').map_or(0, |at| at + 1) };
+    Ok(String::from_utf8_lossy(&bytes[whole..]).into_owned())
 }
 
 fn last_lines(text: &str, filter: &str, max: usize) -> String {
@@ -166,6 +179,17 @@ mod tests {
         assert_eq!(last_lines(text, "A", 10), "a one\nA three");
         assert_eq!(last_lines(text, "b", 1), "b four");
         assert_eq!(last_lines(text, "none", 10), "");
+    }
+
+    #[test]
+    fn a_long_log_is_read_from_its_end() {
+        let log = "first é line\nsecond\nthird é\n";
+        let end = |max| end_of(&mut std::io::Cursor::new(log.as_bytes()), max).unwrap();
+        assert_eq!(end(1000), log);
+        assert_eq!(end(12), "third é\n", "from the first whole line");
+        for max in 0..log.len() as u64 {
+            assert!(log.ends_with(&end(max)), "cut at {max}");
+        }
     }
 
     #[test]

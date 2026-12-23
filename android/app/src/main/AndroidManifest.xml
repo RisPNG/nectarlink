@@ -46,8 +46,13 @@
         tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <!-- Desk clock reminders at the exact minute (#1470). Android asks the user, the first
+         time a task gets a time; without it they come a bit later. Not in the Play build. -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <!-- Unlock with phone: open the fingerprint prompt from the background instead of a notification to tap. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- Keeps other apps' floating windows off the pairing questions (Android 12+). -->
+    <uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS" />
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <!-- Scanning the pairing QR code. -->
     <uses-permission android:name="android.permission.CAMERA" />
@@ -210,6 +215,14 @@
             android:launchMode="singleTask"
             android:taskAffinity="" />
 
+        <!-- One reminder of a Desk clock task, with its answers (#1470). -->
+        <activity
+            android:name=".ui.desk.TaskReminderActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:taskAffinity="" />
+
         <!-- Sending text to the PC: shared from other apps, or the clipboard
              (from the tile and the connection notification). No screen of
              its own. It stays while shared files open, so turning the phone
@@ -272,6 +285,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".chat.ChatNotifications$ClearedReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".notifications.PcNotificationPoster$DismissReceiver"
             android:exported="false" />
 
@@ -279,6 +296,19 @@
         <receiver
             android:name=".notifications.PhoneBatteryAlerts$ActionReceiver"
             android:exported="false" />
+
+        <!-- Desk clock reminders (#1470): their alarm, their buttons, and what moves the alarm. -->
+        <receiver
+            android:name=".tasks.TaskReminderReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
 
         <!-- Reconnects after the phone restarts or NectarLink updates. -->
         <receiver
@@ -460,6 +490,12 @@
         <receiver
             android:name=".mirror.AppWindows$CloseReceiver"
             android:exported="false" />
+        <receiver
+            android:name=".mirror.AppWindowRequests$OpenReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".mirror.TypingNotice$StopReceiver"
+            android:exported="false" />
 
         <service
             android:name=".recorder.RecorderService"
@@ -480,11 +516,11 @@
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
+        <!-- Waits for the microphone permission's answer, which an activity without history never gets. -->
         <activity
             android:name=".mic.MicStartActivity"
             android:exported="false"
             android:excludeFromRecents="true"
-            android:noHistory="true"
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
@@ -510,6 +546,19 @@
             android:name=".mic.MicDeclineReceiver"
             android:exported="false" />
 
+        <!-- Not now, or a swipe, on a PC's webcam or photo request. -->
+        <receiver
+            android:name=".webcam.WebcamDeclineReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".camera.ContinuityCameraDeclineReceiver"
+            android:exported="false" />
+
+        <!-- Play aloud, after unplugged headphones muted the PC's sound here. -->
+        <receiver
+            android:name=".audio.PcSoundAloudReceiver"
+            android:exported="false" />
+
         <!-- Allow once or Not now when a PC asks while the phone can't tell if it's near (#862). -->
         <receiver
             android:name=".proximity.ProximityAnswerReceiver"
@@ -524,7 +573,6 @@
             android:exported="false"
             android:foregroundServiceType="camera" />
 
-        <!-- Continuity Camera: takes a photo or scans a document for a paired PC. -->
         <!-- Play on phone: a PC player's picture and sound, full screen. -->
         <activity
             android:name=".ui.watch.WatchActivity"
@@ -533,6 +581,7 @@
             android:launchMode="singleTop"
             android:theme="@style/Theme.Nectarlink" />
 
+        <!-- Continuity Camera: takes a photo or scans a document for a paired PC. -->
         <activity
             android:name=".camera.ContinuityCameraActivity"
             android:exported="false"
@@ -549,6 +598,11 @@
             android:exported="true"
             android:permission="android.permission.DUMP"
             android:foregroundServiceType="connectedDevice" />
+
+        <!-- The buttons on that service's notifications (stop it, stop ringing). -->
+        <receiver
+            android:name=".service.ConnectionService$ButtonReceiver"
+            android:exported="false" />
 
         <receiver
             android:name=".service.UsbWakeReceiver"

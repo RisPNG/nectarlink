@@ -130,7 +130,7 @@ pub fn save_art(event: &NodeEvent) -> HashMap<String, PathBuf> {
     for player in players {
         let Some(key) = &player.art_key else { continue };
         let slot = (*device, key.clone());
-        if let Some(bytes) = &player.art {
+        if let Some(bytes) = player.art.as_ref().filter(|b| crate::icons::is_picture(b)) {
             let ext = if bytes.starts_with(b"\x89PNG") { "png" } else { "jpg" };
             // Keys are the sender's; the file name is ours.
             let name = format!("{}-{:016x}.{ext}", device.short(), fnv(key));
@@ -149,10 +149,41 @@ pub fn save_art(event: &NodeEvent) -> HashMap<String, PathBuf> {
     }
     prune(art, *device, players.iter().filter_map(|p| p.art_key.clone()).collect());
     drop(guard);
+    // The colours take a moment to work out, and every other event waits here.
     for path in found.values() {
-        let _ = scheme_for_path(path);
+        let _ = cached_or_async_scheme(path);
     }
+    tidy_phone_art();
     found
+}
+
+/// Phones' artwork kept on disk, all phones together. Each run only knows of
+/// its own files ([`prune`]); this has the ones of runs before it go too.
+const KEPT_PHONE_ART: usize = 4 * KEPT_ART;
+
+/// Deletes old artwork of phones now and then, off this thread.
+fn tidy_phone_art() {
+    static SAVED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    if !SAVED.fetch_add(1, std::sync::atomic::Ordering::Relaxed).is_multiple_of(LOCAL_ART_TIDY_EVERY) {
+        return;
+    }
+    let in_use: Vec<PathBuf> = lock(&ART).iter().flat_map(|art| art.values().cloned()).collect();
+    let dir = art_dir();
+    nectarlink_core::threads::spawn("media-art-prune", move || {
+        let removed = prune_files(&dir, KEPT_PHONE_ART, &in_use, |name| !name.starts_with(LOCAL_PREFIX));
+        if removed > 0 {
+            tracing::debug!(removed, "old artwork of phones removed");
+        }
+    });
+}
+
+/// Deletes the artwork of a phone that isn't paired any more.
+pub fn forget_art(device: DeviceId) {
+    if let Some(art) = lock(&ART).as_mut() {
+        art.retain(|(d, _), _| *d != device);
+    }
+    let theirs = format!("{}-", device.short());
+    prune_files(&art_dir(), 0, &[], |name| name.starts_with(&theirs));
 }
 
 /// Deletes a device's artwork beyond the newest few, never what's in use.
@@ -170,14 +201,28 @@ fn prune(art: &mut HashMap<(DeviceId, String), PathBuf>, device: DeviceId, in_us
     }
 }
 
-/// Deletes this PC's own artwork (`pc-` files) in `dir` beyond the newest `keep`,
-/// never what's `in_use`. Returns how many went. A file that's wanted again is
+/// What the names of this PC's own artwork start with.
+const LOCAL_PREFIX: &str = "pc-";
+
+/// Deletes this PC's own artwork in `dir` beyond the newest `keep`, never
+/// what's `in_use`. Returns how many went. A file that's wanted again is
 /// simply read from the player and written again.
 fn prune_local_art(dir: &std::path::Path, keep: usize, in_use: &[PathBuf]) -> usize {
+    prune_files(dir, keep, in_use, |name| name.starts_with(LOCAL_PREFIX))
+}
+
+/// Deletes the files in `dir` whose name is `one_of` these beyond the newest
+/// `keep`, never what's `in_use`. Returns how many went.
+fn prune_files(
+    dir: &std::path::Path,
+    keep: usize,
+    in_use: &[PathBuf],
+    one_of: impl Fn(&str) -> bool,
+) -> usize {
     let Ok(entries) = std::fs::read_dir(dir) else { return 0 };
     let mut ours: Vec<(std::time::SystemTime, PathBuf)> = entries
         .flatten()
-        .filter(|e| e.file_name().to_string_lossy().starts_with("pc-"))
+        .filter(|e| one_of(&e.file_name().to_string_lossy()))
         .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))
         .collect();
     if ours.len() <= keep {
@@ -511,8 +556,32 @@ pub fn toggle_play_pause(player: PlayerView) {
 pub fn set_volume(device: DeviceId, level: u8) {
     let level = level.min(100);
     if device == LOCAL_DEVICE {
-        let _ = crate::platform::audio::set_speaker_volume(level);
-        crate::deck::broadcast_live_state();
+        // Off the caller's thread, the window's: it can take a moment. One
+        // worker sets the newest level, so a slider can't end on an older one.
+        static WANTED: Mutex<(Option<u8>, bool)> = Mutex::new((None, false));
+        let working = {
+            let mut wanted = lock(&WANTED);
+            wanted.0 = Some(level);
+            std::mem::replace(&mut wanted.1, true)
+        };
+        if !working {
+            let worker = nectarlink_core::threads::spawn("speaker-level", || {
+                loop {
+                    let next = {
+                        let mut wanted = lock(&WANTED);
+                        let next = wanted.0.take();
+                        wanted.1 = next.is_some();
+                        next
+                    };
+                    let Some(level) = next else { break };
+                    let _ = crate::platform::audio::set_speaker_volume(level);
+                    crate::deck::broadcast_live_state();
+                }
+            });
+            if worker.is_none() {
+                lock(&WANTED).1 = false;
+            }
+        }
         return;
     }
     let Some(node) = core_host::node() else { return };
@@ -522,10 +591,35 @@ pub fn set_volume(device: DeviceId, level: u8) {
         s.set_toggles(device, Some(next))
     });
     core_host::spawn(async move {
-        let _ = node
-            .set_phone_toggle(device, "volume".into(), nectarlink_core::PhoneToggleValue::Level(level))
-            .await;
+        let level = nectarlink_core::PhoneToggleValue::Level(level);
+        if let Err(e) = node.set_phone_toggle(device, "volume".into(), level).await {
+            // Back to what the phone last said, not a volume it doesn't have.
+            let latest = node.phone_toggles(device);
+            core_host::host().hub.update(|s| s.set_toggles(device, latest));
+            show_message(describe(&e));
+        }
     });
+}
+
+/// How loud a phone gets back when it isn't known how loud it was: quiet, as
+/// someone may have it in their ears.
+const UNMUTED: u8 = 20;
+
+/// Each phone's volume from before it was muted here.
+static BEFORE_MUTE: Mutex<Option<HashMap<DeviceId, u8>>> = Mutex::new(None);
+
+/// Mutes a phone's media, whose volume is `now`, or puts back what it was.
+pub fn toggle_phone_mute(device: DeviceId, now: u8) {
+    let level = after_mute_press(lock(&BEFORE_MUTE).get_or_insert_default(), device, now);
+    set_volume(device, level);
+}
+
+fn after_mute_press(before: &mut HashMap<DeviceId, u8>, device: DeviceId, now: u8) -> u8 {
+    if now > 0 {
+        before.insert(device, now);
+        return 0;
+    }
+    before.get(&device).copied().unwrap_or(UNMUTED)
 }
 
 /// Changes the volume of the current player by `steps` wheel notches of 5%.
@@ -559,7 +653,9 @@ fn step_speaker_volume(steps: i32) {
     let Some((current, muted)) = crate::platform::audio::speaker_state() else { return };
     let next = step_volume(current, steps, 5);
     if next != current {
-        set_volume(LOCAL_DEVICE, next);
+        // Here, not by `set_volume`: the next notch counts from this level.
+        let _ = crate::platform::audio::set_speaker_volume(next);
+        crate::deck::broadcast_live_state();
     }
     if steps > 0 && muted {
         let _ = crate::platform::audio::set_speaker_mute(false);
@@ -829,6 +925,17 @@ mod tests {
     use super::*;
 
     #[test]
+    fn unmuting_a_phone_gives_back_its_own_volume() {
+        let (one, other) = (DeviceId([1; 32]), DeviceId([2; 32]));
+        let mut before = HashMap::new();
+        assert_eq!(after_mute_press(&mut before, one, 15), 0);
+        assert_eq!(after_mute_press(&mut before, one, 0), 15);
+        assert_eq!(after_mute_press(&mut before, one, 60), 0);
+        assert_eq!(after_mute_press(&mut before, one, 0), 60);
+        assert_eq!(after_mute_press(&mut before, other, 0), UNMUTED, "muted on the phone itself");
+    }
+
+    #[test]
     fn wheel_notches_queue_for_one_worker() {
         let queue = WheelQueue::new();
         assert!(queue.push(1), "the first notch starts a worker");
@@ -932,6 +1039,17 @@ mod tests {
         assert!(newer.exists() && newest.exists());
         assert!(phones.exists(), "a phone's artwork isn't this one's to remove");
         assert_eq!(prune_local_art(dir.path(), 10, &[]), 0);
+
+        // Phones' files, those of earlier runs too, go by age as well.
+        let old = file("386j39qo-01.jpg", 1000);
+        let others = |name: &str| !name.starts_with(LOCAL_PREFIX);
+        assert_eq!(prune_files(dir.path(), 1, &[], others), 1);
+        assert!(!old.exists() && phones.exists());
+        assert!(newer.exists() && newest.exists());
+        // One phone is unpaired: only its files go.
+        let other = file("zzzzzzzz-01.jpg", 10);
+        assert_eq!(prune_files(dir.path(), 0, &[], |name| name.starts_with("386j39qo-")), 1);
+        assert!(!phones.exists() && other.exists());
     }
 
     fn player(device: DeviceId, id: &str, playing: bool, actions: &[&str]) -> PlayerView {

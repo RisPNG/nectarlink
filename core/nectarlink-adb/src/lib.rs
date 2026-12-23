@@ -141,6 +141,9 @@ pub fn start_server(server: SocketAddr) -> bool {
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         cmd.creation_flags(CREATE_NO_WINDOW);
+        // The server stays in the folder it starts in, and Windows can't
+        // remove a folder something runs in: not the app's own.
+        cmd.current_dir(std::env::temp_dir());
     }
     let mut child = match cmd.spawn() {
         Ok(child) => child,
@@ -709,6 +712,7 @@ mod tests {
         }
         for serial in [
             "",
+            "   ",
             " emulator-5554",
             "emulator-5554 ",
             "a;b",
@@ -724,14 +728,6 @@ b",
         }
     }
     use std::sync::{Arc, Mutex};
-
-    #[test]
-    fn empty_serial_is_rejected_and_valid_serials_are_allowed() {
-        assert!(!is_serial_allowed(""));
-        assert!(!is_serial_allowed("   "));
-        assert!(is_serial_allowed("emulator-5554"));
-        assert!(is_serial_allowed("SYNTH_SERIAL_001"));
-    }
 
     #[test]
     fn parse_devices_l_parses_metadata() {

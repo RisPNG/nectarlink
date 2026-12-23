@@ -3,7 +3,7 @@
 The capability matrix decides, for every feature and every paired device,
 whether the feature is **Available**, **Partial**, **Locked** or
 **Unsupported**, and what the user can do about it. Both apps render their UI
-from the matrix, computed by `nectarlink-core` (`features.rs`), so the phone
+from the matrix, computed by `nectarlink-core` (`features/`), so the phone
 and PC agree about what works.
 
 ## Inputs
@@ -116,7 +116,8 @@ pub enum UnsupportedReason {
   the phone never sent `allows` (an app before 0.1.7); otherwise
   `AllowOnPhone(t)`. Features list it before the matching `DeviceToggle`,
   so while the phone hasn't allowed it the PC's switch shows as waiting on
-  the phone, whether it's on or off. Used by `files.storage`,
+  the phone, whether it's on or off. `files.browse_phone` has no `DeviceToggle`:
+  the PC's `storage` switch is about the mount. Used by `files.storage`,
   `files.browse_phone` (`storage`), `media.phone_mic` (`mic`),
   `device.unlock` and `device.unlock_from_phone` (`unlock`), the clipboard
   features (`clipboard`, and `clipboard_receive` for `clipboard.pc_to_phone`)
@@ -176,12 +177,13 @@ a message of its own. A core test keeps the list in step with `FEATURES`.
 
 ## Per-device toggles
 
-`DEVICE_TOGGLES` (`core/nectarlink-core/src/features.rs`) defines 24 per-device
+`DEVICE_TOGGLES` (`core/nectarlink-core/src/features/mod.rs`) defines 27 per-device
 policy toggles — 17 on by default (`notifications`, `messages`, `calls`,
 `call_audio`, `contacts`, `clipboard`, `clipboard_receive`, `files`, `links`,
 `media`, `photos`, `recordings`, `toggles`, `pc_actions`, `mirroring`,
-`webcam`, `mic`) and 7 off by default (`storage`, `pc_mirror`, `remote_input`,
-`commands`, `remote_files`, `unlock`, `backup`). Toggles are this device's
+`webcam`, `mic`) and 10 off by default (`storage`, `pc_mirror`, `pc_camera`,
+`remote_input`, `commands`, `remote_files`, `pc_folders`, `unlock`, `backup`,
+`contacts_backup`). Toggles are this device's
 local policy settings for a peer (distinct from wire capabilities in
 `hello.caps`, which declare what a device can technically provide) and are
 stored locally in `peer_toggles` (with enabled switches shared via
@@ -201,12 +203,12 @@ Available. Everything else in the matrix is identical on both devices.
 | `mirroring.app_manage` | phone `mirror.apps.manage` (Elevated), toggle `mirroring` | None | Locked → Elevated |
 | `mirroring.app_list_all` | phone `mirror.apps.all` (Elevated), toggle `mirroring` | None | Locked → Elevated |
 | `mirroring.key_mapping` | phone `mirror.capture`, `mirror.touch.multi` (Elevated), desktop `mirror.view`, toggle `mirroring` | None | Locked → Elevated |
-| `camera.webcam` | phone `camera.stream` (camera permission), desktop `camera.virtual`, desktop `addon.vcam`, Windows build ≥ 22000, toggle `webcam` | None | Locked → install virtual camera · ~1 min |
+| `camera.webcam` | phone `camera.stream` (camera permission), desktop `camera.virtual`, desktop `addon.vcam`, Windows build ≥ 19041, toggle `webcam` | None | Locked → install virtual camera · ~1 min |
 | `camera.webcam_screen` | phone `mirror.capture`, desktop `camera.screen`, `camera.virtual`, `mirror.view`, toggles `webcam` and `mirroring` | None | Available |
 | `media.play_on_phone` | desktop `media.stream`, phone `media.watch`, toggle `media` | None | Available |
 | `media.phone_mic` | phone `mic.stream`, desktop `mic.listen`, toggle `mic` | None | Available |
 
-The full registry is `FEATURES` in `core/nectarlink-core/src/features.rs`.
+The full registry is `FEATURES` in `core/nectarlink-core/src/features/registry.rs`.
 
 ## UI contract
 

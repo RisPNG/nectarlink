@@ -6,7 +6,9 @@ import app.nectarlink
 // Loaded lazily via a Loader in MainWindow.qml only while open, so it costs
 // zero memory and zero CPU while closed.
 ModalLayer {
-    id: palette
+    // Not "palette": every Item has a property of that name (its colors),
+    // which a row would find first.
+    id: commandPalette
     initialFocus: searchInput
     anchors.fill: parent
     z: 150
@@ -16,35 +18,48 @@ ModalLayer {
     onCoveredByModal: AppController.closeCommandPalette()
 
     property int selectedIndex: 0
-    readonly property var items: {
-        const raw = AppController.commandPaletteResults
-        if (!raw || raw.length === 0)
-            return []
-        try {
-            return JSON.parse(raw)
-        } catch (e) {
-            return []
-        }
+    readonly property int resultCount: PaletteResults.count
+    // Where the pointer last was over the results (scene), or null.
+    property var pointerAt: null
+
+    // The pointer selects the row it's on when it moves, not when a row
+    // comes under it: the results change and scroll while it rests there.
+    function pointerOver(index, position) {
+        const moved = pointerAt !== null && (position.x !== pointerAt.x || position.y !== pointerAt.y)
+        pointerAt = Qt.point(position.x, position.y)
+        if (moved)
+            selectedIndex = index
     }
 
-    onItemsChanged: {
-        if (selectedIndex >= items.length)
-            selectedIndex = Math.max(0, items.length - 1)
+    // The arrow keys: `step` rows on, around the ends.
+    function moveSelection(step) {
+        if (resultCount === 0)
+            return
+        selectedIndex = (selectedIndex + step + resultCount) % resultCount
+        resultsList.positionViewAtIndex(selectedIndex, ListView.Contain)
+        const row = resultsList.itemAtIndex(selectedIndex)
+        // The keyboard stays in the box, so the row has to be said.
+        if (row && typeof searchInput.Accessible.announce === "function")
+            searchInput.Accessible.announce(row.Accessible.name)
+    }
+
+    onResultCountChanged: {
+        if (selectedIndex >= resultCount)
+            selectedIndex = Math.max(0, resultCount - 1)
     }
 
     function runSelected() {
-        if (items.length === 0)
+        if (resultCount === 0)
             return
-        const idx = Math.max(0, Math.min(selectedIndex, items.length - 1))
-        const item = items[idx]
-        if (item && item.id)
-            AppController.runCommandPalette(item.id)
+        const id = PaletteResults.idAt(Math.max(0, Math.min(selectedIndex, resultCount - 1)))
+        if (id)
+            AppController.runCommandPalette(id)
     }
 
     ParallelAnimation {
         id: openAnim
         NumberAnimation {
-            target: palette
+            target: commandPalette
             property: "opacity"
             from: 0.45
             to: 1.0
@@ -62,6 +77,7 @@ ModalLayer {
     }
 
     Component.onCompleted: {
+        PaletteResults.search("")
         if (!Theme.reduceMotion)
             openAnim.restart()
         Qt.callLater(() => AppController.noteCommandPaletteShown())
@@ -69,19 +85,19 @@ ModalLayer {
 
     Shortcut {
         sequence: "Esc"
-        enabled: palette.topmost
+        enabled: commandPalette.topmost
         onActivated: AppController.closeCommandPalette()
     }
 
     MouseArea {
         anchors.fill: parent
-        enabled: palette.visible
+        enabled: commandPalette.visible
         acceptedButtons: Qt.NoButton
         hoverEnabled: true
         onWheel: (wheel) => wheel.accepted = true
     }
     TapHandler {
-        enabled: palette.visible
+        enabled: commandPalette.visible
         acceptedButtons: Qt.AllButtons
         gesturePolicy: TapHandler.WithinBounds
     }
@@ -89,9 +105,9 @@ ModalLayer {
     Rectangle {
         id: scrim
         anchors.fill: parent
-        color: Qt.rgba(0, 0, 0, Theme.dark ? 0.52 : 0.28)
+        color: Theme.scrim
         TapHandler {
-            enabled: palette.visible
+            enabled: commandPalette.visible
             acceptedButtons: Qt.LeftButton | Qt.RightButton
             onTapped: (eventPoint) => {
                 const p = card.mapFromItem(scrim, eventPoint.position)
@@ -145,50 +161,29 @@ ModalLayer {
                     anchors.top: parent.top
                     anchors.bottom: parent.bottom
 
-                    Txt {
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: parent.width
-                        visible: Theme.hintShown(searchInput)
-                        text: qsTr("Type a command, contact, or app…")
-                        role: "body"
-                        muted: true
-                    }
-
-                    TextInput {
+                    Field {
                         id: searchInput
                         objectName: "commandSearch"
                         anchors.fill: parent
                         verticalAlignment: TextInput.AlignVCenter
-                        font.family: Theme.fontUi
-                        font.variableAxes: Theme.fieldAxes
                         font.pixelSize: Theme.textPx(15)
-                        renderType: Theme.textRenderType
-                        color: Theme.surfaceContent
-                        selectionColor: Theme.primaryContainer
-                        selectedTextColor: Theme.primaryContainerContent
-                        clip: true
+                        hint: qsTr("Type a command, contact, or app…")
                         Accessible.name: qsTr("Command palette search")
 
                         onTextChanged: {
-                            palette.selectedIndex = 0
-                            AppController.searchCommandPalette(searchInput.text)
+                            commandPalette.selectedIndex = 0
+                            PaletteResults.search(searchInput.text)
                         }
 
                         Keys.onPressed: (event) => {
                             if (event.key === Qt.Key_Down) {
-                                if (palette.items.length > 0) {
-                                    palette.selectedIndex = (palette.selectedIndex + 1) % palette.items.length
-                                    resultsList.positionViewAtIndex(palette.selectedIndex, ListView.Contain)
-                                }
+                                commandPalette.moveSelection(1)
                                 event.accepted = true
                             } else if (event.key === Qt.Key_Up) {
-                                if (palette.items.length > 0) {
-                                    palette.selectedIndex = (palette.selectedIndex - 1 + palette.items.length) % palette.items.length
-                                    resultsList.positionViewAtIndex(palette.selectedIndex, ListView.Contain)
-                                }
+                                commandPalette.moveSelection(-1)
                                 event.accepted = true
                             } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-                                palette.runSelected()
+                                commandPalette.runSelected()
                                 event.accepted = true
                             } else if (event.key === Qt.Key_Escape) {
                                 AppController.closeCommandPalette()
@@ -260,7 +255,7 @@ ModalLayer {
             // ---- Results list ----
             Item {
                 width: parent.width
-                height: palette.items.length > 0 ? Math.min(resultsList.contentHeight + 12, 360) : 72
+                height: commandPalette.resultCount > 0 ? Math.min(resultsList.contentHeight + 12, 360) : 72
 
                 WheelScroll { flick: resultsList }
                 ListView {
@@ -269,17 +264,21 @@ ModalLayer {
                     anchors.margins: 6
                     clip: true
                     boundsBehavior: Flickable.StopAtBounds
-                    visible: palette.items.length > 0
-                    model: palette.items
+                    visible: commandPalette.resultCount > 0
+                    model: PaletteResults
                     spacing: 2
 
                     delegate: Rectangle {
                         id: row
                         objectName: "commandPaletteRow_" + index
-                        required property var modelData
                         required property int index
-                        readonly property bool selected: index === palette.selectedIndex
-                        readonly property bool isEnabled: modelData.enabled !== false
+                        required property string itemId
+                        required property string title
+                        required property string subtitle
+                        required property string category
+                        required property string icon
+                        required property string badge
+                        readonly property bool selected: index === commandPalette.selectedIndex
 
                         width: resultsList.width
                         height: 52
@@ -291,25 +290,24 @@ ModalLayer {
                               : "transparent"
 
                         Accessible.role: Accessible.ListItem
-                        Accessible.name: (modelData.title || "") + (modelData.subtitle ? ", " + modelData.subtitle : "")
+                        Accessible.name: row.title + (row.subtitle ? ", " + row.subtitle : "")
+                        Accessible.selectable: true
+                        Accessible.selected: row.selected
                         Accessible.onPressAction: {
-                            palette.selectedIndex = row.index
-                            AppController.runCommandPalette(row.modelData.id)
+                            commandPalette.selectedIndex = row.index
+                            AppController.runCommandPalette(row.itemId)
                         }
 
                         HoverHandler {
                             id: rowHover
                             cursorShape: Qt.PointingHandCursor
-                            onHoveredChanged: {
-                                if (hovered)
-                                    palette.selectedIndex = row.index
-                            }
+                            onPointChanged: if (hovered) commandPalette.pointerOver(row.index, point.scenePosition)
                         }
 
                         TapHandler {
                             onTapped: {
-                                palette.selectedIndex = row.index
-                                AppController.runCommandPalette(row.modelData.id)
+                                commandPalette.selectedIndex = row.index
+                                AppController.runCommandPalette(row.itemId)
                             }
                         }
 
@@ -326,8 +324,8 @@ ModalLayer {
                             Icon {
                                 anchors.centerIn: parent
                                 size: 18
-                                name: (row.modelData.icon && Icons[row.modelData.icon])
-                                    ? Icons[row.modelData.icon]
+                                name: (row.icon && Icons[row.icon])
+                                    ? Icons[row.icon]
                                     : Icons.terminal
                                 color: row.selected ? Theme.primaryContainerContent : Theme.surfaceContent
                             }
@@ -340,20 +338,20 @@ ModalLayer {
                             anchors.rightMargin: 12
                             anchors.verticalCenter: parent.verticalCenter
                             spacing: 1
-                            opacity: row.isEnabled ? 1.0 : 0.6
 
                             Txt {
                                 width: parent.width
-                                text: row.modelData.title || ""
+                                text: row.title
                                 role: "label"
+                                verbatim: true
                                 size: 14
                                 color: row.selected ? Theme.secondaryContainerContent : Theme.surfaceContent
                             }
 
                             Txt {
                                 width: parent.width
-                                visible: (row.modelData.subtitle || "").length > 0
-                                text: row.modelData.subtitle || ""
+                                visible: row.subtitle.length > 0
+                                text: row.subtitle
                                 role: "caption"
                                 size: 12
                                 muted: !row.selected
@@ -363,9 +361,7 @@ ModalLayer {
 
                         Rectangle {
                             id: badgePill
-                            readonly property string badgeText: (row.modelData.badge && row.modelData.badge.length > 0)
-                                ? row.modelData.badge
-                                : (row.modelData.category || "")
+                            readonly property string badgeText: row.badge.length > 0 ? row.badge : row.category
                             visible: badgeText.length > 0
                             anchors.right: parent.right
                             anchors.rightMargin: 12
@@ -389,7 +385,7 @@ ModalLayer {
 
                 Txt {
                     anchors.centerIn: parent
-                    visible: palette.items.length === 0
+                    visible: commandPalette.resultCount === 0
                     text: qsTr("No matching commands")
                     role: "body"
                     muted: true
@@ -406,6 +402,8 @@ ModalLayer {
                 Txt {
                     anchors.left: parent.left
                     anchors.leftMargin: 16
+                    anchors.right: ownKeys.left
+                    anchors.rightMargin: 12
                     anchors.verticalCenter: parent.verticalCenter
                     text: qsTr("↑↓ to navigate · Enter to run · Esc to close")
                     role: "caption"
@@ -414,20 +412,12 @@ ModalLayer {
                 }
 
                 Txt {
+                    id: ownKeys
                     anchors.right: parent.right
                     anchors.rightMargin: 16
                     anchors.verticalCenter: parent.verticalCenter
-                    text: {
-                        const hk = Qt.platform.os !== "osx" && Preferences.commandPaletteHotkey.length > 0
-                            ? Preferences.commandPaletteHotkey
-                            : "Ctrl+K"
-                        if (AppController.commandPaletteOpenMs <= 0)
-                            return hk
-                        const msText = AppController.commandPaletteOpenMs < 10
-                            ? Qt.locale().toString(AppController.commandPaletteOpenMs, "f", 1)
-                            : String(Math.round(AppController.commandPaletteOpenMs))
-                        return qsTr("%1 · %2 ms").arg(hk).arg(msText)
-                    }
+                    text: Format.keys(Qt.platform.os !== "osx" && Preferences.commandPaletteHotkey.length > 0
+                        ? Preferences.commandPaletteHotkey : "Ctrl+K")
                     role: "caption"
                     size: 11
                     muted: true

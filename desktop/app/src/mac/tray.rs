@@ -98,6 +98,12 @@ fn write_tray_icon_png() -> Option<PathBuf> {
 /// Whether the menu bar icon is the one-color glyph, which macOS draws white
 /// or black to match the menu bar, rather than the coloured tile.
 static ONE_COLOUR: AtomicBool = AtomicBool::new(false);
+/// Whether the menu bar icon is hidden by preference (#1514).
+static HIDDEN: AtomicBool = AtomicBool::new(false);
+
+/// Serializes unit tests that mutate the process-wide [`HIDDEN`] flag.
+#[cfg(test)]
+pub(crate) static HIDDEN_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// The icon files in the temporary folder: the coloured tile, and the glyph.
 static COLOUR_FILE: Mutex<Option<PathBuf>> = Mutex::new(None);
@@ -144,7 +150,27 @@ fn apply_icon() {
 /// Switches the menu bar icon between the one-color glyph and the colour one.
 pub fn set_one_colour(on: bool) {
     ONE_COLOUR.store(on, Ordering::Release);
-    apply_icon();
+    if !cfg!(test) {
+        apply_icon();
+    }
+}
+
+/// Whether the menu bar icon is hidden by preference (#1514).
+pub fn is_hidden() -> bool {
+    HIDDEN.load(Ordering::Acquire)
+}
+
+/// Shows or hides the macOS menu bar icon without tearing down the Dock
+/// reopen listener or menu state.
+pub fn set_hidden(hidden: bool) {
+    HIDDEN.store(hidden, Ordering::Release);
+    if cfg!(test) {
+        return;
+    }
+    if !hidden {
+        apply_icon();
+    }
+    ffi::linux_tray_set_hidden(hidden);
 }
 
 fn parse_tray_action(action: &str) -> Option<TrayEvent> {
@@ -162,6 +188,9 @@ fn parse_tray_action(action: &str) -> Option<TrayEvent> {
         "PAUSE_NOTIFICATIONS" => Some(TrayEvent::ToggleNotificationsPause),
         "SHOW_ISLAND" => Some(TrayEvent::ShowIsland),
         "QUIT" => Some(TrayEvent::Quit),
+        // From `mac_system.mm`.
+        "APPEARANCE" => Some(TrayEvent::AppearanceChanged),
+        "RESUMED" => Some(TrayEvent::Resumed),
         _ => None,
     }
 }
@@ -189,6 +218,7 @@ impl Tray {
             &labels.pause_notifications,
             &labels.show_island,
             &labels.quit,
+            is_hidden(),
         );
         apply_icon();
         let stop = Arc::new(AtomicBool::new(false));
@@ -197,7 +227,7 @@ impl Tray {
             .name("mac-tray".into())
             .spawn(move || {
                 while !worker_stop.load(Ordering::Acquire) {
-                    let action = ffi::linux_tray_wait_action(250);
+                    let action = ffi::linux_tray_wait_action(u32::MAX);
                     if let Some(event) = parse_tray_action(&action) {
                         handler(event);
                     }
@@ -244,8 +274,7 @@ impl Drop for Tray {
 
 pub fn update_hotkeys(_photo_spec: &str, _scan_spec: &str, _palette_spec: &str, _shelf_spec: &str) {}
 
-#[allow(dead_code)]
-pub fn record_foreground_window() {}
+pub fn set_beside_hotkeys(_keys: crate::beside_shortcuts::Keys) {}
 
 /// Makes the window titled `title` an overlay: above other windows, on every
 /// Space, and still shown when NectarLink isn't the active app. Runs on the
@@ -394,6 +423,8 @@ mod tests {
         assert_eq!(parse_tray_action("PAUSE_NOTIFICATIONS"), Some(TrayEvent::ToggleNotificationsPause));
         assert_eq!(parse_tray_action("SHOW_ISLAND"), Some(TrayEvent::ShowIsland));
         assert_eq!(parse_tray_action("QUIT"), Some(TrayEvent::Quit));
+        assert_eq!(parse_tray_action("APPEARANCE"), Some(TrayEvent::AppearanceChanged));
+        assert_eq!(parse_tray_action("RESUMED"), Some(TrayEvent::Resumed));
         assert_eq!(parse_tray_action(""), None);
         assert_eq!(parse_tray_action("unknown"), None);
     }
@@ -414,5 +445,16 @@ mod tests {
         assert_eq!(anchor.monitor, (0, 0, 1512, 982));
         assert_eq!(anchor.work, (0, 37, 1512, 945));
         assert_eq!(anchor.dpr, 1.0);
+    }
+
+    #[test]
+    fn hide_menu_bar_icon_toggles_hidden_state() {
+        let _guard = HIDDEN_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        set_hidden(true);
+        assert!(is_hidden());
+        assert!(!item_in_sight());
+        assert_eq!(tray_anchor(), None);
+        set_hidden(false);
+        assert!(!is_hidden());
     }
 }

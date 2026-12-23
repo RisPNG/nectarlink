@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-use std::{fmt, path::PathBuf};
+use std::{fmt, path::PathBuf, sync::Arc};
 
 use nectarlink_protocol::messages::{DeviceInfo, PowerLevel};
 
@@ -47,6 +47,10 @@ pub struct NodeConfig {
     /// (`adb forward tcp:0 tcp:<usb_port>`). Typically `Some(53319)` on
     /// phones and `None` on PCs.
     pub usb_port: Option<u16>,
+    /// Pair only with another device: one that turns out to be reached at this
+    /// device's own address (another app here) is refused, unless adb opened
+    /// the tunnel it comes through. Phones turn this on.
+    pub pair_other_devices_only: bool,
     /// How long a password from another device stays on this clipboard.
     pub private_clip_lifetime: std::time::Duration,
     /// ADB server address on a PC (`127.0.0.1:5037`) for automatic USB
@@ -60,10 +64,21 @@ pub struct NodeConfig {
     /// on one machine also have.
     #[cfg(feature = "test-support")]
     pub pin_first_path: bool,
+    /// Tests only: how long a connection that didn't come through the cable waits before
+    /// it's ignored, as on a busy device.
+    #[cfg(feature = "test-support")]
+    pub slow_to_ignore: std::time::Duration,
     /// Tests only (the `test-support` feature): bind LocalSend to port `0` so
     /// the OS picks a free port atomically rather than mapping `0` to `53317`.
     #[cfg(feature = "test-support")]
     pub localsend_ephemeral_port: bool,
+    /// Tests only (the `test-support` feature): `false` keeps LocalSend off
+    /// its multicast group (no announces sent or read, no asking this
+    /// computer's LocalSend ports at start), so it lists only the peers a test
+    /// probes. Every node of every test on one machine announces from one
+    /// address, and the per-address cap would drop a test's own peer for them.
+    #[cfg(feature = "test-support")]
+    pub localsend_multicast: bool,
 }
 
 /// The congestion controller for connections.
@@ -76,15 +91,16 @@ pub enum Congestion {
     /// the queue short.
     Bbr3,
     /// Loss-based (RFC 9002, the QUIC specification's own), with gentler
-    /// growth than Cubic. The default: on a Wi-Fi 6 network it moved files
-    /// as fast as Cubic with about half the added delay for other traffic,
-    /// and without the dropped packets Cubic caused (2026-10-23).
+    /// growth than Cubic. Every lost packet costs it seconds on Wi-Fi.
     NewReno,
+    /// By loss and by how long packets wait (`congestion.rs`). The default:
+    /// see docs/technical/transfer-speed.md.
+    Steady,
 }
 
 /// Transport settings for bulk data. The defaults are what ships; the
 /// environment can override them for measurements on real networks:
-/// `NECTARLINK_CONGESTION` (`cubic`, `bbr3`, `newreno`) and
+/// `NECTARLINK_CONGESTION` (`cubic`, `bbr3`, `newreno`, `steady`) and
 /// `NECTARLINK_WINDOW_MB` (the per-stream window; the connection gets twice it).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TransportTuning {
@@ -93,6 +109,10 @@ pub struct TransportTuning {
     pub stream_window: u32,
     /// Bytes all streams of a connection may have in flight together.
     pub connection_window: u32,
+    /// Hand the system several packets per send (UDP segmentation offload).
+    /// Off for a network interface that refuses it, which costs a connection's
+    /// first packets each time.
+    pub segmentation_offload: bool,
 }
 
 impl Default for TransportTuning {
@@ -100,9 +120,10 @@ impl Default for TransportTuning {
         // Room for a file transfer to keep the link busy through Wi-Fi's
         // latency spikes (the QUIC defaults suit ~100 Mbit/s at 100 ms).
         TransportTuning {
-            congestion: Congestion::NewReno,
+            congestion: Congestion::Steady,
             stream_window: 16 << 20,
             connection_window: 32 << 20,
+            segmentation_offload: true,
         }
     }
 }
@@ -116,12 +137,23 @@ impl TransportTuning {
         )
     }
 
+    /// What makes the controller for each path of a connection.
+    pub fn controller(&self) -> Arc<dyn iroh::endpoint::ControllerFactory + Send + Sync> {
+        match self.congestion {
+            Congestion::Cubic => Arc::new(noq_proto::congestion::CubicConfig::default()),
+            Congestion::Bbr3 => Arc::new(noq_proto::congestion::Bbr3Config::default()),
+            Congestion::NewReno => Arc::new(noq_proto::congestion::NewRenoConfig::default()),
+            Congestion::Steady => Arc::new(crate::congestion::SteadyConfig),
+        }
+    }
+
     /// The defaults with the given overrides; unknown values keep the default.
     pub fn parse(congestion: Option<&str>, window_mb: Option<&str>) -> Self {
         let mut tuning = TransportTuning::default();
         match congestion.map(|c| c.trim().to_ascii_lowercase()).as_deref() {
             Some("cubic") => tuning.congestion = Congestion::Cubic,
             Some("bbr" | "bbr3") => tuning.congestion = Congestion::Bbr3,
+            Some("steady") => tuning.congestion = Congestion::Steady,
             Some("newreno" | "reno") => tuning.congestion = Congestion::NewReno,
             _ => {}
         }
@@ -154,16 +186,21 @@ impl NodeConfig {
             port: 0,
             key_protector: None,
             downloads_dir: None,
-            capabilities: vec![nectarlink_protocol::messages::continuity_camera::RECEIVE.into()],
+            capabilities: vec![nectarlink_protocol::capabilities::CAMERA_CONTINUITY.into()],
             localsend_port,
             usb_port: None,
+            pair_other_devices_only: false,
             private_clip_lifetime: std::time::Duration::from_secs(60),
             adb_server: None,
             transport: TransportTuning::from_env(),
             #[cfg(feature = "test-support")]
             pin_first_path: false,
             #[cfg(feature = "test-support")]
+            slow_to_ignore: std::time::Duration::ZERO,
+            #[cfg(feature = "test-support")]
             localsend_ephemeral_port: false,
+            #[cfg(feature = "test-support")]
+            localsend_multicast: true,
         }
     }
 }
@@ -430,9 +467,6 @@ pub trait Platform: Send + Sync + 'static {
     /// A paired phone asked this PC to play its sound (`mirror.listen.ask`, #398).
     fn phone_sound_asked(&self, _peer: &nectarlink_protocol::DeviceId) {}
 
-    /// A paired phone's user stopped sharing its standalone sound with this PC.
-    fn phone_sound_stopped(&self, _peer: &nectarlink_protocol::DeviceId) {}
-
     /// The PC's mouse or keyboard on this phone's mirrored screen or app
     /// window (checked, and only while it offers `mirror.input`, or
     /// `mirror.virtual_display` for app windows). Must return quickly.
@@ -479,8 +513,8 @@ pub trait Platform: Send + Sync + 'static {
     fn mirror_open_notification(&self, _peer: &nectarlink_protocol::DeviceId, _session: u32, _key: &str) {}
 
     /// The PC resized an app window (`session` != 0): resize its display and
-    /// restart its encoder at `width × height` pixels, the app drawing at
-    /// `zoom` percent of the display's usual density.
+    /// restart its encoder at `width x height` pixels, at `dpi` when given or
+    /// `zoom` percent of the display's usual density when absent.
     fn mirror_resize_requested(
         &self,
         _peer: &nectarlink_protocol::DeviceId,
@@ -488,6 +522,7 @@ pub trait Platform: Send + Sync + 'static {
         _width: u32,
         _height: u32,
         _zoom: u32,
+        _dpi: Option<u32>,
     ) {
     }
 
@@ -647,6 +682,20 @@ pub trait Platform: Send + Sync + 'static {
         Err("this device has no messages".into())
     }
 
+    /// Up to `limit` contacts, as vCards, whose phone number for the contact
+    /// (Android's `_id`) is greater than `after`, in increasing order, for a
+    /// PC's backup (docs/protocol/backup.md §2.3). With `seen` and nothing
+    /// changed since, only `same`. `Ok(None)` when this phone may not read
+    /// its contacts. The core checks the switches first.
+    fn backup_contacts(
+        &self,
+        _after: i64,
+        _limit: u32,
+        _seen: Option<&str>,
+    ) -> Result<Option<crate::backup::BackupContacts>, String> {
+        Ok(None)
+    }
+
     /// Before replaying an active cellular call, report its end if the phone
     /// is idle. Return false if the state can't be checked.
     fn end_call_if_idle(&self, _id: &str) -> bool {
@@ -760,10 +809,6 @@ pub trait Platform: Send + Sync + 'static {
         Err("this device has no phone toggles".into())
     }
 
-    /// Run a Deck tile's action on this PC (`deck.press`, `docs/protocol/deck.md`).
-    /// `tile` has been validated against the current Deck layout and the
-    /// required per-device toggles (`remote_input`, plus `commands` for
-    /// `run_command` tiles). `Err` holds a reason for logs.
     /// Unlock the PC with this phone (ADR 0009), enrolling: after asking its
     /// owner, and only with a strong biometric, wrap `key` with a key kept in
     /// the phone's secure hardware for `pc` and `user` and return it wrapped.
@@ -817,6 +862,10 @@ pub trait Platform: Send + Sync + 'static {
     /// Delete the corresponding key for this PC, or all of its Linux keys.
     fn linux_unlock_forget(&self, _pc: &nectarlink_protocol::DeviceId, _uid: Option<u32>) {}
 
+    /// Run a Deck tile's action on this PC (`deck.press`, `docs/protocol/deck.md`).
+    /// `tile` has been validated against the current Deck layout and the
+    /// required per-device toggles (`remote_input`, plus `commands` for
+    /// `run_command` tiles). `Err` holds a reason for logs.
     fn deck_press(&self, _from: &nectarlink_protocol::DeviceId, _tile: &str) -> Result<(), String> {
         Err("this device has no deck actions".into())
     }
@@ -874,6 +923,13 @@ pub trait Platform: Send + Sync + 'static {
         Err(crate::StorageError::Unsupported)
     }
 
+    /// A folder on the same storage as `path` where an upload to it waits until
+    /// it's whole, so [`Self::storage_write`] can rename it into place. `None`
+    /// uses the app's own data folder.
+    fn storage_staging_dir(&self, _path: &str) -> Option<std::path::PathBuf> {
+        None
+    }
+
     /// Commit a fully staged upload (`staged`) to `path` in this phone's shared
     /// storage (`storage.write`).
     fn storage_write(
@@ -901,6 +957,12 @@ pub trait Platform: Send + Sync + 'static {
     /// items move to the phone's trash where supported; otherwise deletion
     /// requires `confirmed == true`.
     fn storage_delete(&self, _path: &str, _confirmed: bool) -> Result<(), crate::StorageError> {
+        Err(crate::StorageError::Unsupported)
+    }
+
+    /// Delete the folder at `path` in this phone's shared storage only if
+    /// nothing at all is in it, also nothing `storage_list` leaves out.
+    fn storage_remove_empty_folder(&self, _path: &str) -> Result<(), crate::StorageError> {
         Err(crate::StorageError::Unsupported)
     }
 
@@ -985,6 +1047,23 @@ pub trait Platform: Send + Sync + 'static {
         Err("this device doesn't carry a call's sound".into())
     }
 
+    /// A paired PC asked which apps are in a voice chat on this phone now.
+    fn call_audio_apps(&self, _peer: &nectarlink_protocol::DeviceId) -> crate::CallAudioApps {
+        Default::default()
+    }
+
+    /// A paired PC asked for an app's voice chat: the app `package`, or the
+    /// app call `call_id`. As [`Platform::call_audio_requested`]; the error
+    /// says why, and the PC shows it.
+    fn call_audio_app_requested(
+        &self,
+        _peer: &nectarlink_protocol::DeviceId,
+        _package: Option<&str>,
+        _call_id: Option<&str>,
+    ) -> Result<(), String> {
+        Err("this device doesn't carry an app's voice chat".into())
+    }
+
     /// The other side stopped the call's sound (`call.audio.stop`).
     fn call_audio_stop_requested(&self, _peer: &nectarlink_protocol::DeviceId) {}
 
@@ -1029,11 +1108,12 @@ mod tests {
     fn transport_overrides_parse_and_bad_values_keep_the_defaults() {
         let default = TransportTuning::default();
         assert_eq!(TransportTuning::parse(None, None), default);
-        assert_eq!(default.congestion, Congestion::NewReno);
+        assert_eq!(default.congestion, Congestion::Steady);
         assert_eq!(TransportTuning::parse(Some("cubic"), None).congestion, Congestion::Cubic);
         assert_eq!(TransportTuning::parse(Some(" BBR3 "), None).congestion, Congestion::Bbr3);
         assert_eq!(TransportTuning::parse(Some("bbr"), None).congestion, Congestion::Bbr3);
         assert_eq!(TransportTuning::parse(Some("newreno"), None).congestion, Congestion::NewReno);
+        assert_eq!(TransportTuning::parse(Some("steady"), None).congestion, Congestion::Steady);
         assert_eq!(TransportTuning::parse(Some("vegas"), None), default, "unknown controller");
         let small = TransportTuning::parse(None, Some("4"));
         assert_eq!((small.stream_window, small.connection_window), (4 << 20, 8 << 20));

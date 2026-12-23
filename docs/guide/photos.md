@@ -10,7 +10,7 @@ The **Photos** page on your PC gives you instant access to your phone's camera r
 
 | Requirement | Details |
 | :--- | :--- |
-| **Android Permission** | **Photos and videos on your PC** (`READ_MEDIA_IMAGES` and `READ_MEDIA_VIDEO` on Android 13+, or `READ_EXTERNAL_STORAGE` on Android 12 and earlier) in **Settings › Files and photos**. On Android 14+, you can grant full access (**Allow all**) or pick specific photos (**Select photos**). |
+| **Android Permission** | **Photos and videos on your PC** (`READ_MEDIA_IMAGES` and `READ_MEDIA_VIDEO` on Android 13+, or `READ_EXTERNAL_STORAGE` on Android 12 and earlier) in **Settings › Files and photos**. On Android 14+, you can grant full access (**Allow all**) or pick specific photos. |
 | **Android Power Level** | `Standard` (works out of the box with no accessibility or developer setup). |
 | **Per-Device Toggle** | **Photos** (enabled by default in **Settings › Photos** on the PC). |
 | **Network** | Local network, USB cable, or **Connect over mobile data**. |
@@ -32,10 +32,10 @@ The **Files** choice at the top of the left column shows the phone's folders ins
 2. NectarLink streams the original, uncompressed image file from your phone on demand. A photo in a format the PC can't show, such as HEIC on Windows and Linux, comes as a JPEG the phone makes for the viewer (Android 9 and newer); Copy, Save, Share, Open in Photos and dragging out still use the original.
 3. Use the **Left** and **Right** arrow keys on your keyboard to step through your gallery, or press **Escape** to return to the grid.
 4. From the viewer toolbar, you can:
-   - Click **Rotate left** (`Ctrl+L` or `[`) and **Rotate right** (`Ctrl+R` or `]`) to turn a photo in 90° steps. Rotation is view-only and resets when you move to another photo; files on your phone are never modified. When you **Save** or **Copy** a rotated JPEG to your PC, NectarLink applies the rotation losslessly via its EXIF orientation tag (and rotates the pasted clipboard image); other formats are saved untouched.
+   - Open **More** and pick **Rotate left** (`Ctrl+L` or `[`) or **Rotate right** (`Ctrl+R` or `]`) to turn a photo in 90° steps. Rotation is view-only and resets when you move to another photo; files on your phone are never modified. When you **Save**, **Move** or **Copy** a rotated JPEG to your PC, NectarLink applies the rotation losslessly via its EXIF orientation tag (and rotates the pasted clipboard image); other formats are saved untouched.
    - Click **Copy** (`Ctrl+C`) to copy the full-resolution image onto your Windows clipboard so you can paste it into any document, chat app, or image editor.
    - Click **Save** (`Ctrl+S`) to save the original file to the folder chosen in **Settings › Files › Save received files in** (`Downloads\Nectarlink` by default), or pick another folder.
-   - Click **Open in Photos** to open the downloaded original in the default Windows photo viewer.
+   - Open **More** for **Open in Photos** (the downloaded original in the default Windows photo viewer), **Save to folder…** and **Move** (saves it to this PC, then moves the original to the phone's trash).
    - Click **Share** to send it on with the system's share sheet (Windows and macOS).
    - Click **Delete** (or press `Delete`), then **Move to the phone's trash?** (or `Delete` again) to delete the photo you're looking at. The viewer goes on to the next one.
 
@@ -57,7 +57,7 @@ You do not need to click Save before using a photo in another Windows program:
 ### Deleting Photos from Your PC
 
 1. Select one or more photos or videos as above.
-2. Click **Delete**, then click **Move to the phone's trash?** to confirm.
+2. Click **Delete** (or press `Delete`), then click **Move to the phone's trash?** (or press `Delete` again) to confirm. `Ctrl+A` selects everything loaded.
 
 Or delete the one open in the viewer with its **Delete** button or the `Delete` key, which asks the same way. If you don't confirm within 5 seconds, or press `Escape`, the button resets.
 
@@ -73,15 +73,15 @@ Whenever you take a new photo or capture a screenshot on your phone while connec
 ## What the Options Do
 
 - **Photos toggle** (`Settings › Photos` on PC, default: **On**): Allows your PC to browse the phone's gallery and receive new photo/screenshot notifications.
-- **Photos and videos on your PC** (`Settings › Files and photos` on Android): Manages Android's media permission. If you previously chose **Select photos** (partial access on Android 14+), tap **Allow all** here if you want your whole gallery visible on the PC.
+- **Photos and videos on your PC** (`Settings › Files and photos` on Android): Manages Android's media permission. If you picked only some photos (Android 14 and later), tap **Allow all** here to see your whole gallery on the PC.
 - **Photo thumbnails** (`Settings › Storage and privacy` on PC and `Settings › Storage and privacy` on Android): Shows the number and disk size of cached thumbnails on the PC (kept for up to 30 days) and temporary camera captures on the phone (kept for up to 24 hours), with a **Clear** button to remove the cache at any time.
 
 ## Data and Privacy
 
 - **On-demand reading**: Unless you turn on **Photo backup** (**Settings › Photos**), NectarLink never copies your photo library in the background. Your phone reads photo metadata and thumbnails directly from Android's `MediaStore` only when you open the **Photos** page (or for the single latest photo/screenshot on Home), and full-resolution originals are transferred only when you view, copy, drag, or save a specific photo.
-- **Local cache retention**: Thumbnail previews downloaded to your PC are stored in `%LOCALAPPDATA%\Nectarlink\cache\photos-thumbs\` and automatically purged after **30 days**. Drag-and-drop staging files in `%LOCALAPPDATA%\Nectarlink\cache\photos\drag\` are cleaned up automatically. Clicking **Clear** next to **Photo thumbnails** in **Settings › Storage and privacy** wipes all cached thumbnails on your PC without affecting any photos on your phone or any files you saved to `Downloads`.
+- **Local cache retention**: Thumbnail previews downloaded to your PC are stored in `%LOCALAPPDATA%\Nectarlink\cache\photos-thumbs\` and automatically purged after **30 days**, and replaced when the photo is edited on the phone. Copies made for dragging a photo or a clipboard picture out, in `%LOCALAPPDATA%\Nectarlink\cache\dragged\`, go after an hour, when NectarLink quits and when you clear your history. Clicking **Clear** next to **Photo thumbnails** in **Settings › Storage and privacy** wipes all cached thumbnails on your PC without affecting any photos on your phone or any files you saved to `Downloads`.
 
 ## Limits
 
-- **Android 14+ Partial Photo Access**: If you choose **Select photos** instead of **Allow all** when Android prompts for media access, Android only reveals the specific photos you picked to NectarLink. NectarLink displays an inline notice in Android Settings (**Some of your photos and videos aren't available on your PC**) with an **Allow all** button so you can expand access whenever you want.
+- **Android 14+ Partial Photo Access**: If you pick only some photos when Android asks, NectarLink sees only those. **Photos and videos on your PC** in the phone's settings then says **Only some photos are shared**, with **Allow all**.
 - **Cloud-Only Backed-Up Photos**: NectarLink reads photos stored locally on your phone's storage (`MediaStore`). Older photos that have been deleted from your phone's local storage by a cloud backup service (such as Google Photos "Free up space") are not on the device and will not appear unless downloaded back to the phone.

@@ -11,13 +11,9 @@ The **Calls** page on your PC lets you see incoming phone calls with caller ID, 
 | Requirement | Details |
 | :--- | :--- |
 | **Android Permissions** | **Calls on your PC** (`READ_PHONE_STATE`, `READ_CALL_LOG`, `ANSWER_PHONE_CALLS`, `CALL_PHONE`) and **Contacts on your PC** (`READ_CONTACTS`) in **Settings › Calls and messages**. |
-| **Android Power Level** | `Standard` for incoming call alerts, caller ID, answer, decline, hang up, call log, dialer, and volume control. `Elevated` (on Android 12+) enables in-call **Mute**, **Speakerphone**, **Hold**, and **Keypad (DTMF)** controls from the PC, and (on Android 13+, Windows, Mac or Linux) talking through your PC. |
+| **Android Power Level** | `Standard` for incoming call alerts, caller ID, answer, decline, hang up, call log, dialer, and volume control. `Elevated` (on Android 12+) enables in-call **Mute**, **Speakerphone**, **Hold**, and **Keypad (DTMF)** controls from the PC, and (on Android 13+, Windows) talking through your PC. |
 | **Per-Device Toggles** | **Calls** and **Contacts** (both enabled by default in **Settings › Calls** on the PC). |
 | **Network** | Local network, USB cable, or **Connect over mobile data**. |
-
-On the PC, **Home > Phone controls** shows whether Elevated is on for the connected phone. On Android, tap the Elevated status at the top of **Home** to find **Wireless debugging** in Android settings. The shortcut opens Developer options when Android does not expose a direct shortcut. Use **Settings > Permissions > Control from your PC** in NectarLink for first-time Elevated setup or to see how the active helper started. Wireless debugging and USB debugging can both start the helper. NectarLink sends call controls and PC call audio over its paired connection.
-
-Basic cellular call controls work in Standard mode. WhatsApp call alerts and controls use the app's notifications and need notification access. Two-way call audio through your PC is available for cellular calls on compatible phones with Elevated running.
 
 ## Step-by-Step Use
 
@@ -25,7 +21,7 @@ Basic cellular call controls work in Standard mode. WhatsApp call alerts and con
 
 1. When your phone rings, NectarLink displays an incoming call banner on your PC (and expands `Nectar Island` if enabled) showing the caller's name, phone number, and contact photo.
 2. **Media during calls** in **Settings › Calls** says what music or video playing on your PC does while the phone is ringing or in a call: it pauses (the default) and plays again when the call ends, its volume goes down and back, or nothing happens. A call your phone keeps quiet, because Do Not Disturb holds it back or the ringer is on vibrate or silent, leaves it playing until you answer.
-3. From the incoming call banner on your PC, you can:
+3. From the incoming call banner on your PC, or the call card on **Home** and **Calls**, you can:
    - Click **Answer** to pick up the call on your phone.
    - Click **Decline** to send the caller to voicemail.
    - Click **Silence** (also on `Nectar Island`, beside **Answer**) to stop the ringing without declining the call. The PC stops ringing at once and the phone's ringer stops too: through Android itself where NectarLink may, at `Elevated` as a press of the phone's volume key, and otherwise by muting the ring for that call, which some phones allow only once NectarLink has Do Not Disturb access. Other PCs connected to the phone stop ringing as well.
@@ -43,34 +39,31 @@ While a call is active on your phone, the call bar on your PC shows the live cal
 ### Placing a Call from Your PC
 
 1. Open **Calls** in the left navigation bar on your PC.
-2. You can start a call in three ways:
+2. You can start a call in these ways:
    - **From the Keypad**: Type or paste a phone number into the dialer keypad (or press number keys on your keyboard) and click **Call**.
-   - **With two SIMs**: Pick the SIM under **Call with** next to the keypad. The PC remembers it for that phone and uses it for every call it starts, so the phone doesn't stop to ask which SIM.
    - **From Contacts**: Search your synced phone contacts (favorites appear at the top) and click the call button next to any number. Chinese names match their pinyin too.
    - **From Recent Calls**: Click any entry in your recent call history to call back or open a text conversation with that person.
-3. Your phone places the cellular call immediately.
+3. Your phone places the call. With two SIMs, pick one under **Call with** next to the keypad: the PC remembers it for that phone and uses it for every call it starts, so the phone doesn't ask.
 
 ### Browsing Call History
 
 The **Calls** page groups your phone's recent incoming, outgoing, and missed calls by day. Missed calls are highlighted in red and summarized on your PC's Home screen until viewed. The **Calls** item in the left rail shows a badge with the number of missed calls you haven't looked at, and it goes away when you open the page. A voicemail notification from your phone appears in the notification feed like any other notification.
 
-<a id="talking-through-your-pc-windows"></a>
+### Talking Through Your PC (Windows and Mac)
 
-### Talking Through Your PC (Windows, Mac and Linux)
-
-With `Elevated` on Android 13 or newer, the call in progress can move to your PC: click **On PC** on the call card or in Nectar Island. You hear the other person from your PC's speakers or headphones and talk into its microphone, over NectarLink's own encrypted connection, without Bluetooth. Your phone shows a notification that the call's sound is on your PC; tap **Back to phone** there, or click **On PC** again on the PC, to move it back. A call you answer or dial from the PC moves there on its own. Turn on **Phone sound on this PC** to route calls you answer or dial on the phone too. If the connection drops, a call routed to the PC returns there when you reconnect. The call stays on the phone if you moved it there yourself. When the call ends, everything goes back on its own. When the connection is lost, the phone takes the call back as soon as it sees the PC is gone, or after 3 seconds without the PC's microphone, instead of leaving the call silent for the 15 seconds the connection takes to time out.
+With `Elevated` on Android 13 or newer, the call in progress can move to your PC: click **On PC** on the call card or in Nectar Island. You hear the other person from your PC's speakers or headphones and talk into its microphone, over NectarLink's own encrypted connection, without Bluetooth. Your phone shows a notification that the call's sound is on your PC; tap **Back to phone** there, or click **On PC** again on the PC, to move it back. A call you answer or dial from the PC moves there on its own. When the call ends, everything goes back on its own. So does a lost connection: the phone takes the call back as soon as it sees the PC is gone, or after 3 seconds without the PC's microphone, instead of leaving the call silent for the 15 seconds the connection takes to time out.
 
 Use headphones if you can: on speakers, your PC's microphone also picks up the other person.
 
-On Windows, use **Output for calls** and **Call volume** in **Home › Phone controls** or **Settings › Calls**. You can set them before a call or change them while it plays on the PC. The call card's volume buttons adjust this same PC level while the call is routed there. Phone media and the phone's own volume have separate controls. **System default** uses the Windows default playback device. NectarLink also uses that device if the selected output is disconnected or unavailable.
-
-On Windows, calls use Windows' default communications microphone, on a Mac the system's default microphone, and on Linux the default audio input. To pick another one, go to **Settings › Calls › Microphone for calls**; a change applies to a call that's already on the PC too.
+On Windows, calls use Windows' default communications microphone, and on a Mac the system's default microphone. To pick another one, go to **Settings › Calls › Microphone for calls**; a change applies to a call that's already on the PC too.
 
 If Windows' default communications microphone is off or missing, NectarLink uses the default microphone instead. If NectarLink says Windows keeps it off the microphone, turn on **Settings › Privacy & security › Microphone › Let desktop apps access your microphone** in Windows.
 
-Whether your phone allows this is up to its maker: the phone's audio system must let apps reach the call (Android calls this call audio interception). It works on Google Pixel phones. NectarLink checks this when Elevated starts; on a phone that doesn't allow it, the PC shows no **On PC** button. Some phones say they allow it but cut the sound off once a real call runs; NectarLink then tries the other ways Android has to reach the call, and if none keeps working, the call's sound goes back to the phone and the PC tells you why. Details are in [`docs/research/hfp.md`](../research/hfp.md).
+Whether your phone allows this is up to its maker: the phone's audio system must let apps reach the call (Android calls this call audio interception). It works on Google Pixel phones. NectarLink checks this when Elevated starts; on a phone that doesn't allow it, the PC shows no **On PC** button and the call card says why. Some phones say they allow it but cut the sound off once a real call runs; NectarLink then tries the other ways Android has to reach the call, and if none keeps working, the call's sound goes back to the phone and the PC tells you why. Details are in [`docs/research/hfp.md`](../research/hfp.md).
 
-On Linux, microphone capture uses the PulseAudio tools (`pactl` and `parec`) or the PipeWire tools (`wpctl` and `pw-record`). Bluetooth hands-free remains available when the phone does not support call audio over the encrypted connection.
+A voice chat in another app (a game party or a chat app) can move to your PC too, on Windows and macOS: on the **Calls** page, under **Voice chats**, click **Find voice chats** and then **On PC** beside the app. The sound goes back to the phone when you leave the chat or click **Back to phone**. This needs `Elevated` on Android 13 or newer.
+
+On Linux, call audio goes to the PC over Bluetooth instead, as for a headset.
 
 ### Testing the sound without a call
 
@@ -100,6 +93,5 @@ It shows the microphone it records from (its name, and on a Mac its own sample r
 
 ## Limits
 
-- **Talking through your PC**: Needs `Elevated` on Android 13 or newer, and a phone whose audio system lets apps reach the call (Pixel phones do; others may not). On Windows, macOS and Linux. On a Mac, the first time macOS asks to let NectarLink use the microphone; if you said no, turn it on in **System Settings › Privacy & Security › Microphone**. The other party plays on the Mac's current sound output, so AirPods or wired headphones work as they do for any app. There's no echo cancelling yet, so headphones work best.
+- **Talking through your PC**: Needs `Elevated` on Android 13 or newer, and a phone whose audio system lets apps reach the call (Pixel phones do; others may not). On Windows and macOS, for now. On a Mac, the first time macOS asks to let NectarLink use the microphone; if you said no, turn it on in **System Settings › Privacy & Security › Microphone**. The other party plays on the Mac's current sound output, so AirPods or wired headphones work as they do for any app. There's no echo cancelling yet, so headphones work best.
 - **In-Call Mute, Hold, Speaker, and DTMF Keypad**: Standard Android permissions allow third-party apps to answer and end calls (`TelecomManager`), but muting the microphone, toggling speakerphone, holding a call, and sending DTMF tones during a cellular call require `Elevated` on Android 12 or newer unless the app replaces your default phone dialer.
-- **Dual-SIM Selection**: When you place a call from the PC on a dual-SIM phone, Android uses the default calling SIM configured in your phone's SIM settings (or prompts on the phone if your SIM preference is set to "Ask every time").

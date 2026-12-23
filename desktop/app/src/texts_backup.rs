@@ -86,9 +86,9 @@ struct Stored {
 
 /// Runs that failed in a row, and when the last one was.
 #[derive(Debug, Clone, Copy)]
-struct Attempt {
-    at: i64,
-    failures: u32,
+pub(crate) struct Attempt {
+    pub(crate) at: i64,
+    pub(crate) failures: u32,
 }
 
 #[derive(Default)]
@@ -275,6 +275,8 @@ pub fn export_to(device: DeviceId, path: PathBuf) {
             outcome
         });
         state().busy.remove(&device);
+        // Back up now, pressed meanwhile, runs now.
+        wake().notify_one();
         match outcome {
             Ok(_) => set_activity(device, Activity::Exported(path)),
             Err(VaultError::Locked) => set_activity(device, Activity::Problem(locked_text())),
@@ -391,7 +393,7 @@ pub fn on_event(event: &NodeEvent) {
 
 /// Whether a phone whose last backup finished at `last`, and whose runs
 /// since failed as `attempt` says, is due at `now` (ms).
-fn due(last: Option<i64>, attempt: Option<Attempt>, now: i64) -> bool {
+pub(crate) fn due(last: Option<i64>, attempt: Option<Attempt>, now: i64) -> bool {
     let every = BACK_UP_EVERY.as_millis() as i64;
     // A time in the future (the clock was set back) counts as long ago.
     let backup_due = last.is_none_or(|last| now.saturating_sub(last) >= every || last > now);
@@ -437,6 +439,11 @@ pub fn start() {
                 .read(|s| s.devices.iter().filter(|d| !d.is_pc()).map(|d| d.id).collect());
             let now = now_ms();
             for device in phones {
+                // Its file is being written: asked for again once that's done.
+                if wanted.contains(&device) && state().busy.contains(&device) {
+                    state().wanted.insert(device);
+                    continue;
+                }
                 let attempt = state().attempts.get(&device).copied();
                 let due_now = wanted.contains(&device) || due(summary(device).last_backup, attempt, now);
                 if due_now && allowed(device) && online(device) {
@@ -457,7 +464,12 @@ async fn run(node: &nectarlink_core::Node, device: DeviceId) {
         return;
     }
     set_activity(device, Activity::Running { set: BackupSet::Sms, seen: 0 });
-    let outcome = back_up(node, device).await;
+    // On a thread of its own: opening the backup and each lookup and write read or write
+    // the disk.
+    let (node, runtime) = (node.clone(), tokio::runtime::Handle::current());
+    let outcome = tokio::task::spawn_blocking(move || runtime.block_on(back_up(&node, device)))
+        .await
+        .unwrap_or(Err(Problem::Failed));
     {
         let mut s = state();
         s.busy.remove(&device);
@@ -524,7 +536,7 @@ async fn back_up(node: &nectarlink_core::Node, device: DeviceId) -> Result<backu
             );
             Ok(report)
         }
-        Err(Error::Offline | Error::NotPaired) => Err(Problem::Offline),
+        Err(Error::Offline | Error::NotPaired | Error::PhoneAway) => Err(Problem::Offline),
         Err(e) => {
             tracing::warn!(error = %e, "texts backup stopped");
             Err(Problem::Failed)

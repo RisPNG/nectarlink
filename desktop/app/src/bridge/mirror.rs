@@ -46,7 +46,7 @@ pub mod qobject {
         #[qproperty(QString, keep_screen_off_phones, cxx_name = "keepScreenOffPhones")]
         /// The phone whose apps [`apps`] lists.
         #[qproperty(QString, apps_device, cxx_name = "appsDevice")]
-        /// Its apps, as JSON: `[{ key, pkg, userId, profileKind, cloned, label,
+        /// Its apps, as JSON: `[{ key, pkg, userId, profileKind, cloned, named, label,
         /// icon, off }]` (icon: a file URL or ""; off: turned off on the phone,
         /// #762).
         #[qproperty(QString, apps)]
@@ -144,9 +144,10 @@ pub mod qobject {
         /// Closes a window, ending its mirroring.
         #[qinvokable]
         fn stop(self: &Mirror, key: &QString);
-        /// Resizes an app window's display on the phone.
+        /// Resizes an app window's display on the phone (`width` and `height`
+        /// are logical pixels, `scale` is the window's device pixel ratio).
         #[qinvokable]
-        fn resize(self: &Mirror, key: &QString, width: u32, height: u32);
+        fn resize(self: &Mirror, key: &QString, width: u32, height: u32, scale: f64);
         /// Makes an app window's app draw bigger (`steps` > 0) or smaller;
         /// the next `resize` applies it. False when nothing changed.
         #[qinvokable]
@@ -254,6 +255,11 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "syncClipboardOnFocus"]
         fn sync_clipboard_on_focus(self: &Mirror, key: &QString);
+        /// A mirror window came to the front of this PC's windows, or left it:
+        /// the PC's controller is for the one in front.
+        #[qinvokable]
+        #[cxx_name = "setInFront"]
+        fn set_in_front(self: &Mirror, key: &QString, in_front: bool);
         /// Requests remote input control from the phone for a mirror window.
         #[qinvokable]
         #[cxx_name = "requestControl"]
@@ -342,6 +348,7 @@ fn recent_apps_json(recent_pkgs: &[String], apps: &[App]) -> QString {
                 "userId": a.user_id.unwrap_or(0),
                 "profileKind": a.profile_kind.as_deref().unwrap_or(""),
                 "cloned": a.user_id.is_some() && a.profile_kind.as_deref() != Some("work"),
+                "named": mirror::told_apart(a, apps),
                 "label": a.label,
                 "icon": a.icon.as_deref().map(crate::icons::file_url).unwrap_or_default(),
             })
@@ -496,7 +503,7 @@ impl qobject::Mirror {
                 self.as_mut().set_recent_apps(recent_qstr);
             }
             let apps_json: Vec<serde_json::Value> = apps
-                .into_iter()
+                .iter()
                 .map(|a| {
                     serde_json::json!({
                         "key": a.key(),
@@ -504,6 +511,7 @@ impl qobject::Mirror {
                         "userId": a.user_id.unwrap_or(0),
                         "profileKind": a.profile_kind.as_deref().unwrap_or(""),
                         "cloned": a.user_id.is_some() && a.profile_kind.as_deref() != Some("work"),
+                        "named": mirror::told_apart(a, &apps),
                         "label": a.label,
                         "icon": a.icon.as_deref().map(crate::icons::file_url).unwrap_or_default(),
                         "off": a.off,
@@ -588,7 +596,8 @@ impl qobject::Mirror {
         let Some(device) = super::parse_device(device) else { return false };
         let data_dir = &crate::core_host::host().data_dir;
         let label = String::from(label);
-        match crate::app_shortcuts::add(data_dir, device, &String::from(pkg), &label) {
+        let phone = crate::core_host::host().hub.read(|s| s.name_of(&device)).unwrap_or_default();
+        match crate::app_shortcuts::add(data_dir, device, &phone, &String::from(pkg), &label) {
             Ok(path) => {
                 tracing::info!(path = %path.display(), "added a phone app's shortcut");
                 crate::bridge::app::show_message(if cfg!(windows) {
@@ -769,9 +778,9 @@ impl qobject::Mirror {
         }
     }
 
-    pub fn resize(&self, key: &QString, width: u32, height: u32) {
+    pub fn resize(&self, key: &QString, width: u32, height: u32, scale: f64) {
         if let Some(window) = Window::parse(&String::from(key)) {
-            mirror::resize(window, width, height);
+            mirror::resize(window, width, height, scale);
         }
     }
 
@@ -1002,6 +1011,12 @@ impl qobject::Mirror {
         }
     }
 
+    pub fn set_in_front(&self, key: &QString, in_front: bool) {
+        if let Some(window) = Window::parse(&String::from(key)) {
+            mirror::set_in_front(window, in_front);
+        }
+    }
+
     pub fn request_control(&self, key: &QString) {
         mirror::request_control(&String::from(key));
     }
@@ -1055,7 +1070,6 @@ fn app_failed(action: &str, label: &str, error: &AppManageError) -> String {
     format!("{failed} {why}")
 }
 
-/// A position on the screen, kept on it.
 /// Every paired phone that can't take input itself (HarmonyOS 5 and later,
 /// #541), with its HDC setup, for Settings.
 fn hdc_json() -> serde_json::Value {

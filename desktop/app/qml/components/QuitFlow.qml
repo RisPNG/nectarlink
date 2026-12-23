@@ -6,6 +6,11 @@ import app.nectarlink
 // quit (the keyboard, Settings, the palette, the tray, the Island, the macOS
 // app menu, a close set to quit) asks the same question.
 QtObject {
+    function later(files) {
+        return files === 1 ? qsTr("It continues when you open NectarLink again.")
+            : qsTr("They continue when you open NectarLink again.")
+    }
+
     // What quitting would stop (`AppController.liveWork()`, from quit.rs),
     // worded for the quit sheet, one line each.
     function liveLines(live) {
@@ -14,15 +19,16 @@ QtObject {
             const item = live[i]
             const files = item.files || 1
             switch (item.kind) {
+            // Transfers carry on where they stopped, so quitting loses nothing.
             case "sending":
-                lines.push(files === 1
+                lines.push((files === 1
                     ? qsTr("A file is still sending to %1.").arg(item.device)
-                    : qsTr("%n files are still sending to %1.", "", files).arg(item.device))
+                    : qsTr("%n files are still sending to %1.", "", files).arg(item.device)) + " " + later(files))
                 break
             case "receiving":
-                lines.push(files === 1
+                lines.push((files === 1
                     ? qsTr("A file is still coming from %1.").arg(item.device)
-                    : qsTr("%n files are still coming from %1.", "", files).arg(item.device))
+                    : qsTr("%n files are still coming from %1.", "", files).arg(item.device)) + " " + later(files))
                 break
             case "callAudio":
                 lines.push(qsTr("A call is using this PC's speakers and microphone."))
@@ -38,6 +44,15 @@ QtObject {
                 break
             case "webcam":
                 lines.push(qsTr("%1's camera is in use as a webcam.").arg(item.device))
+                break
+            case "phoneMic":
+                lines.push(qsTr("%1's microphone is in use on this PC.").arg(item.device))
+                break
+            case "phoneSound":
+                lines.push(qsTr("%1's sound is playing on this PC.").arg(item.device))
+                break
+            case "pcSound":
+                lines.push(qsTr("This PC's sound is playing on %1.").arg(item.device))
                 break
             case "update":
                 lines.push(qsTr("An update is downloading."))

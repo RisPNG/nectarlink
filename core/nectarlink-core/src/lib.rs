@@ -17,35 +17,26 @@ pub mod clip_kind;
 mod clipboard;
 pub mod clipboard_history;
 mod config;
+mod congestion;
 mod contacts;
 pub mod continuity_camera;
+mod data_key;
 pub mod deck;
 pub mod diag;
 mod diag_ask;
 #[cfg(target_os = "linux")]
 pub mod direct_network;
-/// A distribution publishes one signed feed with a version for each platform.
-pub mod distribution {
-    pub const SINGLE_FEED: bool = cfg!(distribution);
-    pub const VERSION: &str = env!("NECTARLINK_VERSION");
-    pub const FEEDS: &str =
-        concat!("https://raw.githubusercontent.com/", env!("NECTARLINK_REPOSITORY"), "/channels/");
-    pub const PROJECT: &str = concat!("https://github.com/", env!("NECTARLINK_REPOSITORY"), "/");
-    pub const RELEASES: &str = concat!("https://github.com/", env!("NECTARLINK_REPOSITORY"), "/releases");
-    pub const LATEST: &str =
-        concat!("https://github.com/", env!("NECTARLINK_REPOSITORY"), "/releases/latest");
-    pub const DOWNLOADS: &str =
-        concat!("https://github.com/", env!("NECTARLINK_REPOSITORY"), "/releases/download/");
-}
 pub(crate) mod elevated_usb;
 mod error;
 mod events;
 pub mod features;
 pub mod handoff;
 mod identity;
+pub mod input_drops;
 mod link_test;
 pub mod linux_unlock;
 pub mod localsend;
+mod loopback;
 mod media;
 pub mod mic;
 mod mirror;
@@ -54,6 +45,7 @@ mod notifications;
 pub mod otp;
 mod pairing;
 pub mod palette;
+mod path_choice;
 mod pen;
 mod photos;
 mod pkarr;
@@ -65,10 +57,13 @@ mod resync;
 mod ring;
 mod session;
 mod sms;
+pub mod state_file;
 pub mod storage;
 mod store;
 #[cfg(feature = "test-support")]
 mod test_support;
+#[cfg(feature = "test-support")]
+pub use test_support::{ClosedBy, Hold, SessionEnd};
 pub mod threads;
 pub mod timeline;
 mod tls;
@@ -116,6 +111,7 @@ pub use diag_ask::{PeerLog, PeerPart};
 pub use error::{Error, QueueFullError, QueueFullKind, Result, Side};
 pub use events::{
     ConnectionPath, DiscoveredDevice, LinkState, NodeEvent, PairedDevice, PairingEvent, PairingFailure,
+    PairingUnreached,
 };
 pub use features::{CapabilityMatrix, FeatureState};
 pub use handoff::{
@@ -123,12 +119,15 @@ pub use handoff::{
     geo_to_maps_https, is_safe_handoff_document, parse_video_timestamp, timeline_link_title_and_detail,
     with_video_timestamp,
 };
-pub use identity::{KeyProtector, PlainKeyProtector, default_protector, install_id_from};
+pub use identity::{
+    KeyProtector, PlainKeyProtector, default_protector, install_id_from, set_device_key_aside,
+};
 pub use link_test::{LinkTest, ThroughputSkipped};
 pub use localsend::{
     LOCALSEND_DEFAULT_PORT, LOCALSEND_MULTICAST_ADDR, LOCALSEND_PROTOCOL_VERSION, LocalSendPeer,
     peer_device_id as localsend_peer_device_id,
 };
+pub use loopback::stay_on_loopback;
 pub use media::{MediaAction, MediaError};
 pub use mic::{MicSink, TOGGLE as MIC_TOGGLE};
 pub use mirror::{
@@ -145,23 +144,24 @@ pub use nectarlink_protocol::messages::clip::{
 pub use nectarlink_protocol::{
     DeviceId, PacketKind,
     messages::{
-        AudioOutputDevice, Battery, CLIP_MAX_BYTES, CallControls, CallLogEntry, CallSim, CallSims, CallState,
-        CameraCaptureCancel, CameraCaptureMode, CameraCaptureOk, CameraCaptureRequest,
-        CameraCaptureResultMeta, Contact, ContactNumber, DeviceInfo, DeviceKind, LivePoint, LiveSegment,
-        MediaPlayer, MirrorAudioConfig, MirrorAudioRouteConfig, MirrorAudioRoutes, MirrorConfig,
-        MirrorDisplay, MirrorInput, MirrorPower, MirrorResize, MirrorRotate, MirrorStart, MirrorWindow,
-        Notification, NotificationAction, NotificationChatMessage, NotificationConversation,
-        NotificationLive, PcAudioSet, PcRadioSet, PcWakeInfo, PhoneApp, PhoneToggleSet, PhoneToggleValue,
-        PhoneToggles, PhotoAlbum, PhotoItem, PhotoNew as Photo, PhotoThumb, PointerAt, PointerEdge,
-        PointerMove, PointerScreen, PowerLevel, ScreenCorners, ScreenRect, ScreenShape, SmsAttachment,
-        SmsMessage, SmsPart, SmsThread, StorageChanged, StorageDelete, StorageEntries, StorageEntry,
-        StorageList, StorageMkdir, StorageRead, StorageReadMeta, StorageRename, StorageThumb,
-        StorageThumbData, StorageWriteAccept, StorageWriteDone, StorageWriteOffer, TaskNotify, TouchAction,
-        WatchFile, WebcamConfig, WebcamPicture, WebcamStart, app_key, app_manage,
+        AudioOutputDevice, Battery, CLIP_MAX_BYTES, CallAudioApp, CallAudioApps, CallControls, CallLogEntry,
+        CallSim, CallSims, CallState, CameraCaptureCancel, CameraCaptureMode, CameraCaptureOk,
+        CameraCaptureRequest, CameraCaptureResultMeta, Contact, ContactNumber, DeviceInfo, DeviceKind,
+        LivePoint, LiveSegment, MediaPlayer, MirrorAudioConfig, MirrorConfig, MirrorDisplay, MirrorInput,
+        MirrorPower, MirrorResize, MirrorRotate, MirrorStart, MirrorWindow, Notification, NotificationAction,
+        NotificationChatMessage, NotificationConversation, NotificationLive, PcAudioSet, PcRadioSet,
+        PcWakeInfo, PhoneApp, PhoneToggleSet, PhoneToggleValue, PhoneToggles, PhotoAlbum, PhotoItem,
+        PhotoNew as Photo, PhotoThumb, PointerAt, PointerEdge, PointerMove, PointerScreen, PowerLevel,
+        ScreenCorners, ScreenRect, ScreenShape, SmsAttachment, SmsMessage, SmsPart, SmsThread,
+        StorageChanged, StorageDelete, StorageEntries, StorageEntry, StorageList, StorageMkdir, StorageRead,
+        StorageReadMeta, StorageRename, StorageThumb, StorageThumbData, StorageWriteAccept, StorageWriteDone,
+        StorageWriteOffer, TaskNotify, TouchAction, WatchFile, WebcamConfig, WebcamPicture, WebcamStart,
+        app_key, app_manage,
         calls::{
-            AUDIO as CALLS_AUDIO, AUDIO_RATE as CALLS_AUDIO_RATE, AUDIO_TEST as CALLS_AUDIO_TEST,
-            CONTROL as CALLS_CONTROL, DIAL as CALLS_DIAL, IN_CALL as CALLS_IN_CALL, LOG as CALLS_LOG,
-            SHOW as CALLS_SHOW, SILENCED as CALLS_SILENCED, SIMS as CALLS_SIMS, STATE as CALLS_STATE,
+            AUDIO as CALLS_AUDIO, AUDIO_APP as CALLS_AUDIO_APP, AUDIO_RATE as CALLS_AUDIO_RATE,
+            AUDIO_TEST as CALLS_AUDIO_TEST, CONTROL as CALLS_CONTROL, DIAL as CALLS_DIAL,
+            IN_CALL as CALLS_IN_CALL, LOG as CALLS_LOG, SHOW as CALLS_SHOW, SILENCED as CALLS_SILENCED,
+            SIMS as CALLS_SIMS, STATE as CALLS_STATE,
         },
         contacts::{READ as CONTACTS_READ, SHOW as CONTACTS_SHOW},
         continuity_camera::{
@@ -174,27 +174,23 @@ pub use nectarlink_protocol::{
         mic::{LISTEN as MIC_LISTEN, STREAM as MIC_STREAM},
         mirror::{
             APP_LIST_ALL as MIRROR_APP_LIST_ALL, APP_MANAGE as MIRROR_APP_MANAGE,
-            APP_PROFILES as MIRROR_APP_PROFILES, AUDIO as MIRROR_AUDIO,
-            AUDIO_CAPTURE_COPY as MIRROR_AUDIO_CAPTURE_COPY,
-            AUDIO_CAPTURE_DEVICE as MIRROR_AUDIO_CAPTURE_DEVICE,
-            AUDIO_CAPTURE_MEDIA_ONLY as MIRROR_AUDIO_CAPTURE_MEDIA_ONLY, AUDIO_OPUS as MIRROR_AUDIO_OPUS,
+            APP_PROFILES as MIRROR_APP_PROFILES, AUDIO as MIRROR_AUDIO, AUDIO_OPUS as MIRROR_AUDIO_OPUS,
             AUDIO_PLAYBACK as MIRROR_AUDIO_PLAYBACK, AV1 as MIRROR_AV1, CAMERA as MIRROR_CAMERA,
             CAPTURE as MIRROR_CAPTURE, CAPTURE_SOUND as MIRROR_CAPTURE_SOUND, DISPLAYS as MIRROR_DISPLAYS,
             H264 as MIRROR_H264, H265 as MIRROR_H265, HEVC as MIRROR_HEVC, INPUT as MIRROR_INPUT,
-            LISTEN as MIRROR_LISTEN, LISTEN_ASK as MIRROR_LISTEN_ASK, MAX_APP_USER as MIRROR_MAX_APP_USER,
-            MAX_POINTER as MIRROR_MAX_POINTER, MAX_SOUND_APPS, MAX_TEXT_BYTES as MIRROR_MAX_TEXT_BYTES,
-            NOTICE_INPUT_BLOCKED as MIRROR_NOTICE_INPUT_BLOCKED,
+            LISTEN as MIRROR_LISTEN, LISTEN_ASK as MIRROR_LISTEN_ASK, LOCK as MIRROR_LOCK,
+            MAX_APP_USER as MIRROR_MAX_APP_USER, MAX_POINTER as MIRROR_MAX_POINTER,
+            MAX_TEXT_BYTES as MIRROR_MAX_TEXT_BYTES, NOTICE_INPUT_BLOCKED as MIRROR_NOTICE_INPUT_BLOCKED,
             NOTICE_PC_CAPTURE_FAILED as MIRROR_NOTICE_PC_CAPTURE_FAILED,
             NOTICE_PC_DESKTOP_BACK as MIRROR_NOTICE_PC_DESKTOP_BACK,
             NOTICE_PC_LOCKED as MIRROR_NOTICE_PC_LOCKED,
             NOTICE_PC_SECURE_SCREEN as MIRROR_NOTICE_PC_SECURE_SCREEN,
-            NOTICE_PHONE_SOUND_STOPPED as MIRROR_NOTICE_PHONE_SOUND_STOPPED,
             NOTICE_SCREEN_LIT_ALERT as MIRROR_NOTICE_SCREEN_LIT_ALERT,
             NOTICE_SCREEN_LIT_HERE as MIRROR_NOTICE_SCREEN_LIT_HERE,
             NOTIFICATION_LINK as MIRROR_NOTIFICATION_LINK, OPUS as MIRROR_OPUS,
             OPUS_RATE as MIRROR_OPUS_RATE, PCM as MIRROR_PCM, PEN as MIRROR_PEN, POINTER as MIRROR_POINTER,
-            SCREEN as MIRROR_SCREEN, SCREEN_PICKUP as MIRROR_SCREEN_PICKUP, SOUND as MIRROR_SOUND,
-            SOUND_ROUTES as MIRROR_SOUND_ROUTES, TOUCH_MULTI as MIRROR_TOUCH_MULTI, VIEW as MIRROR_VIEW,
+            RESIZE_DPI as MIRROR_RESIZE_DPI, SCREEN as MIRROR_SCREEN, SCREEN_PICKUP as MIRROR_SCREEN_PICKUP,
+            SOUND as MIRROR_SOUND, TOUCH_MULTI as MIRROR_TOUCH_MULTI, VIEW as MIRROR_VIEW,
             VIRTUAL_DISPLAY as MIRROR_VIRTUAL_DISPLAY, VOLUME as MIRROR_VOLUME, WINDOWS as MIRROR_WINDOWS,
         },
         mirror_keys, notify_limits, parse_app_key, parse_mac,
@@ -217,11 +213,11 @@ pub use nectarlink_protocol::{
         },
         task_notify, toggle_ids,
         toggles::{
-            BLUETOOTH as TOGGLES_BLUETOOTH, BRIGHTNESS as TOGGLES_BRIGHTNESS, DND as TOGGLES_DND,
-            FLASHLIGHT as TOGGLES_FLASHLIGHT, KEEP_SOUND_ON_PHONE as TOGGLES_KEEP_SOUND_ON_PHONE,
+            AUTO_BRIGHTNESS as TOGGLES_AUTO_BRIGHTNESS, BLUETOOTH as TOGGLES_BLUETOOTH,
+            BRIGHTNESS as TOGGLES_BRIGHTNESS, DND as TOGGLES_DND, FLASHLIGHT as TOGGLES_FLASHLIGHT,
             LOCATION as TOGGLES_LOCATION, PC_ACTIVE_OPT_IN as TOGGLES_PC_ACTIVE_OPT_IN,
             PC_ACTIVE_WANT as TOGGLES_PC_ACTIVE_WANT, READ as TOGGLES_READ, RINGER as TOGGLES_RINGER,
-            SHOW as TOGGLES_SHOW, VOLUME as TOGGLES_VOLUME, WIFI as TOGGLES_WIFI,
+            SHOW as TOGGLES_SHOW, VOLUME as TOGGLES_VOLUME, VOLUMES as TOGGLES_VOLUMES, WIFI as TOGGLES_WIFI,
         },
         webcam::{
             ADDON_VCAM as WEBCAM_ADDON_VCAM, CAMERA_BACK as WEBCAM_CAMERA_BACK,
@@ -232,7 +228,9 @@ pub use nectarlink_protocol::{
     pairing::PairingUri,
 };
 pub use node::{DataRetentionCounts, Node, PeerDiagnostics, PeerPermissions};
-pub use notifications::{NotificationError, SAME_PICTURES as NOTIFY_SAME_PICTURES, SHOW as NOTIFY_SHOW};
+pub use notifications::{
+    CHAT_ID as NOTIFY_CHAT_ID, NotificationError, SAME_PICTURES as NOTIFY_SAME_PICTURES, SHOW as NOTIFY_SHOW,
+};
 pub use palette::{
     ACHROMATIC_SEED_RGB, MAX_SAMPLE_SIDE, Palette as ThemePaletteMap, RolePalette, ThemeScheme,
     achromatic_scheme, downsample_rgb, downsample_rgba, extract_artwork_scheme_rgb,
@@ -253,9 +251,11 @@ pub use remote::{
 pub use resync::Resync;
 pub use session::is_lan_ip;
 pub use storage::{
-    FolderStorage, MAX_LISTED as MAX_STORAGE_LISTED, StorageError, StorageReadFile, StorageSaveStarted,
-    TOGGLE as STORAGE_TOGGLE,
+    FolderStorage, MAX_LISTED as MAX_STORAGE_LISTED, PC_FOLDERS_TOGGLE, StorageError, StorageFolder,
+    StorageReadFile, StorageSaveStarted, TOGGLE as STORAGE_TOGGLE,
 };
+#[cfg(feature = "perf-tests")]
+pub use store::lock_timing;
 pub use store::{
     CHAT_RETENTION_SECS, ChatMessageRecord, ChatThreadRecord, MAX_CHAT_MESSAGES_PER_THREAD,
     MAX_CHAT_THREADS_PER_PEER, MAX_QUEUE_ACTIVE_BYTES, MAX_QUEUE_ACTIVE_ITEMS,
@@ -263,15 +263,15 @@ pub use store::{
     QueuedFileSpec, chat_thread_id, file_mtime_ms,
 };
 pub use timeline::{
-    DEFAULT_TIMELINE_MAX_DAYS, DEFAULT_TIMELINE_MAX_ENTRIES, DEFAULT_TIMELINE_PAGE_LIMIT,
-    MAX_TIMELINE_PAGE_LIMIT, SessionKind, TimelineEntry, TimelineKind, TimelinePage, TimelineQuery,
-    TimelineRetention, format_clip_display,
+    DEFAULT_TIMELINE_MAX_DAYS, DEFAULT_TIMELINE_MAX_ENTRIES, DEFAULT_TIMELINE_PAGE_LIMIT, FileDetail,
+    FileDetailKind, MAX_TIMELINE_PAGE_LIMIT, SessionKind, TimelineEntry, TimelineKind, TimelinePage,
+    TimelineQuery, TimelineRetention, format_clip_display,
 };
 pub use traffic::KindTraffic as LinkTraffic;
 pub use transfer::{
     Direction, FileSource, INCOMING_STAGING_DIR, OutgoingFile, RECORDER, RecordingMarker, Transfer,
-    TransferFailure, TransferState, incoming_staging_sub_dir, mark_from_elsewhere, outgoing_paths,
-    safe_file_name, save_received, storable_name,
+    TransferFailure, TransferState, incoming_staging_sub_dir, is_from_app, mark_from_elsewhere,
+    outgoing_paths, safe_file_name, save_received, storable_name,
 };
 pub use usb::{DEFAULT_ADB_ADDR, DEFAULT_USB_PORT, USB_PORT_COUNT};
 pub use wallpaper::Wallpaper;

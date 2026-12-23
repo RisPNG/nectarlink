@@ -11,9 +11,12 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.content.res.Configuration
 import android.net.wifi.WifiManager
 import android.os.Build
+import android.os.LocaleList
 import android.os.PowerManager
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -35,6 +38,7 @@ import app.nectarlink.android.clipboard.SendActivity
 import app.nectarlink.android.core.CoreState
 import app.nectarlink.android.elevated.AppWatchdog
 import app.nectarlink.android.elevated.Elevated
+import app.nectarlink.android.notifications.ChannelNames
 import app.nectarlink.android.ui.MainActivity
 import app.nectarlink.android.ui.Preferences
 import app.nectarlink.android.ui.RingActivity
@@ -63,9 +67,12 @@ class ConnectionService : LifecycleService() {
     private var foregroundStarted = false
     /** What the ongoing notification shows now. */
     private var postedLook: OngoingLook? = null
+    /** The languages it's written in. */
+    private var locales: LocaleList? = null
 
     override fun onCreate() {
         super.onCreate()
+        locales = resources.configuration.locales
         createConnectionChannel(this)
         // Foreground first, even when this is about to stop. Android wants startForeground()
         // after every startForegroundService() (a PC's USB wake after Quit is one), and stopping
@@ -172,6 +179,7 @@ class ConnectionService : LifecycleService() {
             val power = getSystemService(PowerManager::class.java)
             var decider = PauseDecider()
             var foreground: BankingPause.Foreground? = null
+            var readyUntilMs = 0L
             while (true) {
                 if (BankingPause.apps(context).isEmpty()) {
                     // Nothing chosen: wait for a choice rather than look every 15 s.
@@ -180,7 +188,12 @@ class ConnectionService : LifecycleService() {
                     BankingPause.awaitAppsChange(context)
                     continue
                 }
-                if (!BankingPause.isReady(context)) {
+                // The permissions change rarely, so not on every look at the app in front.
+                val nowMs = SystemClock.elapsedRealtime()
+                val lookAgain = nowMs >= readyUntilMs
+                if (lookAgain) readyUntilMs = nowMs + BANKING_READY_EVERY_MS
+                if (lookAgain && !BankingPause.isReady(context)) {
+                    readyUntilMs = 0L
                     if (BankingPause.isPaused(context)) BankingPause.resume(context)
                     // Chosen, but a permission is missing: wait for Usage Access,
                     // Elevated, a choice change, or a screen return instead of polling,
@@ -237,13 +250,6 @@ class ConnectionService : LifecycleService() {
             stopAndRestore(startId)
             return START_NOT_STICKY
         }
-        if (intent?.action == ACTION_STOP_SERVICE) {
-            Preferences.setBackgroundServiceEnabled(this, false)
-            stopAndRestore(startId)
-            getSystemService(NotificationManager::class.java)?.cancel(ONGOING_ID)
-            (application as? NectarlinkApplication)?.onBackgroundServiceDisabled()
-            return START_NOT_STICKY
-        }
         if (!foregroundStarted) {
             stopAndRestore(startId)
             return START_NOT_STICKY
@@ -267,9 +273,6 @@ class ConnectionService : LifecycleService() {
             runCatching { countHealth("watchdog", "ok") }
             (application as NectarlinkApplication).core.start()
         }
-        if (intent?.action == ACTION_STOP_RINGING) {
-            (application as NectarlinkApplication).core.stopRinging()
-        }
         if (intent?.action == ACTION_REPOST) {
             postedLook?.let {
                 postedWhileBlocked = false
@@ -277,6 +280,16 @@ class ConnectionService : LifecycleService() {
             }
         }
         return START_STICKY
+    }
+
+    /** Another language: Android keeps a shown notification and the channels' names in the old one. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (newConfig.locales == locales) return
+        locales = newConfig.locales
+        ChannelNames.refresh(this)
+        val manager = getSystemService(NotificationManager::class.java) ?: return
+        postedLook?.let { manager.notify(ONGOING_ID, ongoingNotification(it)) }
     }
 
     override fun onDestroy() {
@@ -488,8 +501,8 @@ class ConnectionService : LifecycleService() {
         } else {
             // Waiting for a PC is when turning this off makes sense. While one is
             // connected, Settings still has it.
-            val stopService = PendingIntent.getService(
-                this, 4, Intent(this, ConnectionService::class.java).setAction(ACTION_STOP_SERVICE),
+            val stopService = PendingIntent.getBroadcast(
+                this, 4, Intent(this, ButtonReceiver::class.java).setAction(ACTION_STOP_SERVICE),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
             builder.addAction(0, getString(R.string.action_stop_service), stopService)
@@ -506,8 +519,8 @@ class ConnectionService : LifecycleService() {
         val open = PendingIntent.getActivity(
             this, RINGING_ID, RingActivity.intent(this), PendingIntent.FLAG_IMMUTABLE,
         )
-        val stop = PendingIntent.getService(
-            this, 1, Intent(this, ConnectionService::class.java).setAction(ACTION_STOP_RINGING),
+        val stop = PendingIntent.getBroadcast(
+            this, 1, Intent(this, ButtonReceiver::class.java).setAction(ACTION_STOP_RINGING),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val title = if (from.isEmpty()) getString(R.string.ringing_title_unknown) else getString(R.string.ringing_title, from)
@@ -530,6 +543,24 @@ class ConnectionService : LifecycleService() {
         this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
     )
 
+    /**
+     * The buttons of this service's notifications. Not the service itself: that one other
+     * apps can start with DUMP, so it only takes what wakes it.
+     */
+    class ButtonReceiver : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            val app = context.applicationContext as NectarlinkApplication
+            when (intent.action) {
+                ACTION_STOP_SERVICE -> {
+                    Preferences.setBackgroundServiceEnabled(context, false)
+                    stop(context)
+                    app.onBackgroundServiceDisabled()
+                }
+                ACTION_STOP_RINGING -> app.core.stopRinging()
+            }
+        }
+    }
+
     internal enum class StartStrategy {
         SKIP,
         START_SERVICE,
@@ -543,6 +574,8 @@ class ConnectionService : LifecycleService() {
         private const val BANKING_POLL_MS = 800L
         /** Screen off while a banking pause is on, so the pause still ends after the screen goes off. */
         private const val BANKING_IDLE_MS = 15_000L
+        /** How often the permissions behind Pause for banking apps are looked at again while it works. */
+        private const val BANKING_READY_EVERY_MS = 10_000L
         /** Screen-on fallback while waiting for a missing banking-pause permission (e.g. `adb shell pm grant`). */
         private const val BANKING_READY_FALLBACK_MS = 180_000L
         private const val ONGOING_ID = 1
@@ -557,7 +590,7 @@ class ConnectionService : LifecycleService() {
         private const val USB_IDLE_GRACE_MS = 5_000L
         /** How long a PC that dropped has to come back before the notification says it's gone. */
         internal const val DROP_GRACE_MS = 8_000L
-        internal const val ACTION_STOP_SERVICE = "app.nectarlink.action.STOP_SERVICE"
+        private const val ACTION_STOP_SERVICE = "app.nectarlink.action.STOP_SERVICE"
         private const val EXTRA_FOREGROUND_START = ForegroundServiceStart.EXTRA_FOREGROUND_START
         @Volatile
         internal var runningInForeground: Boolean = false

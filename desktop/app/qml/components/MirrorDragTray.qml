@@ -208,6 +208,7 @@ Item {
                     width: Math.min(implicitWidth, chip.textRoom)
                     elide: Text.ElideMiddle
                     role: "label"
+                    verbatim: true
                     color: "white"
                     text: tray.arrival ? tray.arrival.name : ""
                 }
@@ -502,7 +503,7 @@ Item {
                     y: 2
                     width: 26
                     height: 26
-                    iconSize: 12
+                    iconSize: 16
                     iconPath: Icons.close
                     iconColor: "white"
                     label: qsTr("Stop")

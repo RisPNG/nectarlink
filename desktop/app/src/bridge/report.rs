@@ -410,13 +410,12 @@ fn conversations_json(followed: &[Sent], threads: &[(String, Option<Vec<send::Th
                 .map(|entries| {
                     entries
                         .iter()
-                        // Comments from anyone outside the project stay on GitHub.
+                        // The team's and the person's own; the rest stay on GitHub.
                         .filter(|e| !matches!(e.who, send::Who::Someone(_)))
                         .map(|e| {
                             let (who, login) = match &e.who {
                                 send::Who::Team => ("team", ""),
                                 send::Who::You => ("you", ""),
-                                send::Who::OtherReporter => ("other", ""),
                                 send::Who::Someone(login) => ("someone", login.as_str()),
                             };
                             serde_json::json!({ "who": who, "login": login, "text": e.text, "at": e.at })
@@ -446,7 +445,7 @@ impl qobject::Report {
         let spawned = std::thread::Builder::new().name("report-send".into()).spawn(move || {
             let outgoing = Outgoing::new(&made, Kind::Person, None, now());
             let (state, issue) = match deliver(&outgoing, true) {
-                Some(Answer::Filed { issue }) => ("filed", issue),
+                Some(Answer::Filed { issue, .. }) => ("filed", issue),
                 Some(Answer::Queued) => ("queued", 0),
                 Some(Answer::Limited) => ("limited", 0),
                 Some(Answer::Refused) => ("failed", 0),
@@ -473,7 +472,7 @@ impl qobject::Report {
 
 impl qobject::Report {
     pub fn check_crash(mut self: Pin<&mut Self>) {
-        let found = crash::for_card(&diag_dir(), crate::version::CURRENT, now());
+        let found = crash::for_card(&diag_dir(), env!("CARGO_PKG_VERSION"), now());
         let sig = found.as_ref().map(|r| r.sig.clone()).unwrap_or_default();
         *CARD.lock().unwrap_or_else(|e| e.into_inner()) = found;
         self.as_mut().set_crash_fixed_in(QString::default());
@@ -485,7 +484,7 @@ impl qobject::Report {
         let qt = self.qt_thread();
         let _ = std::thread::Builder::new().name("known-crashes".into()).spawn(move || {
             let Ok(list) = crate::platform::http::get(known::KNOWN_URL, known::MAX_BYTES) else { return };
-            if let Some(version) = known::fixed_in(&list, &sig, crate::version::CURRENT) {
+            if let Some(version) = known::fixed_in(&list, &sig, env!("CARGO_PKG_VERSION")) {
                 let _ = qt.queue(move |object| object.set_crash_fixed_in(QString::from(&version)));
             }
         });
@@ -548,15 +547,16 @@ fn deliver(outgoing: &Outgoing, follow: bool) -> Option<Answer> {
         }
     };
     tracing::info!(state = ?answer, "report sent");
-    let issue = match answer {
-        Answer::Filed { issue } => Some(issue),
-        Answer::Queued => None,
+    // Followed from now: one kept to send later may be weeks old.
+    let sent = Sent { at: now(), ..Sent::from_outgoing(outgoing, None) };
+    let sent = match answer {
+        Answer::Filed { issue, reply } => sent.filed(issue, reply),
+        Answer::Queued => sent,
         _ => return Some(answer),
     };
-    if !follow {
-        return Some(answer);
+    if follow {
+        send::remember(&diag_dir(), sent, now());
     }
-    send::remember(&diag_dir(), Sent::from_outgoing(outgoing, issue), now());
     Some(answer)
 }
 
@@ -565,11 +565,10 @@ fn deliver(outgoing: &Outgoing, follow: bool) -> Option<Answer> {
 pub fn follow_up() {
     daily_count();
     let dir = diag_dir();
-    if let Some(pending) = send::pending(&dir) {
-        match deliver(&pending, true) {
-            Some(Answer::Later) | None => {}
-            Some(_) => send::clear_pending(&dir),
-        }
+    if let Some(pending) = send::pending_due(&dir, now())
+        && deliver(&pending, true).is_some_and(|answer| answer.settles())
+    {
+        send::clear_pending_if(&dir, &pending.rid);
     }
     // Replies and closed reports: one GET per followed report, numbers only.
     for followed in send::sent(&dir, now()) {
@@ -586,7 +585,10 @@ pub fn follow_up() {
             {
                 continue;
             }
-            let latest = thread.as_deref().and_then(send::latest_answer).cloned();
+            // Only an answer that wasn't there at the last check is a reply;
+            // a closing comes with the newest one there is.
+            let seen = if matches!(notice, send::Notice::Replied { .. }) { followed.comments } else { 0 };
+            let latest = thread.as_deref().and_then(|t| send::latest_answer(t, seen)).cloned();
             // A comment from someone outside the project isn't announced:
             // its text never shows in the app.
             if matches!(notice, send::Notice::Replied { .. }) && thread.is_some() && latest.is_none() {
@@ -598,8 +600,8 @@ pub fn follow_up() {
     for queued in send::sent(&dir, now()).into_iter().filter(|s| s.issue.is_none()) {
         let path = format!("/v1/report/{}", queued.rid);
         match service_get(&path, 4096).map(|(status, body)| Answer::read(status, &body)) {
-            Ok(Answer::Filed { issue }) => {
-                send::remember(&dir, Sent { issue: Some(issue), ..queued }, now());
+            Ok(Answer::Filed { issue, reply }) => {
+                send::remember(&dir, queued.filed(issue, reply), now());
             }
             Ok(Answer::Refused) => {
                 // Unknown to the service: it waited too long and was dropped.
@@ -686,6 +688,8 @@ fn build(area: Area, other: &str, text: &str, just_now: bool, parts: Parts, ask:
         ASKED.lock().unwrap_or_else(|e| e.into_inner()).clear();
     }
     for device in paired {
+        let is_pc = host.hub.read(|s| s.device(&device.id).is_some_and(|d| d.is_pc()));
+        let role = if is_pc { "PC" } else { "Phone" };
         let online = matches!(device.link, LinkState::Online { .. });
         if ask
             && online
@@ -711,7 +715,7 @@ fn build(area: Area, other: &str, text: &str, just_now: bool, parts: Parts, ask:
             ASKED.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|(id, _)| *id == device.id).cloned();
         if let Some((_, peer)) = asked {
             let mut part = peer.part;
-            part.facts.role = "Phone".into();
+            part.facts.role = role.into();
             let logs = PEER_LOGS.lock().unwrap_or_else(|e| e.into_inner());
             match logs.iter().find(|(id, _, _)| *id == device.id) {
                 Some((_, _, Some(lines))) => part.log = lines.clone(),
@@ -729,7 +733,7 @@ fn build(area: Area, other: &str, text: &str, just_now: bool, parts: Parts, ask:
             LinkState::Offline { .. } => "offline".into(),
         };
         let facts = DeviceFacts {
-            role: "Phone".into(),
+            role: role.into(),
             app_version: String::new(),
             channel: String::new(),
             install: String::new(),
@@ -802,7 +806,7 @@ fn doctor_checks() -> Vec<(String, String)> {
 
 /// What this PC says about itself.
 fn pc_facts() -> DeviceFacts {
-    let version = crate::version::CURRENT;
+    let version = env!("CARGO_PKG_VERSION");
     let channel = match crate::version::channel_of(version) {
         crate::version::Channel::Nightly => "nightly",
         crate::version::Channel::Stable => "stable",

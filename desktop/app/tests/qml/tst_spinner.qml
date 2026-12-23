@@ -13,6 +13,7 @@ Item {
     height: 600
 
     Spinner { id: spinner }
+    LoopClock { id: loop; period: 600; frameMs: 16 }
 
     Button {
         id: busyButton
@@ -34,8 +35,8 @@ Item {
         when: windowShown
 
         function cleanup() {
-            AppController.reduceMotion = true
-            AppController.linkTestBusy = false
+            Appearance.reduceMotion = true
+            Diagnostics.linkTestBusy = false
             idleButton.busy = false
             doctor.close()
         }
@@ -47,14 +48,28 @@ Item {
         }
 
         function test_the_ring_turns() {
-            AppController.reduceMotion = false
+            Appearance.reduceMotion = false
             const r = ring(spinner)
             const start = r.rotation
             tryVerify(() => r.rotation !== start, 2000, "rotation moves while it runs")
         }
 
+        // What loops for as long as it takes runs on a clock of its own, so
+        // it doesn't keep a fast screen drawing at its full rate.
+        function test_the_loop_clock_goes_round_and_rests() {
+            loop.running = true
+            tryVerify(() => loop.phase > 0.4 && loop.phase < 0.7, 2000)
+            verify(loop.wave > 0.6, "halfway round it's at its far end")
+            const at = loop.phase
+            tryVerify(() => loop.phase < at, 2000, "and starts again")
+            verify(loop.swing >= 0 && loop.swing <= 1)
+            loop.running = false
+            compare(loop.phase, 0)
+            compare(loop.wave, 0)
+        }
+
         function test_a_busy_buttons_ring_turns() {
-            AppController.reduceMotion = false
+            Appearance.reduceMotion = false
             const r = ring(busyButton)
             verify(r.visible)
             const start = r.rotation
@@ -62,18 +77,18 @@ Item {
         }
 
         function test_the_doctors_test_button_spins_while_measuring() {
-            AppController.reduceMotion = false
+            Appearance.reduceMotion = false
             doctor.open()
             const button = findChild(doctor, "testConnection")
             verify(button)
             compare(findChild(button, "spinnerRing"), null, "no ring before a test")
-            AppController.linkTestBusy = true
+            Diagnostics.linkTestBusy = true
             tryVerify(() => findChild(button, "spinnerRing") !== null)
             const r = ring(button)
             verify(r.visible)
             const start = r.rotation
             tryVerify(() => r.rotation !== start, 2000, "the ring turns while the test runs")
-            AppController.linkTestBusy = false
+            Diagnostics.linkTestBusy = false
             tryVerify(() => findChild(button, "spinnerRing") === null, 2000, "and goes when it's done")
         }
 
@@ -90,7 +105,7 @@ Item {
         }
 
         function test_reduced_motion_pulses_instead_of_turning() {
-            AppController.reduceMotion = true
+            Appearance.reduceMotion = true
             const r = ring(spinner)
             const start = r.rotation
             tryVerify(() => r.opacity < 0.9, 2000, "it pulses")

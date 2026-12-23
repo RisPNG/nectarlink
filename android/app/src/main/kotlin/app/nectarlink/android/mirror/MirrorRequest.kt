@@ -17,6 +17,7 @@ import android.os.Bundle
 import android.os.Process
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -24,7 +25,6 @@ import app.nectarlink.android.BuildConfig
 import app.nectarlink.android.R
 import app.nectarlink.android.ui.finishOverlay
 import app.nectarlink.android.ui.systemDialog
-import app.nectarlink.core.MirrorAudioRoutes
 
 /** A PC asking for the screen (and its sound), or only the sound, with what it wants. */
 data class MirrorRequest(
@@ -42,9 +42,6 @@ data class MirrorRequest(
      * asking its user for it (its app windows, #1061). Never shown, so not in the intent.
      */
     val noPrompt: Boolean = false,
-    val audioRoutes: MirrorAudioRoutes? = null,
-    /** Leave local playback running during a sound-only session. */
-    val keepSoundOnPhone: Boolean = false,
 ) {
     fun toIntent(intent: Intent): Intent = intent
         .putExtra("pc", pcId)
@@ -55,24 +52,8 @@ data class MirrorRequest(
         .putExtra("stayAwake", stayAwake)
         .putExtra("screenOff", screenOff)
         .putExtra("soundOnly", soundOnly)
-        .putExtra("keepSoundOnPhone", keepSoundOnPhone)
-        .apply {
-            audioRoutes?.let {
-                putExtra(EXTRA_ROUTE_NONCE, it.nonce.toLong())
-                putStringArrayListExtra(EXTRA_ROUTE_APPS, ArrayList(it.apps))
-            }
-        }
 
     companion object {
-        private const val EXTRA_ROUTE_NONCE = "routeNonce"
-        private const val EXTRA_ROUTE_APPS = "routeApps"
-
-        fun audioRoutesOf(intent: Intent): MirrorAudioRoutes? {
-            val nonce = intent.getLongExtra(EXTRA_ROUTE_NONCE, 0).toULong()
-            val apps = intent.getStringArrayListExtra(EXTRA_ROUTE_APPS) ?: return null
-            return if (nonce != 0uL && apps.isNotEmpty()) MirrorAudioRoutes(nonce, apps) else null
-        }
-
         fun of(intent: Intent): MirrorRequest? = intent.getStringExtra("pc")?.let {
             MirrorRequest(
                 it,
@@ -83,8 +64,6 @@ data class MirrorRequest(
                 intent.getBooleanExtra("stayAwake", false),
                 intent.getBooleanExtra("screenOff", false),
                 intent.getBooleanExtra("soundOnly", false),
-                audioRoutes = audioRoutesOf(intent),
-                keepSoundOnPhone = intent.getBooleanExtra("keepSoundOnPhone", false),
             )
         }
     }
@@ -141,6 +120,7 @@ object MirrorRequests {
             activityIntent,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
+        val text = context.getString(requestText(request.soundOnly, MirrorAsk.isOn(context, request.pcId)))
         val notification = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(
@@ -153,9 +133,8 @@ object MirrorRequests {
                     name,
                 ),
             )
-            .setContentText(
-                context.getString(if (request.soundOnly) R.string.mirror_request_text_sound else R.string.mirror_request_text),
-            )
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setContentIntent(pending)
             .setAutoCancel(true)
             .setTimeoutAfter(REQUEST_TIMEOUT_MS)
@@ -173,13 +152,24 @@ object MirrorRequests {
         return posted || opened
     }
 
+    /**
+     * The line under a request's title. With asking off for the PC ([askOn] false), only
+     * Android still wants the tap, so it says that (#1420); for the sound alone it always does.
+     */
+    @StringRes
+    internal fun requestText(soundOnly: Boolean, askOn: Boolean): Int = when {
+        soundOnly -> R.string.mirror_request_text_sound
+        askOn -> R.string.mirror_request_text
+        else -> R.string.mirror_request_text_android
+    }
+
     /** The consent screen for [request], from [pcName]. */
     internal fun consentIntent(context: Context, request: MirrorRequest, pcName: String): Intent =
         request.toIntent(Intent(context, MirrorConsentActivity::class.java))
             .putExtra("pcName", pcName)
             .addFlags(CONSENT_INTENT_FLAGS)
 
-    private fun inForeground(context: Context): Boolean {
+    internal fun inForeground(context: Context): Boolean {
         val am = context.getSystemService(android.app.ActivityManager::class.java)
         return am?.runningAppProcesses?.any {
             it.pid == android.os.Process.myPid() &&
@@ -309,6 +299,8 @@ class MirrorConsentActivity : ComponentActivity() {
         if (prompting) return
         val byHelper = intent.getBooleanExtra(MirrorRequests.OPENED_BY_HELPER, false)
         val openedUnasked = intent.getBooleanExtra(MirrorRequests.OPENED_UNASKED, false)
+        // Opened by a tap: it has to be this phone's owner's.
+        if (!byHelper && !openedUnasked && PcInput.answeredByPc(this)) return finishOverlay()
         val promptWaived = MirrorRequests.promptWaived(this)
         val step = MirrorRequests.firstStep(
             audio = asked.audio,

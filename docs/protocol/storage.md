@@ -24,10 +24,18 @@ was asked to delete for good.
 | `storage.thumb` | phone | Returns small JPEG thumbnails (at most 256 px and 32 KiB) for photos and videos in shared storage or picked SAF folders |
 | `storage.mount` | PC | Mounts the phone's shared storage in File Explorer |
 
-Access is guarded by the `storage` per-device toggle (**off by default** on the
-phone, and configurable per device on both sides). While `storage` is off on
+Access is guarded by the phone's `storage` per-device toggle (**off by
+default**). A PC's toggle of that name only says whether it mounts the phone's
+storage; its Files view works without it. While `storage` is off on
 the phone for a PC, the phone rejects every `storage.*` request with `DENIED`
 and prompts the user once so they can allow that PC.
+
+A PC can offer `storage.read` for folders of its own (Downloads, Documents,
+Desktop and Pictures), so a phone can browse them and download from them. That
+is guarded by the PC's setting for it and by the `pc_folders` per-device toggle
+(**off by default**), not by `storage`. A PC's folders are read only: it doesn't
+offer `storage.write` and answers `storage.write`, `storage.mkdir`,
+`storage.rename` and `storage.delete` with `DENIED`.
 
 ## 2. Relative paths
 
@@ -48,7 +56,7 @@ phone's shared storage root:
   drive as a folder, named as the phone names it (`"SD card"`, numbered if a
   folder in internal storage has that name). Paths under it are on that
   volume, with the same rules; the folder itself can't be renamed or deleted,
-  and a rename between volumes is refused (`FAILED`), so the PC copies instead.
+  and a rename between volumes is refused (`INTERNAL`), so the PC copies instead.
 
 ## 3. Control-stream messages
 
@@ -57,7 +65,7 @@ t = "storage.list"      id = n   b = { path: text, offset?: uint }
 t = "storage.entries"   re = n   b = { entries: [ StorageEntry, ... ], more?: bool }
 t = "storage.mkdir"     id = n   b = { path: text }
 t = "storage.rename"    id = n   b = { from: text, to: text, replace?: bool }
-t = "storage.delete"    id = n   b = { path: text, confirmed?: bool }
+t = "storage.delete"    id = n   b = { path: text, confirmed?: bool, only_empty?: bool }
 t = "storage.thumb"     id = n   b = { path: text }
 t = "storage.thumb.data" re = n  b = { data: bytes }
 t = "storage.changed"            b = { path: text }
@@ -86,7 +94,7 @@ has, until `more` is absent or false. A device from before paging ignores
 it always did; a requester from before paging reads the first page.
 
 Errors: `NOT_FOUND` if `path` does not exist or is not a directory; `DENIED` if
-`storage` is off or permission is not granted; `INVALID` if `path` is malformed.
+`storage` is off or permission is not granted; `BAD_MESSAGE` if `path` is malformed.
 
 ### 3.2 `storage.mkdir`
 
@@ -110,10 +118,16 @@ to the system trash when possible; otherwise, deletion requires `confirmed =
 true` (indicating the user confirmed deletion on the PC, e.g. in File Explorer
 or the CLI).
 
+With `only_empty = true`, `path` is deleted only when it's a folder with nothing
+in it, not even an entry `storage.list` leaves out; anything else is refused. A
+device from before `only_empty` (0.1.7 and earlier) ignores it and deletes the
+folder with what's in it, so the requester lists the folder first.
+
 ### 3.5 `storage.changed`
 
-Sent (debounced) by the phone to connected PCs that have listed `path` when
-files or subfolders inside `path` change on the phone. Not answered.
+Sent by the phone to connected PCs that have listed `path` when files or
+subfolders inside `path` change on the phone: at once, and when more changes
+follow within 250 ms, once more at the end of that time. Not answered.
 
 ### 3.6 `storage.thumb`
 
@@ -129,7 +143,7 @@ the same per-peer storage RPC budget (`MAX_STORAGE_RPCS`).
 Errors: `NOT_FOUND` if `path` does not exist or no thumbnail could be generated;
 `UNSUPPORTED` if `path` is not a photo or video extension or the phone does not
 offer `storage.thumb`; `DENIED` if `storage` is off, permission is not granted,
-or `path` escapes the shared root; `INVALID` if `path` is malformed.
+or `path` escapes the shared root; `BAD_MESSAGE` if `path` is malformed.
 
 ## 4. Stream operations (`svc = "storage"`, `v = 1`)
 
@@ -148,8 +162,12 @@ phone -> PC:  <length raw bytes, then FIN>
 Reads `length` bytes (or until EOF when `length` is omitted) starting at byte
 `offset`. The phone replies with `storage.read.meta` giving the total file
 `size`, `modified` time (Unix ms), and the exact `length` of raw bytes that
-follow on the stream, or an `error` frame (`NOT_FOUND`, `DENIED`, `INVALID`)
+follow on the stream, or an `error` frame (`NOT_FOUND`, `DENIED`, `BAD_MESSAGE`)
 before any raw bytes.
+
+A read that can't go on to its end (the file got shorter, or access was taken
+away) resets the stream. Peers before 0.1.8 end it with FIN instead, so a
+reader always compares what arrived with `length`.
 
 ### 4.2 `storage.write` (`op = "write"`)
 

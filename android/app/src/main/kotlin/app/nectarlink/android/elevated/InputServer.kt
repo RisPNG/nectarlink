@@ -1,13 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.nectarlink.android.elevated
 
-import android.content.Context
-import android.media.AudioAttributes
-import android.media.AudioFormat
-import android.media.AudioManager
-import android.media.AudioRecord
-import android.os.Build
-import android.os.Process
 import android.os.SystemClock
 import android.view.InputDevice
 import android.view.InputEvent
@@ -18,17 +11,25 @@ import java.io.File
 import java.lang.reflect.Method
 import java.net.ServerSocket
 import java.net.Socket
-import java.security.MessageDigest
 import kotlin.concurrent.thread
+
+/**
+ * Compiles NectarLink ahead of time from its startup profile, as Android does
+ * on its own only during idle maintenance. Asked once per version by
+ * [Elevated]; allowed by name in the helper.
+ */
+internal const val COMPILE_APP_COMMAND = "cmd package compile -m speed-profile ${app.nectarlink.android.BuildConfig.APPLICATION_ID}"
 
 /**
  * Elevated input: runs as the shell user (started through the phone's own
  * wireless debugging with `app_process`, like scrcpy's server) and injects
  * real touch, scroll and key events for the app. It listens on loopback
- * (apps may not connect to the shell's Unix sockets) and serves only a
- * client that first sends the random token it was started with, which only
- * the app knows. It ends when the shell that started it goes (the app went
- * away).
+ * (apps may not connect to the shell's Unix sockets) and serves only the app:
+ * each connection starts with both sides showing they know the random token
+ * the helper was started with ([HelperProof], [HelperDoor]). One started over
+ * USB ends when the app's connection does; one started with [STAY] waits for
+ * the app to come back, and ends when it's told to ([QUIT]), after an hour
+ * without the app ([AppAbsence]) or once NectarLink's APK is gone.
  *
  * Lines from the app, positions in pixels:
  *   D x y / M x y / U x y   finger down, moved, up
@@ -39,16 +40,14 @@ import kotlin.concurrent.thread
  *   P 0 / P 1               physical screen power off (0) or normal (1)
  * Any of these after `@display ` goes to that display (an app window's).
  *
- * A connection whose first line (after the token) is
+ * A connection whose first line is
  *   V width height dpi bitrate fps package [codec [userId]]
  * is an app window instead: the helper makes it a display of its own, runs
  * the app there and streams the display's video back on that connection
  * (see [AppDisplay]); a `K` line asks for a keyframe; closing the
  * connection closes the window.
  *
- * A first line of `A` streams the phone's sound instead, `A KEEP` copies it
- * while it continues on the phone, `A ROUTES …` separates app playback into
- * output slots, `CALL` carries the
+ * A first line of `A` streams the phone's sound instead, `CALL` carries the
  * call in progress both ways, `CALLCHECK` says whether this phone lets it
  * (see [CallAudio]), `APPS` lists launchable apps in secondary user profiles
  * (cloned/twin/work users), `MANAGE action package` does one thing a PC
@@ -56,26 +55,18 @@ import kotlin.concurrent.thread
  * [manageAnswer], #762), and `ALLAPPS` lists every app of the main user (see
  * [allAppLine]).
  */
-/**
- * Compiles NectarLink ahead of time from its startup profile, as Android does
- * on its own only during idle maintenance. Asked once per version by
- * [Elevated]; allowed by name in the helper.
- */
-internal const val COMPILE_APP_COMMAND = "cmd package compile -m speed-profile ${app.nectarlink.android.BuildConfig.APPLICATION_ID}"
-
 object InputServer {
     private const val POWER_MODE_OFF = 0
     private const val POWER_MODE_NORMAL = 2
     private const val STREAM_MUSIC = 3
-    private const val DEVICE_OUT_REMOTE_SUBMIX = 0x8000
-    private const val SUBMIX_POLL_MS = 500L
-    private const val SUBMIX_PRESS_MS = 40L
     private const val VOLUME_POLL_MS = 30L
     private const val VOLUME_SETTLE_MS = 600L
     private const val MAX_VOLUME_PRESSES = 200
-    private const val AUTH_TIMEOUT_MS = 2_000
-    internal const val MAX_TOKEN_CHARS = 128
-    internal const val MAX_LINE_CHARS = 256 * 1024
+    /**
+     * The longest line the app sends: a PC's clip of 512 KiB (`CLIP_MAX_BYTES`), text and
+     * HTML together, in base64, with some room for the words around it.
+     */
+    internal const val MAX_LINE_CHARS = 720 * 1024
     internal const val MAX_APP_USER = 100_000
     /** The helper's second argument when it outlives the app's connection ([staysForApp]). */
     internal const val STAY = "stay"
@@ -112,11 +103,16 @@ object InputServer {
     /** Starts an info diagnostic line from the helper to the app's log (#1509). */
     internal const val DIAG = "IL\t"
     private const val MAX_DIAG_CHARS = 400
-    private const val MAX_CLIENTS = 16
-    /** How often a helper that [STAY]s checks its APK is still installed. */
-    private const val APK_CHECK_MS = 30_000L
+    /** How often the helper checks whether it should still be there ([endWhenNotNeeded]). */
+    private const val NEEDED_CHECK_MS = 30_000L
     /** How long one `MANAGE` command may take before the helper gives up on it. */
     private const val MANAGE_TIMEOUT_MS = 15_000L
+    /** How long one grant may take as the helper starts, and all of them together. */
+    private const val GRANT_MS = 5_000L
+    private const val GRANTS_MS = 10_000L
+    /** How long one command of the app's may take; uninstalling a large app takes a while. */
+    private const val COMMAND_TIMEOUT_MS = 60_000L
+    private const val COMPILE_TIMEOUT_MS = 4 * 60_000L
     /** What the helper reads of a `MANAGE` command's output, at most. */
     private const val MANAGE_OUTPUT_CHARS = 8 * 1024
     /** What the helper reads of `dumpsys package` output when checking for force-stop. */
@@ -129,20 +125,13 @@ object InputServer {
     // grants itself and gets the attach broadcast, not the release app.
     private const val PKG = app.nectarlink.android.BuildConfig.APPLICATION_ID
 
-    private val clientPool = java.util.concurrent.ThreadPoolExecutor(
-        0,
-        MAX_CLIENTS,
-        60L,
-        java.util.concurrent.TimeUnit.SECONDS,
-        java.util.concurrent.SynchronousQueue(),
-    ) { r -> Thread(r, "nectarlink-input-client") }
-
     private val windows = java.util.Collections.synchronizedSet(LinkedHashSet<AppDisplay>())
     @Volatile private var serverSocket: ServerSocket? = null
     /**
      * Started with [STAY] (through Shizuku, #1246): the helper keeps running
      * when the app's connection ends, so an app Android ended and started again
-     * finds it where it was. It ends on [QUIT], or when Shizuku ends its service.
+     * finds it where it was. It ends on [QUIT], when Shizuku ends its service, or
+     * after an hour without the app ([AppAbsence]).
      */
     @Volatile private var staysForApp = false
     @Volatile private var controlOut: java.io.Writer? = null
@@ -241,12 +230,11 @@ object InputServer {
         // Location from the PC (#746): Android 11+, and the setting before that.
         *locationCommands(true).toTypedArray(),
         *locationCommands(false).toTypedArray(),
+        // Automatic brightness from the PC (#1447).
+        autoBrightnessCommand(true),
+        autoBrightnessCommand(false),
         "hotspot on",
         "hotspot off",
-        "cmd wifi start-softap",
-        "cmd wifi stop-softap",
-        // Fast starts right after an install or update.
-        COMPILE_APP_COMMAND,
     ) + if (app.nectarlink.android.BuildConfig.BANKING_PAUSE) {
         // Pause for banking apps: seeing which app is in front (not in the build without it).
         setOf("appops set $PKG GET_USAGE_STATS allow")
@@ -261,6 +249,46 @@ object InputServer {
     } else {
         // Start without asking: the camera or microphone a chosen PC asked for.
         setOf(app.nectarlink.android.service.PcAutoStart.OPEN_COMMAND)
+    }
+
+    /**
+     * The app's notification listener, by its class name (the same in every build), which
+     * [listenerReconnectCommands] turns off and on.
+     */
+    internal const val LISTENER = "app.nectarlink.android.notifications.NotificationListener"
+
+    /**
+     * `notification-listener reconnect <user>`: NectarLink's own notification access
+     * off and on again for that Android user, as the user does in Android's settings
+     * (#1625). Some phones (HyperOS 3) keep the access granted but never connect the
+     * listener, and Android counts it as bound: asking it to bind again does nothing.
+     */
+    private const val LISTENER_RECONNECT_PREFIX = "notification-listener reconnect "
+
+    /** One [listenerReconnectCommand] at a time, so the last word is always "on". */
+    private val listenerReconnectLock = Any()
+
+    /** The [LISTENER_RECONNECT_PREFIX] line for Android user [user]. */
+    internal fun listenerReconnectCommand(user: Int): String = "$LISTENER_RECONNECT_PREFIX$user"
+
+    /** The Android user a [listenerReconnectCommand] line is for, or null when [cmd] is anything else. */
+    internal fun listenerReconnectUser(cmd: String): Int? {
+        if (!cmd.startsWith(LISTENER_RECONNECT_PREFIX)) return null
+        val user = cmd.removePrefix(LISTENER_RECONNECT_PREFIX)
+        return user.takeIf { it.length in 1..9 && it.all { c -> c in '0'..'9' } }?.toIntOrNull()
+    }
+
+    /**
+     * What [listenerReconnectCommand] runs for Android user [user]: off, then on, both with
+     * the user, so a work profile's NectarLink changes its own access and not the
+     * personal one's (`cmd notification` takes the user from Android 10).
+     */
+    internal fun listenerReconnectCommands(user: Int): List<Array<String>> {
+        val component = "$PKG/$LISTENER"
+        return listOf(
+            arrayOf("cmd", "notification", "disallow_listener", component, user.toString()),
+            arrayOf("cmd", "notification", "allow_listener", component, user.toString()),
+        )
     }
 
     /** NectarLink granting itself WRITE_SECURE_SETTINGS through the helper (the Play build). */
@@ -294,7 +322,20 @@ object InputServer {
         "settings put secure location_mode ${if (on) 3 else 0}",
     )
 
-    private const val BRIGHTNESS_PREFIX = "settings put system screen_brightness "
+    /** The command that turns automatic brightness on or off. */
+    internal fun autoBrightnessCommand(on: Boolean): String =
+        "settings put system screen_brightness_mode ${if (on) 1 else 0}"
+
+    /**
+     * The command that sets the ring, notification or alarm volume ([stream]) to step
+     * [index], for a phone that ignores the app's own request (#1447).
+     */
+    internal fun volumeCommand(stream: Int, index: Int): String = "media volume --stream $stream --set $index"
+
+    /** [volumeCommand] for `AudioManager`'s STREAM_RING (2), STREAM_ALARM (4) and STREAM_NOTIFICATION (5) only. */
+    private val VOLUME_COMMAND = Regex("media volume --stream [245] --set [0-9]{1,3}")
+
+    internal const val BRIGHTNESS_PREFIX = "settings put system screen_brightness "
     // Rotate from the PC (#473): held while mirrored, then put back.
     private const val AUTO_ROTATE_PREFIX = "settings put system accelerometer_rotation "
     private const val ROTATION_PREFIX = "settings put system user_rotation "
@@ -302,11 +343,14 @@ object InputServer {
 
     /**
      * Whether the app may run [cmd] through the helper: one of [allowedCommands],
-     * a screen brightness, the screen's rotation, or uninstalling another app (a PC asked, D349), never
-     * NectarLink itself.
+     * a screen brightness, a ring, notification or alarm volume ([volumeCommand]), the screen's
+     * rotation, NectarLink's own notification access off and on ([listenerReconnectCommand]), or
+     * uninstalling another app (a PC asked, D349), never NectarLink itself.
      */
     internal fun isAllowedCommand(cmd: String): Boolean {
         if (cmd in allowedCommands) return true
+        if (listenerReconnectUser(cmd) != null) return true
+        if (VOLUME_COMMAND.matches(cmd)) return true
         if (cmd.startsWith(BRIGHTNESS_PREFIX)) {
             val v = cmd.removePrefix(BRIGHTNESS_PREFIX).toIntOrNull()
             return v != null && v in 0..255
@@ -352,7 +396,11 @@ object InputServer {
     }
 
     /** Runs [command] (arguments, no shell) and gives its exit code and output, or null if it didn't end in time. */
-    private fun runForResult(command: List<String>, maxChars: Int = MANAGE_OUTPUT_CHARS): Pair<Int, String>? = runCatching {
+    internal fun runForResult(
+        command: List<String>,
+        maxChars: Int = MANAGE_OUTPUT_CHARS,
+        timeoutMs: Long = MANAGE_TIMEOUT_MS,
+    ): Pair<Int, String>? = runCatching {
         val proc = ProcessBuilder(command).redirectErrorStream(true).start()
         var output = ""
         val reader = thread(isDaemon = true, name = "manage-output") {
@@ -370,7 +418,7 @@ object InputServer {
                 }
             }.getOrDefault("")
         }
-        if (!proc.waitFor(MANAGE_TIMEOUT_MS, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+        if (!proc.waitFor(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)) {
             proc.destroy()
             return@runCatching null
         }
@@ -722,7 +770,7 @@ object InputServer {
         val token = args.getOrNull(0)?.takeIf { it.length in 32..64 && it.all { c -> c in '0'..'9' || c in 'a'..'f' } }
             ?: return fail("usage: InputServer <token> [$STAY]")
         staysForApp = args.getOrNull(1) == STAY
-        if (staysForApp) stopWithOwnApk()
+        endWhenNotNeeded()
         grantAppOps()
         // A helper killed with the backlight off (#1314) left the screen black.
         if (backlightWritable && runCatching { backlight.restoreLeftover() }.getOrDefault(false)) {
@@ -741,18 +789,7 @@ object InputServer {
         serverSocket = server
         println("ready ${server.localPort}")
         System.out.flush()
-        while (!server.isClosed) {
-            val client = runCatching { server.accept() }.getOrNull() ?: continue
-            try {
-                clientPool.execute {
-                    // One connection failing (an Android audio bug, #518) must
-                    // not take the helper, and so input and mirroring, with it.
-                    runCatching { serve(client, token, injector) }.onFailure { System.err.println("connection failed: $it") }
-                }
-            } catch (_: java.util.concurrent.RejectedExecutionException) {
-                runCatching { client.close() }
-            }
-        }
+        HelperDoor(server, token) { client, reader, first -> serve(client, reader, first, injector) }.run()
     }
 
     /**
@@ -788,20 +825,21 @@ object InputServer {
      * (`Elevated.grants`, `Elevated.grantSecureSettings`).
      */
     private fun grantAppOps() {
-        val commands = startGrants(app.nectarlink.android.BuildConfig.PLAY, android.os.Build.VERSION.SDK_INT)
-        for (cmd in commands) {
-            runCatching { Runtime.getRuntime().exec(cmd).waitFor() }
+        // The app waits for "ready", which comes after these: one that hangs doesn't hold it up for long.
+        val until = SystemClock.uptimeMillis() + GRANTS_MS
+        fun runGrant(cmd: Array<String>): String? {
+            val left = (until - SystemClock.uptimeMillis()).coerceAtMost(GRANT_MS)
+            if (left <= 0) return null
+            val (_, output) = runForResult(cmd.asList(), timeoutMs = left) ?: return null.also {
+                System.err.println("a grant took too long: ${cmd.joinToString(" ")}")
+            }
+            return output
         }
+        startGrants(app.nectarlink.android.BuildConfig.PLAY, android.os.Build.VERSION.SDK_INT).forEach { runGrant(it) }
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.VANILLA_ICE_CREAM) {
-            runCatching {
-                val proc = Runtime.getRuntime().exec(arrayOf("settings", "get", "secure", "enabled_notification_listeners"))
-                val enabled = proc.inputStream.bufferedReader().readText()
-                proc.waitFor()
-                if (enabled.contains("$PKG/")) {
-                    Runtime.getRuntime().exec(
-                        arrayOf("cmd", "notification", "allow_listener", "$PKG/app.nectarlink.android.notifications.NotificationListener"),
-                    ).waitFor()
-                }
+            val enabled = runGrant(arrayOf("settings", "get", "secure", "enabled_notification_listeners"))
+            if (enabled?.contains("$PKG/") == true) {
+                runGrant(arrayOf("cmd", "notification", "allow_listener", "$PKG/$LISTENER"))
             }
         }
     }
@@ -836,11 +874,6 @@ object InputServer {
     @Volatile private var clipService: Pair<Any, Method>? = null
     @Volatile private var clipGet: Method? = null
 
-    /**
-     * Puts a PC's text on the clipboard as the shell, marked to suppress the
-     * clipboard overlay: SystemUI (Samsung's copy toast too) honours that
-     * only for clips the shell sets, so the copy doesn't pop up on the phone.
-     */
     /** Empties the clipboard if the text (base64) is still what's on it. */
     private fun clearClipboard(rest: String) {
         val (service, set) = clipService ?: return
@@ -856,6 +889,10 @@ object InputServer {
     }
 
     /**
+     * Puts a PC's text on the clipboard as the shell, marked to suppress the
+     * clipboard overlay: SystemUI (Samsung's copy toast too) honours that
+     * only for clips the shell sets, so the copy doesn't pop up on the phone.
+     *
      * [deviceId]: the clipboard to set. 0 is the phone's own; an app window's
      * display is on a virtual device with a clipboard of its own, which the
      * app there pastes from (#713). The helper owns that device, so Android
@@ -1000,7 +1037,7 @@ object InputServer {
                     // App window copied an image URI: the shell can't re-post another app's
                     // content URI on the phone clipboard, so send it straight to the app (#1499).
                     val out = controlOut ?: return@runCatching
-                    handlePrimaryImageClip(clip, out)
+                    sendImageClip(clip, out, clipChanges.incrementAndGet())
                 }
             }.onFailure { System.err.println("can't pass on an app window's copy: $it") }
         }
@@ -1066,6 +1103,12 @@ object InputServer {
     private val clipExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
         Thread(r, "nectarlink-clip-watcher").apply { isDaemon = true }
     }
+    /** Copied images on their own: one from a slow app takes seconds, and the text copied next goes first. */
+    private val clipImageExecutor = java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r ->
+        Thread(r, "nectarlink-clip-image").apply { isDaemon = true }
+    }
+    /** Counts the phone's copies: an image that took long isn't passed on after something copied later. */
+    private val clipChanges = java.util.concurrent.atomic.AtomicLong()
 
     private class PendingClipImage(val seq: Long, val bytes: ByteArray, val createdAtMs: Long)
     private val pendingClipImageLock = Any()
@@ -1075,6 +1118,12 @@ object InputServer {
     private fun storePendingClipImage(bytes: ByteArray): Long = synchronized(pendingClipImageLock) {
         val seq = clipImageSeq.incrementAndGet()
         pendingClipImage = PendingClipImage(seq, bytes, SystemClock.uptimeMillis())
+        // One the app doesn't fetch isn't kept for longer than it may be fetched.
+        clipImageExecutor.schedule(
+            { synchronized(pendingClipImageLock) { if (pendingClipImage?.seq == seq) pendingClipImage = null } },
+            PENDING_CLIP_IMAGE_TTL_MS,
+            java.util.concurrent.TimeUnit.MILLISECONDS,
+        )
         seq
     }
 
@@ -1181,7 +1230,16 @@ object InputServer {
         result
     }.getOrNull()
 
-    private fun handlePrimaryImageClip(clip: android.content.ClipData, out: java.io.Writer) {
+    /** Passes on the image in [clip], the phone's copy number [change], unless something was copied after it. */
+    private fun sendImageClip(clip: android.content.ClipData, out: java.io.Writer, change: Long) {
+        clipImageExecutor.execute {
+            runCatching { handlePrimaryImageClip(clip, out) { clipChanges.get() != change } }
+                .onFailure { System.err.println("can't pass on a copied image: $it") }
+        }
+    }
+
+    private fun handlePrimaryImageClip(clip: android.content.ClipData, out: java.io.Writer, outdated: () -> Boolean) {
+        if (outdated()) return
         val desc = clip.description
         if (desc?.extras?.getBoolean("android.content.extra.IS_SENSITIVE") == true) return
         val descMimes = if (desc != null) {
@@ -1210,7 +1268,9 @@ object InputServer {
             if (mime == null) continue
             val dedupKey = "img\u0000$uriString\u0000$timestampMs"
             if (dedupKey == lastSentClipKey) return
-            when (val read = readContentUriBytes(uriString, MAX_AUTO_CLIP_IMAGE_BYTES)) {
+            val read = readContentUriBytes(uriString, MAX_AUTO_CLIP_IMAGE_BYTES)
+            if (outdated()) return
+            when (read) {
                 ReadBytesResult.TooLarge -> {
                     lastSentClipKey = dedupKey
                     synchronized(out) {
@@ -1259,16 +1319,8 @@ object InputServer {
             val item = clip.getItemAt(i)
             val cs = item.text ?: continue
             val text = cs.toString().takeIf(String::isNotBlank) ?: continue
-            val html = item.htmlText?.takeIf(String::isNotBlank) ?: run {
-                if (cs is android.text.Spanned &&
-                    cs.getSpans(0, cs.length, android.text.style.CharacterStyle::class.java).isNotEmpty()
-                ) {
-                    android.text.Html.toHtml(cs, android.text.Html.TO_HTML_PARAGRAPH_LINES_CONSECUTIVE)
-                        .takeIf(String::isNotBlank)
-                } else {
-                    null
-                }
-            }
+            val html = item.htmlText?.takeIf(String::isNotBlank)
+                ?: app.nectarlink.android.clipboard.styledHtml(cs)
             return PrimaryClipSnapshot(text, html, isSensitive, isOwn, timestampMs)
         }
         return null
@@ -1300,6 +1352,7 @@ object InputServer {
 
     private fun readAndSendPrimaryClip(clipboard: Any, getMethod: Method) {
         val out = controlOut ?: return
+        val change = clipChanges.incrementAndGet()
         clipExecutor.execute {
             runCatching {
                 val clip = getMethod.invoke(clipboard, *buildClipboardArgs(getMethod.parameterTypes, null, null))
@@ -1310,7 +1363,7 @@ object InputServer {
                 }
                 val snap = extractPrimaryClip(clip)
                 if (snap == null) {
-                    handlePrimaryImageClip(clip, out)
+                    sendImageClip(clip, out, change)
                     return@runCatching
                 }
                 val normalized = snap.text.replace("\r\n", "\n").replace('\r', '\n')
@@ -1352,19 +1405,27 @@ object InputServer {
         System.getenv("CLASSPATH")?.takeIf { it.isNotEmpty() }?.let(::File)
 
     /**
-     * A helper that [STAY]s ends once the APK it runs from is gone: NectarLink
-     * was uninstalled or updated, and nothing will connect to it again.
+     * Ends the helper once nothing needs it any more: after an hour without the
+     * app ([AppAbsence]), and one that [STAY]s as soon as the APK it runs from
+     * is gone (NectarLink was uninstalled or updated, and nothing will connect
+     * to it again).
      */
-    private fun stopWithOwnApk() {
-        val apk = ownApkFile() ?: return
-        thread(isDaemon = true, name = "own-apk") {
+    private fun endWhenNotNeeded() {
+        val apk = ownApkFile()?.takeIf { staysForApp }
+        val absence = AppAbsence(SystemClock.elapsedRealtime())
+        thread(isDaemon = true, name = "still-needed") {
             while (true) {
-                Thread.sleep(APK_CHECK_MS)
-                if (!apk.exists()) {
-                    System.err.println("NectarLink's APK is gone: stopping")
-                    if (displayTurnedOff || screenOffAsked) runCatching { askScreenPower(true) }
-                    shutdown()
+                Thread.sleep(NEEDED_CHECK_MS)
+                val awaited = synchronized(watchdogLock) { watchdogThread?.isAlive == true }
+                val why = when {
+                    apk != null && !apk.exists() -> "NectarLink's APK is gone"
+                    absence.over(SystemClock.elapsedRealtime(), connected = controlOut != null, awaited = awaited) ->
+                        "NectarLink hasn't been back for an hour"
+                    else -> continue
                 }
+                System.err.println("$why: stopping")
+                if (displayTurnedOff || screenOffAsked) runCatching { askScreenPower(true) }
+                shutdown()
             }
         }
     }
@@ -1531,27 +1592,18 @@ object InputServer {
         }
     }
 
-    private fun serve(client: Socket, token: String, injector: Injector) {
+    /** What a connection that signed in ([HelperDoor]) asked for with its [first] line. */
+    private fun serve(client: Socket, reader: java.io.BufferedReader, first: String, injector: Injector) {
         client.use {
-            client.tcpNoDelay = true
-            client.soTimeout = AUTH_TIMEOUT_MS
-            val reader = client.inputStream.bufferedReader()
-            var given = runCatching { reader.nextLine(MAX_TOKEN_CHARS) }.getOrNull() ?: return
-            // The app first checks this is the helper it started (HelperProof).
-            if (runCatching { HelperProof.answerIfChallenge(given, token, client.getOutputStream()) }.getOrElse { return }) {
-                given = runCatching { reader.nextLine(MAX_TOKEN_CHARS) }.getOrNull() ?: return
-            }
-            // Compared in constant time: the token is the only key.
-            if (!MessageDigest.isEqual(given.toByteArray(), token.toByteArray())) return
-            val first = runCatching { reader.nextLine(MAX_LINE_CHARS) }.getOrNull()
-            client.soTimeout = 0
-            if (first != null && first.startsWith("V ")) return appWindow(client, first, reader)
-            if (first == "A") return streamDeviceAudio(client.getOutputStream(), injector)
-            if (first?.startsWith(RoutedAppAudio.COMMAND_PREFIX) == true) return RoutedAppAudio.stream(client, first)
-            if (first == DeviceAudioMix.COPY_COMMAND) return DeviceAudioMix.streamCopy(client)
+            if (first.startsWith("V ")) return appWindow(client, first, reader)
+            if (first == "A") return streamDeviceAudio(client.getOutputStream())
             if (first == "CALL") return CallAudio.serve(client)
+            if (first.startsWith("CALLAPP ")) {
+                return AppCallAudio.serve(client, first.removePrefix("CALLAPP ").toIntOrNull())
+            }
+            if (first == "VOICECHATS") return VoiceChats.serve(client)
             if (first == "CALLCHECK") return CallAudio.check(client)
-            if (first == "APPS" || (first != null && first.startsWith("APPS "))) {
+            if (first == "APPS" || first.startsWith("APPS ")) {
                 val ownerId = first.removePrefix("APPS").trim().toIntOrNull()?.takeIf { it in 0..MAX_APP_USER } ?: 0
                 return listSecondaryApps(client.getOutputStream(), ownerId)
             }
@@ -1561,8 +1613,8 @@ object InputServer {
                 return
             }
             // Its own connection, so a slow `pm` never holds up input.
-            if (first != null && first.startsWith("MANAGE ")) {
-                val answer = if (app.nectarlink.android.BuildConfig.PLAY) MANAGE_REFUSED else manageAnswer(first, run = ::runForResult)
+            if (first.startsWith("MANAGE ")) {
+                val answer = if (app.nectarlink.android.BuildConfig.PLAY) MANAGE_REFUSED else manageAnswer(first) { runForResult(it) }
                 client.getOutputStream().apply {
                     write("$answer\n".toByteArray(Charsets.UTF_8))
                     flush()
@@ -1570,7 +1622,7 @@ object InputServer {
                 return
             }
             // Dedicated binary transfer for a copied image (#1499), keeping the control line fast.
-            if (first != null && first.startsWith("$CLIP_IMAGE_CMD ")) {
+            if (first.startsWith("$CLIP_IMAGE_CMD ")) {
                 val reqSeq = digitsToLong(first.removePrefix("$CLIP_IMAGE_CMD ").trim())
                 servePendingClipImage(client.getOutputStream(), reqSeq)
                 return
@@ -1589,30 +1641,14 @@ object InputServer {
                 }
             }
             var quit = false
-            val queue = InputCommandQueue()
-            val worker = thread(isDaemon = true, name = "input-dispatch") {
-                while (true) {
-                    val input = queue.take() ?: break
-                    runCatching { injector.handle(input) }.onFailure { e ->
-                        val cause = InputDiag.unwrapCause(e)
-                        System.err.println("input failed: $cause")
-                    }
-                }
-            }
             try {
-                var line: String? = if (first == "H") runCatching { reader.nextLine(MAX_LINE_CHARS) }.getOrNull() else first
-                while (line != null) {
-                    val input = line
-                    if (input == QUIT) {
-                        quit = true
-                        break
+                quit = HelperControl(reader, input = injector::handle, command = ::runCommandLine, reply = { line ->
+                    synchronized(writer) {
+                        writer.write(line + "\n")
+                        writer.flush()
                     }
-                    if (input != "H" && !queue.put(input)) break
-                    line = runCatching { reader.nextLine(MAX_LINE_CHARS) }.getOrNull()
-                }
+                }).run(first)
             } finally {
-                queue.close()
-                runCatching { worker.join(2_000) }
                 // No finger stays down on the phone once the app can't lift it (#739).
                 runCatching { injector.liftFingers(null) }
                 if (controlOut === writer) {
@@ -1630,99 +1666,186 @@ object InputServer {
     }
 
     /**
-     * Routes playback to an addressed, fixed-gain loopback mix and sends its 48 kHz stereo PCM to the app.
-     * Android limits mixed speaker and loopback playback to media, games, and some voice communication, so this mix makes the PC the output for its matching tracks.
-     * False when the phone refuses the mix before any sound was sent.
+     * One shell command, or the screen's power, from the app's control
+     * connection ([HelperControl.isCommand]), on the thread for these.
      */
-    @android.annotation.SuppressLint("MissingPermission", "PrivateApi", "DiscouragedPrivateApi")
-    private fun streamFixedGainAudio(out: java.io.OutputStream): Boolean {
-        var streaming = false
-        var audio: AudioManager? = null
-        var policy: Any? = null
-        var unregister: Method? = null
-        var recorder: AudioRecord? = null
-        try {
-            val context = ShellContext.get()
-            audio = checkNotNull(context.getSystemService(AudioManager::class.java))
-            val ruleType = Class.forName("android.media.audiopolicy.AudioMixingRule")
-            val ruleBuilderType = Class.forName("android.media.audiopolicy.AudioMixingRule\$Builder")
-            val ruleBuilder = ruleBuilderType.getConstructor().newInstance()
-            val matchUsage = ruleType.getField("RULE_MATCH_ATTRIBUTE_USAGE").getInt(null)
-            val matchUid = ruleType.getField("RULE_MATCH_UID").getInt(null)
-            val addRule = ruleBuilderType.getMethod("addRule", AudioAttributes::class.java, Int::class.javaPrimitiveType)
-            val exclude = ruleBuilderType.getMethod("excludeMixRule", Int::class.javaPrimitiveType, Any::class.java)
-            val usages = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                AudioAttributes::class.java.getMethod("getSdkUsages").invoke(null) as IntArray
-            } else {
-                AudioAttributes::class.java.getField("SDK_USAGES").get(null) as IntArray
+    private fun runCommandLine(line: String) {
+        val (verb, rest) = line.split(' ', limit = 2)
+        when (verb) {
+            "C" -> if (isAllowedCommand(rest)) {
+                when (rest) {
+                    "hotspot on" -> setHotspot(true)
+                    "hotspot off" -> setHotspot(false)
+                    else -> {
+                        val listenerUser = listenerReconnectUser(rest)
+                        if (listenerUser != null) {
+                            Thread { reconnectListener(listenerUser) }.start()
+                        } else if (runForResult(rest.split(' '), timeoutMs = COMMAND_TIMEOUT_MS) == null) {
+                            System.err.println("a command didn't finish: ${rest.substringBefore(' ')}")
+                        }
+                    }
+                }
             }
-            for (usage in usages) {
-                addRule.invoke(ruleBuilder, AudioAttributes.Builder().setUsage(usage).build(), matchUsage)
+            // `CW <seq> <command>`: a command the app waits on, saying when it ran (`SW <seq> ok|fail`):
+            // what turning Elevated off gives back, so the app stops the helper only after the last
+            // one, and compiling NectarLink, so it's asked again when it didn't happen.
+            "CW" -> parseAckedCommand(rest)?.let { (seq, cmd) ->
+                fun runAndTell(timeoutMs: Long) {
+                    val ran = runForResult(cmd.split(' '), timeoutMs = timeoutMs)?.first == 0
+                    tellApp("SW $seq ${if (ran) "ok" else "fail"}")
+                }
+                when {
+                    // Takes up to a minute: the commands after it don't wait for that.
+                    cmd == COMPILE_APP_COMMAND -> Thread { runAndTell(COMPILE_TIMEOUT_MS) }.start()
+                    isGiveBackCommand(cmd) -> runAndTell(COMMAND_TIMEOUT_MS)
+                    else -> tellApp("SW $seq fail")
+                }
             }
-            // Keep PC playback and helper-injected call audio on their intended routes.
-            exclude.invoke(ruleBuilder, matchUid, context.packageManager.getPackageUid(PKG, 0))
-            exclude.invoke(ruleBuilder, matchUid, Process.myUid())
-            val rule = ruleBuilderType.getMethod("build").invoke(ruleBuilder)
-
-            val rate = 48_000
-            val format = AudioFormat.Builder()
-                .setSampleRate(rate)
-                .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
-                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                .build()
-            val mixType = Class.forName("android.media.audiopolicy.AudioMix")
-            val mixBuilderType = Class.forName("android.media.audiopolicy.AudioMix\$Builder")
-            val mixBuilder = mixBuilderType.getConstructor(ruleType).newInstance(rule)
-            mixBuilderType.getMethod("setFormat", AudioFormat::class.java).invoke(mixBuilder, format)
-            val loopback = mixType.getField("ROUTE_FLAG_LOOP_BACK").getInt(null)
-            mixBuilderType.getMethod("setRouteFlags", Int::class.javaPrimitiveType).invoke(mixBuilder, loopback)
-            val mix = mixBuilderType.getMethod("build").invoke(mixBuilder)
-
-            val policyType = Class.forName("android.media.audiopolicy.AudioPolicy")
-            val policyBuilderType = Class.forName("android.media.audiopolicy.AudioPolicy\$Builder")
-            val policyBuilder = policyBuilderType.getConstructor(Context::class.java).newInstance(context)
-            policyBuilderType.getMethod("addMix", mixType).invoke(policyBuilder, mix)
-            policy = policyBuilderType.getMethod("build").invoke(policyBuilder)
-            val register = AudioManager::class.java.getMethod("registerAudioPolicy", policyType)
-            val unregisterName = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) "unregisterAudioPolicy" else "unregisterAudioPolicyAsync"
-            unregister = AudioManager::class.java.getMethod(unregisterName, policyType)
-            val result = register.invoke(audio, policy) as Int
-            check(result == 0) { "device audio policy registration failed: $result" }
-            val record = policyType.getMethod("createAudioRecordSink", mixType).invoke(policy, mix) as? AudioRecord
-                ?: error("no device audio recorder")
-            recorder = record
-            check(record.state == AudioRecord.STATE_INITIALIZED) { "device audio recorder not initialized" }
-            record.startRecording()
-            check(record.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "device audio recorder did not start" }
-            streaming = true
-            val buf = ByteArray(rate / 100 * 2 * 2)
-            while (true) {
-                val n = record.read(buf, 0, buf.size)
-                if (n <= 0) break
-                out.write(buf, 0, n)
-                out.flush()
-            }
-        } catch (_: java.io.IOException) {
-            // Client disconnected.
-        } catch (e: Exception) {
-            if (!streaming) System.err.println("fixed-gain device audio unavailable: $e")
-        } finally {
-            runCatching { recorder?.release() }
-            runCatching { unregister?.invoke(audio, policy) }
+            "P" -> askScreenPower(rest.trim() != "0")
         }
-        return streaming
+    }
+
+    private fun setHotspot(enable: Boolean) {
+        if (ShellTethering.set(enable)) return
+        // Older Android or ROMs without the tethering service.
+        val candidates = if (enable) {
+            listOf(
+                arrayOf("cmd", "connectivity", "start-tethering", "wifi"),
+                arrayOf("cmd", "wifi", "start-softap"),
+                arrayOf("svc", "wifi", "tether", "enable"),
+            )
+        } else {
+            listOf(
+                arrayOf("cmd", "connectivity", "stop-tethering", "wifi"),
+                arrayOf("cmd", "wifi", "stop-softap"),
+                arrayOf("svc", "wifi", "tether", "disable"),
+            )
+        }
+        for (cmd in candidates) {
+            if (runForResult(cmd.asList())?.first == 0) break
+        }
+    }
+
+    /**
+     * Turns NectarLink's notification access off and on for Android user [user]
+     * ([listenerReconnectCommands]), only while it's on: never grants access the user
+     * didn't give. On again even when off didn't work. One at a time.
+     */
+    private fun reconnectListener(user: Int) = synchronized(listenerReconnectLock) {
+        val granted = runCatching {
+            val proc = Runtime.getRuntime().exec(
+                arrayOf("settings", "--user", user.toString(), "get", "secure", "enabled_notification_listeners"),
+            )
+            val enabled = proc.inputStream.bufferedReader().readText()
+            proc.waitFor()
+            enabled.split(':').any { it.trim().startsWith("$PKG/") }
+        }.getOrDefault(false)
+        if (!granted) {
+            diag("notification listener: access isn't on, left as it is")
+            return@synchronized
+        }
+        val exits = listenerReconnectCommands(user).map { cmd ->
+            runCatching { Runtime.getRuntime().exec(cmd).waitFor() }.getOrDefault(-1)
+        }
+        diag("notification listener: turned access off and on again, exits ${exits.joinToString(" ")}")
+    }
+
+    /** `AudioRecord.SUBMIX_FIXED_VOLUME`: locks `DEVICE_OUT_REMOTE_SUBMIX` to full fixed volume while recording. */
+    internal const val SUBMIX_FIXED_VOLUME_TAG = "fixedVolume"
+
+    /**
+     * Ways [streamDeviceAudio] tries to open a `REMOTE_SUBMIX` recorder, in order.
+     *
+     * Tagging the capture attributes with [SUBMIX_FIXED_VOLUME_TAG] lets
+     * Android's own `AudioRecord` call `IAudioService.forceRemoteSubmixFullVolume`
+     * for `DEVICE_OUT_REMOTE_SUBMIX` alone while recording (released on stop,
+     * release or process death), keeping the submix loud without pressing
+     * `KEYCODE_VOLUME_UP` or changing the phone's own speaker or ringer volume
+     * (#241, #1550).
+     */
+    internal enum class SubmixWay(
+        /** Tagged [SUBMIX_FIXED_VOLUME_TAG]: `AudioRecord` keeps the submix at full volume itself. */
+        val fixedVolume: Boolean,
+    ) {
+        /** Android 12+ shell context + `REMOTE_SUBMIX` attributes with `"fixedVolume"`. */
+        SHELL_FIXED_VOLUME(fixedVolume = true),
+        /** Android 12+ shell context + plain `REMOTE_SUBMIX` source. */
+        SHELL_SOURCE(fixedVolume = false),
+        /** `REMOTE_SUBMIX` attributes with `"fixedVolume"` (no shell context). */
+        ATTRS_FIXED_VOLUME(fixedVolume = true),
+        /** `REMOTE_SUBMIX` attributes without `"fixedVolume"` (no shell context). */
+        ATTRS_PLAIN(fixedVolume = false),
+        /** Legacy `AudioRecord(REMOTE_SUBMIX, ...)` constructor. */
+        LEGACY_SOURCE(fixedVolume = false),
+    }
+
+    /** Ordered `REMOTE_SUBMIX` capture attempts for [sdk]. */
+    internal fun submixWays(sdk: Int): List<SubmixWay> = buildList {
+        if (sdk >= android.os.Build.VERSION_CODES.S) {
+            add(SubmixWay.SHELL_FIXED_VOLUME)
+            add(SubmixWay.SHELL_SOURCE)
+        }
+        add(SubmixWay.ATTRS_FIXED_VOLUME)
+        add(SubmixWay.ATTRS_PLAIN)
+        add(SubmixWay.LEGACY_SOURCE)
+    }
+
+    /**
+     * Builds `AudioAttributes` for `REMOTE_SUBMIX` capture, optionally tagged
+     * with [SUBMIX_FIXED_VOLUME_TAG] so `AudioRecord` locks the remote submix
+     * itself to full fixed volume without touching any speaker or ring stream.
+     */
+    @android.annotation.SuppressLint("PrivateApi", "DiscouragedPrivateApi")
+    internal fun buildSubmixAttributes(fixedVolume: Boolean): android.media.AudioAttributes {
+        val attrBuilder = android.media.AudioAttributes.Builder()
+        attrBuilder.javaClass
+            .getMethod("setInternalCapturePreset", Int::class.javaPrimitiveType)
+            .invoke(attrBuilder, android.media.MediaRecorder.AudioSource.REMOTE_SUBMIX)
+        if (fixedVolume) {
+            attrBuilder.javaClass
+                .getMethod("addTag", String::class.java)
+                .invoke(attrBuilder, SUBMIX_FIXED_VOLUME_TAG)
+        }
+        return attrBuilder.build()
+    }
+
+    /**
+     * Tries each [SubmixWay] in [ways] until one opens and starts recording, and
+     * says which one did ([onStarted]). Releases any recorder whose start fails so
+     * no submix handle leaks.
+     */
+    internal fun <R> startSubmixRecorder(
+        ways: List<SubmixWay>,
+        open: (SubmixWay) -> R?,
+        start: (R) -> Unit,
+        release: (R) -> Unit,
+        onAllFailed: (RuntimeException?) -> Unit = {},
+        onStarted: (SubmixWay) -> Unit = {},
+    ): R? {
+        var failure: RuntimeException? = null
+        for (way in ways) {
+            val rec = open(way) ?: continue
+            try {
+                start(rec)
+                onStarted(way)
+                return rec
+            } catch (e: RuntimeException) {
+                failure = e
+                runCatching { release(rec) }
+            }
+        }
+        onAllFailed(failure)
+        return null
     }
 
     /**
      * Captures internal device audio at 48 kHz 16-bit stereo PCM in the
-     * `shell` process without a MediaProjection prompt and streams 10 ms
-     * (1920-byte) frames until the socket closes. The fixed-gain mix comes
-     * first, so the phone's own volume doesn't change how loud the PC plays;
-     * a phone that refuses it falls back to `REMOTE_SUBMIX`.
+     * `shell` process (`CAPTURE_AUDIO_OUTPUT` / `REMOTE_SUBMIX`) without a
+     * MediaProjection prompt and streams 10 ms (1920-byte) frames until the
+     * socket closes.
      */
     @android.annotation.SuppressLint("MissingPermission", "PrivateApi", "DiscouragedPrivateApi", "WrongConstant")
-    private fun streamDeviceAudio(out: java.io.OutputStream, injector: Injector) {
-        if (streamFixedGainAudio(out)) return
+    private fun streamDeviceAudio(out: java.io.OutputStream) {
         val rate = 48_000
         val channelMask = android.media.AudioFormat.CHANNEL_IN_STEREO
         val encoding = android.media.AudioFormat.ENCODING_PCM_16BIT
@@ -1737,91 +1860,84 @@ object InputServer {
             .setEncoding(encoding)
             .build()
 
-        fun openRecorder(): android.media.AudioRecord? {
-            // 1. Try AudioAttributes.Builder.setInternalCapturePreset(REMOTE_SUBMIX = 8) via reflection.
-            runCatching<Unit> {
-                val attrBuilder = android.media.AudioAttributes.Builder()
-                val setPreset = attrBuilder.javaClass.getMethod(
-                    "setInternalCapturePreset",
-                    Int::class.javaPrimitiveType,
-                )
-                setPreset.invoke(attrBuilder, android.media.MediaRecorder.AudioSource.REMOTE_SUBMIX)
-                val recBuilder = android.media.AudioRecord.Builder()
-                    .setAudioFormat(format)
-                    .setBufferSizeInBytes(minBuf)
-                val setAttrs = recBuilder.javaClass.getMethod(
-                    "setAudioAttributes",
-                    android.media.AudioAttributes::class.java,
-                )
-                setAttrs.invoke(recBuilder, attrBuilder.build())
-                val rec = recBuilder.build()
-                if (rec.state == android.media.AudioRecord.STATE_INITIALIZED) return rec
-                rec.release()
+        fun buildWithAttributes(shellContext: Boolean, fixedVolume: Boolean): android.media.AudioRecord? {
+            if (shellContext && android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S) return null
+            val recBuilder = android.media.AudioRecord.Builder()
+                .setAudioFormat(format)
+                .setBufferSizeInBytes(minBuf)
+            if (shellContext && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                recBuilder.setContext(ShellContext.get())
             }
-            // 2. Try standard AudioRecord with REMOTE_SUBMIX (8).
-            runCatching {
-                val rec = android.media.AudioRecord(
+            val setAttrs = recBuilder.javaClass.getMethod(
+                "setAudioAttributes",
+                android.media.AudioAttributes::class.java,
+            )
+            setAttrs.invoke(recBuilder, buildSubmixAttributes(fixedVolume))
+            return recBuilder.build()
+        }
+
+        // With the shell's own context (Android 12+), as scrcpy does: without
+        // one, startRecording throws inside AudioRecord on Android 17 (#518,
+        // #1061). Fixed-volume attributes come first so the submix captures at
+        // full scale without injecting volume keys (#241, #1550).
+        // Nothing outside REMOTE_SUBMIX: any other source is the microphone,
+        // and the PC asked for what the phone plays, not what it hears.
+        fun openWay(way: SubmixWay): android.media.AudioRecord? = runCatching {
+            val rec = when (way) {
+                SubmixWay.SHELL_FIXED_VOLUME -> buildWithAttributes(shellContext = true, fixedVolume = true)
+                SubmixWay.SHELL_SOURCE -> {
+                    if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S) {
+                        null
+                    } else {
+                        android.media.AudioRecord.Builder()
+                            .setContext(ShellContext.get())
+                            .setAudioSource(android.media.MediaRecorder.AudioSource.REMOTE_SUBMIX)
+                            .setAudioFormat(format)
+                            .setBufferSizeInBytes(minBuf)
+                            .build()
+                    }
+                }
+                SubmixWay.ATTRS_FIXED_VOLUME -> buildWithAttributes(shellContext = false, fixedVolume = true)
+                SubmixWay.ATTRS_PLAIN -> buildWithAttributes(shellContext = false, fixedVolume = false)
+                SubmixWay.LEGACY_SOURCE -> android.media.AudioRecord(
                     android.media.MediaRecorder.AudioSource.REMOTE_SUBMIX,
                     rate,
                     channelMask,
                     encoding,
                     minBuf,
                 )
-                if (rec.state == android.media.AudioRecord.STATE_INITIALIZED) return rec
+            } ?: return@runCatching null
+            if (rec.state == android.media.AudioRecord.STATE_INITIALIZED) {
+                rec
+            } else {
                 rec.release()
+                null
             }
-            // Nothing else: any other source is the microphone, and the PC
-            // asked for what the phone plays, not what it hears.
-            return null
-        }
-
-        // 0. With the shell's own context (Android 12+), as scrcpy does: without
-        // one, startRecording throws inside AudioRecord on Android 17 (#518,
-        // #1061), which is likely the missing context and attribution.
-        fun openShellRecorder(): android.media.AudioRecord? {
-            if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S) return null
-            return runCatching {
-                val rec = android.media.AudioRecord.Builder()
-                    .setContext(ShellContext.get())
-                    .setAudioSource(android.media.MediaRecorder.AudioSource.REMOTE_SUBMIX)
-                    .setAudioFormat(format)
-                    .setBufferSizeInBytes(minBuf)
-                    .build()
-                if (rec.state == android.media.AudioRecord.STATE_INITIALIZED) {
-                    rec
-                } else {
-                    rec.release()
-                    null
-                }
-            }.onFailure { System.err.println("device audio: no recorder with the shell's context: $it") }
-                .getOrNull()
-        }
-
-        // The first that also starts recording: the ways from before stay for
-        // phones where the shell's context doesn't help.
-        fun startRecorder(): android.media.AudioRecord? {
-            var failure: RuntimeException? = null
-            for (open in listOf(::openShellRecorder, ::openRecorder)) {
-                val rec = open() ?: continue
-                try {
-                    rec.startRecording()
-                    return rec
-                } catch (e: RuntimeException) {
-                    failure = e
-                    runCatching { rec.release() }
-                }
+        }.onFailure {
+            if (way == SubmixWay.SHELL_FIXED_VOLUME || way == SubmixWay.SHELL_SOURCE) {
+                System.err.println("device audio: no recorder with the shell's context ($way): $it")
             }
-            // Some phones can't capture the submix from here at all: the phone's
-            // sound stays off and the screen still mirrors.
-            failure?.let { System.err.println("device audio unavailable: $it") }
-            return null
-        }
+        }.getOrNull()
 
-        val recorder = startRecorder() ?: return
+        var way: SubmixWay? = null
+        val recorder = startSubmixRecorder(
+            ways = submixWays(android.os.Build.VERSION.SDK_INT),
+            open = ::openWay,
+            start = { it.startRecording() },
+            release = { it.release() },
+            onAllFailed = { failure ->
+                // Some phones can't capture the submix from here at all: the phone's
+                // sound stays off and the screen still mirrors.
+                failure?.let { System.err.println("device audio unavailable: $it") }
+            },
+            onStarted = { way = it },
+        ) ?: return
+        // Which way recorded, so a report of quiet sound on the PC shows it.
+        diag("device audio: recording the submix with $way")
+        // A way without the fixedVolume tag records at the submix's own volume, low by
+        // default (#241): ask the audio service for what the tag has AudioRecord ask for.
+        val fullVolume = if (way?.fixedVolume == false) holdSubmixFullVolume() else null
         try {
-            thread(isDaemon = true, name = "submix-volume") {
-                raiseSubmixVolume(injector) { recorder.recordingState == android.media.AudioRecord.RECORDSTATE_RECORDING }
-            }
             val buf = ByteArray(frameBytes)
             while (true) {
                 val n = recorder.read(buf, 0, buf.size)
@@ -1836,35 +1952,37 @@ object InputServer {
             // the screen still mirrors.
             System.err.println("device audio unavailable: $e")
         } finally {
+            fullVolume?.let { runCatching { forceSubmixFullVolume(false, it) } }
             runCatching { recorder.stop() }
             runCatching { recorder.release() }
         }
     }
 
     /**
-     * The remote submix has a volume of its own, separate from the speaker's
-     * and low by default, so the PC would barely hear anything. Raises it once,
-     * with the volume key (the volume calls are ignored from here on Android
-     * 17), and only while the sound really goes to the submix: anywhere else
-     * this would turn up the phone's speaker.
+     * Keeps the remote submix alone at full volume while recording, the way
+     * `AudioRecord` does for [SUBMIX_FIXED_VOLUME_TAG]: the audio service raises
+     * only `DEVICE_OUT_REMOTE_SUBMIX` and lets go when told or when this process
+     * ends. The phone's speaker and ringer stay where they are, which the volume
+     * keys pressed before didn't do on every phone (#1550). The token to let go
+     * with, or null when the call couldn't be made.
      */
+    private fun holdSubmixFullVolume(): android.os.IBinder? {
+        val token = android.os.Binder()
+        return runCatching {
+            forceSubmixFullVolume(true, token)
+            token
+        }.onFailure { diag("device audio: can't keep the submix at full volume: $it") }.getOrNull()
+    }
+
     @android.annotation.SuppressLint("PrivateApi", "DiscouragedPrivateApi")
-    private fun raiseSubmixVolume(injector: Injector, recording: () -> Boolean) {
-        runCatching {
-            val read = musicStreamReader()
-            // The sound moves to the submix once something plays, which may be later.
-            while (recording() && read("getDeviceMaskForStream") and DEVICE_OUT_REMOTE_SUBMIX == 0) {
-                Thread.sleep(SUBMIX_POLL_MS)
-            }
-            val max = read("getStreamMaxVolume")
-            var presses = 0
-            while (recording() && read("getDeviceMaskForStream") and DEVICE_OUT_REMOTE_SUBMIX != 0 &&
-                read("getStreamVolume") < max && presses++ <= max
-            ) {
-                injector.pressKey(KeyEvent.KEYCODE_VOLUME_UP)
-                Thread.sleep(SUBMIX_PRESS_MS)
-            }
-        }.onFailure { System.err.println("can't raise the submix volume: $it") }
+    private fun forceSubmixFullVolume(on: Boolean, token: android.os.IBinder) {
+        val binder = Class.forName("android.os.ServiceManager")
+            .getMethod("getService", String::class.java).invoke(null, "audio") as android.os.IBinder
+        val audio = Class.forName("android.media.IAudioService\$Stub")
+            .getMethod("asInterface", android.os.IBinder::class.java).invoke(null, binder)!!
+        audio.javaClass
+            .getMethod("forceRemoteSubmixFullVolume", Boolean::class.javaPrimitiveType, android.os.IBinder::class.java)
+            .invoke(audio, on, token)
     }
 
     /**
@@ -2244,8 +2362,9 @@ object InputServer {
     }
 
     /**
-     * The raw-scale relight: settle, read the panel, temporary brightness A,
-     * equal-value setBrightness B, poll for lit, then the proven power cycle.
+     * The raw-scale relight: settle, read the panel, setBrightness B1 at a
+     * step away from the target, setBrightness B2 at the target itself, poll
+     * for lit, then the proven power cycle. No temporary brightness is used.
      * [ScreenDark.RawRelight] has the chain and why each step is what it is.
      * Its power callback goes through [bringDisplayBack], so a failed on is
      * retried and, if it still fails, leaves the display handed off with its
@@ -2259,7 +2378,6 @@ object InputServer {
             wasWay = wasWay,
             probe = { backlightProbe() },
             reread = { brightnessInfo(display) },
-            temporary = { value -> setTemporaryBrightness(display, value) },
             hasSetBrightness = hasSetDisplayBrightness(),
             setBrightness = { value -> setDisplayBrightness(display, value) },
             power = { on -> if (on) bringDisplayBack() else requestDisplayPower(on) },
@@ -2379,22 +2497,6 @@ object InputServer {
         displayManager().javaClass.getMethod("setBrightness", Int::class.javaPrimitiveType, Float::class.javaPrimitiveType)
         true
     }.getOrDefault(false)
-
-    /**
-     * The relight's temporary brightness A: `IDisplayManager.setTemporaryBrightness(int, float)`
-     * on [display], on the same display-own scale as setBrightness and the
-     * brightness BrightnessInfo reports (raw 2..4095 on ColorOS 16, not 0..1).
-     * Throws when the method is missing or the call fails; [ScreenDark.RawRelight]
-     * catches it and logs the temporary value and cause. A is never let go
-     * with NaN: B's equal-value setBrightness clears the temporary layer instead.
-     */
-    @android.annotation.SuppressLint("PrivateApi", "DiscouragedPrivateApi", "BlockedPrivateApi")
-    private fun setTemporaryBrightness(display: Int, value: Float): Boolean {
-        val manager = displayManager()
-        manager.javaClass.getMethod("setTemporaryBrightness", Int::class.javaPrimitiveType, Float::class.javaPrimitiveType)
-            .invoke(manager, display, value)
-        return true
-    }
 
     /**
      * A temporary brightness a step away ([ScreenDark.nudge]) held for a moment,
@@ -2598,15 +2700,32 @@ object InputServer {
      * in typed text can never start a second command), capped at [maxChars].
      */
     internal fun java.io.Reader.nextLine(maxChars: Int = MAX_LINE_CHARS): String? {
+        return nextLineThatFits(maxChars) { throw java.io.IOException("line too long") }
+    }
+
+    /**
+     * [nextLine], but a line over [maxChars] is read to its end and left out,
+     * with [onTooLong] told how it started, and the one after it is next.
+     */
+    internal fun java.io.Reader.nextLineThatFits(maxChars: Int = MAX_LINE_CHARS, onTooLong: (String) -> Unit): String? {
         val sb = StringBuilder()
+        var skipping = false
         while (true) {
             val ch = read()
-            if (ch < 0) return if (sb.isEmpty()) null else sb.toString()
-            if (ch == '\n'.code) return sb.toString()
-            if (ch != '\r'.code) {
-                if (sb.length >= maxChars) throw java.io.IOException("line too long")
-                sb.append(ch.toChar())
+            if (ch < 0) return if (sb.isEmpty() || skipping) null else sb.toString()
+            if (ch == '\n'.code) {
+                if (!skipping) return sb.toString()
+                skipping = false
+                sb.setLength(0)
+                continue
             }
+            if (ch == '\r'.code || skipping) continue
+            if (sb.length >= maxChars) {
+                skipping = true
+                onTooLong(sb.substring(0, minOf(sb.length, 64)))
+                continue
+            }
+            sb.append(ch.toChar())
         }
     }
 
@@ -2948,25 +3067,36 @@ object InputServer {
             .filter { PACKAGE.matches(it) }
             .toSet()
 
-    /** Lists `<userId>\t<kind>\t<pkg>\t<label>` lines for launchable apps in owned unlocked secondary profiles. */
+    /**
+     * Lists `<userId>\t<kind>\t<pkg>\t<label>` lines for launchable apps in owned unlocked
+     * secondary profiles. The label is empty where it's the app's own name, which the app
+     * knows in its own language: one that's there is a name given to the clone (#1513), or
+     * the only name of an app the owner doesn't have.
+     */
     private fun listSecondaryApps(out: java.io.OutputStream, ownerUserId: Int) {
         val allow = HashSet<Pair<Int, String>>()
         val writer = java.io.OutputStreamWriter(out, Charsets.UTF_8)
-        for (profile in activeSecondaryProfiles(ownerUserId)) {
-            val apps = querySecondaryUserAppsViaBinder(profile.userId) ?: querySecondaryUserAppsViaCmd(profile.userId)
+        val listed = activeSecondaryProfiles(ownerUserId).map { profile ->
+            profile to (queryUserAppsViaBinder(profile.userId) ?: querySecondaryUserAppsViaCmd(profile.userId))
+        }
+        val cloned = listed.flatMapTo(HashSet()) { (_, apps) -> apps.map { it.first } }
+        val own = if (cloned.isEmpty()) emptySet() else queryUserAppsViaBinder(ownerUserId, cloned).orEmpty().toSet()
+        for ((profile, apps) in listed) {
             val seen = HashSet<String>()
             for ((pkg, label) in apps) {
                 if (pkg == PKG || !PACKAGE.matches(pkg) || !seen.add(pkg)) continue
                 allow += profile.userId to pkg
-                writer.write("${profile.userId}\t${profile.kind}\t$pkg\t$label\n")
+                val given = if ((pkg to label) in own) "" else label
+                writer.write("${profile.userId}\t${profile.kind}\t$pkg\t$given\n")
             }
         }
         lastSecondaryAppList = SecondaryAppList(ownerUserId, allow)
         writer.flush()
     }
 
+    /** Android user [userId]'s launcher entries as package and name, all or [only] some packages'; null when it can't be read. */
     @android.annotation.SuppressLint("PrivateApi", "DiscouragedPrivateApi")
-    private fun querySecondaryUserAppsViaBinder(userId: Int): List<Pair<String, String>>? = runCatching {
+    private fun queryUserAppsViaBinder(userId: Int, only: Set<String>? = null): List<Pair<String, String>>? = runCatching {
         val binder = Class.forName("android.os.ServiceManager")
             .getMethod("getService", String::class.java)
             .invoke(null, "package") as? android.os.IBinder ?: return@runCatching null
@@ -2985,6 +3115,7 @@ object InputServer {
         items.mapNotNull { item ->
             val info = item as? android.content.pm.ResolveInfo ?: return@mapNotNull null
             val pkg = info.activityInfo?.packageName ?: return@mapNotNull null
+            if (only != null && pkg !in only) return@mapNotNull null
             val label = if (pm != null) {
                 runCatching { info.loadLabel(pm).toString() }.getOrDefault("")
             } else {
@@ -3194,8 +3325,6 @@ object InputServer {
         /** The PC's fingers down on each display (#739). */
         private val fingers = MultiTouch()
         private var lastGamepadButtons = 0
-        /**The display the line being handled is for (-1: the screen's own). */
-        private var display = -1
         private val setDisplayId: Method? = runCatching {
             InputEvent::class.java.getMethod("setDisplayId", Int::class.javaPrimitiveType)
         }.getOrNull()
@@ -3214,7 +3343,8 @@ object InputServer {
 
         fun handle(full: String) {
             var line = full
-            display = -1
+            // The display the line is for (-1: the screen's own).
+            var display = -1
             if (line.startsWith("@")) {
                 val space = line.indexOf(' ')
                 display = line.substring(1, space).toInt()
@@ -3224,19 +3354,19 @@ object InputServer {
             val rest = parts.getOrElse(1) { "" }
             when (parts[0]) {
                 // The first finger, as ever; `MT` names another (#739).
-                "D", "M", "U" -> MultiTouch.parseFirst(parts[0], rest)?.let { finger(it) }
-                "MT" -> MultiTouch.parse(rest)?.let { finger(it) }
+                "D", "M", "U" -> MultiTouch.parseFirst(parts[0], rest)?.let { finger(display, it) }
+                "MT" -> MultiTouch.parse(rest)?.let { finger(display, it) }
                 // The mirroring on this line's display ended: its fingers lift.
                 "MX" -> liftFingers(display)
                 "S" -> {
                     val (x, y, dx, dy) = rest.split(' ').map { it.toFloat() }
-                    scroll(x, y, dx, dy)
+                    scroll(display, x, y, dx, dy)
                 }
-                "K" -> key(rest.toInt())
+                "K" -> key(display, rest.toInt())
                 "V" -> if (display < 0) stepVolumeTo(rest.toInt(), this)
                 "Y" -> {
                     val (code, meta) = rest.split(' ').map { it.toInt() }
-                    shortcut(code, meta)
+                    shortcut(display, code, meta)
                 }
                 "FS" -> if (display < 0) {
                     val (edge, y) = rest.split(' ')
@@ -3262,24 +3392,8 @@ object InputServer {
                     }
                 }
                 "FX" -> PointerFlow.stop()
-                "T" -> type(rest)
-                "G" -> gamepad(rest)
-                "C" -> if (allowedCommand(rest) && display < 0) {
-                    when (rest) {
-                        "hotspot on" -> setHotspot(true)
-                        "hotspot off" -> setHotspot(false)
-                        // Takes up to a minute: off this thread, which also carries input.
-                        COMPILE_APP_COMMAND -> Thread { runCatching { Runtime.getRuntime().exec(rest.split(' ').toTypedArray()).waitFor() } }.start()
-                        else -> Runtime.getRuntime().exec(rest.split(' ').toTypedArray()).waitFor()
-                    }
-                }
-                // `CW <seq> <command>`: what turning Elevated off gives back, saying when it ran
-                // (`SW <seq> ok|fail`), so the app stops the helper only after the last one.
-                "CW" -> if (display < 0) parseAckedCommand(rest)?.let { (seq, cmd) ->
-                    val ran = isGiveBackCommand(cmd) &&
-                        runCatching { Runtime.getRuntime().exec(cmd.split(' ').toTypedArray()).waitFor() == 0 }.getOrDefault(false)
-                    reply("SW $seq ${if (ran) "ok" else "fail"}")
-                }
+                "T" -> type(display, rest)
+                "G" -> gamepad(display, rest)
                 // The Play build doesn't write the phone's messages as the shell: not read,
                 // unread or deleted.
                 "R" -> if (display < 0 && !app.nectarlink.android.BuildConfig.PLAY) {
@@ -3293,7 +3407,6 @@ object InputServer {
                 "SD" -> if (display < 0 && !app.nectarlink.android.BuildConfig.PLAY) {
                     parseSmsDeleteRequest(rest)?.let { deleteSms(it.seq, it.thread, it.target) }
                 }
-                "P" -> if (display < 0) askScreenPower(rest.trim() != "0")
                 "B" -> {
                     val took = if (display < 0) {
                         setClipboard(rest)
@@ -3316,8 +3429,6 @@ object InputServer {
                 }
                 // `BR <seq>`: read the phone's current clipboard once (`CR\t<seq>\t...`, #1315).
                 "BR" -> if (display < 0) parseClipboardRead(rest)?.let { seq -> readClipboardOnce(seq) }
-                // `PING <seq>`: the app checks this connection is still served (#528).
-                "PING" -> if (display < 0) rest.trim().toLongOrNull()?.let { reply("SW $it ok") }
                 "X" -> if (display < 0) clearClipboard(rest)
                 "W" -> if (display < 0) watchClipboard(rest.trim() != "0")
                 WATCHDOG -> if (display < 0) setWatchdogArmed(rest.trim() != "0")
@@ -3343,7 +3454,7 @@ object InputServer {
             else -> "event"
         }
 
-        private fun send(event: InputEvent) {
+        private fun send(display: Int, event: InputEvent) {
             if (display > 0 && event is MotionEvent &&
                 WindowWake.startsInput(event.actionMasked, event.isFromSource(InputDevice.SOURCE_JOYSTICK))
             ) {
@@ -3377,21 +3488,18 @@ object InputServer {
             }
         }
 
-        private fun finger(line: MultiTouch.Line) {
+        private fun finger(display: Int, line: MultiTouch.Line) = synchronized(fingers) {
             val now = SystemClock.uptimeMillis()
-            fingers.handle(display, line, now).forEach { inject(it, now) }
+            fingers.handle(display, line, now).forEach { inject(display, it, now) }
         }
 
         /** Lifts the PC's fingers on [on] (-1: the screen), or on every display when null. */
-        fun liftFingers(on: Int?) {
+        fun liftFingers(on: Int?) = synchronized(fingers) {
             val now = SystemClock.uptimeMillis()
-            for ((d, step) in fingers.liftAll(on)) {
-                display = d
-                inject(step, now)
-            }
+            for ((display, step) in fingers.liftAll(on)) inject(display, step, now)
         }
 
-        private fun inject(step: MultiTouch.Step, now: Long) {
+        private fun inject(display: Int, step: MultiTouch.Step, now: Long) {
             val lifting = when (step.actionMasked) {
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> step.actionIndex
                 else -> -1
@@ -3416,13 +3524,13 @@ object InputServer {
                 InputDevice.SOURCE_TOUCHSCREEN, 0,
             )
             try {
-                send(event)
+                send(display, event)
             } finally {
                 event.recycle()
             }
         }
 
-        private fun scroll(x: Float, y: Float, dx: Float, dy: Float) {
+        private fun scroll(display: Int, x: Float, y: Float, dx: Float, dy: Float) {
             val now = SystemClock.uptimeMillis()
             val properties = arrayOf(MotionEvent.PointerProperties().apply { id = 0; toolType = MotionEvent.TOOL_TYPE_MOUSE })
             val coords = arrayOf(
@@ -3437,18 +3545,19 @@ object InputServer {
             val event = MotionEvent.obtain(
                 now, now, MotionEvent.ACTION_SCROLL, 1, properties, coords, 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_MOUSE, 0,
             )
-            send(event)
+            send(display, event)
             event.recycle()
         }
 
-        fun pressKey(code: Int) = key(code)
+        /** Presses [code] on the phone's own screen, whatever else is being sent where. */
+        fun pressKey(code: Int) = key(-1, code)
 
-        private fun key(code: Int) {
+        private fun key(display: Int, code: Int) {
             // Injected, not through a virtual keyboard: adding one changes the phone's
             // configuration, which restarts apps that don't handle that (Snapchat).
             val now = SystemClock.uptimeMillis()
             for (action in intArrayOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
-                send(KeyEvent(now, now, action, code, 0, 0, KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0, InputDevice.SOURCE_KEYBOARD))
+                send(display, KeyEvent(now, now, action, code, 0, 0, KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0, InputDevice.SOURCE_KEYBOARD))
             }
         }
 
@@ -3456,18 +3565,18 @@ object InputServer {
          * A key with modifiers (`Y <code> <meta>`), Ctrl+A say. A helper from
          * before this ignores the line.
          */
-        private fun shortcut(code: Int, meta: Int) {
+        private fun shortcut(display: Int, code: Int, meta: Int) {
             val now = SystemClock.uptimeMillis()
             for (action in intArrayOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
-                send(KeyEvent(now, now, action, code, 0, meta, KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0, InputDevice.SOURCE_KEYBOARD))
+                send(display, KeyEvent(now, now, action, code, 0, meta, KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0, InputDevice.SOURCE_KEYBOARD))
             }
         }
 
-        private fun type(text: String) {
+        private fun type(display: Int, text: String) {
             val map = KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD)
             // What the keyboard map can't type (most non-Latin letters, emoji) is skipped.
             for (c in text) {
-                map.getEvents(charArrayOf(c))?.forEach { send(it) }
+                map.getEvents(charArrayOf(c))?.forEach { send(display, it) }
             }
         }
 
@@ -3476,7 +3585,7 @@ object InputServer {
          * through `/dev/uhid` when writable and injects Android gamepad/joystick
          * events (`SOURCE_GAMEPAD` + `SOURCE_JOYSTICK`).
          */
-        private fun gamepad(rest: String) {
+        private fun gamepad(display: Int, rest: String) {
             val tokens = rest.trim().split(' ')
             if (tokens.size < 7) return
             val buttons = tokens[0].toIntOrNull() ?: return
@@ -3500,6 +3609,7 @@ object InputServer {
                 if ((changed and mask) != 0) {
                     val action = if ((buttons and mask) != 0) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP
                     send(
+                        display,
                         KeyEvent(
                             now,
                             now,
@@ -3554,36 +3664,9 @@ object InputServer {
                 InputDevice.SOURCE_JOYSTICK or InputDevice.SOURCE_GAMEPAD,
                 0,
             )
-            send(motion)
+            send(display, motion)
             motion.recycle()
         }
-
-        private fun setHotspot(enable: Boolean) {
-            if (ShellTethering.set(enable)) return
-            // Older Android or ROMs without the tethering service.
-            val candidates = if (enable) {
-                listOf(
-                    arrayOf("cmd", "connectivity", "start-tethering", "wifi"),
-                    arrayOf("cmd", "wifi", "start-softap"),
-                    arrayOf("svc", "wifi", "tether", "enable"),
-                )
-            } else {
-                listOf(
-                    arrayOf("cmd", "connectivity", "stop-tethering", "wifi"),
-                    arrayOf("cmd", "wifi", "stop-softap"),
-                    arrayOf("svc", "wifi", "tether", "disable"),
-                )
-            }
-            for (cmd in candidates) {
-                val ok = runCatching {
-                    val proc = Runtime.getRuntime().exec(cmd)
-                    proc.waitFor() == 0
-                }.getOrDefault(false)
-                if (ok) break
-            }
-        }
-
-        private fun allowedCommand(cmd: String): Boolean = isAllowedCommand(cmd)
 
         /**
          * Runs the commands [build] makes (from the mode the SMS write app-op had) as the one
@@ -3662,6 +3745,8 @@ object InputServer {
         private const val UHID_INPUT2 = 12
         private const val UHID_EVENT_SIZE = 4380
         private const val BUS_USB = 0x03
+        private const val GAMEPAD_UNUSED_MS = 60_000L
+        private const val GAMEPAD_CHECK_MS = 10_000L
 
         // 13-byte HID gamepad report (see GamepadMapping for the button order):
         // [buttonsLo, buttonsHi, hat (low 4 bits), lxLo, lxHi, lyLo, lyHi, rxLo, rxHi, ryLo, ryHi, lt, rt]
@@ -3714,6 +3799,9 @@ object InputServer {
 
         @Volatile private var gamepadFd: java.io.RandomAccessFile? = null
         @Volatile private var gamepadAttempted = false
+        /** When the last state came, and whether it had nothing held or tilted. */
+        private var lastReportAt = 0L
+        private var atRest = true
 
         private fun openDevice(name: String, product: Int, rd: ByteArray): java.io.RandomAccessFile? = runCatching {
             val raf = java.io.RandomAccessFile("/dev/uhid", "rw")
@@ -3763,6 +3851,7 @@ object InputServer {
             if (!gamepadAttempted) {
                 gamepadAttempted = true
                 gamepadFd = openDevice("NectarLink Virtual Gamepad", 0x4EE8, GAMEPAD_RD)
+                if (gamepadFd != null) removeWhenUnused()
             }
             val fd = gamepadFd ?: return false
             val report = java.nio.ByteBuffer.allocate(13).order(java.nio.ByteOrder.LITTLE_ENDIAN).apply {
@@ -3775,13 +3864,42 @@ object InputServer {
                 put(lt.coerceIn(0, 255).toByte())
                 put(rt.coerceIn(0, 255).toByte())
             }.array()
+            lastReportAt = SystemClock.uptimeMillis()
+            atRest = buttons == 0 && lx == 0 && ly == 0 && rx == 0 && ry == 0 && lt == 0 && rt == 0
             return writeInputReport(fd, report)
+        }
+
+        /**
+         * Takes the gamepad off the phone after a minute without use, or games go on
+         * showing a controller's buttons. The next state from the PC adds it again.
+         */
+        private fun removeWhenUnused() {
+            lastReportAt = SystemClock.uptimeMillis()
+            val mine = gamepadFd
+            thread(isDaemon = true, name = "gamepad-unused") {
+                while (true) {
+                    Thread.sleep(GAMEPAD_CHECK_MS)
+                    synchronized(this@UhidBridge) {
+                        if (gamepadFd !== mine) return@thread
+                        if (atRest && SystemClock.uptimeMillis() - lastReportAt >= GAMEPAD_UNUSED_MS) {
+                            closeGamepad()
+                            return@thread
+                        }
+                    }
+                }
+            }
+        }
+
+        private fun closeGamepad() {
+            gamepadFd?.let(::destroy)
+            gamepadFd = null
+            // The app comes back, or the PC's gamepad is used again: tried again then.
+            gamepadAttempted = false
         }
 
         @Synchronized
         fun closeAll() {
-            gamepadFd?.let(::destroy)
-            gamepadFd = null
+            closeGamepad()
             closeMouse()
         }
 

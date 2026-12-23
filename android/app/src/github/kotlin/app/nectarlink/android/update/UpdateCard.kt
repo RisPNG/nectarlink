@@ -44,6 +44,13 @@ private val AppUpdater.State.update: AppUpdater.Update?
         else -> null
     }
 
+/** Whether [UpdateCard] has anything to show. */
+@Composable
+fun hasUpdateCard(updater: AppUpdater): Boolean {
+    val state by updater.state.collectAsStateWithLifecycle()
+    return state.update != null
+}
+
 /** "NectarLink 0.2.0 is available" on Home, while there's an update to talk about. */
 @Composable
 fun UpdateCard(updater: AppUpdater, modifier: Modifier = Modifier) {
@@ -77,6 +84,8 @@ private fun UpdatePanel(updater: AppUpdater, state: AppUpdater.State, update: Ap
                 state is AppUpdater.State.NeedsPermission -> stringResource(R.string.update_not_allowed)
                 failure == AppUpdater.Reason.Damaged -> stringResource(R.string.update_damaged)
                 failure == AppUpdater.Reason.Install -> stringResource(R.string.update_install_failed)
+                failure == AppUpdater.Reason.Unverified -> stringResource(R.string.update_unverified)
+                failure == AppUpdater.Reason.Withdrawn -> stringResource(R.string.update_withdrawn)
                 failure != null -> stringResource(R.string.update_offline)
                 else -> stringResource(R.string.update_text)
             }
@@ -98,10 +107,12 @@ private fun UpdatePanel(updater: AppUpdater, state: AppUpdater.State, update: Ap
                     is AppUpdater.State.NeedsPermission -> Button(onClick = { context.startActivity(updater.allowInstallsIntent()) }) {
                         Text(stringResource(R.string.action_allow))
                     }
-                    is AppUpdater.State.Available, is AppUpdater.State.Failed -> Button(onClick = {
-                        updater.requestInstall(update)?.let(context::startActivity)
-                    }) {
-                        Text(stringResource(if (failure != null) R.string.action_try_again else R.string.action_update))
+                    is AppUpdater.State.Available, is AppUpdater.State.Failed -> if (failure == AppUpdater.Reason.Withdrawn) {
+                        Button(onClick = updater::checkNow) { Text(stringResource(R.string.update_check)) }
+                    } else {
+                        Button(onClick = { updater.requestInstall(update)?.let(context::startActivity) }) {
+                            Text(stringResource(if (failure != null) R.string.action_try_again else R.string.action_update))
+                        }
                     }
                     else -> Unit
                 }
@@ -131,13 +142,8 @@ internal fun SettingsCardScope.UpdateCheckRow(updater: AppUpdater) {
     val result = when (val shown = state) {
         AppUpdater.State.Checking -> stringResource(R.string.update_checking)
         AppUpdater.State.UpToDate -> stringResource(R.string.update_up_to_date_version, BuildConfig.VERSION_NAME)
-        AppUpdater.State.NoApk -> stringResource(R.string.update_no_apk)
         is AppUpdater.State.Failed -> stringResource(
-            when {
-                BuildConfig.SINGLE_FEED -> R.string.update_unavailable
-                shown.reason == AppUpdater.Reason.Unverified -> R.string.update_unverified
-                else -> R.string.update_check_failed
-            },
+            if (shown.reason == AppUpdater.Reason.Unverified) R.string.update_unverified else R.string.update_check_failed,
         )
         else -> stringResource(R.string.update_current_version, BuildConfig.VERSION_NAME)
     }
@@ -169,12 +175,12 @@ internal fun UpdateRows(updater: AppUpdater, label: String) {
     if (!updater.enabled) return
     val autoCheck by updater.autoCheck.collectAsStateWithLifecycle()
     val auto by updater.autoInstall.collectAsStateWithLifecycle()
+    val channel by updater.channel.collectAsStateWithLifecycle()
     SettingsGroup(label) {
         SwitchRow(
             key = SettingRow.UPDATE_AUTO_CHECK.key,
             title = stringResource(R.string.update_check_auto_title),
-            hint = if (BuildConfig.SINGLE_FEED) stringResource(R.string.update_check_daily, BuildConfig.REPOSITORY)
-                else stringResource(R.string.update_check_auto_text),
+            hint = stringResource(R.string.update_check_auto_text),
             checked = autoCheck,
             onCheckedChange = updater::setAutoCheck,
         )
@@ -186,8 +192,6 @@ internal fun UpdateRows(updater: AppUpdater, label: String) {
             enabled = autoCheck,
             onCheckedChange = updater::setAutoInstall,
         )
-        if (BuildConfig.SINGLE_FEED) return@SettingsGroup
-        val channel by updater.channel.collectAsStateWithLifecycle()
         SegmentRow(
             key = SettingRow.UPDATE_CHANNEL.key,
             title = stringResource(R.string.update_channel_title),

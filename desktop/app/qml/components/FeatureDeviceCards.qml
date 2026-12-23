@@ -4,17 +4,19 @@ import app.nectarlink
 
 // A feature's device cards in Settings (#293): one card per paired device
 // the feature applies to, with that device's switches for it on this PC.
-// A switch the device hasn't allowed yet is greyed with the reason under
-// it and Ask on phone beside it; a pair it can't work on gets one quiet
+// A switch the device hasn't allowed yet is greyed with a button under it
+// that asks the device ("Allow Camera on Pixel 9"), or the reason when it
+// can't be asked; a pair it can't work on gets one quiet
 // line instead of a dead switch. Every state comes from the capability
 // matrix through SettingsLogic.
 Column {
     id: cards
     property var logic
     // The switches: { toggle, feature, pcFeature, title, description,
-    // icon, kinds, platforms, newKey }. `feature` (or a list of them) is
-    // read for a phone or tablet, `pcFeature` for another PC; `kinds` are
-    // the device roles the row is for.
+    // icon, kinds, platforms, newKey, anyFeature }. `feature` (or a list of
+    // them) is read for a phone or tablet, `pcFeature` for another PC; a
+    // list needs all of its features, or with `anyFeature` any one of them.
+    // `kinds` are the device roles the row is for.
     property var rows: []
     // Which roles get a card at all, also with no row for them (an extra).
     property var kinds: ["phone", "tablet", "pc"]
@@ -45,7 +47,7 @@ Column {
         for (let d = 0; d < shown.length; d++)
             for (let r = 0; r < rows.length; r++) {
                 if (!logic.applies(rows[r], shown[d].role)) continue
-                const b = logic.blocker(shown[d].id, shown[d].name, logic.featureFor(rows[r], shown[d].role))
+                const b = logic.rowBlocker(rows[r], shown[d].id, shown[d].name, shown[d].role)
                 if (b && (b.kind === "permission" || b.kind === "power")) return true
             }
         return false
@@ -104,6 +106,7 @@ Column {
                         width: parent.width - 48
                         Txt { width: parent.width; text: card.deviceName; role: "title"; elide: Text.ElideRight }
                         Row {
+                            anchors.left: parent.left
                             spacing: 6
                             StatusDot {
                                 anchors.verticalCenter: parent.verticalCenter
@@ -128,8 +131,7 @@ Column {
                         readonly property var row: cards.rows[Number(modelData)] || ({})
                         readonly property var item: card.toggles.find(t => t.name === row.toggle)
                         readonly property bool on: item !== undefined && Boolean(item.on)
-                        readonly property var block: cards.logic.blocker(card.deviceId, card.deviceName,
-                                                                         cards.logic.featureFor(row, card.role))
+                        readonly property var block: cards.logic.rowBlocker(row, card.deviceId, card.deviceName, card.role)
                         readonly property bool blocked: block !== null && block.blocked
                         readonly property bool unsupported: block !== null && block.kind === "unsupported"
                         readonly property bool asked: block !== null && block.ask.length > 0
@@ -140,7 +142,7 @@ Column {
                             if (!block) return ""
                             if (asked) return qsTr("Sent. Finish on %1.").arg(card.deviceName)
                             if (block.ask.length > 0 && card.online && !card.perms.canAsk)
-                                return block.text + " " + qsTr("Open NectarLink on %1 to allow it.").arg(card.deviceName)
+                                return block.text + " · " + qsTr("Open NectarLink on %1 to allow it.").arg(card.deviceName)
                             return block.text
                         }
                         width: parent.width
@@ -157,18 +159,11 @@ Column {
                             dimmed: entry.blocked
                             reason: entry.reason
                             reasonMuted: entry.block !== null && (entry.block.kind === "partial" || entry.unsupported)
+                            action: entry.canAsk ? entry.block.askText : ""
+                            actionName: "ask:" + entry.row.toggle
+                            onActionClicked: cards.logic.ask(card.deviceId, entry.block.ask)
                             Row {
                                 spacing: 8
-                                Button {
-                                    objectName: "ask:" + entry.row.toggle
-                                    visible: entry.canAsk
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    variant: "text"
-                                    size: "sm"
-                                    text: cards.logic.askLabel(card.role)
-                                    Accessible.description: entry.reason
-                                    onClicked: cards.logic.ask(card.deviceId, entry.block.ask)
-                                }
                                 // The phone's storage in File Explorer, once it's on.
                                 Button {
                                     visible: entry.row.toggle === "storage" && entry.on && !entry.blocked
@@ -188,6 +183,8 @@ Column {
                                     Accessible.description: entry.reason
                                     // Still turns off while blocked.
                                     enabled: !entry.blocked || entry.on
+                                    // On but held back: it isn't working, so it doesn't look it.
+                                    opacity: entry.blocked ? 0.38 : 1
                                     checked: entry.on
                                     onToggled: (on) => AppController.setDeviceToggle(card.deviceId, entry.row.toggle, on)
                                     Connections {

@@ -70,12 +70,23 @@ Item {
             return chronoText()
         if (!liveData.indeterminate && Number(liveData.max) > 0) {
             const pct = Math.min(100, Math.max(0, Math.round(Number(liveData.progress) * 100 / Number(liveData.max))))
-            return pct + "%"
+            return Format.percent(pct)
         }
         return ""
     }
     property bool replying: false
+    property alias replyText: input.text
+    // Whom the reply was started for: an app can show another chat in the same
+    // notification while it's being written.
+    property string replyTitle: ""
+    property bool replyChanged: false
+    onTitleChanged: if (replying && title !== replyTitle) replyChanged = true
     property bool canOpenApp: false
+    // A text or call the app shows itself (Messages, Calls) when that's turned
+    // on: clickable even where the phone's app can't open in a window.
+    readonly property bool opensHere: Preferences.openNotificationsInApp && AppController.capsRevision >= 0
+        && NotificationList.canOpenInApp(item.deviceId, item.key)
+    readonly property bool clickable: item.canOpenApp || item.opensHere
     signal optionsRequested
     signal openAppRequested
     signal imageClicked(string url)
@@ -94,15 +105,16 @@ Item {
     implicitHeight: content.implicitHeight + 24
     height: implicitHeight
     activeFocusOnTab: true
-    Accessible.role: item.canOpenApp ? Accessible.Button : Accessible.ListItem
+    Accessible.role: item.clickable ? Accessible.Button : Accessible.ListItem
     Accessible.name: [
         item.appName,
         item.showDeviceName ? item.deviceName : "",
         item.title,
         item.text
     ].filter(s => s.length > 0).join(", ")
-    Accessible.description: item.canOpenApp ? qsTr("Open %1 in an app window").arg(item.appName) : ""
-    Accessible.onPressAction: if (item.canOpenApp && !item.replying) item.openApp()
+    Accessible.description: item.opensHere ? qsTr("Open %1 here").arg(item.appName)
+        : item.canOpenApp ? qsTr("Open %1 in an app window").arg(item.appName) : ""
+    Accessible.onPressAction: if (item.clickable && !item.replying) item.openApp()
     Keys.onPressed: (event) => {
         if (item.replying)
             return
@@ -122,7 +134,7 @@ Item {
             event.accepted = true
             return
         }
-        if (item.canOpenApp
+        if (item.clickable
                 && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space)) {
             item.openApp()
             event.accepted = true
@@ -182,18 +194,26 @@ Item {
         return date.toLocaleDateString(Qt.locale(), Locale.ShortFormat)
     }
 
-    // Opened here: the Notifications badge stops counting it (#1104).
+    // Opened here: the Notifications badge stops counting it (#1104). A text
+    // or call opens in Messages or Calls when that's turned on, else the app.
     function openApp() {
         NotificationList.markSeen(item.deviceId, item.key)
-        item.openAppRequested()
+        if (!NotificationList.openInApp(item.deviceId, item.key) && item.canOpenApp)
+            item.openAppRequested()
     }
 
     function send() {
         if (input.text.trim().length === 0)
             return
+        if (item.replyChanged && item.title !== item.replyTitle) {
+            // Held once, with the line below saying why.
+            item.replyTitle = item.title
+            return
+        }
         NotificationList.reply(item.deviceId, item.key, item.replyAction, input.text)
         input.text = ""
         item.replying = false
+        item.replyChanged = false
     }
 
     // Hover tracking; clicking the card body opens the app window when available.
@@ -201,9 +221,9 @@ Item {
         id: hover
         anchors.fill: parent
         hoverEnabled: true
-        acceptedButtons: item.canOpenApp && !item.replying ? Qt.LeftButton : Qt.NoButton
-        cursorShape: item.canOpenApp && !item.replying ? Qt.PointingHandCursor : Qt.ArrowCursor
-        onClicked: if (item.canOpenApp && !item.replying) item.openApp()
+        acceptedButtons: item.clickable && !item.replying ? Qt.LeftButton : Qt.NoButton
+        cursorShape: item.clickable && !item.replying ? Theme.controlCursor : Qt.ArrowCursor
+        onClicked: if (item.clickable && !item.replying) item.openApp()
     }
 
     // Stacked card visual depth behind collapsed notification groups.
@@ -343,7 +363,8 @@ Item {
                         }
                         Txt {
                             anchors.verticalCenter: parent.verticalCenter
-                            role: "mono"
+                            role: "body"
+                            font.features: ({ "tnum": 1 })
                             size: 10
                             weight: Font.Bold
                             color: Theme.graphite ? Theme.primary : Theme.primaryContainerContent
@@ -366,7 +387,8 @@ Item {
                     Txt {
                         id: groupCountLabel
                         anchors.centerIn: parent
-                        role: "mono"
+                        role: "body"
+                        font.features: ({ "tnum": 1 })
                         size: 10
                         weight: Font.DemiBold
                         color: Theme.surfaceContentVariant
@@ -395,7 +417,8 @@ Item {
                 visible: item.liveRightLabel.length > 0
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                role: "mono"
+                role: "body"
+                font.features: ({ "tnum": 1 })
                 size: 11
                 weight: Font.DemiBold
                 color: Theme.primary
@@ -533,7 +556,19 @@ Item {
             visible: item.imageUrl.length > 0 && status === Image.Ready
             source: item.imageUrl
             sourceSize.width: 640
-            HoverHandler { cursorShape: Qt.PointingHandCursor }
+            activeFocusOnTab: true
+            Accessible.role: Accessible.Button
+            Accessible.name: qsTr("Open the picture")
+            Accessible.onPressAction: item.imageClicked(item.imageUrl)
+            Keys.onPressed: (event) => {
+                if (event.key !== Qt.Key_Return && event.key !== Qt.Key_Enter && event.key !== Qt.Key_Space)
+                    return
+                event.accepted = true
+                if (!event.isAutoRepeat)
+                    item.imageClicked(item.imageUrl)
+            }
+            FocusRing {}
+            HoverHandler { cursorShape: Theme.controlCursor }
             TapHandler {
                 onTapped: {
                     if (item.imageUrl.length > 0)
@@ -569,6 +604,10 @@ Item {
         }
 
         Flow {
+            // Alone, a text button's padding doesn't show: its words start in
+            // line with the text above.
+            readonly property bool wordsFirst: item.otpCode.length === 0 && item.replyAction.length === 0
+            x: !wordsFirst ? 0 : (LayoutMirroring.enabled ? 10 : -10)
             width: parent.width
             spacing: 6
             topPadding: 4
@@ -587,7 +626,12 @@ Item {
                 variant: "tonal"
                 size: "sm"
                 text: item.replyLabel.length > 0 ? item.replyLabel : qsTr("Reply")
-                onClicked: { item.replying = true; input.forceActiveFocus() }
+                onClicked: {
+                    item.replyTitle = item.title
+                    item.replyChanged = false
+                    item.replying = true
+                    input.forceActiveFocus()
+                }
             }
             Repeater {
                 model: item.buttons
@@ -611,7 +655,7 @@ Item {
             border.width: input.activeFocus ? 2 : 1
             border.color: input.activeFocus ? Theme.primary : Theme.outlineVariant
 
-            TextInput {
+            Field {
                 id: input
                 objectName: "replyInput"
                 anchors.left: parent.left
@@ -619,27 +663,12 @@ Item {
                 anchors.right: sendButton.left
                 anchors.rightMargin: 8
                 anchors.verticalCenter: parent.verticalCenter
-                font.family: Theme.fontUi
-                font.variableAxes: Theme.fieldAxes
-                font.pixelSize: Theme.textPx(14)
-                renderType: Theme.textRenderType
-                color: Theme.surfaceContent
-                selectionColor: Theme.primaryContainer
-                selectedTextColor: Theme.primaryContainerContent
-                clip: true
                 Keys.onReturnPressed: item.send()
                 Keys.onEnterPressed: item.send()
-                Keys.onEscapePressed: { text = ""; item.replying = false }
+                Keys.onEscapePressed: { text = ""; item.replying = false; item.replyChanged = false }
                 Accessible.name: qsTr("Reply to %1").arg(item.title)
 
-                Txt {
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: parent.width
-                    visible: Theme.hintShown(input)
-                    role: "body"
-                    muted: true
-                    text: qsTr("Reply to %1").arg(item.title.length > 0 ? item.title : item.appName)
-                }
+                hint: qsTr("Reply to %1").arg(item.title.length > 0 ? item.title : item.appName)
             }
             IconButton {
                 id: sendButton
@@ -651,6 +680,17 @@ Item {
                 enabled: input.text.trim().length > 0
                 onClicked: item.send()
             }
+        }
+
+        Txt {
+            objectName: "replyChangedLabel"
+            width: parent.width
+            visible: item.replying && item.replyChanged
+            role: "label"
+            muted: true
+            wrapMode: Text.Wrap
+            text: qsTr("This notification changed. Your reply goes to %1 now.")
+                .arg(item.title.length > 0 ? item.title : item.appName)
         }
 
         // Collapsible group bar for apps with 2+ notifications.
@@ -669,7 +709,7 @@ Item {
                 iconPath: item.groupExpanded ? Icons.chevronUp : Icons.chevronDown
                 text: item.groupExpanded
                       ? qsTr("Show less")
-                      : qsTr("+%1 more").arg(item.groupCount - 1)
+                      : qsTr("+%n more", "", item.groupCount - 1)
                 onClicked: NotificationList.toggleGroup(item.app)
             }
 
@@ -719,7 +759,7 @@ Item {
             iconPath: Icons.close
             visible: item.canDismiss
             label: item.isGroupLead && !item.groupExpanded
-                   ? qsTr("Dismiss %1 notifications from %2").arg(item.groupCount).arg(item.appName)
+                   ? qsTr("Dismiss %n notifications from %1", "", item.groupCount).arg(item.appName)
                    : qsTr("Dismiss")
             // Always there (for keyboards and screen readers), quiet until hovered.
             opacity: hover.containsMouse || activeFocus || item.activeFocus ? 1 : 0.55

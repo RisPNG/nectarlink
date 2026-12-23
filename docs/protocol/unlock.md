@@ -1,7 +1,6 @@
 # Unlock the PC with the phone (draft)
 
-> Status: **draft**, implemented in the core (`unlock.rs`) and tested between
-> two nodes; not offered by the apps yet. See
+> Status: **draft**, in use by the Windows and Android apps. See
 > [ADR 0009](../adr/0009-unlock-with-phone.md) for the design, the threat model
 > and the open questions. Builds on [protocol v0](v0.md). License: CC BY 4.0.
 
@@ -21,7 +20,9 @@ non-exportable Keystore key that needs a biometric for each use.
 Both devices have an `unlock` per-device toggle, **off by default**. The
 requests below are refused when it's off on the receiving side (with
 `UNSUPPORTED` for `unlock.enroll` and `unlock.request`), and only accepted on a
-direct local path (LAN or USB), never over a relay.
+direct local path (LAN or USB), never over a relay. Local is judged by the
+address packets come from, which devices passing traffic on between two
+networks can imitate (ADR 0009): the biometric is what protects an unlock.
 
 ## 2. Messages
 

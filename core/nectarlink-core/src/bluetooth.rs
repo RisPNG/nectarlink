@@ -74,6 +74,9 @@ pub fn allows(t: &str) -> bool {
                 | types::MEDIA_FILE
                 | types::MEDIA_FILE_META
                 | types::CALL_AUDIO_START
+                | types::CALL_AUDIO_APP_START
+                // An app's voice chat can't move over Bluetooth, so no list of them.
+                | types::CALL_AUDIO_APPS
                 | types::CALL_AUDIO_STOP
                 // The call sound check plays sound both ways on streams.
                 | types::CALL_AUDIO_TEST_START
@@ -189,7 +192,7 @@ async fn serve_phone_link(node: Arc<Shared>, mut stream: TcpStream) {
         Ok(Ok(()))
     ) {
         let default_target = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), iroh_port);
-        relay_tcp_udp(stream, udp, default_target, tunnel_cancel).await;
+        relay_tcp_udp(&node, stream, udp, default_target, tunnel_cancel).await;
     }
     node.on_usb_tunnel_disconnected(pc_id, bridge_addr).await;
     tracing::info!(peer = %pc_id.short(), "Bluetooth link down");
@@ -224,7 +227,7 @@ pub(crate) async fn connect(shared: &Arc<Shared>, forwarded_tcp: SocketAddr) -> 
     let relay_cancel = tunnel_cancel.clone();
     let default_target = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), iroh_port);
     tokio::spawn(async move {
-        relay_tcp_udp(stream, udp, default_target, relay_cancel).await;
+        relay_tcp_udp(&node, stream, udp, default_target, relay_cancel).await;
         node.on_usb_tunnel_disconnected(phone_id, bridge_addr).await;
         tracing::info!(peer = %phone_id.short(), "Bluetooth link down");
     });
@@ -273,10 +276,13 @@ mod tests {
             types::MEDIA_WATCH,
             types::MEDIA_FILE_META,
             types::CALL_AUDIO_START,
+            types::CALL_AUDIO_APP_START,
+            types::CALL_AUDIO_APPS,
             types::CALL_AUDIO_TEST_START,
             types::SMS_PART,
             types::BACKUP_LIST,
             types::BACKUP_PART,
+            types::BACKUP_CONTACTS,
             types::FILES_RESUME,
             types::AUDIO_PCM,
             types::WALLPAPER_WATCH,

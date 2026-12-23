@@ -93,6 +93,7 @@ Item {
 
         function init() {
             NotificationList.reset()
+            Preferences.openNotificationsInApp = false
             Mirror.reset()
             DeviceList.clear()
             DeviceList.revision += 1
@@ -102,7 +103,7 @@ Item {
             AppController.featureStates = ({})
             AppController.capsRevision += 1
             AppController.notificationsPaused = false
-            AppController.toastsEnabled = true
+            Appearance.toastsEnabled = true
             page.deviceId = ""
             page.deviceName = ""
             page.deviceFilter = ""
@@ -196,6 +197,30 @@ Item {
             compare(NotificationList.dismissCalls[1].key, "n2")
         }
 
+        // A thousand rows once meant a thousand items, and half a second's freeze.
+        function test_only_the_rows_near_the_view_are_made() {
+            setDevices([{ deviceId: "dev-1", name: "Pixel 9", kind: "phone" }])
+            const rows = []
+            for (let i = 0; i < 300; i++)
+                rows.push({ deviceId: "dev-1", deviceName: "Pixel 9", key: "k" + i, appName: "App", title: "Note " + i, text: "Text", replyAction: "r" })
+            setRows(rows)
+            const list = findChild(page, "notificationsRepeater")
+            compare(list.count, 300)
+            verify(list.itemAt(0) !== null)
+            compare(list.itemAt(299), null)
+
+            // A reply half written is there again after scrolling away and back.
+            list.itemAt(0).replying = true
+            list.itemAt(0).replyText = "On my way"
+            list.positionViewAtEnd()
+            tryVerify(() => list.itemAtIndex(0) === null)
+            list.positionViewAtBeginning()
+            tryVerify(() => list.itemAt(0) !== null)
+            compare(list.itemAt(0).replyText, "On my way")
+            verify(list.itemAt(0).replying)
+            list.itemAt(0).replying = false
+        }
+
         function test_clear_all_asks_before_dismissing() {
             setDevices([{ deviceId: "dev-1", name: "Pixel 9", kind: "phone" }])
             setRows([
@@ -212,10 +237,10 @@ Item {
             compare(confirmBar.visible, false)
 
             // First click only asks for confirmation.
-            waitForRendering(clearAllBtn)
+            waitForRendering(clearAllBtn, 500)
             mouseClick(clearAllBtn)
             tryVerify(() => confirmBar.visible && cancelBtn.width > 0, 1000)
-            waitForRendering(cancelBtn)
+            waitForRendering(cancelBtn, 500)
             compare(NotificationList.dismissAllCalls.length, 0)
 
             // Cancel closes confirmation without clearing.
@@ -226,7 +251,7 @@ Item {
             // Confirming clears all.
             mouseClick(clearAllBtn)
             tryVerify(() => confirmBar.visible && confirmBtn.width > 0, 1000)
-            waitForRendering(confirmBtn)
+            waitForRendering(confirmBtn, 500)
             mouseClick(confirmBtn)
             tryVerify(() => !confirmBar.visible, 1000)
             compare(NotificationList.dismissAllCalls.length, 1)
@@ -259,7 +284,7 @@ Item {
             })
             AppController.capsRevision += 1
             tryVerify(() => guidanceBtn.visible && guidanceBtn.width > 0 && guidanceBtn.height > 0, 1000)
-            waitForRendering(guidanceBtn)
+            waitForRendering(guidanceBtn, 500)
             compare(emptyTitle.text, "Notification access is off")
             mouseClick(guidanceBtn, guidanceBtn.width / 2, guidanceBtn.height / 2)
             compare(AppController.currentPage, "guide")
@@ -291,7 +316,7 @@ Item {
 
             search.text = "no-such-match"
             tryVerify(() => clearFiltersBtn.visible && clearFiltersBtn.width > 0 && clearFiltersBtn.height > 0, 1000)
-            waitForRendering(clearFiltersBtn)
+            waitForRendering(clearFiltersBtn, 500)
             compare(page.visibleRowCount, 0)
             compare(emptyState.visible, true)
             compare(emptyTitle.text, "No matching notifications")
@@ -372,7 +397,7 @@ Item {
             const toggleBtn = findChild(firstItem, "toggleGroupButton")
             const clearGroupBtn = findChild(firstItem, "clearGroupButton")
             tryVerify(() => toggleBtn.visible && toggleBtn.width > 0, 1000)
-            waitForRendering(toggleBtn)
+            waitForRendering(toggleBtn, 500)
             mouseClick(toggleBtn)
             compare(NotificationList.toggleGroupCalls.length, 1)
             compare(NotificationList.toggleGroupCalls[0], "com.chat")
@@ -400,6 +425,99 @@ Item {
             compare(NotificationList.replyCalls[0].action, "reply-1")
             compare(NotificationList.replyCalls[0].text, "Yes, see you soon")
             compare(firstItem.replying, false)
+
+            // The notification shows someone else by the time the reply is written:
+            // it's held once, with whom it goes to now.
+            mouseClick(replyBtn)
+            tryVerify(() => firstItem.replying && replyInput.activeFocus, 1000)
+            replyInput.text = "Love you"
+            const changed = findChild(firstItem, "replyChangedLabel")
+            compare(changed.visible, false)
+            testNotifications.setProperty(0, "title", "Ben")
+            tryVerify(() => changed.visible, 1000)
+            keyClick(Qt.Key_Return)
+            compare(NotificationList.replyCalls.length, 1)
+            compare(replyInput.text, "Love you")
+            keyClick(Qt.Key_Return)
+            compare(NotificationList.replyCalls.length, 2)
+            compare(changed.visible, false)
+        }
+
+        function test_text_or_call_opens_in_the_app_instead_of_a_mirror_window() {
+            setDevices([{ deviceId: "dev-1", name: "Pixel 9", kind: "phone" }])
+            page.deviceId = "dev-1"
+            AppController.featureStates = ({
+                "dev-1:mirroring.app_windows": { state: "available" }
+            })
+            AppController.capsRevision += 1
+            setRows([
+                {
+                    deviceId: "dev-1",
+                    deviceName: "Pixel 9",
+                    key: "k1",
+                    app: "com.google.android.apps.messaging",
+                    appName: "Messages",
+                    title: "Sam",
+                    text: "Are you free?"
+                }
+            ])
+            const item = findChild(page, "notificationsRepeater").itemAt(0)
+            item.forceActiveFocus(Qt.TabFocusReason)
+
+            // Off, or not something the app can show: the phone's app opens.
+            Preferences.openNotificationsInApp = true
+            keyClick(Qt.Key_Return)
+            compare(NotificationList.openInAppCalls.length, 1)
+            compare(Mirror.startedApps.length, 1)
+
+            // Shown in the app: no app window.
+            NotificationList.opensInApp = true
+            keyClick(Qt.Key_Return)
+            compare(NotificationList.openInAppCalls.length, 2)
+            compare(NotificationList.openInAppCalls[1].device, "dev-1")
+            compare(NotificationList.openInAppCalls[1].key, "k1")
+            compare(Mirror.startedApps.length, 1)
+            // Either way it counts as looked at.
+            compare(NotificationList.markSeenCalls.length, 2)
+        }
+
+        function test_text_opens_in_the_app_where_app_windows_are_unavailable() {
+            setDevices([{ deviceId: "dev-1", name: "Pixel 9", kind: "phone" }])
+            page.deviceId = "dev-1"
+            // No app windows (Basic mode, or mirroring off): only Messages can open it.
+            AppController.featureStates = ({})
+            AppController.capsRevision += 1
+            setRows([
+                {
+                    deviceId: "dev-1",
+                    deviceName: "Pixel 9",
+                    key: "k1",
+                    app: "com.google.android.apps.messaging",
+                    appName: "Messages",
+                    title: "Sam",
+                    text: "Are you free?"
+                }
+            ])
+            const item = findChild(page, "notificationsRepeater").itemAt(0)
+            item.forceActiveFocus(Qt.TabFocusReason)
+
+            Preferences.openNotificationsInApp = true
+            NotificationList.opensInApp = false
+            verify(!item.clickable)
+            keyClick(Qt.Key_Return)
+            compare(NotificationList.openInAppCalls.length, 0)
+
+            NotificationList.opensInApp = true
+            // Re-read: the phone's features changed.
+            AppController.capsRevision += 1
+            tryVerify(() => item.clickable, 1000)
+            keyClick(Qt.Key_Return)
+            compare(NotificationList.openInAppCalls.length, 1)
+            compare(Mirror.startedApps.length, 0)
+
+            // Off again: not clickable here.
+            Preferences.openNotificationsInApp = false
+            tryVerify(() => !item.clickable, 1000)
         }
 
         function test_mark_as_read_action_button_runs_action_without_opening_app() {
@@ -439,7 +557,7 @@ Item {
             findButton(firstItem)
             verify(markReadBtn !== null, "Mark as read button rendered")
             tryVerify(() => markReadBtn.visible && markReadBtn.width > 0 && markReadBtn.height > 0, 1000)
-            waitForRendering(markReadBtn)
+            waitForRendering(markReadBtn, 500)
 
             mouseClick(markReadBtn)
             compare(NotificationList.runActionCalls.length, 1)

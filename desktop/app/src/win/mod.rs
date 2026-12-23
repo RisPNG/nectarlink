@@ -8,6 +8,7 @@ pub mod audio;
 pub mod audio_in;
 pub mod audio_out;
 pub mod autostart;
+pub mod badge;
 pub mod ble_beacon;
 pub mod bluetooth_link;
 pub mod browser;
@@ -41,6 +42,7 @@ pub mod pen;
 pub mod player_window;
 pub mod pointer_hooks;
 pub mod radios;
+mod recycle;
 pub mod resources;
 pub mod screen_capture;
 pub mod secure_desktop;
@@ -52,6 +54,8 @@ pub mod shortcut;
 pub mod single_instance;
 pub mod smtc;
 pub mod sound;
+pub mod stack_overflow;
+mod stuck_pointer;
 pub mod thumb_pipe;
 pub mod toast;
 pub mod tray;
@@ -69,7 +73,9 @@ pub mod wol;
 use windows::{
     Win32::{
         Foundation::ERROR_SUCCESS,
-        Graphics::Gdi::{COLOR_WINDOWTEXT, GetSysColor},
+        Graphics::Gdi::{
+            COLOR_HIGHLIGHT, COLOR_HIGHLIGHTTEXT, COLOR_HOTLIGHT, COLOR_WINDOW, COLOR_WINDOWTEXT, GetSysColor,
+        },
         System::{
             Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize},
             Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS},
@@ -144,8 +150,8 @@ pub fn machine_guid() -> Option<String> {
 
 #[allow(unsafe_code)]
 pub(crate) fn reg_string(root: HKEY, key: &str, value: &str) -> Option<String> {
-    // Long enough for a path (an install folder) as well as short values.
-    let mut buf = [0u16; 1024];
+    // Long enough for a path (an install folder) or a key as well as short values.
+    let mut buf = [0u16; 2048];
     let mut size = std::mem::size_of_val(&buf) as u32;
     // SAFETY: buf/size describe a live UTF-16 buffer of the given byte size.
     let status = unsafe {
@@ -288,8 +294,24 @@ pub fn taskbar_light() -> bool {
 
 /// The text colour of the high contrast theme, as RGB, while one is on: the
 /// tray draws its one-colour glyph in it.
-#[allow(unsafe_code)]
 pub fn high_contrast_ink() -> Option<[u8; 3]> {
+    high_contrast_colors().map(|colors| colors.text)
+}
+
+/// A high contrast theme's own colours, as RGB: the app draws with these
+/// alone while one is on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ContrastColors {
+    pub window: [u8; 3],
+    pub text: [u8; 3],
+    pub highlight: [u8; 3],
+    pub highlight_text: [u8; 3],
+    pub link: [u8; 3],
+}
+
+/// The colours of the high contrast theme while one is on.
+#[allow(unsafe_code)]
+pub fn high_contrast_colors() -> Option<ContrastColors> {
     let mut contrast =
         HIGHCONTRASTW { cbSize: std::mem::size_of::<HIGHCONTRASTW>() as u32, ..Default::default() };
     // SAFETY: SPI_GETHIGHCONTRAST fills the HIGHCONTRASTW whose size cbSize gives.
@@ -306,7 +328,14 @@ pub fn high_contrast_ink() -> Option<[u8; 3]> {
         return None;
     }
     // SAFETY: GetSysColor has no preconditions.
-    Some(colorref_rgb(unsafe { GetSysColor(COLOR_WINDOWTEXT) }))
+    let color = |index| colorref_rgb(unsafe { GetSysColor(index) });
+    Some(ContrastColors {
+        window: color(COLOR_WINDOW),
+        text: color(COLOR_WINDOWTEXT),
+        highlight: color(COLOR_HIGHLIGHT),
+        highlight_text: color(COLOR_HIGHLIGHTTEXT),
+        link: color(COLOR_HOTLIGHT),
+    })
 }
 
 /// A COLORREF (0x00BBGGRR) as RGB.

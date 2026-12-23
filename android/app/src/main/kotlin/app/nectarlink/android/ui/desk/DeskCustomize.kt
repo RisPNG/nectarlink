@@ -3,36 +3,29 @@ package app.nectarlink.android.ui.desk
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -49,12 +42,11 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -62,22 +54,21 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
-import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
 import app.nectarlink.android.R
 import app.nectarlink.android.notifications.BatteryLimits
+import app.nectarlink.android.tasks.DeskTask
 import app.nectarlink.android.ui.icons.NectarIcons
 import app.nectarlink.android.ui.settings.BatteryLimitsControls
 import app.nectarlink.android.ui.theme.LocalReducedMotion
 import app.nectarlink.android.ui.theme.nectarSwitchColors
 
 /**
- * Customize (#1219): Background, Clock (font and layout), what to show, Night,
- * and the charging limits. Each change shows at once behind the sheet. A sheet
- * from the bottom in portrait; from the right in landscape, so the clock stays
- * in sight on its left.
+ * Customize (#1219): Background, Clock (font and layout), what to show, the to-do
+ * list, Night, and the charging limits. Each change shows at once behind the sheet.
  */
 @Composable
 internal fun DeskCustomize(
@@ -86,100 +77,33 @@ internal fun DeskCustomize(
     onStyle: (DeskStyle) -> Unit,
     limits: BatteryLimits,
     onLimits: (BatteryLimits) -> Unit,
+    tasks: List<DeskTask>,
+    onTasks: () -> Unit,
     landscape: Boolean,
     onDismiss: () -> Unit,
 ) {
-    val reduced = LocalReducedMotion.current
-    AnimatedVisibility(visible = visible, enter = fadeIn(tween(250)), exit = fadeOut(tween(200))) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.55f))
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClickLabel = stringResource(R.string.desk_close_customize),
-                    onClick = onDismiss,
-                ),
-        )
-    }
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val look = LocalDeskLook.current
-        val panelWidth = min(360.dp, maxWidth * 0.56f)
-        AnimatedVisibility(
-            visible = visible,
-            enter = when {
-                reduced -> fadeIn(tween(120))
-                landscape -> slideInHorizontally(tween(450)) { it }
-                else -> slideInVertically(tween(450)) { it }
-            },
-            exit = when {
-                reduced -> fadeOut(tween(120))
-                landscape -> slideOutHorizontally(tween(300)) { it }
-                else -> slideOutVertically(tween(300)) { it }
-            },
-            modifier = Modifier.align(if (landscape) Alignment.CenterEnd else Alignment.BottomCenter),
-        ) {
-            val shape = when {
-                look.graphite -> RoundedCornerShape(0.dp)
-                landscape -> RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp)
-                else -> RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-            }
-            Column(
-                modifier = Modifier
-                    .then(
-                        if (landscape) {
-                            Modifier.width(panelWidth).fillMaxHeight()
-                        } else {
-                            Modifier.fillMaxWidth().heightIn(max = maxHeight * 0.88f)
-                        },
-                    )
-                    .clip(shape)
-                    .background(if (look.graphite) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainer)
-                    .then(if (look.graphite) Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape) else Modifier)
-                    // Taps on the sheet stay on the sheet.
-                    .pointerInput(Unit) { detectTapGestures { } }
-                    .verticalScroll(rememberScrollState())
-                    .padding(start = 22.dp, end = 22.dp, top = 10.dp, bottom = 24.dp),
-            ) {
-                CustomizeBody(style, onStyle, limits, onLimits, landscape)
-            }
-        }
+    DeskSheet(
+        visible = visible,
+        landscape = landscape,
+        closeLabel = stringResource(R.string.desk_close_customize),
+        onDismiss = onDismiss,
+    ) {
+        CustomizeBody(style, onStyle, limits, onLimits, tasks, onTasks)
     }
 }
 
 @Composable
-private fun ColumnScope.CustomizeBody(
+private fun CustomizeBody(
     style: DeskStyle,
     onStyle: (DeskStyle) -> Unit,
     limits: BatteryLimits,
     onLimits: (BatteryLimits) -> Unit,
-    landscape: Boolean,
+    tasks: List<DeskTask>,
+    onTasks: () -> Unit,
 ) {
     val look = LocalDeskLook.current
     val colors = MaterialTheme.colorScheme
-    if (!landscape) {
-        Box(
-            Modifier
-                .padding(bottom = 14.dp)
-                .align(Alignment.CenterHorizontally)
-                .size(width = 32.dp, height = 4.dp)
-                .clip(RoundedCornerShape(2.dp))
-                .background(colors.outline.copy(alpha = 0.5f)),
-        )
-    } else {
-        Box(Modifier.size(14.dp))
-    }
-    Text(
-        stringResource(R.string.desk_customize),
-        style = if (look.graphite) {
-            TextStyle(fontFamily = look.fonts.serif, fontSize = 28.sp)
-        } else {
-            TextStyle(fontFamily = look.fonts.sans, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
-        },
-        color = colors.onSurface,
-        modifier = Modifier.semantics { heading() },
-    )
+    DeskSheetTitle(stringResource(R.string.desk_customize))
 
     SectionLabel(stringResource(R.string.desk_background))
     DeskSegmented(
@@ -219,6 +143,29 @@ private fun ColumnScope.CustomizeBody(
     SwitchRow(stringResource(R.string.desk_show_media), style.media) { onStyle(style.copy(media = it)) }
     SwitchRow(stringResource(R.string.desk_show_seconds), style.seconds) { onStyle(style.copy(seconds = it)) }
 
+    SectionLabel(stringResource(R.string.desk_tasks_section))
+    TasksRow(tasks, onTasks)
+    // The rest only once there's a list to set up.
+    if (tasks.isNotEmpty()) {
+        SwitchRow(stringResource(R.string.desk_tasks_show), style.tasks) { onStyle(style.copy(tasks = it)) }
+        if (style.tasks) {
+            Note(stringResource(R.string.desk_tasks_night))
+            DeskSegmented(
+                options = listOf(
+                    DeskStyle.TasksAtNight.Dim to stringResource(R.string.desk_tasks_night_dim),
+                    DeskStyle.TasksAtNight.Hide to stringResource(R.string.desk_tasks_night_hide),
+                ),
+                selected = style.tasksAtNight,
+                onSelect = { onStyle(style.copy(tasksAtNight = it)) },
+            )
+        }
+        SwitchRow(
+            stringResource(R.string.desk_tasks_clear_daily),
+            style.clearTasksDaily,
+            hint = stringResource(R.string.desk_tasks_clear_daily_hint),
+        ) { onStyle(style.copy(clearTasksDaily = it)) }
+    }
+
     SectionLabel(stringResource(R.string.desk_night))
     SwitchRow(
         stringResource(R.string.desk_night_auto),
@@ -241,6 +188,7 @@ private fun ColumnScope.CustomizeBody(
 
     SectionLabel(stringResource(R.string.desk_section_battery))
     var open by remember { mutableStateOf(false) }
+    val reduced = LocalReducedMotion.current
     val summary = when {
         limits.unplugAt != null && limits.plugInAt != null ->
             stringResource(R.string.desk_limits_both, limits.upper, limits.lower)
@@ -262,15 +210,23 @@ private fun ColumnScope.CustomizeBody(
             Text(title, style = TextStyle(fontFamily = look.fonts.sans, fontSize = 16.sp), color = colors.onSurface)
             Text(summary, style = TextStyle(fontFamily = look.fonts.sans, fontSize = 13.sp), color = colors.onSurfaceVariant)
         }
-        val turn by animateFloatAsState(if (open) 180f else 0f, label = "limitsChevron")
+        val turn by animateFloatAsState(
+            if (open) 180f else 0f,
+            if (reduced) snap() else spring(),
+            label = "limitsChevron",
+        )
         Icon(
             painterResource(NectarIcons.ExpandMore),
             contentDescription = null,
             tint = colors.onSurfaceVariant,
-            modifier = Modifier.size(22.dp).rotate(turn),
+            modifier = Modifier.size(24.dp).rotate(turn),
         )
     }
-    AnimatedVisibility(visible = open) {
+    AnimatedVisibility(
+        visible = open,
+        enter = if (reduced) fadeIn(tween(120)) else fadeIn() + expandVertically(),
+        exit = if (reduced) fadeOut(tween(120)) else shrinkVertically() + fadeOut(),
+    ) {
         val rule = colors.outlineVariant
         Box(
             Modifier
@@ -285,6 +241,45 @@ private fun ColumnScope.CustomizeBody(
         ) {
             BatteryLimitsControls(limits = limits, onChange = onLimits)
         }
+    }
+}
+
+/** Opens the to-do list, and says how much is on it. */
+@Composable
+private fun TasksRow(tasks: List<DeskTask>, onClick: () -> Unit) {
+    val look = LocalDeskLook.current
+    val colors = MaterialTheme.colorScheme
+    val open = tasks.count { !it.done }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .clickable(role = Role.Button, onClick = onClick),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                stringResource(if (tasks.isEmpty()) R.string.desk_task_hint else R.string.desk_tasks),
+                style = TextStyle(fontFamily = look.fonts.sans, fontSize = 16.sp),
+                color = colors.onSurface,
+            )
+            Text(
+                when {
+                    tasks.isEmpty() -> stringResource(R.string.desk_tasks_add_first_hint)
+                    open == 0 -> stringResource(R.string.desk_tasks_all_done)
+                    else -> pluralStringResource(R.plurals.desk_tasks_open, open, open)
+                },
+                style = TextStyle(fontFamily = look.fonts.sans, fontSize = 13.sp),
+                color = colors.onSurfaceVariant,
+            )
+        }
+        Icon(
+            painterResource(NectarIcons.Pref.Chevron),
+            contentDescription = null,
+            tint = colors.onSurfaceVariant,
+            modifier = Modifier.size(24.dp),
+        )
     }
 }
 
@@ -305,7 +300,7 @@ private fun SectionLabel(text: String) {
 }
 
 @Composable
-private fun Note(text: String) {
+internal fun Note(text: String) {
     Text(
         text,
         style = TextStyle(fontFamily = LocalDeskLook.current.fonts.sans, fontSize = 12.5.sp),
@@ -316,7 +311,7 @@ private fun Note(text: String) {
 
 /** A row of choices, one picked, each 48 dp tall. */
 @Composable
-private fun <T> DeskSegmented(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
+internal fun <T> DeskSegmented(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
     val look = LocalDeskLook.current
     val colors = MaterialTheme.colorScheme
     val shape = if (look.graphite) RoundedCornerShape(3.dp) else RoundedCornerShape(20.dp)
@@ -370,7 +365,11 @@ private fun SwitchRow(label: String, checked: Boolean, hint: String? = null, onC
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            // The whole row, read once with its state.
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onChecked),
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(label, style = TextStyle(fontFamily = look.fonts.sans, fontSize = 16.sp), color = MaterialTheme.colorScheme.onSurface)
@@ -384,9 +383,8 @@ private fun SwitchRow(label: String, checked: Boolean, hint: String? = null, onC
         }
         Switch(
             checked = checked,
-            onCheckedChange = onChecked,
+            onCheckedChange = null,
             colors = nectarSwitchColors(),
-            modifier = Modifier.semantics { contentDescription = label },
         )
     }
 }

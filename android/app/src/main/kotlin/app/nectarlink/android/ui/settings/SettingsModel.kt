@@ -3,9 +3,10 @@ package app.nectarlink.android.ui.settings
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import app.nectarlink.android.BuildConfig
 import app.nectarlink.android.R
+import app.nectarlink.android.ui.foldForSearch
 import app.nectarlink.android.ui.icons.NectarIcons
+import app.nectarlink.android.ui.searchWords
 
 /**
  * Settings' sections, in the order the home list shows them: what this phone does
@@ -136,7 +137,7 @@ internal sealed interface RowPlace {
 internal enum class DeviceKinds { ANY, PC, PEER }
 
 /** What a build or phone must have for a row to be there. */
-internal enum class RowGate { ALL, NOT_PLAY, PLAY, BACKUP, BANKING_PAUSE, OTHER_SERVICES, UPDATES, UPDATE_CHANNEL, ALL_FILES, LANGUAGE, UNLOCK, ELEVATED_SETUP, PRIVACY_PAGE, STYLUS, PHONE_PLAYBACK }
+internal enum class RowGate { ALL, NOT_PLAY, PLAY, BACKUP, BANKING_PAUSE, OTHER_SERVICES, UPDATES, ALL_FILES, LANGUAGE, UNLOCK, ELEVATED_SETUP, PRIVACY_PAGE, STYLUS }
 
 /** What the running build and phone offer, for [RowGate]. */
 internal data class RowContext(
@@ -154,8 +155,6 @@ internal data class RowContext(
     /** The phone has a stylus, or had one (#1247). */
     val stylus: Boolean = false,
     val hiddenRows: Set<SettingRow> = emptySet(),
-    /** The phone can keep sound playing on itself while sharing it (Android 10 and newer). */
-    val phonePlayback: Boolean = true,
 ) {
     fun allows(gate: RowGate): Boolean = when (gate) {
         RowGate.ALL -> true
@@ -165,14 +164,12 @@ internal data class RowContext(
         RowGate.BANKING_PAUSE -> bankingPause
         RowGate.OTHER_SERVICES -> bankingPause && otherServices
         RowGate.UPDATES -> updates
-        RowGate.UPDATE_CHANNEL -> updates && !BuildConfig.SINGLE_FEED
         RowGate.ALL_FILES -> allFilesOffered
         RowGate.LANGUAGE -> languagePicker
         RowGate.UNLOCK -> unlockSupported
         RowGate.ELEVATED_SETUP -> elevatedSetupShown
         RowGate.PRIVACY_PAGE -> privacyPage
         RowGate.STYLUS -> stylus
-        RowGate.PHONE_PLAYBACK -> phonePlayback
     }
 }
 
@@ -251,7 +248,6 @@ internal enum class SettingRow(
     PC_MEDIA("sound.media", sec(SettingsSection.SOUND), R.string.settings_pc_media_notification, R.string.settings_pc_media_notification_hint),
     VOLUME_KEYS("sound.vol", sec(SettingsSection.SOUND), R.string.settings_volume_keys_control_pc, R.string.settings_volume_keys_control_pc_hint),
     PAUSE_ON_PC_SOUND_STOP("sound.pauseOnStop", sec(SettingsSection.SOUND), R.string.settings_pause_media_on_pc_sound_stop, R.string.settings_pause_media_on_pc_sound_stop_hint),
-    KEEP_PHONE_SOUND("sound.keep", sec(SettingsSection.SOUND), R.string.settings_phone_sound_keep_on_phone, R.string.settings_phone_sound_keep_on_phone_hint, gate = RowGate.PHONE_PLAYBACK),
     SOUND_BUFFER("sound.buffer", sec(SettingsSection.SOUND), R.string.settings_pc_sound_buffer, R.string.settings_pc_sound_buffer_hint),
     RING_SOUND("sound.ring", sec(SettingsSection.SOUND), R.string.settings_ring_sound, R.string.settings_ring_sound_picker),
 
@@ -287,6 +283,7 @@ internal enum class SettingRow(
     NOTIFICATION_HISTORY("storage.notif", sec(SettingsSection.STORAGE), R.string.data_notifications_title, R.string.data_notifications_subtitle),
     CLIPBOARD_HISTORY("storage.clipHist", sec(SettingsSection.STORAGE), R.string.data_clipboard_title, R.string.data_clipboard_subtitle),
     TIMELINE("storage.timeline", sec(SettingsSection.STORAGE), R.string.data_timeline_title, R.string.data_timeline_subtitle),
+    DESK_TASKS("storage.deskTasks", sec(SettingsSection.STORAGE), R.string.data_desk_tasks_title, R.string.data_desk_tasks_subtitle),
     MESSAGE_CACHE("storage.msg", sec(SettingsSection.STORAGE), R.string.data_messages_title, R.string.data_messages_subtitle, "MMS"),
     PHOTO_CACHE("storage.photos", sec(SettingsSection.STORAGE), R.string.data_photos_title, R.string.data_photos_subtitle),
     RECEIVED_HISTORY("storage.recv", sec(SettingsSection.STORAGE), R.string.data_received_files_title, R.string.data_received_files_subtitle),
@@ -300,12 +297,9 @@ internal enum class SettingRow(
     GUIDE("help.guide", sec(SettingsSection.HELP), R.string.guide_title, R.string.settings_guide_card_body),
     WALKTHROUGH("help.walk", sec(SettingsSection.HELP), R.string.guide_open_walkthrough, R.string.settings_walkthrough_body),
     UPDATE_CHECK("help.check", sec(SettingsSection.HELP), R.string.update_check, gate = RowGate.UPDATES),
-    UPDATE_AUTO_CHECK(
-        "help.autoCheck", sec(SettingsSection.HELP), R.string.update_check_auto_title,
-        if (BuildConfig.SINGLE_FEED) R.string.update_check_daily else R.string.update_check_auto_text, gate = RowGate.UPDATES,
-    ),
+    UPDATE_AUTO_CHECK("help.autoCheck", sec(SettingsSection.HELP), R.string.update_check_auto_title, R.string.update_check_auto_text, gate = RowGate.UPDATES),
     UPDATE_AUTO_INSTALL("help.autoInstall", sec(SettingsSection.HELP), R.string.update_auto_title, R.string.update_auto_text, gate = RowGate.UPDATES),
-    UPDATE_CHANNEL("help.channel", sec(SettingsSection.HELP), R.string.update_channel_title, words = "Nightly", gate = RowGate.UPDATE_CHANNEL),
+    UPDATE_CHANNEL("help.channel", sec(SettingsSection.HELP), R.string.update_channel_title, words = "Nightly", gate = RowGate.UPDATES),
     DISCORD("help.discord", sec(SettingsSection.HELP), R.string.community_discord_title, words = "Discord"),
     X("help.x", sec(SettingsSection.HELP), R.string.community_x_title, words = "X Twitter"),
     GITHUB("help.github", sec(SettingsSection.HELP), R.string.community_github_title, R.string.community_github_body, "GitHub", RowGate.NOT_PLAY),
@@ -313,6 +307,15 @@ internal enum class SettingRow(
     QUIT("help.quit", sec(SettingsSection.HELP), R.string.app_quit, R.string.settings_quit_hint),
 
     // A device's page
+    DEV_USE_NOTIFICATIONS("dev.use.notifications", dev(DeviceKinds.ANY), R.string.device_use_notifications, R.string.device_use_notifications_hint),
+    DEV_USE_MESSAGES("dev.use.messages", dev(DeviceKinds.PC), R.string.device_use_messages, R.string.device_use_messages_hint, "SMS MMS"),
+    DEV_USE_CALLS("dev.use.calls", dev(DeviceKinds.PC), R.string.device_use_calls, R.string.device_use_calls_hint),
+    DEV_USE_CONTACTS("dev.use.contacts", dev(DeviceKinds.PC), R.string.device_use_contacts, R.string.device_use_contacts_hint),
+    DEV_USE_PHOTOS("dev.use.photos", dev(DeviceKinds.PC), R.string.device_use_photos, R.string.device_use_photos_hint),
+    DEV_USE_SCREEN("dev.use.screen", dev(DeviceKinds.PC), R.string.device_use_screen, R.string.device_use_screen_hint),
+    DEV_USE_CAMERA("dev.use.camera", dev(DeviceKinds.PC), R.string.device_use_camera, R.string.device_use_camera_hint, "webcam"),
+    DEV_USE_QUICK_SETTINGS("dev.use.toggles", dev(DeviceKinds.PC), R.string.device_use_quick_settings, R.string.device_use_quick_settings_hint),
+    DEV_USE_MEDIA("dev.use.media", dev(DeviceKinds.PC), R.string.device_use_media, R.string.device_use_media_hint),
     DEV_STORAGE("dev.storage", dev(DeviceKinds.ANY), R.string.storage_pc_toggle, R.string.storage_pc_toggle_hint, "File Explorer"),
     DEV_CONTROL("dev.control", dev(DeviceKinds.PEER), R.string.device_control_toggle),
     DEV_MIRROR_ASK("dev.mirrorAsk", dev(DeviceKinds.PC), R.string.mirror_ask_toggle, R.string.mirror_ask_hint),
@@ -323,6 +326,7 @@ internal enum class SettingRow(
     DEV_CLIP_ACCEPT("dev.accept", dev(DeviceKinds.ANY), R.string.clip_accept_toggle, R.string.clip_accept_hint),
     DEV_LINKS("dev.links", dev(DeviceKinds.ANY), R.string.links_device_toggle),
     DEV_BACKUP("dev.backup", dev(DeviceKinds.PC), R.string.backup_pc_toggle, R.string.backup_pc_toggle_hint, "SMS MMS", RowGate.BACKUP),
+    DEV_BACKUP_CONTACTS("dev.contactsBackup", dev(DeviceKinds.PC), R.string.backup_contacts_pc_toggle, R.string.backup_contacts_pc_toggle_hint, "vCard VCF", RowGate.BACKUP),
     DEV_UNLOCK("dev.unlock", dev(DeviceKinds.PC), R.string.unlock_pc_toggle, R.string.unlock_pc_toggle_hint, gate = RowGate.UNLOCK),
     DEV_AWAY("dev.away", dev(DeviceKinds.PC), R.string.settings_away_page_title),
     DEV_UNPAIR("dev.unpair", dev(DeviceKinds.ANY), R.string.action_unpair),
@@ -386,14 +390,18 @@ internal fun searchRows(
     devices: List<SettingsDevice>,
     label: (Int) -> String,
 ): List<SearchHit> {
-    val words = query.lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    val words = searchWords(query)
     if (words.isEmpty()) return emptyList()
+    val typed = words.joinToString(" ")
     val hits = mutableListOf<Pair<Int, SearchHit>>()
     fun consider(row: SettingRow, link: SettingsLink, crumb: String, rank: Int) {
         val title = label(row.title)
         val hint = if (row.hint != 0) label(row.hint) else ""
-        val text = "$title $hint $crumb ${row.words}".lowercase()
-        if (words.all { it in text }) hits += rank to SearchHit(row, link, title, crumb)
+        val text = foldForSearch("$title $hint $crumb ${row.words}")
+        if (words.all { it in text }) {
+            // How well it fits first, then where it sits.
+            hits += fit(typed, words, foldForSearch(title), foldForSearch(hint)) * 10 + rank to SearchHit(row, link, title, crumb)
+        }
     }
     for (row in SettingRow.entries) {
         if (!context.allows(row.gate) || row in context.hiddenRows) continue
@@ -434,6 +442,19 @@ private fun DeviceKinds.includes(device: SettingsDevice): Boolean = when (this) 
     DeviceKinds.ANY -> true
     DeviceKinds.PC -> device.isPc
     DeviceKinds.PEER -> !device.isPc
+}
+
+/**
+ * How well a row fits what was typed, best first: its title starts with it, words of the title
+ * start with it, it's somewhere in the title, in the hint, or only in where the row sits and the
+ * extra terms. All folded ([foldForSearch]).
+ */
+private fun fit(query: String, words: List<String>, title: String, hint: String): Int = when {
+    title.startsWith(query) -> 0
+    words.all { word -> title.split(' ', '-', '(').any { it.startsWith(word) } } -> 1
+    words.all { it in title } -> 2
+    words.all { it in title || it in hint } -> 3
+    else -> 4
 }
 
 /** The rows a page shows, for tests and for landing: every row placed on [page]. */

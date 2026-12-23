@@ -47,7 +47,8 @@ import kotlinx.coroutines.launch
  * the session's volume is the PC's: Android then sends the phone's volume buttons
  * to it, and [setPcAudio] passes them on, marked as the buttons so a Windows PC
  * shows its volume pop-up (#643). Not while the phone plays something itself
- * ([phonePlaying]): the buttons are the phone's then (#643).
+ * ([phonePlaying]), or that PC's own sound ([phoneIsSpeaker], #1641): the
+ * buttons are the phone's then (#643).
  *
  * Applies snapshots in arrival order and decodes artwork off the main thread.
  */
@@ -242,6 +243,16 @@ class PcMedia(
         session?.let { route(it) }
     }
 
+    /** Whether a PC's sound plays on this phone (Phone as speaker, #1641). */
+    private var phoneIsSpeaker = false
+
+    /** A PC's sound started or stopped playing on this phone. */
+    fun phoneIsSpeaker(playing: Boolean) = main.post {
+        if (playing == phoneIsSpeaker) return@post
+        phoneIsSpeaker = playing
+        session?.let { route(it) }
+    }
+
     /** Whether the volume buttons may set a playing PC's volume (Settings). */
     fun volumeKeys(enabled: Boolean) = main.post {
         if (enabled == volumeKeys) return@post
@@ -387,6 +398,7 @@ class PcMedia(
                 volumeKeys = volumeKeys,
                 pcPlaying = player.playing,
                 phonePlaying = phonePlaying,
+                phoneIsSpeaker = phoneIsSpeaker,
             )
         }
         if (level == null) {
@@ -536,12 +548,14 @@ class PcMedia(
     )
 
     /** Posts the notification; false when it can't be. */
-    private fun post(notification: Notification): Boolean {
+    internal fun post(notification: Notification): Boolean {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             return false
         }
         return runCatching {
-            context.getSystemService(NotificationManager::class.java).notify(NOTIFICATION_TAG, NOTIFICATION_ID, notification)
+            val manager = context.getSystemService(NotificationManager::class.java) ?: return false
+            createChannel(context, manager)
+            manager.notify(NOTIFICATION_TAG, NOTIFICATION_ID, notification)
         }.isSuccess
     }
 
@@ -586,7 +600,7 @@ class PcMedia(
     }
 
     companion object {
-        private const val CHANNEL = "pc_media"
+        internal const val CHANNEL = "pc_media"
         private const val NOTIFICATION_TAG = "pc_media"
         private const val NOTIFICATION_ID = 1
         const val EXTRA_ACTION = "action"
@@ -604,13 +618,19 @@ class PcMedia(
             else -> RenderAction.ShowNotification
         }
 
-        /** Whether Android's volume buttons should route to the shown PC. */
+        /**
+         * Whether Android's volume buttons should route to the shown PC. Not
+         * while the PC's sound plays here: it's sent as the PC's programs
+         * play it, whatever the PC's volume, so only the phone's own volume
+         * makes it louder or quieter (#1641).
+         */
         internal fun shouldRouteVolumeKeys(
             showNotification: Boolean,
             volumeKeys: Boolean,
             pcPlaying: Boolean,
             phonePlaying: Boolean,
-        ): Boolean = showNotification && volumeKeys && pcPlaying && !phonePlaying
+            phoneIsSpeaker: Boolean = false,
+        ): Boolean = showNotification && volumeKeys && pcPlaying && !phonePlaying && !phoneIsSpeaker
 
         /** How recent a volume key or panel drag makes a bigger rise the user's own. */
         internal const val TOUCH_MS = 1_500L
@@ -696,7 +716,11 @@ class PcMedia(
         }
 
         fun createChannel(context: Context) {
-            context.getSystemService(NotificationManager::class.java).createNotificationChannel(
+            createChannel(context, context.getSystemService(NotificationManager::class.java) ?: return)
+        }
+
+        internal fun createChannel(context: Context, manager: NotificationManager) {
+            manager.createNotificationChannel(
                 NotificationChannel(CHANNEL, context.getString(R.string.channel_pc_media), NotificationManager.IMPORTANCE_LOW)
                     .apply { setShowBadge(false) },
             )

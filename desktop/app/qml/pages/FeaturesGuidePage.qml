@@ -22,18 +22,8 @@ Item {
     property string selectedArea: "all"
     property string activeDocKey: "overview"
 
-    property var deviceTogglesMap: ({
-        notifications: true,
-        clipboard: true,
-        files: true,
-        messages: true,
-        calls: true,
-        media: true,
-        mirroring: true,
-        storage: false,
-        remote_input: false,
-        pc_mirror: false
-    })
+    // This PC's switches for that phone, by name.
+    property var deviceTogglesMap: ({})
 
     function openDoc(key) {
         activeDocKey = key
@@ -105,22 +95,9 @@ Item {
             guide.deviceName = DeviceList.deviceNameAt(0) || qsTr("Phone")
         }
         if (targetId !== "") {
-            let st = AppController.featureState(targetId, "files")
-            let reason = st ? (st.reason || "") : ""
-            deviceOnline = reason.toLowerCase().indexOf("offline") === -1
+            deviceOnline = Boolean(DeviceList.roleAt(DeviceList.rowOf(targetId), "online"))
             let list = AppController.deviceToggles(targetId)
-            let next = {
-                notifications: true,
-                clipboard: true,
-                files: true,
-                messages: true,
-                calls: true,
-                media: true,
-                mirroring: true,
-                storage: false,
-                remote_input: false,
-                pc_mirror: false
-            }
+            let next = {}
             for (let i = 0; i < list.length; i++) {
                 let entry = list[i]
                 if (entry && entry.name !== undefined)
@@ -133,6 +110,10 @@ Item {
     onDeviceIdChanged: syncSelectedDevice()
     Component.onCompleted: syncSelectedDevice()
 
+    Connections {
+        target: DeviceList
+        function onRevisionChanged() { guide.syncSelectedDevice() }
+    }
     Connections {
         target: AppController
         function onHasDevicesChanged() { guide.syncSelectedDevice() }
@@ -155,11 +136,11 @@ Item {
             name: qsTr("Notifications"),
             icon: Icons.bell,
             area: "notifications_calls",
-            capKey: "notifications",
+            capKey: "notifications.mirror",
             toggleKey: "notifications",
             summary: qsTr("Mirror phone notifications to your PC with inline replies, action buttons, and dismissal sync."),
             whereLabel: qsTr("Left rail › Notifications"),
-            needsLabel: qsTr("Notification Access on phone"),
+            needsLabel: qsTr("Notification access on the phone"),
             targetId: "notifications:main",
             docKey: "notifications"
         },
@@ -168,9 +149,9 @@ Item {
             name: qsTr("Messages"),
             icon: Icons.messages,
             area: "messages",
-            capKey: "sms",
+            capKey: "messages.sms",
             toggleKey: "messages",
-            summary: qsTr("Read and send SMS and MMS threads, or reply to notification-backed chat conversations."),
+            summary: qsTr("Read and send SMS and MMS threads, or reply to chats from their notifications."),
             whereLabel: qsTr("Left rail › Messages"),
             needsLabel: qsTr("SMS and Contacts permissions on phone"),
             targetId: "messages:main",
@@ -181,7 +162,7 @@ Item {
             name: qsTr("Calls"),
             icon: Icons.call,
             area: "notifications_calls",
-            capKey: "calls",
+            capKey: "calls.alerts",
             toggleKey: "calls",
             summary: qsTr("Answer or decline incoming calls, browse call history and contacts, and dial from your PC."),
             whereLabel: qsTr("Left rail › Calls"),
@@ -194,11 +175,11 @@ Item {
             name: qsTr("Now playing"),
             icon: Icons.music,
             area: "notifications_calls",
-            capKey: "media_view",
+            capKey: "media.phone_control",
             toggleKey: "media",
             summary: qsTr("See active track artwork and control playback between your phone and PC."),
-            whereLabel: qsTr("Home › Media player"),
-            needsLabel: qsTr("Notification Access on phone"),
+            whereLabel: qsTr("Home › Now playing"),
+            needsLabel: qsTr("Notification access on the phone"),
             targetId: "home:media",
             docKey: "deck"
         },
@@ -207,11 +188,11 @@ Item {
             name: qsTr("Clipboard"),
             icon: Icons.clipboard,
             area: "clipboard_files",
-            capKey: "clipboard_send",
+            capKey: "clipboard.pc_to_phone",
             toggleKey: "clipboard",
             summary: qsTr("Sync copied text, HTML, images, and files with a local clipboard history."),
             whereLabel: qsTr("Home › Send clipboard"),
-            needsLabel: qsTr("Clipboard toggle in Settings › Clipboard; Elevated or quick tile for background phone copy"),
+            needsLabel: qsTr("Clipboard on in Settings › Clipboard. Phone to PC by itself needs Elevated."),
             targetId: "home:clipboard",
             docKey: "clipboard"
         },
@@ -220,17 +201,17 @@ Item {
             name: qsTr("Send files"),
             icon: Icons.send,
             area: "clipboard_files",
-            capKey: "files",
+            capKey: "files.send",
             toggleKey: "files",
             summary: qsTr("Send files, folders, and links to your phone over your local Wi-Fi network."),
             whereLabel: qsTr("Home › Send files"),
-            needsLabel: qsTr("Files toggle in Settings › Files"),
+            needsLabel: qsTr("Files on in Settings › Files"),
             targetId: "home:transfers",
             docKey: "transfers"
         },
         {
             id: "send_queue",
-            name: qsTr("Send queue"),
+            name: qsTr("Waiting to send"),
             icon: Icons.send,
             area: "clipboard_files",
             capKey: "",
@@ -238,7 +219,7 @@ Item {
             pcLocal: true,
             localAlways: true,
             summary: qsTr("Queue files and links while your phone is away so they send automatically on reconnect."),
-            whereLabel: qsTr("Home › Send queue"),
+            whereLabel: qsTr("Top bar › Waiting to send"),
             needsLabel: qsTr("Always available on PC"),
             targetId: "home:transfers",
             docKey: "transfers"
@@ -248,11 +229,11 @@ Item {
             name: qsTr("Photos"),
             icon: Icons.photo,
             area: "clipboard_files",
-            capKey: "photos",
-            toggleKey: "files",
+            capKey: "files.recent_photos",
+            toggleKey: "photos",
             summary: qsTr("Browse recent phone photos and screenshots on demand, copy to clipboard, or drag into apps."),
             whereLabel: qsTr("Left rail › Photos"),
-            needsLabel: qsTr("Photos and Media permission on phone"),
+            needsLabel: qsTr("Photos permission on the phone"),
             targetId: "photos:main",
             docKey: "photos"
         },
@@ -261,22 +242,22 @@ Item {
             name: qsTr("Screen mirroring"),
             icon: Icons.mirror,
             area: "mirroring_apps",
-            capKey: "mirror_view",
+            capKey: "mirroring.view",
             toggleKey: "mirroring",
-            summary: qsTr("Stream your phone display in a low-latency desktop window with mouse and keyboard input."),
+            summary: qsTr("See your phone's screen in a window here, and use it with this mouse and keyboard."),
             whereLabel: qsTr("Home › Mirror screen"),
-            needsLabel: qsTr("MediaProjection approval on phone; Assist or Elevated for touch input"),
+            needsLabel: qsTr("Approval on the phone each time. Controlling it needs Assist or Elevated."),
             targetId: "home:mirror",
             docKey: "mirroring"
         },
         {
             id: "app_streams",
-            name: qsTr("App streams"),
+            name: qsTr("Apps"),
             icon: Icons.apps,
             area: "mirroring_apps",
-            capKey: "mirror_view",
-            toggleKey: "",
-            summary: qsTr("Open individual Android apps in their own virtual display windows on your PC."),
+            capKey: "mirroring.app_windows",
+            toggleKey: "mirroring",
+            summary: qsTr("Open the phone's apps on this PC, each in a window of its own."),
             whereLabel: qsTr("Apps"),
             needsLabel: qsTr("Elevated (Wireless debugging) enabled on phone"),
             targetId: "apps:",
@@ -284,15 +265,15 @@ Item {
         },
         {
             id: "pc_mirror",
-            name: qsTr("Reverse PC screen mirroring"),
+            name: qsTr("PC screen on your phone"),
             icon: Icons.desktop,
             area: "mirroring_apps",
-            capKey: "pc_mirror",
+            capKey: "mirror.windows",
             toggleKey: "pc_mirror",
-            summary: qsTr("Stream this PC monitor to your phone and control the cursor or laser pointer from your phone."),
+            summary: qsTr("See this PC's screen on your phone, and move its pointer or a laser dot from there."),
             whereLabel: qsTr("Settings › Screen › Share PC screen to phone"),
             needsLabel: qsTr("Paired phone"),
-            targetId: "home:pc_mirror",
+            targetId: "settings:screen",
             docKey: "pc-mirror"
         },
         {
@@ -300,24 +281,24 @@ Item {
             name: qsTr("Phone as webcam"),
             icon: Icons.video,
             area: "camera_audio",
-            capKey: "webcam",
-            toggleKey: "",
-            summary: qsTr("Use your phone camera as the NectarLink Virtual Camera in Zoom, Teams, Meet, and OBS."),
+            capKey: "camera.webcam",
+            toggleKey: "webcam",
+            summary: qsTr("Use your phone's camera in Zoom, Teams, Meet and OBS, as NectarLink Webcam."),
             whereLabel: qsTr("Home › Phone as webcam"),
-            needsLabel: qsTr("Camera permission on phone and Virtual Camera registered on PC"),
+            needsLabel: qsTr("Camera permission on the phone, and the virtual camera add-on on this PC"),
             targetId: "settings:camera:webcam",
             docKey: "webcam"
         },
         {
             id: "continuity_camera",
-            name: qsTr("Continuity camera"),
+            name: qsTr("Take photo with phone"),
             icon: Icons.camera,
             area: "camera_audio",
-            capKey: "webcam",
-            toggleKey: "",
+            capKey: "camera.continuity",
+            toggleKey: "photos",
             summary: qsTr("Capture a photo or scan a document with your phone and paste it into the active PC window."),
-            whereLabel: qsTr("Home › Continuity camera"),
-            needsLabel: qsTr("Camera permission on phone"),
+            whereLabel: qsTr("Home › Take photo"),
+            needsLabel: qsTr("Camera permission on the phone"),
             targetId: "home:continuity",
             docKey: "continuity-camera"
         },
@@ -329,7 +310,7 @@ Item {
             capKey: "",
             toggleKey: "",
             prefKey: "streamPcAudioToPhone",
-            summary: qsTr("Stream PC system audio to your phone in real time."),
+            summary: qsTr("Hear what this PC plays from your phone."),
             whereLabel: qsTr("Home › Phone as speaker"),
             needsLabel: qsTr("Stream PC audio to phone in Settings › Sound and media"),
             targetId: "settings:sound:speaker",
@@ -340,11 +321,11 @@ Item {
             name: qsTr("Voice recorder"),
             icon: Icons.mic,
             area: "camera_audio",
-            capKey: "files",
-            toggleKey: "files",
+            capKey: "files.recordings",
+            toggleKey: "recordings",
             summary: qsTr("Record voice notes on your phone and save them automatically to your PC in M4A, MP3, WAV, or FLAC."),
             whereLabel: qsTr("Settings › Files › Voice recordings"),
-            needsLabel: qsTr("Microphone permission on phone"),
+            needsLabel: qsTr("Microphone permission on the phone"),
             targetId: "settings:files:recordings",
             docKey: "recordings"
         },
@@ -353,8 +334,8 @@ Item {
             name: qsTr("Deck"),
             icon: Icons.deck,
             area: "camera_audio",
-            capKey: "media_view",
-            toggleKey: "media",
+            capKey: "input.deck",
+            toggleKey: "",
             summary: qsTr("Control Now playing media, switch PC audio outputs, and customize shortcut tiles for your phone."),
             whereLabel: qsTr("Left rail › Deck"),
             needsLabel: qsTr("Paired phone"),
@@ -366,7 +347,7 @@ Item {
             name: qsTr("Desk clock"),
             icon: Icons.history,
             area: "surfaces",
-            capKey: "media_view",
+            capKey: "media.pc_control",
             toggleKey: "media",
             summary: qsTr("On Home, tap Desk clock on your paired PC card and place your phone on a stand or charger."),
             whereLabel: qsTr("Home › Paired PC card › Desk clock"),
@@ -379,12 +360,12 @@ Item {
             name: qsTr("Remote input"),
             icon: Icons.laptop,
             area: "input_control",
-            capKey: "remote_input",
+            capKey: "input.remote",
             toggleKey: "remote_input",
             summary: qsTr("Use your phone as a wireless trackpad, keyboard, media remote, and presentation pointer."),
             whereLabel: qsTr("Phone app › Home › Control PC"),
-            needsLabel: qsTr("Settings › Control › Remote mouse, keyboard & Deck"),
-            targetId: "home:remote_input",
+            needsLabel: qsTr("Settings › Control › Remote mouse, keyboard and Deck"),
+            targetId: "settings:control",
             docKey: "remote-input"
         },
         {
@@ -392,8 +373,8 @@ Item {
             name: qsTr("Type on phone"),
             icon: Icons.keyboard,
             area: "input_control",
-            capKey: "mirror_control",
-            toggleKey: "",
+            capKey: "mirroring.control",
+            toggleKey: "mirroring",
             summary: qsTr("Send live keystrokes and pasted text from your PC keyboard to your phone without screen mirroring."),
             whereLabel: qsTr("Home › Type on phone"),
             needsLabel: qsTr("Assist (Accessibility) or Elevated (Wireless debugging) on phone"),
@@ -405,11 +386,11 @@ Item {
             name: qsTr("Phone controls"),
             icon: Icons.flashlight,
             area: "input_control",
-            capKey: "find_device",
+            capKey: "device.find_phone",
             toggleKey: "",
-            summary: qsTr("Toggle Do Not Disturb, ringer mode, flashlight, volume, brightness, Wi-Fi, Bluetooth, and Find my phone."),
+            summary: qsTr("Change Do Not Disturb, the ringer, flashlight, volume, brightness, Wi-Fi and Bluetooth."),
             whereLabel: qsTr("Home › Phone controls"),
-            needsLabel: qsTr("Elevated (Wireless debugging) required only for Wi-Fi and Bluetooth toggles"),
+            needsLabel: qsTr("Elevated on the phone, for Wi-Fi and Bluetooth only"),
             targetId: "home:phone_controls",
             docKey: "phone-controls"
         },
@@ -437,7 +418,7 @@ Item {
             toggleKey: "",
             pcLocal: true,
             prefKey: "nectarIsland",
-            summary: qsTr("Compact floating pill at the top center of your monitor for calls, transfers, media, and alerts."),
+            summary: qsTr("A small pill at the edge of your screen, or in the menu bar on a Mac, for calls, transfers, media and alerts."),
             whereLabel: qsTr("Settings › General › Nectar Island"),
             needsLabel: qsTr("Nectar Island enabled in Settings"),
             targetId: "settings:general:island",
@@ -452,7 +433,7 @@ Item {
             toggleKey: "",
             pcLocal: true,
             localAlways: true,
-            summary: qsTr("Chronological history of shared files, photos, clipboard items, calls, and voice recordings."),
+            summary: qsTr("Everything that went between your devices, newest first: files, photos, clips, links and voice recordings."),
             whereLabel: qsTr("Top bar › Timeline"),
             needsLabel: qsTr("Always available on PC"),
             targetId: "timeline:main",
@@ -467,23 +448,23 @@ Item {
             toggleKey: "",
             pcLocal: true,
             localAlways: true,
-            summary: qsTr("Keyboard-first search over actions, contacts, message threads, mirrorable apps, and quick toggles."),
-            whereLabel: qsTr("Commands (Ctrl+K)"),
+            summary: qsTr("Search actions, contacts, conversations, phone apps and settings from the keyboard."),
+            whereLabel: qsTr("Commands (%1)").arg(Format.keys("Ctrl+K")),
             needsLabel: qsTr("Always available on PC"),
             targetId: Qt.platform.os === "osx" ? "" : "settings:shortcuts:palette",
             docKey: "command-palette"
         },
         {
             id: "folder_sync",
-            name: qsTr("Share PC folders"),
+            name: qsTr("Synced folders"),
             icon: Icons.folder,
             area: "clipboard_files",
-            capKey: "storage",
+            capKey: "files.storage",
             toggleKey: "storage",
             pcLocal: true,
-            summary: qsTr("Share selected PC folders with your phone or sync folders in one-way or two-way mode."),
+            summary: qsTr("Keep folders on your phone and this PC the same, one way or both ways."),
             whereLabel: qsTr("Settings › Files › Synced folders"),
-            needsLabel: qsTr("Settings › Files › Your PC in your pocket"),
+            needsLabel: qsTr("Storage access allowed on the phone"),
             targetId: "settings:files:folder_sync",
             docKey: "folder-sync"
         },
@@ -525,18 +506,16 @@ Item {
         }
     ]
 
-    property alias featuresModel: guide.allFeatures
-
     readonly property var areaChips: [
         { id: "all", label: qsTr("All") },
-        { id: "notifications_calls", label: qsTr("Notifications & Calls") },
+        { id: "notifications_calls", label: qsTr("Notifications and calls") },
         { id: "messages", label: qsTr("Messages") },
-        { id: "clipboard_files", label: qsTr("Clipboard & Files") },
-        { id: "mirroring_apps", label: qsTr("Mirroring & Apps") },
-        { id: "camera_audio", label: qsTr("Camera & Audio") },
-        { id: "input_control", label: qsTr("Input & Control") },
-        { id: "surfaces", label: qsTr("Desktop Surfaces") },
-        { id: "automation_network", label: qsTr("Automation & Network") }
+        { id: "clipboard_files", label: qsTr("Clipboard and files") },
+        { id: "mirroring_apps", label: qsTr("Mirroring and apps") },
+        { id: "camera_audio", label: qsTr("Camera and audio") },
+        { id: "input_control", label: qsTr("Input and control") },
+        { id: "surfaces", label: qsTr("Desktop surfaces") },
+        { id: "automation_network", label: qsTr("Automation and network") }
     ]
 
     readonly property var filteredFeatures: {
@@ -565,32 +544,23 @@ Item {
         if (item.localAlways)
             return { label: qsTr("Ready on PC"), tone: "available", visible: true }
         if (item.wolCheck) {
-            let st = AppController.wakeState
+            let st = Diagnostics.wakeState
             if (st === "enabled")
                 return { label: qsTr("Ready on PC"), tone: "available", visible: true }
             return { label: qsTr("Off in Settings"), tone: "off", visible: true }
         }
-        if (item.localsendCheck) {
-            return AppController.localsendEnabled
-                ? { label: qsTr("Ready on PC"), tone: "available", visible: true }
-                : { label: qsTr("Off in Settings"), tone: "off", visible: true }
-        }
         if (item.prefKey && item.prefKey !== "") {
-            // On a Mac the Island is also on in the menu bar.
+            // On a Mac the Island is also on in the menu bar unless the icon is hidden.
             let on = Boolean(Preferences[item.prefKey])
-                || (item.id === "nectar_island" && Qt.platform.os === "osx" && Preferences.menuBarStatus)
+                || (item.id === "nectar_island" && Qt.platform.os === "osx" && Preferences.menuBarStatus && !Preferences.hideTrayIcon)
             return on
                 ? { label: qsTr("Ready on PC"), tone: "available", visible: true }
                 : { label: qsTr("Off in Settings"), tone: "off", visible: true }
         }
-        if (item.pcLocal && item.toggleKey === "storage") {
-            if (!guide.hasConnectedPhone)
-                return { label: "", tone: "neutral", visible: false }
-        }
         if (!guide.hasConnectedPhone)
             return { label: "", tone: "neutral", visible: false }
         if (item.toggleKey && item.toggleKey !== "") {
-            if (!guide.deviceTogglesMap[item.toggleKey])
+            if (guide.deviceTogglesMap[item.toggleKey] === false)
                 return { label: qsTr("Off in Settings"), tone: "off", visible: true }
         }
         if (item.capKey && item.capKey !== "") {
@@ -602,7 +572,7 @@ Item {
             if (stateName === "available")
                 return { label: qsTr("Ready"), tone: "available", visible: true }
             if (stateName === "partial")
-                return { label: qsTr("Basic mode"), tone: "basic", visible: true }
+                return { label: qsTr("Limited"), tone: "basic", visible: true }
             if (stateName === "locked") {
                 if (actionName === "enableToggle")
                     return { label: qsTr("Off in Settings"), tone: "off", visible: true }
@@ -626,8 +596,9 @@ Item {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.leftMargin: 28
-        anchors.rightMargin: 28
+        // The same column as the other pages: 22 from the edge, 1040 at most.
+        anchors.leftMargin: Theme.contentPadding
+        anchors.rightMargin: Math.max(Theme.contentPadding, parent.width - Theme.contentPadding - 1040)
         anchors.topMargin: 16
         anchors.bottomMargin: 20
         spacing: 14
@@ -695,7 +666,7 @@ Item {
             implicitHeight: 42
             radius: Theme.radiusMd
             visible: !guide.hasConnectedPhone
-            color: Theme.surfaceContainerLow
+            color: Theme.pageFill(Theme.surfaceContainerLow)
             border.width: 1
             border.color: Theme.outlineVariant
 
@@ -732,7 +703,7 @@ Item {
                 implicitWidth: 640
                 implicitHeight: 40
                 radius: Theme.radiusMd
-                color: Theme.surfaceContainerLow
+                color: Theme.pageFill(Theme.surfaceContainerLow)
                 border.width: searchInput.activeFocus ? 2 : 1
                 border.color: searchInput.activeFocus ? Theme.primary : Theme.outlineVariant
 
@@ -748,27 +719,14 @@ Item {
                         color: Theme.surfaceContentVariant
                     }
 
-                    TextInput {
+                    Field {
                         id: searchInput
                         Layout.fillWidth: true
-                        color: Theme.surfaceContent
-                        font.family: Theme.fontUi
-                        font.variableAxes: Theme.fieldAxes
                         font.pixelSize: Theme.textPx(13)
-                        renderType: Theme.textRenderType
-                        selectByMouse: true
-                        clip: true
                         Accessible.name: qsTr("Search features guide")
                         onTextChanged: guide.searchQuery = text
 
-                        Txt {
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: parent.width
-                            text: qsTr("Search features by name, location, or permission...")
-                            role: "body"
-                            muted: true
-                            visible: Theme.hintShown(searchInput)
-                        }
+                        hint: qsTr("Search by name, place or permission")
                     }
 
                     IconButton {
@@ -800,7 +758,7 @@ Item {
                         implicitWidth: chipText.implicitWidth + 24
                         implicitHeight: 30
                         radius: 15
-                        color: selected ? Theme.secondaryContainer : Theme.surfaceContainerLow
+                        color: selected ? Theme.secondaryContainer : Theme.pageFill(Theme.surfaceContainerLow)
                         border.width: 1
                         border.color: selected ? Theme.primary : Theme.outlineVariant
 
@@ -1119,14 +1077,14 @@ Item {
                         objectName: "chapterTab:" + modelData.key
                         implicitWidth: tabTxt.implicitWidth + 20
                         implicitHeight: 28
-                        radius: 14
+                        radius: Theme.pill(height)
                         color: activeTab
                             ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.16)
                             : Theme.surfaceContainerLow
                         border.width: 1
                         border.color: activeTab ? Theme.primary : Theme.outlineVariant
 
-                        Accessible.name: qsTr("Read %1").arg(modelData.label + " chapter")
+                        Accessible.name: qsTr("Read the chapter %1").arg(modelData.label)
                         Accessible.checkable: true
                         Accessible.checked: activeTab
                         onActivated: guide.openDoc(chapterTab.modelData.key)

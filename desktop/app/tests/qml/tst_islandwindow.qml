@@ -108,7 +108,7 @@ Item {
             NotificationList.reset()
             island.lastNotificationAlertRevision = 0
             AppController.highlightTarget = ""
-            AppController.openNowPlayingCalls = 0
+            ClipboardOverlays.openNowPlayingCalls = 0
             AppController.featureStates = ({})
             AppController.notificationsPaused = false
             Preferences.nectarIslandEdge = "top"
@@ -175,6 +175,16 @@ Item {
         function inTheMenuBar() {
             island.onMac = true
             Preferences.nectarIsland = false
+        }
+
+        function test_only_hyprland_gets_a_fixed_size_window() {
+            // Hyprland floats a window whose smallest and largest sizes match;
+            // anywhere else the Island's window keeps its sizes free.
+            compare(island.placedByHyprland, false)
+            compare(island.minimumWidth, 0)
+            compare(island.minimumHeight, 0)
+            verify(island.maximumWidth > 100000)
+            verify(island.maximumHeight > 100000)
         }
 
         function test_on_a_mac_the_island_lives_in_the_menu_bar_unless_the_pill_is_chosen() {
@@ -257,12 +267,12 @@ Item {
             try {
                 tryVerify(() => island.visible)
                 tryCompare(island, "expanded", true, 1500)
-                waitForRendering(island.contentItem)
+                waitForRendering(island.contentItem, 500)
                 const silence = root.findByObjectName(island.contentItem, "islandSilence")
                 verify(silence, "a Silence button beside Answer")
                 tryVerify(() => silence.visible && silence.width > 0)
                 compare(silence.Accessible.name, "Silence")
-                waitForRendering(silence)
+                waitForRendering(silence, 500)
                 mouseClick(silence)
                 compare(PhoneCall.silences, 1)
                 // Silenced here or on the phone: still ringing for the caller, nothing more to silence.
@@ -508,11 +518,11 @@ Item {
             const centerX = island.x
             verify(leftX < centerX)
 
-            AppController.reduceMotion = false
+            Appearance.reduceMotion = false
             try {
                 start("t1", "video.mp4")
                 tryVerify(() => island.visible)
-                waitForRendering(island.contentItem)
+                waitForRendering(island.contentItem, 500)
                 const pill = root.findByObjectName(island.contentItem, "islandPill")
                 verify(pill !== null)
 
@@ -523,7 +533,7 @@ Item {
                 }
                 compare(pill.width, island.closedPill.width)
             } finally {
-                AppController.reduceMotion = true
+                Appearance.reduceMotion = true
                 Preferences.nectarIslandPosition = "center"
             }
         }
@@ -531,7 +541,7 @@ Item {
         // Music playing: the bars step on their own 30 fps clock, and the
         // Island has nothing else to repaint for.
         function test_the_equalizer_runs_on_its_own_clock_while_music_plays() {
-            AppController.reduceMotion = false
+            Appearance.reduceMotion = false
             try {
                 player("phone", "spotify", "Song")
                 island.recomputeMedia()
@@ -548,7 +558,7 @@ Item {
                 wait(120)
                 compare(island.eqTime, held, "paused, the clock rests")
             } finally {
-                AppController.reduceMotion = true
+                Appearance.reduceMotion = true
             }
         }
 
@@ -575,7 +585,7 @@ Item {
         // While the main window draws, its frames move the clock: the Island
         // doesn't repaint on its own timer as well.
         function test_the_island_leaves_repainting_to_the_main_window_while_it_draws() {
-            AppController.reduceMotion = false
+            Appearance.reduceMotion = false
             island.mainWindow = fakeMain
             try {
                 start("t1", "video.mp4")
@@ -596,7 +606,7 @@ Item {
                 Preferences.nectarIslandPosition = "center"
                 // The next test starts from a pill at rest.
                 tryCompare(island, "animating", false, 2000)
-                AppController.reduceMotion = true
+                Appearance.reduceMotion = true
             }
         }
 
@@ -606,7 +616,7 @@ Item {
             compare(island.primaryLabel, "Sam")
             compare(island.secondaryLabel, "Signal")
             postAlert("Signal", "Sam", 3, 3)
-            compare(island.secondaryLabel, "Signal · 3 notification(s)")
+            compare(island.secondaryLabel, "Signal · 3 notifications")
             NotificationList.alertCount = 0
             NotificationList.count = 0
             NotificationList.latestApp = ""
@@ -750,7 +760,7 @@ Item {
         }
 
         function test_clicks_follow_the_pill_open_and_closed() {
-            AppController.reduceMotion = false
+            Appearance.reduceMotion = false
             try {
                 compare(island.inputOpen, false)
                 compare(island.inputRect, island.pillInputRect("center", 400, 104, false))
@@ -765,7 +775,7 @@ Item {
                 compare(island.inputRect, island.pillInputRect("center", 400, 104, false))
             } finally {
                 ring(false)
-                AppController.reduceMotion = true
+                Appearance.reduceMotion = true
             }
         }
 
@@ -975,7 +985,7 @@ Item {
             try {
                 compare(island.mode, "media")
                 tryVerify(() => island.visible)
-                waitForRendering(island.contentItem)
+                waitForRendering(island.contentItem, 500)
                 const pill = root.findByObjectName(island.contentItem, "islandPill")
                 verify(pill !== null)
                 mouseMove(pill, 2, 2)
@@ -984,7 +994,7 @@ Item {
 
                 const dismissBtn = root.findByObjectName(island.contentItem, "mediaDismissButton")
                 tryVerify(() => dismissBtn !== null && dismissBtn.visible && dismissBtn.width > 0)
-                waitForRendering(dismissBtn)
+                waitForRendering(dismissBtn, 500)
                 mouseClick(dismissBtn)
 
                 compare(island.mode, "idle")
@@ -1034,7 +1044,7 @@ Item {
             try {
                 compare(island.mode, "media")
                 tryVerify(() => island.visible)
-                waitForRendering(island.contentItem)
+                waitForRendering(island.contentItem, 500)
                 const pill = root.findByObjectName(island.contentItem, "islandPill")
                 verify(pill !== null)
                 mouseClick(pill, pill.width / 2, pill.height / 2, Qt.MiddleButton)
@@ -1058,7 +1068,7 @@ Item {
             player("phone1", "spotify", "Phone Song")
             try {
                 tryVerify(() => island.visible)
-                waitForRendering(island.contentItem)
+                waitForRendering(island.contentItem, 500)
                 const pill = root.findByObjectName(island.contentItem, "islandPill")
                 verify(pill !== null)
                 verify(!island.contextMenuWindow.opened)
@@ -1103,7 +1113,7 @@ Item {
             const t = start("t1", "photo.jpg")
             compare(island.mode, "transfer")
             tryVerify(() => island.visible)
-            waitForRendering(island.contentItem)
+            waitForRendering(island.contentItem, 500)
             const pill = root.findByObjectName(island.contentItem, "islandPill")
             verify(pill !== null)
             mouseClick(pill, pill.width / 2, pill.height / 2, Qt.MiddleButton)
@@ -1155,7 +1165,7 @@ Item {
             try {
                 compare(island.mode, "transfer")
                 tryVerify(() => island.visible)
-                waitForRendering(island.contentItem)
+                waitForRendering(island.contentItem, 500)
                 const pill = root.findByObjectName(island.contentItem, "islandPill")
                 verify(pill !== null)
                 mouseMove(pill, 2, 2)
@@ -1164,7 +1174,7 @@ Item {
 
                 const closeBtn = root.findByObjectName(island.contentItem, "transferCloseButton")
                 tryVerify(() => closeBtn !== null && closeBtn.visible && closeBtn.width > 0)
-                waitForRendering(closeBtn)
+                waitForRendering(closeBtn, 500)
 
                 // Dismissing the menu leaves both the transfer and the pill alone.
                 AppController.islandTransferMenuAction = ""
@@ -1214,7 +1224,7 @@ Item {
             try {
                 compare(island.mode, "transfer")
                 tryVerify(() => island.visible)
-                waitForRendering(island.contentItem)
+                waitForRendering(island.contentItem, 500)
                 const pill = root.findByObjectName(island.contentItem, "islandPill")
                 verify(pill !== null)
                 mouseMove(pill, 2, 2)
@@ -1223,7 +1233,7 @@ Item {
 
                 const closeBtn = root.findByObjectName(island.contentItem, "transferCloseButton")
                 tryVerify(() => closeBtn !== null && closeBtn.visible && closeBtn.width > 0)
-                waitForRendering(closeBtn)
+                waitForRendering(closeBtn, 500)
 
                 AppController.islandTransferMenuAction = "cancel"
                 mouseClick(closeBtn)
@@ -1242,7 +1252,7 @@ Item {
             verify(compact !== null && expanded !== null)
 
             // Under Reduced motion, switching views snaps with no blank frame.
-            compare(AppController.reduceMotion, true)
+            compare(Appearance.reduceMotion, true)
             ring(true)
             compare(expanded.visible, true)
             compare(expanded.opacity, 1)
@@ -1255,9 +1265,9 @@ Item {
             compare(expanded.opacity, 0)
 
             // With motion on, the outgoing view stays visible while fading out.
-            AppController.reduceMotion = false
+            Appearance.reduceMotion = false
             try {
-                waitForRendering(island.contentItem)
+                waitForRendering(island.contentItem, 500)
                 ring(true)
                 verify(compact.visible, "compact view stays visible while fading out")
                 verify(compact.opacity + expanded.opacity > 0.5, "expanding never drops both views at once")
@@ -1272,7 +1282,7 @@ Item {
                 tryCompare(compact, "opacity", 1, 2000)
                 tryCompare(expanded, "visible", false, 2000)
             } finally {
-                AppController.reduceMotion = true
+                Appearance.reduceMotion = true
                 ring(false)
                 // The part that takes clicks shrinks a moment after the pill;
                 // the next test starts from the closed pill.
@@ -1281,7 +1291,7 @@ Item {
         }
 
         function test_step_aside_small_change_restarts_repaint_clock_when_motion_is_on() {
-            AppController.reduceMotion = false
+            Appearance.reduceMotion = false
             try {
                 AppController.islandAwareForTest = true
                 AppController.islandCoverForTest = 0
@@ -1304,7 +1314,7 @@ Item {
                 compare(island.small, false)
                 compare(island.animating, true, "expanding from small restarts repaint clock")
             } finally {
-                AppController.reduceMotion = true
+                Appearance.reduceMotion = true
             }
         }
 
@@ -1315,7 +1325,7 @@ Item {
             try {
                 compare(island.mode, "notification")
                 tryVerify(() => island.visible)
-                waitForRendering(island.contentItem)
+                waitForRendering(island.contentItem, 500)
                 const pill = root.findByObjectName(island.contentItem, "islandPill")
                 verify(pill !== null)
                 mouseMove(pill, 2, 2)
@@ -1344,7 +1354,7 @@ Item {
                 compare(island.mode, "transfer")
                 verify(island.transferJustFinished)
                 tryVerify(() => island.visible)
-                waitForRendering(island.contentItem)
+                waitForRendering(island.contentItem, 500)
                 const pill = root.findByObjectName(island.contentItem, "islandPill")
                 verify(pill !== null)
                 mouseMove(pill, 2, 2)
@@ -1386,7 +1396,7 @@ Item {
 
         function test_rtl_marquee_starts_at_the_right_edge() {
             island.LayoutMirroring.enabled = true
-            AppController.reduceMotion = false
+            Appearance.reduceMotion = false
             try {
                 player("phone", "spotify", "Song ".repeat(30))
                 island.recomputeMedia()
@@ -1396,14 +1406,24 @@ Item {
                 tryVerify(() => title.x + title.width > title.parent.width + 1, 4000)
             } finally {
                 island.LayoutMirroring.enabled = Qt.application.layoutDirection === Qt.RightToLeft
-                AppController.reduceMotion = true
+                Appearance.reduceMotion = true
             }
+        }
+
+        // At rest it names the phone and its battery, not itself, and an
+        // answered call has the plain hairline: green is for the ring.
+        function test_the_ring_is_green_only_while_the_phone_rings() {
+            ring(true)
+            verify(island.callRings)
+            PhoneCall.ringing = false
+            verify(!island.callRings, "answered")
+            ring(false)
         }
 
         function test_small_pill_uses_a_concentric_icon_and_shows_a_label_when_it_fits() {
             underAWindow()
             verify(island.small)
-            waitForRendering(island.contentItem)
+            waitForRendering(island.contentItem, 500)
 
             const pill = root.findByObjectName(island.contentItem, "islandPill")
             const slot = root.findByObjectName(island.contentItem, "compactLeftSlot")
@@ -1512,7 +1532,7 @@ Item {
         }
 
         function test_layer_shell_enables_bottom_edge_and_clears_kept_for_minutes() {
-            const callsBefore = AppController.styleShelfWindowCalls
+            const callsBefore = ClipboardOverlays.styleShelfWindowCalls
             island.keptForMinutes = true
             island.layerShellActive = true
             try {
@@ -1521,11 +1541,11 @@ Item {
 
                 Preferences.nectarIslandEdge = "bottom"
                 compare(island.atBottom, true, "layer-shell honors bottom edge even on Wayland")
-                verify(AppController.styleShelfWindowCalls > callsBefore, "re-syncs layer-shell anchors on edge change")
+                verify(ClipboardOverlays.styleShelfWindowCalls > callsBefore, "re-syncs layer-shell anchors on edge change")
 
-                const afterEdge = AppController.styleShelfWindowCalls
+                const afterEdge = ClipboardOverlays.styleShelfWindowCalls
                 Preferences.nectarIslandPosition = "right"
-                verify(AppController.styleShelfWindowCalls > afterEdge, "re-syncs layer-shell anchors on position change")
+                verify(ClipboardOverlays.styleShelfWindowCalls > afterEdge, "re-syncs layer-shell anchors on position change")
             } finally {
                 island.layerShellActive = false
                 Preferences.nectarIslandEdge = "top"
@@ -1566,7 +1586,7 @@ Item {
         // until the next one.
         function test_briefly_pauses_cover_checks_and_bars_until_the_next_song() {
             AppController.islandAwareForTest = true
-            AppController.reduceMotion = false
+            Appearance.reduceMotion = false
             try {
                 Preferences.nectarIslandShow = "brief"
                 player("phone", "spotify", "Song")
@@ -1583,7 +1603,7 @@ Item {
                 tryVerify(() => AppController.lastIslandCoverArea !== null)
                 tryCompare(island, "eqRunning", true)
             } finally {
-                AppController.reduceMotion = true
+                Appearance.reduceMotion = true
             }
         }
 
@@ -1826,7 +1846,7 @@ Item {
                 tryCompare(island, "y", expectedY, 1000)
 
                 // Answer the call (flags toggle under step-aside) and displace again with motion on.
-                AppController.reduceMotion = false
+                Appearance.reduceMotion = false
                 PhoneCall.ringing = false
                 island.setX(8)
                 island.setY(Math.round(island.areaH / 3))
@@ -1834,13 +1854,13 @@ Item {
                 tryCompare(island, "y", expectedY, 1000)
 
                 // Position and edge bindings still work after recovery.
-                AppController.reduceMotion = true
+                Appearance.reduceMotion = true
                 Preferences.nectarIslandPosition = "right"
                 compare(island.x, island.targetX)
                 Preferences.nectarIslandEdge = "bottom"
                 compare(island.y, island.targetY)
             } finally {
-                AppController.reduceMotion = true
+                Appearance.reduceMotion = true
                 Preferences.nectarIslandPosition = "center"
                 Preferences.nectarIslandEdge = "top"
                 ring(false)
@@ -1873,14 +1893,14 @@ Item {
 
         function test_answering_a_call_over_a_window_claims_when_pointer_is_on_pill_and_collapses_when_away() {
             underAWindow()
-            const callsBefore = AppController.styleShelfWindowCalls
+            const callsBefore = ClipboardOverlays.styleShelfWindowCalls
             ring(true)
             try {
                 verify(!island.yielding)
                 verify(island.expanded)
                 verify(!passesClicks())
                 if (!island.onWayland)
-                    tryVerify(() => AppController.styleShelfWindowCalls > callsBefore, 1000)
+                    tryVerify(() => ClipboardOverlays.styleShelfWindowCalls > callsBefore, 1000)
 
                 // Answered while pointer is away: steps aside and collapses.
                 AppController.pointerInsideForTest = false
@@ -1931,7 +1951,7 @@ Item {
             island.runMenuAction("media:next")
             compare(MediaList.lastCommands[1].action, "next")
             island.runMenuAction("media:openNowPlaying")
-            compare(AppController.openNowPlayingCalls, 1)
+            compare(ClipboardOverlays.openNowPlayingCalls, 1)
             island.runMenuAction("media:phoneSoundOnPc")
             compare(MediaList.lastPhoneSound.device, "phone1")
             compare(MediaList.lastPhoneSound.on, true)
@@ -2206,7 +2226,7 @@ Item {
             player("phone1", "spotify", "Keyboard Track")
             try {
                 tryVerify(() => island.visible)
-                waitForRendering(island.contentItem)
+                waitForRendering(island.contentItem, 500)
                 const pill = root.findByObjectName(island.contentItem, "islandPill")
                 verify(pill !== null)
                 verify(pill.focus, "pill accepts keyboard focus when focus is possible")
@@ -2223,7 +2243,7 @@ Item {
             player("phone1", "spotify", "Keyboard Track")
             try {
                 tryVerify(() => island.visible)
-                waitForRendering(island.contentItem)
+                waitForRendering(island.contentItem, 500)
                 const pill = root.findByObjectName(island.contentItem, "islandPill")
                 verify(pill !== null)
                 verify(pill.focus)

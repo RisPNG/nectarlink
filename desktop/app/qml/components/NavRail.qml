@@ -5,9 +5,9 @@ import app.nectarlink
 // The main window's leading navigation rail: logo mark at the top, page
 // destinations in the middle, paired device chip (or pinned device stack, #873)
 // and pair button anchored at the bottom. As the window shrinks, destination
-// gaps tighten, items go compact, and only then do the middle destinations
-// scroll so the bottom phone entry stays reachable at every allowed height in
-// every theme.
+// gaps tighten, items go compact, then show their icons alone (their names in
+// a tip), and only then do the middle destinations scroll, with Settings and
+// the phone standing below them, in reach at every height in every theme.
 Rectangle {
     id: rail
 
@@ -42,7 +42,10 @@ Rectangle {
         : (DeviceList.count > 0
             ? deviceChip.height + deviceChip.anchors.bottomMargin + 8
             : 10)
-    readonly property real navRoom: Math.max(0, pairButton.y - navTop - bottomReserve)
+    readonly property real pagesRoom: Math.max(0, pairButton.y - navTop - bottomReserve)
+    // Not even the icons fit: the list scrolls, and Settings stands below it.
+    readonly property bool settingsPinned: pagesRoom < navColumn.totalCount * navColumn.iconItemHeight + (navColumn.totalCount - 1) * 2
+    readonly property real navRoom: Math.max(0, pagesRoom - (settingsPinned ? navColumn.iconItemHeight + 4 : 0))
 
     function revealNav(item) {
         if (!item || !navFlick.overflows)
@@ -123,7 +126,9 @@ Rectangle {
             // short one (#912), then compact items before navFlick scrolls so
             // the device entry below never disappears.
             readonly property int gaps: Math.max(1, itemCount - 1)
-            readonly property bool compactItems: rail.navRoom < itemCount * fullItemHeight + gaps * 2
+            readonly property bool compactItems: rail.pagesRoom < totalCount * fullItemHeight + (totalCount - 1) * 2
+            iconOnly: rail.pagesRoom < totalCount * compactItemHeight + (totalCount - 1) * 2
+            settingsPinned: rail.settingsPinned
             readonly property int itemsHeight: itemCount * itemHeight
             compact: compactItems
             spacing: {
@@ -133,6 +138,7 @@ Rectangle {
                     // lines if it can, #1066), else without; the gaps get
                     // what's left.
                     const room = Math.max(0, pairButton.y - rail.navTop - itemsHeight
+                        - (rail.settingsPinned ? iconItemHeight + 4 : 0)
                         - deviceStack.anchors.topMargin - deviceStack.anchors.bottomMargin)
                     for (const named of [deviceStack.tallNeed, deviceStack.fullNeed]) {
                         const withNames = Math.floor((room - named) / gaps)
@@ -154,6 +160,22 @@ Rectangle {
             onReorderSheetRequested: rail.reorderSheetRequested()
             onItemFocused: (item) => rail.revealNav(item)
         }
+    }
+    NavItem {
+        id: pinnedSettings
+        objectName: rail.settingsPinned ? "navItem_settings" : ""
+        visible: rail.settingsPinned
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.top: navFlick.bottom
+        anchors.topMargin: visible ? 4 : 0
+        height: visible ? implicitHeight : 0
+        iconOnly: true
+        iconPath: navColumn.iconFor("settings")
+        text: navColumn.labelFor("settings")
+        selected: navColumn.isSelected("settings")
+        contextMenuEnabled: true
+        onClicked: rail.pageSelected("settings")
+        onMenuRequested: (x, y, byKeyboard) => navColumn.openMenu(pinnedSettings, x, y, "settings", byKeyboard)
     }
     ScrollRail {
         objectName: "railNavScrollRail"
@@ -178,6 +200,7 @@ Rectangle {
         Accessible.name: rail.otherDevicesBadge > 0
             ? qsTranslate("MainWindow", "Device: %1. Switch device, %n new on the others", "", rail.otherDevicesBadge).arg(rail.currentDeviceName)
             : qsTranslate("MainWindow", "Device: %1. Switch device").arg(rail.currentDeviceName)
+        Accessible.description: chipBattery.description
         Accessible.onPressAction: rail.deviceMenuRequested()
         Keys.onPressed: (event) => {
             if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) {
@@ -219,6 +242,15 @@ Rectangle {
                 }
             }
         }
+        // The battery of the device shown (#1019).
+        BatteryMark {
+            id: chipBattery
+            objectName: "railDeviceChipBattery"
+            readonly property real ltrX: Math.max(-3, chipIcon.x + 6 - width)
+            x: LayoutMirroring.enabled ? parent.width - ltrX - width : ltrX
+            y: chipIcon.y - 1
+            deviceRow: rail.currentDeviceIndex
+        }
         // What's waiting on the other devices: a reason to click.
         Badge {
             readonly property real ltrX: chipIcon.x + chipIcon.width - width / 2 - 2
@@ -255,7 +287,7 @@ Rectangle {
         objectName: "railDeviceStack"
         readonly property bool active: rail.railPinned.length > 0
         visible: active
-        anchors.top: navFlick.bottom
+        anchors.top: pinnedSettings.bottom
         anchors.topMargin: 8
         anchors.bottom: pairButton.top
         anchors.bottomMargin: 14

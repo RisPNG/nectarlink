@@ -10,7 +10,9 @@ import app.nectarlink
 // Clear storage, Turn off and on, even on phones that can't open apps in
 // windows (Android Go). Dropping .apk files on it installs them. System apps
 // lists every app on the phone, preinstalled ones too, to remove (keeping
-// their data or not) and restore them.
+// their data or not) and restore them. Apps can be hidden from the page and
+// turned-off apps left out, both for each phone (#1606). Pinned apps are put
+// in order by dragging, or from an app's menu and the keyboard (#1623).
 Item {
     id: page
     property bool active: false
@@ -56,6 +58,7 @@ Item {
         try { return JSON.parse(Mirror.recentApps) } catch (e) { return [] }
     }
     function appKey(app) { return app ? (app.key || app.pkg || "") : "" }
+    readonly property var recentShown: recent.filter(a => page.kept(a))
     // Packages with a window open on this PC.
     readonly property var openPkgs: {
         try {
@@ -70,16 +73,59 @@ Item {
             return ({})
         }
     }
-    // Apps pinned to the top (#477), in the order they were pinned.
+    // Apps pinned to the top (#477), in the user's order (#1623); a new pin goes last.
     readonly property var pinnedPkgs: {
         Preferences.pinsRevision
         try { return JSON.parse(Preferences.pinnedApps(deviceId)) } catch (e) { return [] }
     }
-    readonly property var pinned: pinnedPkgs.map(key => apps.find(a => page.appKey(a) === key)).filter(a => a !== undefined)
+    readonly property var pinned: pinnedPkgs.map(key => apps.find(a => page.appKey(a) === key))
+        .filter(a => a !== undefined && page.kept(a))
     function isPinned(app) { return app && pinnedPkgs.indexOf(appKey(app)) >= 0 }
+    // Its place among the pinned apps on show, or -1.
+    function pinnedIndex(app) {
+        const key = appKey(app)
+        return key.length > 0 ? pinned.findIndex(a => page.appKey(a) === key) : -1
+    }
+    // Moves the pinned app at `from` to place `to` of the ones on show, once
+    // the key or pointer handler that asked has returned: the move builds the
+    // row again. Keyboard focus follows it with `keepFocus`.
+    function movePinned(from, to, keepFocus) {
+        if (from < 0 || to < 0 || from >= pinned.length || to >= pinned.length)
+            return
+        const key = appKey(pinned[from])
+        const target = appKey(pinned[to])
+        Qt.callLater(() => {
+            if (from !== to)
+                Preferences.movePinnedApp(page.deviceId, key, target)
+            if (keepFocus)
+                Qt.callLater(() => page.pinnedFocusRequested(key))
+        })
+    }
+    signal pinnedFocusRequested(string key)
+    // Apps hidden from the page (#1606), kept for each phone.
+    readonly property var hiddenKeys: {
+        Preferences.pinsRevision
+        try { return JSON.parse(Preferences.hiddenApps(deviceId)) } catch (e) { return [] }
+    }
+    function isHidden(app) { return !!app && hiddenKeys.indexOf(appKey(app)) >= 0 }
+    // Turned-off apps are shown unless the user leaves them out, as they always were.
+    readonly property bool hideOff: {
+        Preferences.pinsRevision
+        return deviceId.length > 0 && Preferences.hideOffApps(deviceId)
+    }
+    // Hidden apps shown again for this visit, to unhide them. Never saved.
+    property bool showHidden: false
+    // How many of the phone's apps are hidden.
+    readonly property int hiddenCount: apps.filter(a => page.isHidden(a)).length
+    // Whether the page lists `app`: not hidden (unless they're shown), and
+    // not turned off while those are left out.
+    function kept(app) {
+        return !!app && (showHidden || !isHidden(app)) && !(hideOff && app.off === true)
+    }
     // Chinese names also match their pinyin (search.rs).
     readonly property string query: search.text.trim()
-    readonly property var listed: listingAll ? allApps : apps
+    // System apps lists every app on the phone, hidden ones too.
+    readonly property var listed: listingAll ? allApps : apps.filter(a => page.kept(a))
     readonly property var shown: query.length === 0 ? listed
         : listed.filter(a => AppController.textMatches(query, a.pkg, a.label))
     SyncModel { id: gridApps }
@@ -139,6 +185,10 @@ Item {
     property var actionApp: null
     // Whether that app already has a shortcut: then the menu takes it away (#370).
     property bool actionHasShortcut: false
+    // The menu was opened from the keyboard: focus goes back to a pinned app it moves.
+    property bool actionByKeyboard: false
+    // Its place in the pinned row, for moving it (#1623); -1 while that row isn't on show.
+    readonly property int actionPinnedAt: listingAll || query.length > 0 ? -1 : pinnedIndex(actionApp)
     // The action waiting for its second press: "uninstall", "remove", "clear_data" or "off".
     property string confirming: ""
     // Uninstalling or removing the app in the sheet keeps its data on the phone (#762).
@@ -154,8 +204,9 @@ Item {
     readonly property bool actionSystem: !!actionInfo && actionInfo.system === true
     readonly property bool actionRemoved: !!actionInfo && actionInfo.removed === true
     readonly property bool actionOff: !!actionApp && actionApp.off === true && !actionRemoved
-    function showActions(app) {
+    function showActions(app, byKeyboard) {
         actionApp = app
+        actionByKeyboard = byKeyboard === true
         actionHasShortcut = canOpen && Mirror.appShortcutsSupported() && Mirror.hasAppShortcut(deviceId, appKey(app))
         confirming = ""
         keepData = false
@@ -202,7 +253,8 @@ Item {
             Mirror.loadApps(deviceId)
     }
     onActiveChanged: if (active) { loadIfNeeded(); search.forceActiveFocus() }
-    onDeviceIdChanged: { search.text = ""; showAll = false; loadIfNeeded() }
+    onDeviceIdChanged: { search.text = ""; showAll = false; showHidden = false; loadIfNeeded() }
+    onHiddenCountChanged: if (hiddenCount === 0) showHidden = false
     // The full list loads when System apps turns on, and again on Refresh.
     onListingAllChanged: if (listingAll && active) Mirror.loadAllApps(deviceId)
     onAvailableChanged: loadIfNeeded()
@@ -211,9 +263,25 @@ Item {
         loadIfNeeded()
     }
 
+    // The More menu's entries (#1606).
+    function viewEntries() {
+        return [
+            { key: "off", label: qsTr("Show turned-off apps"), icon: Icons.toggleOff, checked: !hideOff },
+            { key: "hidden", label: hiddenCount > 0 ? qsTr("Show hidden apps (%1)").arg(hiddenCount) : qsTr("Show hidden apps"),
+              icon: Icons.eyeOff, checked: showHidden, enabled: hiddenCount > 0 }
+        ]
+    }
+    function pickView(key) {
+        if (key === "off")
+            Preferences.setHideOffApps(deviceId, !hideOff)
+        else if (key === "hidden")
+            showHidden = !showHidden
+    }
+
     // An app file sent to the phone, which offers to install it (#442).
-    FileDialog {
+    FilePicker {
         id: apkPicker
+        what: "install_apk"
         title: qsTr("Install an app on %1").arg(page.deviceName)
         fileMode: FileDialog.OpenFiles
         nameFilters: [qsTr("Android apps (*.apk)")]
@@ -224,38 +292,18 @@ Item {
     }
 
     // ---- No phone, or opening apps isn't available yet ----
-    Column {
-        anchors.centerIn: parent
-        width: Math.min(parent.width - Theme.contentPadding * 2, 420)
-        spacing: 12
+    EmptyState {
         visible: page.deviceId.length === 0 || !page.available
-        Icon {
-            anchors.horizontalCenter: parent.horizontalCenter
-            size: 40
-            name: Icons.apps
-            stroke: 1.5
-            color: Theme.surfaceContentVariant
-        }
-        Txt {
-            width: parent.width
-            horizontalAlignment: Text.AlignHCenter
-            role: "title"
-            text: page.deviceId.length === 0 ? qsTr("Phone apps")
-                : qsTr("Open %1's apps here").arg(page.deviceName)
-        }
-        Txt {
-            width: parent.width
-            horizontalAlignment: Text.AlignHCenter
-            wrapMode: Text.WordWrap
-            role: "body"
-            muted: true
-            text: page.deviceId.length === 0
-                ? qsTr("Pair your phone to open its apps in windows on this PC.")
-                : page.whyNoWindows
-        }
+        iconPath: Icons.apps
+        title: page.deviceId.length === 0 ? qsTr("Phone apps")
+            : qsTr("Open %1's apps here").arg(page.deviceName)
+        body: page.deviceId.length === 0
+            ? qsTr("Pair your phone to open its apps in windows on this PC.")
+            : page.whyNoWindows
         LockChip {
             anchors.horizontalCenter: parent.horizontalCenter
             visible: page.deviceId.length > 0 && label.length > 0
+            maxWidth: 360
             feature: page.feature
         }
     }
@@ -267,7 +315,7 @@ Item {
         anchors.fill: parent
         anchors.leftMargin: Theme.contentPadding
         anchors.rightMargin: Theme.contentPadding
-        anchors.topMargin: 8
+        anchors.topMargin: Theme.contentPadding
 
         Row {
             id: toolbar
@@ -276,11 +324,11 @@ Item {
             spacing: 8
 
             Rectangle {
-                width: parent.width - refresh.width - installApk.width - parent.spacing * 2
+                width: parent.width - refresh.width - installApk.width - viewMenuButton.width - parent.spacing * 3
                     - (allChip.visible ? allChip.width + parent.spacing : 0)
                 height: parent.height
                 radius: Theme.graphite ? Theme.radiusSm : height / 2
-                color: Theme.graphite ? "transparent" : Theme.surfaceContainerHighest
+                color: Theme.graphite ? "transparent" : Theme.pageFill(Theme.surfaceContainerHighest)
                 border.width: search.activeFocus ? 2 : (Theme.graphite ? 1 : 0)
                 border.color: search.activeFocus ? Theme.primary : Theme.outlineVariant
                 Icon {
@@ -292,38 +340,24 @@ Item {
                     name: Icons.search
                     color: Theme.surfaceContentVariant
                 }
-                TextInput {
+                Field {
                     id: search
                     anchors.left: searchIcon.right
                     anchors.leftMargin: 10
                     anchors.right: parent.right
                     anchors.rightMargin: 14
                     anchors.verticalCenter: parent.verticalCenter
-                    font.family: Theme.fontUi
-                    font.variableAxes: Theme.fieldAxes
-                    font.pixelSize: Theme.textPx(14)
-                    renderType: Theme.textRenderType
-                    color: Theme.surfaceContent
-                    selectionColor: Theme.primaryContainer
-                    selectedTextColor: Theme.primaryContainerContent
-                    clip: true
                     Accessible.name: qsTr("Search apps")
                     Keys.onReturnPressed: if (page.shown.length > 0) page.activate(page.shown[0])
                     Keys.onEnterPressed: if (page.shown.length > 0) page.activate(page.shown[0])
                     Keys.onEscapePressed: text = ""
-                    Txt {
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: parent.width
-                        visible: Theme.hintShown(search)
-                        role: "body"
-                        muted: true
-                        text: qsTr("Search %1's apps").arg(page.deviceName)
-                    }
+                    hint: qsTr("Search %1's apps").arg(page.deviceName)
                 }
             }
             // Every app on the phone, preinstalled ones too (#762).
             Chip {
                 id: allChip
+                raised: true
                 objectName: "systemAppsChip"
                 anchors.verticalCenter: parent.verticalCenter
                 visible: page.canListAll
@@ -351,6 +385,15 @@ Item {
                 enabled: page.loadState !== "loading"
                 onClicked: page.reload()
             }
+            // What the page lists (#1606): turned-off apps, and hidden ones for now.
+            IconButton {
+                id: viewMenuButton
+                objectName: "appsViewMenuButton"
+                anchors.verticalCenter: parent.verticalCenter
+                iconPath: Icons.more
+                label: qsTr("More")
+                onClicked: viewMenu.openAt(viewMenuButton, 0, viewMenuButton.height + 4, page.viewEntries(), false)
+            }
         }
 
         // The phone's apps are listed to look after, but don't open in windows
@@ -365,7 +408,7 @@ Item {
             visible: !page.canOpen
             height: visible ? noteRow.implicitHeight + 20 : 0
             radius: Theme.radiusMd
-            color: Theme.surfaceContainerHigh
+            color: Theme.pageFill(Theme.surfaceContainerHigh)
             border.width: Theme.graphite ? 1 : 0
             border.color: Theme.outlineVariant
             Accessible.role: Accessible.StaticText
@@ -451,6 +494,7 @@ Item {
         ScrollRail { flick: grid }
         GridView {
             id: grid
+            objectName: "appsGrid"
             anchors.top: windowsNote.bottom
             anchors.topMargin: 12
             anchors.bottom: parent.bottom
@@ -464,10 +508,27 @@ Item {
             reuseItems: true
             cacheBuffer: 400
 
+            // Opens at the top, with the pinned and recent rows on show (#1627).
+            // The rows above All apps fill in, change and go after the grid is
+            // laid out, and a GridView keeps its first app where it was: while
+            // the view is at the top it follows the top; scrolled down, it stays.
+            property bool atTop: true
+            onContentYChanged: atTop = contentY <= originY + 1
+            onOriginYChanged: {
+                if (atTop)
+                    contentY = originY
+                else
+                    atTop = contentY <= originY + 1
+            }
+
             header: Column {
+                // What the rows show, not whether they're seen: the page or the
+                // grid being hidden mustn't fold them away (#1627).
+                readonly property bool shown: page.query.length === 0
+                    && (page.recentShown.length > 0 || page.pinned.length > 0)
                 width: grid.width
-                visible: page.query.length === 0 && (page.recent.length > 0 || page.pinned.length > 0)
-                height: visible ? implicitHeight : 0
+                visible: shown
+                height: shown ? implicitHeight : 0
                 spacing: 8
                 bottomPadding: 8
 
@@ -477,32 +538,25 @@ Item {
                     muted: true
                     text: qsTr("Pinned")
                 }
-                Flow {
+                PinnedApps {
+                    objectName: "pinnedApps"
                     visible: page.pinned.length > 0
                     width: parent.width
-                    Repeater {
-                        model: page.pinned
-                        delegate: AppCell {
-                            required property var modelData
-                            app: modelData
-                            width: grid.cellWidth
-                        }
-                    }
                 }
-                Divider { visible: page.pinned.length > 0 && page.recent.length > 0 }
+                Divider { width: grid.width; visible: page.pinned.length > 0 && page.recentShown.length > 0 }
                 Txt {
-                    visible: page.recent.length > 0
+                    visible: page.recentShown.length > 0
                     role: "label"
                     muted: true
                     text: qsTr("Recent")
                 }
                 Row {
-                    visible: page.recent.length > 0
+                    visible: page.recentShown.length > 0
                     width: parent.width
                     clip: true
                     spacing: 0
                     Repeater {
-                        model: page.recent
+                        model: page.recentShown
                         delegate: AppCell {
                             required property var modelData
                             app: modelData
@@ -510,7 +564,7 @@ Item {
                         }
                     }
                 }
-                Divider {}
+                Divider { width: grid.width }
                 Txt {
                     topPadding: 4
                     role: "label"
@@ -590,35 +644,176 @@ Item {
         }
     }
 
+    // The pinned apps, in rows as wide as the grid's (#1623). A mouse, pen or
+    // touchpad drags one to a new place while the others make room; a finger
+    // scrolls the page, and moves one from its menu.
+    component PinnedApps: Item {
+        id: pins
+        readonly property bool rtl: LayoutMirroring.enabled
+        readonly property int count: page.pinned.length
+        readonly property int columns: Math.max(1, Math.floor(width / Math.max(1, grid.cellWidth)))
+        // The app being dragged (its place in the row), and where it is.
+        property int dragFrom: -1
+        property point dragAt: Qt.point(0, 0)
+        property point dragGrab: Qt.point(0, 0)
+        readonly property int dragTo: dragFrom < 0 ? -1 : dropIndex(dragAt.x, dragAt.y)
+        height: Math.ceil(count / columns) * grid.cellHeight
+        // A dragged app passes over the rows below.
+        z: dragFrom >= 0 ? 1 : 0
+
+        function slotX(slot) {
+            const x = (slot % columns) * grid.cellWidth
+            return rtl ? width - grid.cellWidth - x : x
+        }
+        function slotY(slot) { return Math.floor(slot / columns) * grid.cellHeight }
+        // The place nearest to an app drawn at (x, y).
+        function dropIndex(x, y) {
+            const across = rtl ? width - grid.cellWidth - x : x
+            const column = Math.max(0, Math.min(columns - 1, Math.round(across / grid.cellWidth)))
+            const row = Math.max(0, Math.round(y / grid.cellHeight))
+            return Math.max(0, Math.min(count - 1, row * columns + column))
+        }
+        // Where the app at `index` goes while the one at `from` is over place `to`.
+        function slotDuringDrag(index, from, to) {
+            if (from < 0 || index === from)
+                return index
+            if (from < to && index > from && index <= to)
+                return index - 1
+            if (from > to && index >= to && index < from)
+                return index + 1
+            return index
+        }
+        function dragTowards(scenePos) {
+            const at = pins.mapFromItem(null, scenePos.x, scenePos.y)
+            dragAt = Qt.point(at.x - dragGrab.x, at.y - dragGrab.y)
+        }
+
+        Shortcut {
+            sequence: "Esc"
+            enabled: pins.dragFrom >= 0
+            onActivated: pins.dragFrom = -1
+        }
+        Connections {
+            target: page
+            // The apps changed under a drag: its places mean something else now.
+            function onPinnedChanged() { pins.dragFrom = -1 }
+            function onPinnedFocusRequested(key) {
+                for (let i = 0; i < pinRepeater.count; ++i) {
+                    const it = pinRepeater.itemAt(i)
+                    if (it && page.appKey(it.app) === key)
+                        it.forceActiveFocus(Qt.TabFocusReason)
+                }
+            }
+        }
+        Repeater {
+            id: pinRepeater
+            model: page.pinned
+            delegate: AppCell {
+                id: pin
+                required property var modelData
+                required property int index
+                readonly property int slot: pins.slotDuringDrag(index, pins.dragFrom, pins.dragTo)
+                objectName: "pinnedApp_" + index
+                app: modelData
+                width: grid.cellWidth
+                movable: pins.count > 1
+                lifted: pins.dragFrom === index
+                x: lifted ? pins.dragAt.x : pins.slotX(slot)
+                y: lifted ? pins.dragAt.y : pins.slotY(slot)
+                z: lifted ? 2 : 1
+                Behavior on x {
+                    enabled: !Theme.reduceMotion && !pin.lifted && pins.dragFrom >= 0
+                    NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+                }
+                Behavior on y {
+                    enabled: !Theme.reduceMotion && !pin.lifted && pins.dragFrom >= 0
+                    NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+                }
+                onMoveRequested: (by) => page.movePinned(index, index + by, true)
+                onDragStarted: (scenePress, scenePos) => {
+                    const at = pins.mapFromItem(null, scenePress.x, scenePress.y)
+                    pins.dragGrab = Qt.point(at.x - pins.slotX(index), at.y - pins.slotY(index))
+                    pins.dragTowards(scenePos)
+                    pins.dragFrom = index
+                }
+                onDragMoved: (scenePos) => {
+                    if (pins.dragFrom === index)
+                        pins.dragTowards(scenePos)
+                }
+                onDragFinished: (scenePos, cancelled) => {
+                    if (pins.dragFrom !== index)
+                        return
+                    const to = pins.dragTo
+                    pins.dragFrom = -1
+                    // Let go away from the pinned apps: nothing moves.
+                    const at = pins.mapFromItem(null, scenePos.x, scenePos.y)
+                    if (!cancelled && at.x >= -24 && at.x <= pins.width + 24
+                            && at.y >= -24 && at.y <= pins.height + 24)
+                        page.movePinned(index, to, false)
+                }
+            }
+        }
+    }
+
     component AppCell: Item {
         id: cell
         property var app: ({})
+        // Dragging and the keyboard move it (pinned apps, #1623).
+        property bool movable: false
+        property bool lifted: false
+        signal moveRequested(int by)
+        // A drag, in scene coordinates: started, moved, then let go or cancelled.
+        signal dragStarted(point scenePress, point scenePos)
+        signal dragMoved(point scenePos)
+        signal dragFinished(point scenePos, bool cancelled)
         readonly property bool isOpen: page.openPkgs[page.appKey(app)] === true
         readonly property bool isOff: app.off === true
+        // Shown while hidden apps are, to unhide it (#1606).
+        readonly property bool isHidden: page.isHidden(app)
+        // A clone whose name doesn't tell it from the app (#1513).
+        readonly property bool plainClone: (app.profileKind === "clone" || app.cloned === true) && app.named !== true
         readonly property string profileLabel: app.profileKind === "work"
             ? qsTr("%1 (Work)").arg(app.label || "")
-            : (app.profileKind === "clone" || app.cloned === true ? qsTr("%1 (Clone)").arg(app.label || "") : (app.label || ""))
+            : (plainClone ? qsTr("%1 (Clone)").arg(app.label || "") : (app.label || ""))
         height: grid.cellHeight
         activeFocusOnTab: true
         Accessible.role: Accessible.Button
-        Accessible.name: isOff
+        Accessible.name: isHidden
+            ? qsTr("%1, hidden").arg(app.label || "")
+            : isOff
             ? qsTr("%1, turned off").arg(app.label || "")
             : isOpen
             ? (app.profileKind === "work"
                 ? qsTr("%1 (Work), open").arg(app.label || "")
-                : (app.profileKind === "clone" || app.cloned === true ? qsTr("%1 (Clone), open").arg(app.label || "") : qsTr("%1, open").arg(app.label || "")))
+                : (plainClone ? qsTr("%1 (Clone), open").arg(app.label || "") : qsTr("%1, open").arg(app.label || "")))
             : profileLabel
+        Accessible.description: !movable ? ""
+            : (Qt.platform.os === "osx"
+                ? qsTr("Command+Shift+Left or Command+Shift+Right moves it.")
+                : qsTr("Ctrl+Shift+Left or Ctrl+Shift+Right moves it."))
         Accessible.onPressAction: page.activate(app)
         Keys.onReturnPressed: page.activate(app)
         Keys.onEnterPressed: page.activate(app)
         Keys.onSpacePressed: page.activate(app)
+        Keys.onPressed: (event) => {
+            const shift = (event.modifiers & Qt.ShiftModifier) !== 0
+            const ctrl = (event.modifiers & Qt.ControlModifier) !== 0
+            if (movable && ctrl && shift && (event.key === Qt.Key_Left || event.key === Qt.Key_Right)) {
+                const forward = (event.key === Qt.Key_Right) !== cell.LayoutMirroring.enabled
+                cell.moveRequested(forward ? 1 : -1)
+                event.accepted = true
+            } else if (shift && event.key === Qt.Key_F10) {
+                page.showActions(app, true)
+                event.accepted = true
+            }
+        }
 
         Rectangle {
             anchors.fill: parent
             anchors.margins: 4
             radius: Theme.radiusMd
             color: Theme.surfaceContent
-            opacity: tap.pressed ? 0.12 : (hover.hovered ? 0.06 : 0)
+            opacity: tap.pressed || cell.lifted ? 0.12 : (hover.hovered ? 0.06 : 0)
         }
         Rectangle {
             anchors.fill: parent
@@ -631,12 +826,12 @@ Item {
         Column {
             anchors.centerIn: parent
             width: parent.width - 12
-            spacing: cell.isOff ? 6 : 8
+            spacing: cell.isOff || cell.isHidden ? 6 : 8
             Item {
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: 48; height: 48
-                // A turned-off app is shown faded, as the phone shows it.
-                opacity: cell.isOff ? 0.45 : 1
+                // A turned-off app is shown faded, as the phone shows it, and a hidden one too.
+                opacity: cell.isOff || cell.isHidden ? 0.45 : 1
                 Image {
                     id: icon
                     anchors.fill: parent
@@ -690,24 +885,58 @@ Item {
                 role: "bodySmall"
                 text: cell.app.label || ""
                 elide: Text.ElideRight
-                maximumLineCount: cell.isOff ? 1 : 2
+                maximumLineCount: cell.isOff || cell.isHidden ? 1 : 2
                 wrapMode: Text.WordWrap
-                muted: cell.isOff
+                muted: cell.isOff || cell.isHidden
             }
             Txt {
                 objectName: "offTag"
                 width: parent.width
-                visible: cell.isOff
+                visible: cell.isOff || cell.isHidden
                 horizontalAlignment: Text.AlignHCenter
                 role: "caption"
                 muted: true
-                text: qsTr("Off")
+                text: cell.isHidden ? qsTr("Hidden") : qsTr("Off")
             }
         }
-        HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
-        Keys.onMenuPressed: page.showActions(app)
-        TapHandler { id: tap; onTapped: page.activate(cell.app); onLongPressed: page.showActions(cell.app) }
+        HoverHandler { id: hover; cursorShape: cell.lifted ? Qt.ClosedHandCursor : Qt.PointingHandCursor }
+        Keys.onMenuPressed: page.showActions(app, true)
+        TapHandler {
+            id: tap
+            // Letting go of a short drag isn't a tap too.
+            property bool dragged: false
+            onPressedChanged: if (pressed) dragged = false
+            onTapped: if (!dragged) page.activate(cell.app)
+            onLongPressed: if (!dragged) page.showActions(cell.app)
+        }
         TapHandler { acceptedButtons: Qt.RightButton; onTapped: page.showActions(cell.app) }
+        DragHandler {
+            id: drag
+            target: null
+            enabled: cell.movable
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad | PointerDevice.Stylus
+            // Before the grid takes the movement for a scroll.
+            dragThreshold: 8
+            property point last: Qt.point(0, 0)
+            property bool cancelled: false
+            onCanceled: cancelled = true
+            onActiveChanged: {
+                if (active) {
+                    cancelled = false
+                    tap.dragged = true
+                    last = centroid.scenePosition
+                    cell.dragStarted(centroid.scenePressPosition, last)
+                } else {
+                    cell.dragFinished(last, cancelled)
+                }
+            }
+            onCentroidChanged: {
+                if (!active)
+                    return
+                last = centroid.scenePosition
+                cell.dragMoved(last)
+            }
+        }
     }
 
     // One app of the full list (#762): its icon or initial, its name and
@@ -866,6 +1095,56 @@ Item {
                     Preferences.setAppPinned(page.deviceId, page.appKey(app), !page.isPinned(app))
                 }
             }
+            // Its place among the pinned apps (#1623), one step at a time.
+            Row {
+                id: moveRow
+                objectName: "moveRow"
+                width: parent.width
+                spacing: 8
+                visible: page.actionPinnedAt >= 0 && page.pinned.length > 1
+                // In a right-to-left language the first app is on the right.
+                readonly property int leftStep: LayoutMirroring.enabled ? 1 : -1
+                function canMove(step) {
+                    const to = page.actionPinnedAt + step
+                    return to >= 0 && to < page.pinned.length
+                }
+                function move(step) {
+                    const from = page.actionPinnedAt
+                    const byKeyboard = page.actionByKeyboard
+                    appActions.close()
+                    page.movePinned(from, from + step, byKeyboard)
+                }
+                Button {
+                    objectName: "moveLeftButton"
+                    width: (moveRow.width - moveRow.spacing) / 2
+                    enabled: moveRow.canMove(moveRow.leftStep)
+                    variant: "tonal"
+                    text: qsTr("Move left")
+                    onClicked: moveRow.move(moveRow.leftStep)
+                }
+                Button {
+                    objectName: "moveRightButton"
+                    width: (moveRow.width - moveRow.spacing) / 2
+                    enabled: moveRow.canMove(-moveRow.leftStep)
+                    variant: "tonal"
+                    text: qsTr("Move right")
+                    onClicked: moveRow.move(-moveRow.leftStep)
+                }
+            }
+            // Hidden from this page, kept on the phone (#1606).
+            Button {
+                objectName: "hideButton"
+                width: parent.width
+                visible: !!page.actionApp && !page.listingAll
+                variant: "tonal"
+                iconPath: Icons.eyeOff
+                text: page.isHidden(page.actionApp) ? qsTr("Show on this page") : qsTr("Hide from this page")
+                onClicked: {
+                    const app = page.actionApp
+                    appActions.close()
+                    Preferences.setAppHidden(page.deviceId, page.appKey(app), !page.isHidden(app))
+                }
+            }
             // A shortcut that opens it straight in a window (#370).
             Button {
                 objectName: "shortcutButton"
@@ -917,7 +1196,7 @@ Item {
                 objectName: "clearButton"
                 width: parent.width
                 visible: page.actionManageable && !page.actionRemoved
-                variant: page.confirming === "clear_data" ? "fill" : "outline"
+                variant: page.confirming === "clear_data" ? "danger" : "outline"
                 iconPath: Icons.backspace
                 text: page.confirming === "clear_data"
                     ? qsTr("Clear all of %1's data").arg(page.actionApp ? page.actionApp.label : "")
@@ -970,7 +1249,7 @@ Item {
                 // Not for an app that came with the phone: Android only takes its updates away. Remove is for those.
                 visible: page.canUninstall && !!page.actionApp && !(page.actionApp.userId > 0)
                     && !page.actionSystem && !page.actionRemoved
-                variant: page.confirming === "uninstall" ? "fill" : "outline"
+                variant: page.confirming === "uninstall" ? "danger" : "outline"
                 iconPath: Icons.trash
                 text: page.confirming === "uninstall"
                     ? qsTr("Uninstall it from %1").arg(page.deviceName)
@@ -993,7 +1272,7 @@ Item {
                 objectName: "removeButton"
                 width: parent.width
                 visible: page.canListAll && page.actionManageable && page.actionSystem && !page.actionRemoved
-                variant: page.confirming === "remove" ? "fill" : "outline"
+                variant: page.confirming === "remove" ? "danger" : "outline"
                 iconPath: Icons.trash
                 text: page.confirming === "remove"
                     ? qsTr("Remove %1 from %2").arg(page.actionApp ? page.actionApp.label : "").arg(page.deviceName)
@@ -1040,5 +1319,11 @@ Item {
                 onClicked: page.manage("restore", false)
             }
         }
+    }
+
+    ContextMenu {
+        id: viewMenu
+        objectName: "appsViewMenu"
+        onChosen: (key) => page.pickView(key)
     }
 }

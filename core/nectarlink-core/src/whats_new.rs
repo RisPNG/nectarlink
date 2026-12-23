@@ -9,23 +9,28 @@
 //! new, a dot on the What's new button says so, and the panel lists only what
 //! changed since the last look, one short line per change (its bold lead),
 //! Nightly to Nightly too, where the version's section only grows.
+//!
+//! In Simplified Chinese, a line shows as CHANGELOG.zh-CN.md has it, and in
+//! English when it isn't there (#1164).
 
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     path::{Path, PathBuf},
 };
 
 use serde::Serialize;
 
-const CHANGELOG: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../CHANGELOG.md"));
+/// CHANGELOG.md with each entry cut to its lead, followed by `\u{1}` and the ID its whole
+/// text gives (`build.rs`).
+const CHANGELOG: &str = include_str!(concat!(env!("OUT_DIR"), "/whats_new.md"));
+/// The lines in Simplified Chinese, each after the ID of its English [`sentence`]
+/// (`build.rs`, from CHANGELOG.zh-CN.md).
+const CHINESE: &str = include_str!(concat!(env!("OUT_DIR"), "/whats_new_zh.txt"));
 
-/// How many releases before this one the sheet offers.
-#[cfg(test)]
-const EARLIER: usize = 4;
 /// How many shown entries are remembered: far more than a release has.
 pub const SEEN_LIMIT: usize = 2000;
 /// Where the full notes are.
-use crate::distribution::RELEASES as RELEASES_URL;
+const RELEASES_URL: &str = "https://github.com/thtbee/nectarlink/releases";
 /// Points per group; the rest is "and N more".
 const MAX_POINTS: usize = 5;
 /// How many entries of the last update are kept to show again.
@@ -37,10 +42,8 @@ const MAX_POINT_CHARS: usize = 90;
 pub struct Release {
     /// "0.1.6", with its name when it has one ("0.1.0 \"Pollen\"").
     pub version: String,
-    /// "2026-11-05", or "" for the release in the making.
-    pub date: String,
-    /// The paragraph under the heading, as rich text.
-    pub summary: String,
+    /// There's a paragraph under the heading.
+    pub introduced: bool,
     pub sections: Vec<Section>,
 }
 
@@ -56,11 +59,6 @@ pub struct Entry {
     pub id: String,
     /// The bold lead, as plain text (may be empty).
     pub title: String,
-    /// The rest, as Qt rich text (bold, links).
-    pub body: String,
-    /// Not shown before on this device.
-    #[serde(rename = "new")]
-    pub unseen: bool,
     /// The markdown after the bold lead, for an entry without one.
     #[serde(skip)]
     pub text: String,
@@ -112,7 +110,7 @@ impl Seen {
     /// Carries what was seen over from whole-text IDs to point IDs. An entry
     /// edited since it was seen can't be matched and counts as unseen once.
     fn upgrade(&mut self, releases: &[Release]) {
-        let renamed: std::collections::HashMap<&str, &str> = releases
+        let renamed: HashMap<&str, &str> = releases
             .iter()
             .flat_map(|r| &r.sections)
             .flat_map(|s| &s.entries)
@@ -205,10 +203,11 @@ fn ids_of(releases: &[Release]) -> impl Iterator<Item = &String> {
     releases.iter().flat_map(|r| &r.sections).flat_map(|s| &s.entries).map(|e| &e.id)
 }
 
-/// An entry as one short line: its bold lead, or else its first sentence
-/// without credits or issue links.
-fn point(entry: &Entry) -> Option<String> {
-    let mut line = if entry.title.is_empty() {
+/// What an entry says first: its bold lead, or else its first sentence
+/// without credits or issue links. `.github/scripts/whats_new_zh.py` reads
+/// entries the same way.
+fn sentence(entry: &Entry) -> String {
+    let line = if entry.title.is_empty() {
         let mut text = plain(&entry.text);
         if let Some(at) = text.find(" Thanks to ") {
             text.truncate(at);
@@ -220,7 +219,12 @@ fn point(entry: &Entry) -> Option<String> {
     } else {
         entry.title.clone()
     };
-    line = line.trim().trim_end_matches('.').trim_end().to_owned();
+    line.trim().trim_end_matches('.').trim_end().to_owned()
+}
+
+/// An entry as one short line: its [`sentence`], cut when it's long.
+fn point(entry: &Entry) -> Option<String> {
+    let mut line = sentence(entry);
     if line.chars().count() > MAX_POINT_CHARS {
         let cut: String = line.chars().take(MAX_POINT_CHARS - 2).collect();
         let at = cut.rfind(' ').unwrap_or(cut.len());
@@ -251,11 +255,41 @@ fn drop_references(text: &str) -> String {
     out
 }
 
+/// The lines in another language, by the ID of the English one.
+type Translated<'a> = HashMap<&'a str, &'a str>;
+
+/// Whether an app shown in `language` ("zh_CN", "zh-Hans-SG") is in
+/// Simplified Chinese.
+fn is_simplified_chinese(language: &str) -> bool {
+    let language = language.to_ascii_lowercase().replace('_', "-");
+    let parts: Vec<&str> = language.split('-').collect();
+    parts[0] == "zh"
+        && (parts.contains(&"hans") || !parts.iter().any(|p| matches!(*p, "hant" | "tw" | "hk" | "mo")))
+}
+
+/// The lines there are in `language`: none in English.
+fn translated(language: &str) -> Translated<'static> {
+    if !is_simplified_chinese(language) {
+        return HashMap::new();
+    }
+    CHINESE.lines().filter_map(|line| line.split_once(' ')).collect()
+}
+
+/// An entry's line as shown: translated, or else its English [`point`].
+fn shown_line(entry: &Entry, translated: &Translated) -> Option<String> {
+    if !translated.is_empty()
+        && let Some(line) = translated.get(entry_id("", "", &sentence(entry)).as_str())
+    {
+        return Some((*line).to_owned());
+    }
+    point(entry)
+}
+
 /// Groups `entries` by section, in the order New, Changed, Fixed, then others.
-fn groups<'a>(entries: impl Iterator<Item = (&'a str, &'a Entry)>) -> Vec<Group> {
+fn groups<'a>(entries: impl Iterator<Item = (&'a str, &'a Entry)>, translated: &Translated) -> Vec<Group> {
     let mut groups: Vec<(String, Vec<String>)> = Vec::new();
     for (section, entry) in entries {
-        let Some(line) = point(entry) else { continue };
+        let Some(line) = shown_line(entry, translated) else { continue };
         match groups.iter_mut().find(|(title, _)| title == section) {
             Some((_, items)) => {
                 if !items.contains(&line) {
@@ -282,9 +316,17 @@ fn groups<'a>(entries: impl Iterator<Item = (&'a str, &'a Entry)>) -> Vec<Group>
         .collect()
 }
 
-/// What the panel shows: what's new since the last look, or what the last
-/// update brought, or this version's first points when nothing is new.
-pub fn summary(dir: &Path) -> Summary {
+/// The entries the panel shows, with their section's title.
+struct Shown {
+    version: String,
+    mode: &'static str,
+    new_count: usize,
+    entries: Vec<(String, Entry)>,
+}
+
+/// What's new since the last look, or what the last update brought, or this
+/// version's first points when nothing is new.
+fn shown(dir: &Path) -> Shown {
     let seen = Seen::load(dir);
     let releases = parse(CHANGELOG);
     let version = releases.first().map(|r| r.version.clone()).unwrap_or_default();
@@ -297,26 +339,72 @@ pub fn summary(dir: &Path) -> Summary {
             .flat_map(|s| s.entries.iter().map(move |e| (s.title.as_str(), e)))
     };
     let new_count = in_scope().filter(|(_, e)| !known.contains(&e.id)).count();
-    let (mode, groups) = if new_count > 0 {
-        ("new", groups(in_scope().filter(|(_, e)| !known.contains(&e.id))))
+    let (mode, entries): (_, Vec<(&str, &Entry)>) = if new_count > 0 {
+        ("new", in_scope().filter(|(_, e)| !known.contains(&e.id)).collect())
     } else if in_scope().any(|(_, e)| batch.contains(&e.id)) {
-        ("new", groups(in_scope().filter(|(_, e)| batch.contains(&e.id))))
+        ("new", in_scope().filter(|(_, e)| batch.contains(&e.id)).collect())
     } else if let Some(current) = releases.first() {
         // Nothing new: the first points of this version, under "In this version".
         let first = current.sections.iter().find(|s| s.title == "New").or_else(|| current.sections.first());
-        let groups =
-            first.map(|s| groups(s.entries.iter().map(|e| (s.title.as_str(), e)))).unwrap_or_default();
-        ("highlights", groups)
+        let entries =
+            first.map(|s| s.entries.iter().map(|e| (s.title.as_str(), e)).collect()).unwrap_or_default();
+        ("highlights", entries)
     } else {
         ("empty", Vec::new())
     };
+    let entries = entries.into_iter().map(|(section, e)| (section.to_owned(), e.clone())).collect();
+    Shown { version, mode, new_count, entries }
+}
+
+/// What the panel shows, in the app's `language` where there's a translation.
+pub fn summary(dir: &Path, language: &str) -> Summary {
+    let Shown { version, mode, new_count, entries } = shown(dir);
+    let groups = groups(entries.iter().map(|(section, e)| (section.as_str(), e)), &translated(language));
     let mode = if groups.is_empty() { "empty" } else { mode };
     Summary { version, mode, new_count, groups, url: RELEASES_URL }
 }
 
+/// Whether an entry is about the phone: its point names the phone or
+/// something only the phone app has. One that names neither is the PC's.
+/// Read from the English, whatever language it shows in.
+fn on_phone(entry: &Entry) -> bool {
+    const PHONE: [&str; 6] = ["phone", "android", "elevated", "desk clock", "assist", "control pc"];
+    let text = if entry.title.is_empty() { &entry.text } else { &entry.title };
+    let text = text.to_lowercase();
+    PHONE.iter().any(|word| text.contains(word))
+}
+
+/// What the phone's panel shows: what's about the phone, and the rest apart.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PhoneSummary {
+    pub version: String,
+    pub mode: &'static str,
+    pub groups: Vec<Group>,
+    /// What's only in the PC app.
+    pub pc: Vec<Group>,
+}
+
+/// [`summary`] for the phone app.
+pub fn phone_summary(dir: &Path, language: &str) -> PhoneSummary {
+    let Shown { version, mode, entries, .. } = shown(dir);
+    let translated = translated(language);
+    let part = |phone: bool| {
+        groups(
+            entries.iter().filter(|(_, e)| on_phone(e) == phone).map(|(s, e)| (s.as_str(), e)),
+            &translated,
+        )
+    };
+    PhoneSummary { version, mode, groups: part(true), pc: part(false) }
+}
+
+/// The phone's panel as JSON.
+pub fn phone_json(dir: &Path, language: &str) -> String {
+    serde_json::to_string(&phone_summary(dir, language)).unwrap_or_else(|_| "{}".into())
+}
+
 /// The panel as JSON.
-pub fn json(dir: &Path) -> String {
-    serde_json::to_string(&summary(dir)).unwrap_or_else(|_| "{}".into())
+pub fn json(dir: &Path, language: &str) -> String {
+    serde_json::to_string(&summary(dir, language)).unwrap_or_else(|_| "{}".into())
 }
 
 /// The panel opened: what it shows stays as the last update's, the dot goes.
@@ -343,27 +431,6 @@ pub fn mark_seen(dir: &Path) {
     seen.save(dir);
 }
 
-/// This build's release first, then the ones before it.
-#[cfg(test)]
-pub fn releases(seen: &HashSet<String>) -> Vec<Release> {
-    let mut releases = parse(CHANGELOG);
-    releases.truncate(EARLIER + 1);
-    for entry in releases.iter_mut().flat_map(|r| &mut r.sections).flat_map(|s| &mut s.entries) {
-        entry.unseen = !seen.contains(&entry.id);
-    }
-    releases
-}
-
-/// The IDs of this build's entries, to mark them all seen.
-#[cfg(test)]
-pub fn current_ids() -> Vec<String> {
-    parse(CHANGELOG)
-        .into_iter()
-        .next()
-        .map(|r| r.sections.into_iter().flat_map(|s| s.entries).map(|e| e.id).collect())
-        .unwrap_or_default()
-}
-
 fn parse(text: &str) -> Vec<Release> {
     let mut releases: Vec<Release> = Vec::new();
     // The list item being read: its lines so far.
@@ -375,16 +442,12 @@ fn parse(text: &str) -> Vec<Release> {
         let Some(release) = releases.last_mut() else { return };
         let Some(section) = release.sections.last_mut() else { return };
         let text = lines.join(" ");
-        let (title, rest) = split_lead(&text);
-        let legacy_id = entry_id(&release.version, &section.title, &text);
-        let mut entry = Entry {
-            id: String::new(),
-            title,
-            body: rich(rest.trim()),
-            unseen: false,
-            text: rest.trim().to_owned(),
-            legacy_id,
+        let (text, legacy_id) = match text.split_once('\u{1}') {
+            Some((text, id)) => (text, id.to_owned()),
+            None => (text.as_str(), entry_id(&release.version, &section.title, &text)),
         };
+        let (title, rest) = split_lead(text);
+        let mut entry = Entry { id: String::new(), title, text: rest.trim().to_owned(), legacy_id };
         // Its point, so editing the rest (a credit, a reworded sentence)
         // keeps it the same entry; two with the same point stay apart.
         let key = point(&entry).unwrap_or_else(|| entry.text.clone());
@@ -401,8 +464,8 @@ fn parse(text: &str) -> Vec<Release> {
     for line in text.lines() {
         if let Some(heading) = line.strip_prefix("## ") {
             finish(&mut releases, &mut item);
-            let (version, date) = split_heading(heading);
-            releases.push(Release { version, date, summary: String::new(), sections: Vec::new() });
+            let version = version_in(heading);
+            releases.push(Release { version, introduced: false, sections: Vec::new() });
             in_table_section = false;
             continue;
         }
@@ -434,33 +497,22 @@ fn parse(text: &str) -> Vec<Release> {
             finish(&mut releases, &mut item);
             // The paragraph under a version's heading.
             if let Some(release) = releases.last_mut() {
-                if !release.summary.is_empty() {
-                    release.summary.push(' ');
-                }
-                release.summary.push_str(line.trim());
+                release.introduced = true;
             }
         }
     }
     finish(&mut releases, &mut item);
     for release in &mut releases {
-        release.summary = rich(&release.summary);
         release.sections.retain(|s| !s.entries.is_empty());
     }
-    releases.retain(|r| !r.sections.is_empty() || !r.summary.is_empty());
+    releases.retain(|r| !r.sections.is_empty() || r.introduced);
     releases
 }
 
-/// "0.1.6 (unreleased)" to ("0.1.6", ""); "0.1.5 (2026-11-05)" to its date.
-fn split_heading(heading: &str) -> (String, String) {
+/// "0.1.6 (unreleased)" and "0.1.6 (2026-12-02)" to "0.1.6".
+fn version_in(heading: &str) -> String {
     let heading = heading.trim();
-    match heading.rsplit_once(" (") {
-        Some((version, rest)) => {
-            let date = rest.trim_end_matches(')');
-            let date = if date.eq_ignore_ascii_case("unreleased") { "" } else { date };
-            (version.trim().to_owned(), date.to_owned())
-        }
-        None => (heading.to_owned(), String::new()),
-    }
+    heading.rsplit_once(" (").map_or(heading, |(version, _)| version.trim()).to_owned()
 }
 
 /// An entry's bold lead ("**Two PCs work together.** Pair a PC...") and the
@@ -525,50 +577,6 @@ fn link_at(text: &str) -> Option<(&str, &str, usize)> {
     Some((label, url, close + 2 + end + 1))
 }
 
-fn escape(text: &str) -> String {
-    text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
-}
-
-/// Markdown's inline marks as Qt rich text: bold, code (bold too) and links.
-/// Anything else is escaped, so the text can't add markup of its own.
-fn rich(text: &str) -> String {
-    let mut out = String::new();
-    let mut rest = text;
-    let mut bold = false;
-    let mut code = false;
-    while !rest.is_empty() {
-        if let Some(after) = rest.strip_prefix("**") {
-            out.push_str(if bold { "</b>" } else { "<b>" });
-            bold = !bold;
-            rest = after;
-        } else if let Some(after) = rest.strip_prefix('`') {
-            out.push_str(if code { "</b>" } else { "<b>" });
-            code = !code;
-            rest = after;
-        } else if rest.starts_with('[')
-            && let Some((label, url, len)) = link_at(rest)
-            && (url.starts_with("https://") || url.starts_with("http://"))
-        {
-            // A URL from `link_at` has no whitespace; quotes and brackets are
-            // kept out, and `&` stays as it is (StyledText doesn't decode attributes).
-            let url = url.replace(['"', '<', '>'], "");
-            out.push_str(&format!("<a href=\"{url}\">{}</a>", escape(&plain(label))));
-            rest = &rest[len..];
-        } else {
-            let next = rest.char_indices().skip(1).map(|(i, _)| i).next().unwrap_or(rest.len());
-            out.push_str(&escape(&rest[..next]));
-            rest = &rest[next..];
-        }
-    }
-    if code {
-        out.push_str("</b>");
-    }
-    if bold {
-        out.push_str("</b>");
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -620,22 +628,16 @@ To [@someone](https://github.com/someone) for testing.
         let releases = parse(SAMPLE);
         assert_eq!(releases.len(), 3);
         let next = &releases[0];
-        assert_eq!((next.version.as_str(), next.date.as_str()), ("0.1.6", ""));
+        assert_eq!((next.version.as_str(), next.introduced), ("0.1.6", false));
         assert_eq!(next.sections.len(), 2);
         assert_eq!(next.sections[0].title, "New");
         let first = &next.sections[0].entries[0];
         assert_eq!(first.title, "Two PCs work together.");
-        assert_eq!(
-            first.body,
-            "Pair a PC with another PC, the same way as a phone \
-             (<a href=\"https://github.com/thtbee/nectarlink/issues/432\">#432</a>)."
-        );
         assert_eq!(next.sections[1].entries[0].title, "");
-        assert_eq!(next.sections[1].entries[0].body, "Voice typing comes through in <b>Notepad</b>.");
+        assert_eq!(next.sections[1].entries[0].text, "Voice typing comes through in `Notepad`.");
 
         let last = &releases[1];
-        assert_eq!((last.version.as_str(), last.date.as_str()), ("0.1.5", "2026-11-05"));
-        assert_eq!(last.summary, "The PC app on Linux, and the fixes for what people reported.");
+        assert_eq!((last.version.as_str(), last.introduced), ("0.1.5", true));
         assert_eq!(last.sections.len(), 1, "no Downloads or Thanks: {:?}", last.sections);
         assert_eq!(releases[2].version, "0.1.0 \"Pollen\"");
         assert_eq!(releases[2].sections[0].title, "Notifications");
@@ -685,10 +687,7 @@ To [@someone](https://github.com/someone) for testing.
     }
 
     #[test]
-    fn text_cant_add_markup_and_odd_links_stay_text() {
-        assert_eq!(rich("a <script> & \"b\""), "a &lt;script&gt; &amp; &quot;b&quot;");
-        assert_eq!(rich("[x](javascript:alert(1))"), "[x](javascript:alert(1))");
-        assert_eq!(rich("**open"), "<b>open</b>");
+    fn a_line_is_plain_text() {
         assert_eq!(plain("**Hi [there](https://x.y)** `now`"), "Hi there now");
     }
 
@@ -697,7 +696,7 @@ To [@someone](https://github.com/someone) for testing.
         let fresh = tempfile::tempdir().unwrap();
         note_start(fresh.path(), false);
         assert!(!pending(fresh.path()));
-        let first = summary(fresh.path());
+        let first = summary(fresh.path(), "en");
         assert_eq!((first.new_count, first.mode), (0, "highlights"));
         assert!(first.groups.iter().all(|g| g.items.len() <= MAX_POINTS));
         // Updated to a build with nothing new: no dot.
@@ -708,13 +707,13 @@ To [@someone](https://github.com/someone) for testing.
         let dir = tempfile::tempdir().unwrap();
         note_start(dir.path(), true);
         assert!(pending(dir.path()));
-        let before = summary(dir.path());
+        let before = summary(dir.path(), "en");
         assert_eq!(before.mode, "new");
         assert!(before.new_count > 0);
         mark_seen(dir.path());
         assert!(!pending(dir.path()));
         // Opened again: still what that update brought.
-        let after = summary(dir.path());
+        let after = summary(dir.path(), "en");
         assert_eq!((after.mode, after.new_count), ("new", 0));
         assert_eq!(after.groups, before.groups);
         // A later start without an update changes nothing.
@@ -723,14 +722,7 @@ To [@someone](https://github.com/someone) for testing.
     }
 
     fn entry(title: &str, text: &str) -> Entry {
-        Entry {
-            id: String::new(),
-            title: title.into(),
-            body: String::new(),
-            unseen: false,
-            text: text.into(),
-            legacy_id: String::new(),
-        }
+        Entry { id: String::new(), title: title.into(), text: text.into(), legacy_id: String::new() }
     }
 
     #[test]
@@ -759,13 +751,77 @@ To [@someone](https://github.com/someone) for testing.
     }
 
     #[test]
+    fn the_phone_tells_its_own_changes_from_the_pcs() {
+        assert!(on_phone(&entry("Save copied images on your phone.", "")));
+        assert!(on_phone(&entry("Elevated connects again after pairing on Android 17.", "")));
+        assert!(!on_phone(&entry("Hide the tray icon.", "It stays reachable from the phone.")));
+        assert!(!on_phone(&entry("", "The sidebar keeps its width.")));
+
+        let dir = tempfile::tempdir().unwrap();
+        let (all, phone) = (summary(dir.path(), "en"), phone_summary(dir.path(), "en"));
+        let count = |groups: &[Group]| groups.iter().map(|g| g.items.len() + g.more).sum::<usize>();
+        assert_eq!(count(&all.groups), count(&phone.groups) + count(&phone.pc), "nothing goes missing");
+    }
+
+    #[test]
     fn groups_keep_five_points_and_count_the_rest() {
         let fixed: Vec<Entry> = (0..8).map(|i| entry(&format!("Fix {i}."), "")).collect();
         let new = [entry("Gamepad.", "")];
         let all = fixed.iter().map(|e| ("Fixed", e)).chain(new.iter().map(|e| ("New", e)));
-        let g = groups(all);
+        let g = groups(all, &HashMap::new());
         assert_eq!(g[0].title, "New");
         assert_eq!((g[1].title.as_str(), g[1].items.len(), g[1].more), ("Fixed", 5, 3));
+    }
+
+    /// The cases the script that lists what's left to translate is tested with too.
+    #[test]
+    fn a_sentence_reads_as_the_translation_script_reads_it() {
+        let cases: Vec<(String, String)> =
+            serde_json::from_str(include_str!("../tests/whats-new-lines.json")).unwrap();
+        assert!(!cases.is_empty());
+        for (text, expected) in cases {
+            let (title, rest) = split_lead(&text);
+            assert_eq!(sentence(&entry(&title, rest.trim())), expected, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_line_shows_translated_or_all_in_english() {
+        let gamepad = entry_id("", "", "Gamepad");
+        let translated = HashMap::from([(gamepad.as_str(), "手柄")]);
+        let entries = [entry("Gamepad.", "More."), entry("Gamepad on the phone.", "")];
+        let g = groups(entries.iter().map(|e| ("New", e)), &translated);
+        assert_eq!(g[0].items, ["手柄", "Gamepad on the phone"]);
+    }
+
+    #[test]
+    fn only_simplified_chinese_is_translated() {
+        for language in ["zh_CN", "zh-CN", "zh-Hans-CN", "zh-Hans-HK", "zh-SG", "zh"] {
+            assert!(is_simplified_chinese(language), "{language}");
+        }
+        for language in ["", "en", "ja", "zh_TW", "zh-TW", "zh-Hant-HK", "zh-HK", "zh-MO"] {
+            assert!(!is_simplified_chinese(language), "{language}");
+            assert!(translated(language).is_empty(), "{language}");
+        }
+    }
+
+    /// Every line of CHANGELOG.zh-CN.md with its Chinese is built in under its English.
+    #[test]
+    fn the_chinese_built_in_is_the_files() {
+        let file = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../CHANGELOG.zh-CN.md"));
+        let built_in = translated("zh_CN");
+        let lines: Vec<&str> = file.lines().collect();
+        let mut count = 0;
+        for pair in lines.windows(2) {
+            let (Some(english), Some(chinese)) = (pair[0].strip_prefix("- "), pair[1].strip_prefix("  "))
+            else {
+                continue;
+            };
+            count += 1;
+            let id = entry_id("", "", english);
+            assert_eq!(built_in.get(id.as_str()), Some(&chinese.trim_end_matches('。')), "{english}");
+        }
+        assert!(count > 0);
     }
 
     #[test]
@@ -776,14 +832,25 @@ To [@someone](https://github.com/someone) for testing.
         assert_eq!(scope(&releases, "0.0.9").len(), 1, "an unknown version is this build's only");
     }
 
+    /// What's built in is only a part of the changelog, with the same entries under the same
+    /// IDs: what was seen stays seen.
     #[test]
-    fn this_builds_changelog_reads() {
-        let fresh = releases(&HashSet::new());
-        assert!(!fresh.is_empty());
-        assert!(fresh.len() <= EARLIER + 1);
-        assert!(fresh[0].sections.iter().all(|s| !s.entries.is_empty()));
-        assert!(fresh[0].sections.iter().flat_map(|s| &s.entries).all(|e| e.unseen));
-        let ids: HashSet<String> = current_ids().into_iter().collect();
-        assert!(releases(&ids)[0].sections.iter().flat_map(|s| &s.entries).all(|e| !e.unseen));
+    fn the_part_built_in_has_the_same_entries_as_the_changelog() {
+        let whole = parse(include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../CHANGELOG.md")));
+        let built_in = parse(CHANGELOG);
+        assert!(!built_in.is_empty());
+        assert_eq!(whole.len(), built_in.len());
+        for (a, b) in whole.iter().zip(&built_in) {
+            assert_eq!(
+                (&a.version, a.introduced, a.sections.len()),
+                (&b.version, b.introduced, b.sections.len())
+            );
+            for (a, b) in a.sections.iter().zip(&b.sections) {
+                assert_eq!((&a.title, a.entries.len()), (&b.title, b.entries.len()));
+                for (a, b) in a.entries.iter().zip(&b.entries) {
+                    assert_eq!((&a.id, &a.legacy_id, point(a)), (&b.id, &b.legacy_id, point(b)));
+                }
+            }
+        }
     }
 }

@@ -5,7 +5,7 @@
 use std::{pin::Pin, time::UNIX_EPOCH};
 
 use cxx_qt::{CxxQtType, Threading};
-use cxx_qt_lib::{QByteArray, QHash, QHashPair_i32_QByteArray, QList, QModelIndex, QString, QUrl, QVariant};
+use cxx_qt_lib::{QByteArray, QHash, QHashPair_i32_QByteArray, QModelIndex, QString, QUrl, QVariant};
 use nectarlink_core::{DeviceId, MediaAction};
 
 use super::{Edit, diff};
@@ -40,7 +40,6 @@ pub mod qobject {
         #[qproperty(i32, count)]
         /// Bumped when players come or go, for bindings on [`first_for`].
         #[qproperty(i32, revision)]
-        #[qproperty(QString, active_art, cxx_name = "activeArt")]
         #[qproperty(QString, active_colors, cxx_name = "activeColors")]
         /// The phone Play on phone plays on (its name), or "" when none is online.
         #[qproperty(QString, play_on_phone_name, cxx_name = "playOnPhoneName")]
@@ -101,8 +100,9 @@ pub mod qobject {
         fn row_count(self: &MediaList, parent: &QModelIndex) -> i32;
 
         /// Runs "play", "pause", "next", "previous" or "seek" (to
-        /// `position_ms`) on a device's player, or for this PC's,
-        /// "play_on_phone".
+        /// `position_ms`) on a device's player; "volume" (`position_ms` is the
+        /// level) or "mute" (the level now) on the device; and for this PC's
+        /// players, "play_on_phone" or "open_app".
         #[qinvokable]
         fn command(self: &MediaList, device: &QString, player: &QString, action: &QString, position_ms: f64);
         /// The row of a device's first player (the one to show), or -1.
@@ -141,10 +141,6 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "phoneSoundState"]
         fn phone_sound_state(self: &MediaList, device: &QString) -> QString;
-        /// Capture mode reported by the phone's current audio stream.
-        #[qinvokable]
-        #[cxx_name = "phoneSoundCapture"]
-        fn phone_sound_capture(self: &MediaList, device: &QString) -> QString;
         /// How loud a phone's sound plays here, `0..=100`. Bindings also
         /// depend on `revision`.
         #[qinvokable]
@@ -154,16 +150,6 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "setPhoneSoundVolume"]
         fn set_phone_sound_volume(self: &MediaList, level: i32, done: bool);
-        /// Lists the current playback endpoints as JSON `[{ "id", "name" }]`.
-        #[qinvokable]
-        #[cxx_name = "phoneSoundOutputs"]
-        fn phone_sound_outputs(self: &MediaList) -> QString;
-        #[qinvokable]
-        #[cxx_name = "phoneAppRoutingAvailable"]
-        fn phone_app_routing_available(self: &MediaList, device: &QString) -> bool;
-        #[qinvokable]
-        #[cxx_name = "phoneAppOutputLimit"]
-        fn phone_app_output_limit(self: &MediaList) -> i32;
     }
 
     impl cxx_qt::Threading for MediaList {}
@@ -174,7 +160,6 @@ pub mod qobject {
 pub struct MediaListRust {
     count: i32,
     revision: i32,
-    active_art: QString,
     active_colors: QString,
     play_on_phone_name: QString,
     can_play_on_phone: bool,
@@ -344,24 +329,19 @@ impl qobject::MediaList {
                     }
                 }
                 Edit::Change(row) => {
+                    let (old, now) = (&self.rows[row], &new[row]);
+                    let roles =
+                        super::changed_roles(ROLES, USER_ROLE, |r| (role_value(old, r), role_value(now, r)));
                     self.as_mut().rust_mut().rows[row] = new[row].clone();
                     let index = self.index(row as i32, 0, &root);
-                    self.as_mut().data_changed(&index, &index, &QList::default());
+                    self.as_mut().data_changed(&index, &index, &roles);
                 }
             }
         }
         let count = self.rows.len() as i32;
         self.as_mut().set_count(count);
-        let (art_url, colors_json) = match media::active_artwork() {
-            Some((path, colors)) => {
-                let url = QUrl::from_local_file(&QString::from(&*path.to_string_lossy())).to_qstring();
-                (url, QString::from(&colors))
-            }
-            None => (QString::default(), QString::default()),
-        };
-        if *self.active_art() != art_url {
-            self.as_mut().set_active_art(art_url);
-        }
+        let colors_json =
+            media::active_artwork().map(|(_, colors)| QString::from(&colors)).unwrap_or_default();
         if *self.active_colors() != colors_json {
             self.as_mut().set_active_colors(colors_json);
         }
@@ -402,39 +382,15 @@ impl qobject::MediaList {
         QString::from(super::parse_device(device).map_or("off", |id| crate::phone_sound::state(&id)))
     }
 
-    pub fn phone_sound_capture(&self, device: &QString) -> QString {
-        QString::from(super::parse_device(device).map_or("", |id| crate::phone_sound::capture(&id)))
-    }
-
     pub fn phone_sound_volume(&self) -> i32 {
         i32::from(crate::settings::phone_sound_volume())
     }
 
     pub fn set_phone_sound_volume(&self, level: i32, done: bool) {
-        crate::phone_sound::set_volume(level.clamp(0, 100) as u8, done);
-    }
-
-    pub fn phone_sound_outputs(&self) -> QString {
-        #[cfg(any(windows, target_os = "linux"))]
-        {
-            #[cfg(windows)]
-            let devices = crate::platform::audio::output_devices();
-            #[cfg(target_os = "linux")]
-            let devices = crate::platform::audio_out::outputs();
-            let list: Vec<_> =
-                devices.iter().map(|d| serde_json::json!({ "id": d.id, "name": d.name })).collect();
-            QString::from(&serde_json::Value::Array(list).to_string())
-        }
-        #[cfg(not(any(windows, target_os = "linux")))]
-        QString::from("[]")
-    }
-
-    pub fn phone_app_routing_available(&self, device: &QString) -> bool {
-        super::parse_device(device).is_some_and(crate::phone_sound::app_routes_available)
-    }
-
-    pub fn phone_app_output_limit(&self) -> i32 {
-        nectarlink_core::MAX_SOUND_APPS as i32
+        crate::phone_sound::set_volume(
+            crate::settings::within(level, &crate::settings::PHONE_SOUND_VOLUMES),
+            done,
+        );
     }
 
     pub fn first_for(&self, device: &QString) -> i32 {
@@ -536,22 +492,8 @@ impl qobject::MediaList {
             if device == media::LOCAL_DEVICE {
                 let _ = crate::platform::audio::toggle_speaker_mute();
                 crate::deck::broadcast_live_state();
-            } else if let Some(node) = core_host::node() {
-                let target = if position_ms > 0.0 { 0u8 } else { 50u8 };
-                core_host::host().hub.update(|s| {
-                    let Some(mut next) = s.toggles.get(&device).cloned() else { return Changes::NONE };
-                    next.volume = target;
-                    s.set_toggles(device, Some(next))
-                });
-                core_host::spawn(async move {
-                    let _ = node
-                        .set_phone_toggle(
-                            device,
-                            "volume".into(),
-                            nectarlink_core::PhoneToggleValue::Level(target),
-                        )
-                        .await;
-                });
+            } else {
+                media::toggle_phone_mute(device, (position_ms.round() as i32).clamp(0, 100) as u8);
             }
             return;
         }

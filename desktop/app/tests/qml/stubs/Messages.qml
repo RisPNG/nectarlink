@@ -18,14 +18,12 @@ QtObject {
     property string composeBody: ""
     property string appFilter: ""
     property bool phoneCanDelete: false
-    property bool unreadSyncs: false
     property string archivedThreads: "[]"
     property string availableApps: "[]"
     property bool hasChatThreads: false
     property bool currentIsChat: false
     property string currentAppName: "SMS"
     property bool currentCanReply: true
-    property bool currentIsGroup: false
     property bool canGroup: true
     property bool hasAttachment: false
     property string attachmentPreview: ""
@@ -71,8 +69,11 @@ QtObject {
     function attachFile(path) { return false }
     function pasteClipboardImage() { return false }
     function clearAttachment() {}
-    function saveDraft(key, text) {}
-    function draft(key) { return "" }
+    // Chat's drafts are kept, for tst_chatpage; conversations' aren't, so
+    // each test starts with an empty box.
+    property var chatDrafts: ({})
+    function saveDraft(key, text) { if (key.indexOf("chat|") === 0) chatDrafts[key] = text }
+    function draft(key) { return chatDrafts[key] || "" }
     function takeComposeBody() { const body = composeBody; composeBody = ""; return body }
     function chooseSim(sim) {}
     function startChat(device, number, name) {}

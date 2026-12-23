@@ -19,14 +19,18 @@ Column {
     }
 
     Repeater {
-        model: section.logic ? section.logic.devices : []
+        // By ID: a phone coming near or going would otherwise make its card,
+        // unfolded and focused as it may be, again.
+        model: section.logic && section.logic.deviceIds.length > 0 ? section.logic.deviceIds.split(",") : []
         delegate: Card {
             id: card
-            required property var modelData
-            readonly property string deviceId: modelData.id
-            readonly property string deviceName: modelData.name
-            readonly property string role: modelData.role
-            readonly property bool online: modelData.online
+            // The device's ID.
+            required property string modelData
+            readonly property var device: section.logic.device(modelData) || ({})
+            readonly property string deviceId: modelData
+            readonly property string deviceName: device.name || ""
+            readonly property string role: device.role || ""
+            readonly property bool online: Boolean(device.online)
             readonly property var perms: section.logic.permissionsOf(deviceId)
             readonly property bool canAsk: online && Boolean(perms.canAsk)
             readonly property var missing: (perms.permissions || []).filter(p => !p.allowed)
@@ -42,6 +46,10 @@ Column {
             Accessible.role: Accessible.Grouping
             Accessible.name: deviceName
 
+            // A phone that can't be asked from here: said once, at the top.
+            readonly property bool changedThere: online && !perms.canAsk
+                && (missing.length > 0 || notAllowed.length > 0 || (perms.power || "") === "basic" || perms.power === "assist")
+
             function askShown(what) {
                 return canAsk && !section.logic.wasAsked(deviceId, what)
             }
@@ -49,8 +57,6 @@ Column {
             function askNote(what) {
                 if (section.logic.wasAsked(deviceId, what))
                     return qsTr("Sent. Finish on %1.").arg(deviceName)
-                if (online && !perms.canAsk)
-                    return qsTr("Open NectarLink on %1 to allow it.").arg(deviceName)
                 return ""
             }
 
@@ -72,6 +78,7 @@ Column {
                         width: parent.width - 48
                         Txt { width: parent.width; text: card.deviceName; role: "title"; elide: Text.ElideRight }
                         Row {
+                            anchors.left: parent.left
                             spacing: 6
                             StatusDot {
                                 anchors.verticalCenter: parent.verticalCenter
@@ -85,6 +92,17 @@ Column {
                             }
                         }
                     }
+                }
+
+                Txt {
+                    objectName: "changedThere"
+                    visible: card.changedThere
+                    width: parent.width
+                    bottomPadding: 8
+                    role: "bodySmall"
+                    muted: true
+                    wrapMode: Text.WordWrap
+                    text: qsTr("To change these, open NectarLink on %1.").arg(card.deviceName)
                 }
 
                 // Power level: Basic is a choice, so it's never a problem here.
@@ -183,7 +201,7 @@ Column {
                         id: allowedRow
                         width: parent.width
                         iconPath: StrokeIcons.check
-                        title: parent.count === 1 ? qsTr("1 more allowed") : qsTr("%1 more allowed").arg(parent.count)
+                        title: parent.count === 1 ? qsTr("1 more allowed") : qsTr("%n more allowed", "", parent.count)
                         Button {
                             variant: "text"
                             size: "sm"
@@ -247,10 +265,10 @@ Column {
                     iconPath: StrokeIcons.settingsCamera
                     title: qsTr("Virtual camera add-on")
                     description: Webcam.addonRegistered
-                        ? qsTr("Registered for Zoom, Teams & Meet.")
+                        ? qsTr("Registered for Zoom, Teams and Meet.")
                         : Webcam.addonNeedsProgramFiles
                         ? qsTr("Needs NectarLink in its default folder, Program Files. Reinstall it there to use this; your settings and pairings stay.")
-                        : qsTr("One-time setup (admin required) for Zoom, Teams & Meet.")
+                        : qsTr("One-time setup (admin required) for Zoom, Teams and Meet.")
                     Row {
                         spacing: 12
                         Spinner {

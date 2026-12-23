@@ -33,6 +33,7 @@ rest on a server.
 | `link.open` | Opens web links sent to it ([actions](actions.md)) | app update |
 | `task.notify` | Sends or shows watched PC task notifications ([actions](actions.md)) | app update |
 | `clip.image` | Accepts images on its clipboard ([clipboard service](clipboard.md)) | app update |
+| `clip.no_history` | Keeps a clip out of its clipboard history when the sender asks (`no_history`, [clipboard service](clipboard.md)) | app update |
 | `media.control` | Shares its media players for remote control ([media service](media.md); phone: needs notification access) | phone: notification access · desktop: app update |
 | `media.remote` | Shows and controls other devices' media players | app update |
 | `notify.hide` | Keeps the notifications of apps a PC hides, after `notify.hide` ([notifications](notifications.md)) | app update |
@@ -57,6 +58,7 @@ rest on a server.
 | ID | Meaning | Unlocked by |
 |---|---|---|
 | `notify.mirror` | Forwards notifications ([notifications service](notifications.md)) | notification access |
+| `notify.chat_id` | Tells two chats of one name apart: a phone gives each conversation's ID, and refuses a reply or button meant for another chat than its notification shows now ([notifications](notifications.md)) | app update (0.1.8) |
 | `notify.live` | Includes live progress, timer, and Android 16 Live Update metadata on mirrored notifications ([notifications service](notifications.md)) | notification access |
 | `notify.reply` | Accepts inline replies and actions on notifications | notification access |
 | `notify.sensitive` | Forwards notifications Android hides as sensitive (e.g. one-time codes) | Elevated |
@@ -71,6 +73,7 @@ rest on a server.
 | `sms.mark_unread` | Marks a conversation's latest received text unread in the phone's messages when a PC asks ([messages](sms.md)) | SMS permission and Elevated |
 | `sms.delete` | Deletes a conversation or some of its messages from the phone's messages when a PC asks, only after its user chose it ([messages](sms.md)) | SMS permission and Elevated |
 | `backup.read` | Lets a PC read its texts, picture messages and call history whole, for a backup; only reads ([backup](backup.md)). A set it may not read is answered as such | app update (each set: the SMS or call log permission) |
+| `backup.contacts` | Lets a PC read its contacts whole, as vCards, for a backup; only reads ([backup](backup.md#23-backupcontacts)) | app update (and the contacts permission) |
 | `call.state` | Reports incoming and ongoing calls ([calls](calls.md)) | phone permission |
 | `call.control` | Answers, declines and silences calls when a PC asks ([calls](calls.md)) | phone permission |
 | `call.incall` | Mutes, holds and presses keys on the call in progress ([calls](calls.md)) | Elevated, Android 12+ |
@@ -78,6 +81,7 @@ rest on a server.
 | `call.dial` | Places a call or opens the dialer when a PC asks ([calls](calls.md)) | phone permission |
 | `call.sims` | Lists its SIMs (`call.sims`) and dials on the one a PC picks ([calls](calls.md)) | phone permission |
 | `call.audio` | Carries a call's sound to a PC and the PC's microphone into the call (`call.audio.start`, [calls](calls.md)) | Elevated, Android 13+, and a phone whose audio system allows it |
+| `call.audio.app` | Carries an app's voice chat to a PC (`call.audio.app.start`, [calls](calls.md)) | Elevated, Android 13+ |
 | `call.audio.test` | Plays a PC's test sound and sends it back, with no call (`call.audio.test.start`): the PC's "Test call audio" ([calls](calls.md)) | app update |
 | `contacts.read` | Lists and searches contacts ([contacts](contacts.md)) | contacts permission |
 | `clip.write` | Accepts clipboard content from the PC ([clipboard service](clipboard.md)) | app update |
@@ -91,24 +95,27 @@ rest on a server.
 | `mirror.apps.uninstall.ask` | With `mirror.apps.uninstall`: asks the user first in Android's own dialog, so the PC says to confirm on the phone | the Google Play build |
 | `mirror.apps.manage` | Looks after its apps for a PC: `mirror.apps.manage`, and turned-off apps in `mirror.apps` when a PC asks for them ([mirroring](mirror.md)) | Elevated |
 | `mirror.apps.all` | With `mirror.apps.manage`: lists every app of its main user when a PC asks (preinstalled, without an icon, removed for the user), and takes removing an app for the user and restoring a preinstalled one ([mirroring](mirror.md)) | Elevated |
-| `elevated.usb` | Starts a USB-connected phone's Elevated helper over adb ([Elevated over USB](elevated-usb.md)) | adb on the PC |
 | `mirror.capture` | Streams its screen (with the system's capture prompt at Basic; [mirroring](mirror.md)) | app update |
 | `mirror.pace` | Reports video packets as they arrive, and paces what it sends by those reports ([mirroring](mirror.md) §3) | app update |
 | `mirror.decode.hevc` | Decodes H.265 screen-mirroring streams | app update |
 | `mirror.input` | Accepts touch, key and scroll input while mirrored | Assist |
+| `mirror.lock` | Takes the `lock` key of `mirror.input` whenever mirroring is on for the PC, not only while it's mirrored or has the PC's mouse ([mirroring](mirror.md) §4) | Assist on Android 9+, or Elevated |
 | `mirror.touch.multi` | Holds several of the PC's fingers down at once (`pointer` on a `mirror.input` touch), injected as one multi-touch gesture ([mirroring](mirror.md)) | Elevated |
 | `mirror.screen.pickup` | Lights its own screen, turned off while mirroring, when it's picked up, and tells the PC (`mirror.notice` `screen_lit_here`, [mirroring](mirror.md)) | Elevated |
 | `mirror.virtual_display` | Runs apps on displays of their own, shown in windows on the PC ([mirroring](mirror.md)) | Elevated, Android 11+ |
 | `mirror.notification_link` | Opens a notification's own screen in its app's window when it's clicked on the PC (`notification_key`, `mirror.open_notification`, [mirroring](mirror.md) §6) | Elevated, Android 12+ |
+| `mirror.resize.dpi` | Sizes an app window's display by the `dpi` a PC puts in `mirror.resize`, so the PC sends its window's real pixels; a PC sends a phone without it twice the window's logical size and no `dpi` ([mirroring](mirror.md) §2) | app update; offered with `mirror.virtual_display` |
 | `mirror.audio` | Streams all audio while mirrored | Elevated |
 | `mirror.audio.playback` | Streams audio from apps that allow playback capture | app update |
 | `mirror.sound` | Streams its sound on its own, without the screen ([mirroring](mirror.md) §5) | app update |
 | `toggles.read` | Shares quick settings state ([toggles](toggles.md)) | app update |
 | `toggles.ringer` | Changes the ringer mode between `ring` and `vibrate` ([toggles](toggles.md)) | app update |
 | `toggles.volume` | Changes the media volume ([toggles](toggles.md)) | app update |
+| `toggles.volumes` | Changes the ring, notification and alarm volumes ([toggles](toggles.md)) | app update |
 | `toggles.flashlight` | Turns the flashlight on or off ([toggles](toggles.md)) | hardware flash unit |
 | `toggles.dnd` | Turns Do Not Disturb on or off and sets the ringer to `silent` ([toggles](toggles.md)) | Do Not Disturb access or Elevated |
 | `toggles.brightness` | Changes the screen brightness ([toggles](toggles.md)) | Modify system settings or Elevated |
+| `toggles.auto_brightness` | Turns automatic brightness on or off ([toggles](toggles.md)) | Modify system settings or Elevated |
 | `toggles.wifi` | Turns Wi-Fi on or off ([toggles](toggles.md)) | Elevated |
 | `toggles.bluetooth` | Turns Bluetooth on or off ([toggles](toggles.md)) | Elevated |
 | `toggles.location` | Turns location on or off ([toggles](toggles.md)) | Elevated |
@@ -150,12 +157,15 @@ rest on a server.
 | `contacts.show` | Shows a phone's contacts ([contacts](contacts.md)) | app update |
 | `sms.show` | Shows a phone's text messages ([messages](sms.md)) | app update |
 | `backup.show` | Keeps a backup of a phone's texts, picture messages and call history ([backup](backup.md)) | app update |
+| `backup.contacts.show` | Keeps a backup of a phone's contacts as a file ([backup](backup.md)) | app update |
 | `toggles.show` | Shows a phone's quick settings and sends toggle changes ([toggles](toggles.md)) | app update |
 | `mirror.view` | Shows a phone's screen ([mirroring](mirror.md)) | app update |
 | `mirror.listen` | Plays a mirrored phone's sound ([mirroring](mirror.md)) | app update |
 | `mirror.listen.ask` | Takes a phone's `mirror.listen.ask` and plays its sound as if its user had turned it on ([mirroring](mirror.md)) | app update |
 | `mirror.audio.opus` | Plays a phone's sound sent as Opus, about a tenth of the data of PCM ([mirroring](mirror.md) §5) | app update |
 | `mirror.capture.sound` | Sends its sound with its screen to a phone that views it and asks (Sound on phone, [mirroring](mirror.md) §2) | app update; offered with `mirror.capture` |
+| `mirror.camera` | Streams its webcam, instead of its screen, to a phone that views it (`MirrorStart.camera`, [mirroring](mirror.md)) | Linux |
+| `elevated.usb` | Starts a USB-connected phone's Elevated helper over adb ([Elevated over USB](elevated-usb.md)) | adb on the PC |
 | `mirror.displays` | Lists its screens (`mirror.displays`) and shares the one a phone picks (`MirrorStart.display`, [mirroring](mirror.md)) | Windows; Linux on Wayland; offered with `mirror.capture` |
 | `mirror.windows` | Lists its app windows (`mirror.windows`) and shares the one a phone picks (`MirrorStart.window`, [mirroring](mirror.md)) | Windows; offered with `mirror.capture` |
 | `files.browse` | Lets a paired phone browse and fetch its files | app update |

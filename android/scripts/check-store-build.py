@@ -47,7 +47,7 @@ PLAY_REMOVED_PERMISSIONS = [
 ]
 # What no library may bring into the Play build either: Play reviews each of these on
 # its own (advertising ID, location, exact alarms, SMS beyond reading and sending,
-# outgoing calls, device admin), and NectarLink asks for none of them.
+# outgoing calls, device admin), and the Play build asks for none of them.
 PLAY_HIGH_RISK_PERMISSIONS = [
     "com.google.android.gms.permission.AD_ID",
     "android.permission.ACCESS_FINE_LOCATION",
@@ -96,20 +96,17 @@ FDROID_REMOVED_COMPONENTS = [".update.AppUpdater$InstallResult"]
 
 # Text in the code: the update feeds and downloads (self-update), the donation
 # page, and for Play the repository's releases and issues.
-distribution = (Path(__file__).resolve().parents[2] / "distribution.properties").read_bytes()
-repository = next(line.removeprefix(b"repository=") for line in distribution.splitlines() if line.startswith(b"repository="))
-repositories = {b"thtbee/nectarlink", repository}
 SELF_UPDATE_TEXT = [
     b"releases/download/",
-    *(b"api.github.com/repos/" + repo + b"/releases" for repo in repositories),
-    *(b"raw.githubusercontent.com/" + repo + b"/channels/" for repo in repositories),
+    b"api.github.com/repos/thtbee/nectarlink/releases",
+    b"raw.githubusercontent.com/thtbee/nectarlink/channels/",
     b"nightly.json",
     b"Lapp/nectarlink/android/update/AppUpdater$InstallResult;",
 ]
-STORE_FORBIDDEN_TEXT = SELF_UPDATE_TEXT + [b"backup.read", b"for a backup: "]
+STORE_FORBIDDEN_TEXT = SELF_UPDATE_TEXT + [b"backup.read", b"backup.contacts", b"for a backup: "]
 PLAY_FORBIDDEN_TEXT = STORE_FORBIDDEN_TEXT + [
     b"buymeacoffee.com",
-    *(b"github.com/" + repo + b"/releases" for repo in repositories),
+    b"github.com/thtbee/nectarlink/releases",
     b"github.com/thtbee/nectarlink/issues/",
     # Elevated's self-grant of Android 15's sensitive-notification access (only
     # written out in branches the Play build doesn't have).

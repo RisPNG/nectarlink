@@ -50,6 +50,16 @@ Item {
         return AppController.featureState(statusDeviceId, "notifications.mirror") || ({})
     }
 
+    // Paired, and none of the phones looked at is connected.
+    readonly property bool phoneOffline: {
+        if (DeviceList.count === 0 || DeviceList.revision < 0)
+            return false
+        for (let i = 0; i < DeviceList.count; i++) {
+            if ((page.deviceFilter.length === 0 || DeviceList.deviceIdAt(i) === page.deviceFilter) && DeviceList.roleAt(i, "online"))
+                return false
+        }
+        return true
+    }
     readonly property bool notificationsAvailable: notificationsFeature.state === "available"
     readonly property bool needsNotificationAccess: notificationsFeature.state === "locked"
         && notificationsFeature.action === "grantPermission"
@@ -68,23 +78,23 @@ Item {
         if (!target)
             return
         target.forceActiveFocus(Qt.TabFocusReason)
-        const pos = target.mapToItem(pageFlick.contentItem, 0, 0)
-        if (pos.y < pageFlick.contentY) {
-            pageFlick.contentY = Math.max(0, pos.y - 12)
-        } else if (pos.y + target.height > pageFlick.contentY + pageFlick.height) {
-            const maxY = Math.max(0, pageFlick.contentHeight - pageFlick.height)
-            pageFlick.contentY = Math.min(maxY, pos.y + target.height - pageFlick.height + 12)
-        }
+        notificationList.positionViewAtIndex(target.index, ListView.Contain)
     }
+
+    // Replies being written, by "<device>|<key>": a row scrolled far away is
+    // let go of, and gets its text back when it's made again.
+    property var replyDrafts: ({})
 
     function moveFocus(index, delta) {
         const next = Math.max(0, Math.min(visibleRowCount - 1, index + delta))
-        focusItemAndReveal(listRepeater.itemAt(next))
+        // In view first: a row further away isn't made yet.
+        notificationList.positionViewAtIndex(next, ListView.Contain)
+        focusItemAndReveal(notificationList.itemAt(next))
     }
 
     function focusAfterDismiss(index) {
         // Resolve the neighbour before the model removes the current row.
-        const target = listRepeater.itemAt(index + 1) || listRepeater.itemAt(index - 1)
+        const target = notificationList.itemAt(index + 1) || notificationList.itemAt(index - 1)
         if (target)
             Qt.callLater(() => focusItemAndReveal(target))
         else
@@ -155,11 +165,8 @@ Item {
     }
 
     // ---- Top header, search, phone filter, confirmation, and undo ----
-    Column {
+    PageColumn {
         id: headerCol
-        width: Math.min(860, parent.width - Theme.contentPadding * 2)
-        x: Math.max(Theme.contentPadding, Math.round((parent.width - width) / 2))
-        y: Theme.contentPadding
         spacing: 12
 
         // Search, then the page actions. The title bar names the page.
@@ -210,7 +217,7 @@ Item {
                 height: 40
                 visible: page.hasAnyNotifications || searchInput.text.length > 0
                 radius: Theme.graphite ? Theme.radiusSm : height / 2
-                color: Theme.graphite ? "transparent" : (Theme.glass ? Theme.tileColor : Theme.surfaceContainerHigh)
+                color: Theme.graphite ? "transparent" : (Theme.glass ? Theme.tileColor : Theme.pageFill(Theme.surfaceContainerHigh))
                 border.width: searchInput.activeFocus ? 2 : 1
                 border.color: searchInput.activeFocus ? Theme.primary : (Theme.glass ? Theme.cardBorder : Theme.outlineVariant)
 
@@ -223,7 +230,7 @@ Item {
                     name: Icons.search
                     color: Theme.surfaceContentVariant
                 }
-                TextInput {
+                Field {
                     id: searchInput
                     objectName: "searchInput"
                     anchors.left: searchIcon.right
@@ -231,14 +238,6 @@ Item {
                     anchors.right: clearSearchBtn.visible ? clearSearchBtn.left : parent.right
                     anchors.rightMargin: 10
                     anchors.verticalCenter: parent.verticalCenter
-                    font.family: Theme.fontUi
-                    font.variableAxes: Theme.fieldAxes
-                    font.pixelSize: Theme.textPx(14)
-                    renderType: Theme.textRenderType
-                    color: Theme.surfaceContent
-                    selectionColor: Theme.primaryContainer
-                    selectedTextColor: Theme.primaryContainerContent
-                    clip: true
                     Accessible.role: Accessible.EditableText
                     Accessible.name: qsTr("Search notifications")
                     Keys.onEscapePressed: (event) => {
@@ -281,6 +280,7 @@ Item {
                 objectName: "allPhonesChip"
                 interactive: true
                 text: qsTr("All phones")
+                raised: true
                 selected: page.deviceFilter === ""
                 onClicked: page.deviceFilter = ""
             }
@@ -294,6 +294,8 @@ Item {
                     interactive: true
                     text: name
                     iconPath: kind === "tablet" || kind === "phone" ? Icons.phone : Icons.laptop
+                    raised: true
+                    verbatim: true
                     selected: page.deviceFilter === deviceId
                     onClicked: page.deviceFilter = deviceId
                 }
@@ -308,7 +310,7 @@ Item {
             height: confirmRow.height + 20
             visible: page.confirmClearAll && page.hasDismissible && page.searchQuery.length === 0
             radius: Theme.radiusMd
-            color: Theme.graphite ? "transparent" : (Theme.glass ? Theme.tileColor : Theme.surfaceContainerHigh)
+            color: Theme.graphite ? "transparent" : (Theme.glass ? Theme.tileColor : Theme.pageFill(Theme.surfaceContainerHigh))
             border.width: 1
             border.color: Theme.glass ? Theme.cardBorder : Theme.outlineVariant
 
@@ -373,9 +375,9 @@ Item {
         Rectangle {
             width: parent.width
             height: toastsOffRow.height + 20
-            visible: !AppController.toastsEnabled && page.notificationsAvailable
+            visible: !Appearance.toastsEnabled && page.notificationsAvailable
             radius: Theme.radiusMd
-            color: Theme.graphite ? "transparent" : (Theme.glass ? Theme.tileColor : Theme.surfaceContainerHigh)
+            color: Theme.graphite ? "transparent" : (Theme.glass ? Theme.tileColor : Theme.pageFill(Theme.surfaceContainerHigh))
             border.width: Theme.graphite || Theme.glass ? 1 : 0
             border.color: Theme.glass ? Theme.cardBorder : Theme.outlineVariant
             Row {
@@ -426,68 +428,36 @@ Item {
         width: parent.width
         visible: page.visibleRowCount === 0
 
-        Column {
+        EmptyState {
             id: emptyState
             objectName: "emptyState"
-            anchors.centerIn: parent
-            width: Math.min(420, parent.width - Theme.contentPadding * 2)
-            spacing: 10
-
-            Rectangle {
-                anchors.horizontalCenter: parent.horizontalCenter
-                width: 48; height: 48; radius: 24
-                color: Theme.graphite ? "transparent" : (Theme.glass ? Theme.tileColor : Theme.surfaceContainerHigh)
-                border.width: Theme.graphite || Theme.glass ? 1 : 0
-                border.color: Theme.glass ? Theme.cardBorder : Theme.outlineVariant
-                Icon {
-                    anchors.centerIn: parent
-                    size: 24
-                    name: Icons.bell
-                    color: Theme.surfaceContentVariant
-                }
-            }
-
-            Txt {
-                id: emptyTitle
-                objectName: "emptyTitle"
-                width: parent.width
-                horizontalAlignment: Text.AlignHCenter
-                role: "title"
-                text: page.hasAnyNotifications && page.hasActiveFilter
-                    ? qsTr("No matching notifications")
+            iconPath: Icons.bell
+            title: page.hasAnyNotifications && page.hasActiveFilter
+                ? qsTr("No matching notifications")
+                : page.needsNotificationAccess
+                    ? qsTr("Notification access is off")
+                    : page.notificationsToggleOff
+                        ? qsTr("Notifications are turned off")
+                        : qsTr("No notifications yet")
+            body: page.hasAnyNotifications && page.hasActiveFilter
+                ? qsTr("Clear the search or filter to see your notifications.")
+                : DeviceList.count === 0
+                    ? qsTr("Pair your phone to view and dismiss notifications here.")
                     : page.needsNotificationAccess
-                        ? qsTr("Notification access is off")
+                        ? qsTr("Turn on Notification access in NectarLink on your phone to see alerts here.")
                         : page.notificationsToggleOff
-                            ? qsTr("Notifications are turned off")
-                            : qsTr("No notifications yet")
-            }
-
-            Txt {
-                id: emptyBody
-                objectName: "emptyBody"
-                width: parent.width
-                horizontalAlignment: Text.AlignHCenter
-                role: "bodySmall"
-                muted: true
-                wrapMode: Text.WordWrap
-                text: page.hasAnyNotifications && page.hasActiveFilter
-                    ? qsTr("Clear the search or filter to see your notifications.")
-                    : DeviceList.count === 0
-                        ? qsTr("Pair your phone to view and dismiss notifications here.")
-                        : page.needsNotificationAccess
-                            ? qsTr("Turn on Notification access in NectarLink on your phone to see alerts here.")
-                            : page.notificationsToggleOff
-                                ? qsTr("Turn on Notifications for this phone in Settings.")
-                                : page.notificationsAvailable
-                                    ? (DeviceList.count > 1
-                                        ? qsTr("New alerts from your phones appear here as they arrive.")
-                                        : qsTr("New alerts from your phone appear here as they arrive."))
-                                    : qsTr("Connect your phone to view notifications here.")
-            }
+                            ? qsTr("Turn on Notifications for this phone in Settings.")
+                            : page.notificationsAvailable
+                                ? (DeviceList.count > 1
+                                    ? qsTr("New alerts from your phones appear here as they arrive.")
+                                    : qsTr("New alerts from your phone appear here as they arrive."))
+                                : qsTr("Connect your phone to view notifications here.")
+            offline: !page.hasAnyNotifications && !page.notificationsAvailable && page.phoneOffline
 
             LockChip {
                 anchors.horizontalCenter: parent.horizontalCenter
                 visible: !page.hasAnyNotifications && DeviceList.count > 0 && label.length > 0
+                maxWidth: 360
                 feature: page.notificationsFeature
             }
 
@@ -547,76 +517,80 @@ Item {
     }
 
     // ---- Notifications list ----
-    ScrollRail { flick: pageFlick }
-    Flickable {
-        id: pageFlick
+    // Only the rows in view are made: a phone can hold a thousand.
+    ScrollRail { flick: notificationList }
+    ListView {
+        id: notificationList
+        objectName: "notificationsRepeater"
         anchors.top: headerCol.bottom
         anchors.topMargin: 12
         anchors.bottom: parent.bottom
-        width: parent.width
-        contentHeight: listCard.height + Theme.contentPadding
+        width: headerCol.width
+        x: headerCol.x
         boundsBehavior: Flickable.StopAtBounds
         clip: true
         visible: page.visibleRowCount > 0
+        spacing: 4
+        cacheBuffer: 800
+        model: page.notificationModel
+        Accessible.role: Accessible.List
+        Accessible.name: qsTr("Notifications")
 
+        // The row at `index`, made now if it's near; null when it's far off.
+        function itemAt(index) {
+            forceLayout()
+            return itemAtIndex(index)
+        }
+
+        header: Item { width: 1; height: 8 }
+        footer: Item { width: 1; height: 8 + Theme.contentPadding }
+
+        // The card the rows sit on, scrolling with them.
         Card {
-            id: listCard
-            width: headerCol.width
-            x: headerCol.x
-            padding: 8
+            parent: notificationList.contentItem
+            z: -1
+            y: notificationList.originY
+            width: notificationList.width
+            height: Math.max(0, notificationList.contentHeight - Theme.contentPadding)
+        }
 
-            Column {
-                id: listColumn
-                objectName: "notificationsList"
-                width: parent.width
-                spacing: 4
-                Accessible.role: Accessible.List
-                Accessible.name: qsTr("Notifications")
+        displaced: Transition {
+            enabled: !Theme.reduceMotion
+            NumberAnimation { properties: "y"; duration: Theme.fadeNormal; easing.type: Easing.OutCubic }
+            // One still fading in when it's moved on finishes that too.
+            NumberAnimation { property: "opacity"; to: 1; duration: Theme.fadeNormal }
+        }
+        add: Transition {
+            enabled: !Theme.reduceMotion
+            NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.fadeNormal; easing.type: Easing.OutCubic }
+        }
 
-                move: Transition {
-                    enabled: !Theme.reduceMotion
-                    NumberAnimation { properties: "y"; duration: 220; easing.type: Easing.OutCubic }
-                }
-                add: Transition {
-                    enabled: !Theme.reduceMotion
-                    NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 200; easing.type: Easing.OutCubic }
-                }
-
-                Repeater {
-                    id: listRepeater
-                    objectName: "notificationsRepeater"
-                    model: page.notificationModel
-
-                    delegate: NotificationItem {
-                        required property int index
-                        width: listColumn.width
-                        clock: feedClock.minutes
-                        showDeviceName: DeviceList.count > 1
-                        listNavigation: true
-                        canOpenApp: page.canOpenAppFor(deviceId, app)
-                        onOpenAppRequested: Mirror.startAppFromNotification(deviceId, app, appName.length > 0 ? appName : app, key)
-                        onOptionsRequested: appSheet.openFor(app, appName, title, text)
-                        onImageClicked: (url) => imagePreviewSheet.openFor(url, title.length > 0 ? title : appName)
-                        onNavigateRequested: (delta) => page.moveFocus(index, delta)
-                        onDismissedByKey: page.focusAfterDismiss(index)
-                    }
-                }
+        delegate: NotificationItem {
+            required property int index
+            readonly property string draftKey: deviceId + "|" + key
+            x: 8
+            width: ListView.view ? ListView.view.width - 16 : 0
+            clock: feedClock.minutes
+            showDeviceName: DeviceList.count > 1
+            listNavigation: true
+            canOpenApp: page.canOpenAppFor(deviceId, app)
+            onOpenAppRequested: Mirror.startAppFromNotification(deviceId, app, appName.length > 0 ? appName : app, key)
+            onOptionsRequested: appSheet.openFor(app, appName, title, text)
+            onImageClicked: (url) => imagePreviewSheet.openFor(url, title.length > 0 ? title : appName)
+            onNavigateRequested: (delta) => page.moveFocus(index, delta)
+            onDismissedByKey: page.focusAfterDismiss(index)
+            Component.onCompleted: {
+                const draft = page.replyDrafts[draftKey]
+                if (draft === undefined)
+                    return
+                delete page.replyDrafts[draftKey]
+                replying = true
+                replyText = draft
             }
+            Component.onDestruction: if (replying && page) page.replyDrafts[draftKey] = replyText
         }
     }
 
     NotificationAppSheet { id: appSheet }
     NotificationImageSheet { id: imagePreviewSheet }
-
-    Rectangle {
-        anchors.fill: parent
-        anchors.margins: 10
-        radius: Theme.radiusLg
-        color: "transparent"
-        border.width: 2
-        border.color: Theme.primary
-        visible: opacity > 0
-        opacity: AppController.highlightTarget.startsWith("notifications:") ? 1.0 : 0.0
-        Behavior on opacity { NumberAnimation { duration: Theme.fadeFast } }
-    }
 }

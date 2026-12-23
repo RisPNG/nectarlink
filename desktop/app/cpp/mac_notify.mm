@@ -131,7 +131,7 @@ UNNotificationCategory *makeCategory(NSString *identifier, NSDictionary *json)
     if (reply) {
         [actions addObject:[UNTextInputNotificationAction actionWithIdentifier:string(reply, @"id")
                                                                          title:string(reply, @"title")
-                                                                       options:UNNotificationActionOptionNone
+                                                                       options:UNNotificationActionOptionAuthenticationRequired
                                                           textInputButtonTitle:string(reply, @"button")
                                                           textInputPlaceholder:string(reply, @"placeholder")]];
     }
@@ -143,8 +143,12 @@ UNNotificationCategory *makeCategory(NSString *identifier, NSDictionary *json)
         if (actionId.length == 0)
             continue;
         // Never brings NectarLink to the front: Answer and the rest act from the banner.
-        const UNNotificationActionOptions options
-            = flag(button, @"destructive") ? UNNotificationActionOptionDestructive : UNNotificationActionOptionNone;
+        UNNotificationActionOptions options = UNNotificationActionOptionNone;
+        if (flag(button, @"destructive"))
+            options |= UNNotificationActionOptionDestructive;
+        // On a locked Mac, macOS asks for the password first.
+        if (flag(button, @"unlock"))
+            options |= UNNotificationActionOptionAuthenticationRequired;
         [actions addObject:[UNNotificationAction actionWithIdentifier:actionId
                                                                 title:string(button, @"title")
                                                               options:options]];
@@ -209,6 +213,14 @@ UNNotificationAttachment *attachment(NSString *path)
     if (!picture)
         [files removeItemAtURL:copy error:nil];
     return picture;
+}
+
+// Deletes the copies made for a notification that was replaced or cleared
+// before macOS took them.
+void removeAttachmentCopies(UNNotificationContent *content)
+{
+    for (UNNotificationAttachment *picture in content.attachments)
+        [NSFileManager.defaultManager removeItemAtURL:picture.URL error:nil];
 }
 
 void removeWhere(NSString *device)
@@ -390,6 +402,8 @@ void nl_mac_notify_post(const char *request_json)
             }
             if (current)
                 [center() addNotificationRequest:request withCompletionHandler:nil];
+            else
+                removeAttachmentCopies(content);
         };
         if (category.length > 0)
             withCategory(category, json, add);

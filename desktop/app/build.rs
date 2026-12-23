@@ -28,17 +28,22 @@ const QML: &[&str] = &[
     "qml/MirrorWindow.qml",
     "qml/ShelfWindow.qml",
     "qml/components/AgentConfirmSheet.qml",
+    "qml/components/AgentLimits.qml",
+    "qml/components/AgentRequestLine.qml",
+    "qml/components/AgentWords.qml",
+    "qml/components/AskSheet.qml",
     "qml/components/AgentsSection.qml",
     "qml/components/AppsSheet.qml",
+    "qml/components/AutomationRuleEditor.qml",
+    "qml/components/AutomationRulePhone.qml",
     "qml/components/Avatar.qml",
     "qml/components/Badge.qml",
     "qml/components/BatteryPillText.qml",
     "qml/components/Button.qml",
     "qml/components/CallAudioTestCard.qml",
     "qml/components/CallCard.qml",
+    "qml/components/VoiceChatCard.qml",
     "qml/components/ChargeTargetPicker.qml",
-    "qml/components/CallOutputSheet.qml",
-    "qml/components/CallVolumeSlider.qml",
     "qml/components/ChatAttachment.qml",
     "qml/components/ChatNote.qml",
     "qml/components/PictureViewer.qml",
@@ -46,9 +51,11 @@ const QML: &[&str] = &[
     "qml/components/CaptionButtons.qml",
     "qml/components/CaptionHole.qml",
     "qml/components/Card.qml",
+    "qml/components/ClipboardAccessCard.qml",
     "qml/components/Chip.qml",
     "qml/components/ClipboardExcludedAppsRow.qml",
     "qml/components/ClipboardExcludedAppsSheet.qml",
+    "qml/components/ConfirmSheet.qml",
     "qml/components/ContextMenu.qml",
     "qml/components/CodeDigits.qml",
     "qml/components/CommandPalette.qml",
@@ -57,9 +64,14 @@ const QML: &[&str] = &[
     "qml/components/Divider.qml",
     "qml/components/GlassRim.qml",
     "qml/components/HdcControl.qml",
+    "qml/components/PageColumn.qml",
+    "qml/components/HeldValue.qml",
+    "qml/components/HotkeyField.qml",
+    "qml/components/ShortcutRow.qml",
     "qml/components/PageHost.qml",
     "qml/components/DoctorSheet.qml",
     "qml/components/WebShareSheet.qml",
+    "qml/components/ShareToSheet.qml",
     "qml/components/WhatsNewPanel.qml",
     "qml/components/PendingQueuePanel.qml",
     "qml/components/HistoryItem.qml",
@@ -78,10 +90,13 @@ const QML: &[&str] = &[
     "qml/components/IconButton.qml",
     "qml/components/IslandMenu.qml",
     "qml/components/ToolbarIconButton.qml",
+    "qml/components/KeyLockedPanel.qml",
     "qml/components/KeymapEditor.qml",
     "qml/components/KeymapOverlay.qml",
+    "qml/components/LanguageSheet.qml",
     "qml/components/LayerGate.qml",
     "qml/components/ListRow.qml",
+    "qml/components/LoopClock.qml",
     "qml/components/MediaTrayRows.qml",
     "qml/components/MediaHandoffToggles.qml",
     "qml/components/PhoneControlsSections.qml",
@@ -121,6 +136,7 @@ const QML: &[&str] = &[
     "qml/components/ReportSheet.qml",
     "qml/components/YourReportsSheet.qml",
     "qml/components/CrashCard.qml",
+    "qml/components/DesktopShortcutRows.qml",
     "qml/components/DeviceMenu.qml",
     "qml/components/DeviceMenuRow.qml",
     "qml/components/DevicePillBar.qml",
@@ -128,6 +144,7 @@ const QML: &[&str] = &[
     "qml/components/RailDeviceStack.qml",
     "qml/components/RailNavList.qml",
     "qml/components/RailPagesSheet.qml",
+    "qml/components/RailTip.qml",
     "qml/components/RoundedImage.qml",
     "qml/components/Segmented.qml",
     "qml/components/ScrollRail.qml",
@@ -142,6 +159,7 @@ const QML: &[&str] = &[
     "qml/components/DiscordPresenceRow.qml",
     "qml/components/DiscordPrompt.qml",
     "qml/components/StatusDot.qml",
+    "qml/components/BatteryMark.qml",
     "qml/components/Toast.qml",
     "qml/components/Toggle.qml",
     "qml/components/MotionSpring.qml",
@@ -152,6 +170,13 @@ const QML: &[&str] = &[
     "qml/components/SwitchBar.qml",
     "qml/components/Txt.qml",
     "qml/components/FeatureDeviceCards.qml",
+    "qml/components/EmptyState.qml",
+    "qml/components/FirstPhoneSharing.qml",
+    "qml/components/Field.qml",
+    "qml/components/FieldArea.qml",
+    "qml/components/FilePicker.qml",
+    "qml/components/FolderPicker.qml",
+    "qml/components/FocusRing.qml",
     "qml/components/FoldHeader.qml",
     "qml/components/PermissionsSection.qml",
     "qml/components/RelatedLink.qml",
@@ -163,6 +188,117 @@ const QML: &[&str] = &[
     "qml/components/OnDemand.qml",
     "qml/components/StatusChip.qml",
     "qml/components/UnlockExtra.qml",
+    "qml/components/DeckEditorSheet.qml",
+    "qml/components/DeckHeaderCard.qml",
+    "qml/components/DeckKeyField.qml",
+    "qml/components/DeckPageNameSheet.qml",
+    "qml/components/DeckPageTabs.qml",
+    "qml/components/DeckResetSheet.qml",
+    "qml/components/DeckTileGrid.qml",
+    "qml/components/MainArtworkAmbient.qml",
+    "qml/components/MainContinuityPasteSheet.qml",
+    "qml/components/MainPcAudioPromptSheet.qml",
+    "qml/components/MainPcMirrorPromptSheet.qml",
+    "qml/components/MainRemotePromptSheet.qml",
+    "qml/components/MainRingingSheet.qml",
+    "qml/components/MainTopBar.qml",
+    "qml/components/NowPlayingChips.qml",
+    "qml/components/NowPlayingExpandedControls.qml",
+    "qml/components/NowPlayingHeader.qml",
+    "qml/components/NowPlayingOtherPlayers.qml",
+    "qml/components/NowPlayingProgress.qml",
+    "qml/components/NowPlayingSourceDots.qml",
+    "qml/components/NowPlayingTrack.qml",
+    "qml/components/PhoneFilesHeads.qml",
+    "qml/components/PhoneFilesJobBar.qml",
+    "qml/components/PhoneFilesListArea.qml",
+    "qml/components/PhoneFilesNameSheet.qml",
+    "qml/components/PhoneFilesToolbar.qml",
+    "qml/components/WalkthroughDoneStep.qml",
+    "qml/components/WalkthroughInstallStep.qml",
+    "qml/components/WalkthroughOptionalStep.qml",
+    "qml/components/WalkthroughPairStep.qml",
+    "qml/components/WalkthroughPrivacyStep.qml",
+    "qml/components/WalkthroughShareStep.qml",
+    "qml/components/WalkthroughStage.qml",
+    "qml/components/WalkthroughWelcomeStep.qml",
+    "qml/components/IslandCompactView.qml",
+    "qml/components/IslandExpandedView.qml",
+    "qml/components/MessagesAttachMenu.qml",
+    "qml/components/MessagesBubble.qml",
+    "qml/components/MessagesChatHeader.qml",
+    "qml/components/MessagesComposer.qml",
+    "qml/components/MessagesContactSuggestions.qml",
+    "qml/components/MessagesDeleteSheet.qml",
+    "qml/components/MessagesImagePreviewSheet.qml",
+    "qml/components/MessagesThreadRow.qml",
+    "qml/components/MirrorHintBanner.qml",
+    "qml/components/MirrorKeymapWarning.qml",
+    "qml/components/MirrorNavPill.qml",
+    "qml/components/MirrorNoticePill.qml",
+    "qml/components/MirrorStatusOverlay.qml",
+    "qml/components/MirrorToolbarMenu.qml",
+    "qml/components/PhotosAlbumRow.qml",
+    "qml/components/PhotosDeleteSheet.qml",
+    "qml/components/PhotosMoveSheet.qml",
+    "qml/components/PhotosPhotoTile.qml",
+    "qml/components/PhotosToolbarActions.qml",
+    "qml/components/PhotosTransferCard.qml",
+    "qml/components/ProgressBar.qml",
+    "qml/components/PhotosViewerStage.qml",
+    "qml/components/ShelfClearSheet.qml",
+    "qml/components/ShelfDropBanner.qml",
+    "qml/components/ShelfEditSheet.qml",
+    "qml/components/ShelfPickerSearch.qml",
+    "qml/components/SettingsDevicesSection.qml",
+    "qml/components/SettingsPermissionsSection.qml",
+    "qml/components/SettingsInstallPhoneSection.qml",
+    "qml/components/SettingsCallsSection.qml",
+    "qml/components/SettingsMessagesSection.qml",
+    "qml/components/SettingsNotificationsSection.qml",
+    "qml/components/SettingsPhotosSection.qml",
+    "qml/components/SettingsFilesSection.qml",
+    "qml/components/SettingsClipboardSection.qml",
+    "qml/components/SettingsScreenSection.qml",
+    "qml/components/SettingsCameraSection.qml",
+    "qml/components/SettingsSoundSection.qml",
+    "qml/components/SettingsSpeakerBoostRow.qml",
+    "qml/components/SettingsControlSection.qml",
+    "qml/components/SettingsLockWakeSection.qml",
+    "qml/components/SettingsAppearanceSection.qml",
+    "qml/components/SettingsGeneralSection.qml",
+    "qml/components/SettingsShortcutsSection.qml",
+    "qml/components/SettingsAgentsSection.qml",
+    "qml/components/SettingsStorageSection.qml",
+    "qml/components/SettingsConnectionSection.qml",
+    "qml/components/SettingsUpdatesSection.qml",
+    "qml/components/SettingsHelpSection.qml",
+    "qml/components/HomeActionTile.qml",
+    "qml/components/HomeToggleSlider.qml",
+    "qml/components/HomeSoundLevels.qml",
+    "qml/components/HomeTransferRows.qml",
+    "qml/components/HomeLocalSendPeers.qml",
+    "qml/components/HomeWhatsNewCard.qml",
+    "qml/components/HomeHiveInviteCard.qml",
+    "qml/components/HomeNoPhoneCard.qml",
+    "qml/components/HomeStandaloneTransfersCard.qml",
+    "qml/components/HomeCallCard.qml",
+    "qml/components/HomeWebcamCard.qml",
+    "qml/components/HomeTransfersCard.qml",
+    "qml/components/HomeDeviceCard.qml",
+    "qml/components/HomePhoneControlsCard.qml",
+    "qml/components/HomeNowPlayingCard.qml",
+    "qml/components/HomeQuickActionsCard.qml",
+    "qml/components/HomeLocalSendCard.qml",
+    "qml/components/HomeTypeOnPhoneCard.qml",
+    "qml/components/HomeNotificationsCard.qml",
+    "qml/components/HomeChatCard.qml",
+    "qml/components/HomeTimelineCard.qml",
+    "qml/components/HomeEmptyState.qml",
+    "qml/components/HomeNicknameSheet.qml",
+    "qml/components/HomeUnencryptedSheet.qml",
+    "qml/components/HomeHistorySheet.qml",
+    "qml/components/HomeClipboardSheet.qml",
     "qml/pages/AppsPage.qml",
     "qml/pages/CallsPage.qml",
     "qml/pages/ChatPage.qml",
@@ -187,6 +323,7 @@ const QML: &[&str] = &[
 const QML_SINGLETONS: &[&str] = &[
     "qml/Tokens.qml",
     "qml/Theme.qml",
+    "qml/Format.qml",
     "qml/Icons.qml",
     "qml/StrokeIcons.qml",
     "qml/Links.qml",
@@ -205,11 +342,23 @@ const FONTS: &[&str] = &[
 ];
 const ICON_FONT: &str = "icons/MaterialSymbolsRounded-NL.ttf";
 
+/// Cargo watches some of the files this script writes, because resource lists
+/// name them. A file newer than the script's run makes the next build start
+/// over, C++ included, so what is written here gets an old date. What goes
+/// into it is watched itself.
 fn write_if_changed(path: &Path, content: impl AsRef<[u8]>) {
     let bytes = content.as_ref();
     if fs::read(path).ok().as_deref() != Some(bytes) {
         fs::write(path, bytes).unwrap_or_else(|e| panic!("write {}: {e}", path.display()));
     }
+    date_back(path);
+}
+
+/// Dates a generated file 2000-01-01, see [`write_if_changed`]. Without it
+/// the build still works, only slower.
+fn date_back(path: &Path) {
+    let old = std::time::UNIX_EPOCH + std::time::Duration::from_secs(946_684_800);
+    let _ = fs::File::options().write(true).open(path).and_then(|f| f.set_modified(old));
 }
 
 /// Writes a resource file listing the fonts (they live outside this crate,
@@ -337,6 +486,9 @@ fn shaders_qrc() -> PathBuf {
             .arg(&source)
             .status()
             .is_ok_and(|s| s.success());
+        if compiled {
+            date_back(&built);
+        }
         let path = if compiled { built } else { committed };
         let path = path.display().to_string().replace('\\', "/");
         qrc.push_str(&format!("    <file alias=\"{shader}.qsb\">{path}</file>\n"));
@@ -353,16 +505,9 @@ fn windows_resources() {
     let out = PathBuf::from(std::env::var_os("OUT_DIR").expect("OUT_DIR"));
     let ico = out.join("nectarlink.ico");
     write_if_changed(&ico, icon_file());
-    let mut version = std::env::var("CARGO_PKG_VERSION").expect("version");
-    let build = include_str!("../../distribution.properties")
-        .lines()
-        .find_map(|s| s.strip_prefix("build="))
-        .expect("distribution build");
-    if build != "0" {
-        version.push_str(&format!("+build.{build}"));
-    }
+    let version = std::env::var("CARGO_PKG_VERSION").expect("version");
     let numbers: Vec<&str> = version.split(['.', '-', '+']).take(3).collect();
-    let numeric = format!("{},{build}", numbers.join(","));
+    let numeric = format!("{},0", numbers.join(","));
     // No #include: numeric constants keep rc.exe off the SDK headers.
     // IDI_ICON1 is the name Qt looks for to give its windows their class icon. With
     // any other, they get the generic one, and the taskbar can show that at launch.
@@ -409,7 +554,7 @@ fn find_lrelease() -> Option<PathBuf> {
             return Some(p);
         }
     }
-    // Next to qmake, or in the Qt that install-qt-action and aqt set up.
+    // Next to qmake, or in the Qt that aqt set up (CI too).
     let qt_bins = [
         std::env::var_os("QMAKE").map(PathBuf::from).and_then(|q| q.parent().map(Path::to_path_buf)),
         std::env::var_os("QT_ROOT_DIR").map(|root| PathBuf::from(root).join("bin")),
@@ -763,11 +908,39 @@ fn main() {
     if fs::read_to_string(&layer_shell_hdr).ok().as_deref() != Some(&layer_shell_cfg) {
         fs::write(&layer_shell_hdr, layer_shell_cfg).expect("write nl_layer_shell_config.h");
     }
+    // Loading the app's QML from a folder (`--qml-from`, debug builds only):
+    // compiled into the C++ only when the target has debug assertions, the
+    // same switch as the Rust side's `#[cfg(debug_assertions)]`. It is read
+    // from Cargo's target cfg, never this script's own `cfg!(debug_assertions)`,
+    // and not from `NDEBUG`, which cc never defines.
+    let dev_qml = std::env::var_os("CARGO_CFG_DEBUG_ASSERTIONS").is_some();
+    write_if_changed(
+        &out_dir.join("nl_dev_qml_config.h"),
+        format!("#pragma once\n#define NECTARLINK_DEV_QML {}\n", u8::from(dev_qml)),
+    );
+
+    // Before the early return below: Clippy has to see the code behind it.
+    if layer_shell.is_some() {
+        println!("cargo::rustc-cfg=linux_layer_shell");
+    }
+
+    // Nothing links in a lint, so it doesn't need the C++, which is most of
+    // this script's time. cargo-clippy sets CLIPPY_ARGS; for a `cargo check`,
+    // set NECTARLINK_LINT_ONLY. Watched, so a real build that finds a lint's
+    // output runs the script again.
+    println!("cargo::rerun-if-env-changed=CLIPPY_ARGS");
+    println!("cargo::rerun-if-env-changed=NECTARLINK_LINT_ONLY");
+    if std::env::var_os("CLIPPY_ARGS").is_some() || std::env::var_os("NECTARLINK_LINT_ONLY").is_some() {
+        return;
+    }
 
     let module = QmlModule::new("app.nectarlink")
         .qml_files(QML.iter().map(|f| QmlFile::from(*f)))
         .qml_files(QML_SINGLETONS.iter().map(|f| QmlFile::from(*f).singleton(true)));
-    let mut builder = CxxQtBuilder::new_qml_module(module).qt_module("Quick");
+    // Without a header root, cxx-qt-build doesn't watch this whole folder, which
+    // made every Rust edit run this script again. Our headers are all in `cpp`.
+    let mut builder = CxxQtBuilder::new_qml_module(module).crate_include_root(None).qt_module("Quick");
+    println!("cargo::rerun-if-changed=cpp");
     if matches!(std::env::var("CARGO_CFG_TARGET_OS").as_deref(), Ok("linux" | "macos")) {
         builder = builder.qt_module("Widgets");
     }
@@ -794,6 +967,18 @@ fn main() {
     builder
         .cpp_files([
             "cpp/app_helpers.cpp",
+            "cpp/app_helpers_internal.h",
+            "cpp/frame_log.cpp",
+            "cpp/animation_pacer.cpp",
+            "cpp/title_bar.cpp",
+            "cpp/drag_guard.cpp",
+            "cpp/i18n_helpers.cpp",
+            "cpp/mac_helpers.cpp",
+            "cpp/unix_event_loop.cpp",
+            "cpp/linux_layer_shell.cpp",
+            "cpp/linux_media_tray.cpp",
+            "cpp/quit_watch.cpp",
+            "cpp/closing_click.cpp",
             "cpp/input_region.h",
             "cpp/input_region.cpp",
             "cpp/native_window.h",
@@ -806,10 +991,19 @@ fn main() {
         .files([
             "src/bridge/native.rs",
             "src/bridge/app.rs",
+            "src/bridge/clipboard_overlays.rs",
+            "src/bridge/home_discovery.rs",
+            "src/bridge/prompts.rs",
+            "src/bridge/diagnostics.rs",
+            "src/bridge/appearance.rs",
+            "src/bridge/updater.rs",
             "src/bridge/agents.rs",
             "src/bridge/calls.rs",
             "src/bridge/chat.rs",
+            "src/bridge/clipboard_history.rs",
+            "src/bridge/contacts_backup.rs",
             "src/bridge/devices.rs",
+            "src/bridge/folder_sync.rs",
             "src/bridge/history.rs",
             "src/bridge/keymap.rs",
             "src/bridge/media.rs",
@@ -817,6 +1011,7 @@ fn main() {
             "src/bridge/mirror.rs",
             "src/bridge/mirror_drag.rs",
             "src/bridge/notifications.rs",
+            "src/bridge/palette_results.rs",
             "src/bridge/pairing.rs",
             "src/bridge/phone_files.rs",
             "src/bridge/phone_install.rs",
@@ -828,6 +1023,8 @@ fn main() {
             "src/bridge/prefs.rs",
             "src/bridge/report.rs",
             "src/bridge/setup.rs",
+            "src/bridge/share_to.rs",
+            "src/bridge/shelf_items.rs",
             "src/bridge/texts_backup.rs",
             "src/bridge/timeline.rs",
             "src/bridge/transfers.rs",
@@ -873,7 +1070,6 @@ fn main() {
         println!("cargo:rustc-link-lib=Qt6Quick");
         println!("cargo:rustc-link-lib=Qt6Widgets");
         if let Some((_, ref lib_dir)) = layer_shell {
-            println!("cargo::rustc-cfg=linux_layer_shell");
             let std_lib_dirs = [
                 "/usr/lib",
                 "/usr/lib64",
@@ -893,13 +1089,18 @@ fn main() {
         build_macos_audio_loopback();
         build_macos_contacts();
         build_macos_share();
+        build_macos_trash();
         build_macos_window();
+        build_macos_system();
         build_macos_status_item();
         build_macos_notify();
         build_macos_beacon();
         build_macos_sysext();
         build_macos_vcam();
+        println!("cargo:rustc-link-lib=framework=Accelerate");
         println!("cargo:rustc-link-lib=framework=AppKit");
+        println!("cargo:rustc-link-lib=framework=Carbon");
+        println!("cargo:rustc-link-lib=framework=Network");
         println!("cargo:rustc-link-lib=framework=Security");
         println!("cargo:rustc-link-lib=framework=SystemExtensions");
         println!("cargo:rustc-link-lib=framework=CoreGraphics");
@@ -918,6 +1119,18 @@ fn main() {
     }
     println!("cargo:rerun-if-changed=cpp/app_helpers.h");
     println!("cargo:rerun-if-changed=cpp/app_helpers.cpp");
+    println!("cargo:rerun-if-changed=cpp/app_helpers_internal.h");
+    println!("cargo:rerun-if-changed=cpp/frame_log.cpp");
+    println!("cargo:rerun-if-changed=cpp/animation_pacer.cpp");
+    println!("cargo:rerun-if-changed=cpp/title_bar.cpp");
+    println!("cargo:rerun-if-changed=cpp/drag_guard.cpp");
+    println!("cargo:rerun-if-changed=cpp/i18n_helpers.cpp");
+    println!("cargo:rerun-if-changed=cpp/mac_helpers.cpp");
+    println!("cargo:rerun-if-changed=cpp/unix_event_loop.cpp");
+    println!("cargo:rerun-if-changed=cpp/linux_layer_shell.cpp");
+    println!("cargo:rerun-if-changed=cpp/linux_media_tray.cpp");
+    println!("cargo:rerun-if-changed=cpp/quit_watch.cpp");
+    println!("cargo:rerun-if-changed=cpp/closing_click.cpp");
     println!("cargo:rerun-if-changed=cpp/frame_stats.h");
     println!("cargo:rerun-if-changed=cpp/input_region.h");
     println!("cargo:rerun-if-changed=cpp/input_region.cpp");
@@ -958,6 +1171,24 @@ fn build_macos_share() {
         .flag("-fobjc-arc")
         .flag("-std=c++17")
         .compile("nectarlink_mac_share");
+}
+
+fn build_macos_system() {
+    println!("cargo::rerun-if-changed=cpp/mac_system.mm");
+    cc::Build::new()
+        .file("cpp/mac_system.mm")
+        .flag("-fobjc-arc")
+        .flag("-std=c++17")
+        .compile("nectarlink_mac_system");
+}
+
+fn build_macos_trash() {
+    println!("cargo::rerun-if-changed=cpp/mac_trash.mm");
+    cc::Build::new()
+        .file("cpp/mac_trash.mm")
+        .flag("-fobjc-arc")
+        .flag("-std=c++17")
+        .compile("nectarlink_mac_trash");
 }
 
 fn build_macos_window() {

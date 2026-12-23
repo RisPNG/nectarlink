@@ -4,6 +4,7 @@ package app.nectarlink.android.ui.theme
 import androidx.compose.ui.graphics.Color
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -64,7 +65,11 @@ class HiveAmoledThemeTest {
     }
 
     @Test
-    fun `the big honey card is deep honey`() {
-        assertEquals(Color(0xFF261806), HIVE_AMOLED_HERO)
+    fun theCombRestsOnlyWhereAPulseEnded() {
+        assertNull(combRest(1f, 1.03f))
+        val rest = combRest(4.48f, 4.51f)!!
+        assertEquals(4.49f, rest, 0.001f)
+        // It goes on from there, without stopping at the same pulse again.
+        assertNull(combRest(rest, rest + 0.005f))
     }
 }

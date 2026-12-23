@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import app.nectarlink.android.ui.kit.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -43,7 +43,6 @@ import app.nectarlink.android.clipboard.PhoneClipboard
 import app.nectarlink.android.companion.PcCompanion
 import app.nectarlink.android.core.ReconnectPolicy
 import app.nectarlink.android.files.TransferNotifications
-import app.nectarlink.android.mirror.PhoneSoundPlayback
 import app.nectarlink.android.mirror.SoftKeyboardHider
 import app.nectarlink.android.notifications.BatteryLimits
 import app.nectarlink.android.photos.RecentPhotos
@@ -52,7 +51,8 @@ import app.nectarlink.android.ui.rememberScreenFrameRates
 import app.nectarlink.android.ui.remote.GamepadPrefs
 import app.nectarlink.android.ui.remote.PcPenPrefs
 import app.nectarlink.android.ui.icons.NectarIcons
-import app.nectarlink.android.ui.launchDisclosed
+import app.nectarlink.android.ui.PermissionPrompts
+import app.nectarlink.android.ui.askDisclosed
 import app.nectarlink.services.client.NectarlinkServiceContract
 
 /** A page of Settings, by what it is: a section, a device, or a page of its own. */
@@ -239,11 +239,8 @@ private fun ClipboardPage(env: SettingsEnv) {
 private fun SettingsCardScope.ScreenshotsRow(env: SettingsEnv) {
     val context = LocalContext.current
     var enabled by remember { mutableStateOf(PhoneClipboard.screenshotSyncSince(context) != Long.MAX_VALUE) }
-    var hasAccess by remember(env.state.photoAccess, env.state.photoPartialAccess) { mutableStateOf(RecentPhotos.hasImageAccess(context)) }
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        hasAccess = RecentPhotos.hasImageAccess(context)
-        env.onAccessChanged()
-    }
+    val answers by PermissionPrompts.answers.collectAsStateWithLifecycle()
+    val hasAccess = remember(env.state.photoAccess, env.state.photoPartialAccess, answers) { RecentPhotos.hasImageAccess(context) }
     SwitchRow(
         key = SettingRow.CLIP_SCREENSHOTS.key,
         title = stringResource(R.string.settings_clipboard_screenshots),
@@ -252,12 +249,12 @@ private fun SettingsCardScope.ScreenshotsRow(env: SettingsEnv) {
         onCheckedChange = {
             enabled = it
             PhoneClipboard.setScreenshotSync(context, it)
-            if (it && !hasAccess) ask.launchDisclosed(context, RecentPhotos.imagePermissions)
+            if (it && !hasAccess) askDisclosed(context, RecentPhotos.imagePermissions)
         },
         note = if (enabled && !hasAccess) {
             {
                 NeedsPermissionLine(stringResource(R.string.settings_needs_photos))
-                TextButton(onClick = { ask.launchDisclosed(context, RecentPhotos.imagePermissions) }) {
+                TextButton(onClick = { askDisclosed(context, RecentPhotos.imagePermissions) }) {
                     Text(stringResource(R.string.action_allow))
                 }
             }
@@ -463,17 +460,6 @@ private fun SoundPage(env: SettingsEnv) {
             checked = env.pauseMediaOnPcSoundStop,
             onCheckedChange = env.onSetPauseMediaOnPcSoundStop,
         )
-        if (env.rowContext.phonePlayback) {
-            val context = LocalContext.current
-            val keepOnPhone by PhoneSoundPlayback.state(context).collectAsStateWithLifecycle()
-            SwitchRow(
-                key = SettingRow.KEEP_PHONE_SOUND.key,
-                title = stringResource(R.string.settings_phone_sound_keep_on_phone),
-                hint = stringResource(R.string.settings_phone_sound_keep_on_phone_hint),
-                checked = keepOnPhone,
-                onCheckedChange = { PhoneSoundPlayback.setKeepOnPhone(context, it) },
-            )
-        }
         // #321: more buffer survives a busy Wi-Fi, less is closer to live.
         SegmentRow(
             key = SettingRow.SOUND_BUFFER.key,

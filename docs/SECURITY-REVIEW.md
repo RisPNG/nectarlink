@@ -36,14 +36,14 @@ This is a review by the project, not an independent audit. It says what the code
 
 **Controls:**
 
-1. **Short authentication string.** Both sides commit to 128-bit nonces first (`pair.commit` with `SHA-256(nA)`, then `pair.nonce`, then `pair.reveal`). The code is `uint32(HMAC-SHA256(nA || nB, "nectarlink-sas-v0" || idA || idB)[0..4]) mod 1,000,000` (`sas_code`). A man in the middle has a different key from the real device, so it changes `idA` or `idB`, and the commitment stops it choosing a nonce after seeing the other side's. It has a one-in-a-million chance of matching codes.
-2. **One-time secret.** The QR secret is 128 random bits. It expires after 5 minutes (`PAIRING_TTL`) and is dropped after 5 failed attempts (`MAX_FAILED_ATTEMPTS`). The proof is `HMAC-SHA256(S, "nectarlink-pair-v0" || joining_id || host_id)`, checked in constant time.
-3. **A link from outside the app never pairs by itself.** The phone asks first and names the PC.
+1. **Short authentication string.** Both sides commit to 128-bit nonces first (`pair.commit` with `SHA-256(nA)`, then `pair.nonce`, then `pair.reveal`). The code is `uint32(HMAC-SHA256(nA || nB, "nectarlink-sas-v0" || idA || idB)[0..4]) mod 1,000,000` (`sas_code`). A man in the middle has a different key from the real device, so it changes `idA` or `idB`, and the commitment stops it choosing a nonce after seeing the other side's. It has a one-in-a-million chance of matching codes for each comparison; pairing mode ends after 5 failed comparisons with one device or 10 in all, and takes no more nearby requests after 3 that stop before the code is shown.
+2. **One-time secret.** The QR secret is 128 random bits. It expires after 5 minutes (`PAIRING_TTL`) and wrong proofs don't end pairing mode. The proof is `HMAC-SHA256(S, "nectarlink-pair-v0" || joining_id || host_id)`, checked in constant time.
+3. **A link from outside the app never pairs by itself.** The phone asks first, then both devices show a code to compare, as in nearby pairing.
 4. **Consent on USB.** An unpaired phone on a USB cable starts the same 6-digit ceremony, confirmed on both devices. Android emulators don't start it on their own (`auto_pairs`). The tunnel only carries QUIC packets, so encryption and authentication don't depend on the cable. A tunnel that stops answering is closed and reopened (`TUNNEL_SILENCE_LIMIT`).
 5. **ADB serials.** `is_serial_allowed` rejects malformed serials in everything that talks to `adb`, and `NECTARLINK_ADB_ONLY_SERIAL` limits a build to one device for testing.
 6. **Frame cap.** `read_frame` rejects a length over 1 MiB before allocating.
 7. **Per-device toggles.** See Surface 8 and the security model.
-8. **Sealed data at rest.** `identity.key`, the clipboard vault (`clipboard_history.enc`, `clipboard_images/*.enc`) and queued clips, images, links and task alerts in `send_queue` (`QueueSeal`, including their titles) go through the platform `KeyProtector`: DPAPI on Windows, the login Keychain (AES-256-GCM) on macOS, Android Keystore AES-256-GCM on Android, and none on Linux (see above).
+8. **Sealed data at rest.** The clipboard vault (`clipboard_history.enc`, `clipboard_images/*.enc`) and queued clips, images, links and task alerts in `send_queue` (`QueueSeal`, including their titles) are sealed with random AES-256-GCM keys (`clipboard_history.key`, `send_queue.key`). Those keys and `identity.key` go through the platform `KeyProtector`: DPAPI on Windows, the login Keychain (AES-256-GCM) on macOS, Android Keystore AES-256-GCM on Android, and none on Linux (see above).
 
 **Reported and fixed:** a private report pointed out that queued clips were plain text in SQLite and survived clearing, and that turning off Connect over mobile data left internet services running until restart. Both were real. Queued content is now sealed, older rows are sealed at startup, `secure_delete` is on, clearing removes it, and it's removed at its deadline. The switch now applies while running, with the one limit above.
 
@@ -132,6 +132,8 @@ Anything running as your user can read `api-token.json`, so this API doesn't sep
 
 **Linux:** the camera is a `v4l2loopback` device. Any local program allowed to open that device can read or write it, as with any V4L2 camera.
 
+**macOS:** the app writes frames to the camera extension's input stream through CoreMediaIO. macOS lets a program reach it only once the user has allowed it to use the camera; any such program can write frames too. The extension checks each frame's format and size before it reads it.
+
 ---
 
 ## Surface 7: Phone storage and PC folders
@@ -148,7 +150,7 @@ Anything running as your user can read `api-token.json`, so this API doesn't sep
 4. **Linux mount.** The FUSE mount at `~/Nectarlink/<Phone name>` uses `nosuid,nodev,default_permissions` and only your user can reach it.
 5. **Toggles.** Storage needs the `storage` toggle (off by default). Over a relay it also needs `remote_files` (off by default).
 6. **Photos.** A paired PC with the `photos` toggle on can move photos to the phone's trash (`photos.delete`), without a prompt on the phone, when the phone has All files access. It can't delete anything for good.
-7. **PC folders on the phone.** `pc_storage.rs` exposes only `Downloads`, `Documents`, `Desktop` and `Pictures`, only when **share_pc_storage** is turned on, and rejects `.` and `..` segments.
+7. **PC folders on the phone.** `pc_storage.rs` exposes only `Downloads`, `Documents`, `Desktop` and `Pictures`, only when **share_pc_storage** is turned on, only to devices whose `pc_folders` toggle is on (off by default), and rejects `.` and `..` segments. The folders are read only: a PC doesn't offer `storage.write`, and refuses writing, new folders, renaming and deleting.
 
 ---
 

@@ -39,6 +39,7 @@ exceptions = [
     { crate = "nectarlink-cli", allow = ["GPL-3.0-or-later"] },
     { crate = "nectarlink-mcp", allow = ["GPL-3.0-or-later"] },
     { crate = "nectarlink-desktop", allow = ["GPL-3.0-or-later"] },
+    { crate = "nectarlink-desktop-logic", allow = ["GPL-3.0-or-later"] },
     { crate = "nectarlink-vcam", allow = ["GPL-3.0-or-later"] },
     { crate = "nectarlink-credprov", allow = ["GPL-3.0-or-later"] },
     { crate = "nectarlink-shellmenu", allow = ["GPL-3.0-or-later"] },
@@ -48,7 +49,8 @@ exceptions = [
 ]
 
 [bans]
-multiple-versions = "allow"
+# Listed, not refused: most come with iroh and Windows' crates.
+multiple-versions = "warn"
 wildcards = "deny"
 allow-wildcard-paths = true
 

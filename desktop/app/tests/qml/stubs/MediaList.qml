@@ -6,7 +6,6 @@ import QtQuick
 ListModel {
     property int revision: 0
     property bool updating: false
-    property string activeArt: ""
     property string activeColors: ""
     property string playOnPhoneName: ""
     property bool canPlayOnPhone: false
@@ -93,10 +92,6 @@ ListModel {
 
     function phoneSoundState(device) { return phoneSoundStates[device] || "off" }
     function phoneSoundVolume() { return 100 }
-    function phoneSoundOutputs() { return "[]" }
-    function phoneAppRoutingAvailable(device) { return false }
-    function phoneAppOutputLimit() { return 8 }
-    function phoneSoundCapture(device) { return "" }
     function setPlayOnPhone(on) { lastPlayOnPhone = on }
     function setPhoneSound(device, on) { lastPhoneSound = { device: device, on: on } }
     function setPhoneSoundVolume(level, done) {}

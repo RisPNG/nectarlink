@@ -3,17 +3,18 @@ package app.nectarlink.android.ui.home
 
 import android.content.Context
 import app.nectarlink.android.core.CoreState
-import app.nectarlink.services.client.NectarlinkServiceContract
 
 /**
  * Home's "Permissions & setup" card: what it lists, and whether it shows after the user
- * hid it. Hiding remembers everything the card listed at that moment; the card comes back
- * only when something it hasn't listed before needs setting up. Settings › Power and permissions
+ * hid it. Hiding remembers what the card asked for at that moment; the card comes back
+ * only when something it hasn't asked for before is needed. Settings › Power and permissions
  * always lists everything.
  */
 internal object HomeSetupPrompt {
     const val APPS = "apps"
     const val BACKGROUND = "background"
+    /** Unrestricted, and the phone still closes the app: the maker's own setting. */
+    const val CLOSED = "closed"
     const val NOTIFICATIONS = "notifications"
     const val CLIPBOARD = "clipboard"
     const val CONTROL = "control"
@@ -28,29 +29,45 @@ internal object HomeSetupPrompt {
      * What the card still lists. [appsShared]: whether paired PCs may get the installed apps
      * list (always outside the Play build, where it has its own disclosure).
      */
-    fun missing(state: CoreState, appsShared: Boolean = true): Set<String> = buildSet {
+    fun missing(access: HomeAccessSlice, appsShared: Boolean = true): Set<String> = buildSet {
         if (!appsShared) add(APPS)
-        if (!state.backgroundUnrestricted) add(BACKGROUND)
-        if (!state.notificationAccess) add(NOTIFICATIONS)
-        if (!state.hasElevatedCapability(NectarlinkServiceContract.CAP_CLIPBOARD_SYNC)) add(CLIPBOARD)
+        if (!access.backgroundUnrestricted) add(BACKGROUND) else if (access.closedOften) add(CLOSED)
+        if (!access.notificationAccess) add(NOTIFICATIONS)
+        // Syncing in the background takes Elevated: not where the system can't have it.
+        if (!access.clipboardSync && access.elevatedOffered) add(CLIPBOARD)
         // Nothing to turn on where the system won't run Assist (#541).
-        if (!state.inputAccess && !state.assistBlocked &&
-            !state.hasElevatedCapability(NectarlinkServiceContract.CAP_INPUT_INJECTION)
-        ) {
+        if (!access.inputAccess && !access.assistBlocked && !access.inputInjection) {
             add(CONTROL)
         }
-        if (!state.smsAccess) add(SMS)
-        if (!state.callAccess) add(CALLS)
-        if (!state.contactsAccess) add(CONTACTS)
-        if (!state.photoAccess) add(PHOTOS)
+        if (!access.smsAccess) add(SMS)
+        if (!access.callAccess) add(CALLS)
+        if (!access.contactsAccess) add(CONTACTS)
+        if (!access.photoAccess) add(PHOTOS)
     }
 
-    /** Whether the card shows: something is missing that wasn't listed when it was hidden. */
-    fun shouldShow(missing: Set<String>, hidden: Set<String>): Boolean =
-        missing.isNotEmpty() && !hidden.containsAll(missing)
+    /**
+     * The part of [missing] the user is asked for: without these the phone can't do its everyday
+     * work with a PC. The rest is for features not everyone wants, and counts only once a paired
+     * PC asked for it ([wanted], as `perm.ask` names them). It's what Settings goes by too
+     * (`needsYou`), so the two never disagree, except on [CLOSED], which is no permission.
+     */
+    fun needed(missing: Set<String>, wanted: Set<String> = emptySet()): Set<String> =
+        missing.filterTo(LinkedHashSet()) { it in ESSENTIAL || ASKED_AS[it] in wanted }
 
-    /** What to remember when the user hides the card while it lists [missing]. */
-    fun hide(missing: Set<String>, hidden: Set<String>): Set<String> = hidden + missing
+    private val ESSENTIAL = setOf(APPS, BACKGROUND, CLOSED, NOTIFICATIONS)
+
+    private val ASKED_AS = mapOf(SMS to "sms", CALLS to "phone", CONTACTS to "contacts", PHOTOS to "photos")
+
+    /** [missing] for the core's whole state. */
+    fun missing(state: CoreState, appsShared: Boolean = true): Set<String> =
+        missing(homeAccessSlice(state), appsShared)
+
+    /** Whether the card shows: something is [needed] that wasn't when it was hidden. */
+    fun shouldShow(needed: Set<String>, hidden: Set<String>): Boolean =
+        needed.isNotEmpty() && !hidden.containsAll(needed)
+
+    /** What to remember when the user hides the card while it asks for [needed]. */
+    fun hide(needed: Set<String>, hidden: Set<String>): Set<String> = hidden + needed
 
     fun loadHidden(context: Context): Set<String> =
         prefs(context).getStringSet(KEY_HIDDEN, emptySet()).orEmpty().toSet()

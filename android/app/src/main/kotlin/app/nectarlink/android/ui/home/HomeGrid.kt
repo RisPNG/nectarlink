@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.nectarlink.android.ui.home
 
-import android.net.Uri
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
@@ -24,29 +22,31 @@ import androidx.compose.ui.unit.dp
 import app.nectarlink.android.R
 import app.nectarlink.android.ui.icons.NectarIconSize
 import app.nectarlink.android.ui.icons.NectarIcons
-import app.nectarlink.android.core.CoreState
 import app.nectarlink.android.core.Device
 import app.nectarlink.android.mirror.MirrorSession
 import app.nectarlink.android.ui.guide.GuideHighlightTarget
+import app.nectarlink.android.ui.theme.Motion
 import app.nectarlink.core.MediaAction
 
 /**
- * Single-lane customizable Home grid (phase 1) emitting cards lazily with stable keys and
- * smooth spring placement animations (`tokens.json` standard spring: stiffness 380, damping 30)
- * that degrade cleanly to 120 ms fades when Android's Remove animations is active.
- *
- * Structured around [HomeLayoutRules.visibleReadingOrder] so phase 2 drag and phase 3
- * multi-lane layouts on foldables/tablets build directly on top without rework.
+ * Home's cards in the order their owner gave them ([HomeLayoutRules.visibleReadingOrder]), each
+ * with a key of its own so it keeps its state when it moves. A wide screen shows the same one
+ * column, no wider than a page.
  */
 internal fun LazyListScope.homeCardsList(
     device: Device,
     kind: HomeDeviceKind,
     layout: HomeLayout,
     autoHiddenIds: Set<String>,
-    state: CoreState,
+    ui: HomeUiState,
+    /** Transfers, the send queue and what plays: read only inside their rows, header buttons and card. */
+    live: HomeLiveState,
     editing: Boolean,
-    reducedMotion: Boolean,
-    mediaEntries: List<MediaEntry>,
+    /**
+     * Cards slide to a new place only while one is moved, hidden or shown. When a card folds or
+     * opens, those under it move with its edge: a spring of their own would leave a hole.
+     */
+    slides: Boolean,
     soundPcs: List<PcSound>,
     soundOnPcId: String?,
     soundOnPcName: String?,
@@ -66,28 +66,14 @@ internal fun LazyListScope.homeCardsList(
     onResetLayout: () -> Unit,
     onWake: (String) -> Unit,
     onSetReconnect: (String, Boolean) -> Unit,
-    onRemote: (String) -> Unit,
-    onDeck: (String) -> Unit,
-    onDesk: (String) -> Unit,
-    onWebcam: (String) -> Unit,
-    onSendFiles: (String, List<Uri>) -> Unit,
-    onSendFolder: (String, Uri) -> Unit,
-    onBrowsePcFiles: (String) -> Unit,
-    onChat: (String) -> Unit,
+    pcActions: PcActions,
     onSetPcAudio: (String, Int?, Boolean?) -> Unit,
     onPhoneSoundOnPc: (String) -> Unit,
     onStopSound: () -> Unit,
     onToggleMic: (Boolean) -> Unit,
     onSetPcRadio: (String, Boolean?, Boolean?) -> Unit,
-    onRecord: (String) -> Unit,
-    onRing: (String, Boolean) -> Unit,
-    onUnlock: (String) -> Unit,
-    onPower: (String, Boolean) -> Unit,
-    onHibernate: (String) -> Unit,
-    onShutdown: (String) -> Unit,
-    onRestart: (String) -> Unit,
-    onScreenOff: (String) -> Unit,
     onRefreshLocalSend: () -> Unit,
+    onAllowUnencryptedLocalSend: (String) -> Unit,
     onOpenClipboardHistory: () -> Unit,
     onOpenTimeline: () -> Unit,
     onPcMediaCommand: (pc: String, player: String, action: MediaAction, position: ULong?) -> Unit,
@@ -117,7 +103,7 @@ internal fun LazyListScope.homeCardsList(
 
     val cardItem: @Composable LazyItemScope.(index: Int, entry: HomeCardEntry) -> Unit = cardItem@{ index, entry ->
         val spec = HomeLayoutRules.specFor(kind, entry.id) ?: return@cardItem
-        val queued = if (entry.id == HomeCardIds.SEND_QUEUE) sendQueueCardItems(state.sendQueue).size else 0
+        val queued = if (entry.id == HomeCardIds.SEND_QUEUE) ui.queue.cardCount else 0
         val title = if (queued > 0) {
             stringResource(R.string.send_queue_title_count, queued)
         } else {
@@ -129,23 +115,15 @@ internal fun LazyListScope.homeCardsList(
         val canMoveDown = editing && HomeLayoutRules.canMoveStep(layout, entry.id, +1, visibleLanes = 1, autoHiddenIds = effectiveAutoHidden)
         val isHighlighted = cardMatchesHighlight(entry.id, pulsingTarget)
         val itemAnimModifier = Modifier.animateItem(
-            fadeInSpec = tween(if (reducedMotion) 120 else 180),
-            placementSpec = if (reducedMotion) {
-                null
-            } else {
-                // tokens.json standard spring: stiffness 380, damping 30 (dampingRatio ~ 0.77)
-                spring<IntOffset>(dampingRatio = 0.77f, stiffness = 380f)
-            },
-            fadeOutSpec = tween(if (reducedMotion) 120 else 150),
+            fadeInSpec = Motion.fade(),
+            placementSpec = if (slides) Motion.standard(IntOffset.VisibilityThreshold) else null,
+            fadeOutSpec = Motion.fade(Motion.FAST),
         )
 
         val headerAction: (@Composable () -> Unit)? = when (entry.id) {
             HomeCardIds.LOCAL_SEND -> {
                 {
-                    IconButton(
-                        onClick = onRefreshLocalSend,
-                        modifier = Modifier.size(28.dp),
-                    ) {
+                    IconButton(onClick = onRefreshLocalSend, modifier = Modifier.size(28.dp)) {
                         Icon(
                             painterResource(NectarIcons.Refresh),
                             contentDescription = stringResource(R.string.action_refresh),
@@ -157,7 +135,7 @@ internal fun LazyListScope.homeCardsList(
             HomeCardIds.SEND_QUEUE -> {
                 {
                     SendQueueActions(
-                        state = state,
+                        live = live,
                         onCancel = onCancelQueueItem,
                         onCancelAll = onCancelAllQueueItems,
                         onClearFinished = onClearFinishedQueueItems,
@@ -165,7 +143,7 @@ internal fun LazyListScope.homeCardsList(
                 }
             }
             HomeCardIds.TRANSFERS -> {
-                { TransfersClearButton(state = state, onClearFinished = onClearFinishedTransfers) }
+                { TransfersClearButton(live = live, onClearFinished = onClearFinishedTransfers) }
             }
             HomeCardIds.TIMELINE -> {
                 {
@@ -239,15 +217,16 @@ internal fun LazyListScope.homeCardsList(
                     device = device,
                     size = entry.size,
                     items = entry.items.orEmpty(),
-                    ringing = device.id in state.ringingDevices,
-                    onRing = onRing,
-                    onSendFiles = onSendFiles,
-                    onRemote = onRemote,
-                    onChat = onChat,
+                    ringing = device.id in ui.devices.ringingDevices,
+                    onRing = pcActions.onRing,
+                    onSendFiles = pcActions.onSendFiles,
+                    onRemote = pcActions.onRemote,
+                    onChat = pcActions.onChat,
                 )
                 HomeCardIds.NOW_PLAYING -> NowPlayingCardContent(
                     size = entry.size,
-                    entries = mediaEntries,
+                    // Read here, so a player playing on recomposes this card and nothing else.
+                    entries = live.nowPlaying.entries,
                     pcs = soundPcs,
                     soundOnPcId = soundOnPcId,
                     soundOnPcName = soundOnPcName,
@@ -258,23 +237,13 @@ internal fun LazyListScope.homeCardsList(
                     onPhoneSoundOnPc = onPhoneSoundOnPc,
                     onStopSound = onStopSound,
                 )
-                HomeCardIds.CONTROL -> ControlCardBody(
+                HomeCardIds.CONTROL, HomeCardIds.SEND -> PcActionsCardBody(
+                    cardId = entry.id,
                     device = device,
                     size = entry.size,
                     items = entry.items.orEmpty(),
-                    onRemote = onRemote,
-                    onDeck = onDeck,
-                    onDesk = onDesk,
-                    onWebcam = onWebcam,
-                )
-                HomeCardIds.SEND -> SendCardBody(
-                    device = device,
-                    size = entry.size,
-                    items = entry.items.orEmpty(),
-                    onSendFiles = onSendFiles,
-                    onSendFolder = onSendFolder,
-                    onBrowsePcFiles = onBrowsePcFiles,
-                    onChat = onChat,
+                    ringing = device.id in ui.devices.ringingDevices,
+                    actions = pcActions,
                 )
                 HomeCardIds.SOUND -> SoundCardBody(
                     device = device,
@@ -290,39 +259,34 @@ internal fun LazyListScope.homeCardsList(
                     device = device,
                     size = entry.size,
                     items = entry.items.orEmpty(),
-                    ringing = device.id in state.ringingDevices,
+                    ringing = device.id in ui.devices.ringingDevices,
+                    actions = pcActions,
                     onSetPcRadio = onSetPcRadio,
-                    onRecord = onRecord,
-                    onRing = onRing,
-                    onUnlock = onUnlock,
-                    onPower = onPower,
-                    onHibernate = onHibernate,
-                    onShutdown = onShutdown,
-                    onRestart = onRestart,
-                    onScreenOff = onScreenOff,
                 )
                 HomeCardIds.LOCAL_SEND -> LocalSendCardBody(
-                    peers = state.localsendPeers,
-                    onSendFiles = onSendFiles,
+                    peers = ui.localSend.peers,
+                    pairedHidden = ui.localSend.pairedHidden,
+                    onSendFiles = pcActions.onSendFiles,
+                    onAllowUnencrypted = onAllowUnencryptedLocalSend,
                 )
                 HomeCardIds.CLIPBOARD -> ClipboardCardBody(
                     size = entry.size,
-                    entries = state.clipboardHistory,
+                    entries = ui.clipboard.history,
                     onOpen = onOpenClipboardHistory,
                 )
                 HomeCardIds.TIMELINE -> TimelineCardBody(
                     size = entry.size,
-                    entries = state.timeline,
+                    entries = ui.timeline.entries,
                     onOpen = onOpenTimeline,
                 )
                 HomeCardIds.SEND_QUEUE -> SendQueueRows(
-                    state = state,
+                    live = live,
                     limit = HomeLayoutRules.liveRowLimit(entry.size),
                     onCancel = onCancelQueueItem,
                     onRetry = onRetryQueueItem,
                 )
                 HomeCardIds.TRANSFERS -> TransferRows(
-                    state = state,
+                    live = live,
                     limit = HomeLayoutRules.liveRowLimit(entry.size),
                     onAccept = onAcceptTransfer,
                     onCancel = onCancelTransfer,
@@ -368,7 +332,7 @@ internal fun LazyListScope.homeCardsList(
  */
 internal fun computeAutoHiddenIds(
     layout: HomeLayout,
-    state: CoreState,
+    ui: HomeUiState,
     hasMedia: Boolean,
 ): Set<String> {
     val result = HashSet<String>()
@@ -376,16 +340,16 @@ internal fun computeAutoHiddenIds(
     if (nowPlaying != null && nowPlaying.autoHide && !hasMedia) {
         result.add(HomeCardIds.NOW_PLAYING)
     }
-    if (!state.localsendEnabled) {
+    if (!ui.localSend.enabled) {
         result.add(HomeCardIds.LOCAL_SEND)
     }
-    if (!state.clipboardHistoryEnabled) {
+    if (!ui.clipboard.enabled) {
         result.add(HomeCardIds.CLIPBOARD)
     }
     result.addAll(
         idleLiveCardIds(
-            queuedForCard = sendQueueCardItems(state.sendQueue).size,
-            transfers = state.transfers.size,
+            queuedForCard = ui.queue.cardCount,
+            transfers = ui.transferCount,
         ),
     )
     return result
@@ -410,7 +374,6 @@ private fun ghostNoteFor(cardId: String): String? = when (cardId) {
 private fun cardMatchesHighlight(cardId: String, target: GuideHighlightTarget?): Boolean = when (target) {
     GuideHighlightTarget.HOME_PC_CARD -> cardId == HomeCardIds.PC || cardId == HomeCardIds.CONTROL
     GuideHighlightTarget.HOME_PC_AUDIO -> cardId == HomeCardIds.SOUND
-    GuideHighlightTarget.HOME_LOCALSEND -> cardId == HomeCardIds.LOCAL_SEND
     GuideHighlightTarget.HOME_CLIPBOARD_HISTORY -> cardId == HomeCardIds.CLIPBOARD
     GuideHighlightTarget.HOME_TIMELINE -> cardId == HomeCardIds.TIMELINE
     GuideHighlightTarget.HOME_SEND_QUEUE -> cardId == HomeCardIds.SEND_QUEUE

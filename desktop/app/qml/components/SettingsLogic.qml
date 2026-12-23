@@ -38,7 +38,7 @@ Item {
     function permissionName(id) {
         switch (id) {
         case "notification_access": return qsTr("Notification access")
-        case "dnd_access": return qsTr("Do not disturb access")
+        case "dnd_access": return qsTr("Do Not Disturb access")
         case "write_settings": return qsTr("Modify system settings")
         case "sms": return qsTr("SMS")
         case "phone": return qsTr("Phone")
@@ -55,7 +55,7 @@ Item {
         switch (level) {
         case "elevated": return qsTr("Elevated")
         case "assist": return qsTr("Assist")
-        case "basic": return qsTr("Basic")
+        case "basic": return qsTr("Standard")
         }
         return ""
     }
@@ -63,10 +63,7 @@ Item {
     // What the other device's own switch for this PC is called there.
     function allowName(toggle) {
         switch (toggle) {
-        case "storage":
-            return Qt.platform.os === "windows" ? qsTr("Browse this phone's storage in File Explorer")
-                : Qt.platform.os === "osx" ? qsTr("Browse this phone's storage in Finder")
-                : qsTr("Browse this phone's storage in the file manager")
+        case "storage": return qsTr("Browse this phone's storage")
         case "remote_input": return qsTr("Let it control this device")
         case "mic": return qsTr("Use this phone as a microphone")
         case "unlock": return qsTr("Unlock this PC with your fingerprint")
@@ -94,9 +91,14 @@ Item {
     // { kind, text, ask, blocked }. kind: "permission" or "allow" (the device
     // has to allow it), "power", "update", "path", "partial" (works with a
     // limit; not blocked), "unsupported" (can't work on this pair).
-    // `ask` is what "Ask on phone" sends, or "". `feature` is a feature ID,
+    // `ask` is what asking the device sends, or "", and `askText` the button's words. `feature` is a feature ID,
     // or a list of them: the first that's blocked wins, then the first limit.
-    function blocker(deviceId, deviceName, feature) {
+    // With `any`, the list is alternatives instead: nothing stands in the
+    // way while one of them works, a limit only when none works fully, and
+    // when all are blocked, the one the device can fix by asking first,
+    // then one held back by power, an update or a path, then a pair that
+    // can't do it.
+    function blocker(deviceId, deviceName, feature, any) {
         void logic.revision
         if (!feature)
             return null
@@ -104,14 +106,26 @@ Item {
         // Array.isArray doesn't recognise.
         if (typeof feature !== "string") {
             let limit = null
+            let best = null
+            const rank = (b) => b.ask.length > 0 ? 0 : b.kind !== "unsupported" ? 1 : 2
             for (let i = 0; i < feature.length; i++) {
                 const b = blocker(deviceId, deviceName, feature[i])
+                if (any) {
+                    if (!b)
+                        return null
+                    if (!b.blocked) {
+                        if (!limit) limit = b
+                    } else if (!best || rank(b) < rank(best)) {
+                        best = b
+                    }
+                    continue
+                }
                 if (b && b.blocked)
                     return b
                 if (b && !limit)
                     limit = b
             }
-            return limit
+            return limit || best
         }
         const f = AppController.featureState(deviceId, feature) || {}
         if (f.state === "unsupported")
@@ -123,12 +137,15 @@ Item {
         switch (f.action) {
         case "grantPermission":
             return { kind: "permission", text: qsTr("Needs %1 on %2").arg(permissionName(f.target)).arg(deviceName),
+                     askText: qsTr("Allow %1 on %2").arg(permissionName(f.target)).arg(deviceName),
                      ask: "permission:" + f.target, blocked: true }
         case "allowOnPhone":
             return { kind: "allow", text: qsTr("Waiting for %1 to allow this").arg(deviceName),
+                     askText: qsTr("Allow this on %1").arg(deviceName),
                      ask: "allow:" + f.target, blocked: true }
         case "raisePower":
             return { kind: "power", text: qsTr("Needs %1 on %2").arg(powerName(f.target)).arg(deviceName),
+                     askText: qsTr("Turn on %1 on %2").arg(powerName(f.target)).arg(deviceName),
                      ask: "power", blocked: true }
         case "updateApp":
             return f.target === "desktop"
@@ -164,7 +181,7 @@ Item {
         case "mirroring.limit.audio_some_apps":
             return qsTr("Sound from some apps only. All of it needs Elevated on %1.").arg(deviceName)
         case "toggles.limit.silent":
-            return qsTr("Silent mode needs Do not disturb access on %1.").arg(deviceName)
+            return qsTr("Silent mode needs Do Not Disturb access on %1.").arg(deviceName)
         }
         return ""
     }
@@ -179,13 +196,22 @@ Item {
         return role === "pc" ? (row.pcFeature || "") : (row.feature || "")
     }
 
+    // What stands in the way of a row on a device: blocker() for the row's
+    // features. A row with `anyFeature` works on a device when any one of
+    // its features does (Talk through this PC: call sound, or an app's voice
+    // chat); every other row needs all of them.
+    function rowBlocker(row, deviceId, deviceName, role) {
+        return blocker(deviceId, deviceName, featureFor(row, role), Boolean(row.anyFeature))
+    }
+
     // The devices for the Rust side, as JSON [{ id, role }].
     readonly property string devicesJson: JSON.stringify(devices.map((d) => ({ id: d.id, role: d.role })))
 
     // What a section's chip reads of its rows, for the Rust side: each row
     // with a switch that applies on this OS, with its switch, the kinds of
-    // device it's for, and the features that can stand in its way on a
-    // phone or tablet and on a PC, each as a list.
+    // device it's for, the features that can stand in its way on a phone
+    // or tablet and on a PC, each as a list, and whether those are
+    // alternatives (`anyFeature`) rather than all needed.
     function chipRows(rows) {
         const list = (f) => {
             if (!f) return []
@@ -199,7 +225,8 @@ Item {
             const row = rows[i]
             if (!row.toggle || (row.platforms !== undefined && row.platforms.indexOf(Qt.platform.os) < 0))
                 continue
-            out.push({ toggle: row.toggle, kinds: list(row.kinds), feature: list(row.feature), pcFeature: list(row.pcFeature) })
+            out.push({ toggle: row.toggle, kinds: list(row.kinds), feature: list(row.feature), pcFeature: list(row.pcFeature),
+                      anyFeature: Boolean(row.anyFeature) })
         }
         return out
     }
@@ -241,12 +268,30 @@ Item {
     function ask(deviceId, what) {
         AppController.askPeer(deviceId, what)
         const next = Object.assign({}, asked)
-        next[deviceId + "|" + what] = true
+        next[deviceId + "|" + what] = Date.now()
         asked = next
+        askedAgain.restart()
     }
 
     function wasAsked(deviceId, what) {
-        return asked[deviceId + "|" + what] === true
+        return asked[deviceId + "|" + what] !== undefined
+    }
+
+    // A minute later it can be asked again: the phone may have been missed,
+    // or never got it.
+    property int askAgainMs: 60000
+    readonly property Timer askedAgain: Timer {
+        interval: Math.max(1, logic.askAgainMs)
+        onTriggered: {
+            const recent = {}
+            for (const key in logic.asked) {
+                if (Date.now() - logic.asked[key] < logic.askAgainMs)
+                    recent[key] = logic.asked[key]
+            }
+            logic.asked = recent
+            if (Object.keys(recent).length > 0)
+                restart()
+        }
     }
 
     // Where a link's section and row ("settings:<section>[:<row>]") live

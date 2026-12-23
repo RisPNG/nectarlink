@@ -3,8 +3,6 @@ package app.nectarlink.android.ui.pairing
 
 import android.Manifest
 import android.content.pm.PackageManager
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
@@ -18,13 +16,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
+import app.nectarlink.android.ui.kit.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -37,9 +36,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.nectarlink.android.R
+import app.nectarlink.android.camera.CameraTrouble
+import app.nectarlink.android.camera.WithFreeCamera
+import app.nectarlink.android.camera.watchCamera
 import app.nectarlink.android.ui.detached
+import app.nectarlink.android.ui.rememberPermissionRequest
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.BinaryBitmap
 import com.google.zxing.DecodeHintType
@@ -66,11 +70,16 @@ fun QrScanner(onLink: (String) -> Unit, modifier: Modifier = Modifier) {
             ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED,
         )
     }
-    val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
-    LaunchedEffect(Unit) { if (!granted) request.launch(Manifest.permission.CAMERA) }
+    val request = rememberPermissionRequest { granted = it[Manifest.permission.CAMERA] == true }
+    LaunchedEffect(Unit) { if (!granted) request.askQuietly(Manifest.permission.CAMERA) }
+    // Allowed in Android's settings, which Allow camera opens once Android stopped asking.
+    LifecycleResumeEffect(Unit) {
+        granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        onPauseOrDispose {}
+    }
 
     if (granted) {
-        CameraPreview(onLink, modifier)
+        WithFreeCamera(modifier) { CameraPreview(onLink, modifier) }
     } else {
         Column(
             modifier = modifier
@@ -84,7 +93,7 @@ fun QrScanner(onLink: (String) -> Unit, modifier: Modifier = Modifier) {
                 style = MaterialTheme.typography.bodyMedium,
                 textAlign = TextAlign.Center,
             )
-            Button(onClick = { request.launch(Manifest.permission.CAMERA) }, modifier = Modifier.padding(top = 12.dp)) {
+            Button(onClick = { request.ask(Manifest.permission.CAMERA) }, modifier = Modifier.padding(top = 12.dp)) {
                 Text(stringResource(R.string.action_allow_camera))
             }
         }
@@ -98,7 +107,9 @@ private fun CameraPreview(onLink: (String) -> Unit, modifier: Modifier) {
     val currentOnLink by rememberUpdatedState(onLink)
     val previewView = remember { PreviewView(context).apply { scaleType = PreviewView.ScaleType.FILL_CENTER } }
 
-    DisposableEffect(lifecycleOwner) {
+    var failed by remember { mutableStateOf(false) }
+    var attempt by remember { mutableIntStateOf(0) }
+    DisposableEffect(lifecycleOwner, attempt) {
         val analyzerExecutor = Executors.newSingleThreadExecutor()
         val planeBuffer = PlaneBuffer()
         val found = AtomicBoolean(false)
@@ -106,10 +117,15 @@ private fun CameraPreview(onLink: (String) -> Unit, modifier: Modifier) {
         var boundProvider: ProcessCameraProvider? = null
         var boundPreview: Preview? = null
         var boundAnalysis: ImageAnalysis? = null
+        var stopWatching: () -> Unit = {}
         val providerFuture = ProcessCameraProvider.getInstance(context)
         providerFuture.addListener({
             if (disposed.get()) return@addListener
-            val provider = runCatching { providerFuture.get() }.getOrNull() ?: return@addListener
+            val provider = runCatching { providerFuture.get() }.getOrNull()
+            if (provider == null) {
+                failed = true
+                return@addListener
+            }
             if (disposed.get()) return@addListener
             val preview = Preview.Builder().build().also { it.surfaceProvider = previewView.surfaceProvider }
             val analysis = ImageAnalysis.Builder()
@@ -129,16 +145,17 @@ private fun CameraPreview(onLink: (String) -> Unit, modifier: Modifier) {
                     }
                 }
             }
-            runCatching { provider.unbindAll() }
             val bound = runCatching {
                 provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
             }.recoverCatching {
                 provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_FRONT_CAMERA, preview, analysis)
             }
+            failed = bound.isFailure
             if (bound.isSuccess) {
                 boundProvider = provider
                 boundPreview = preview
                 boundAnalysis = analysis
+                stopWatching = bound.getOrThrow().watchCamera(lifecycleOwner) { failed = !it }
             } else {
                 analysis.clearAnalyzer()
                 android.util.Log.w("QrScanner", "couldn't bind camera for QR scanning", bound.exceptionOrNull())
@@ -147,6 +164,7 @@ private fun CameraPreview(onLink: (String) -> Unit, modifier: Modifier) {
 
         onDispose {
             disposed.set(true)
+            stopWatching()
             boundAnalysis?.clearAnalyzer()
             val provider = boundProvider
             val preview = boundPreview
@@ -158,8 +176,16 @@ private fun CameraPreview(onLink: (String) -> Unit, modifier: Modifier) {
         }
     }
 
-    Box(modifier) {
+    Box(modifier, contentAlignment = Alignment.Center) {
         AndroidView(factory = { previewView.detached() }, modifier = Modifier.fillMaxSize())
+        if (failed) {
+            CameraTrouble(
+                text = stringResource(R.string.pair_camera_failed),
+                action = stringResource(R.string.action_try_again),
+                onAction = { attempt++ },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
     }
 }
 

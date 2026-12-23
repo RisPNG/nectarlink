@@ -198,8 +198,14 @@ pub fn set_output(id: String) {
     }
     save(|s| s.phone_mic_output = Some(id));
     // Already playing: move there now rather than on the next start.
+    // Closing one output and opening another takes a moment: off the window's thread.
     if let Some(sink) = ACTIVE.lock().unwrap_or_else(|e| e.into_inner()).upgrade() {
-        sink.restart();
+        nectarlink_core::threads::spawn("phone-mic-output", move || {
+            // One at a time, each with the output chosen by then.
+            static MOVING: Mutex<()> = Mutex::new(());
+            let _moving = MOVING.lock().unwrap_or_else(|e| e.into_inner());
+            sink.restart();
+        });
     }
     core_host::host().hub.changed(Changes::MIC);
 }
@@ -222,7 +228,7 @@ pub fn phone() -> Option<(DeviceId, String)> {
             .find(|d| Some(d.id) == current)
             .or_else(|| s.devices.iter().find(|d| matches!(d.link, LinkState::Online { .. }) && can(&d.id)))
             .or_else(|| s.devices.iter().find(|d| matches!(d.link, LinkState::Online { .. })))
-            .map(|d| (d.id, d.info.name.clone()))
+            .map(|d| (d.id, s.name_of(&d.id).unwrap_or_else(|| d.info.name.clone())))
     })
 }
 
@@ -230,7 +236,13 @@ pub fn phone() -> Option<(DeviceId, String)> {
 pub fn start(phone: DeviceId) {
     let Some(node) = core_host::node() else { return };
     let name = core_host::host().hub.read(|s| s.name_of(&phone)).unwrap_or_else(|| tr!("App", "your phone"));
-    set_phase(Phase::Asking(phone));
+    let asking = Phase::Asking(phone);
+    // One phone at a time: another one's stops, and an ask there is taken back.
+    if let Some(other) = replaced(phase(), asking) {
+        let node = node.clone();
+        core_host::spawn(async move { node.mic_stop(other).await });
+    }
+    set_phase(asking);
     let ask = ASKS.fetch_add(1, Ordering::Relaxed) + 1;
     // Nobody tapped Start or Not now on the phone: stop waiting when its request goes.
     core_host::spawn(async move {
@@ -243,7 +255,10 @@ pub fn start(phone: DeviceId) {
         match node.mic_start(phone).await {
             Ok(()) => show_message(tr!("PhoneMic", "Tap Start on %1 to use its microphone.", name)),
             Err(e) => {
-                set_phase(Phase::Off);
+                // Another phone can have been asked since.
+                if phase() == asking {
+                    set_phase(Phase::Off);
+                }
                 show_message(match e {
                     Error::Unsupported => {
                         tr!("PhoneMic", "Update NectarLink on %1 to use its microphone.", name)
@@ -266,7 +281,23 @@ pub fn stop() {
 }
 
 pub fn on_event(event: &NodeEvent) {
-    set_phase(after(phase(), event));
+    let before = phase();
+    let now = after(before, event);
+    set_phase(now);
+    if let (Some(phone), Some(node)) = (replaced(before, now), core_host::node()) {
+        core_host::spawn(async move { node.mic_stop(phone).await });
+    }
+}
+
+/// The phone whose microphone another one's took the place of: it has to stop,
+/// or both would play here.
+fn replaced(before: Phase, now: Phase) -> Option<DeviceId> {
+    match (before, now) {
+        (Phase::Asking(old) | Phase::Live(old), Phase::Asking(new) | Phase::Live(new)) if old != new => {
+            Some(old)
+        }
+        _ => None,
+    }
 }
 
 /// Where the microphone is after `event`.
@@ -355,7 +386,7 @@ impl MicSink for Sink {
         #[cfg(target_os = "linux")]
         if let Some(vmic) = self.vmic.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
             amplify(&mut data, gain());
-            let _ = vmic.push_pcm(&data);
+            vmic.push_pcm(&data);
             return;
         }
         if let Some(player) = self.player.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
@@ -432,6 +463,16 @@ mod tests {
         // Another phone stopping changes nothing here.
         assert_eq!(after(Phase::Asking(phone), &mic(other, false)), Phase::Asking(phone));
         assert_eq!(after(Phase::Live(phone), &NodeEvent::DeviceRemoved(phone)), Phase::Off);
+        // Another phone's microphone starts: the first one has to stop.
+        assert_eq!(replaced(Phase::Live(phone), Phase::Live(other)), Some(phone));
+        assert_eq!(replaced(Phase::Live(phone), Phase::Live(phone)), None);
+        assert_eq!(replaced(Phase::Live(phone), Phase::Off), None);
+        // Asking another phone from its Home does the same (#1658).
+        assert_eq!(replaced(Phase::Live(phone), Phase::Asking(other)), Some(phone));
+        assert_eq!(replaced(Phase::Asking(phone), Phase::Asking(other)), Some(phone));
+        assert_eq!(replaced(Phase::Asking(phone), Phase::Asking(phone)), None);
+        // The first one stopping then doesn't end the ask.
+        assert_eq!(after(Phase::Asking(other), &mic(phone, false)), Phase::Asking(other));
     }
 
     #[test]

@@ -114,10 +114,10 @@ pub mod qobject {
         /// Opens a file, photo, recording, or web link in its default application.
         #[qinvokable]
         fn open_entry(self: &TimelineModel, entry_id: &QString);
-        /// Reveals a saved file, folder, photo, or recording in File Explorer.
+        /// Reveals a saved file, folder, photo, or recording in the file manager.
         #[qinvokable]
         fn reveal_entry(self: &TimelineModel, entry_id: &QString);
-        /// Copies a clip, link URL, or saved photo to the Windows clipboard.
+        /// Copies a clip, link URL, or saved photo to the clipboard.
         #[qinvokable]
         fn copy_entry(self: &TimelineModel, entry_id: &QString);
         /// Sends a file, folder, clip, or link again to `device` (or the entry's device when `""`).
@@ -164,6 +164,9 @@ pub struct TimelineModelRust {
     kind_filter: QString,
     device_filter: QString,
     rows: Vec<Row>,
+    /// How often older entries were added below: a read that began before
+    /// doesn't have them.
+    grown: u32,
 }
 
 const ROLES: &[&str] = &[
@@ -244,6 +247,42 @@ impl cxx_qt::Initialize for qobject::TimelineModel {
     }
 }
 
+/// What the page shows for a query.
+struct Loaded {
+    rows: Vec<Row>,
+    /// There are entries at all, whatever the filters leave.
+    has_any: bool,
+    has_more: bool,
+}
+
+/// Reads the newest `query.limit` entries that fit `query`, and looks at the
+/// files they name.
+fn load(node: &nectarlink_core::Node, query: &TimelineQuery) -> Loaded {
+    let mut all_entries = Vec::new();
+    let mut has_more = false;
+    let mut offset = 0u32;
+    while offset < query.limit {
+        let chunk = (query.limit - offset).min(nectarlink_core::MAX_TIMELINE_PAGE_LIMIT);
+        let Ok(page) = node.timeline_page(&TimelineQuery { offset, limit: chunk, ..query.clone() }) else {
+            break;
+        };
+        let fetched = page.entries.len() as u32;
+        has_more = page.has_more;
+        all_entries.extend(page.entries);
+        if !has_more || fetched == 0 {
+            break;
+        }
+        offset += fetched;
+    }
+    let filtered = query.kind.is_some() || query.device.is_some() || query.search.is_some();
+    let has_any = !all_entries.is_empty()
+        || (filtered
+            && node
+                .timeline_page(&TimelineQuery { limit: 1, ..TimelineQuery::default() })
+                .is_ok_and(|p| !p.entries.is_empty()));
+    Loaded { rows: build_rows(&all_entries, None), has_any, has_more }
+}
+
 impl qobject::TimelineModel {
     fn current_query(&self, offset: u32, limit: u32) -> TimelineQuery {
         let search_raw = String::from(&self.search_query);
@@ -272,35 +311,37 @@ impl qobject::TimelineModel {
         self.refresh_with_limit(loaded);
     }
 
-    fn refresh_with_limit(mut self: Pin<&mut Self>, limit: u32) {
+    /// Reads the newest `limit` entries for the filters set now, away from the
+    /// GUI thread, and shows them. The first time nothing is shown yet: that
+    /// one is waited for, or the page would say it's empty first.
+    fn refresh_with_limit(self: Pin<&mut Self>, limit: u32) {
+        static READS: crate::worker::Latest = crate::worker::Latest::new("timeline-read");
         let Some(node) = core_host::node() else { return };
-        let mut all_entries = Vec::new();
-        let mut has_more = false;
-        let mut offset = 0u32;
-        while offset < limit {
-            let chunk = (limit - offset).min(nectarlink_core::MAX_TIMELINE_PAGE_LIMIT);
-            let query = self.current_query(offset, chunk);
-            let Ok(page) = node.timeline_page(&query) else { break };
-            let fetched = page.entries.len() as u32;
-            has_more = page.has_more;
-            all_entries.extend(page.entries);
-            if !has_more || fetched == 0 {
-                break;
-            }
-            offset += fetched;
+        let query = self.current_query(0, limit);
+        if !self.has_any {
+            let loaded = load(&node, &query);
+            self.show(loaded);
+            return;
         }
-        let new = build_rows(&all_entries, None);
-        let has_any = if !all_entries.is_empty() {
-            true
-        } else {
-            let q = self.current_query(0, 1);
-            if q.kind.is_none() && q.device.is_none() && q.search.is_none() {
-                false
-            } else {
-                node.timeline_page(&TimelineQuery { limit: 1, ..TimelineQuery::default() })
-                    .is_ok_and(|p| !p.entries.is_empty())
-            }
-        };
+        let qt = self.qt_thread();
+        let asked = query.clone();
+        let grown = self.grown;
+        READS.ask(
+            move || load(&node, &asked),
+            move |loaded| {
+                let _ = qt.queue(move |model| {
+                    // Another filter was picked, or older entries loaded, meanwhile:
+                    // this answers neither.
+                    if model.current_query(0, limit) == query && model.grown == grown {
+                        model.show(loaded);
+                    }
+                });
+            },
+        );
+    }
+
+    fn show(mut self: Pin<&mut Self>, loaded: Loaded) {
+        let Loaded { rows: new, has_any, has_more } = loaded;
         self.as_mut().set_has_any(has_any);
         self.as_mut().set_has_more(has_more);
 
@@ -360,6 +401,8 @@ impl qobject::TimelineModel {
             self.as_mut().rust_mut().rows.extend(appended);
             self.as_mut().end_insert_rows();
         }
+        let grown = self.grown.wrapping_add(1);
+        self.as_mut().rust_mut().grown = grown;
         let count = self.rows.len() as i32;
         self.set_count(count);
     }
@@ -533,7 +576,13 @@ pub(super) fn open(entry: &TimelineEntry, primary_path: &str) {
 }
 
 /// Copies the picture at `path` to the clipboard. The Timeline and the chat share it.
+/// Not on the GUI thread: it reads and decodes the whole photo.
 pub(super) fn copy_image(path: &Path) {
+    let path = path.to_path_buf();
+    nectarlink_core::threads::spawn("copy-photo", move || copy_image_now(&path));
+}
+
+fn copy_image_now(path: &Path) {
     if !path.exists() {
         return show_message(tr!("Timeline", "That photo was moved or deleted."));
     }
@@ -550,7 +599,7 @@ pub(super) fn copy_image(path: &Path) {
     }
 }
 
-/// Whether the picture at `path` can go to the clipboard (GIFs and SVGs can't).
+/// Whether the picture at `path` can go to the clipboard (GIFs can't).
 pub(super) fn can_copy_image(path: &str) -> bool {
     let ext = Path::new(path).extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase);
     matches!(ext.as_deref(), Some("jpg" | "jpeg" | "png" | "webp" | "bmp"))
@@ -567,7 +616,7 @@ pub(super) fn media_kind(path: &str) -> &'static str {
     }
 }
 
-/// Shows an entry's saved file, folder, photo or recording in File Explorer.
+/// Shows an entry's saved file, folder, photo or recording in the file manager.
 pub(super) fn reveal(primary_path: &str) {
     if !primary_path.is_empty() {
         let path = Path::new(primary_path);
@@ -610,8 +659,13 @@ pub(super) fn attachment(entry: &TimelineEntry) -> Attachment {
         describe_entry(entry, &entry.device_name);
     // One file that's on this PC: several open as a set, as before.
     let media = if can_open && item_count == 1 { media_kind(&primary_path) } else { "" };
-    let media_url =
-        if media.is_empty() { String::new() } else { crate::icons::file_url(Path::new(&primary_path)) };
+    let media_url = match media {
+        "" => String::new(),
+        "image" => crate::icons::picture_url(Path::new(&primary_path)),
+        _ => crate::icons::file_url(Path::new(&primary_path)),
+    };
+    // Named like a picture, but not one: opened like any other file.
+    let media = if media_url.is_empty() { "" } else { media };
     Attachment {
         title,
         size: if entry.size_bytes > 0 { format_bytes(entry.size_bytes) } else { String::new() },
@@ -654,8 +708,9 @@ fn existing_paths(target: &str) -> Vec<std::path::PathBuf> {
 }
 
 fn build_rows(entries: &[TimelineEntry], initial_prev_ts: Option<i64>) -> Vec<Row> {
-    let device_names: std::collections::HashMap<DeviceId, String> =
-        core_host::host().hub.read(|s| s.devices.iter().map(|d| (d.id, d.info.name.clone())).collect());
+    let device_names: std::collections::HashMap<DeviceId, String> = core_host::host().hub.read(|s| {
+        s.devices.iter().map(|d| (d.id, s.name_of(&d.id).unwrap_or_else(|| d.info.name.clone()))).collect()
+    });
 
     let mut rows = Vec::with_capacity(entries.len());
     let mut prev_ts = initial_prev_ts.unwrap_or(0);
@@ -722,9 +777,9 @@ fn describe_entry(
             let exists = !paths.is_empty();
             let title = if entry.title.is_empty() {
                 match entry.kind {
-                    TimelineKind::Photo => "Photo".into(),
+                    TimelineKind::Photo => tr!("Timeline", "Photo"),
                     TimelineKind::Recording => tr!("Timeline", "Voice recording"),
-                    _ => "File".into(),
+                    _ => tr!("Timeline", "File"),
                 }
             } else {
                 entry.title.clone()
@@ -734,22 +789,18 @@ fn describe_entry(
                 parts.push(format_bytes(entry.size_bytes));
             }
             if !entry.detail.is_empty() {
-                parts.push(entry.detail.clone());
+                parts.push(file_detail(&entry.detail));
             }
             let is_image_ext = exists
                 && Path::new(&primary_path).extension().and_then(|e| e.to_str()).is_some_and(|e| {
-                    matches!(
-                        e.to_ascii_lowercase().as_str(),
-                        "jpg" | "jpeg" | "png" | "webp" | "gif" | "bmp" | "svg"
-                    )
+                    matches!(e.to_ascii_lowercase().as_str(), "jpg" | "jpeg" | "png" | "webp" | "gif" | "bmp")
                 });
-            let thumb = entry.image_data_url.clone().unwrap_or_else(|| {
-                if is_image_ext {
-                    return crate::icons::file_url(Path::new(&primary_path));
-                }
+            let thumb = if is_image_ext {
+                crate::icons::picture_url(Path::new(&primary_path))
+            } else {
                 String::new()
-            });
-            let is_image_photo = is_image_ext
+            };
+            let is_image_photo = !thumb.is_empty()
                 && Path::new(&primary_path).extension().and_then(|e| e.to_str()).is_some_and(|e| {
                     matches!(e.to_ascii_lowercase().as_str(), "jpg" | "jpeg" | "png" | "webp" | "bmp")
                 });
@@ -766,19 +817,20 @@ fn describe_entry(
             )
         }
         TimelineKind::Clip => {
+            let available = entry.clip_available;
+            // Made on a worker thread the first time; the row is refreshed with it then.
             let clip_thumb = entry
                 .ref_id
                 .as_deref()
+                .filter(|_| available && entry.detail.starts_with("image"))
                 .and_then(crate::clipboard::thumb_for_clip)
-                .or_else(|| entry.image_data_url.clone())
                 .unwrap_or_default();
-            let available = entry.clip_available;
             let mut raw_detail: Option<String> = None;
             let title = if !entry.title.is_empty() && entry.title != "Image clip" {
                 let (friendly, detail) = nectarlink_core::format_clip_display(&entry.title);
                 raw_detail = detail;
                 friendly
-            } else if !clip_thumb.is_empty() || entry.detail == "image" {
+            } else if entry.detail == "image" || (available && entry.detail.starts_with("image")) {
                 tr!("Timeline", "Copied image")
             } else {
                 tr!("Timeline", "Clip (removed from clipboard history)")
@@ -853,15 +905,15 @@ fn format_duration(secs: u32) -> String {
     let m = (secs % 3600) / 60;
     let s = secs % 60;
     if h > 0 {
-        format!("{h}h {m:02}m")
+        tr!("Timeline", "%1h %2m", h, format!("{m:02}"))
     } else if m > 0 {
-        format!("{m}m {s:02}s")
+        tr!("Timeline", "%1m %2s", m, format!("{s:02}"))
     } else {
-        format!("{s}s")
+        tr!("Timeline", "%1s", s)
     }
 }
 
-/// Compact JSON summary of the latest 4 timeline items for the Home page card.
+/// Compact JSON summary of the latest 8 timeline items for the Home page card.
 pub fn preview_json() -> String {
     let Some(node) = core_host::node() else {
         return "[]".into();
@@ -929,6 +981,33 @@ fn note_full_text(entry: &TimelineEntry) -> String {
     }
 }
 
+/// What the core noted about a file, in this PC's language.
+fn file_detail(detail: &str) -> String {
+    use nectarlink_core::{FileDetail, FileDetailKind};
+    let Some(d) = FileDetail::parse(detail) else { return detail.to_owned() };
+    let mut parts = Vec::new();
+    match d.what {
+        FileDetailKind::Folder => parts.push(tr!("Timeline", "Folder")),
+        FileDetailKind::Recording => parts.push(tr!("Timeline", "Voice recording")),
+        FileDetailKind::Document => parts.push(tr!("Timeline", "Document")),
+        FileDetailKind::Files => {}
+    }
+    match (d.what, d.partly_of) {
+        (_, Some(all)) => parts.push(tr!("Timeline", "Only %1 of %2 files", d.count, all)),
+        (FileDetailKind::Recording, None) if d.count > 0 => {
+            parts.push(tr!("Timeline", "Markers: %1", d.count));
+        }
+        (FileDetailKind::Files | FileDetailKind::Folder, None) => {
+            parts.push(tr!("Timeline", "Files: %1", d.count));
+        }
+        _ => {}
+    }
+    if d.localsend {
+        parts.push("LocalSend".to_owned());
+    }
+    parts.join(" · ")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -976,7 +1055,6 @@ mod tests {
             duration_secs: 0,
             ref_id: None,
             clip_available: false,
-            image_data_url: None,
         }
     }
 
@@ -999,6 +1077,21 @@ mod tests {
     }
 
     #[test]
+    fn a_picture_whose_preview_is_still_being_made_is_a_copied_image() {
+        let clip = |available: bool| TimelineEntry {
+            title: "Image clip".into(),
+            detail: "image/png".into(),
+            ref_id: Some("clip_not_there".into()),
+            clip_available: available,
+            ..sample_entry(TimelineKind::Clip, String::new())
+        };
+        let (shown, _, thumb, ..) = describe_entry(&clip(true), "Pixel");
+        assert_eq!((shown, thumb), (tr!("Timeline", "Copied image"), String::new()));
+        let (gone, ..) = describe_entry(&clip(false), "Pixel");
+        assert_eq!(gone, tr!("Timeline", "Clip (removed from clipboard history)"));
+    }
+
+    #[test]
     fn describe_entry_resolves_thumbnails_and_copyability_for_image_files() {
         let dir = tempfile::tempdir().unwrap();
         let png_path = dir.path().join("screenshot.png");
@@ -1006,12 +1099,14 @@ mod tests {
         let bmp_path = dir.path().join("bitmap.bmp");
         let gif_path = dir.path().join("anim.gif");
         let svg_path = dir.path().join("vector.svg");
+        let named_jpg_path = dir.path().join("vector.jpg");
         let pdf_path = dir.path().join("doc.pdf");
-        std::fs::write(&png_path, b"png").unwrap();
-        std::fs::write(&webp_path, b"webp").unwrap();
-        std::fs::write(&bmp_path, b"bmp").unwrap();
-        std::fs::write(&gif_path, b"gif").unwrap();
+        std::fs::write(&png_path, b"\x89PNG\r\n\x1a\n").unwrap();
+        std::fs::write(&webp_path, b"RIFF\x04\0\0\0WEBP").unwrap();
+        std::fs::write(&bmp_path, b"BM\x36\0").unwrap();
+        std::fs::write(&gif_path, b"GIF89a").unwrap();
         std::fs::write(&svg_path, b"<svg/>").unwrap();
+        std::fs::write(&named_jpg_path, b"<svg/>").unwrap();
         std::fs::write(&pdf_path, b"pdf").unwrap();
 
         // 1. TimelineKind::File with an existing .png, .webp, or .bmp resolves a file:// thumbnail URL and can_copy = true.
@@ -1037,7 +1132,7 @@ mod tests {
         assert!(bmp_thumb.starts_with("file:///"), "expected file:// thumb URL for BMP, got {bmp_thumb}");
         assert!(can_copy_bmp);
 
-        // 2. TimelineKind::File with an existing .gif or .svg resolves a file:// thumbnail URL, but can_copy = false.
+        // 2. TimelineKind::File with an existing .gif resolves a file:// thumbnail URL, but can_copy = false.
         let (_, _, gif_thumb, _, _, _, _, can_copy_gif, _) = describe_entry(
             &sample_entry(TimelineKind::File, gif_path.to_string_lossy().into_owned()),
             "Pixel",
@@ -1045,12 +1140,15 @@ mod tests {
         assert!(gif_thumb.starts_with("file:///"), "expected file:// thumb URL for GIF, got {gif_thumb}");
         assert!(!can_copy_gif);
 
-        let (_, _, svg_thumb, _, _, _, _, can_copy_svg, _) = describe_entry(
-            &sample_entry(TimelineKind::File, svg_path.to_string_lossy().into_owned()),
-            "Pixel",
-        );
-        assert!(svg_thumb.starts_with("file:///"), "expected file:// thumb URL for SVG, got {svg_thumb}");
-        assert!(!can_copy_svg);
+        // An SVG shows as a file, whatever it's called, and still opens.
+        for path in [&svg_path, &named_jpg_path] {
+            let entry = sample_entry(TimelineKind::File, path.to_string_lossy().into_owned());
+            let (_, _, thumb, _, _, can_open, _, _, _) = describe_entry(&entry, "Pixel");
+            assert_eq!(thumb, "", "{}", path.display());
+            assert!(can_open);
+            let shown = attachment(&entry);
+            assert_eq!((shown.media, shown.media_url.as_str()), ("", ""));
+        }
 
         // 3. Non-image files do not get an image thumbnail URL.
         let (_, _, pdf_thumb, _, _, _, _, can_copy_pdf, _) = describe_entry(
@@ -1061,7 +1159,7 @@ mod tests {
         assert!(!can_copy_pdf);
     }
 
-    // What Home's Timeline card reads from AppController.timelinePreview:
+    // What Home's Timeline card reads from ClipboardOverlays.timelinePreview:
     // field names, types and kind names stay put.
     #[test]
     fn preview_rows_keep_the_shape_qml_reads() {

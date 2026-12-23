@@ -17,6 +17,8 @@ use crate::{core_host, platform::doctor as windows_checks};
 #[serde(rename_all = "lowercase")]
 pub enum Outcome {
     Ok,
+    /// Nothing's wrong: something the user may not need, or turned off.
+    Info,
     Warn,
     Fail,
 }
@@ -50,6 +52,8 @@ pub struct DeviceFact {
     /// The phone turned this PC away the last time it dialed: reconnecting
     /// to this PC is off on the phone.
     pub declined_by_peer: bool,
+    /// It turned this PC away because this PC was removed there.
+    pub removed_by_peer: bool,
     /// It's this PC's router: the PC is on its hotspot, with no router in
     /// between that could keep the two apart.
     pub is_router: bool,
@@ -72,6 +76,8 @@ pub struct Facts {
     pub vpn: Option<String>,
     /// Connected networks: name, and whether it's private or domain.
     pub networks: Vec<(String, bool)>,
+    /// See [`only_public_networks`].
+    pub only_public: bool,
     /// `None` when the firewall couldn't be read.
     pub firewall: Option<windows_checks::Firewall>,
     /// Paired devices: link and discovery diagnostics.
@@ -101,7 +107,7 @@ pub fn gather() -> Facts {
             .map(|d| {
                 let diag = node.as_ref().map(|n| n.peer_diagnostics(&d.id)).unwrap_or_default();
                 DeviceFact {
-                    name: d.info.name.clone(),
+                    name: s.name_of(&d.id).unwrap_or_else(|| d.info.name.clone()),
                     model: d.info.model.clone(),
                     os: d.info.os.clone(),
                     link: d.link.clone(),
@@ -110,6 +116,7 @@ pub fn gather() -> Facts {
                     dial_failures: diag.dial_failures,
                     reconnect: d.reconnect,
                     declined_by_peer: diag.declined_by_peer,
+                    removed_by_peer: d.removed_by_peer,
                     is_router: diag.is_router,
                 }
             })
@@ -123,6 +130,7 @@ pub fn gather() -> Facts {
         local_address: adapters.local_address,
         vpn: adapters.vpn,
         networks,
+        only_public: only_public_networks(),
         firewall,
         devices,
         adb,
@@ -132,6 +140,62 @@ pub fn gather() -> Facts {
         #[cfg(target_os = "linux")]
         linux_checks: windows_checks::linux_checks(),
     }
+}
+
+/// What this PC itself knows keeps a phone from pairing with it, for the
+/// pairing screen: a phone that can't get in only sees nothing answer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PairingBlocker {
+    NoNetwork,
+    /// The firewall is on, and lets NectarLink in nowhere on this network.
+    Firewall,
+    /// The same, because Windows has the network as a public one, where
+    /// NectarLink's rule doesn't count.
+    PublicNetwork,
+}
+
+impl PairingBlocker {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            PairingBlocker::NoNetwork => "network",
+            PairingBlocker::Firewall => "firewall",
+            PairingBlocker::PublicNetwork => "public",
+        }
+    }
+}
+
+/// The blocker, if there's one, and the name of a VPN that's up (blocking;
+/// call on a worker thread).
+pub fn pairing_reach() -> (Option<PairingBlocker>, Option<String>) {
+    let adapters = windows_checks::adapters();
+    let firewall = std::env::current_exe().ok().and_then(|exe| windows_checks::firewall(&exe).ok());
+    (pairing_blocker(adapters.local_address, firewall, only_public_networks()), adapters.vpn)
+}
+
+/// What can't be read blocks nothing, as in [`diagnose`].
+fn pairing_blocker(
+    local_address: bool,
+    firewall: Option<windows_checks::Firewall>,
+    only_public: bool,
+) -> Option<PairingBlocker> {
+    if !local_address {
+        return Some(PairingBlocker::NoNetwork);
+    }
+    let firewall = firewall.filter(|f| f.on && (f.blocked || !f.allowed))?;
+    // A rule that blocks NectarLink goes first: it would on a private network too.
+    Some(if only_public && !firewall.blocked {
+        PairingBlocker::PublicNetwork
+    } else {
+        PairingBlocker::Firewall
+    })
+}
+
+/// Whether Windows has every network this PC is on as a public one, where
+/// NectarLink's firewall rule never lets devices in. The rules on Linux go by
+/// address instead, so it's never so there.
+fn only_public_networks() -> bool {
+    cfg!(windows)
+        && windows_checks::networks().is_ok_and(|list| !list.is_empty() && list.iter().all(|n| !n.trusted))
 }
 
 /// A network's name as people say it. While Windows is still identifying
@@ -327,6 +391,9 @@ pub fn diagnose(facts: &Facts, now_secs: i64) -> Vec<Check> {
             );
             checks.push(check("firewall", Outcome::Fail, title, detail, Some("firewall")));
         }
+        // NectarLink's rule doesn't count on public networks, and the warning
+        // about the network above says what to do.
+        Some(f) if !f.allowed && facts.only_public => {}
         Some(f) if !f.allowed => {
             #[cfg(target_os = "linux")]
             let title = tr!("Doctor", "NectarLink isn't allowed through the firewall");
@@ -371,7 +438,7 @@ pub fn diagnose(facts: &Facts, now_secs: i64) -> Vec<Check> {
         )),
         Some(AdbFact { installed: true, running: false }) => checks.push(check(
             "adb",
-            Outcome::Warn,
+            Outcome::Info,
             tr!("Doctor", "adb isn't running"),
             tr!(
                 "Doctor",
@@ -382,7 +449,7 @@ pub fn diagnose(facts: &Facts, now_secs: i64) -> Vec<Check> {
         )),
         Some(AdbFact { installed: false, .. }) => checks.push(check(
             "adb",
-            Outcome::Warn,
+            Outcome::Info,
             tr!("Doctor", "Android's USB tools aren't installed"),
             tr!(
                 "Doctor",
@@ -392,7 +459,7 @@ pub fn diagnose(facts: &Facts, now_secs: i64) -> Vec<Check> {
         )),
         None if facts.usb_debugging_off => checks.push(check(
             "adb",
-            Outcome::Warn,
+            Outcome::Info,
             tr!("Doctor", "Use USB debugging is off"),
             tr!("Doctor", "Turn it on in Settings › Connection, then restart NectarLink."),
             None,
@@ -433,14 +500,11 @@ pub fn diagnose(facts: &Facts, now_secs: i64) -> Vec<Check> {
         let suffix = if i == 0 { String::new() } else { format!("-{i}") };
         let online = matches!(d.link, LinkState::Online { .. });
         // Kept apart on purpose, on this PC or on the phone: the network isn't
-        // what's in the way, whatever earlier dials ran into (#964).
+        // what's in the way, whatever earlier dials ran into (#964). The row
+        // that says so is the only one: the others are about getting through.
         let reconnect_off = !online && !d.reconnect;
+        let removed_there = !online && d.reconnect && d.removed_by_peer;
         let phone_declined = !online && d.reconnect && d.declined_by_peer;
-        let ap_isolated = !reconnect_off
-            && !phone_declined
-            && (!online || matches!(d.link, LinkState::Online { path: ConnectionPath::Relay, .. }))
-            && d.mdns_seen_ago_secs.is_some_and(|s| s <= 120)
-            && d.dial_failures >= 1;
         if reconnect_off {
             checks.push(check(
                 &format!("reconnect-off{suffix}"),
@@ -454,7 +518,24 @@ pub fn diagnose(facts: &Facts, now_secs: i64) -> Vec<Check> {
                 ),
                 None,
             ));
-        } else if phone_declined {
+            continue;
+        }
+        if removed_there {
+            checks.push(check(
+                &format!("removed-there{suffix}"),
+                Outcome::Fail,
+                tr!("Doctor", "This PC was removed on %1", name),
+                tr!(
+                    "Doctor",
+                    "%1 doesn't have this PC in its list of devices any more, so this PC stopped \
+                     connecting to it. Pair them again, or remove %1 on this PC too.",
+                    name
+                ),
+                None,
+            ));
+            continue;
+        }
+        if phone_declined {
             checks.push(check(
                 &format!("phone-declined{suffix}"),
                 Outcome::Fail,
@@ -467,14 +548,17 @@ pub fn diagnose(facts: &Facts, now_secs: i64) -> Vec<Check> {
                 ),
                 None,
             ));
+            continue;
         }
+        let ap_isolated = (!online
+            || matches!(d.link, LinkState::Online { path: ConnectionPath::Relay, .. }))
+            && d.mdns_seen_ago_secs.is_some_and(|s| s <= 120)
+            && d.dial_failures >= 1;
         // A network numbered outside the private ranges (#131): NectarLink
         // before 0.1.5 refused it without Connect over mobile data, which
         // looks the same from here as a router keeping devices apart.
         let direct = matches!(d.link, LinkState::Online { path, .. } if path == ConnectionPath::Lan || path.is_cable());
         let outside_private = !direct
-            && !reconnect_off
-            && !phone_declined
             && d.mdns_seen_ago_secs.is_some_and(|s| s <= 120)
             && !d.mdns_addrs.is_empty()
             && d.mdns_addrs.iter().all(|a| !nectarlink_core::is_lan_ip(a.ip()));
@@ -590,11 +674,13 @@ pub fn diagnose(facts: &Facts, now_secs: i64) -> Vec<Check> {
         }
     }
 
-    // Failures first, then warnings, then what's fine (stable within each).
+    // Failures first, then warnings, then what's fine, then what's only worth
+    // knowing (stable within each).
     checks.sort_by_key(|c| match c.outcome {
         Outcome::Fail => 0,
         Outcome::Warn => 1,
         Outcome::Ok => 2,
+        Outcome::Info => 3,
     });
     checks
 }
@@ -704,7 +790,10 @@ pub fn fix(id: &str) -> bool {
                 return windows_checks::open_firewall_settings();
             };
             let fixed = match windows_checks::fix_firewall(&exe) {
-                Ok(true) => windows_checks::firewall(&exe).map(|f| f.allowed && !f.blocked).unwrap_or(true),
+                // On a public network the rule is there but doesn't count.
+                Ok(true) => windows_checks::firewall(&exe)
+                    .map(|f| !f.blocked && (f.allowed || only_public_networks()))
+                    .unwrap_or(true),
                 Ok(false) => false,
                 Err(e) => {
                     tracing::warn!(error = %e, "can't change the firewall");
@@ -756,6 +845,7 @@ mod tests {
             dial_failures: 0,
             reconnect: true,
             declined_by_peer: false,
+            removed_by_peer: false,
             is_router: false,
         }
     }
@@ -765,6 +855,7 @@ mod tests {
             local_address: true,
             vpn: None,
             networks: vec![("Home".into(), true)],
+            only_public: false,
             firewall: Some(windows_checks::Firewall { on: true, allowed: true, blocked: false }),
             devices: vec![device_fact("Pixel", LinkState::Online { path: ConnectionPath::Lan, rtt_ms: 4 })],
             adb: None,
@@ -794,21 +885,24 @@ mod tests {
         assert_eq!(ready.fix, None);
 
         let stopped = find(&adb(true, false)).unwrap();
-        assert_eq!(stopped.outcome, Outcome::Warn);
+        assert_eq!(stopped.outcome, Outcome::Info);
         assert_eq!(stopped.fix, Some("start-adb"));
 
         assert_eq!(find(&adb(false, false)).unwrap().fix, Some("get-adb"));
         let mut offline = adb(false, false);
         offline.devices = vec![device_fact("Pixel", LinkState::Offline { last_seen: None })];
         let missing = find(&offline).unwrap();
-        assert_eq!(missing.outcome, Outcome::Warn);
+        assert_eq!(missing.outcome, Outcome::Info);
         assert_eq!(missing.fix, Some("get-adb"));
+        // Not a warning, and below everything else.
+        assert_eq!(diagnose(&adb(false, false), 0).last().unwrap().id, "adb");
 
         // Suppressing adb in a development copy isn't a user setting.
         let mut off = facts();
         assert!(find(&off).is_none());
         off.usb_debugging_off = true;
         let disabled = find(&off).unwrap();
+        assert_eq!(disabled.outcome, Outcome::Info);
         assert_eq!(disabled.title, "Use USB debugging is off");
         assert_eq!(disabled.fix, None);
     }
@@ -859,6 +953,7 @@ mod tests {
             dial_failures: 2,
             reconnect: true,
             declined_by_peer: false,
+            removed_by_peer: false,
             is_router: false,
         }];
         let checks = diagnose(&f, 1_000);
@@ -917,6 +1012,8 @@ mod tests {
         assert_eq!(off.outcome, Outcome::Warn);
         assert_eq!(off.title, "Not reconnecting to Tab M8");
         assert!(off.detail.contains("Reconnect on Home"), "{}", off.detail);
+        let about = |checks: &[Check]| checks.iter().filter(|c| c.title.contains("Tab M8")).count();
+        assert_eq!(about(&checks), 1, "one row says it all: {checks:?}");
         assert!(!checks.iter().any(|c| c.id == "phone-declined"));
 
         // Reconnecting off on the phone: it answered and turned this PC away.
@@ -929,7 +1026,17 @@ mod tests {
         assert_eq!(declined.outcome, Outcome::Fail);
         assert_eq!(declined.title, "Tab M8 is turning this PC away");
         assert!(declined.detail.contains("tap Reconnect"), "{}", declined.detail);
+        assert_eq!(about(&checks), 1, "{checks:?}");
         assert!(!checks.iter().any(|c| c.id == "reconnect-off"));
+
+        // Removed on the phone: that says it all.
+        f.devices[0].removed_by_peer = true;
+        let checks = diagnose(&f, 1_000);
+        let removed = checks.iter().find(|c| c.id == "removed-there").expect("removed-there check present");
+        assert_eq!(removed.outcome, Outcome::Fail);
+        assert_eq!(removed.title, "This PC was removed on Tab M8");
+        assert!(!checks.iter().any(|c| c.id == "phone-declined" || c.id == "ap-isolation"), "{checks:?}");
+        f.devices[0].removed_by_peer = false;
 
         // Connected again: neither shows.
         f.devices[0].link = LinkState::Online { path: ConnectionPath::Lan, rtt_ms: 4 };
@@ -1019,6 +1126,7 @@ mod tests {
                 dial_failures: 0,
                 reconnect: true,
                 declined_by_peer: false,
+                removed_by_peer: false,
                 is_router: false,
             }];
             let checks = diagnose(&f, 600);
@@ -1031,6 +1139,30 @@ mod tests {
     }
 
     #[test]
+    fn the_pairing_screen_says_what_keeps_phones_out() {
+        let firewall = |on, allowed, blocked| Some(windows_checks::Firewall { on, allowed, blocked });
+        assert_eq!(pairing_blocker(true, firewall(true, true, false), false), None);
+        // No rule for this network's profile (setup's covers private ones), or
+        // someone cancelled Windows' prompt, which wins over an allow rule.
+        assert_eq!(
+            pairing_blocker(true, firewall(true, false, false), false),
+            Some(PairingBlocker::Firewall)
+        );
+        assert_eq!(pairing_blocker(true, firewall(true, true, true), false), Some(PairingBlocker::Firewall));
+        // Off, or unknown: nothing to blame.
+        assert_eq!(pairing_blocker(true, firewall(false, false, true), false), None);
+        assert_eq!(pairing_blocker(true, None, false), None);
+        assert_eq!(pairing_blocker(false, None, false), Some(PairingBlocker::NoNetwork));
+        // On a public network the rule never counts: allowing NectarLink again
+        // wouldn't help, but taking away a rule that blocks it does.
+        let public = |firewall| pairing_blocker(true, firewall, true);
+        assert_eq!(public(firewall(true, false, false)), Some(PairingBlocker::PublicNetwork));
+        assert_eq!(public(firewall(true, false, true)), Some(PairingBlocker::Firewall));
+        assert_eq!(public(firewall(false, false, false)), None);
+        assert_eq!(public(firewall(true, true, false)), None, "a rule of the user's own");
+    }
+
+    #[test]
     fn no_network_and_no_allow_rule() {
         let mut f = facts();
         f.local_address = false;
@@ -1039,6 +1171,21 @@ mod tests {
         assert_eq!(checks[0].title, "This PC isn't on a network");
         assert_eq!(checks[1].outcome, Outcome::Warn);
         assert_eq!(checks[1].fix, Some("firewall"));
+    }
+
+    #[test]
+    fn a_public_network_is_to_be_made_private_not_opened() {
+        let mut f = facts();
+        f.networks = vec![("Cafe".into(), false)];
+        f.only_public = true;
+        f.firewall = Some(windows_checks::Firewall { on: true, allowed: false, blocked: false });
+        let checks = diagnose(&f, 0);
+        assert_eq!(checks[0].id, "profile");
+        assert_eq!(checks[0].fix, Some("network-settings"));
+        assert!(!checks.iter().any(|c| c.fix == Some("firewall")), "{checks:?}");
+        // A rule that blocks NectarLink can still be taken away.
+        f.firewall = Some(windows_checks::Firewall { on: true, allowed: false, blocked: true });
+        assert!(diagnose(&f, 0).iter().any(|c| c.fix == Some("firewall")));
     }
 
     #[test]

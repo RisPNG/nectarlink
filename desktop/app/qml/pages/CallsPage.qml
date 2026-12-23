@@ -26,7 +26,27 @@ Item {
     readonly property var shownCalls: query.length === 0 ? callLog
         : callLog.filter(c => AppController.textMatches(query, (c.name || "") + " " + c.number, c.name || ""))
     SyncModel { id: recentModel }
-    onShownCallsChanged: recentModel.sync(shownCalls)
+    onShownCallsChanged: {
+        recentModel.sync(shownCalls)
+        searchFurther()
+    }
+    // The log comes 50 calls at a time: a search with little to show goes on
+    // through the older ones.
+    readonly property bool searching: tab === "recent" && query.length > 0 && PhoneCall.moreLog && shownCalls.length < 12
+    onSearchingChanged: searchFurther()
+    // How many there were at the last try: one that brought none isn't repeated.
+    property int searchedFrom: -1
+    onQueryChanged: searchedFrom = -1
+    function searchFurther() {
+        if (!active || !searching || PhoneCall.loadingOlder || callLog.length === 0 || callLog.length === searchedFrom)
+            return
+        searchedFrom = callLog.length
+        Qt.callLater(PhoneCall.loadOlder)
+    }
+    Connections {
+        target: PhoneCall
+        function onLoadingOlderChanged() { page.searchFurther() }
+    }
 
     readonly property var shownContacts: query.length === 0 ? contacts
         : contacts.filter(c => {
@@ -61,35 +81,6 @@ Item {
         for (let i = 0; i < name.length; i++)
             h = (h * 31 + name.charCodeAt(i)) % 360
         return h / 360
-    }
-
-    // "Today", "Yesterday", or the date, for call log separators.
-    function dayLabel(ms) {
-        const date = new Date(ms)
-        const today = new Date()
-        const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1)
-        if (date.toDateString() === today.toDateString()) return qsTr("Today")
-        if (date.toDateString() === yesterday.toDateString()) return qsTr("Yesterday")
-        const locale = Qt.locale()
-        if (date.getFullYear() !== today.getFullYear())
-            return date.toLocaleDateString(locale, Locale.LongFormat)
-        const pattern = locale.dateFormat(Locale.LongFormat)
-            .replace(/\s*yyyy\s*(?:'年'|年)\s*|[,\s]+yyyy\b|\byyyy[,\s]+/g, "")
-        return date.toLocaleDateString(locale, pattern)
-    }
-
-    // "14:05", "Yesterday", "Tue", or a date.
-    function shortTime(ms) {
-        const date = new Date(ms)
-        const now = new Date()
-        if (date.toDateString() === now.toDateString())
-            return date.toLocaleTimeString(Qt.locale(), Locale.ShortFormat)
-        const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)
-        if (date.toDateString() === yesterday.toDateString())
-            return qsTr("Yesterday")
-        if (now - date < 6 * 24 * 3600 * 1000)
-            return date.toLocaleDateString(Qt.locale(), "ddd")
-        return date.toLocaleDateString(Qt.locale(), Locale.ShortFormat)
     }
 
     // "1:05" or "42s" for a completed call's duration.
@@ -173,34 +164,14 @@ Item {
             && page.callLog.length === 0 && page.contacts.length === 0)
 
     // ---- No phone paired, or phone offline with nothing cached ----
-    Column {
-        anchors.centerIn: parent
-        width: Math.min(parent.width - Theme.contentPadding * 2, 420)
-        spacing: 12
+    EmptyState {
         visible: page.phoneOffline
-        Icon {
-            anchors.horizontalCenter: parent.horizontalCenter
-            size: 40
-            name: Icons.call
-            stroke: 1.5
-            color: Theme.surfaceContentVariant
-        }
-        Txt {
-            width: parent.width
-            horizontalAlignment: Text.AlignHCenter
-            role: "title"
-            text: page.deviceId.length === 0 ? qsTr("Call from your PC")
-                : qsTr("%1 isn't connected").arg(page.deviceName)
-        }
-        Txt {
-            width: parent.width
-            horizontalAlignment: Text.AlignHCenter
-            wrapMode: Text.WordWrap
-            role: "body"
-            muted: true
-            text: page.deviceId.length === 0 ? qsTr("Pair your phone to view calls and contacts.")
-                : qsTr("Connect %1 to view calls and contacts.").arg(page.deviceName)
-        }
+        iconPath: Icons.call
+        title: page.deviceId.length === 0 ? qsTr("Call from your PC")
+            : qsTr("%1 isn't connected").arg(page.deviceName)
+        body: page.deviceId.length === 0 ? qsTr("Pair your phone to view calls and contacts.")
+            : qsTr("Connect %1 to view calls and contacts.").arg(page.deviceName)
+        offline: page.deviceId.length > 0
     }
 
     // ---- Left pane: Recent calls and Contacts ----
@@ -247,7 +218,7 @@ Item {
             anchors.rightMargin: 16
             height: 38
             radius: Theme.graphite ? Theme.radiusSm : height / 2
-            color: Theme.graphite ? "transparent" : (Theme.glass ? Theme.tileColor : Theme.surfaceContainerHighest)
+            color: Theme.graphite ? "transparent" : (Theme.glass ? Theme.tileColor : Theme.pageFill(Theme.surfaceContainerHighest))
             border.width: search.activeFocus ? 2 : (Theme.graphite || Theme.glass ? 1 : 0)
             border.color: search.activeFocus ? Theme.primary : (Theme.glass ? Theme.cardBorder : Theme.outlineVariant)
             Icon {
@@ -259,33 +230,18 @@ Item {
                 name: Icons.search
                 color: Theme.surfaceContentVariant
             }
-            TextInput {
+            Field {
                 id: search
                 anchors.left: searchIcon.right
                 anchors.leftMargin: 8
                 anchors.right: clearSearch.left
                 anchors.verticalCenter: parent.verticalCenter
-                font.family: Theme.fontUi
-                font.variableAxes: Theme.fieldAxes
-                font.pixelSize: Theme.textPx(14)
-                renderType: Theme.textRenderType
-                color: Theme.surfaceContent
-                selectionColor: Theme.primaryContainer
-                selectedTextColor: Theme.primaryContainerContent
-                clip: true
                 Accessible.name: page.tab === "recent" ? qsTr("Search calls") : qsTr("Search contacts")
                 Keys.onEscapePressed: (event) => {
                     event.accepted = text.length > 0
                     text = ""
                 }
-                Txt {
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: parent.width
-                    visible: Theme.hintShown(search)
-                    role: "body"
-                    muted: true
-                    text: page.tab === "recent" ? qsTr("Search calls") : qsTr("Search contacts")
-                }
+                hint: page.tab === "recent" ? qsTr("Search calls") : qsTr("Search contacts")
             }
             IconButton {
                 id: clearSearch
@@ -314,48 +270,20 @@ Item {
             }
 
             // Permission / toggle / error state for call log.
-            Column {
-                anchors.centerIn: parent
-                width: parent.width - 40
-                spacing: 10
+            EmptyState {
                 visible: page.callLog.length === 0 && PhoneCall.logStatus !== "loading" && PhoneCall.logStatus !== "ready"
-                Icon {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    size: 40
-                    name: Icons.call
-                    stroke: 1.5
-                    color: Theme.surfaceContentVariant
-                }
-                Txt {
-                    width: parent.width
-                    horizontalAlignment: Text.AlignHCenter
-                    wrapMode: Text.WordWrap
-                    role: "title"
-                    size: 15
-                    text: PhoneCall.logStatus === "off" ? qsTr("Calls are off for %1").arg(page.deviceName)
-                        : PhoneCall.logStatus === "unsupported" ? qsTr("Allow call log on %1").arg(page.deviceName)
-                        : PhoneCall.logStatus === "offline" ? qsTr("%1 isn't connected").arg(page.deviceName)
-                        : qsTr("Couldn't load recent calls")
-                }
-                Txt {
-                    width: parent.width
-                    horizontalAlignment: Text.AlignHCenter
-                    wrapMode: Text.WordWrap
-                    role: "bodySmall"
-                    muted: true
-                    text: PhoneCall.logStatus === "off" ? qsTr("Enable Calls in Settings.")
-                        : PhoneCall.logStatus === "unsupported" ? qsTr("Grant call log permission on %1.").arg(page.deviceName)
-                        : PhoneCall.logStatus === "offline" ? qsTr("Connect %1 to view recent calls.").arg(page.deviceName)
-                        : qsTr("Unable to load call log.")
-                }
-                Button {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    visible: PhoneCall.logStatus === "failed"
-                    variant: "tonal"
-                    size: "sm"
-                    text: qsTr("Try again")
-                    onClicked: PhoneCall.refresh()
-                }
+                iconPath: Icons.call
+                title: PhoneCall.logStatus === "off" ? qsTr("Calls are off for %1").arg(page.deviceName)
+                    : PhoneCall.logStatus === "unsupported" ? qsTr("Allow call log on %1").arg(page.deviceName)
+                    : PhoneCall.logStatus === "offline" ? qsTr("%1 isn't connected").arg(page.deviceName)
+                    : qsTr("Couldn't load recent calls")
+                body: PhoneCall.logStatus === "off" ? qsTr("Turn on Calls in Settings.")
+                    : PhoneCall.logStatus === "unsupported" ? qsTr("Allow the call log on %1.").arg(page.deviceName)
+                    : PhoneCall.logStatus === "offline" ? qsTr("Connect %1 to view recent calls.").arg(page.deviceName)
+                    : qsTr("Couldn't load recent calls.")
+                offline: PhoneCall.logStatus === "offline"
+                actionText: PhoneCall.logStatus === "failed" ? qsTr("Try again") : ""
+                onAction: PhoneCall.refresh()
             }
 
             ScrollRail { flick: recentList }
@@ -386,7 +314,8 @@ Item {
                     visible: PhoneCall.logStatus === "ready" && page.shownCalls.length === 0
                     role: "body"
                     muted: true
-                    text: page.query.length > 0 ? qsTr("No calls match.") : qsTr("No recent calls.")
+                    text: page.searching && PhoneCall.loadingOlder ? qsTr("Looking through older calls…")
+                        : page.query.length > 0 ? qsTr("No calls match.") : qsTr("No recent calls.")
                 }
             }
         }
@@ -405,48 +334,20 @@ Item {
             }
 
             // Permission / toggle / error state for contacts.
-            Column {
-                anchors.centerIn: parent
-                width: parent.width - 40
-                spacing: 10
+            EmptyState {
                 visible: page.contacts.length === 0 && PhoneCall.contactsStatus !== "loading" && PhoneCall.contactsStatus !== "ready"
-                Icon {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    size: 40
-                    name: Icons.person
-                    stroke: 1.5
-                    color: Theme.surfaceContentVariant
-                }
-                Txt {
-                    width: parent.width
-                    horizontalAlignment: Text.AlignHCenter
-                    wrapMode: Text.WordWrap
-                    role: "title"
-                    size: 15
-                    text: PhoneCall.contactsStatus === "off" ? qsTr("Contacts are off for %1").arg(page.deviceName)
-                        : PhoneCall.contactsStatus === "unsupported" ? qsTr("Allow contacts on %1").arg(page.deviceName)
-                        : PhoneCall.contactsStatus === "offline" ? qsTr("%1 isn't connected").arg(page.deviceName)
-                        : qsTr("Couldn't load contacts")
-                }
-                Txt {
-                    width: parent.width
-                    horizontalAlignment: Text.AlignHCenter
-                    wrapMode: Text.WordWrap
-                    role: "bodySmall"
-                    muted: true
-                    text: PhoneCall.contactsStatus === "off" ? qsTr("Enable Contacts in Settings.")
-                        : PhoneCall.contactsStatus === "unsupported" ? qsTr("Grant contacts permission on %1.").arg(page.deviceName)
-                        : PhoneCall.contactsStatus === "offline" ? qsTr("Connect %1 to view contacts.").arg(page.deviceName)
-                        : qsTr("Unable to load contacts.")
-                }
-                Button {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    visible: PhoneCall.contactsStatus === "failed"
-                    variant: "tonal"
-                    size: "sm"
-                    text: qsTr("Try again")
-                    onClicked: PhoneCall.refresh()
-                }
+                iconPath: Icons.person
+                title: PhoneCall.contactsStatus === "off" ? qsTr("Contacts are off for %1").arg(page.deviceName)
+                    : PhoneCall.contactsStatus === "unsupported" ? qsTr("Allow contacts on %1").arg(page.deviceName)
+                    : PhoneCall.contactsStatus === "offline" ? qsTr("%1 isn't connected").arg(page.deviceName)
+                    : qsTr("Couldn't load contacts")
+                body: PhoneCall.contactsStatus === "off" ? qsTr("Turn on Contacts in Settings.")
+                    : PhoneCall.contactsStatus === "unsupported" ? qsTr("Allow contacts on %1.").arg(page.deviceName)
+                    : PhoneCall.contactsStatus === "offline" ? qsTr("Connect %1 to view contacts.").arg(page.deviceName)
+                    : qsTr("Couldn't load contacts.")
+                offline: PhoneCall.contactsStatus === "offline"
+                actionText: PhoneCall.contactsStatus === "failed" ? qsTr("Try again") : ""
+                onAction: PhoneCall.refresh()
             }
 
             ListView {
@@ -502,6 +403,12 @@ Item {
                 visible: PhoneCall.active && PhoneCall.device === page.deviceId
             }
 
+            // An app's voice chat on the phone, to move here.
+            VoiceChatCard {
+                width: parent.width
+                visible: PhoneCall.device === page.deviceId && PhoneCall.voiceChatStatus !== "off"
+            }
+
             // Selected contact details (when a contact with one or more numbers is clicked).
             Card {
                 id: contactDetailCard
@@ -518,17 +425,9 @@ Item {
                             anchors.left: parent.left
                             width: 40; height: 40
                             anchors.verticalCenter: parent.verticalCenter
-                            RoundedImage {
-                                anchors.fill: parent
-                                radius: width / 2
-                                visible: (page.selectedContact ? page.selectedContact.photo : "").length > 0 && status === Image.Ready
-                                source: page.selectedContact ? page.selectedContact.photo : ""
-                                sourceSize: Qt.size(80, 80)
-                                fillMode: Image.PreserveAspectCrop
-                            }
                             Avatar {
                                 anchors.fill: parent
-                                visible: !page.selectedContact || page.selectedContact.photo.length === 0
+                                photo: page.selectedContact ? page.selectedContact.photo || "" : ""
                                 name: page.selectedContact ? page.selectedContact.name : ""
                                 hue: page.selectedContact ? page.hueOf(page.selectedContact.name) : -1
                             }
@@ -541,8 +440,12 @@ Item {
                             anchors.verticalCenter: parent.verticalCenter
                             spacing: 2
                             Row {
+                                id: detailName
+                                width: parent.width
                                 spacing: 6
                                 Txt {
+                                    width: Math.min(implicitWidth, detailName.width
+                                        - (page.selectedContact && page.selectedContact.starred ? 22 : 0))
                                     text: page.selectedContact ? page.selectedContact.name : ""
                                     role: "title"
                                     elide: Text.ElideRight
@@ -657,31 +560,18 @@ Item {
                             anchors.verticalCenter: parent.verticalCenter
                             spacing: 2
 
-                            TextInput {
+                            Field {
                                 id: dialInput
                                 width: parent.width
                                 horizontalAlignment: TextInput.AlignHCenter
                                 font.family: Theme.fontMono
                                 font.pixelSize: Theme.textPx(20)
-                                renderType: Theme.textRenderType
                                 font.weight: 600
-                                color: Theme.surfaceContent
-                                selectionColor: Theme.primaryContainer
-                                selectedTextColor: Theme.primaryContainerContent
                                 inputMethodHints: Qt.ImhDialableCharactersOnly
-                                clip: true
                                 Accessible.name: qsTr("Phone number to call")
                                 Keys.onReturnPressed: page.placeCall(dialInput.text)
                                 Keys.onEnterPressed: page.placeCall(dialInput.text)
-                                Txt {
-                                    anchors.centerIn: parent
-                                    width: parent.width
-                                    horizontalAlignment: Text.AlignHCenter
-                                    visible: Theme.hintShown(dialInput)
-                                    role: "body"
-                                    muted: true
-                                    text: qsTr("Enter a number")
-                                }
+                                hint: qsTr("Enter a number")
                             }
                             Txt {
                                 id: dialMatch
@@ -718,6 +608,9 @@ Item {
                         columns: 3
                         columnSpacing: 12
                         rowSpacing: 10
+                        // Phone keys are in the same places in every language.
+                        LayoutMirroring.enabled: false
+                        LayoutMirroring.childrenInherit: true
                         Repeater {
                             model: [
                                 { digit: "1", sub: "" },
@@ -747,7 +640,7 @@ Item {
                                 border.width: Theme.focusVisible(padKey) ? 2 : (Theme.graphite || Theme.glass ? 1 : 0)
                                 border.color: Theme.focusVisible(padKey) ? Theme.primary : (Theme.glass ? Theme.cardBorder : Theme.outlineVariant)
                                 scale: padTap.pressed ? Theme.pressScale : 1
-                                Behavior on scale { enabled: !Theme.reduceMotion; SpringAnimation { spring: Theme.springSnappy; damping: Theme.dampingSnappy } }
+                                Behavior on scale { enabled: !Theme.reduceMotion; NumberAnimation { duration: Theme.fadeFast; easing.type: Easing.OutCubic } }
 
                                 // In a call a digit is a tone for the call (a PIN, say),
                                 // not something to leave in the number box after it.
@@ -962,7 +855,7 @@ Item {
         height: dayHeader.height + 68
         activeFocusOnTab: true
         Accessible.role: Accessible.ListItem
-        Accessible.name: displayName + ", " + dirLabel + ", " + page.shortTime(entry.date)
+        Accessible.name: displayName + ", " + dirLabel + ", " + Format.shortTime(entry.date)
         Accessible.onPressAction: selectCall()
 
         function selectCall() {
@@ -986,7 +879,7 @@ Item {
             leftPadding: 20
             role: "label"
             muted: true
-            text: row.newDay ? page.dayLabel(row.entry.date) : ""
+            text: row.newDay ? Format.day(row.entry.date) : ""
         }
 
         Item {
@@ -1012,17 +905,9 @@ Item {
                 anchors.leftMargin: 20
                 anchors.verticalCenter: parent.verticalCenter
                 width: 40; height: 40
-                RoundedImage {
-                    anchors.fill: parent
-                    radius: width / 2
-                    visible: (row.entry.photo || "").length > 0 && status === Image.Ready
-                    source: row.entry.photo || ""
-                    sourceSize: Qt.size(80, 80)
-                    fillMode: Image.PreserveAspectCrop
-                }
                 Avatar {
                     anchors.fill: parent
-                    visible: (row.entry.photo || "").length === 0
+                    photo: row.entry.photo || ""
                     name: row.named ? row.displayName : ""
                     iconPath: row.named ? "" : Icons.person
                     hue: row.named ? page.hueOf(row.displayName) : -1
@@ -1068,7 +953,7 @@ Item {
                             const parts = [row.dirLabel]
                             if (row.durText.length > 0)
                                 parts.push(row.durText)
-                            parts.push(page.shortTime(row.entry.date))
+                            parts.push(Format.shortTime(row.entry.date))
                             return parts.join(" · ")
                         }
                     }
@@ -1170,7 +1055,7 @@ Item {
                 anchors.leftMargin: 8
                 anchors.rightMargin: 8
                 radius: Theme.radiusLg
-                color: crow.selected ? Theme.secondaryContainer
+                color: crow.selected ? Theme.pageFill(Theme.secondaryContainer)
                     : contactHover.hovered ? Qt.rgba(Theme.surfaceContent.r, Theme.surfaceContent.g, Theme.surfaceContent.b, 0.06)
                     : "transparent"
                 border.width: Theme.focusVisible(crow) ? 2 : 0
@@ -1183,17 +1068,9 @@ Item {
                 anchors.leftMargin: 20
                 anchors.verticalCenter: parent.verticalCenter
                 width: 40; height: 40
-                RoundedImage {
-                    anchors.fill: parent
-                    radius: width / 2
-                    visible: (crow.contact.photo || "").length > 0 && status === Image.Ready
-                    source: crow.contact.photo || ""
-                    sourceSize: Qt.size(80, 80)
-                    fillMode: Image.PreserveAspectCrop
-                }
                 Avatar {
                     anchors.fill: parent
-                    visible: (crow.contact.photo || "").length === 0
+                    photo: crow.contact.photo || ""
                     name: crow.contact.name
                     hue: page.hueOf(crow.contact.name)
                     emphasized: !!crow.contact.starred
@@ -1240,7 +1117,7 @@ Item {
                             parts.push(crow.primaryNumber)
                         const extra = (crow.contact.numbers ? crow.contact.numbers.length : 0) - 1
                         if (extra > 0)
-                            parts.push(qsTr("+%1 more").arg(extra))
+                            parts.push(qsTr("+%n more", "", extra))
                         return parts.join(" · ")
                     }
                 }
@@ -1276,17 +1153,5 @@ Item {
             HoverHandler { id: contactHover; cursorShape: Qt.PointingHandCursor }
             TapHandler { onTapped: crow.pickContact() }
         }
-    }
-
-    Rectangle {
-        anchors.fill: parent
-        anchors.margins: 10
-        radius: Theme.radiusLg
-        color: "transparent"
-        border.width: 2
-        border.color: Theme.primary
-        visible: opacity > 0
-        opacity: AppController.highlightTarget === "calls:main" ? 1.0 : 0.0
-        Behavior on opacity { NumberAnimation { duration: Theme.fadeFast } }
     }
 }

@@ -92,14 +92,13 @@ Column {
                         color: "transparent"
                         border.width: 2
                         border.color: Theme.primary
-                        opacity: 0
+                        // Fades out over 1.4 s, then rests for 0.3 s.
+                        opacity: 0.7 * Math.pow(1 - Math.min(1, pulse.phase * 1700 / 1400), 3)
                         visible: pulse.running
-                        SequentialAnimation on opacity {
+                        LoopClock {
                             id: pulse
                             running: pane.motion && pane.toolsReady && !pane.phoneReady && pane.visible
-                            loops: Animation.Infinite
-                            NumberAnimation { from: 0.7; to: 0; duration: 1400; easing.type: Easing.OutCubic }
-                            PauseAnimation { duration: 300 }
+                            period: 1700
                         }
                         scale: 1 + (0.7 - opacity) * 0.35
                     }
@@ -130,15 +129,13 @@ Column {
                     color: Theme.primary
                     anchors.verticalCenter: parent.verticalCenter
                     visible: travel.running
-                    NumberAnimation on x {
+                    LoopClock {
                         id: travel
                         running: pane.motion && pane.busy && pane.visible
-                        loops: Animation.Infinite
-                        from: LayoutMirroring.enabled ? cable.x + cable.width - 12 : cable.x
-                        to: LayoutMirroring.enabled ? cable.x : cable.x + cable.width - 12
-                        duration: 1100
-                        easing.type: Easing.InOutSine
+                        period: 1100
+                        frameMs: 16
                     }
+                    x: cable.x + (cable.width - 12) * (LayoutMirroring.enabled ? 1 - travel.swing : travel.swing)
                 }
             }
 
@@ -269,7 +266,7 @@ Column {
                 enabled: pane.toolsReady
                 title: pane.phoneReady
                     ? (pane.readyPhones.length === 1 ? qsTr("%1 is connected").arg(pane.readyPhones[0].name)
-                                                     : qsTr("%1 phones are connected").arg(pane.readyPhones.length))
+                                                     : qsTr("%n phones are connected", "", pane.readyPhones.length))
                     : qsTr("Connect the phone")
                 last: false
 
@@ -462,6 +459,8 @@ Column {
         clip: true
         Rectangle {
             visible: !line.indeterminate
+            // Fills from where reading starts.
+            anchors.left: parent.left
             height: parent.height
             radius: parent.radius
             width: parent.width * Math.max(0, Math.min(1, line.value))
@@ -475,13 +474,12 @@ Column {
             radius: parent.radius
             width: parent.width * 0.3
             color: Theme.primary
-            NumberAnimation on x {
+            x: sweepClock.running ? -width + (line.width + width) * sweepClock.swing : 0
+            LoopClock {
+                id: sweepClock
                 running: line.indeterminate && line.visible && pane.motion
-                loops: Animation.Infinite
-                from: -sweep.width
-                to: line.width
-                duration: 1200
-                easing.type: Easing.InOutSine
+                period: 1200
+                frameMs: 16
             }
         }
     }
@@ -511,11 +509,11 @@ Column {
                 size: 24
                 name: hint.iconPath
                 color: hint.attention ? Theme.primaryContainerContent : Theme.surfaceContentVariant
-                SequentialAnimation on opacity {
+                opacity: 1 - 0.65 * hintClock.wave
+                LoopClock {
+                    id: hintClock
                     running: hint.attention && hint.visible && pane.motion
-                    loops: Animation.Infinite
-                    NumberAnimation { from: 1; to: 0.35; duration: 700; easing.type: Easing.InOutSine }
-                    NumberAnimation { from: 0.35; to: 1; duration: 700; easing.type: Easing.InOutSine }
+                    period: 1400
                 }
             }
             Column {
@@ -679,8 +677,7 @@ Column {
                 ProgressLine {
                     width: parent.width
                     indeterminate: row.mine.kind === "installing" || row.mine.kind === "uninstalling" || !(row.mine.total > 0)
-                    value: row.mine.kind === "sending" ? pane.percent(row.mine.done, row.mine.total) / 100
-                        : pane.percent(row.mine.done, row.mine.total) / 100
+                    value: pane.percent(row.mine.done, row.mine.total) / 100
                 }
             }
 
@@ -783,6 +780,7 @@ Column {
                 Row {
                     spacing: 8
                     Button {
+                        variant: "danger"
                         size: "sm"
                         text: qsTr("Remove and install")
                         onClicked: {

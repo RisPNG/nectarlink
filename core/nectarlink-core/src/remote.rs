@@ -19,7 +19,7 @@ use nectarlink_protocol::{
     read_frame, write_frame,
 };
 
-use crate::{Error, NodeEvent, Result, node::Shared, session::Session};
+use crate::{Error, NodeEvent, Result, input_drops, node::Shared, session::Session};
 
 /// Capability ID announced by a desktop that can inject mouse, keyboard and
 /// presentation input (`docs/protocol/remote.md` §1).
@@ -132,9 +132,40 @@ pub(crate) struct RemoteState {
     /// Peers that already triggered the one-time prompt while `remote_input`
     /// was off.
     prompted: HashSet<DeviceId>,
+    /// How often each peer may still make this device do something its user notices.
+    noticed: HashMap<(DeviceId, Noticed), TokenBucket>,
+}
+
+/// Things a peer asks for that the user notices each time.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum Noticed {
+    /// A link opened in the browser.
+    Link,
+    /// A ring at full volume.
+    Ring,
+    /// A chat note.
+    Note,
+}
+
+impl Noticed {
+    /// How many at once, and how many a second after that. Far above what a person or a
+    /// send queue that was waiting asks for.
+    fn limit(self) -> (f64, f64) {
+        match self {
+            Noticed::Link => (30.0, 1.0),
+            Noticed::Ring => (10.0, 0.1),
+            Noticed::Note => (60.0, 1.0),
+        }
+    }
 }
 
 impl RemoteState {
+    /// Whether `peer` may ask for `what` once more now.
+    pub fn allow_noticed(&mut self, peer: DeviceId, what: Noticed, now: Instant) -> bool {
+        let (burst, rate) = what.limit();
+        self.noticed.entry((peer, what)).or_insert_with(|| TokenBucket::new(burst, rate, now)).take(now)
+    }
+
     pub fn allow_datagram(&mut self, peer: DeviceId, now: Instant) -> bool {
         self.peers.entry(peer).or_insert_with(|| PeerLimiter::new(now)).datagram.take(now)
     }
@@ -152,6 +183,7 @@ impl RemoteState {
     pub fn remove_peer(&mut self, peer: &DeviceId) {
         self.peers.remove(peer);
         self.prompted.remove(peer);
+        self.noticed.retain(|(p, _), _| p != peer);
     }
 }
 
@@ -203,6 +235,17 @@ pub(crate) fn check_allowed(
     peer: &DeviceId,
 ) -> std::result::Result<(), (ErrorCode, &'static str)> {
     check_allowed_with(shared, peer, false)
+}
+
+/// What [`input_drops`] calls the touchpad, keys and remote's input.
+const DROP_KIND: &str = "control";
+
+/// Why [`check_allowed`] refused, as [`input_drops`] logs it.
+fn refusal(code: &ErrorCode) -> &'static str {
+    match code {
+        ErrorCode::Unsupported => "input_not_offered",
+        _ => "remote_input_off",
+    }
 }
 
 /// Whether this PC takes `event`: a controller only where it offers one.
@@ -380,16 +423,22 @@ pub(crate) async fn handle(shared: &Arc<Shared>, session: &Arc<Session>, env: &E
             Err((code, msg)) => Envelope::error(code, msg),
         },
         types::REMOTE_INPUT => match check_allowed(shared, &session.peer) {
-            Err((code, msg)) => Envelope::error(code, msg),
+            Err((code, msg)) => {
+                input_drops::dropped(&session.peer, DROP_KIND, refusal(&code));
+                Envelope::error(code, msg)
+            }
             Ok(()) => match env.body::<RemoteInput>() {
-                Ok(event) if !takes(shared, &event) => Envelope::error(
-                    ErrorCode::Unsupported,
-                    if matches!(event, RemoteInput::Magnify { .. }) {
-                        MAGNIFIER_UNAVAILABLE
-                    } else {
-                        "no game controller here"
-                    },
-                ),
+                Ok(event) if !takes(shared, &event) => {
+                    input_drops::dropped(&session.peer, DROP_KIND, "kind_not_offered");
+                    Envelope::error(
+                        ErrorCode::Unsupported,
+                        if matches!(event, RemoteInput::Magnify { .. }) {
+                            MAGNIFIER_UNAVAILABLE
+                        } else {
+                            "no game controller here"
+                        },
+                    )
+                }
                 Ok(event) if event.is_control_allowed() && event.is_valid() => {
                     let allowed = shared
                         .remote
@@ -397,6 +446,7 @@ pub(crate) async fn handle(shared: &Arc<Shared>, session: &Arc<Session>, env: &E
                         .unwrap_or_else(|e| e.into_inner())
                         .allow_control(session.peer, Instant::now());
                     if !allowed {
+                        input_drops::dropped(&session.peer, DROP_KIND, "rate_limited");
                         Envelope::error(ErrorCode::Denied, RATE_LIMITED)
                     } else {
                         let shared = shared.clone();
@@ -414,7 +464,10 @@ pub(crate) async fn handle(shared: &Arc<Shared>, session: &Arc<Session>, env: &E
                         }
                     }
                 }
-                _ => Envelope::error(ErrorCode::BadMessage, "invalid remote input"),
+                _ => {
+                    input_drops::dropped(&session.peer, DROP_KIND, "invalid");
+                    Envelope::error(ErrorCode::BadMessage, "invalid remote input")
+                }
             },
         },
         _ => return Ok(false),
@@ -425,18 +478,22 @@ pub(crate) async fn handle(shared: &Arc<Shared>, session: &Arc<Session>, env: &E
 
 /// Handles an incoming QUIC datagram from `peer`.
 pub(crate) fn handle_datagram(shared: &Arc<Shared>, peer: DeviceId, bytes: &[u8]) {
-    if check_allowed(shared, &peer).is_err() {
+    if let Err((code, _)) = check_allowed(shared, &peer) {
+        input_drops::dropped(&peer, DROP_KIND, refusal(&code));
         return;
     }
     let Ok(event) = RemoteInput::from_datagram(bytes) else {
+        input_drops::dropped(&peer, DROP_KIND, "invalid");
         return;
     };
     if !takes(shared, &event) {
+        input_drops::dropped(&peer, DROP_KIND, "kind_not_offered");
         return;
     }
     let allowed =
         shared.remote.lock().unwrap_or_else(|e| e.into_inner()).allow_datagram(peer, Instant::now());
     if !allowed {
+        input_drops::dropped(&peer, DROP_KIND, "rate_limited");
         return;
     }
     let _ = inject(shared, &peer, event, false);
@@ -450,18 +507,22 @@ pub(crate) async fn receive_motion(
     mut recv: RecvStream,
 ) {
     while let Ok(Some(bytes)) = read_frame(&mut recv).await {
-        if check_allowed(&shared, &peer).is_err() {
+        if let Err((code, _)) = check_allowed(&shared, &peer) {
+            input_drops::dropped(&peer, DROP_KIND, refusal(&code));
             break;
         }
         let Ok(env) = Envelope::from_cbor(&bytes) else { break };
         let Ok(event) = env.expect_body::<RemoteInput>(types::REMOTE_INPUT) else { break };
         if !event.is_datagram_allowed() || !event.is_valid() || !takes(&shared, &event) {
+            input_drops::dropped(&peer, DROP_KIND, "invalid");
             break;
         }
         let allowed =
             shared.remote.lock().unwrap_or_else(|e| e.into_inner()).allow_datagram(peer, Instant::now());
         if allowed {
             let _ = inject(&shared, &peer, event, false);
+        } else {
+            input_drops::dropped(&peer, DROP_KIND, "rate_limited");
         }
     }
     let _ = send.finish();
@@ -484,6 +545,25 @@ mod tests {
         let later = start + Duration::from_millis(100);
         assert!(b.take(later));
         assert!(!b.take(later));
+    }
+
+    #[test]
+    fn each_kind_of_ask_has_its_own_limit_for_each_peer() {
+        let start = Instant::now();
+        let (a, b) = (DeviceId([1; 32]), DeviceId([2; 32]));
+        let mut state = RemoteState::default();
+        let mut links =
+            |peer, now| (0..100).filter(|_| state.allow_noticed(peer, Noticed::Link, now)).count();
+        assert_eq!(links(a, start), 30);
+        assert_eq!(links(a, start + Duration::from_secs(4)), 4, "one a second after that");
+        assert_eq!(links(b, start), 30);
+        assert!(state.allow_noticed(a, Noticed::Ring, start));
+    }
+
+    #[test]
+    fn refused_input_is_logged_by_why() {
+        assert_eq!(refusal(&ErrorCode::Unsupported), "input_not_offered");
+        assert_eq!(refusal(&ErrorCode::Denied), "remote_input_off");
     }
 
     #[test]

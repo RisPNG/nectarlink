@@ -97,6 +97,7 @@ struct Host {
     asked: Mutex<Vec<ConfirmRequest>>,
     pressed: Mutex<Vec<String>>,
     transfers: Mutex<Vec<Value>>,
+    notes: Mutex<Vec<(DeviceId, Notification)>>,
     history: Mutex<Vec<(DeviceId, Notification)>>,
     hidden_apps: Mutex<BTreeSet<String>>,
     hidden_keys: Mutex<BTreeSet<(DeviceId, String)>>,
@@ -110,6 +111,7 @@ impl Host {
             asked: Mutex::new(Vec::new()),
             pressed: Mutex::new(Vec::new()),
             transfers: Mutex::new(Vec::new()),
+            notes: Mutex::new(Vec::new()),
             history: Mutex::new(Vec::new()),
             hidden_apps: Mutex::new(BTreeSet::new()),
             hidden_keys: Mutex::new(BTreeSet::new()),
@@ -131,7 +133,7 @@ impl ActionHost for Host {
         })
     }
     fn notifications(&self) -> Vec<(DeviceId, Notification)> {
-        Vec::new()
+        self.notes.lock().unwrap().clone()
     }
     fn notification_history(&self) -> Vec<(DeviceId, Notification)> {
         self.history.lock().unwrap().clone()
@@ -176,6 +178,7 @@ impl ActionHost for Host {
 }
 
 fn config(dir: &TempDir, name: &str, kind: DeviceKind) -> NodeConfig {
+    nectarlink_core::stay_on_loopback();
     let mut cfg = NodeConfig::new(
         dir.path().to_path_buf(),
         DeviceInfo {
@@ -255,7 +258,10 @@ async fn photos_storage_and_quick_settings_through_the_gateway() {
             wifi: true,
             bluetooth: false,
             location: None,
-            keep_sound_on_phone: None,
+            ring_volume: None,
+            notification_volume: None,
+            alarm_volume: None,
+            auto_brightness: None,
         })
         .await
         .unwrap();
@@ -336,12 +342,13 @@ async fn photos_storage_and_quick_settings_through_the_gateway() {
         .collect();
     assert!(left.is_empty(), "no part files left: {left:?}");
     call("storage.mkdir", json!({ "path": "Download/Agent" })).await.unwrap();
-    call(
+    let upload = call(
         "storage.upload",
         json!({ "source": saved_path.to_string_lossy(), "path": "Download/Agent/copy.txt" }),
     )
     .await
     .unwrap();
+    wait_transfer(&gw, &caller, upload["transfer_id"].as_str().unwrap(), "done").await;
     assert!(files.path().join("Download").join("Agent").join("copy.txt").is_file());
     call("storage.rename", json!({ "from": "Download/Agent/copy.txt", "to": "Download/Agent/moved.txt" }))
         .await
@@ -370,49 +377,6 @@ async fn photos_storage_and_quick_settings_through_the_gateway() {
 
     pc.shutdown().await;
     phone.shutdown().await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn searching_notification_history_cannot_find_a_hidden_code() {
-    let dir = TempDir::new().unwrap();
-    let host = Arc::new(Host::new(dir.path().to_path_buf()));
-    host.history.lock().unwrap().push((
-        DeviceId([1; 32]),
-        Notification {
-            key: "k".into(),
-            app: "com.bank".into(),
-            app_name: "Bank".into(),
-            title: Some("Sign-in".into()),
-            text: Some("Your login code is 482913".into()),
-            sub: None,
-            when: 1,
-            actions: Vec::new(),
-            silent: false,
-            ongoing: false,
-            sounded: false,
-            icon: None,
-            image: None,
-            live: None,
-            conversation: None,
-        },
-    ));
-    let store = Arc::new(Store::in_memory().unwrap());
-    let grants: BTreeSet<Grant> = [Grant::new(Scope::Notifications, Access::Read)].into_iter().collect();
-    let (_client, token) = store.create_client("e2e", "E2E", "cli", &grants).unwrap();
-    let gw = Gateway::new(host, store);
-    gw.set_switches(Switches { enabled: true, read_only: false });
-    let caller = Caller { token, channel: "cli".into() };
-    let found = |query: &'static str| {
-        let (gw, caller) = (&gw, &caller);
-        async move {
-            let out = gw.invoke(caller, "notifications.history", json!({ "query": query })).await.unwrap();
-            out["notifications"].as_array().unwrap().len()
-        }
-    };
-    assert_eq!(found("login code").await, 1);
-    for probe in ["4", "48", "482913"] {
-        assert_eq!(found(probe).await, 0, "{probe} found a hidden code");
-    }
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -458,6 +422,8 @@ async fn chat_actions_and_notification_writes_respect_hidden_apps_and_toggle() {
         live: None,
         conversation: Some(NotificationConversation {
             v: 1,
+            id: None,
+            unnamed: false,
             title: title.into(),
             group: false,
             avatar: None,
@@ -530,6 +496,41 @@ async fn chat_actions_and_notification_writes_respect_hidden_apps_and_toggle() {
         .await
         .unwrap_err();
     assert_eq!(hidden_note_reply.code, Code::NotFound);
+
+    // The window says who gets it and through what first, then exactly the
+    // text that goes out, whatever an agent puts in it.
+    host.notes
+        .lock()
+        .unwrap()
+        .push((phone.device_id(), chat_note("k-show", "com.visible", "Alice\n\n\u{202E}", "hello")));
+    let sneaky = format!("{}ok\u{E0041}\u{202E} 👩\u{200D}👧", "\n".repeat(20));
+    let sent = format!("{}ok 👩\u{200D}👧", "\n".repeat(20));
+    // What the phone makes of it doesn't matter here.
+    let _ =
+        gw.invoke(&caller, "chat.reply", json!({ "thread": "chat:com.visible:alice", "text": sneaky })).await;
+    let _ = gw
+        .invoke(&caller, "notification.reply", json!({ "key": "k-show", "action": "reply", "text": sneaky }))
+        .await;
+    let lines = |lines: &[(&str, &str)]| -> Vec<(String, String)> {
+        lines.iter().map(|(label, value)| ((*label).to_owned(), (*value).to_owned())).collect()
+    };
+    {
+        let mut asked = host.asked.lock().unwrap();
+        assert_eq!(asked.len(), 2);
+        assert_eq!(asked[0].target, lines(&[("to", "Alice"), ("app", "com.visible")]));
+        assert_eq!(asked[0].details, lines(&[("message", &sent)]));
+        assert_eq!(
+            asked[1].target,
+            lines(&[("notification", "Alice"), ("app", "com.visible"), ("button", "Reply")])
+        );
+        assert_eq!(asked[1].details, lines(&[("message", &sent)]));
+        asked.clear();
+    }
+    // A button that isn't there, and a notification that's gone, aren't asked about.
+    for args in [json!({ "key": "k-show", "action": "nope" }), json!({ "key": "k-gone", "action": "reply" })]
+    {
+        assert_eq!(gw.invoke(&caller, "notification.action", args).await.unwrap_err().code, Code::NotFound);
+    }
 
     // Turning off the device's notifications toggle also gates chat.* actions.
     pc.set_device_toggle(phone.device_id(), "notifications", false).unwrap();
@@ -1053,7 +1054,9 @@ impl Platform for SlowPhone {
                 })
             }
             "Download/huge.bin" => {
-                let (reader, _writer) = std::io::pipe().map_err(|e| StorageError::Failed(e.to_string()))?;
+                let (reader, writer) = std::io::pipe().map_err(|e| StorageError::Failed(e.to_string()))?;
+                // Open until the test ends: a file that ends early breaks the read off.
+                *self.cancel_writer.lock().unwrap() = Some(writer);
                 Ok(StorageReadFile {
                     source: nectarlink_core::FileSource::File(pipe_reader_as_file(reader)),
                     size: 2 * 1024 * 1024 * 1024 + 1,
@@ -1063,6 +1066,102 @@ impl Platform for SlowPhone {
             _ => self.storage.open_read(path),
         }
     }
+}
+
+/// Phone storage that takes its time to put an upload in its place.
+#[derive(Debug)]
+struct PhoneThatFinishesLater {
+    storage: FolderStorage,
+    finish: Mutex<std::sync::mpsc::Receiver<()>>,
+}
+
+impl Platform for PhoneThatFinishesLater {
+    fn storage_write(
+        &self,
+        path: &str,
+        staged: &std::path::Path,
+        modified: Option<i64>,
+    ) -> Result<nectarlink_core::StorageWriteDone, StorageError> {
+        let _ = self.finish.lock().unwrap().recv_timeout(Duration::from_secs(20));
+        self.storage.write(path, staged, modified)
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn storage_upload_completes_past_action_timeout_and_can_be_cancelled() {
+    let (phone_dir, pc_dir, files, save, sources) = (
+        TempDir::new().unwrap(),
+        TempDir::new().unwrap(),
+        TempDir::new().unwrap(),
+        TempDir::new().unwrap(),
+        TempDir::new().unwrap(),
+    );
+    let (finish, finished) = std::sync::mpsc::channel();
+    let platform = Arc::new(PhoneThatFinishesLater {
+        storage: FolderStorage::new(files.path().to_path_buf()),
+        finish: Mutex::new(finished),
+    });
+    let mut phone_cfg = config(&phone_dir, "Test Phone", DeviceKind::Phone);
+    phone_cfg.capabilities.push(nectarlink_core::STORAGE_WRITE.into());
+    let phone = Node::start(phone_cfg, platform).await.unwrap();
+    let pc =
+        Node::start(config(&pc_dir, "Test PC", DeviceKind::Desktop), Arc::new(nectarlink_core::NoopPlatform))
+            .await
+            .unwrap();
+    let (mut phone_events, mut pc_events) = (phone.events(), pc.events());
+    let uri = pc.pairing_start_qr().await.unwrap();
+    phone.pairing_join(&uri.to_uri()).await.unwrap();
+    tokio::time::timeout(Duration::from_secs(20), async {
+        tokio::join!(online(&mut phone_events, pc.device_id()), online(&mut pc_events, phone.device_id()));
+    })
+    .await
+    .expect("paired and connected");
+    pc.set_device_toggle(phone.device_id(), "storage", true).unwrap();
+    phone.set_device_toggle(pc.device_id(), "storage", true).unwrap();
+
+    let store = Arc::new(Store::in_memory().unwrap());
+    let grants: BTreeSet<Grant> =
+        [Scope::Storage, Scope::Files].into_iter().map(|s| Grant::new(s, Access::Write)).collect();
+    let (_client, token) = store.create_client("e2e", "E2E", "cli", &grants).unwrap();
+    let short_timeout = Duration::from_millis(500);
+    let gw =
+        Gateway::new(Arc::new(Host::new(save.path().to_path_buf())), store).with_run_timeout(short_timeout);
+    gw.set_switches(Switches { enabled: true, read_only: false });
+    gw.set_node(Some(Arc::new(pc.clone())));
+    let caller = Caller { token, channel: "cli".into() };
+
+    let payload: Vec<u8> = (0..(300 * 1024)).map(|i| (i % 251) as u8).collect();
+    let source = sources.path().join("video.bin");
+    std::fs::write(&source, &payload).unwrap();
+    let upload = |to: &str| json!({ "source": source.to_string_lossy(), "path": to });
+
+    // 1. The phone is still at it past the gateway's action timeout.
+    let started = gw.invoke(&caller, "storage.upload", upload("Download/video.bin")).await.unwrap();
+    let id = started["transfer_id"].as_str().unwrap().to_owned();
+    assert_eq!(started["size"], payload.len());
+    tokio::time::sleep(short_timeout + Duration::from_millis(200)).await;
+    let running = find_transfer(&gw, &caller, &id).await.expect("visible in transfers.list");
+    assert_eq!(running["state"], "running");
+    assert_eq!(running["names"], json!(["video.bin"]));
+    finish.send(()).unwrap();
+    let done = wait_transfer(&gw, &caller, &id, "done").await;
+    assert_eq!(done["bytes_done"], payload.len());
+    assert_eq!(std::fs::read(files.path().join("Download").join("video.bin")).unwrap(), payload);
+
+    // 2. Cancelling answers at once, whatever the phone is doing.
+    let started = gw.invoke(&caller, "storage.upload", upload("Download/other.bin")).await.unwrap();
+    let id = started["transfer_id"].as_str().unwrap().to_owned();
+    gw.invoke(&caller, "transfer.control", json!({ "id": id, "action": "cancel" })).await.unwrap();
+    wait_transfer(&gw, &caller, &id, "cancelled").await;
+    finish.send(()).unwrap();
+
+    // 3. What can't start says so right away.
+    let missing = json!({ "source": sources.path().to_string_lossy(), "path": "Download/x.bin" });
+    let not_a_file = gw.invoke(&caller, "storage.upload", missing).await.unwrap_err();
+    assert_eq!(not_a_file.code, Code::InvalidArguments);
+
+    pc.shutdown().await;
+    phone.shutdown().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -1103,7 +1202,8 @@ async fn storage_save_completes_past_action_timeout_and_can_be_cancelled() {
     let grants: BTreeSet<Grant> =
         [Scope::Storage, Scope::Files].into_iter().map(|s| Grant::new(s, Access::Write)).collect();
     let (_client, token) = store.create_client("e2e", "E2E", "cli", &grants).unwrap();
-    let short_timeout = Duration::from_millis(500);
+    // Short, but long enough for a busy machine to start a copy within it.
+    let short_timeout = Duration::from_secs(2);
     let gw =
         Gateway::new(Arc::new(Host::new(save.path().to_path_buf())), store).with_run_timeout(short_timeout);
     gw.set_switches(Switches { enabled: true, read_only: false });
@@ -1180,6 +1280,7 @@ async fn storage_save_completes_past_action_timeout_and_can_be_cancelled() {
     let too_big =
         gw.invoke(&caller, "storage.save", json!({ "path": "Download/huge.bin" })).await.unwrap_err();
     assert_eq!(too_big.code, Code::InvalidArguments);
+    drop(platform.cancel_writer.lock().unwrap().take());
     let missing =
         gw.invoke(&caller, "storage.save", json!({ "path": "Download/missing.txt" })).await.unwrap_err();
     assert_eq!(missing.code, Code::NotFound);

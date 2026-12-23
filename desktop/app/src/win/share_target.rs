@@ -7,7 +7,8 @@
 #![allow(unsafe_code)]
 
 use std::{
-    path::{Path, PathBuf},
+    ffi::OsString,
+    path::{Component, Path, PathBuf},
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -17,8 +18,9 @@ use windows::{
         AppInstance,
         DataTransfer::StandardDataFormats,
     },
+    Management::Deployment::PackageManager,
     Storage::Streams::DataReader,
-    core::Interface,
+    core::{HSTRING, Interface},
 };
 
 /// Command-line flag to share files, URLs, or text with a paired phone.
@@ -327,30 +329,67 @@ fn manifest_name(manifest: &str) -> Option<String> {
 
 /// Windows PowerShell 5.1 from the Windows folder, never whatever `powershell.exe` comes first
 /// on PATH: the package registration can run elevated.
-fn powershell_exe() -> std::io::Result<PathBuf> {
-    super::admin_folder::windows_dir()
-        .map(|windows| windows.join(r"System32\WindowsPowerShell\v1.0\powershell.exe"))
-        .ok_or_else(|| std::io::Error::other("Windows didn't say where it is"))
+fn powershell_exe(windows: &Path) -> PathBuf {
+    windows.join(r"System32\WindowsPowerShell\v1.0\powershell.exe")
+}
+
+/// The whole environment [`powershell`] runs in, the same on every PC:
+/// Windows' own folders, and where the profile and temporary files are.
+fn powershell_env(
+    windows: &Path,
+    inherited: impl Fn(&'static str) -> Option<OsString>,
+) -> Vec<(&'static str, OsString)> {
+    const KEPT: [&str; 8] = [
+        "USERPROFILE",
+        "APPDATA",
+        "LOCALAPPDATA",
+        "TEMP",
+        "TMP",
+        "USERNAME",
+        "USERDOMAIN",
+        "PROCESSOR_ARCHITECTURE",
+    ];
+    let system = windows.join("System32");
+    let mut path = OsString::from(&system);
+    path.push(";");
+    path.push(windows);
+    let mut env = vec![
+        ("SystemRoot", OsString::from(windows)),
+        ("windir", OsString::from(windows)),
+        ("ComSpec", OsString::from(system.join("cmd.exe"))),
+        ("PATH", path),
+        ("PATHEXT", OsString::from(".COM;.EXE;.BAT;.CMD")),
+    ];
+    if let Some(Component::Prefix(drive)) = windows.components().next() {
+        env.push(("SystemDrive", drive.as_os_str().to_owned()));
+    }
+    env.extend(KEPT.into_iter().filter_map(|name| Some((name, inherited(name)?))));
+    env
 }
 
 /// Runs `script` in a hidden Windows PowerShell. Its stdout is UTF-8 (without
 /// a byte order mark): left alone, PowerShell writes redirected output in the
 /// console code page (CP866 on Russian Windows, for one), and Windows' error
-/// messages came out garbled in the log.
-fn powershell(script: &str, dir: Option<&Path>, name: Option<&str>) -> std::io::Result<std::process::Output> {
+/// messages came out garbled in the log. Every command comes from Windows' own
+/// modules.
+fn powershell(script: &str, dir: Option<&Path>) -> std::io::Result<std::process::Output> {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    let script = format!("[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false; {script}");
-    let mut command = std::process::Command::new(powershell_exe()?);
+    let script = format!(
+        "$env:PSModulePath = \"$PSHOME\\Modules\"; \
+         [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false; {script}"
+    );
+    let windows = super::admin_folder::windows_dir()
+        .ok_or_else(|| std::io::Error::other("Windows didn't say where it is"))?;
+    let mut command = std::process::Command::new(powershell_exe(&windows));
     command
+        .env_clear()
+        .envs(powershell_env(&windows, std::env::var_os))
         .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", &script])
         .stdin(std::process::Stdio::null())
         .creation_flags(CREATE_NO_WINDOW);
     if let Some(dir) = dir {
         command.env("NECTARLINK_INSTDIR", dir);
-    }
-    if let Some(name) = name {
-        command.env("NECTARLINK_PACKAGE", name);
     }
     command.output()
 }
@@ -367,14 +406,28 @@ fn supports_capture(version: &str) -> bool {
 }
 
 fn registered(name: &str) -> bool {
-    powershell(
-        "Get-AppxPackage -Name $env:NECTARLINK_PACKAGE | Select-Object -ExpandProperty Version",
-        None,
-        Some(name),
-    )
-    .is_ok_and(|out| {
-        out.status.success() && String::from_utf8_lossy(&out.stdout).lines().any(supports_capture)
-    })
+    match installed_versions(name) {
+        Ok(versions) => versions.iter().any(|v| supports_capture(v)),
+        Err(e) => {
+            tracing::debug!(error = %e, "can't ask Windows which packages are registered");
+            false
+        }
+    }
+}
+
+/// The versions of the package called `name` that this user has registered.
+fn installed_versions(name: &str) -> windows::core::Result<Vec<String>> {
+    // "" is the user running this, which needs no administrator rights.
+    let packages = PackageManager::new()?.FindPackagesByUserSecurityId(&HSTRING::new())?;
+    let mut versions = Vec::new();
+    for package in packages {
+        let id = package.Id()?;
+        if id.Name()?.to_string_lossy() == name {
+            let v = id.Version()?;
+            versions.push(format!("{}.{}.{}.{}", v.Major, v.Minor, v.Build, v.Revision));
+        }
+    }
+    Ok(versions)
 }
 
 /// Registers the package in `dir`; Windows' message if it can't.
@@ -382,50 +435,17 @@ fn register(dir: &Path) -> Result<(), String> {
     let script = "try { Add-AppxPackage -Register \"$env:NECTARLINK_INSTDIR\\AppxManifest.xml\" \
                   -ExternalLocation $env:NECTARLINK_INSTDIR -ErrorAction Stop } \
                   catch { $_.Exception.Message; exit 1 }";
-    let out = powershell(script, Some(dir), None).map_err(|e| e.to_string())?;
+    let out = powershell(script, Some(dir)).map_err(|e| e.to_string())?;
     if out.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&out.stdout).trim().to_owned()) }
 }
 
 /// Starts this exe as the elevated helper (the UAC prompt) and waits for it.
 /// `Ok(false)` when the prompt is declined or the helper fails.
-fn run_elevated(exe: &Path) -> windows::core::Result<bool> {
-    use windows::{
-        Win32::{
-            Foundation::{CloseHandle, WAIT_OBJECT_0},
-            System::Threading::{GetExitCodeProcess, WaitForSingleObject},
-            UI::{
-                Shell::{SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW},
-                WindowsAndMessaging::SW_HIDE,
-            },
-        },
-        core::{HSTRING, PCWSTR, w},
-    };
-    let file = HSTRING::from(exe.as_os_str());
-    let parameters = HSTRING::from(REGISTER_ARG);
-    let mut info = SHELLEXECUTEINFOW {
-        cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
-        fMask: SEE_MASK_NOCLOSEPROCESS,
-        lpVerb: w!("runas"),
-        lpFile: PCWSTR(file.as_ptr()),
-        lpParameters: PCWSTR(parameters.as_ptr()),
-        nShow: SW_HIDE.0,
-        ..Default::default()
-    };
-    // SAFETY: the structure and its strings outlive the call; the process
-    // handle is waited on and closed.
-    unsafe {
-        if ShellExecuteExW(&mut info).is_err() {
-            // Most often: the user said no to the prompt.
-            return Ok(false);
-        }
-        if info.hProcess.is_invalid() {
-            return Ok(false);
-        }
-        let waited = WaitForSingleObject(info.hProcess, 60_000);
-        let mut exit_code = 1u32;
-        let _ = GetExitCodeProcess(info.hProcess, &mut exit_code);
-        let _ = CloseHandle(info.hProcess);
-        Ok(waited == WAIT_OBJECT_0 && exit_code == 0)
+fn run_elevated(exe: &Path) -> Result<bool, String> {
+    match super::elevated::start(exe, REGISTER_ARG) {
+        Ok(helper) => Ok(helper.wait(std::time::Duration::from_secs(60)) == Some(0)),
+        Err(super::elevated::Error::Declined) => Ok(false),
+        Err(super::elevated::Error::Other(error)) => Err(error),
     }
 }
 
@@ -693,16 +713,51 @@ mod tests {
 
     #[test]
     fn powershell_comes_from_the_windows_folder() {
-        let exe = powershell_exe().unwrap();
+        let windows = super::super::admin_folder::windows_dir().unwrap();
+        let exe = powershell_exe(&windows);
         assert!(exe.is_absolute() && exe.is_file(), "{}", exe.display());
-        assert!(exe.starts_with(super::super::admin_folder::windows_dir().unwrap()));
+        assert!(exe.starts_with(windows));
+    }
+
+    #[test]
+    fn powershell_gets_only_the_variables_it_needs() {
+        // Whatever the account sets, only the profile's folders come along.
+        let env = powershell_env(Path::new(r"C:\Windows"), |name| Some(format!("mine {name}").into()));
+        let names: Vec<&str> = env.iter().map(|(name, _)| *name).collect();
+        for name in ["PSModulePath", "COR_PROFILER", "COR_ENABLE_PROFILING", "APPDOMAIN_MANAGER_ASM"] {
+            assert!(!names.contains(&name), "{name}");
+        }
+        let value = |name: &str| env.iter().find(|(n, _)| *n == name).map(|(_, v)| v.to_str().unwrap());
+        assert_eq!(value("SystemRoot"), Some(r"C:\Windows"));
+        assert_eq!(value("SystemDrive"), Some("C:"));
+        assert_eq!(value("PATH"), Some(r"C:\Windows\System32;C:\Windows"));
+        assert_eq!(value("LOCALAPPDATA"), Some("mine LOCALAPPDATA"));
+        assert_eq!(names.len(), names.iter().collect::<std::collections::HashSet<_>>().len());
+    }
+
+    #[test]
+    fn powershell_takes_its_commands_from_windows() {
+        let out = powershell(
+            "$env:PSModulePath; (Get-Command Add-AppxPackage).Name; [string](Test-Path env:CARGO_MANIFEST_DIR)",
+            None,
+        )
+        .unwrap();
+        assert!(out.status.success());
+        let text = String::from_utf8(out.stdout).unwrap();
+        let lines: Vec<&str> = text.lines().collect();
+        let modules = powershell_exe(&super::super::admin_folder::windows_dir().unwrap())
+            .with_file_name("Modules")
+            .to_string_lossy()
+            .to_lowercase();
+        assert_eq!(lines[0].to_lowercase(), modules);
+        assert_eq!(lines[1..], ["Add-AppxPackage", "False"], "cargo test's own variables stay out");
     }
 
     #[test]
     fn powershell_output_is_utf8_whatever_the_code_page() {
         // Cyrillic, CJK and an emoji: none of them survive an OEM code page.
         let text = "\u{41e}\u{448}\u{438}\u{431}\u{43a}\u{430} \u{9519}\u{8bef} \u{1f41d}";
-        let out = powershell("$env:NECTARLINK_PACKAGE", None, Some(text)).unwrap();
+        let out = powershell("$env:NECTARLINK_INSTDIR", Some(Path::new(text))).unwrap();
         assert!(out.status.success());
         assert_eq!(String::from_utf8(out.stdout).unwrap().trim_end(), text);
     }

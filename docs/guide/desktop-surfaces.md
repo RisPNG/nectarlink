@@ -1,6 +1,6 @@
 # Desktop Surfaces and Automation
 
-Beyond the main window, NectarLink integrates into your desktop on Windows, Linux and macOS with fast, low-overhead desktop surfaces and automation tools: the slide-out **`Shelf`** edge panel, **`Nectar Island`** at the top or bottom of your screen, the searchable cross-device **`Timeline`**, the global **`Command Palette`** (`Ctrl+Alt+Space`), rich **`Handoff`** for links, maps, videos, and documents, **`notify-when`** process completion alerts, a trigger-action **Rules Engine**, a local authenticated **HTTP API**, a **PowerToys Command Palette** extension, and the `nectarlink` command-line client.
+Beyond the main window, NectarLink has these on your desktop on Windows, Linux and macOS: the slide-out **`Shelf`** edge panel, **`Nectar Island`** at the top or bottom of your screen, the searchable cross-device **`Timeline`**, the global **`Command Palette`** (`Ctrl+Alt+Space`), rich **`Handoff`** for links, maps, videos, and documents, **`notify-when`** process completion alerts, a trigger-action **Rules Engine**, a local **HTTP API**, and the `nectarlink` command-line client.
 
 <p align="center">
   <img src="images/command-palette.png" alt="Global Command Palette open over the NectarLink window on Windows 11" width="760">
@@ -25,7 +25,7 @@ top dialog unless it needs an answer. Focus returns to the control that opened i
 
 ## Step-by-Step Use
 
-### 1. The `Shelf` Slide-Out Edge Panel and Flick to Send
+### 1. The `Shelf` Slide-Out Edge Panel
 
 The `Shelf` is a lightweight edge panel on your PC with your clipboard history and your phone's recent items, ready to copy, send or drag into another app:
 
@@ -33,13 +33,13 @@ The `Shelf` is a lightweight edge panel on your PC with your clipboard history a
   <img src="images/shelf-panel.png" alt="The slide-out Shelf edge panel showing the latest photo, screenshot, clipboard item, and recent files" width="760">
 </p>
 
-1. Press **`Ctrl+Alt+S`** from any application (or flick a file toward the screen edge) to slide out the `Shelf`. It takes the keyboard, so you can type a search straight away (`Ctrl+F` goes back to the search box).
+1. Press **`Ctrl+Alt+S`** from any application to slide out the `Shelf`. It takes the keyboard, so you can type a search straight away (`Ctrl+F` goes back to the search box).
 2. The top row has the device the `Shelf` sends to and the search box. Under it, **All**, **Text**, **Links**, **Images** and **Files** show one kind of item at a time. Search looks at a clip's text and the device it came from.
 3. **Clips**: **Pinned** clips stay at the top, in the order you give them, and **Recent** clips follow, newest first. Click **Pinned** or its chevron to collapse or expand the pinned section; the `Shelf` remembers your choice next time it opens and after a restart. **Copy** puts a clip back on the clipboard, and **Send** next to it opens a device menu listing every paired device that takes clips (online first, offline marked and queued, plus **All devices** when several are paired). Double-clicking a clip copies it and pastes it straight into the window and field you were working in (using `Shift+Insert` in terminals on Windows and X11), then restores your previous text clipboard once the paste lands. On Wayland, or on macOS without Accessibility permission already granted, double-clicking falls back to copying only. Turn off **Paste clip on double-click** in **Settings › Clipboard › Shelf** to always copy only. The clip's menu pins or unpins it, edits its text, moves a pinned clip up or down, or deletes it. An edit changes the clip on this PC only. Drag a pinned clip by its handle to reorder in **All** or any filter (**Text**, **Links**, **Images**); pinned clips keep one consistent order across every view and after a restart.
 4. **Clear history** offers four time ranges that preserve pins, plus **Clear all history**, which asks before deleting every saved clip.
 5. **Files** shows the **Latest photo** and **Latest screenshot** from your phone and your **Recent received files**.
 6. **Drag out to any app**: Drag any item out of the `Shelf` directly into a browser text field, email, document, upload box, chat window, or File Explorer folder.
-7. **Drop or Flick in to send**: Drag any file, folder, image, or text selection from your PC into the `Shelf` (or drag a clip from the `Shelf` itself onto the per-device drop zones at the bottom, or flick a file toward the `Shelf` screen edge) to send it straight to a chosen device or **All devices**, with a 3-second **Undo** option. Each drop zone shows whether its device is online or offline; sending to an offline device queues it until it reconnects.
+7. **Drop in to send**: Drag any file, folder, image, or text selection from your PC into the `Shelf` (or drag a clip from the `Shelf` itself onto the per-device drop zones at the bottom) to send it straight to a chosen device or **All devices**, with a 3-second **Undo** option. Each drop zone shows whether its device is online or offline; sending to an offline device queues it until it reconnects.
 8. **Pick where it sends**: The name next to the search box is the device it sends to. With more than one device paired, click it, or press `Enter` or `Down` with it focused, for a list of your devices, and pick another. The `Shelf` remembers your pick on this PC, and sends there even while that device is offline: what you drop waits for it. A send waiting out its **Undo** goes to the device you picked when you sent it, even if you pick another meanwhile. Until you pick one, it sends to the device the window shows when it's connected, or else to one that is.
 9. Press **Escape**, click **Close**, or click outside the `Shelf` to hide it. To keep it open while you work in another window, for example to drag files in from File Explorer, click the pin at its top; click it again to let a click outside close it. When hidden, the `Shelf` unloads its QML surface completely so it uses zero background GPU or memory overhead.
 
@@ -63,7 +63,7 @@ full-screen app or game is in front, and costs nothing while it's off.
 
 ### 2. `Nectar Island`
 
-`Nectar Island` is an optional compact pill at the top or bottom of your primary monitor (top center by default) that surfaces live phone activity without covering your workspace in notification popups. On Linux with Wayland, a build with LayerShellQt (the Nix package, or one built from source with it installed) docks the Island, the `Shelf` and the laser dot on desktops that support layer-shell, such as KDE Plasma, Sway, Hyprland and Niri, just as on X11. Elsewhere, and always on GNOME, the desktop decides where it opens, which may not be the top of the screen; drag the pill to move it, and the `Shelf` by its header. On Niri the Island hides as soon as it's idle, and a window rule keeps it in one place: see [Niri and Noctalia](niri-and-noctalia.md). On a Mac it lives in the menu bar unless you pick the pill (see [On a Mac](#on-a-mac-in-the-menu-bar)).
+`Nectar Island` is an optional compact pill at the top or bottom of your primary monitor (top center by default) that surfaces live phone activity without covering your workspace in notification popups. On Linux with Wayland, a build with LayerShellQt (the Nix package, or one built from source with it installed) docks the Island, the `Shelf` and the laser dot on desktops that support layer-shell, such as KDE Plasma, Sway, Hyprland and Niri, just as on X11. Without it, Hyprland would tile the Island's window, so NectarLink asks Hyprland (through `hyprctl`) to float it, pin it to every workspace, switch off its blur, shadow, border and dimming, and keep it at the edge and position picked in Settings (top center by default), at whatever size **Island size** gives it. Elsewhere, and always on GNOME, the desktop decides where it opens, which may not be the top of the screen; drag the pill to move it, and the `Shelf` by its header. On Niri the Island hides as soon as it's idle, and a window rule keeps it in one place: see [Niri and Noctalia](niri-and-noctalia.md). On a Mac it lives in the menu bar unless you pick the pill (see [On a Mac](#on-a-mac-in-the-menu-bar)).
 
 On a Mac, with **Floating** picked under **Island style**, the pill sits just below the menu bar (or just above the Dock when set to **Bottom**), on every Space, and stays there when another app is in front and when NectarLink has no window open. It never covers the menu bar, a menu or the camera housing, even with the menu bar set to hide, and it doesn't show over a full-screen app. With **Alerts** on, a new phone notification shows in the pill instead of as a banner, so it never shows twice; while a call, a transfer or a song is on the pill, notifications come as banners as usual.
 
@@ -94,7 +94,7 @@ Right-click the pill (or press **`Shift+F10`** or the **`Menu`** key when focuse
 - **Alerts**: **Open** (opens **Notifications**) and **Dismiss**.
 - **Idle / Ready** (when set to **Always**): **Open NectarLink** and **Pause** / **Resume phone notifications**.
 
-While Nectar Island is hidden, right-click the tray icon and pick **Show Nectar Island** to bring it back early (or wait for the next song, call, or timer to finish). A new incoming call always shows again even while the Island is hidden, so a ringing call is never missed.
+While Nectar Island is hidden, right-click the tray icon and pick **Show Nectar Island**, or pick it in the Command Palette, to bring it back early (or wait for the next song, call, or timer to finish). A new incoming call always shows again even while the Island is hidden, so a ringing call is never missed.
 
 #### On a Mac: in the menu bar
 
@@ -115,15 +115,16 @@ The `Timeline` gives you one searchable local log of everything that has moved b
   <img src="images/timeline-page.png" alt="Timeline page on Windows showing files, clips, links, photos, and sessions grouped by day" width="760">
 </p>
 
-1. Click **Timeline** in the left navigation bar on your PC (or scroll to the **Timeline** card on the Android Home screen).
+1. On the PC's Home, click **Timeline** (the clock) at the top right. On the phone, tap the **Timeline** card on Home: it has a page of its own.
 2. Entries are grouped by day (**Today**, **Yesterday**, and earlier dates) and include:
    - Sent and received **Files** and folders
    - Shared **Clips** (linked by ID to encrypted clipboard history so clip text is never duplicated in SQLite)
    - Opened **Links**, map locations, and video handoffs
-   - Saved **Photos** and Continuity Camera scans
+   - Saved **Photos** and scans
    - Received **Recordings** (voice notes)
    - Screen mirroring and webcam **Sessions** (with duration)
-3. Filter by category (**All**, **Files**, **Clips**, **Links**, **Photos**, **Recordings**, **Sessions**), filter by paired device when you have more than one phone or PC, or type in the **Search timeline** box.
+   - Notes from the chat between your devices
+3. Filter by category (**All**, **Files**, **Clips**, **Links**, **Photos**, **Recordings**, **Sessions**; the phone also has **Messages**), filter by paired device when you have more than one phone or PC, or type in the **Search timeline** box.
 4. Each entry offers quick actions matched to its type: **Open**, **Show in folder**, **Copy**, **Send again**, or **Remove**.
 
 ### 4. Global `Command Palette` (`Ctrl+Alt+Space`)
@@ -132,14 +133,13 @@ Press **`Ctrl+Alt+Space`** from anywhere in Windows to open NectarLink's `Comman
 
 1. Start typing to fuzzy-search every action, paired device, recent file, or setting:
    - **Mirror phone screen**
-   - **Send files to phone** / **Send clipboard to phone**
+   - **Send clipboard**
    - **Take photo with phone** (`Ctrl+Alt+C`) / **Scan document with phone** (`Ctrl+Alt+D`)
    - **Type on phone with PC keyboard**
-   - **Ring phone (Find my phone)**
-   - **Toggle Phone as speaker**
-   - **Go to Notifications** / **Open phone storage in File Explorer**
-   - **Open Setup walkthrough** / **Open Features guide**
-   - **Run Connection Doctor**
+   - **Find phone**
+   - **Go to Notifications** / **Browse phone storage in File Explorer**
+   - **Setup walkthrough** / **Features guide**
+   - **Connection Doctor**
    Chinese app names, contacts and conversations also match their pinyin, in full or by initials (`wx` finds **Mirror 微信**).
 2. You can also type or paste a web URL or text directly into the `Command Palette` to send it to your phone immediately.
 3. Use the **Up** and **Down** arrow keys and press **Enter** to run the highlighted command, or press **Escape** to close the palette.
@@ -149,7 +149,7 @@ Press **`Ctrl+Alt+Space`** from anywhere in Windows to open NectarLink's `Comman
 `Handoff` lets you start reading, watching, navigating, or editing on one device and continue immediately on the other:
 
 - **Web links**: Share any URL from your phone's browser to your PC via the Android share sheet (or send a URL from your PC via the `Command Palette` or `nectarlink send <url>`). The phone shows the link and the PC it goes to; after you tap **Open**, it opens in the default browser on the receiving device. Each device can turn off opening links from the other, in PC **Settings › Files** and in the phone's **Settings › <device>**.
-- **Maps and street addresses**: Share a Google Maps link or `geo:` location URI between devices to open that location directly in Maps.
+- **Maps and street addresses**: Share a Google Maps link or `geo:` location URI between devices to open that location directly in Maps. On Linux, a `geo:` link you click in another app asks which device gets it first.
 - **Video links with playback timestamp**: When you share a YouTube, Vimeo, or Twitch link (or run `nectarlink send <url> --at-seconds 142`), NectarLink attaches the current playback position so the receiving device offers a **Continue watching** action that resumes the video at the exact second you left off.
 - **Documents (`--open` / `Shift+Drop`)**: Hold **`Shift`** while dropping a document onto NectarLink (or run `nectarlink send report.pdf --open`) to transfer the file and open it automatically in the default viewer on the receiving device as soon as the transfer finishes.
 
@@ -173,12 +173,13 @@ When you start a long build, test run, render, or download on your PC and want t
 You can automate routine actions between your phone and PC without writing scripts:
 
 1. Open PC **Settings › Shortcuts and rules** and scroll to the **Trigger-action rules** card.
-2. Click one of the quick presets (**Lock PC on disconnect** or **Pause media on ring**) or add custom rules combining a trigger and an action:
-   - **Triggers**: `When phone connects`, `When phone disconnects`, `When phone rings`, `When call ends`, `When phone battery is low`, `When phone is charged`.
-   - **Actions**: `Lock this PC`, `Sleep this PC`, `Pause PC media`, `Resume PC media`, `Mute PC audio`, `Unmute PC audio`, `Show notification`, `Run command`.
-3. Toggle individual rules on or off or click **Remove** to delete a rule at any time.
+2. Click a ready-made rule to add it: **Lock PC on disconnect**, **Lock PC when phone moves away** or **Pause media on ring** (Windows and Linux).
+3. For anything else, click **New rule** and choose what happens on the phone (it connects, disconnects, moves away, comes back, rings, ends a call, runs low or starts charging) and what the PC does then: lock, pause what plays, mute or unmute, run a command or run a Deck tile. With more than one phone paired, choose which phone it's for. A command runs as you, without asking.
+4. Toggle individual rules on or off or click **Remove** to delete a rule at any time.
 
-### 8. Local Authenticated HTTP API and PowerToys Extension
+Media paused by **Pause media on ring** plays again when the call ends, as media paused by **Media during calls** does, unless you started it again yourself during the call.
+
+### 8. Local HTTP API
 
 For power users who use **PowerToys Command Palette**, **AutoHotkey**, **Raycast**, **Flow Launcher**, or custom PowerShell/Python scripts, NectarLink includes an opt-in local HTTP/JSON API:
 
@@ -190,11 +191,11 @@ For power users who use **PowerToys Command Palette**, **AutoHotkey**, **Raycast
    - `POST /v1/send`: Send files, URLs, or text to a phone.
    - `GET /v1/clipboard` and `POST /v1/clipboard`: Read or push clipboard text and history.
    - `POST /v1/notify`: Send a custom notification to a phone.
-   - `POST /v1/ring`: Trigger Find my phone.
+   - `POST /v1/ring`: Trigger Find phone.
    - `POST /v1/play-on-phone`: Play what this PC plays on the phone.
-   - `POST /v1/camera`: Trigger Continuity Camera (`"photo"` or `"scan"`).
+   - `POST /v1/camera`: Ask the phone for a photo or scan (`"photo"` or `"scan"`).
    - `GET /v1/timeline`: Query recent cross-device `Timeline` entries.
-5. A companion **PowerToys Command Palette** extension in `tools/powertoys-extension/` connects to this API so you can invoke NectarLink actions directly from PowerToys.
+5. To call it from a launcher such as the PowerToys Command Palette, start from the [PowerToys example](examples/powertoys/README.md), a small command-line program in Rust.
 
 ### 9. Now Playing from the Tray Icon
 
@@ -230,10 +231,11 @@ The main tray icon keeps its own ways to open **Now playing**: its menu, a click
 
 - **Nectar Island** and **Island triggers** (`Settings › General` on PC, default: **Off**, on a Mac **On** in the menu bar): Enables the activity pill (on a Mac, the live status on the menu bar icon) and selects which triggers (`Calls`, `Transfers`, `Media`, `Alerts`) show. In the Mac's menu bar there's no `Alerts`: notifications stay banners.
 - **Island style** (`Settings › General` on a Mac, default: **In the menu bar**): The live status on the menu bar icon with the Island's card under it, or **Floating** for the pill below the menu bar.
-- **Command palette / File shelf / Take photo / Scan document shortcuts** (`Settings › Shortcuts and rules` on PC): Customizes the global Windows hotkeys (`Ctrl+Alt+Space`, `Ctrl+Alt+S`, `Ctrl+Alt+C`, `Ctrl+Alt+D`), with a **Reset** button next to each.
+- **Command palette / Shelf / Take photo / Scan document shortcuts** (`Settings › Shortcuts and rules` on PC): Customizes the global Windows hotkeys (`Ctrl+Alt+Space`, `Ctrl+Alt+S`, `Ctrl+Alt+C`, `Ctrl+Alt+D`), with a **Reset** button next to each.
 - **Trigger-action rules** (`Settings › Shortcuts and rules` on PC): Manages "When X, Do Y" automation rules.
 - **Cross-device timeline** (`Settings › Storage and privacy` on PC and `Settings › Storage and privacy` on Android, default: **90d**): Sets auto-purge retention (**30d**, **90d**, **1y**, or **All** up to 5,000 items) and provides a **Clear** button.
 - **Tray left-click / double-click / middle-click / middle double-click / hover / mouse wheel** (`Settings › General` on PC, defaults: **Open NectarLink**, **Open NectarLink**, **Nothing**, **Nothing**, **Off**, **Nothing**): What the tray icon does besides its right-click menu.
+- **Hide tray icon** (`Settings › General` on PC, **Hide menu bar icon** on macOS, default: **Off**): Takes the tray icon away, with its clicks, hover and menu, while NectarLink keeps running. The **Media tray icon** stays if it's on.
 - **Media tray icon** and **Keep it when nothing plays** (`Settings › General` on PC, Windows and Linux, default: **Off** for both): A second tray icon for what's playing, and whether it stays when nothing plays.
 - **Media icon hover** (`Settings › General` on PC, Windows, shown when the media tray icon is on, default: **Now playing**): Whether resting the pointer on the media tray icon opens **Now playing** or shows its tooltip.
 - **Media icon left-click / double-click / middle-click / middle double-click** (`Settings › General` on PC, shown when the media tray icon is on, defaults: **Play or pause**, **Play or pause**, **Next track**, **Previous track**): What each click on the media tray icon does.

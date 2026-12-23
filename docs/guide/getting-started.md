@@ -8,7 +8,7 @@ This guide walks you through installing NectarLink on Windows, Linux, macOS and 
 | :--- | :--- | :--- |
 | **Windows PC** | Windows 10 (version 2004 or newer) or Windows 11, 64-bit | On Windows 10 the phone as webcam shows in 64-bit apps that use DirectShow, at 720p or 1080p. The Mica backdrop needs Windows 11 22H2 (build 22621) or newer. The phone's storage in File Explorer has only been tested on Windows 11. |
 | **Linux PC** | Ubuntu 24.04 or newer, Debian 13, Fedora 40 or newer, or another distribution from 2024 on (glibc 2.39 or newer), 64-bit Intel or AMD, or 64-bit ARM from 0.1.7 | X11 or Wayland. The phone as a webcam needs the `v4l2loopback` driver, which the install command sets up. |
-| **Mac (preview)** | macOS 14.4 or newer, Apple silicon or Intel | A preview: mirroring, recording, the phone's sound and microphone, the menu bar icon, the Mac's sound on the phone (macOS asks for Screen Recording permission the first time) the phone's storage in Finder and the rest of the shared features work. The phone as a webcam needs NectarLink signed with an Apple Developer ID, which the preview isn't yet. |
+| **Mac (preview)** | macOS 14.4 or newer, Apple silicon or Intel | A preview: mirroring, recording, the phone's sound and microphone, the menu bar icon, the Mac's sound on the phone (macOS asks for Screen Recording permission the first time), the phone's storage in Finder and the rest of the shared features work. The phone as a webcam needs NectarLink signed with an Apple Developer ID, which the preview isn't yet. |
 | **Android Phone or Tablet** | Android 8.0 (API 26) or newer | Android 10+ required for internal audio capture during mirroring; Android 11+ required for on-device Wireless Debugging (`Elevated`) and `app window` streaming; Android 12+ required for `Elevated` in-call mute/hold/speaker controls. |
 | **Network** | Shared Wi-Fi / LAN, USB cable, or **Connect over mobile data** | By default, all device-to-device traffic travels directly over your local network or a USB data cable without leaving your LAN (installed copies also check GitHub Releases over HTTPS for app updates and most send a daily count you can turn off; see [Privacy and Security](privacy-and-security.md)). |
 
@@ -38,7 +38,7 @@ It shows each step as it runs, and `sudo` asks for your password once. It:
 5. Lets the phone type and move the pointer: a udev rule gives the signed-in user access to `/dev/uinput`, as game controller drivers do.
 6. Opens NectarLink's ports (7718, mDNS on 5353, and LocalSend on 53317) in ufw or firewalld, to your local network only.
 
-To install only the app, end the command with `sh -s -- --no-extras` instead of `sh`. Without `sudo` or `doas`, it installs the tarball in your home folder and skips steps 4 to 6.
+To install only the app, end the command with `sh -s -- --no-extras` instead of `sh`. Without administrator rights (no `sudo` or `doas`, or an account that may not use them), it installs the tarball in your home folder and skips steps 4 to 6; `sh -s -- --user` does that on purpose.
 
 It works on 64-bit Intel and AMD PCs and, from 0.1.7, on 64-bit ARM ones too, with the same systems (Ubuntu 24.04 or newer, Debian 13, Fedora 40 or newer), and picks the right package by itself. A 32-bit system on an ARM board can't run it.
 
@@ -56,7 +56,7 @@ The Mac app doesn't update itself yet: install a new version the same way, over 
 
 ### On Android
 
-1. Download `Nectarlink-<version>-android.apk` from the GitHub Releases page (or scan the QR code shown when Windows setup finishes, or in the PC walkthrough).
+1. Download `Nectarlink-<version>-android.apk` from the GitHub Releases page (or scan the QR code shown when Windows setup finishes, or in the PC walkthrough). It runs on every supported phone. `Nectarlink-<version>-android-arm64-v8a.apk` is the same app at about half the size, for phones with a 64-bit processor (nearly all since 2017); later updates pick the right one by themselves.
 2. Open the downloaded APK and allow installation if Android prompts you. Because NectarLink supports full SMS/MMS messaging, call logs, notification actions, accessibility input, and optional `All files access` for mounting phone storage in File Explorer (permissions that Google Play restricts), the full app is distributed directly as a signed APK with built-in SHA-256 verified updates:
    - If Google Play Protect shows an unrecognized-developer prompt, tap **More details › Install anyway**.
    - Where Google Play Protect's **Enhanced Fraud Protection** is on (185 markets, including India), it blocks browser-sideloaded APKs that declare `READ_SMS`, `BIND_NOTIFICATION_LISTENER_SERVICE`, or `BIND_ACCESSIBILITY_SERVICE` without showing an **Install anyway** button. Install it from the PC over USB instead (below), or temporarily pause **Scan apps with Play Protect** in **Google Play Store › Profile icon › Play Protect › Settings (gear)** while installing the APK, then turn it back on.
@@ -74,11 +74,12 @@ On the PC, open **Settings › Install on a phone**. It checks three things, liv
 
 - **Windows:** open **Settings › Apps › Installed apps**, choose **NectarLink**, then **Uninstall**. This removes the app, its firewall rule, update task, shortcuts and Share sheet entry, and deletes its settings and pairings on this PC. Files you received and voice recordings stay where they were saved.
 - **Linux:** run `curl -fsSL https://github.com/thtbee/nectarlink/releases/latest/download/install.sh | sh -s -- --uninstall`. This removes the app however it was installed, its webcam, input and firewall settings, its menu entry and starting with your computer. Your settings and pairings stay in `~/.local/share/Nectarlink`; delete that folder to remove them too. An AppImage is removed by deleting the file.
+- **macOS:** quit NectarLink and move it from Applications to the Trash. Your settings and pairings stay in `~/Library/Application Support/Nectarlink`; delete that folder to remove them too.
 - **Android:** uninstall it like any other app.
 
 ## First-Run Setup Walkthrough
 
-When you open NectarLink for the first time on a new installation, a guided walkthrough sets up your device in a few short steps. You can go back or skip any optional step, and if you close the app midway, it resumes where you left off. You can also reopen the walkthrough at any time from **Settings › Help and about** on Windows or **Settings › Help and about** on Android.
+When you open NectarLink for the first time on a new installation, a guided walkthrough sets up your device in a few short steps. You can go back or skip any optional step, and if you close the app midway, it resumes where you left off. You can also reopen the walkthrough at any time from **Settings › Help and about** on either device.
 
 ### PC Walkthrough Steps
 
@@ -87,11 +88,11 @@ When you open NectarLink for the first time on a new installation, a guided walk
 </p>
 
 1. **Welcome**: Introduces NectarLink and how your phone and PC work together.
-2. **Privacy Promise**: Summarizes NectarLink's local-first design: direct connections on your network, end-to-end encryption with device keys, and no user account or cloud server.
-3. **Install the Phone App**: Shows a scannable QR code linking directly to the Android APK if you do not have it installed yet.
+2. **Privacy**: What stays on your devices, how the connection is encrypted, and what's sent (a daily count you can turn off).
+3. **Install the Phone App**: A QR code of the download page for the phone's camera, or **Install over USB** with a cable.
 4. **Pair**: Displays your PC's live pairing QR code and listens for nearby phones or USB connections. Look for a check mark in your theme's colour when the phone pairs.
-5. **Choose What to Share**: Lets you review the main per-device feature toggles (Notifications, Messages, Calls, Clipboard, Files, Photos, Screen mirroring, Webcam) before your first session begins.
-6. **Optional PC Setup**: Checks Windows notification permission, the **Start with Windows** toggle, and your firewall rules through the `Connection Doctor`.
+5. **What's Shared**: Switches for what your first phone and this PC share. What you turn off here is off from the moment the phone pairs. What starts off (seeing this PC's screen, controlling this PC, opening this PC's folders) can be turned on once a phone is paired. Each feature's section in **Settings** changes it later.
+6. **Optional PC Setup**: Checks that notifications are allowed, whether NectarLink starts with your PC, and the firewall and network through the `Connection Doctor`.
 7. **Done**: Opens the in-app **Features Guide**, which shows every feature, its live availability for your paired phone, and a **Show me** button that navigates straight to each control.
 
 <p align="center">
@@ -106,17 +107,17 @@ When you open NectarLink for the first time on a new installation, a guided walk
 </p>
 
 1. **Welcome**: Introduces the companion app.
-2. **Permissions**: Requests only the permissions you want to use, one at a time, with a plain explanation of why each is needed:
-   - **Notifications**: Lets NectarLink mirror phone notifications to your PC and run inline replies or actions.
-   - **SMS and MMS**: Lets you read conversations and send texts from your PC.
-   - **Calls and Call Log**: Shows caller ID, recent calls, and call controls on your PC.
-   - **Contacts**: Matches phone numbers to names and photos in Calls and Messages on your PC.
-   - **Photos and Videos**: Displays your camera roll and new screenshots on your PC.
-   - **Stay Reachable in the Background**: Exempts NectarLink from Android's aggressive background battery killer so your PC can always reach your phone.
-   - **Local Network**: Allows discovery and direct QUIC connections to your PC.
+2. **Permissions**: One at a time, each with what it's for. Once you allow one, the next comes by itself; **Next** passes one over (the Google Play build has **Accept** and **Not now** where a permission shares something with your PCs). Allow only what you use, and change any of them later in Settings:
+   - **Notifications**: See, dismiss and reply to phone notifications on your PC, and control media.
+   - **Unrestricted battery**: Keeps your phone reachable when the screen is off.
+   - **Calls**: See incoming calls on your PC, answer or decline them, and dial.
+   - **Messages**: Read and send SMS and MMS from your PC. Names need Contacts, which you allow separately.
+   - **Photos**: Browse your photos on your PC.
+   - **Phone storage on your PC**: Browse the phone's folders from your PC.
+   - **Assist**: Control the mirrored screen with your PC's mouse and keyboard.
 3. **Pair**: Scans the QR code shown on your PC or connects using a 6-digit nearby code.
 4. **Choose a Power Level**: Explains `Standard`, `Assist`, and `Elevated` so you can pick the level of integration you prefer.
-5. **Done**: Takes you to the Home screen and links to the in-app **Features Guide**.
+5. **Done**: Takes you to the Home screen and links to the in-app **Features Guide**. The Google Play build also has the switch for the daily count here, off to start with.
 
 > **Note on Android 13 and newer ("Restricted settings")**: When you install an APK outside an app store on Android 13 or newer, Android initially grays out the **Notification access** and **Accessibility** switches as a security precaution. If a switch is grayed out, tap **App info** inside NectarLink's prompt (or open Android's **Settings › Apps › NectarLink**), tap the three-dot menu in the top-right corner, tap **Allow restricted settings**, verify with your screen lock, and return to NectarLink.
 
@@ -130,9 +131,10 @@ NectarLink supports three ways to `pair` your phone and PC. All three methods es
 
 ### Method 1: Scan the QR Code (Fastest on Wi-Fi)
 
-1. On your PC, open NectarLink. If no phone is paired yet, the pairing screen opens automatically. Otherwise, go to **Settings › Devices** and click **Pair a new device**.
-2. On your phone, open NectarLink and tap **Scan code** (or point your phone's built-in camera app at the QR code on the PC screen).
-3. The QR code contains your PC's public key, local IP addresses, and a one-time 128-bit cryptographic secret (`s`) that expires after 5 minutes. Both devices verify the HMAC-SHA256 proof and complete pairing immediately.
+1. On your PC, open NectarLink. If no phone is paired yet, click **Pair a phone** on Home. Otherwise, go to **Settings › Devices** and click **Pair a new device**.
+2. On your phone, open NectarLink and tap **Pair a PC** on Home (or **Pair a device** in **Settings**) and scan the code (or point your phone's built-in camera app at the QR code on the PC screen).
+   With another camera app, the phone asks first and then both devices show a 6-digit code to compare, as in Method 2.
+3. The QR code contains your PC's public key, local IP addresses, and a one-time 128-bit cryptographic secret (`s`) that expires after 5 minutes. Both devices verify the HMAC-SHA256 proof and complete pairing immediately. If the phone can't reach the PC, both say what to do: see [Pairing says the PC can't be reached](troubleshooting.md#pairing-says-the-pc-cant-be-reached).
 
 ### Method 2: 6-Digit Nearby Code (No Camera Needed)
 
@@ -145,6 +147,8 @@ NectarLink supports three ways to `pair` your phone and PC. All three methods es
 ### Method 3: Plug in a USB Cable (Auto-Pair)
 
 If you have USB debugging (`adb`) enabled on your phone, NectarLink detects the phone as soon as you plug it into your PC with a USB cable. USB needs Android's `adb` on the PC: **Settings › Install on a phone** can download Google's platform-tools for you, or install them yourself so `adb` is on your `PATH`. When NectarLink starts and no adb server is running, it starts one, so a restart needs nothing from you.
+
+adb's server has no sign-in of its own: while it runs, every account on the PC can use it to reach the phones you've allowed USB debugging for. On a PC you share, turn off **Use USB debugging** in **Settings › Connection** if you don't need the cable. NectarLink then doesn't start the server; one that's already running stops with `adb kill-server` or a restart of the PC.
 
 <p align="center">
   <img src="images/usb-autopair.png" alt="USB auto-pair confirmation with 6-digit verification code on PC" width="760">
@@ -165,15 +169,19 @@ The device at the bottom of the sidebar, above the **+** button, is the one the 
 
 In a shorter window the pinned devices drop their names (hover one to see its name and whether it's connected), and when even that doesn't fit, the last ones move to the top of the **More** list. Up to 8 devices can be pinned. Unpairing a device unpins it.
 
+A small battery on each connected device's button shows its level, with a bolt while it charges. When it's low (20%, or the phone's own lower limit from **Battery limit alerts**), the battery is filled in and has a **!** before the number. The list of devices shows it for the ones that aren't pinned. To see every connected device's battery without opening NectarLink, rest the pointer on the tray icon. To hide the batteries in the sidebar and the list, turn off **Settings › Appearance › Battery on device buttons**.
+
 ### Reordering Sidebar Pages
 
 You can arrange the page buttons in the left rail (**Notifications**, **Messages**, **Calls**, **Photos**, **Apps**, **Deck** and **Guide**) to match how you use the app. **Home** stays first and **Settings** stays last.
 
 - **Drag** a page button (or press and hold it, then drag) to a new spot; the other buttons slide aside and a highlight marks where it will land. Let go away from the rail, or press `Esc`, to cancel.
 - **Keyboard:** focus a page button and press `Alt+Up` or `Alt+Down` (`Option` on a Mac), or `Ctrl+Shift+Up` / `Ctrl+Shift+Down`.
-- **Menu or sheet:** right-click any button in the rail (or press `Shift+F10` or the Menu key) to move it up or down, open **Reorder pages…**, or pick **Reset order**. **Settings › Appearance › Sidebar pages** has **Reorder pages** and **Reset order** as well.
+- **Menu or sheet:** right-click any button in the rail (or press `Shift+F10` or the Menu key) to move it up or down, open **Reorder pages…**, or pick **Reset order**. **Settings › Appearance › Sidebar pages** has **Edit pages** and **Reset order** as well.
 
 Your order is saved across restarts and applies in every theme and compact rail height, separate from pinned devices.
+
+To hide a page you don't use, turn off its switch in **Reorder pages…** (or **Settings › Appearance › Sidebar pages › Edit pages**). Its button leaves the rail, and the page still opens from the Command Palette and links. **Home** and **Settings** always stay.
 
 ### Bluetooth When There's No Network
 
@@ -210,7 +218,7 @@ Android groups app capabilities into tiers of system access. NectarLink is desig
 
 - **`Standard`** requires the least setup and grants NectarLink zero input-injection or shell capabilities. Its only limits come from Android OS rules: background apps cannot read the clipboard automatically, Android shows a confirmation dialog each time screen mirroring starts, and mirroring is view-only.
 - **`Assist`** takes about 30 seconds to turn on: tap **Allow** under **Assist** in NectarLink's **Settings › Power and permissions**, then turn on **NectarLink: control from your PC** in the Accessibility settings that open. Start from NectarLink: while `Assist` is off, NectarLink hides it from Android so other apps (banking apps, for one) don't see it, and Android's Accessibility settings list it only after NectarLink opens them. It lets your PC mouse and keyboard tap, swipe, and type on the mirrored screen. Because Android's Accessibility gesture API dispatches completed strokes rather than live pointer streams, dragging (such as long-press drag-and-drop) is discrete rather than continuous.
-- **`Elevated`** runs a small, open-source companion process (`app.nectarlink.android.elevated.InputServer`) inside Android's `shell` user (`UID 2000`) via Android's built-in Wireless Debugging. It gives NectarLink the same capabilities as desktop `scrcpy`, plus background clipboard sync and `app window` streaming, without needing a PC cable or root. Only NectarLink's own app process (presenting the one-time 192-bit session token over loopback) can talk to the helper.
+- **`Elevated`** runs a small, open-source companion process (`app.nectarlink.android.elevated.InputServer`) inside Android's `shell` user (`UID 2000`) via Android's built-in Wireless Debugging. It gives NectarLink the same capabilities as desktop `scrcpy`, plus background clipboard sync and `app window` streaming, without needing a PC cable or root. Only NectarLink itself can talk to the helper: on every connection the two check each other with a random token made when the helper starts.
 
 ### How to Enable `Elevated` on Your Phone (Wireless Debugging)
 

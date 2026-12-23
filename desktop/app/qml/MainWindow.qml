@@ -8,6 +8,9 @@ import app.nectarlink
 // is paired it shows the welcome (pairing) screen instead.
 NativeWindow {
     id: window
+    // Where a page's sheet goes while it's open: over the whole window (Sheet).
+    readonly property Item sheetHost: window.contentItem
+
     // Right-to-left languages (Arabic) mirror the whole window.
     LayoutMirroring.enabled: Qt.application.layoutDirection === Qt.RightToLeft
     LayoutMirroring.childrenInherit: true
@@ -82,11 +85,18 @@ NativeWindow {
             })
         }
     }
+    // Pages hidden from the sidebar (#1608). They still open from the Command
+    // Palette and links; the rail goes Home when the page on show is hidden.
+    readonly property var hiddenRailPages: {
+        let list = []
+        try { list = JSON.parse(Preferences.hiddenRailPages || "[]") } catch (e) { list = [] }
+        return Array.isArray(list) ? list : []
+    }
     onPageChanged: {
         if (AppController.currentPage !== page) AppController.currentPage = page
         whatsNewLoader.hide()
         pendingQueueLoader.hide()
-        AppController.setCallsOpen(page === "calls")
+        HomeDiscovery.setCallsOpen(page === "calls")
     }
     Connections {
         target: AppController
@@ -128,7 +138,7 @@ NativeWindow {
             return
         highlightClearTimer.restart()
         if (targetId === "doctor:open") {
-            AppController.runDoctor()
+            Diagnostics.runDoctor()
             return
         }
         if (targetId.indexOf("settings:") === 0) {
@@ -227,7 +237,7 @@ NativeWindow {
     }
 
     // What's waiting on each device, and on all but the one shown.
-    readonly property var deviceBadges: { try { return JSON.parse(AppController.deviceBadges) } catch (e) { return ({}) } }
+    readonly property var deviceBadges: { try { return JSON.parse(HomeDiscovery.deviceBadges) } catch (e) { return ({}) } }
     readonly property int otherDevicesBadge: {
         let total = 0
         for (const id in deviceBadges) {
@@ -237,8 +247,20 @@ NativeWindow {
         return total
     }
 
-    minimumWidth: Theme.layout.minWindow[0]
-    minimumHeight: Theme.layout.minWindow[1]
+    // Never larger than the screen has room for: at 200 % a 1080p screen is
+    // 960 x 540, less the taskbar.
+    property size workRoom: Qt.size(Theme.layout.minWindow[0], Theme.layout.minWindow[1])
+    minimumWidth: Math.min(Theme.layout.minWindow[0], workRoom.width)
+    minimumHeight: Math.min(Theme.layout.minWindow[1], workRoom.height)
+    // The room on the screen a rectangle is on, without the taskbar.
+    function readWorkRoom(x, y, w, h) {
+        let area = []
+        try { area = JSON.parse(ClipboardOverlays.shelfWorkArea(Math.round(x), Math.round(y), Math.round(w), Math.round(h))) } catch (e) { area = [] }
+        if (area.length === 4 && area[2] >= 320 && area[3] >= 320)
+            workRoom = Qt.size(area[2], area[3])
+    }
+    readonly property string screenShape: Screen.name + " " + Screen.width + "x" + Screen.height + "@" + Screen.devicePixelRatio
+    onScreenShapeChanged: if (visible) readWorkRoom(x, y, width, height)
     property string normalScreen: Preferences.windowScreen
     property int normalWidth: Math.max(minimumWidth, Preferences.windowWidth > 0 ? Preferences.windowWidth : 1120)
     property int normalHeight: Math.max(minimumHeight, Preferences.windowHeight > 0 ? Preferences.windowHeight : 740)
@@ -362,8 +384,9 @@ NativeWindow {
         const targetScreen = savedScreen ? savedScreen : primaryScreen()
         const sx = screenOriginX(targetScreen)
         const sy = screenOriginY(targetScreen)
-        const availW = screenAvailWidth(targetScreen)
-        const availH = screenAvailHeight(targetScreen)
+        readWorkRoom(sx, sy, screenAvailWidth(targetScreen), screenAvailHeight(targetScreen))
+        const availW = Math.min(screenAvailWidth(targetScreen), Math.max(minimumWidth, workRoom.width))
+        const availH = Math.min(screenAvailHeight(targetScreen), Math.max(minimumHeight, workRoom.height))
 
         const desiredW = Math.max(minimumWidth, Preferences.windowWidth > 0 ? Preferences.windowWidth : 1120)
         const desiredH = Math.max(minimumHeight, Preferences.windowHeight > 0 ? Preferences.windowHeight : 740)
@@ -436,9 +459,12 @@ NativeWindow {
             normalY,
             normalWidth,
             normalHeight,
-            window.visibility === Window.Maximized
+            window.shownMaximized
         )
     }
+    // How it was before it was minimized or closed to the tray, which quitting
+    // from there mustn't forget.
+    property bool shownMaximized: Preferences.windowMaximized
 
     property bool resizing: resizeSettleTimer.running
     Timer {
@@ -466,6 +492,8 @@ NativeWindow {
     Connections {
         target: window
         function onVisibilityChanged() {
+            if (window.visibility === Window.Windowed || window.visibility === Window.Maximized)
+                window.shownMaximized = window.visibility === Window.Maximized
             if (window.visible && !window.restoringGeometry
                 && (window.visibility === Window.Windowed || window.visibility === Window.Maximized))
                 geometrySaveTimer.restart()
@@ -519,7 +547,7 @@ NativeWindow {
         target: window
         function onActiveChanged() {
             if (window.active) {
-                AppController.refreshToastsEnabled()
+                Appearance.refreshToastsEnabled()
                 if (!window.activeFocusItem && window.contentItem)
                     window.contentItem.forceActiveFocus()
             } else {
@@ -536,14 +564,15 @@ NativeWindow {
         }
     }
     Component.onCompleted: {
-        AppController.watchBadges(window.currentDeviceId)
-        AppController.setCallsOpen(window.page === "calls")
-        AppController.setNotificationsOpen(window.notificationsInView)
+        HomeDiscovery.watchBadges(window.currentDeviceId)
+        HomeDiscovery.setCallsOpen(window.page === "calls")
+        HomeDiscovery.setNotificationsOpen(window.notificationsInView)
         followBackdrop()
         if (!window.activeFocusItem && window.contentItem)
             window.contentItem.forceActiveFocus()
     }
     darkFrame: Theme.dark
+    surfaceColor: Theme.surface
     captionHeight: Theme.topBarHeight
 
     function openPairing() { pairingSheet.open() }
@@ -552,6 +581,8 @@ NativeWindow {
     // theme's seed color is rich and clear), opaque otherwise.
     readonly property color windowSurface: Theme.graphite || Theme.amoled || Theme.hive || Theme.fluent
         ? Theme.surface
+        // The first-run pages are a page of their own: its tone (Bloom, light).
+        : window.welcome && Theme.bloomLight ? Theme.tonedSurface
         : Qt.tint(
             Theme.surface,
             Qt.rgba(
@@ -589,7 +620,7 @@ NativeWindow {
         opacity: Theme.hive ? 1 : 0
         Behavior on opacity {
             enabled: !Theme.reduceMotion
-            NumberAnimation { duration: 420; easing.type: Easing.OutCubic }
+            NumberAnimation { duration: Theme.fadeNormal; easing.type: Easing.OutCubic }
         }
         animate: Theme.combMotion
         ownClock: false
@@ -624,114 +655,9 @@ NativeWindow {
     }
 
     // Dynamic native GPU-blurred ambient layer when "Glass" theme mode is active.
-    Item {
+    MainArtworkAmbient {
         id: artworkAmbient
-        anchors.fill: parent
-        opacity: Theme.ambientBlurActive ? 1.0 : 0.0
-        visible: opacity > 0
-        Behavior on opacity {
-            enabled: !Theme.reduceMotion
-            NumberAnimation { duration: 420; easing.type: Easing.OutCubic }
-        }
-
-        // Fixed-resolution 256x256 ambient mesh + blur so window resizing never
-        // reallocates full-window GPU blur FBOs on every pixel. Loaded only while
-        // the ambient backdrop shows and GPU rendering is active.
-        // When Windows 11 Desktop Acrylic is active behind the window, keep the
-        // mesh subtle so it tints the glass optically without fogging the live blur.
-        Loader {
-            anchors.fill: parent
-            active: artworkAmbient.visible && !Theme.softwareRendering
-            opacity: window.micaVisible
-                ? (Theme.amoled ? 0.14 : (Theme.dark ? 0.22 : 0.18))
-                : (Theme.amoled ? 0.45 : 0.72)
-            Behavior on opacity {
-                enabled: !Theme.reduceMotion
-                NumberAnimation { duration: 360; easing.type: Easing.OutCubic }
-            }
-            sourceComponent: Component {
-                Item {
-                    anchors.fill: parent
-
-                    Item {
-                        id: glassColorMesh
-                        width: 256
-                        height: 256
-                        visible: false
-                        layer.enabled: glassMeshBlur.visible && window.visible
-                            && window.visibility !== Window.Minimized
-                            && window.visibility !== Window.Hidden
-                        layer.textureSize: Qt.size(256, 256)
-                        layer.smooth: true
-
-                        Rectangle {
-                            width: 174; height: 174; radius: 87
-                            x: -31; y: -42
-                            color: Theme.primary
-                            opacity: Theme.dark ? 0.56 : 0.44
-                            Behavior on color { ColorAnimation { duration: 480 } }
-                        }
-                        Rectangle {
-                            width: 154; height: 154; radius: 77
-                            x: 123; y: 56
-                            color: Theme.primaryContainer
-                            opacity: Theme.dark ? 0.62 : 0.52
-                            Behavior on color { ColorAnimation { duration: 480 } }
-                        }
-                        Rectangle {
-                            width: 138; height: 138; radius: 69
-                            x: 31; y: 128
-                            color: Theme.secondaryContainer
-                            opacity: Theme.dark ? 0.54 : 0.46
-                            Behavior on color { ColorAnimation { duration: 480 } }
-                        }
-                        Rectangle {
-                            width: 108; height: 108; radius: 54
-                            x: 159; y: -15
-                            color: Qt.lighter(Theme.primary, 1.35)
-                            opacity: Theme.dark ? 0.34 : 0.28
-                            Behavior on color { ColorAnimation { duration: 480 } }
-                        }
-                    }
-
-                    MultiEffect {
-                        id: glassMeshBlur
-                        width: 256
-                        height: 256
-                        source: glassColorMesh
-                        visible: Theme.glass
-                        autoPaddingEnabled: false
-                        blurEnabled: true
-                        blurMax: 48
-                        blur: 1.0
-                        saturation: Theme.dark ? 0.42 : 0.30
-                        transform: Scale {
-                            xScale: artworkAmbient.width / 256
-                            yScale: artworkAmbient.height / 256
-                        }
-                    }
-                }
-            }
-        }
-
-        // Translucent surface veil so UI cards and typography stay crisp over the blurred backdrop.
-        Rectangle {
-            anchors.fill: parent
-            color: Qt.rgba(
-                Theme.surface.r,
-                Theme.surface.g,
-                Theme.surface.b,
-                Theme.glass
-                    ? (window.micaVisible
-                        ? (Theme.amoled ? 0.20 : (Theme.dark ? 0.12 : 0.16))
-                        : (Theme.amoled ? 0.34 : (Theme.dark ? 0.24 : 0.28)))
-                    : (Theme.dark ? 0.60 : 0.66)
-            )
-            Behavior on color {
-                enabled: !Theme.reduceMotion
-                ColorAnimation { duration: 360; easing.type: Easing.OutCubic }
-            }
-        }
+        window: window
     }
 
     // Glass: a crisp 1 px overhead specular light catch along the top edge of the window.
@@ -863,9 +789,10 @@ NativeWindow {
         anchors.left: parent.left
         height: parent.height
         page: window.page
-        notificationsBadge: AppController.notificationsBadge
-        messagesBadge: AppController.unreadMessagesBadge
-        callsBadge: AppController.missedCallsBadge
+        hiddenPages: window.hiddenRailPages
+        notificationsBadge: HomeDiscovery.notificationsBadge
+        messagesBadge: HomeDiscovery.unreadMessagesBadge
+        callsBadge: HomeDiscovery.missedCallsBadge
         currentDeviceIndex: window.currentDeviceIndex
         currentDeviceName: window.currentDeviceName
         otherDevicesBadge: window.otherDevicesBadge
@@ -933,146 +860,12 @@ NativeWindow {
             border.color: Theme.dark ? Qt.rgba(1, 1, 1, 0.16) : Qt.rgba(1, 1, 1, 0.72)
         }
 
-        Item {
+        MainTopBar {
             id: topBar
+            window: window
+            topBarActions: topBarActions
             anchors.left: parent.left
             width: parent.width - captionButtons.width
-            height: Theme.topBarHeight
-            IconButton {
-                id: backToHome
-                anchors.left: parent.left
-                anchors.leftMargin: Theme.contentPadding - 6
-                anchors.verticalCenter: parent.verticalCenter
-                visible: window.page === "timeline" || window.page === "chat"
-                iconPath: Icons.back
-                label: qsTr("Back to Home")
-                onClicked: window.page = "home"
-                Component.onCompleted: window.addCaptionHole(backToHome)
-            }
-            Txt {
-                id: pageTitle
-                anchors.left: backToHome.visible ? backToHome.right : parent.left
-                anchors.leftMargin: backToHome.visible ? 6 : Theme.contentPadding
-                anchors.verticalCenter: parent.verticalCenter
-                text: window.page === "home" ? qsTr("Home")
-                    : window.page === "notifications" ? qsTr("Notifications")
-                    : window.page === "timeline" ? qsTr("Timeline")
-                    : window.page === "chat" ? qsTr("Chat with %1").arg(window.currentDeviceName)
-                    : window.page === "messages" ? qsTr("Messages")
-                    : window.page === "calls" ? qsTr("Calls")
-                    : window.page === "photos"
-                        ? (window.currentPage && window.currentPage.showingFiles === true ? qsTr("Files") : qsTr("Photos"))
-                    : window.page === "apps" ? qsTr("Apps")
-                    : window.page === "deck" ? qsTr("Deck")
-                    : window.page === "guide" ? qsTr("Features guide")
-                    : qsTr("Settings")
-                role: "headline"
-                size: 20
-                Accessible.role: Accessible.Heading
-                Accessible.name: text
-            }
-            // Screen sharing: a live pill in the title bar, so the page never shifts. It sits
-            // centered, and slides aside rather than overlap the title or the actions.
-            Rectangle {
-                id: sharingPill
-                readonly property bool shown: AppController.pcMirrorActive
-                readonly property bool rtl: LayoutMirroring.enabled
-                readonly property real titleEnd: rtl ? parent.width - pageTitle.x : pageTitle.x + pageTitle.width
-                readonly property real actionsStart: rtl ? parent.width - topBarActions.x - topBarActions.width : topBarActions.x
-                readonly property real room: actionsStart - titleEnd - 32
-                readonly property real offset: Math.max(titleEnd + 16,
-                    Math.min((parent.width - width) / 2, actionsStart - width - 16))
-                readonly property bool camera: AppController.pcMirrorCamera
-                readonly property string fullText: camera
-                    ? (AppController.pcMirrorDeviceName.length > 0
-                        ? qsTr("Sharing webcam with %1").arg(AppController.pcMirrorDeviceName)
-                        : qsTr("Sharing webcam"))
-                    : AppController.pcMirrorDeviceName.length > 0
-                        ? qsTr("Sharing screen with %1").arg(AppController.pcMirrorDeviceName)
-                        : qsTr("Sharing screen")
-
-                height: 34
-                width: Math.max(0, Math.min(14 + 10 + 8 + sharingLabel.implicitWidth + 12 + stopSharing.width + 4, room))
-                radius: height / 2
-                x: rtl ? parent.width - width - offset : offset
-                anchors.verticalCenter: parent.verticalCenter
-                visible: (shown || opacity > 0) && room > 120
-                opacity: shown ? 1 : 0
-                scale: shown ? 1 : 0.94
-                color: Theme.errorContainer
-                border.width: 1
-                border.color: Qt.rgba(Theme.error.r, Theme.error.g, Theme.error.b, Theme.dark ? 0.45 : 0.30)
-                Behavior on opacity { enabled: !Theme.reduceMotion; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-                Behavior on scale { enabled: !Theme.reduceMotion; NumberAnimation { duration: 240; easing.type: Easing.OutBack } }
-
-                Accessible.role: Accessible.StatusBar
-                Accessible.name: fullText
-
-                // Live dot with a slow halo, like a recording light. It steps
-                // at 30 frames a second: a soft glow needs no more, and an
-                // animation would redraw the whole window at the display's rate.
-                Item {
-                    id: liveDot
-                    width: 10; height: 10
-                    anchors.left: parent.left
-                    anchors.leftMargin: 14
-                    anchors.verticalCenter: parent.verticalCenter
-                    Rectangle {
-                        id: halo
-                        objectName: "sharingHalo"
-                        anchors.centerIn: parent
-                        width: 10; height: 10; radius: 5
-                        color: Theme.error
-                        // 0 to 1 over each 1.4 s pulse, eased out (cubic).
-                        property real phase: 0
-                        readonly property real eased: 1 - Math.pow(1 - phase, 3)
-                        opacity: haloClock.running ? 0.45 * (1 - eased) : 0
-                        scale: 1 + 1.4 * eased
-                        Timer {
-                            id: haloClock
-                            interval: 33
-                            repeat: true
-                            running: sharingPill.shown && sharingPill.visible
-                                && window.visible
-                                && window.visibility !== Window.Minimized
-                                && window.visibility !== Window.Hidden
-                                && !Theme.reduceMotion && Qt.application.state === Qt.ApplicationActive
-                            onTriggered: halo.phase = (Date.now() % 1400) / 1400
-                        }
-                    }
-                    Rectangle {
-                        anchors.centerIn: parent
-                        width: 8; height: 8; radius: 4
-                        color: Theme.error
-                    }
-                }
-                Txt {
-                    id: sharingLabel
-                    anchors.left: liveDot.right
-                    anchors.leftMargin: 8
-                    anchors.right: stopSharing.left
-                    anchors.rightMargin: 12
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: sharingPill.fullText
-                    role: "label"
-                    color: Theme.errorContainerContent
-                    elide: Text.ElideRight
-                }
-                Button {
-                    id: stopSharing
-                    anchors.right: parent.right
-                    anchors.rightMargin: 4
-                    anchors.verticalCenter: parent.verticalCenter
-                    size: "sm"
-                    variant: "tonal"
-                    text: qsTr("Stop")
-                    Accessible.name: sharingPill.camera
-                        ? qsTr("Stop sharing this PC's webcam")
-                        : qsTr("Stop sharing this PC's screen")
-                    onClicked: AppController.stopPcMirror()
-                    Component.onCompleted: window.addCaptionHole(stopSharing)
-                }
-            }
             Row {
                 id: topBarActions
                 anchors.right: parent.right
@@ -1087,7 +880,7 @@ NativeWindow {
                     text: qsTr("Commands")
                     label: Qt.platform.os !== "osx" && Preferences.commandPaletteHotkey.length > 0
                         ? qsTr("Command palette (%1)").arg(Preferences.commandPaletteHotkey)
-                        : qsTr("Command palette (Ctrl+K)")
+                        : Format.withKeys(qsTr("Command palette (Ctrl+K)"))
                     onClicked: AppController.openCommandPalette()
                     Component.onCompleted: window.addCaptionHole(paletteTopBtn)
                 }
@@ -1126,7 +919,7 @@ NativeWindow {
                     iconPath: Icons.edit
                     iconSize: 16
                     text: qsTr("Customize")
-                    label: qsTr("Customize Home (Ctrl+E)")
+                    label: Format.withKeys(qsTr("Customize Home (Ctrl+E)"))
                     onClicked: window.currentPage.startCustomize()
                     Component.onCompleted: window.addCaptionHole(customizeTopBtn)
                 }
@@ -1145,7 +938,7 @@ NativeWindow {
                     dot: TransferList.waitingCount === 0 && TransferList.hasFailedOrExpiredQueue
                     tonal: pendingQueueLoader.item ? pendingQueueLoader.item.opened : false
                     label: TransferList.waitingCount > 0
-                        ? qsTr("Pending sends (%1)").arg(TransferList.waitingCount)
+                        ? qsTr("Waiting to send (%1)").arg(TransferList.waitingCount)
                         : qsTr("Refresh")
                     onClicked: {
                         const hasPending = TransferList.waitingCount > 0 || TransferList.hasFailedOrExpiredQueue
@@ -1174,7 +967,7 @@ NativeWindow {
                     anchors.verticalCenter: parent.verticalCenter
                     iconPath: Icons.whatsNew
                     label: qsTr("What's new")
-                    dot: AppController.whatsNewPending
+                    dot: Updater.whatsNewPending
                     tonal: whatsNewLoader.item ? whatsNewLoader.item.opened : false
                     onClicked: whatsNewLoader.toggle()
                     Component.onCompleted: window.addCaptionHole(whatsNewBtn)
@@ -1205,7 +998,11 @@ NativeWindow {
                                 ? (window.micaVisible
                                     ? Qt.rgba(Theme.surfaceContainerLow.r, Theme.surfaceContainerLow.g, Theme.surfaceContainerLow.b, Theme.dark ? 0.52 : 0.60)
                                     : Theme.surfaceContainerLow)
-                                : Qt.rgba(Theme.surfaceContainerLow.r, Theme.surfaceContainerLow.g, Theme.surfaceContainerLow.b, window.micaVisible ? (Theme.dark ? 0.44 : 0.52) : (Theme.dark ? 0.56 : 0.68))))))
+                                // Bloom, light: the deeper tone the cards stand out on.
+                                // Home has toned cards on the light page instead.
+                                : Theme.bloomLight && window.page !== "home"
+                                    ? Qt.rgba(Theme.tonedSurface.r, Theme.tonedSurface.g, Theme.tonedSurface.b, window.micaVisible ? 0.84 : 1)
+                                    : Qt.rgba(Theme.surfaceContainerLow.r, Theme.surfaceContainerLow.g, Theme.surfaceContainerLow.b, window.micaVisible ? (Theme.dark ? 0.44 : 0.52) : (Theme.dark ? 0.56 : 0.68))))))
             Behavior on color { ColorAnimation { duration: Theme.fadeNormal } }
             border.width: 0
 
@@ -1250,8 +1047,10 @@ NativeWindow {
             }
 
             // Each page is kept once visited, while the window is open (see
-            // PageHost): coming back to one is instant. Settings and Home are
-            // built in idle time after the first page shows.
+            // PageHost): coming back to one is instant. The slow ones are built
+            // one at a time in idle time after the first page shows, and the
+            // two largest go again five minutes after they're left (Settings
+            // takes about 100 MB, Photos about 55).
             PageHost {
                 id: pageHost
                 objectName: "pageHost"
@@ -1261,7 +1060,9 @@ NativeWindow {
                 anchors.bottom: parent.bottom
                 live: !window.welcome && AppController.status === "ready"
                 current: window.pageKey
-                preload: ["settings", "home"]
+                preload: ["settings", "home", "messages", "photos"]
+                preloadDelay: 2000
+                unload: ["settings", "photos"]
                 sourceFor: key => window.pageSource(key)
                 onPageLoaded: (key, item) => window.wirePage(key, item)
             }
@@ -1300,10 +1101,6 @@ NativeWindow {
         active: window.showWalkthrough
         source: active ? "qrc:/qt/qml/app/nectarlink/qml/pages/WalkthroughPage.qml" : ""
         onLoaded: {
-            if ("deviceId" in item)
-                item.deviceId = Qt.binding(() => window.currentDeviceId)
-            if ("deviceName" in item)
-                item.deviceName = Qt.binding(() => window.currentDeviceName)
             item.completed.connect(() => { window.page = "home" })
             item.openGuideRequested.connect(() => { window.page = "guide" })
         }
@@ -1323,14 +1120,14 @@ NativeWindow {
     }
     // The rail's badges count for the device shown; the Calls page showing
     // is looking at its missed calls.
-    onCurrentDeviceIdChanged: AppController.watchBadges(window.currentDeviceId)
+    onCurrentDeviceIdChanged: HomeDiscovery.watchBadges(window.currentDeviceId)
     // The Notifications page on screen is looking at what it shows (#1104).
     readonly property bool notificationsInView: !window.welcome && window.page === "notifications"
         && window.visible && window.visibility !== Window.Minimized && window.visibility !== Window.Hidden
-    onNotificationsInViewChanged: AppController.setNotificationsOpen(window.notificationsInView)
+    onNotificationsInViewChanged: HomeDiscovery.setNotificationsOpen(window.notificationsInView)
     Component.onDestruction: {
-        AppController.setCallsOpen(false)
-        AppController.setNotificationsOpen(false)
+        HomeDiscovery.setCallsOpen(false)
+        HomeDiscovery.setNotificationsOpen(false)
     }
     Connections {
         target: Pairing
@@ -1360,6 +1157,7 @@ NativeWindow {
 
     // An AI agent asks the user to approve something (crate::agents).
     AgentConfirmSheet {}
+    ShareToSheet {}
 
     // Accessible reorder dialog opened from the sidebar's context menu (#1062).
     OnDemand {
@@ -1367,236 +1165,24 @@ NativeWindow {
         RailPagesSheet {}
     }
 
-    Sheet {
+    MainRingingSheet {
         id: ringingSheet
-        opened: AppController.ringingFrom.length > 0
-        dismissable: false
-        cardWidth: 380
-        Column {
-            width: parent.width
-            spacing: 16
-            Avatar { anchors.horizontalCenter: parent.horizontalCenter; width: 56; height: 56; iconPath: Icons.ring; emphasized: true }
-            Txt {
-                width: parent.width
-                horizontalAlignment: Text.AlignHCenter
-                text: qsTr("%1 is ringing this PC").arg(AppController.ringingFrom)
-                role: "headline"
-                wrapMode: Text.WordWrap
-            }
-            Button {
-                anchors.horizontalCenter: parent.horizontalCenter
-                text: qsTr("Stop ringing")
-                onClicked: AppController.stopRinging()
-            }
-        }
     }
 
-    Sheet {
+    MainRemotePromptSheet {
         id: remotePromptSheet
-        opened: AppController.remotePromptDeviceId.length > 0
-        cardWidth: 420
-        onOpenedChanged: {
-            if (!opened && AppController.remotePromptDeviceId.length > 0)
-                AppController.dismissRemotePrompt()
-        }
-        Column {
-            width: parent.width
-            spacing: 16
-            Avatar {
-                anchors.horizontalCenter: parent.horizontalCenter
-                width: 56; height: 56
-                iconPath: Icons.phone
-                emphasized: true
-            }
-            Txt {
-                width: parent.width
-                horizontalAlignment: Text.AlignHCenter
-                text: qsTr("Allow %1 to control this PC?").arg(AppController.remotePromptDeviceName)
-                role: "headline"
-                wrapMode: Text.WordWrap
-            }
-            Txt {
-                width: parent.width
-                horizontalAlignment: Text.AlignHCenter
-                text: qsTr("%1 wants to use this PC's mouse and keyboard. You can change this in Settings.").arg(AppController.remotePromptDeviceName)
-                role: "body"
-                muted: true
-                wrapMode: Text.WordWrap
-            }
-            Row {
-                anchors.right: parent.right
-                spacing: 10
-                Button {
-                    variant: "text"
-                    text: qsTr("Not now")
-                    onClicked: AppController.dismissRemotePrompt()
-                }
-                Button {
-                    text: qsTr("Allow")
-                    onClicked: AppController.allowRemoteInput(AppController.remotePromptDeviceId)
-                }
-            }
-        }
     }
 
-    Sheet {
+    MainPcMirrorPromptSheet {
         id: pcMirrorPromptSheet
-        opened: AppController.pcMirrorPromptDeviceId.length > 0
-        cardWidth: 460
-        onOpenedChanged: {
-            if (!opened && AppController.pcMirrorPromptDeviceId.length > 0)
-                AppController.dismissPcMirrorPrompt()
-        }
-        Column {
-            width: parent.width
-            spacing: 16
-            Avatar {
-                anchors.horizontalCenter: parent.horizontalCenter
-                width: 56; height: 56
-                iconPath: AppController.pcMirrorPromptCamera ? Icons.video : Icons.mirror
-                emphasized: true
-            }
-            Txt {
-                width: parent.width
-                horizontalAlignment: Text.AlignHCenter
-                text: AppController.pcMirrorPromptCamera
-                    ? qsTr("Allow %1 to view this PC's webcam?").arg(AppController.pcMirrorPromptDeviceName)
-                    : qsTr("Allow %1 to view this PC's screen?").arg(AppController.pcMirrorPromptDeviceName)
-                role: "headline"
-                wrapMode: Text.WordWrap
-            }
-            Txt {
-                width: parent.width
-                horizontalAlignment: Text.AlignHCenter
-                text: AppController.pcMirrorPromptCamera
-                    ? qsTr("%1 wants to see the video from this PC's webcam. It can only watch: no sound, no control.").arg(AppController.pcMirrorPromptDeviceName)
-                    : qsTr("%1 wants to view this PC's screen. Control needs Remote mouse, keyboard & Deck in Settings.").arg(AppController.pcMirrorPromptDeviceName)
-                role: "body"
-                muted: true
-                wrapMode: Text.WordWrap
-            }
-            Row {
-                anchors.right: parent.right
-                spacing: 10
-                Button {
-                    variant: "text"
-                    text: qsTr("Not now")
-                    onClicked: AppController.dismissPcMirrorPrompt()
-                }
-                Button {
-                    variant: "tonal"
-                    text: qsTr("Allow")
-                    onClicked: AppController.allowPcMirrorOnce(AppController.pcMirrorPromptDeviceId)
-                }
-                Button {
-                    text: qsTr("Allow for this device")
-                    onClicked: AppController.allowPcMirrorDevice(AppController.pcMirrorPromptDeviceId)
-                }
-            }
-        }
     }
 
-    Sheet {
+    MainPcAudioPromptSheet {
         id: pcAudioPromptSheet
-        opened: AppController.pcAudioPromptDeviceId.length > 0
-        cardWidth: 460
-        onOpenedChanged: {
-            if (!opened && AppController.pcAudioPromptDeviceId.length > 0)
-                AppController.dismissPcAudioPrompt()
-        }
-        Column {
-            width: parent.width
-            spacing: 16
-            Avatar {
-                anchors.horizontalCenter: parent.horizontalCenter
-                width: 56; height: 56
-                iconPath: Icons.speaker
-                emphasized: true
-            }
-            Txt {
-                width: parent.width
-                horizontalAlignment: Text.AlignHCenter
-                text: qsTr("Play this PC's sound on %1?").arg(AppController.pcAudioPromptDeviceName)
-                role: "headline"
-                wrapMode: Text.WordWrap
-            }
-            Txt {
-                width: parent.width
-                horizontalAlignment: Text.AlignHCenter
-                text: qsTr("%1 asked to play everything this PC plays, calls included, on itself.").arg(AppController.pcAudioPromptDeviceName)
-                role: "body"
-                muted: true
-                wrapMode: Text.WordWrap
-            }
-            Row {
-                anchors.right: parent.right
-                spacing: 10
-                Button {
-                    variant: "text"
-                    text: qsTr("Not now")
-                    onClicked: AppController.dismissPcAudioPrompt()
-                }
-                Button {
-                    variant: "tonal"
-                    text: qsTr("Allow")
-                    onClicked: AppController.allowPcAudioOnce(AppController.pcAudioPromptDeviceId)
-                }
-                Button {
-                    text: qsTr("Allow for this device")
-                    onClicked: AppController.allowPcAudioDevice(AppController.pcAudioPromptDeviceId)
-                }
-            }
-        }
     }
 
-    Sheet {
+    MainContinuityPasteSheet {
         id: continuityPasteSheet
-        opened: AppController.continuityPastePromptVisible
-        cardWidth: 440
-        onOpenedChanged: {
-            if (!opened && AppController.continuityPastePromptVisible)
-                AppController.dismissContinuityPaste()
-        }
-        Column {
-            width: parent.width
-            spacing: 16
-            Avatar {
-                anchors.horizontalCenter: parent.horizontalCenter
-                width: 56; height: 56
-                iconPath: Icons.camera
-                emphasized: true
-            }
-            Txt {
-                width: parent.width
-                horizontalAlignment: Text.AlignHCenter
-                text: AppController.continuityPastePromptTitle.length > 0
-                    ? AppController.continuityPastePromptTitle
-                    : qsTr("Photo ready on clipboard")
-                role: "headline"
-                wrapMode: Text.WordWrap
-            }
-            Txt {
-                width: parent.width
-                horizontalAlignment: Text.AlignHCenter
-                text: AppController.continuityPastePromptBody
-                role: "body"
-                muted: true
-                wrapMode: Text.WordWrap
-            }
-            Row {
-                anchors.right: parent.right
-                spacing: 10
-                Button {
-                    variant: "text"
-                    text: qsTr("Keep on clipboard")
-                    onClicked: AppController.dismissContinuityPaste()
-                }
-                Button {
-                    text: qsTr("Paste into active window")
-                    onClicked: AppController.confirmContinuityPaste()
-                }
-            }
-        }
     }
 
     CaptionButtons {
@@ -1648,7 +1234,7 @@ NativeWindow {
         function hide() { if (item) item.close() }
     }
     Connections {
-        target: AppController
+        target: Updater
         function onWhatsNewRequested() {
             if (!whatsNewLoader.item || !whatsNewLoader.item.opened) whatsNewLoader.toggle()
         }
@@ -1711,7 +1297,7 @@ NativeWindow {
         }
     }
     Connections {
-        target: AppController
+        target: Diagnostics
         function onDoctorRequested() {
             if (doctorLoader.active && doctorLoader.item)
                 doctorLoader.item.open()

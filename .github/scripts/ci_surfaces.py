@@ -10,7 +10,7 @@ $GITHUB_OUTPUT. Modes:
 
 A pull request builds each part of the project its paths reach: the core
 crates, the desktop app, the Android app, the Linux packages, the report
-service or the PowerToys helper. Root build settings (Cargo.toml, Cargo.lock,
+service or the PowerToys example. Root build settings (Cargo.toml, Cargo.lock,
 the toolchain), this workflow and paths this file doesn't know build
 everything, as on main. The
 jobs main doesn't require and that mostly catch platform-specific breakage
@@ -48,8 +48,16 @@ CHECKS_ONLY = re.compile(
 # directories that it reads go with it:
 # the core embeds the design tokens and the changelog (its tests check both),
 # the Linux app embeds its tray icon from the Linux packaging, and the Windows
-# installers run `cargo xtask notices`.
-CORE = re.compile(r"^(core/|tools/xtask/|docs/design/tokens\.json$|CHANGELOG\.md$)")
+# installers run `cargo xtask notices`. The desktop app's Qt-free logic
+# (desktop/logic) is tested with the core crates; its Home layout tests and
+# the Android app's read the shared Home layout cases.
+CORE = re.compile(
+    r"^(core/|tools/xtask/|desktop/logic/|docs/design/(tokens|home-layout-cases)\.json$|CHANGELOG(\.zh-CN)?\.md$"
+    # The capability list, its Kotlin output and the pins its check reads.
+    r"|docs/protocol/capabilities\.json$|desktop/app/src/core_host\.rs$"
+    r"|android/app/src/main/kotlin/app/nectarlink/android/core/CapabilityIds\.kt$"
+    r"|android/app/src/test/kotlin/app/nectarlink/android/core/CapabilityListPinTest\.kt$)"
+)
 DESKTOP = re.compile(
     r"^(desktop/(?!packaging/)|scripts/|assets/|tools/xtask/"
     r"|desktop/packaging/linux/nectarlink-symbolic\.svg$"
@@ -58,26 +66,39 @@ DESKTOP = re.compile(
 # The F-Droid recipe (metadata/) and store texts (fastlane/) go with the Android
 # app, whose store builds CI checks.
 ANDROID = re.compile(
-    r"^(android/|assets/|metadata/|fastlane/"
+    r"^(android/|assets/|metadata/|fastlane/|docs/design/home-layout-cases\.json$"
     r"|core/nectarlink-(protocol|core|adb|ffi|feed-signature)/)"
+)
+# What Google Play's build has of its own: its sources, the manifest it changes,
+# and how it's built and checked. Its lint and the spare bundle are built only
+# for these on a pull request.
+PLAY = re.compile(
+    r"^android/(app/src/(play|storeUpdates)/|app/src/main/AndroidManifest\.xml$|scripts/|gradle/"
+    r"|(app/)?[^/]+\.(kts|properties|pro)$)"
 )
 # build-translations.sh reads the offered languages from i18n.rs.
 LINUX_PACKAGES = re.compile(
     r"^(desktop/packaging/linux/|desktop/app/i18n/|desktop/app/src/i18n\.rs$|assets/)"
 )
 REPORT_SERVICE = re.compile(r"^tools/report-worker/")
-# The PowerToys helper is its own crate, outside the workspace.
-POWERTOYS = re.compile(r"^tools/powertoys-extension/")
+# The guide's PowerToys example is its own crate, outside the workspace.
+POWERTOYS = re.compile(r"^docs/guide/examples/powertoys/")
 
 # The platform code behind the jobs that only run on a pull request touching it.
 # The DMG's icon comes from assets/brand. The notices read the bundled Qt's
 # bill of materials, which differs by OS.
 MACOS_DESKTOP = re.compile(
     r"^(desktop/(packaging/macos/|vcam/macos/|app/src/mac/|app/cpp/mac_|.*\.mm$)|assets/brand/"
+    # Files outside mac/ that macOS builds: the shared Unix event loop and tray,
+    # the MP4 writer mac/ includes by path, and the macOS sound capture.
+    r"|desktop/app/cpp/(unix_event_loop|linux_layer_shell)\.cpp$"
+    r"|desktop/app/src/linux/mp4(\.rs$|/)|desktop/app/src/pc_audio_stream/imp/mac\.rs$"
+    r"|desktop/app/src/storage/imp/unix\.rs$"
     r"|tools/xtask/src/(notices|qt_sbom)\.rs$)"
 )
 LINUX_DESKTOP = re.compile(
-    r"^desktop/(app/src/linux/|app/cpp/linux_|app/tests/linux_|pam-unlock/"
+    r"^desktop/(app/src/linux/|app/cpp/linux_|app/cpp/unix_event_loop\.cpp$|app/tests/linux_|pam-unlock/"
+    r"|app/src/(pc_mirror|pc_audio_stream)/imp/linux\.rs$|app/src/storage/imp/unix\.rs$"
     r"|packaging/linux/nectarlink-symbolic\.svg$)"
 )
 # What the Linux release builds (x64 and arm64) package the real app with: the
@@ -110,6 +131,7 @@ FLAGS = [
     "core",
     "desktop",
     "android",
+    "play",
     "linux_pkg",
     "worker",
     "powertoys",
@@ -154,15 +176,19 @@ def classify(paths, mode, root=Path(".")):
     paths = [p for p in paths if p]
     if mode == "all":
         return everything(fast_profile=False)
-    # The changelog is docs for publishing, but compiled into both apps.
-    if paths and all(is_docs(p) and not CORE.match(p) for p in paths):
+    # The changelog is docs for publishing, but compiled into both apps, and the
+    # PowerToys example is code among the docs.
+    def built(p):
+        return not is_docs(p) or CORE.match(p) or POWERTOYS.match(p)
+
+    if paths and not any(built(p) for p in paths):
         return nothing()
     if mode == "push":
         return everything(fast_profile=False)
 
     # CHANGELOG.md is docs to docs-only.sh, but in a change that builds
     # anything the core's tests read it.
-    code = [p for p in paths if not is_docs(p) or CORE.match(p)]
+    code = [p for p in paths if built(p)]
     if not code:
         # Nothing changed at all (an empty diff): build everything rather than
         # guess.
@@ -182,12 +208,14 @@ def classify(paths, mode, root=Path(".")):
     core_macos = any(mentions(root, p, APPLE_CFG) for p in core_files)
     core_arm64 = touched(ARM64_CLI) or any(mentions(root, p, ARM64_CFG) for p in core_files)
     linux_desktop = touched(LINUX_DESKTOP)
+    changelog = "CHANGELOG.md" in code or "CHANGELOG.zh-CN.md" in code
 
     out = {
         "code": True,
         "core": touched(CORE),
-        "desktop": touched(DESKTOP) or "CHANGELOG.md" in code,
-        "android": touched(ANDROID) or "CHANGELOG.md" in code,
+        "desktop": touched(DESKTOP) or changelog,
+        "android": touched(ANDROID) or changelog,
+        "play": touched(PLAY),
         "linux_pkg": touched(LINUX_PACKAGES),
         "worker": touched(REPORT_SERVICE),
         "powertoys": touched(POWERTOYS),

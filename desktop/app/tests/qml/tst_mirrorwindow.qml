@@ -104,6 +104,30 @@ Item {
                      profiles: [{ file: "game.json", name: "Game", app: "" }] }
         }
 
+        // Keep on top only adds the hint (#1613). Windows takes the title bar,
+        // its buttons and the place to drag from off a window whose flags are
+        // anything but a bare Qt.Window unless they are named, so they are.
+        function test_keep_on_top_keeps_the_title_bar() {
+            const framed = Qt.Window | Qt.WindowTitleHint | Qt.WindowSystemMenuHint
+                | Qt.WindowMinMaxButtonsHint | Qt.WindowCloseButtonHint
+            compare(mirror.flags, framed)
+            verify(!mirror.staysOnTop)
+            try {
+                button("Keep on top").clicked()
+                verify(mirror.staysOnTop)
+                compare(mirror.flags, framed | Qt.WindowStaysOnTopHint)
+                verify(!(mirror.flags & Qt.FramelessWindowHint))
+                verify(!(mirror.flags & Qt.CustomizeWindowHint))
+                verify(button("Don't keep on top") !== null)
+                button("Don't keep on top").clicked()
+                verify(!mirror.staysOnTop)
+                compare(mirror.flags, framed)
+            } finally {
+                if (mirror.staysOnTop)
+                    mirror.toggleStayOnTop()
+            }
+        }
+
         function test_keys_button_needs_a_phone_that_holds_several_fingers() {
             verify(!button("Key mapping").visible)
             withKeyMapping(null, () => {
@@ -204,9 +228,9 @@ Item {
                 Mirror.controlRequests = []
                 wait(20)
                 verify(hint.parent.visible, "the banner shows without control")
-                verify(hint.text.indexOf("turn on Control from your PC") >= 0)
+                verify(hint.text.indexOf("turn on Assist") >= 0)
                 verify(notify.visible)
-                verify(!button("Lock phone").visible, "no buttons that need control")
+                verify(!button("Lock phone").shown, "no buttons that need control")
                 mouseClick(v, v.width / 2, v.height / 3)
                 compare(Mirror.controlRequests, ["test"], "a click asks the phone")
 
@@ -218,22 +242,28 @@ Item {
                         + " To control it through Huawei's HDC tool, see Settings › Control.")
                 verify(!notify.visible, "nothing to notify")
                 verify(hint.parent.visible)
-                verify(!button("Lock phone").visible)
+                verify(!button("Lock phone").shown)
                 // The rotate button is labelled for the other orientation, so only one of these exists.
                 const turn = button("Turn the phone to landscape") || button("Turn the phone to portrait")
-                verify(turn === null || !turn.visible, "no turning the phone without control")
+                verify(turn === null || !turn.shown, "no turning the phone without control")
                 mouseClick(v, v.width / 2, v.height / 3)
                 v.forceActiveFocus()
                 keyClick(Qt.Key_A)
                 compare(Mirror.controlRequests, [], "a click doesn't ask the phone")
                 verify(hint.parent.visible, "the banner stays")
+                const timer = findChild(hint.parent, "mirrorHintTimer")
+                compare(timer.interval, 8000)
+                timer.triggered()
+                verify(!hint.parent.visible, "it doesn't stay over the picture")
+                mouseClick(v, v.width / 2, v.height / 3)
+                verify(hint.parent.visible, "a click brings it back")
 
                 // Control that works anyway (Elevated) wins over the flag.
                 info.canControl = true
                 Mirror.windows = JSON.stringify([info])
                 wait(20)
                 verify(!hint.parent.visible)
-                verify(button("Lock phone").visible)
+                verify(button("Lock phone").shown)
                 verify(button("Recent apps").visible)
 
                 // Through HDC (#541): controlled, but HDC has no Recents key.
@@ -241,7 +271,7 @@ Item {
                 Mirror.windows = JSON.stringify([info])
                 wait(20)
                 verify(!hint.parent.visible)
-                verify(button("Lock phone").visible)
+                verify(button("Lock phone").shown)
                 verify(!button("Recent apps").visible)
             } finally {
                 Mirror.windows = windows
@@ -314,13 +344,31 @@ Item {
             tray.close()
         }
 
-        function test_top_bar_shows_every_button() {
-            verify(button("Lock phone").visible)
-            verify(button("Save screenshot (Ctrl+S)").visible)
-            verify(!button("More").visible)
+        function test_top_bar_has_five_buttons_and_more_has_the_rest() {
+            for (const name of ["Copy screenshot (Ctrl+Shift+C)", "Record video (Ctrl+R)", "Drag files to your PC",
+                                "Enter fullscreen (F11)", "More"])
+                verify(button(name).visible, name)
+            verify(!button("Lock phone").visible)
+            verify(!button("Save screenshot (Ctrl+S)").visible)
             verify(button("Recent apps").visible)
             const bar = toolbar()
             verify(bar.width > bar.height, "a row")
+            verify(bar.height < 60, "one row")
+
+            button("More").clicked()
+            verify(menuRow("Lock phone").visible)
+            verify(menuRow("Save screenshot (Ctrl+S)").visible)
+            verify(menuRow("Keep on top").visible)
+            verify(!menuRow("Drag files to your PC"), "not twice")
+            menu().close(false)
+        }
+
+        function test_side_bar_shows_every_button() {
+            Preferences.mirrorToolbarLayout = "side"
+            wait(20)
+            verify(button("Lock phone").visible)
+            verify(button("Save screenshot (Ctrl+S)").visible)
+            verify(!button("More").visible)
         }
 
         function test_compact_keeps_the_rest_behind_more() {
@@ -450,7 +498,7 @@ Item {
             try {
                 mirror.height = 700
                 wait(400)
-                mirror.localNotice = "On your phone, tap Allow / turn on Control from your PC in NectarLink"
+                mirror.localNotice = "On your phone, turn on Assist in NectarLink's settings"
                 wait(20)
                 verify(txt.lineCount > 1, "long guidance notice wraps onto multiple lines")
                 verify(!txt.truncated, "wrapped guidance notice stays readable without ellipsis")
@@ -465,6 +513,65 @@ Item {
                 mirror.localNotice = ""
                 mirror.height = prevHeight
                 wait(20)
+            }
+        }
+
+        function test_a_maximized_size_is_not_remembered() {
+            Mirror.savedGeometry = null
+            mirror.rememberGeometry()
+            verify(Mirror.savedGeometry !== null)
+            try {
+                mirror.showMaximized()
+                tryCompare(mirror, "visibility", Window.Maximized)
+                Mirror.savedGeometry = null
+                mirror.rememberGeometry()
+                compare(Mirror.savedGeometry, null)
+            } finally {
+                mirror.showNormal()
+                tryCompare(mirror, "visibility", Window.Windowed)
+            }
+        }
+
+        // A press Windows takes away (the lock screen) never gets its release.
+        function test_a_press_that_ends_early_lifts_the_finger() {
+            const pointer = find(mirror.contentItem, (i) => i.letGo !== undefined)
+            verify(pointer)
+            Mirror.touches = []
+            pointer.letGo()
+            compare(Mirror.touches, [], "no finger was down")
+            pointer.down = true
+            pointer.lastPoint = { x: 0.5, y: 0.5 }
+            pointer.canceled()
+            compare(Mirror.touches, ["up"])
+            verify(!pointer.down)
+        }
+
+        function test_app_window_resize_passes_device_pixel_ratio() {
+            const windows = Mirror.windows
+            const info = JSON.parse(windows)[0]
+            try {
+                info.app = true
+                info.flexible = true
+                Mirror.windows = JSON.stringify([info])
+                Mirror.lastResize = null
+                wait(20)
+                mirror.sizeSettled()
+                verify(Mirror.lastResize !== null, "flexible app window sends resize")
+                compare(Mirror.lastResize.width, Math.round(mirror.picWidth))
+                compare(Mirror.lastResize.height, Math.round(mirror.picHeight))
+                compare(Mirror.lastResize.scale, mirror.dpr)
+                verify(mirror.dpr > 0)
+
+                info.flexible = false
+                Mirror.windows = JSON.stringify([info])
+                Mirror.lastResize = null
+                wait(20)
+                mirror.sizeSettled()
+                compare(Mirror.lastResize, null, "flex mode off skips resize")
+            } finally {
+                Mirror.windows = windows
+                Mirror.lastResize = null
+                mirror.resizing = false
             }
         }
     }

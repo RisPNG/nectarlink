@@ -9,9 +9,15 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../../.." && pwd)"
 DESKTOP_DIR="${REPO_ROOT}/desktop/app"
 
-# package-version.sh is checked separately.
-# shellcheck source=/dev/null
-source "${SCRIPT_DIR}/package-version.sh"
+VERSION="${VERSION:-$(awk -F'"' '/^version[[:space:]]*=[[:space:]]*"/ { print $2; exit }' "${REPO_ROOT}/Cargo.toml")}"
+if [[ -z "${VERSION}" ]]; then
+    echo "error: could not determine version from ${REPO_ROOT}/Cargo.toml" >&2
+    exit 1
+fi
+# Inside the package a nightly is 1.2.3~nightly.N: `~` sorts before the
+# release, as `-` does in our versions, so apt and dnf take the release over
+# its nightlies. File names keep the `-`.
+PKG_VERSION="$(printf '%s' "${VERSION}" | sed 's/-/~/')"
 
 ARCH="${ARCH:-$(dpkg --print-architecture 2>/dev/null || uname -m)}"
 case "${ARCH}" in
@@ -35,7 +41,11 @@ if [[ -z "${QMAKE:-}" ]]; then
     fi
 fi
 
-build_desktop -p nectarlink-cli
+BIN_PATH="${BIN_PATH:-${REPO_ROOT}/target/release/nectarlink-desktop}"
+if [[ ! -f "${BIN_PATH}" ]]; then
+    echo "Building nectarlink-desktop (release)..."
+    (cd "${REPO_ROOT}" && cargo build --release -p nectarlink-desktop -p nectarlink-mcp -p nectarlink-cli)
+fi
 
 STAGE_DIR="$(mktemp -d -t nectarlink-deb-XXXXXX)"
 trap 'rm -rf "${STAGE_DIR}"' EXIT
@@ -155,7 +165,7 @@ Installed-Size: ${INSTALLED_SIZE}
 Depends: ${BASE_DEPENDS}${QT_DEPENDS}
 Recommends: fuse3, curl | wget, libavcodec63 | libavcodec62 | libavcodec61 | libavcodec60, libopenh264-8 | libopenh264-7 | libopenh264-6, gstreamer1.0-tools, gstreamer1.0-pipewire, gstreamer1.0-plugins-base, pulseaudio-utils, pipewire-bin, libxtst6, wl-clipboard, xclip, xdg-utils, bluez, pkexec | policykit-1
 Suggests: v4l2loopback-dkms, ffmpeg, network-manager
-Maintainer: thtbee <https://github.com/thtbee/nectarlink>
+Maintainer: thtbee <302257494+thtbee@users.noreply.github.com>
 Homepage: https://github.com/thtbee/nectarlink
 Description: Connect your Android phone and Linux PC over LAN
  NectarLink links your Android phone and Linux desktop over your local

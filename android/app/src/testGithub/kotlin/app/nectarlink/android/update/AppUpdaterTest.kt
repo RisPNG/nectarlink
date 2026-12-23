@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.nectarlink.android.update
 
-import app.nectarlink.android.ui.StoreLinks
-import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -37,17 +35,17 @@ class AppUpdaterTest {
         assertNull(AppUpdater.nightlyBuild("0.2.0-beta.1"))
     }
 
-    private fun feed(channel: String, version: String, files: String): JSONObject = JSONObject(
+    private fun feed(channel: String, version: String, files: String): org.json.JSONObject = org.json.JSONObject(
         """{"schema":1,"channel":"$channel","version":"$version","name":"Amber Clover",
-            "notes":"${StoreLinks.RELEASES}/tag/v${version.substringBefore('+')}","files":[$files]}""",
+            "notes":"https://github.com/thtbee/nectarlink/releases/tag/v$version","files":[$files]}""",
     )
 
-    private fun apk(version: String, url: String = "${StoreLinks.RELEASES}/download/v$version/Nectarlink-$version-android.apk") =
+    private fun apk(version: String, url: String = "https://github.com/thtbee/nectarlink/releases/download/v$version/Nectarlink-$version-android.apk") =
         """{"name":"Nectarlink-$version-android.apk","url":"$url","sha256":"${"A".repeat(64)}","size":1}"""
 
     @Test
     fun aGoodFeedGivesAnUpdateWithItsHashAndName() {
-        val checked = AppUpdater.checkedFeed(feed("nightly", "0.1.5-nightly.7", apk("0.1.5-nightly.7")), AppUpdater.Channel.Nightly, singleFeed = false)
+        val checked = AppUpdater.checkedFeed(feed("nightly", "0.1.5-nightly.7", apk("0.1.5-nightly.7")), AppUpdater.Channel.Nightly)
         val update = AppUpdater.feedUpdate(checked, "0.1.5-nightly.6")!!
         assertEquals("0.1.5-nightly.7", update.version)
         assertEquals("a".repeat(64), update.sha256)
@@ -57,55 +55,21 @@ class AppUpdaterTest {
     }
 
     @Test
-    fun buildNumbersBreakTiesOnlyForDistributionReleases() {
-        assertTrue(AppUpdater.isNewer("0.1.7+build.1", "0.1.7"))
-        assertTrue(AppUpdater.isNewer("0.1.7+build.10", "0.1.7+build.9"))
-        assertFalse(AppUpdater.isNewer("0.1.7+build.9", "0.1.7+build.10"))
-        assertFalse(AppUpdater.isNewer("0.1.7+build.10", "0.1.7+build.10"))
-        assertFalse(AppUpdater.isNewer("0.1.7+build.10", "0.1.8"))
-        assertFalse(AppUpdater.isNewer("0.1.7+build.bad", "0.1.6"))
-        assertEquals(0, AppUpdater.compareVersions("0.1.7+canary.5", "0.1.7"))
-    }
+    fun thePhonesOwnApkIsPickedAndTheOneForEveryPhoneOtherwise() {
+        val version = "0.1.8"
+        fun file(ending: String) =
+            """{"name":"Nectarlink-$version-android$ending.apk","url":"https://github.com/thtbee/nectarlink/releases/download/v$version/Nectarlink-$version-android$ending.apk","sha256":"${"a".repeat(64)}","size":1}"""
+        fun picked(files: List<String>, vararg abis: String) =
+            AppUpdater.feedUpdate(feed("stable", version, files.joinToString(",")), "0.1.7", abis.toList())?.apkName
 
-    private fun distributionApk(): JSONObject {
-        val tag = "v0.1.7-canary.1234abcd"
-        val url = "${StoreLinks.RELEASES}/download/$tag/Nectarlink-0.1.7-android.apk"
-        return JSONObject(apk("0.1.7", url)).put("version", "0.1.7+build.4").put("notes", "${StoreLinks.RELEASES}/tag/$tag")
-    }
-
-    @Test
-    fun distributionChecksTheApkVersionAndNotesEvenWhenAnotherPlatformIsNewer() {
-        val apk = distributionApk()
-        val windows = JSONObject(apk("0.1.8").replace("android.apk", "x64-setup.exe"))
-            .put("version", "0.1.8+build.6").put("notes", "${StoreLinks.RELEASES}/tag/v0.1.8")
-        val feed = feed("stable", "0.1.8+build.6", "$windows,$apk")
-        val checked = AppUpdater.checkedFeed(feed, AppUpdater.Channel.Stable, singleFeed = true)
-        val update = AppUpdater.feedUpdate(checked, "0.1.7+build.3")!!
-        assertEquals("0.1.7+build.4", update.version)
-        assertEquals(apk.getString("notes"), update.notesUrl)
-        assertEquals(apk.getString("url"), update.apkUrl)
-        assertEquals("a".repeat(64), update.sha256)
-        assertNull(AppUpdater.feedUpdate(checked, "0.1.7+build.4"))
-        val bootstrap = feed("stable", "0.1.8", windows.put("version", "0.1.8").toString())
-        assertNull(AppUpdater.feedUpdate(AppUpdater.checkedFeed(bootstrap, AppUpdater.Channel.Stable, singleFeed = true), "0.1.6"))
-    }
-
-    @Test
-    fun distributionRequiresTheRightReleaseForItsApk() {
-        val wrongRepository = if (StoreLinks.REPO.endsWith("/thtbee/nectarlink")) "another" else "thtbee"
-        for ((key, value) in listOf(
-            "url" to "https://github.com/$wrongRepository/nectarlink/releases/download/v0.1.7-canary.1234abcd/Nectarlink-0.1.7-android.apk",
-            "notes" to "${StoreLinks.RELEASES}/tag/v0.1.6",
-            "name" to "Nectarlink-0.1.8-android.apk",
-            "sha256" to "invalid",
-            "size" to "0",
-            "version" to null,
-            "version" to "0.1.7+canary.1234abcd",
-            "version" to "0.1.7+build.6",
-        )) {
-            val feed = feed("stable", "0.1.7+build.5", distributionApk().put(key, value).toString())
-            assertTrue("$key = $value", runCatching { AppUpdater.checkedFeed(feed, AppUpdater.Channel.Stable, singleFeed = true) }.isFailure)
-        }
+        val all = listOf(file("-arm64-v8a"), file("-armeabi-v7a"), file(""))
+        assertEquals("Nectarlink-0.1.8-android-arm64-v8a.apk", picked(all, "arm64-v8a", "armeabi-v7a", "armeabi"))
+        assertEquals("Nectarlink-0.1.8-android-armeabi-v7a.apk", picked(all, "armeabi-v7a", "armeabi"))
+        assertEquals("Nectarlink-0.1.8-android.apk", picked(all, "x86_64"))
+        // A release from before they were split, and an app that knows nothing of them.
+        assertEquals("Nectarlink-0.1.8-android.apk", picked(listOf(file("")), "arm64-v8a"))
+        assertEquals("Nectarlink-0.1.8-android.apk", picked(all))
+        assertNull(picked(listOf(file("-arm64-v8a")), "x86_64"))
     }
 
     @Test
@@ -121,9 +85,9 @@ class AppUpdaterTest {
     fun filesFromElsewhereAreDropped() {
         val files = listOf(
             apk("0.1.5", url = "https://evil.example/Nectarlink-0.1.5-android.apk"),
-            apk("0.1.5", url = "${StoreLinks.RELEASES}/download/../../x.apk"),
+            apk("0.1.5", url = "https://github.com/thtbee/nectarlink/releases/download/../../x.apk"),
         ).joinToString(",")
-        val checked = AppUpdater.checkedFeed(feed("stable", "0.1.5", files), AppUpdater.Channel.Stable, singleFeed = false)
+        val checked = AppUpdater.checkedFeed(feed("stable", "0.1.5", files), AppUpdater.Channel.Stable)
         assertEquals(0, checked.getJSONArray("files").length())
         assertNull(AppUpdater.feedUpdate(checked, "0.1.4"))
     }
@@ -141,6 +105,8 @@ class AppUpdaterTest {
         // Off: never due, however long ago the last check was.
         assertFalse(AppUpdater.checkDue(false, AppUpdater.Channel.Stable, lastCheck = 0, now = now))
         assertFalse(AppUpdater.checkDue(false, AppUpdater.Channel.Nightly, lastCheck = now - 30 * 24 * hour, now = now))
+        // A clock set back doesn't stop them.
+        assertTrue(AppUpdater.checkDue(true, AppUpdater.Channel.Stable, lastCheck = now + 48 * hour, now = now))
     }
 
     @Test
@@ -217,7 +183,7 @@ class AppUpdaterTest {
     }
 
     @Test
-    fun recheckOnTapTakesNewerBuildAndFallsBackOnError() {
+    fun recheckOnTapTakesNewerBuildAndFallsBackWhenOffline() {
         val old = AppUpdater.Update(
             version = "0.1.7-nightly.8",
             notesUrl = "https://github.com/thtbee/nectarlink/releases/tag/v0.1.7-nightly.8",
@@ -233,36 +199,24 @@ class AppUpdaterTest {
             sha256 = "b".repeat(64),
         )
 
-        val (picked, refreshed) = AppUpdater.resolveInstallUpdate(old, singleFeed = false) { AppUpdater.State.Available(newer) }
-        assertEquals(AppUpdater.State.Available(newer), picked)
-        assertTrue(refreshed)
+        fun latest(update: AppUpdater.Update?, outdated: Boolean = false) = AppUpdater.Latest(update, outdated)
+        fun choice(answer: () -> AppUpdater.Latest) = AppUpdater.resolveInstallUpdate(old, fetchLatest = answer)
+
+        assertEquals(AppUpdater.InstallChoice.Install(newer, refreshed = true), choice { latest(newer) })
 
         var sawError = false
-        val (kept, refreshedErr) = AppUpdater.resolveInstallUpdate(old, singleFeed = false, onError = { sawError = true }) {
-            throw IOException("offline")
-        }
-        assertEquals(AppUpdater.State.Available(old), kept)
-        assertFalse(refreshedErr)
+        val offline = AppUpdater.resolveInstallUpdate(old, onError = { sawError = true }) { throw IOException("offline") }
+        assertEquals(AppUpdater.InstallChoice.Install(old, refreshed = false), offline)
         assertTrue(sawError)
 
-        val (keptNull, refreshedNull) = AppUpdater.resolveInstallUpdate(old, singleFeed = false) { AppUpdater.State.UpToDate }
-        assertEquals(AppUpdater.State.Available(old), keptNull)
-        assertFalse(refreshedNull)
-    }
-
-    @Test
-    fun distributionInstallRequiresAFreshOffer() {
-        val feed = feed("stable", "0.1.7+build.5", distributionApk().toString())
-        val update = AppUpdater.feedUpdate(AppUpdater.checkedFeed(feed, AppUpdater.Channel.Stable, singleFeed = true), "0.1.7+build.1")!!
-        for (result in listOf(AppUpdater.State.NoApk, AppUpdater.State.UpToDate, AppUpdater.State.Available(update))) {
-            val (selection, refreshed) = AppUpdater.resolveInstallUpdate(update, singleFeed = true) { result }
-            assertEquals(result, selection)
-            assertTrue(refreshed)
-        }
-        val (failed, refreshed) = AppUpdater.resolveInstallUpdate(update, singleFeed = true) { throw IOException("invalid feed") }
-        assertTrue(failed is AppUpdater.State.Failed)
-        assertNull((failed as AppUpdater.State.Failed).update)
-        assertFalse(refreshed)
+        // Not offered any more, or not signed: it doesn't install.
+        assertEquals(AppUpdater.InstallChoice.Refuse(AppUpdater.Reason.Withdrawn), choice { latest(null) })
+        assertEquals(
+            AppUpdater.InstallChoice.Refuse(AppUpdater.Reason.Unverified),
+            choice { throw AppUpdater.UnverifiedFeed() },
+        )
+        // Only an old copy of the feed came: that says nothing about this build.
+        assertEquals(AppUpdater.InstallChoice.Install(old, refreshed = false), choice { latest(null, outdated = true) })
     }
 
     @Test
@@ -289,7 +243,7 @@ class AppUpdaterTest {
     @Test
     fun aFeedSaysWhenItWasSigned() {
         val stamped = feed("nightly", "0.1.7-nightly.3", apk("0.1.7-nightly.3")).put("seq", now).put("signed_at", now + 1)
-        val checked = AppUpdater.checkedFeed(stamped, AppUpdater.Channel.Nightly, singleFeed = false)
+        val checked = AppUpdater.checkedFeed(stamped, AppUpdater.Channel.Nightly)
         assertEquals(AppUpdater.Stamp(now, now + 1), AppUpdater.stampOf(checked))
         // Feeds from before stamps, and stamps that aren't whole seconds, have none.
         assertEquals(AppUpdater.Stamp(null, null), AppUpdater.stampOf(feed("stable", "0.1.6", "")))

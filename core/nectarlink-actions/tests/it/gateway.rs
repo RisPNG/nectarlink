@@ -34,6 +34,8 @@ struct FakeHost {
     transfers: Mutex<Vec<Value>>,
     /// Notification history reported by the host.
     history: Mutex<Vec<(DeviceId, Notification)>>,
+    /// Calls reported by the host, also cut-off ones.
+    called: std::sync::atomic::AtomicUsize,
 }
 
 impl ActionHost for FakeHost {
@@ -73,6 +75,9 @@ impl ActionHost for FakeHost {
     fn calls(&self) -> Vec<(DeviceId, Value)> {
         Vec::new()
     }
+    fn agent_called(&self) {
+        self.called.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
     fn deck_tile(&self, tile: &str) -> Option<DeckTile> {
         self.tiles.lock().unwrap().get(tile).cloned()
     }
@@ -87,7 +92,11 @@ fn echo(_ctx: nectarlink_actions::Ctx, args: Value) -> nectarlink_actions::def::
 }
 
 fn schema() -> Value {
-    json!({ "type": "object" })
+    json!({ "type": "object", "properties": { "body": { "type": "string", "maxLength": 100 } } })
+}
+
+fn no_check(_: &Value) -> Result<(), nectarlink_actions::ActionError> {
+    Ok(())
 }
 
 const fn def(
@@ -112,7 +121,7 @@ const fn def(
         idempotent: false,
         open_world: false,
         input: schema,
-        output: schema,
+        check: no_check,
         run: echo,
     }
 }
@@ -186,6 +195,19 @@ async fn nothing_works_while_agent_access_is_off_or_with_a_wrong_token() {
 }
 
 #[tokio::test]
+async fn the_app_shows_an_agent_who_it_is_without_its_token() {
+    let s = setup(FakeHost::default(), &[]);
+    let hash = nectarlink_actions::store::token_hash(&s.caller.token);
+    let nonce = "0".repeat(32);
+    let who = nectarlink_actions::hello::who(&hash);
+    assert_eq!(s.gw.hello(&who, &nonce, 7).ok(), nectarlink_actions::hello::proof(&hash, &nonce, 7));
+    assert_eq!(s.gw.hello("someone", &nonce, 7).unwrap_err().code, Code::Unauthenticated);
+    assert_eq!(s.gw.hello(&who, "", 7).unwrap_err().code, Code::InvalidArguments);
+    s.gw.set_switches(Switches { enabled: false, read_only: false });
+    assert_eq!(s.gw.hello(&who, &nonce, 7).unwrap_err().code, Code::AgentAccessOff);
+}
+
+#[tokio::test]
 async fn scopes_and_read_only_stop_writes() {
     let s = setup(FakeHost::default(), &[(Scope::Messages, Access::Read)]);
     assert!(s.gw.invoke(&s.caller, "t.read", json!({})).await.is_ok());
@@ -221,31 +243,6 @@ async fn always_asks_every_time_and_a_no_is_final() {
     assert!(!asked[0].can_remember);
 }
 
-#[tokio::test]
-async fn pausing_while_the_user_decides_stops_the_approved_action() {
-    let host = FakeHost {
-        answers: Mutex::new(vec![Decision::Allow]),
-        delay: Duration::from_millis(250),
-        ..Default::default()
-    };
-    let s = setup(host, &[(Scope::Messages, Access::Write)]);
-    let invoke = s.gw.invoke(&s.caller, "t.always", json!({ "body": "hi" }));
-    let pause = async {
-        for _ in 0..100 {
-            if !s.host.asked.lock().unwrap().is_empty() {
-                break;
-            }
-            tokio::task::yield_now().await;
-        }
-        assert_eq!(s.host.asked.lock().unwrap().len(), 1, "the confirmation is open");
-        let mut client = s.gw.store().client(&s.client_id).unwrap().unwrap();
-        client.paused = true;
-        s.gw.store().update_client(&client).unwrap();
-    };
-    let (result, ()) = tokio::join!(invoke, pause);
-    assert_eq!(result.unwrap_err().code, Code::ClientPaused);
-}
-
 /// Opens a `t.always` approval, runs `change` while the user is deciding,
 /// then the user says yes: the error code that comes back, if any.
 async fn code_after_approving(change: impl FnOnce(&Setup)) -> Option<Code> {
@@ -273,6 +270,15 @@ async fn code_after_approving(change: impl FnOnce(&Setup)) -> Option<Code> {
 #[tokio::test]
 async fn access_taken_away_while_the_user_decides_wins_over_the_approval() {
     assert_eq!(code_after_approving(|_| {}).await, None, "nothing changed: it runs");
+    assert_eq!(
+        code_after_approving(|s| {
+            let mut client = s.gw.store().client(&s.client_id).unwrap().unwrap();
+            client.paused = true;
+            s.gw.store().update_client(&client).unwrap();
+        })
+        .await,
+        Some(Code::ClientPaused)
+    );
     // Turning agent access off drops every open confirmation.
     assert_eq!(
         code_after_approving(|s| s.gw.set_switches(Switches { enabled: false, read_only: false })).await,
@@ -352,7 +358,6 @@ async fn an_unanswered_request_can_be_picked_up_only_with_the_same_arguments() {
         s.gw.invoke(&s.caller, "t.always", json!({ "body": "hi", "confirmation_id": id })).await.unwrap_err();
     assert_eq!(err.code, Code::ConfirmationPending);
     assert_eq!(s.host.asked.lock().unwrap().len(), 1, "asked once");
-    let _ = Duration::ZERO;
 }
 
 #[tokio::test(start_paused = true)]
@@ -421,6 +426,85 @@ async fn outside_text_is_flagged_and_everything_is_logged_without_content() {
     assert_eq!(log[1].decision, "ok");
     assert_eq!(log[1].summary, "body=17 chars");
     assert!(!log.iter().any(|a| a.summary.contains("private")));
+}
+
+fn slow(_ctx: nectarlink_actions::Ctx, _args: Value) -> nectarlink_actions::def::HandlerFuture {
+    Box::pin(std::future::pending())
+}
+
+static SLOW: &[ActionDef] =
+    &[ActionDef { run: slow, ..def("t.slow", Access::Write, ConfirmRule::Never, RateClass::Write, false) }];
+
+#[tokio::test(start_paused = true)]
+async fn a_call_that_is_cut_off_or_takes_too_long_still_leaves_a_row() {
+    let s = setup_with(FakeHost::default(), &[(Scope::Messages, Access::Write)], SLOW);
+    // The connection gave up first.
+    let cut = tokio::time::timeout(Duration::from_secs(5), s.gw.invoke(&s.caller, "t.slow", json!({}))).await;
+    assert!(cut.is_err());
+    // The gateway's own limit.
+    assert_eq!(code(&s, "t.slow", json!({})).await, Code::Timeout);
+    let log = s.gw.store().activity(None, 10).unwrap();
+    assert_eq!(log.len(), 2);
+    for row in &log {
+        assert_eq!((row.action.as_str(), row.decision.as_str()), ("t.slow", "timeout"));
+        assert_eq!(row.error_code.as_deref(), Some("TIMEOUT"));
+    }
+    assert_eq!(s.host.called.load(std::sync::atomic::Ordering::SeqCst), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn refused_calls_cant_fill_the_log() {
+    let s = setup(FakeHost::default(), &[(Scope::Messages, Access::Read)]);
+    s.gw.invoke(&s.caller, "t.read", json!({ "body": "looked" })).await.unwrap();
+    for i in 0..1_000 {
+        let action = if i % 2 == 0 { "x.y".to_owned() } else { format!("made.up{i}") };
+        s.gw.invoke(&s.caller, &action, json!({})).await.unwrap_err();
+    }
+    assert_eq!(code(&s, "t.write", json!({})).await, Code::RateLimited);
+    tokio::time::sleep(Duration::from_secs(61)).await;
+    let log = s.gw.store().activity(None, 100).unwrap();
+    assert_eq!(log.len(), 7, "the read, five refusals and one row for the rest");
+    assert_eq!(log[6].action, "t.read");
+    assert_eq!(log[0].action, "996 more calls");
+    assert_eq!(log[0].decision, "refused");
+    assert_eq!(log[0].summary, "an unknown action, t.write");
+}
+
+#[tokio::test]
+async fn what_cant_work_is_refused_before_anyone_is_asked() {
+    let all: Vec<(Scope, Access)> = Scope::ALL.into_iter().map(|s| (s, Access::Write)).collect();
+    let s = setup_with(FakeHost::default(), &all, nectarlink_actions::registry::all());
+    let mut asking = 0;
+    for a in nectarlink_actions::registry::all().iter().filter(|a| a.confirm != ConfirmRule::Never) {
+        asking += 1;
+        // Lifts the minute's limits: each action gets fresh ones.
+        let s = setup_with(FakeHost::default(), &all, nectarlink_actions::registry::all());
+        let refused = code(&s, a.id, json!({ "no_such_argument": 1 })).await;
+        assert_eq!(refused, Code::InvalidArguments, "{}", a.id);
+        assert!(s.host.asked.lock().unwrap().is_empty(), "{}", a.id);
+    }
+    assert!(asking >= 20, "{asking}");
+    let long = "a".repeat(4_001);
+    for (action, args) in [
+        ("sms.send", json!({ "to": ["call me"], "body": "hi" })),
+        ("sms.send", json!({ "to": [], "body": "hi" })),
+        ("sms.send", json!({ "to": ["+15550100"], "body": "a".repeat(1_601) })),
+        // Nothing is left of it once what can't be seen is gone.
+        ("sms.send", json!({ "to": ["+15550100"], "body": "\u{E0041}\u{202E}" })),
+        ("chat.reply", json!({ "thread": "chat:a:b", "text": long })),
+        ("notification.reply", json!({ "key": "k", "action": "r", "text": long })),
+        ("call.dial", json!({ "number": "home" })),
+        ("call.control", json!({ "call": "c", "command": "dtmf", "digit": "12" })),
+        ("link.open", json!({ "url": "file:///etc/passwd" })),
+        ("files.send", json!({ "paths": ["relative.txt"] })),
+        ("phone.settings_set", json!({ "setting": "wifi" })),
+        ("photos.delete", json!({ "ids": [] })),
+        ("storage.rename", json!({ "from": "Download/a", "to": "../b" })),
+        ("storage.delete", json!({ "path": "" })),
+    ] {
+        assert_eq!(code(&s, action, args.clone()).await, Code::InvalidArguments, "{action} {args}");
+    }
+    assert!(s.host.asked.lock().unwrap().is_empty());
 }
 
 #[tokio::test]
@@ -578,7 +662,7 @@ async fn transfers_list_filters_by_client_devices_and_marks_names_untrusted() {
     let list = out["transfers"].as_array().unwrap();
     assert_eq!(list.len(), 1);
     assert_eq!(list[0]["id"], "t-a");
-    assert_eq!(out["_untrusted"], json!(["transfers[].names"]));
+    assert_eq!(out["_untrusted"], json!(["transfers[].names", "transfers[].saved"]));
 }
 
 #[tokio::test]
@@ -616,7 +700,9 @@ async fn notifications_history_filters_by_client_devices_and_redacts_codes() {
     assert_eq!(list[0]["key"], "n-a");
     assert!(!list[0]["body"].as_str().unwrap().contains("482913"));
 
-    let hidden_probe =
-        s.gw.invoke(&s.caller, "notifications.history", json!({ "query": "482913" })).await.unwrap();
-    assert!(hidden_probe["notifications"].as_array().unwrap().is_empty());
+    // A search finds the words around a hidden code, and no part of it.
+    for (query, found) in [("login code", 1), ("4", 0), ("48", 0), ("482913", 0)] {
+        let out = s.gw.invoke(&s.caller, "notifications.history", json!({ "query": query })).await.unwrap();
+        assert_eq!(out["notifications"].as_array().unwrap().len(), found, "{query}");
+    }
 }

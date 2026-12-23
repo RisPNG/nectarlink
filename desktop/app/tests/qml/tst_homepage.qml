@@ -27,6 +27,8 @@ Item {
         }
     }
 
+    Component { id: spyComponent; SignalSpy {} }
+
     TestCase {
         name: "HomePage"
         when: windowShown
@@ -45,7 +47,7 @@ Item {
                 path: path || "lan", rttMs: 12, battery: 80, charging: false, batteryPlugged: "",
                 batteryFullIn: -1, batteryUnplugAt: 0, batteryPlugInAt: 0, cellBars: -1, cellType: "", wifiBars: 3, power: "assist",
                 lastSeen: 0, pairedAt: 0, accent: "", screen: "", reconnect: true,
-                proximity: "", proximityReason: "", notifyHeldAway: false, awayNotify: true,
+                proximity: "", proximityReason: "", removedByPeer: false, notifyHeldAway: false, awayNotify: true,
                 awayControl: true, proximityLevel: "room", proximityRssi: -999
             }
             for (const key in (changes || {}))
@@ -110,7 +112,10 @@ Item {
             MediaList.revision += 1
             Preferences.theme = "bloom"
             Preferences.textSize = 100
-            AppController.doctorRuns = 0
+            Diagnostics.doctorRuns = 0
+            PhoneMic.phase = "off"
+            PhoneMic.device = ""
+            PhoneMic.asked = []
         }
 
         function find(item, name) {
@@ -475,6 +480,49 @@ Item {
             card.confirmWifiOff = false
         }
 
+        // Phone as microphone in the card itself (#1658): why it can't be used
+        // shows under the toggles, and a phone that declines puts it back.
+        function test_phone_controls_microphone_data() {
+            return [{ tag: "s", size: "s" }, { tag: "m", size: "m" }, { tag: "l", size: "l" }]
+        }
+
+        function test_phone_controls_microphone(data) {
+            addPhone()
+            PhoneMic.device = "phone-1"
+            const old = { state: "locked", action: "updateApp", target: "" }
+            AppController.featureStates = ({ "media.phone_mic": old })
+            AppController.capsRevision += 1
+            phoneSays({ ringer: "ring", dnd: false, flashlight: false, wifi: false, bluetooth: false })
+            const layout = JSON.parse(JSON.stringify(Preferences.homeCatalogData.default))
+            layout.cards.push({ id: "phoneControls", lane: 1, size: data.size, items: ["speaker", "phoneMic"], x: 7, w: 5 })
+            Preferences.homePut("phone-1", layout)
+            Preferences.homeChanged()
+            const page = make()
+            tryCompare(page, "currentDeviceId", "phone-1")
+            const card = frames(page, {})["phoneControls"]
+            tryVerify(() => card.visible && phoneToggle(card, Icons.mic) !== null, 2000, "the toggle shows")
+            const mic = phoneToggle(card, Icons.mic)
+            const why = "Update NectarLink on Pixel 9 to use its microphone."
+            verify(!mic.available)
+            tryVerify(() => shownTexts(card, []).indexOf(why) >= 0, 1000, "why, under the toggles")
+
+            AppController.featureStates = ({ "media.phone_mic": { state: "available" } })
+            AppController.capsRevision += 1
+            tryCompare(mic, "available", true)
+            verify(shownTexts(card, []).indexOf(why) < 0)
+            mic.forceActiveFocus(Qt.TabFocusReason)
+            keyClick(Qt.Key_Space)
+            compare(PhoneMic.asked, ["start phone-1"])
+            PhoneMic.phase = "asking"
+            tryVerify(() => shownTexts(card, []).indexOf("Tap Start on Pixel 9.") >= 0)
+            verify(mic.shownActive)
+            // Not now on the phone.
+            PhoneMic.phase = "off"
+            tryCompare(mic, "shownActive", false, 500, "back at once")
+            compare(mic.failure, "")
+            verify(shownTexts(card, []).indexOf("Tap Start on Pixel 9.") < 0)
+        }
+
         function test_the_phone_card_shows_its_name() {
             addPhone()
             const page = make()
@@ -508,6 +556,8 @@ Item {
         function test_the_link_chip_names_how_the_phone_is_reached_data() {
             return [
                 { tag: "Wi-Fi", path: "lan", rttMs: 12, wifiBars: 3, cellBars: 2, text: "Wi‑Fi · 12 ms" },
+                { tag: "slow", path: "lan", rttMs: 1880, wifiBars: 3, cellBars: 2, text: "Wi‑Fi" },
+                { tag: "Bluetooth", path: "bluetooth", rttMs: 40, wifiBars: -1, cellBars: 3, text: "Bluetooth: notifications, texts and calls" },
                 { tag: "hotspot", path: "lan", rttMs: 12, wifiBars: -1, cellBars: 3, text: "Hotspot · 12 ms" },
                 { tag: "hotspot, no round trip yet", path: "lan", rttMs: 0, wifiBars: -1, cellBars: 3, text: "Hotspot" },
                 { tag: "away on mobile data", path: "relay", rttMs: 80, wifiBars: -1, cellBars: 3, text: "Away · 80 ms" },
@@ -525,6 +575,7 @@ Item {
             const chip = find(device, "linkChip")
             verify(chip)
             tryCompare(chip, "text", data.text)
+            compare(chip.Accessible.name, data.text, "a screen reader hears all of it")
             verify(chip.text.indexOf("5G") < 0, "the phone's mobile network isn't the link")
         }
 
@@ -598,7 +649,7 @@ Item {
 
             // What's under each one's middle is that one, not the player.
             mouseClick(button)
-            compare(AppController.doctorRuns, 1, "Troubleshoot takes the click")
+            compare(Diagnostics.doctorRuns, 1, "Troubleshoot takes the click")
         }
 
         // Online, the row isn't there and Disconnect stays by the link chip.
@@ -612,6 +663,116 @@ Item {
             verify(!actions.visible)
             verify(shownTexts(device, []).indexOf("Disconnect") >= 0, "Disconnect shows while online")
             verify(shownTexts(device, []).indexOf("Stop reconnecting") < 0)
+        }
+
+        // The whole name: smaller first, then on a second line, before any of it is cut.
+        function test_a_long_name_wraps_before_it_is_cut() {
+            addPhone("lan", { name: "The very long name of somebody's second work phone" })
+            const page = make()
+            const device = frames(page, {})["device"]
+            tryVerify(() => device.visible)
+            const name = find(device, "deviceName")
+            tryCompare(name, "lineCount", 2)
+            device.controller.setSize("device", "s")
+            tryCompare(device, "size", "s")
+            verify(shownTexts(device, []).indexOf("The very long name of somebody's second work phone") >= 0)
+        }
+
+        function test_the_small_phone_card_keeps_its_actions_inside_data() {
+            const rows = []
+            for (const theme of ["bloom", "hive", "graphite", "glass", "fluent"])
+                for (const textSize of [100, 150])
+                    for (const w of [4, 7, 12])
+                        rows.push({ tag: [theme, textSize + "%", w].join(" "), theme: theme, textSize: textSize, w: w })
+            return rows
+        }
+
+        // One row, or the actions under the name where they don't fit beside it.
+        function test_the_small_phone_card_keeps_its_actions_inside(data) {
+            Preferences.theme = data.theme
+            Preferences.textSize = data.textSize
+            addPhone("lan", { online: false, reconnect: true, lastSeen: 1700000000, wifiBars: -1 })
+            const page = make()
+            const device = frames(page, {})["device"]
+            tryVerify(() => device.visible)
+            device.controller.place("device", { index: 0, x: 0, w: data.w, size: "s" })
+            tryCompare(device, "size", "s")
+            waitForRendering(page, 500)
+            const card = rectOf(device, page)
+            const words = rectOf(find(device, "deviceRowText"), page)
+            const actions = find(device, "deviceRowActions").children.filter(c => c.visible)
+            compare(actions.length, 2)
+            compare(actions.map(c => c.text), ["Stop reconnecting", "Troubleshoot"])
+            const rects = actions.map(c => rectOf(c, page))
+            for (const r of rects) {
+                verify(r.w > 0 && r.x >= card.x && r.x + r.w <= card.x + card.w + 0.5 && r.y + r.h <= card.y + card.h + 0.5,
+                       "inside the card")
+                verify(!overlaps(r, words), "off the name")
+            }
+            verify(!overlaps(rects[0], rects[1]), "off each other")
+            verify(words.w >= 139, "the name has room")
+        }
+
+        // After a Disconnect, Reconnect asks at once and says so.
+        function test_reconnect_asks_at_once_and_says_so_data() {
+            return [{ tag: "medium", size: "m", button: "offlineActionButton" },
+                    { tag: "small", size: "s", button: "rowOfflineButton" }]
+        }
+        function test_reconnect_asks_at_once_and_says_so(data) {
+            addPhone("lan", { online: false, reconnect: false, lastSeen: 1700000000, wifiBars: -1 })
+            const page = make()
+            const device = frames(page, {})["device"]
+            tryVerify(() => device.visible)
+            device.controller.setSize("device", data.size)
+            tryCompare(device, "size", data.size)
+            waitForRendering(page, 500)
+            const calls = AppController.syncNowCalls
+            const button = find(device, data.button)
+            compare(button.text, "Reconnect")
+            verify(shownTexts(device, []).indexOf("Stop reconnecting") < 0)
+            mouseClick(button)
+            compare(AppController.syncNowCalls, calls + 1)
+            verify(button.busy)
+            compare(button.text, "Reconnect")
+            verify(shownTexts(device, []).some(t => t.indexOf("Looking for Pixel 9…") === 0))
+        }
+
+        // Removed on the phone, waiting won't bring it back: the card says what will.
+        function test_a_phone_that_removed_this_pc_says_so() {
+            addPhone("lan", { online: false, reconnect: true, removedByPeer: true, lastSeen: 1700000000, wifiBars: -1 })
+            const page = make()
+            const device = frames(page, {})["device"]
+            tryVerify(() => device.visible)
+            const words = "Removed on Pixel 9. Pair again or remove it."
+            verify(shownTexts(device, []).indexOf(words) >= 0)
+            device.controller.setSize("device", "s")
+            tryCompare(device, "size", "s")
+            verify(shownTexts(device, []).indexOf(words) >= 0)
+        }
+
+        // "Show me" for something on Home rings its card, not the page.
+        function test_show_me_rings_only_the_card() {
+            addPhone()
+            const page = make()
+            tryCompare(page, "currentDeviceId", "phone-1")
+            const all = frames(page, {})
+            const ring = (card) => {
+                for (const child of card.children) {
+                    if (child.objectName === "cardFlash")
+                        return child
+                }
+                return null
+            }
+            AppController.highlightTarget = "home:type_on_phone"
+            tryVerify(() => ring(all["typeOnPhone"]).visible, 1000)
+            verify(!ring(all["device"]).visible)
+            AppController.highlightTarget = ""
+            // What the phone card holds rings that card, and an action its tiles.
+            AppController.highlightTarget = "home:media"
+            tryVerify(() => ring(all["device"]).visible, 1000)
+            AppController.highlightTarget = "home:mirror"
+            tryVerify(() => ring(all["quickActions"]).visible, 1000)
+            AppController.highlightTarget = ""
         }
 
         // Home no longer shows a "Waiting to send" banner when items are queued (#1300).
@@ -634,6 +795,9 @@ Item {
             compare(shownCards(page), [])
             const texts = shownTexts(page, [])
             verify(texts.indexOf("No phone paired yet") >= 0)
+            const asked = createTemporaryObject(spyComponent, root, { target: page, signalName: "pairRequested" })
+            find(page, "pairPhone").clicked()
+            compare(asked.count, 1)
             compare(page.currentDeviceId, "")
         }
 
@@ -641,7 +805,7 @@ Item {
         // a while after the card shows, so an idle Home stops redrawing.
         function test_the_try_hive_sample_rests_on_an_idle_home() {
             Preferences.hiveInviteDismissed = false
-            AppController.reduceMotion = false
+            Appearance.reduceMotion = false
             try {
                 const page = make()
                 const comb = findChild(page, "hiveSampleComb")
@@ -659,7 +823,7 @@ Item {
                 wait(150)
                 compare(comb.time, held, "and nothing redraws it")
             } finally {
-                AppController.reduceMotion = true
+                Appearance.reduceMotion = true
                 Preferences.hiveInviteDismissed = true
             }
         }
@@ -674,24 +838,24 @@ Item {
             verify(sheet !== null && clear !== null)
             const pinned = { id: "c1", kind: "text", text: "keep me", pinned: true, timestamp: 1, incoming: false }
             const recent = { id: "c2", kind: "text", text: "old", pinned: false, timestamp: 2, incoming: false }
-            AppController.shelfCalls = []
+            ClipboardOverlays.shelfCalls = []
             try {
-                AppController.clipboardHistory = JSON.stringify([pinned])
+                ClipboardHistory.setClips([pinned])
                 sheet.open()
                 tryVerify(() => sheet.opened, 2000, "the sheet opens")
                 verify(!clear.visible, "only a pinned clip: nothing to clear")
                 sheet.close()
                 tryVerify(() => !sheet.opened, 2000, "the sheet closes")
 
-                AppController.clipboardHistory = JSON.stringify([pinned, recent])
+                ClipboardHistory.setClips([pinned, recent])
                 sheet.open()
                 tryVerify(() => sheet.opened && clear.visible, 2000, "an unpinned clip can be cleared")
                 clear.clicked()
-                const names = AppController.shelfCalls.map(call => call.name)
+                const names = ClipboardOverlays.shelfCalls.map(call => call.name)
                 compare(names, ["clearUnpinned"], "clears what isn't pinned, never the pins")
             } finally {
-                AppController.clipboardHistory = "[]"
-                AppController.shelfCalls = []
+                ClipboardHistory.setClips([])
+                ClipboardOverlays.shelfCalls = []
             }
         }
 
@@ -716,29 +880,29 @@ Item {
             verify(sheet !== null)
             const textClip = { id: "c1", kind: "text", text: "copy me", pinned: false, timestamp: 1, incoming: true }
             const imgClip = { id: "c2", kind: "image", text: "", imageDataUrl: "", pinned: false, timestamp: 2, incoming: false }
-            AppController.shelfCalls = []
+            ClipboardOverlays.shelfCalls = []
             try {
-                AppController.clipboardHistory = JSON.stringify([textClip, imgClip])
+                ClipboardHistory.setClips([textClip, imgClip])
                 sheet.open()
                 tryVerify(() => sheet.opened, 2000, "the sheet opens")
                 const textArea = findChild(sheet, "homeClipCopyArea_c1")
                 const imgArea = findChild(sheet, "homeClipCopyArea_c2")
                 verify(textArea !== null && imgArea !== null)
-                waitForRendering(textArea)
+                waitForRendering(textArea, 500)
 
                 mouseClick(imgArea)
-                compare(AppController.shelfCalls.length, 0)
+                compare(ClipboardOverlays.shelfCalls.length, 0)
 
                 doubleTap(textArea)
                 doubleTap(imgArea)
                 compare(
-                    AppController.shelfCalls.filter(c => c.name === "copyClip").map(c => c.args),
+                    ClipboardOverlays.shelfCalls.filter(c => c.name === "copyClip").map(c => c.args),
                     [["c1"], ["c2"]]
                 )
             } finally {
                 sheet.close()
-                AppController.clipboardHistory = "[]"
-                AppController.shelfCalls = []
+                ClipboardHistory.setClips([])
+                ClipboardOverlays.shelfCalls = []
             }
         }
 

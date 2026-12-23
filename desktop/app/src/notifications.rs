@@ -27,6 +27,9 @@ pub const ACTION_COPY_OTP: &str = "copy_otp";
 
 /// Whether incoming one-time codes are copied to the PC clipboard automatically.
 static AUTO_COPY_OTP: AtomicBool = AtomicBool::new(false);
+/// Whether a text or call notification clicked in the app's list opens in the
+/// app (Messages, Calls) rather than in a window of the phone's app.
+static OPEN_IN_APP: AtomicBool = AtomicBool::new(false);
 
 /// Whether phone Do Not Disturb quiets phone notification pop-ups on the PC.
 static SYNC_DND: AtomicBool = AtomicBool::new(false);
@@ -98,6 +101,10 @@ fn otp_codes<T>(f: impl FnOnce(&mut HashMap<(DeviceId, String), String>) -> T) -
 
 pub fn set_auto_copy_otp(on: bool) {
     AUTO_COPY_OTP.store(on, Ordering::Relaxed);
+}
+
+pub fn set_open_in_app(on: bool) {
+    OPEN_IN_APP.store(on, Ordering::Relaxed);
 }
 
 pub fn auto_copy_otp_enabled() -> bool {
@@ -395,7 +402,7 @@ fn save_images(event: &NodeEvent) -> Vec<((DeviceId, String), Option<std::path::
     items
         .into_iter()
         .filter_map(|n| {
-            let Some(image) = n.image.as_ref() else {
+            let Some(image) = n.image.as_ref().filter(|i| crate::icons::is_picture(i)) else {
                 return Some(((device, n.key.clone()), None));
             };
             // Named after the notification and the picture: an update with a
@@ -731,9 +738,17 @@ pub fn on_toast(event: ToastEvent) {
             return;
         }
         ToastEvent::Dismissed { device, .. } if device == crate::send_to::TOAST_GROUP => return,
+        // A phone views this PC: Stop sharing, or open the app.
+        ToastEvent::Action { device, action, .. } if device == crate::sharing_sign::TOAST_GROUP => {
+            return crate::sharing_sign::on_toast(Some(action.as_str()));
+        }
+        ToastEvent::Opened { device, .. } if device == crate::sharing_sign::TOAST_GROUP => {
+            return crate::sharing_sign::on_toast(None);
+        }
+        ToastEvent::Dismissed { device, .. } if device == crate::sharing_sign::TOAST_GROUP => return,
         // "Update" on the update notice.
         ToastEvent::Action { device, .. } if device == crate::updater::TOAST_GROUP => {
-            return crate::bridge::app::install_update_in_background();
+            return crate::bridge::updater::install_update_in_background();
         }
         ToastEvent::Dismissed { device, .. } if device == crate::updater::TOAST_GROUP => return,
         ToastEvent::Opened { device, .. } if device == crate::updater::TOAST_GROUP => {
@@ -893,6 +908,48 @@ pub fn on_toast(event: ToastEvent) {
         ToastEvent::Action { device, key, action } => run_action(&device, key, action, None),
         ToastEvent::Reply { device, key, action, text } => run_action(&device, key, action, Some(text)),
         ToastEvent::Dismissed { device, key } => dismiss(&device, key),
+    }
+}
+
+/// Where a notification clicked in the app's list opens in the app itself.
+enum InApp {
+    /// The Calls page.
+    Call,
+    /// A text's conversation.
+    Text(crate::messages::TextNotification),
+}
+
+/// Where `key` opens in the app, when the phone can show it there: a text in
+/// Messages, a call in the Calls page. Whether that's turned on is up to the
+/// caller.
+fn in_app_target(device: DeviceId, key: &str) -> Option<InApp> {
+    let n = text_notification(device, key)?;
+    if crate::calls::is_dialer_app(&n.app) {
+        return crate::calls::log_available(device).then_some(InApp::Call);
+    }
+    crate::messages::shows_notification(device, &n.app).then_some(InApp::Text(n))
+}
+
+/// Whether the phone can show `key` in the app, whether or not the phone's app
+/// could open in a window. It leaves out whether that's turned on: a row reads
+/// the setting itself, and its binding runs before the setting reaches
+/// [`set_open_in_app`], so a row asking here would keep the old answer.
+pub fn can_open_in_app(device: DeviceId, key: &str) -> bool {
+    in_app_target(device, key).is_some()
+}
+
+/// Opens a notification clicked in the app's list in the app itself, when
+/// that's turned on: a text in its conversation, a call's in the Calls page.
+/// False for any other notification, or when the phone can't show it here, so
+/// the caller opens the phone's app instead.
+pub fn open_in_app(device: DeviceId, key: &str) -> bool {
+    if !OPEN_IN_APP.load(Ordering::Relaxed) {
+        return false;
+    }
+    match in_app_target(device, key) {
+        Some(InApp::Call) => crate::calls::open_from_notification(device),
+        Some(InApp::Text(n)) => crate::messages::open_from_notification(device, n),
+        None => false,
     }
 }
 
@@ -1060,6 +1117,14 @@ mod tests {
         let posted = (phone, "other".to_owned());
         assert!(!left_to_island(true, Some(&posted), phone, "chat"));
         assert!(!left_to_island(true, Some(&posted), DeviceId([0x24; 32]), "other"));
+    }
+
+    #[test]
+    fn clicking_a_text_opens_the_phone_app_while_open_here_is_off() {
+        // A row's own check leaves the setting out (#1512); the click still
+        // honours it, before looking anything up.
+        set_open_in_app(false);
+        assert!(!open_in_app(DeviceId([0x25; 32]), "sms"));
     }
 
     #[test]

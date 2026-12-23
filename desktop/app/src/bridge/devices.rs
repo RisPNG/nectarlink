@@ -143,7 +143,7 @@ fn role_id(name: &str) -> i32 {
 
 /// Returns only the Qt roles that actually differ between `old` and `new`, so
 /// high-frequency RTT or battery updates don't force QML delegates to
-/// re-evaluate all 31 bindings on every tick.
+/// re-evaluate all 33 bindings on every tick.
 fn changed_roles(old: &Row, new: &Row) -> QList<i32> {
     let mut roles = QList::<i32>::default();
     let mut push = |name: &str| roles.append(role_id(name));
@@ -244,6 +244,9 @@ fn changed_roles(old: &Row, new: &Row) -> QList<i32> {
     if old.reconnect != new.reconnect {
         push("reconnect");
     }
+    if old.removed_by_peer != new.removed_by_peer {
+        push("removedByPeer");
+    }
     if old.proximity != new.proximity {
         let op = old.proximity.as_ref();
         let np = new.proximity.as_ref();
@@ -316,6 +319,8 @@ const ROLES: &[&str] = &[
     "accent",
     "screen",
     "reconnect",
+    // It removed this PC: nothing dials it until they're paired again.
+    "removedByPeer",
     // What the phone says about being near this PC (#862): "near", "away",
     // "unknown", or "" when it hasn't said.
     "proximity",
@@ -390,8 +395,7 @@ fn role_value(device: &Row, role: &str) -> QVariant {
             PowerLevel::Assist => "assist",
             PowerLevel::Elevated => "elevated",
             PowerLevel::NotApplicable => "n/a",
-            PowerLevel::Basic => "basic",
-            PowerLevel::Unknown => "unknown",
+            PowerLevel::Basic | PowerLevel::Unknown => "basic",
         }),
         "lastSeen" => QVariant::from(&match device.link {
             LinkState::Offline { last_seen: Some(at) } => at as f64,
@@ -399,6 +403,7 @@ fn role_value(device: &Row, role: &str) -> QVariant {
         }),
         "pairedAt" => QVariant::from(&(device.paired_at as f64)),
         "reconnect" => QVariant::from(&device.reconnect),
+        "removedByPeer" => QVariant::from(&device.removed_by_peer),
         "accent" => {
             text(&device.info.accent.map(|argb| format!("#{:06X}", argb & 0x00FF_FFFF)).unwrap_or_default())
         }
@@ -560,6 +565,7 @@ mod tests {
             battery: None,
             power: PowerLevel::Basic,
             reconnect: true,
+            removed_by_peer: false,
             proximity: None,
         }
     }
@@ -578,6 +584,7 @@ mod tests {
             wifi_bars: Some(3),
             unplug_at: Some(80),
             plug_in_at: None,
+            saver: false,
         });
         d.info.accent = Some(0xFF8A5100);
         d.info.screen = Some(nectarlink_core::ScreenShape {
@@ -590,7 +597,6 @@ mod tests {
         let d = Row::from_device(d);
         assert_eq!(role_value(&d, "name").value::<QString>().map(String::from).as_deref(), Some("Pixel"));
         assert_eq!(role_value(&d, "online").value::<bool>(), Some(true));
-        assert_eq!(role_value(&d, "power").value::<QString>().map(String::from).as_deref(), Some("basic"));
         assert_eq!(role_value(&d, "rttMs").value::<i32>(), Some(7));
         assert_eq!(role_value(&d, "battery").value::<i32>(), Some(64));
         assert_eq!(
@@ -665,6 +671,7 @@ mod tests {
             wifi_bars: Some(3),
             unplug_at: None,
             plug_in_at: None,
+            saver: false,
         });
         type Change = Box<dyn Fn(&mut DeviceView)>;
         let changes: Vec<(&str, Change)> = vec![
@@ -709,6 +716,7 @@ mod tests {
             ("power", Box::new(|d: &mut DeviceView| d.power = PowerLevel::Elevated)),
             ("paired at", Box::new(|d: &mut DeviceView| d.paired_at += 1)),
             ("reconnect", Box::new(|d: &mut DeviceView| d.reconnect = false)),
+            ("removed there", Box::new(|d: &mut DeviceView| d.removed_by_peer = true)),
         ];
         for (what, change) in &changes {
             let mut other = full.clone();
@@ -727,13 +735,5 @@ mod tests {
         // Nothing changed: no update at all.
         let row = Row::from_device(full.clone());
         assert!(changed_roles(&row, &Row::from_device_reusing(full, Some(&row))).is_empty());
-    }
-
-    #[test]
-    fn power_role_distinguishes_unknown_from_basic() {
-        let mut d = device(5, "Pixel");
-        d.power = PowerLevel::Unknown;
-        let d = Row::from_device(d);
-        assert_eq!(role_value(&d, "power").value::<QString>().map(String::from).as_deref(), Some("unknown"));
     }
 }
