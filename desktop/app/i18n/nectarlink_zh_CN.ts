@@ -30507,7 +30507,7 @@ What it needs
     <message>
         <location filename="../qml/components/SettingsUpdatesSection.qml" line="85"/>
         <source>Checks %1 for updates and tells your phone.</source>
-        <translation type="unfinished"></translation>
+        <translation>从 %1 检查更新并告知手机。</translation>
     </message>
 </context>
 <context>
@@ -33342,7 +33342,7 @@ What it needs
     <message>
         <location filename="rust_strings.h" line="1413"/>
         <source>No newer package is available for this installation.</source>
-        <translation type="unfinished"></translation>
+        <translation>此安装没有可用的更新软件包。</translation>
     </message>
 </context>
 <context>

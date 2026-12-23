@@ -30356,7 +30356,7 @@ Kebutuhannya
     <message>
         <location filename="../qml/components/SettingsUpdatesSection.qml" line="85"/>
         <source>Checks %1 for updates and tells your phone.</source>
-        <translation type="unfinished"></translation>
+        <translation>Memeriksa pembaruan di %1 dan memberi tahu ponsel Anda.</translation>
     </message>
 </context>
 <context>
@@ -33175,7 +33175,7 @@ Kebutuhannya
     <message>
         <location filename="rust_strings.h" line="1413"/>
         <source>No newer package is available for this installation.</source>
-        <translation type="unfinished"></translation>
+        <translation>Tidak ada paket yang lebih baru untuk instalasi ini.</translation>
     </message>
 </context>
 <context>
