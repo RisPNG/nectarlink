@@ -30391,7 +30391,7 @@ Nó cần gì
     <message>
         <location filename="../qml/components/SettingsUpdatesSection.qml" line="83"/>
         <source>Checks %1 for updates and tells your phone.</source>
-        <translation type="unfinished"></translation>
+        <translation>Kiểm tra bản cập nhật tại %1 và báo cho điện thoại của bạn.</translation>
     </message>
 </context>
 <context>
@@ -33072,9 +33072,9 @@ Nó cần gì
         <translation>Nightly %1 (%2)</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1403"/>
+        <location filename="rust_strings.h" line="1276"/>
         <source>No newer package is available for this installation.</source>
-        <translation type="unfinished"></translation>
+        <translation>Không có gói mới hơn cho bản cài đặt này.</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="1404"/>

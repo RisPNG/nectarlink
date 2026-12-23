@@ -30528,7 +30528,7 @@ Voraussetzungen
     <message>
         <location filename="../qml/components/SettingsUpdatesSection.qml" line="83"/>
         <source>Checks %1 for updates and tells your phone.</source>
-        <translation type="unfinished"></translation>
+        <translation>Sucht unter %1 nach Updates und sagt deinem Handy Bescheid.</translation>
     </message>
 </context>
 <context>
@@ -33228,9 +33228,9 @@ Voraussetzungen
         <translation>Nightly %1 (%2)</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1403"/>
+        <location filename="rust_strings.h" line="1276"/>
         <source>No newer package is available for this installation.</source>
-        <translation type="unfinished"></translation>
+        <translation>Für diese Installation ist kein neueres Paket verfügbar.</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="1404"/>
