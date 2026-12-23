@@ -66,9 +66,14 @@ import app.nectarlink.android.ui.theme.liquidGlassCard
 import android.content.Intent
 import kotlinx.coroutines.launch
 
-internal fun openDeveloperOptions(context: android.content.Context) {
+internal fun openDeveloperOptions(context: android.content.Context, highlight: String? = null) {
     val devIntent = Intent(android.provider.Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    if (highlight != null) {
+        // Android Settings can bring a specific preference into view on supported devices.
+        val arguments = android.os.Bundle().apply { putString(":settings:fragment_args_key", highlight) }
+        devIntent.putExtra(":settings:show_fragment_args", arguments)
+    }
     if (runCatching { context.startActivity(devIntent) }.isFailure) {
         runCatching {
             context.startActivity(
