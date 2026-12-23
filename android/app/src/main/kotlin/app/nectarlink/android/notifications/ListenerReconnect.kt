@@ -87,7 +87,7 @@ internal object ListenerReconnect {
         }
         // Elevated may still be starting as the app opens.
         if (!Elevated.helperRunning) {
-            withTimeoutOrNull(ELEVATED_WAIT_MS) { Elevated.state.first { it == Elevated.State.Running } }
+            withTimeoutOrNull(ELEVATED_WAIT_MS) { Elevated.state.first { it is Elevated.State.Running } }
         }
         if (now(asked = true) != Step.TURN_OFF_AND_ON) {
             val stuck = NotificationListener.instance == null && NotificationListener.hasAccess(context) &&
