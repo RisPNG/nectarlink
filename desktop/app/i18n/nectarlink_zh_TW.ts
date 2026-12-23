@@ -23260,7 +23260,7 @@ What it needs
     <message>
         <location filename="../qml/components/SettingsUpdatesSection.qml" line="57"/>
         <location filename="../qml/components/SettingsUpdatesSection.qml" line="81"/>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="86"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="88"/>
         <source>Check for updates</source>
         <translation>檢查更新</translation>
     </message>
@@ -23274,8 +23274,8 @@ What it needs
         <translation type="vanished">每天在 GitHub 上檢查一次新版本。</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="117"/>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="122"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="119"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="124"/>
         <source>Install updates automatically</source>
         <translation>自動安裝更新</translation>
     </message>
@@ -23309,21 +23309,26 @@ What it needs
     </message>
     <message>
         <location filename="../qml/components/SettingsUpdatesSection.qml" line="83"/>
+        <source>Checks %1 for updates and tells your phone.</source>
+        <translation>從 %1 檢查更新並通知手機。</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="85"/>
         <source>Looks for a new build every hour, and tells your phone.</source>
         <translation>每小時檢查一次新版本，並告訴你的手機。</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="97"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="99"/>
         <source>A new build every so often, with the latest fixes and features, and sometimes new bugs. Back on Stable, this PC keeps its build until the next release is newer.</source>
         <translation>不定期推出的新版本，包含最新的修正和功能，有時也會有新的錯誤。切換回 Stable 後，這台電腦會保留目前版本，直到下一個發行版本更新。</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="119"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="121"/>
         <source>Another account on this PC turned this off for everyone.</source>
         <translation>這台電腦上的另一個帳號已為所有人關閉此功能。</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="120"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="122"/>
         <source>When nobody is using the PC and nothing is in progress.</source>
         <translation>在無人使用電腦且沒有任務進行時。</translation>
     </message>
@@ -25445,12 +25450,12 @@ What it needs
         <translation type="vanished">每隔幾小時檢查一次新版本，並告訴你的手機。</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="84"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="86"/>
         <source>Looks for a new release twice a day, and tells your phone.</source>
         <translation>每天檢查兩次新的正式版，並告訴你的手機。</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="95"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="97"/>
         <source>Update channel</source>
         <translation>更新頻道</translation>
     </message>
@@ -25459,22 +25464,22 @@ What it needs
         <translation type="vanished">每隔幾小時推出的最新版本，包含最新的修復和功能，有時也會帶來新問題。切回 Stable 後，這台電腦會保留目前版本，直到下一個正式版更新。</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="98"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="100"/>
         <source>Releases, tested and less often.</source>
         <translation>正式發行的版本，經過測試，更新較少。</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="100"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="102"/>
         <source>It&apos;s the same for everyone who uses NectarLink on this PC.</source>
         <translation>此電腦上所有使用 NectarLink 的人都使用同一頻道。</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="104"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="106"/>
         <source>Stable</source>
         <translation>Stable</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsUpdatesSection.qml" line="105"/>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="107"/>
         <source>Nightly</source>
         <translation>Nightly</translation>
     </message>
@@ -28490,56 +28495,61 @@ What it needs
     </message>
     <message>
         <location filename="rust_strings.h" line="1234"/>
+        <source>No newer package is available for this installation.</source>
+        <translation>此安裝沒有更新的套件可用。</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1235"/>
         <source>The download was damaged, so it wasn&apos;t installed. Try again.</source>
         <translation>下載的檔案已損壞，因此未安裝。請重試。</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1235"/>
+        <location filename="rust_strings.h" line="1236"/>
         <source>The update couldn&apos;t be downloaded. Check your internet connection and try again.</source>
         <translation>無法下載更新。請檢查網路連線後重試。</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1236"/>
+        <location filename="rust_strings.h" line="1237"/>
         <source>The update couldn&apos;t be saved. Check that there&apos;s free space and try again.</source>
         <translation>無法儲存更新。請確認有足夠的空間後重試。</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1237"/>
+        <location filename="rust_strings.h" line="1238"/>
         <source>The update couldn&apos;t be started. Try again.</source>
         <translation>無法啟動更新。請重試。</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1238"/>
+        <location filename="rust_strings.h" line="1239"/>
         <source>The update didn&apos;t install</source>
         <translation>更新未安裝</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1239"/>
+        <location filename="rust_strings.h" line="1240"/>
         <source>The update is installed. Restart NectarLink to use it.</source>
         <translation>更新已安裝。請重新啟動 NectarLink 以使用新版本。</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1242"/>
+        <location filename="rust_strings.h" line="1243"/>
         <source>Update now, or later from Settings.</source>
         <translation>立即更新，或稍後在設定中更新。</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1243"/>
+        <location filename="rust_strings.h" line="1244"/>
         <source>Updates for this copy come from your package manager.</source>
         <translation>此版本的更新由你的套件管理員提供。</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1244"/>
+        <location filename="rust_strings.h" line="1245"/>
         <source>Your phone reconnects on its own.</source>
         <translation>手機會自動重新連線。</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1241"/>
+        <location filename="rust_strings.h" line="1242"/>
         <source>Update</source>
         <translation>更新</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1240"/>
+        <location filename="rust_strings.h" line="1241"/>
         <source>There&apos;s no update to install.</source>
         <translation>沒有可安裝的更新。</translation>
     </message>
@@ -29291,87 +29301,87 @@ What it needs
 <context>
     <name>WebShare</name>
     <message>
-        <location filename="rust_strings.h" line="1245"/>
+        <location filename="rust_strings.h" line="1246"/>
         <source>Choose files</source>
         <translation>選擇檔案</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1248"/>
+        <location filename="rust_strings.h" line="1249"/>
         <source>Didn&apos;t go through</source>
         <translation>未能完成</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1249"/>
+        <location filename="rust_strings.h" line="1250"/>
         <source>Download</source>
         <translation>下載</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1250"/>
+        <location filename="rust_strings.h" line="1251"/>
         <source>Files</source>
         <translation>檔案</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1251"/>
+        <location filename="rust_strings.h" line="1252"/>
         <source>Files from %1</source>
         <translation>來自 %1 的檔案</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1252"/>
+        <location filename="rust_strings.h" line="1253"/>
         <source>Not enough room on %1</source>
         <translation>%1 空間不足</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1253"/>
+        <location filename="rust_strings.h" line="1254"/>
         <source>Nothing to download yet.</source>
         <translation>目前沒有可下載的內容。</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1254"/>
+        <location filename="rust_strings.h" line="1255"/>
         <source>Reconnecting…</source>
         <translation>正在重新連線…</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1256"/>
+        <location filename="rust_strings.h" line="1257"/>
         <source>Send files to %1</source>
         <translation>傳送檔案到 %1</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1257"/>
+        <location filename="rust_strings.h" line="1258"/>
         <source>Sending…</source>
         <translation>正在傳送…</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1258"/>
+        <location filename="rust_strings.h" line="1259"/>
         <source>Sent</source>
         <translation>已傳送</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1260"/>
+        <location filename="rust_strings.h" line="1261"/>
         <source>This share has ended. Ask for a new QR code.</source>
         <translation>此分享已結束。請索取新的 QR 碼。</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1261"/>
+        <location filename="rust_strings.h" line="1262"/>
         <source>or drop them here</source>
         <translation>或拖放到這裡</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1246"/>
+        <location filename="rust_strings.h" line="1247"/>
         <source>Copied</source>
         <translation>已複製</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1247"/>
+        <location filename="rust_strings.h" line="1248"/>
         <source>Copy</source>
         <translation>複製</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1255"/>
+        <location filename="rust_strings.h" line="1256"/>
         <source>Selected. Copy it from your browser&apos;s menu.</source>
         <translation>已選取。請透過瀏覽器選單複製。</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1259"/>
+        <location filename="rust_strings.h" line="1260"/>
         <source>Text</source>
         <translation>文字</translation>
     </message>
@@ -29673,209 +29683,209 @@ What it needs
 <context>
     <name>Webcam</name>
     <message>
-        <location filename="rust_strings.h" line="1262"/>
+        <location filename="rust_strings.h" line="1263"/>
         <source>%1 is away from this PC. Bring it closer to use its screen.</source>
         <translation>%1 離此電腦太遠。請靠近一點以使用它的螢幕。</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1263"/>
+        <location filename="rust_strings.h" line="1264"/>
         <source>Allow NectarLink Webcam in System Settings › General › Login Items &amp; Extensions › Camera Extensions, then try again.</source>
         <translation>請在 系統設定 › 一般 › 登入項目與延伸功能 › 相機延伸功能 中允許 NectarLink Webcam，然後再試一次。</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1266"/>
+        <location filename="rust_strings.h" line="1267"/>
         <source>Choose a video file before starting the webcam.</source>
         <translation>啟動攝影機前請先選擇影片檔案。</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1267"/>
+        <location filename="rust_strings.h" line="1268"/>
         <source>Choose a window before starting the webcam.</source>
         <translation>啟動攝影機前請先選擇視窗。</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1269"/>
+        <location filename="rust_strings.h" line="1270"/>
         <source>Couldn&apos;t open that video file. Try an MP4, MOV, or WMV video.</source>
         <oldsource>Couldn&apos;t decode that video file.</oldsource>
         <translation>無法開啟該影片檔案。請嘗試 MP4、MOV 或 WMV 影片。</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1271"/>
+        <location filename="rust_strings.h" line="1272"/>
         <source>Couldn&apos;t start that webcam source.</source>
         <oldsource>Couldn&apos;t read frames from ffmpeg.</oldsource>
         <translation>無法啟動該攝影機來源。</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1270"/>
+        <location filename="rust_strings.h" line="1271"/>
         <source>Couldn&apos;t start capturing that window.</source>
         <translation>無法開始擷取該視窗。</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1264"/>
+        <location filename="rust_strings.h" line="1265"/>
         <source>Another app&apos;s virtual camera is running. NectarLink&apos;s will be removed when you restart your PC.</source>
         <translation>另一個應用程式的虛擬攝影機正在執行。NectarLink 的虛擬攝影機會在你重新啟動電腦後移除。</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1265"/>
+        <location filename="rust_strings.h" line="1266"/>
         <source>Another app&apos;s virtual camera is running. Restart your PC to add NectarLink&apos;s.</source>
         <translation>其他應用程式的虛擬攝影機正在執行。請重新啟動電腦以新增 NectarLink 的虛擬攝影機。</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1268"/>
+        <location filename="rust_strings.h" line="1269"/>
         <source>Couldn&apos;t get administrator rights for this.</source>
         <translation>無法取得此操作所需的管理員權限。</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1272"/>
+        <location filename="rust_strings.h" line="1273"/>
         <source>If other apps only show a still image after updating, restart your PC.</source>
         <translation>如果更新後其他應用程式只顯示靜止畫面，請重新啟動電腦。</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1273"/>
+        <location filename="rust_strings.h" line="1274"/>
         <source>Looping %1 · %2 × %3 · %4 fps</source>
         <translation>正在循環播放 %1 · %2 × %3 · %4 fps</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1274"/>
+        <location filename="rust_strings.h" line="1275"/>
         <source>Move NectarLink.app to the Applications folder, then try again.</source>
         <translation>請將 NectarLink.app 移到「應用程式」檔案夾，然後再試一次。</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1275"/>
+        <location filename="rust_strings.h" line="1276"/>
         <source>Opening video file…</source>
         <translation>正在開啟影片檔案…</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1276"/>
+        <location filename="rust_strings.h" line="1277"/>
         <source>PC window</source>
         <translation>電腦視窗</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1277"/>
+        <location filename="rust_strings.h" line="1278"/>
         <source>Phone camera</source>
         <translation>手機相機</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1278"/>
+        <location filename="rust_strings.h" line="1279"/>
         <source>Phone screen</source>
         <translation>手機螢幕</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1279"/>
+        <location filename="rust_strings.h" line="1280"/>
         <source>Playing a video file needs Windows&apos; Media Feature Pack. Add it in Settings › System › Optional features.</source>
         <translation>播放影片檔案需要 Windows 的 Media Feature Pack。請在 設定 › 系統 › 選用功能 中新增。</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1280"/>
+        <location filename="rust_strings.h" line="1281"/>
         <source>Screen mirroring is turned off for this phone.</source>
         <translation>此手機的螢幕鏡射已關閉。</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1281"/>
+        <location filename="rust_strings.h" line="1282"/>
         <source>Starting camera on %1…</source>
         <translation>正在啟動 %1 上的相機…</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1282"/>
+        <location filename="rust_strings.h" line="1283"/>
         <source>Starting window capture…</source>
         <translation>正在開始視窗擷取…</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1283"/>
+        <location filename="rust_strings.h" line="1284"/>
         <source>Stopped reading the video file.</source>
         <translation>已停止讀取影片檔案。</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1284"/>
+        <location filename="rust_strings.h" line="1285"/>
         <source>Streaming %1 · %2 × %3 · %4 fps</source>
         <translation>正在傳輸 %1 · %2 × %3 · %4 fps</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1285"/>
+        <location filename="rust_strings.h" line="1286"/>
         <source>Streaming %1 × %2 · %3 fps from %4</source>
         <translation>正在從 %4 傳輸 %1 × %2 · %3 fps</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1286"/>
+        <location filename="rust_strings.h" line="1287"/>
         <source>Streaming %1&apos;s screen · %2 × %3 · %4 fps</source>
         <translation>正在傳輸 %1 的螢幕 · %2 × %3 · %4 fps</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1287"/>
+        <location filename="rust_strings.h" line="1288"/>
         <source>That file didn&apos;t produce any video frames.</source>
         <translation>該檔案沒有產生任何影格。</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1288"/>
+        <location filename="rust_strings.h" line="1289"/>
         <source>That file doesn&apos;t have a video track this PC can read.</source>
         <translation>該檔案沒有此電腦可讀取的影片軌。</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1289"/>
+        <location filename="rust_strings.h" line="1290"/>
         <source>That window is no longer open.</source>
         <translation>該視窗已不再開啟。</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1290"/>
+        <location filename="rust_strings.h" line="1291"/>
         <source>The camera extension isn&apos;t inside this copy of NectarLink.app.</source>
         <translation>這個 NectarLink.app 裡沒有相機延伸功能。</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1291"/>
+        <location filename="rust_strings.h" line="1292"/>
         <source>The camera extension request failed (%1).</source>
         <translation>相機延伸功能要求失敗（%1）。</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1292"/>
+        <location filename="rust_strings.h" line="1293"/>
         <source>The camera extension request failed: %1</source>
         <translation>相機延伸功能要求失敗：%1</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1293"/>
+        <location filename="rust_strings.h" line="1294"/>
         <source>The camera extension request was canceled.</source>
         <translation>相機延伸功能要求已取消。</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1294"/>
+        <location filename="rust_strings.h" line="1295"/>
         <source>The camera extension wasn&apos;t approved in time. Click Set up again, then turn on NectarLink Webcam in System Settings › General › Login Items &amp; Extensions › Camera Extensions.</source>
         <translation>相機延伸功能沒有及時獲得核准。請再按一下「設定」，然後在 系統設定 › 一般 › 登入項目與延伸功能 › 相機延伸功能 中開啟 NectarLink Webcam。</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1295"/>
+        <location filename="rust_strings.h" line="1296"/>
         <source>The camera extension will be ready after you restart your Mac.</source>
         <translation>重新啟動 Mac 後，相機延伸功能就可以使用了。</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1296"/>
+        <location filename="rust_strings.h" line="1297"/>
         <source>The phone isn&apos;t connected.</source>
         <translation>手機未連線。</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1297"/>
+        <location filename="rust_strings.h" line="1298"/>
         <source>The selected video file couldn&apos;t be found.</source>
         <translation>找不到所選的影片檔案。</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1298"/>
+        <location filename="rust_strings.h" line="1299"/>
         <source>The selected window was closed.</source>
         <translation>所選視窗已關閉。</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1299"/>
+        <location filename="rust_strings.h" line="1300"/>
         <source>The v4l2loopback module didn&apos;t load. Install it with your package manager, then try again.</source>
         <translation>v4l2loopback 模組未能載入。請用套件管理員安裝，然後重試。</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1300"/>
+        <location filename="rust_strings.h" line="1301"/>
         <source>The virtual camera couldn&apos;t be removed. Try again.</source>
         <translation>無法移除虛擬攝影機。請重試。</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1301"/>
+        <location filename="rust_strings.h" line="1302"/>
         <source>The virtual camera couldn&apos;t be set up. Try again.</source>
         <translation>無法設定虛擬攝影機。請重試。</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1302"/>
+        <location filename="rust_strings.h" line="1303"/>
         <source>This PC can&apos;t decode that video file&apos;s format.</source>
         <translation>此電腦無法解碼該影片檔案的格式。</translation>
     </message>
@@ -29884,67 +29894,67 @@ What it needs
         <translation type="vanished">此電腦無法解碼手機攝影機的影片。</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1303"/>
+        <location filename="rust_strings.h" line="1304"/>
         <source>This copy of NectarLink doesn&apos;t include the camera extension. Install NectarLink from its DMG into the Applications folder.</source>
         <translation>這個 NectarLink 不含相機延伸功能。請從它的 DMG 將 NectarLink 安裝到「應用程式」檔案夾。</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1304"/>
+        <location filename="rust_strings.h" line="1305"/>
         <source>This phone can&apos;t share its screen. Update NectarLink on the phone.</source>
         <translation>此手機無法分享螢幕。請更新手機上的 NectarLink。</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1305"/>
+        <location filename="rust_strings.h" line="1306"/>
         <source>This phone&apos;s app doesn&apos;t support Webcam yet. Update NectarLink on the phone.</source>
         <translation>此手機上的應用程式尚不支援攝影機。請更新手機上的 NectarLink。</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1306"/>
+        <location filename="rust_strings.h" line="1307"/>
         <source>To use this phone&apos;s screen as a webcam, turn on Screen mirroring and Webcam for it.</source>
         <translation>若要將此手機的螢幕用作攝影機，請為它開啟螢幕鏡射和攝影機。</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1307"/>
+        <location filename="rust_strings.h" line="1308"/>
         <source>Video file</source>
         <translation>影片檔案</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1308"/>
+        <location filename="rust_strings.h" line="1309"/>
         <source>Waiting for %1 to share its screen…</source>
         <translation>正在等待 %1 分享螢幕…</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1309"/>
+        <location filename="rust_strings.h" line="1310"/>
         <source>Waiting for your approval: turn on NectarLink Webcam in System Settings › General › Login Items &amp; Extensions › Camera Extensions.</source>
         <translation>正在等待你的核准：請在 系統設定 › 一般 › 登入項目與延伸功能 › 相機延伸功能 中開啟 NectarLink Webcam。</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1310"/>
+        <location filename="rust_strings.h" line="1311"/>
         <source>Webcam is turned off for this phone.</source>
         <translation>此手機的攝影機已關閉。</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1311"/>
+        <location filename="rust_strings.h" line="1312"/>
         <source>Window capture isn&apos;t available on macOS yet.</source>
         <translation>macOS 上尚不支援視窗擷取。</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1312"/>
+        <location filename="rust_strings.h" line="1313"/>
         <source>macOS didn&apos;t let this copy of NectarLink install the camera extension: its signature or provisioning profile doesn&apos;t allow system extensions.</source>
         <translation>macOS 不允許這個 NectarLink 安裝相機延伸功能：它的簽名或佈建描述檔不允許系統延伸功能。</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1313"/>
+        <location filename="rust_strings.h" line="1314"/>
         <source>macOS rejected the camera extension: %1</source>
         <translation>macOS 拒絕了相機延伸功能：%1</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1314"/>
+        <location filename="rust_strings.h" line="1315"/>
         <source>video file</source>
         <translation>影片檔案</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1315"/>
+        <location filename="rust_strings.h" line="1316"/>
         <source>window</source>
         <translation>視窗</translation>
     </message>
