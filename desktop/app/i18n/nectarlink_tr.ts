@@ -30444,7 +30444,7 @@ Neler gerekir
     <message>
         <location filename="../qml/components/SettingsUpdatesSection.qml" line="83"/>
         <source>Checks %1 for updates and tells your phone.</source>
-        <translation type="unfinished"></translation>
+        <translation>%1 adresinde güncellemeleri denetler ve telefonunuza bildirir.</translation>
     </message>
 </context>
 <context>
@@ -33137,9 +33137,9 @@ Neler gerekir
         <translation>Nightly %1 (%2)</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1403"/>
+        <location filename="rust_strings.h" line="1276"/>
         <source>No newer package is available for this installation.</source>
-        <translation type="unfinished"></translation>
+        <translation>Bu kurulum için daha yeni bir paket yok.</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="1404"/>

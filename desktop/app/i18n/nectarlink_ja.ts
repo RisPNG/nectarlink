@@ -30385,7 +30385,7 @@ Windows のあらゆるアプリからスマートフォンのカメラを起動
     <message>
         <location filename="../qml/components/SettingsUpdatesSection.qml" line="83"/>
         <source>Checks %1 for updates and tells your phone.</source>
-        <translation type="unfinished"></translation>
+        <translation>%1 で更新を確認し、スマートフォンに知らせます。</translation>
     </message>
 </context>
 <context>
@@ -33066,9 +33066,9 @@ Windows のあらゆるアプリからスマートフォンのカメラを起動
         <translation>Nightly %1 (%2)</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1403"/>
+        <location filename="rust_strings.h" line="1276"/>
         <source>No newer package is available for this installation.</source>
-        <translation type="unfinished"></translation>
+        <translation>このインストールに使える新しいパッケージはありません。</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="1404"/>
