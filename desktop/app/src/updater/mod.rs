@@ -103,6 +103,7 @@ impl Update {
 }
 
 /// The scheduled task the installer registers (see the module docs).
+#[cfg_attr(target_os = "linux", allow(dead_code))]
 pub const TASK: &str = "Nectarlink Update";
 /// What the task runs: `nectarlink-desktop.exe --update-service`.
 pub const SERVICE_ARG: &str = "--update-service";
