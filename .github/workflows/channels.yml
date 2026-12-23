@@ -27,7 +27,8 @@ jobs:
   signer:
     name: Build the feed signer
     # Releases only; nightlies point the nightly feed themselves.
-    if: github.event_name == 'workflow_dispatch' || !github.event.release.prerelease
+    # RisPNG signs the local packages from canary with distribution_feed.py (dev/README.md).
+    if: github.repository != 'RisPNG/nectarlink' && (github.event_name == 'workflow_dispatch' || !github.event.release.prerelease)
     permissions:
       contents: read
     runs-on: ubuntu-24.04
