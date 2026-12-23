@@ -407,12 +407,18 @@ impl qobject::PhoneCall {
         self.as_mut().set_silenced(is_ringing && call.as_ref().is_some_and(|c| c.silenced));
         self.as_mut().set_active(call.is_some());
 
-        let hfp = calls::hfp_status(call_device);
+        let here = call_device.is_some_and(crate::call_audio::call_here);
+        // On Linux the paired link carries the call where it can; Bluetooth is for phones it can't.
+        let link_audio = call_device.is_some_and(crate::call_audio::available);
+        let hfp = if cfg!(target_os = "linux") && (here || link_audio) {
+            Default::default()
+        } else {
+            calls::hfp_status(call_device)
+        };
         self.as_mut().set_hfp_available(hfp.available);
         self.as_mut().set_hfp_connected(hfp.connected);
         self.as_mut().set_hfp_detail(QString::from(&hfp.detail));
 
-        let here = call_device.is_some_and(crate::call_audio::call_here);
         self.as_mut().set_call_audio(here);
         // App calls move too, where the phone offers call.audio.app.
         self.as_mut().set_call_audio_available(
