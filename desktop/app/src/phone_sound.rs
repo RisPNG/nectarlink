@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The phone's sound on this PC without a mirror window
 //! (`MirrorStart::sound_only`, docs/protocol/mirror.md): what the phone plays
-//! comes out of the PC's speakers or headphones. Opening the phone's mirror
-//! window takes over, since that brings the sound too.
+//! comes out of the PC's audio output. Opening the phone's mirror window
+//! takes over playback, keeping the same volume and output.
 
 use std::{
     sync::{
@@ -13,8 +13,8 @@ use std::{
 };
 
 use nectarlink_core::{
-    DeviceId, Error, FeatureState, LinkState, MIRROR_SCREEN, MirrorAudioConfig, MirrorConfig, MirrorSink,
-    MirrorStart, NodeEvent,
+    DeviceId, Error, FeatureState, LinkState, MIRROR_SCREEN, MirrorAudioConfig, MirrorAudioRoutes,
+    MirrorConfig, MirrorSink, MirrorStart, NodeEvent,
 };
 
 use crate::{
@@ -24,6 +24,8 @@ use crate::{
     platform::audio_out::Player,
     state::{AppState, Changes},
 };
+
+mod routes;
 
 /// How long the phone's prompt may go unanswered.
 const ASK_TIMEOUT: Duration = Duration::from_secs(120);
@@ -75,7 +77,11 @@ impl Session {
 
 /// The one phone whose sound plays here, if any.
 static ACTIVE: Mutex<Option<Session>> = Mutex::new(None);
-static NEXT_REQUEST: AtomicU64 = AtomicU64::new(0);
+static NEXT_REQUEST: AtomicU64 = AtomicU64::new(1);
+// Read and write while holding ACTIVE so the request and roster agree.
+static ACTIVE_ROUTES: Mutex<Option<Arc<MirrorAudioRoutes>>> = Mutex::new(None);
+
+pub(crate) use routes::available as app_routes_available;
 /// Serialize remote stop/start commands, including rapid source changes.
 static REMOTE: tokio::sync::Mutex<Option<Session>> = tokio::sync::Mutex::const_new(None);
 
@@ -144,9 +150,54 @@ fn gain(level: u8) -> f32 {
     x * x
 }
 
-/// Scales 16-bit little-endian PCM to the phone sound volume. Untouched at 100.
-pub fn apply_volume(data: &mut [u8]) {
-    scale(data, crate::settings::phone_sound_volume());
+pub(crate) struct Playback {
+    player: Player,
+    #[cfg(any(windows, target_os = "linux"))]
+    format: MirrorAudioConfig,
+    #[cfg(any(windows, target_os = "linux"))]
+    output: tokio::sync::watch::Receiver<Option<String>>,
+}
+
+impl Playback {
+    pub(crate) fn start(format: MirrorAudioConfig) -> Option<Self> {
+        #[cfg(any(windows, target_os = "linux"))]
+        let mut output = crate::settings::PHONE_SOUND_OUTPUT.subscribe();
+        #[cfg(any(windows, target_os = "linux"))]
+        let device = output.borrow_and_update().clone();
+        #[cfg(not(any(windows, target_os = "linux")))]
+        let device = None;
+        Some(Self {
+            player: Self::open(&format, device)?,
+            #[cfg(any(windows, target_os = "linux"))]
+            format,
+            #[cfg(any(windows, target_os = "linux"))]
+            output,
+        })
+    }
+
+    fn open(format: &MirrorAudioConfig, device: Option<String>) -> Option<Player> {
+        let channels = u16::from(format.channels);
+        match device {
+            None => Player::start(format.rate, channels),
+            device => Player::start_on(device, format.rate, channels),
+        }
+        .inspect_err(|e| tracing::warn!(error = %e, "can't play the phone's sound"))
+        .ok()
+    }
+
+    pub(crate) fn push(&mut self, mut data: Vec<u8>) {
+        #[cfg(any(windows, target_os = "linux"))]
+        if self.output.has_changed().unwrap_or_default() {
+            let device = self.output.borrow_and_update().clone();
+            if let Some(player) = Self::open(&self.format, device) {
+                self.player = player;
+            }
+        }
+        if !crate::mirror::muted() {
+            scale(&mut data, crate::settings::phone_sound_volume());
+            self.player.push(data);
+        }
+    }
 }
 
 fn scale(data: &mut [u8], level: u8) {
@@ -318,7 +369,7 @@ pub fn for_app_windows(device: DeviceId, open: bool) {
 /// share it only says so in the log.
 fn start(device: DeviceId, name: String, quiet: bool, reconnecting: Option<Session>) {
     let Some(node) = core_host::node() else { return };
-    let (session, previous) = {
+    let (session, previous, audio_routes) = {
         let mut active = ACTIVE.lock().unwrap_or_else(|e| e.into_inner());
         if reconnecting.is_some() && *active != reconnecting {
             return;
@@ -347,8 +398,26 @@ fn start(device: DeviceId, name: String, quiet: bool, reconnecting: Option<Sessi
             }
         }
         let session = Session::ask(device, quiet, active.filter(|s| s.device == device));
+        let audio_routes = routes::request(device, session.request).map(Arc::new);
+        if let Some(routes) = &audio_routes {
+            if !node.peer_offers(device, nectarlink_core::MIRROR_SOUND_ROUTES) {
+                drop(active);
+                show_message(tr!(
+                    "PhoneSound",
+                    "Update NectarLink on %1 and turn on Elevated mode to use app audio outputs.",
+                    name
+                ));
+                return;
+            }
+            if !routes.is_valid() {
+                drop(active);
+                show_message(tr!("PhoneSound", "Check your app audio outputs and try again."));
+                return;
+            }
+        }
+        *ACTIVE_ROUTES.lock().unwrap_or_else(|e| e.into_inner()) = audio_routes.clone();
         let previous = active.replace(session);
-        (session, previous)
+        (session, previous, audio_routes)
     };
     if let Some(previous) = previous.filter(|s| s.calls_armed && s.device != device) {
         crate::call_audio::stop(previous.device);
@@ -386,6 +455,7 @@ fn start(device: DeviceId, name: String, quiet: bool, reconnecting: Option<Sessi
             no_prompt: quiet,
             notification_key: None,
             camera: false,
+            audio_routes: audio_routes.as_deref().cloned(),
         };
         // The phone creates its remote volume session when the stream starts.
         // Tell it the saved level first, in the same ordered control stream,
@@ -403,6 +473,10 @@ fn start(device: DeviceId, name: String, quiet: bool, reconnecting: Option<Sessi
             if clear_current(session, Some(Phase::Asking), Some(next)).is_none() || offline {
                 return;
             }
+            if audio_routes.is_some() && matches!(e, Error::Unsupported) {
+                show_message(routes::split_failed_message());
+                return;
+            }
             if quiet {
                 tracing::info!(error = %e, "the phone's sound didn't come with its app windows");
                 return;
@@ -415,6 +489,9 @@ fn start(device: DeviceId, name: String, quiet: bool, reconnecting: Option<Sessi
         tokio::time::sleep(ASK_TIMEOUT).await;
         if clear_current(session, Some(Phase::Asking), Some(Phase::Ready)).is_some() {
             stop_remote(session);
+            if audio_routes.is_some() {
+                show_message(routes::split_failed_message());
+            }
         }
     });
 }
@@ -503,9 +580,11 @@ pub fn stop_before_screen(
 
 /// The sink for `device`'s sound stream while it plays here without a window.
 pub fn sink(device: &DeviceId) -> Option<Arc<dyn MirrorSink>> {
-    active()
-        .filter(|s| s.device == *device && matches!(s.phase, Phase::Asking | Phase::Playing))
-        .map(|session| Arc::new(Sink { session, player: Mutex::new(None) }) as Arc<dyn MirrorSink>)
+    let active = ACTIVE.lock().unwrap_or_else(|e| e.into_inner());
+    let session =
+        active.filter(|s| s.device == *device && matches!(s.phase, Phase::Asking | Phase::Playing))?;
+    let audio_routes = ACTIVE_ROUTES.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    Some(Arc::new(Sink { session, audio_routes, player: Mutex::new(None) }))
 }
 
 /// What the PC says when it can't start playing a phone's sound.
@@ -527,7 +606,14 @@ fn cannot_play_message() -> String {
 /// Plays the sound stream; there's no picture with it.
 struct Sink {
     session: Session,
-    player: Mutex<Option<Player>>,
+    audio_routes: Option<Arc<MirrorAudioRoutes>>,
+    player: Mutex<Option<SoundPlayback>>,
+}
+
+enum SoundPlayback {
+    Mixed(Playback),
+    #[cfg(any(windows, target_os = "linux"))]
+    Split(Box<routes::SplitPlayback>),
 }
 
 impl MirrorSink for Sink {
@@ -537,14 +623,39 @@ impl MirrorSink for Sink {
 
     fn ended(&self) {}
 
+    fn accepts_audio_stream(&self, routed: bool) -> bool {
+        is_current(self.session) && routed == self.audio_routes.is_some()
+    }
+
+    fn accepts_audio_config(&self, config: &MirrorAudioConfig) -> bool {
+        is_current(self.session) && routes::matches_request(self.audio_routes.as_deref(), config)
+    }
+
     fn audio_config(&self, config: MirrorAudioConfig) {
         if !is_current(self.session) {
             return;
         }
         // A new format: a new player (the old one ends when dropped).
-        let player = Player::start(config.rate, u16::from(config.channels))
-            .inspect_err(|e| tracing::warn!(error = %e, "can't play the phone's sound"))
-            .ok();
+        let player = match &self.audio_routes {
+            #[cfg(any(windows, target_os = "linux"))]
+            Some(request) => {
+                if config.routes.as_ref().is_some_and(|routes| routes.slots.is_empty()) {
+                    if clear_current(self.session, None, None).is_some() {
+                        stop_remote(self.session);
+                        show_message(routes::split_failed_message());
+                    }
+                    return;
+                }
+                Some(SoundPlayback::Split(Box::new(routes::SplitPlayback::new(
+                    self.session.device,
+                    request.clone(),
+                    config,
+                ))))
+            }
+            #[cfg(not(any(windows, target_os = "linux")))]
+            Some(_) => return,
+            None => Playback::start(config).map(SoundPlayback::Mixed),
+        };
         let playing = player.is_some();
         *self.player.lock().unwrap_or_else(|e| e.into_inner()) = player;
         if playing {
@@ -579,16 +690,15 @@ impl MirrorSink for Sink {
         }
     }
 
-    fn audio(&self, _time_us: u64, mut data: Vec<u8>) {
-        // The mirror window's mute is the phone's sound on this PC.
-        if !active().is_some_and(|s| s.request == self.session.request && s.phase == Phase::Playing)
-            || crate::mirror::muted()
-        {
+    fn audio(&self, _time_us: u64, data: Vec<u8>) {
+        if !active().is_some_and(|s| s.request == self.session.request && s.phase == Phase::Playing) {
             return;
         }
-        apply_volume(&mut data);
-        if let Some(player) = self.player.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
-            player.push(data);
+        match self.player.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+            Some(SoundPlayback::Mixed(player)) => player.push(data),
+            #[cfg(any(windows, target_os = "linux"))]
+            Some(SoundPlayback::Split(player)) => player.push(data),
+            None => {}
         }
     }
 

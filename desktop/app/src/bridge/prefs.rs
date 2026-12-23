@@ -205,6 +205,9 @@ pub mod qobject {
         #[qproperty(i32, battery_low_threshold)]
         /// How much of a phone's sound is held before it plays, in ms.
         #[qproperty(i32, phone_sound_buffer_ms)]
+        /// The playback endpoint for phone sound; empty means system default.
+        #[qproperty(QString, phone_sound_output, cxx_name = "phoneSoundOutput")]
+        #[qproperty(i32, phone_app_outputs_revision, cxx_name = "phoneAppOutputsRevision")]
         /// Goes up when an app is pinned or unpinned, hidden or shown again, or
         /// turned-off apps are hidden or shown, so Apps reads them again.
         #[qproperty(i32, pins_revision, cxx_name = "pinsRevision")]
@@ -430,6 +433,21 @@ pub mod qobject {
         #[qproperty(bool, home_can_redo, cxx_name = "homeCanRedo")]
         type Preferences = super::PreferencesRust;
 
+        #[qinvokable]
+        #[cxx_name = "choosePhoneSoundOutput"]
+        fn choose_phone_sound_output(self: Pin<&mut Preferences>, output: &QString);
+        #[qinvokable]
+        #[cxx_name = "phoneAppOutputs"]
+        fn phone_app_outputs(self: &Preferences, device: &QString) -> QString;
+        #[qinvokable]
+        #[cxx_name = "choosePhoneAppOutput"]
+        fn choose_phone_app_output(
+            self: Pin<&mut Preferences>,
+            device: &QString,
+            package: &QString,
+            output: &QString,
+            inherit: bool,
+        ) -> bool;
         /// Resets the setup walkthrough to step 0 and opens it again.
         #[qinvokable]
         fn restart_walkthrough(self: Pin<&mut Preferences>);
@@ -946,6 +964,8 @@ pub struct PreferencesRust {
     battery_full_threshold: i32,
     battery_low_threshold: i32,
     phone_sound_buffer_ms: i32,
+    phone_sound_output: QString,
+    phone_app_outputs_revision: i32,
     pins_revision: i32,
     home_layout_revision: i32,
     home_can_undo: bool,
@@ -1260,6 +1280,39 @@ impl qobject::Preferences {
         }
         // Only read: writing this snapshot back could undo a save that came
         // in between.
+    }
+
+    pub fn choose_phone_sound_output(mut self: Pin<&mut Self>, output: &QString) {
+        #[cfg(any(windows, target_os = "linux"))]
+        crate::settings::PHONE_SOUND_OUTPUT.send_replace((!output.is_empty()).then(|| String::from(output)));
+        if self.phone_sound_output() != output {
+            self.as_mut().set_phone_sound_output(output.clone());
+            self.save();
+        }
+    }
+
+    pub fn phone_app_outputs(&self, device: &QString) -> QString {
+        let all = crate::settings::PHONE_APP_OUTPUTS.borrow();
+        let outputs = all.get(&String::from(device));
+        QString::from(&outputs.map(|apps| serde_json::json!(apps).to_string()).unwrap_or_else(|| "{}".into()))
+    }
+
+    pub fn choose_phone_app_output(
+        mut self: Pin<&mut Self>,
+        device: &QString,
+        package: &QString,
+        output: &QString,
+        inherit: bool,
+    ) -> bool {
+        let Some(device) = super::parse_device(device) else { return false };
+        let endpoint = (!inherit).then(|| String::from(output));
+        if !crate::settings::set_phone_app_output(device.to_string(), String::from(package), endpoint) {
+            return false;
+        }
+        let revision = self.phone_app_outputs_revision().wrapping_add(1);
+        self.as_mut().set_phone_app_outputs_revision(revision);
+        self.save();
+        true
     }
 
     pub fn restart_walkthrough(mut self: Pin<&mut Self>) {
@@ -2372,6 +2425,9 @@ impl qobject::Preferences {
                 &crate::settings::PHONE_SOUND_BUFFERS_MS,
             ),
             phone_sound_volume: crate::settings::phone_sound_volume(),
+            phone_sound_output: (!p.phone_sound_output.is_empty())
+                .then(|| String::from(&p.phone_sound_output)),
+            phone_app_outputs: crate::settings::PHONE_APP_OUTPUTS.borrow().clone(),
             ui_scale: u16::try_from(p.ui_scale).unwrap_or(100),
             text_size: u16::try_from(p.text_size).unwrap_or(100),
             font_family: crate::settings::normalize_font_family(&String::from(&p.font_family)),

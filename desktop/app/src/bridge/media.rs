@@ -150,6 +150,16 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "setPhoneSoundVolume"]
         fn set_phone_sound_volume(self: &MediaList, level: i32, done: bool);
+        /// Lists the current playback endpoints as JSON `[{ "id", "name" }]`.
+        #[qinvokable]
+        #[cxx_name = "phoneSoundOutputs"]
+        fn phone_sound_outputs(self: &MediaList) -> QString;
+        #[qinvokable]
+        #[cxx_name = "phoneAppRoutingAvailable"]
+        fn phone_app_routing_available(self: &MediaList, device: &QString) -> bool;
+        #[qinvokable]
+        #[cxx_name = "phoneAppOutputLimit"]
+        fn phone_app_output_limit(self: &MediaList) -> i32;
     }
 
     impl cxx_qt::Threading for MediaList {}
@@ -391,6 +401,29 @@ impl qobject::MediaList {
             crate::settings::within(level, &crate::settings::PHONE_SOUND_VOLUMES),
             done,
         );
+    }
+
+    pub fn phone_sound_outputs(&self) -> QString {
+        #[cfg(any(windows, target_os = "linux"))]
+        {
+            #[cfg(windows)]
+            let devices = crate::platform::audio::output_devices();
+            #[cfg(target_os = "linux")]
+            let devices = crate::platform::audio_out::outputs();
+            let list: Vec<_> =
+                devices.iter().map(|d| serde_json::json!({ "id": d.id, "name": d.name })).collect();
+            QString::from(&serde_json::Value::Array(list).to_string())
+        }
+        #[cfg(not(any(windows, target_os = "linux")))]
+        QString::from("[]")
+    }
+
+    pub fn phone_app_routing_available(&self, device: &QString) -> bool {
+        super::parse_device(device).is_some_and(crate::phone_sound::app_routes_available)
+    }
+
+    pub fn phone_app_output_limit(&self) -> i32 {
+        nectarlink_core::MAX_SOUND_APPS as i32
     }
 
     pub fn first_for(&self, device: &QString) -> i32 {

@@ -108,7 +108,9 @@ pub(crate) async fn handle(shared: &Arc<Shared>, session: &Arc<Session>, env: &E
                     shared.emit(NodeEvent::PcMirrorRequested { device: peer, options: options.clone() });
                 }
                 Envelope::error(ErrorCode::Denied, "mirroring is off for this device")
-            } else if !shared.we_offer(needs) {
+            } else if !shared.we_offer(needs)
+                || (options.audio_routes.is_some() && !shared.we_offer(mirror::SOUND_ROUTES))
+            {
                 Envelope::error(ErrorCode::Unsupported, "this device doesn't share that")
             } else if options.app_user.is_some() && !shared.we_offer(mirror::APP_PROFILES) {
                 Envelope::error(ErrorCode::Unsupported, "this device doesn't support app profiles")
@@ -443,8 +445,11 @@ pub(crate) async fn handle(shared: &Arc<Shared>, session: &Arc<Session>, env: &E
             let manages = shared.we_offer(mirror::APP_MANAGE);
             let reply = if !shared.toggle_on(&peer, TOGGLE) {
                 Envelope::error(ErrorCode::Denied, "mirroring is off for this device")
-            } else if !shared.we_offer(mirror::VIRTUAL_DISPLAY) && !manages {
-                Envelope::error(ErrorCode::Unsupported, "this device doesn't open apps in windows")
+            } else if !shared.we_offer(mirror::VIRTUAL_DISPLAY)
+                && !shared.we_offer(mirror::SOUND_ROUTES)
+                && !manages
+            {
+                Envelope::error(ErrorCode::Unsupported, "this device doesn't list its apps")
             } else {
                 let peer_profiles = peer_offers(shared, &peer, mirror::APP_PROFILES);
                 let query = env.body::<AppsQuery>().unwrap_or_default();
