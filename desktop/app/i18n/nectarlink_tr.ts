@@ -27599,7 +27599,7 @@ Neler gerekir
     <message>
         <location filename="../qml/components/SettingsUpdatesSection.qml" line="83"/>
         <source>Checks %1 for updates and tells your phone.</source>
-        <translation type="unfinished"></translation>
+        <translation>%1 adresinde güncellemeleri denetler ve telefonunuza bildirir.</translation>
     </message>
 </context>
 <context>
@@ -29858,6 +29858,11 @@ Neler gerekir
         <location filename="rust_strings.h" line="1327"/>
         <source>There&apos;s no update to install.</source>
         <translation>Yüklenecek güncelleme yok.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1276"/>
+        <source>No newer package is available for this installation.</source>
+        <translation>Bu kurulum için daha yeni bir paket yok.</translation>
     </message>
 </context>
 <context>

@@ -27779,7 +27779,7 @@ Wymagania
     <message>
         <location filename="../qml/components/SettingsUpdatesSection.qml" line="83"/>
         <source>Checks %1 for updates and tells your phone.</source>
-        <translation type="unfinished"></translation>
+        <translation>Sprawdza aktualizacje w %1 i powiadamia telefon.</translation>
     </message>
 </context>
 <context>
@@ -30048,6 +30048,11 @@ Wymagania
         <location filename="rust_strings.h" line="1327"/>
         <source>There&apos;s no update to install.</source>
         <translation>Nie ma aktualizacji do zainstalowania.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1276"/>
+        <source>No newer package is available for this installation.</source>
+        <translation>Dla tej instalacji nie ma nowszego pakietu.</translation>
     </message>
 </context>
 <context>
