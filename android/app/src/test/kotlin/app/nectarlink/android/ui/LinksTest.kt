@@ -20,8 +20,8 @@ class LinksTest {
         } else {
             // GitHub and F-Droid.
             assertEquals("https://buymeacoffee.com/thtbee_", Link.DONATE.url)
-            assertEquals("https://github.com/thtbee/nectarlink", Link.REPO.url)
-            assertEquals("https://github.com/thtbee/nectarlink/releases", Link.RELEASES.url)
+            assertEquals("https://github.com/${BuildConfig.REPOSITORY}", Link.REPO.url)
+            assertEquals("https://github.com/${BuildConfig.REPOSITORY}/releases", Link.RELEASES.url)
             assertEquals("", Link.PRIVACY.url)
         }
     }

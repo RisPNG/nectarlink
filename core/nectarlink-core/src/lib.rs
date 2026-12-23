@@ -26,6 +26,19 @@ pub mod diag;
 mod diag_ask;
 #[cfg(target_os = "linux")]
 pub mod direct_network;
+/// A distribution publishes one signed feed with a version for each platform.
+pub mod distribution {
+    pub const SINGLE_FEED: bool = cfg!(distribution);
+    pub const VERSION: &str = env!("NECTARLINK_VERSION");
+    pub const FEEDS: &str =
+        concat!("https://raw.githubusercontent.com/", env!("NECTARLINK_REPOSITORY"), "/channels/");
+    pub const PROJECT: &str = concat!("https://github.com/", env!("NECTARLINK_REPOSITORY"), "/");
+    pub const RELEASES: &str = concat!("https://github.com/", env!("NECTARLINK_REPOSITORY"), "/releases");
+    pub const LATEST: &str =
+        concat!("https://github.com/", env!("NECTARLINK_REPOSITORY"), "/releases/latest");
+    pub const DOWNLOADS: &str =
+        concat!("https://github.com/", env!("NECTARLINK_REPOSITORY"), "/releases/download/");
+}
 pub(crate) mod elevated_usb;
 mod error;
 mod events;

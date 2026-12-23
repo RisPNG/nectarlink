@@ -134,7 +134,7 @@ pub fn install_update_in_background() {
     let spawned = nectarlink_core::threads::spawn("update-install", move || {
         // A panic would leave the update busy until a restart: it's a failure.
         let result = std::panic::catch_unwind(move || {
-            crate::updater::install(move |done, total| {
+            crate::updater::install(crate::updater::InstallMode::Manual, move |done, total| {
                 let fraction = if total > 0 { (done as f64 / total as f64).clamp(0.0, 1.0) } else { -1.0 };
                 let text = if total > 0 {
                     tr!("App", "Downloading the update · %1 of %2", megabytes(done), megabytes(total))
@@ -191,11 +191,13 @@ fn megabytes(bytes: u64) -> String {
 fn spawn_update_support_refresh(qt: CxxQtThread<qobject::Updater>) {
     core_host::host().runtime.spawn_blocking(move || {
         let can_update = crate::updater::can_update();
+        let unattended = crate::updater::can_install_unattended();
         let note = crate::updater::external_update_note();
         let _ = qt.queue(move |mut object| {
             if *object.can_update() != can_update {
                 object.as_mut().set_can_update(can_update);
             }
+            object.as_mut().set_can_install_unattended(unattended);
             if let Some(note) = note {
                 object.as_mut().set_update_status(QString::from(&note));
             }
@@ -210,8 +212,8 @@ impl cxx_qt::Initialize for qobject::Updater {
         // query: until it's answered, off this thread, it's taken to update.
         let can_update = crate::updater::can_update_known();
         self.as_mut().set_can_update(can_update.unwrap_or(true));
-        self.as_mut().set_can_install_unattended(crate::updater::can_install_unattended());
         if can_update.is_some() {
+            self.as_mut().set_can_install_unattended(crate::updater::can_install_unattended());
             if let Some(note) = crate::updater::external_update_note() {
                 self.as_mut().set_update_status(QString::from(&note));
             }

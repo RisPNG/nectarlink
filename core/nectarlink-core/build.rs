@@ -4,6 +4,8 @@
 //! a megabyte in every app, and only that is ever read from it.
 //!
 //! And the Chinese of those lines, from CHANGELOG.zh-CN.md.
+//!
+//! It also pins the release repository and the build identity at compile time.
 
 use std::{fmt::Write as _, path::Path};
 
@@ -19,6 +21,34 @@ fn main() {
     };
     write("CHANGELOG.md", "whats_new.md", shorten);
     write("CHANGELOG.zh-CN.md", "whats_new_zh.txt", chinese);
+    distribution();
+}
+
+fn distribution() {
+    let properties = include_str!("../../distribution.properties");
+    let repository = properties.lines().find_map(|s| s.strip_prefix("repository=")).expect("repository");
+    let build = properties.lines().find_map(|s| s.strip_prefix("build=")).expect("build");
+    let build: u32 = build.parse().expect("distribution build number");
+    let (owner, repo) = repository.split_once('/').expect("owner/repository");
+    for name in [owner, repo] {
+        assert!(
+            !name.is_empty()
+                && !name.contains("..")
+                && name.bytes().all(|c| c.is_ascii_alphanumeric() || b"-_.".contains(&c))
+        );
+    }
+    let mut version = env!("CARGO_PKG_VERSION").to_owned();
+    if build > 0 {
+        assert!(!version.contains(['+', '-']), "a distribution build needs a release version");
+        version.push_str(&format!("+build.{build}"));
+    }
+    println!("cargo:rerun-if-changed=../../distribution.properties");
+    println!("cargo:rustc-env=NECTARLINK_REPOSITORY={repository}");
+    println!("cargo:rustc-env=NECTARLINK_VERSION={version}");
+    println!("cargo:rustc-check-cfg=cfg(distribution)");
+    if build > 0 {
+        println!("cargo:rustc-cfg=distribution");
+    }
 }
 
 /// The lines of CHANGELOG.zh-CN.md that have their Chinese ("- English", then the Chinese

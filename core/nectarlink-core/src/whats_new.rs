@@ -30,7 +30,7 @@ const CHINESE: &str = include_str!(concat!(env!("OUT_DIR"), "/whats_new_zh.txt")
 /// How many shown entries are remembered: far more than a release has.
 pub const SEEN_LIMIT: usize = 2000;
 /// Where the full notes are.
-const RELEASES_URL: &str = "https://github.com/thtbee/nectarlink/releases";
+use crate::distribution::RELEASES as RELEASES_URL;
 /// Points per group; the rest is "and N more".
 const MAX_POINTS: usize = 5;
 /// How many entries of the last update are kept to show again.
