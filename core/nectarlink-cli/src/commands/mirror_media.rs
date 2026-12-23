@@ -331,6 +331,7 @@ pub(crate) async fn mic(
             rate: 48_000,
             channels: 1,
             routes: None,
+            capture: None,
         };
         stream.send(nectarlink_core::PacketKind::Config, 0, config.to_cbor());
         let started = std::time::Instant::now();

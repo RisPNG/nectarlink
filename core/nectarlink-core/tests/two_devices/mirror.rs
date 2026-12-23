@@ -56,6 +56,7 @@ async fn the_phone_sound_sent_as_opus_plays_as_pcm() {
         rate: 48_000,
         channels: 2,
         routes: None,
+        capture: None,
     };
     let sender = sound.clone();
     let sent = tokio::task::spawn_blocking(move || {
@@ -122,6 +123,7 @@ async fn opus_sound_to_a_pc_that_doesnt_offer_it_ends_as_bad_format() {
         rate: 48_000,
         channels: 2,
         routes: None,
+        capture: None,
     };
     let sender = sound.clone();
     tokio::task::spawn_blocking(move || {
@@ -432,6 +434,7 @@ async fn the_phone_sound_plays_on_the_pc_without_its_screen() {
         rate: 48_000,
         channels: 2,
         routes: None,
+        capture: None,
     };
     let sender = sound.clone();
     let sent = tokio::task::spawn_blocking(move || {
@@ -589,7 +592,13 @@ async fn app_audio_accepts_only_the_current_stream_and_delivers_a_final_config()
         audio_routes: Some(MirrorAudioRoutes { nonce: 7, apps: vec!["com.example.chat".into()] }),
     };
     pc.node.mirror_start(phone_id, request).await.unwrap();
-    let plain = MirrorAudioConfig { codec: MIRROR_PCM.into(), rate: 48_000, channels: 2, routes: None };
+    let plain = MirrorAudioConfig {
+        codec: MIRROR_PCM.into(),
+        rate: 48_000,
+        channels: 2,
+        routes: None,
+        capture: None,
+    };
     let format = |nonce, slots| {
         MirrorAudioConfig { routes: Some(MirrorAudioRouteConfig { nonce, slots }), ..plain.clone() }.to_cbor()
     };
@@ -710,6 +719,7 @@ async fn the_phone_screen_streams_to_the_pc() {
         rate: 48_000,
         channels: 2,
         routes: None,
+        capture: None,
     };
     let sender = sound.clone();
     let sent = tokio::task::spawn_blocking(move || {

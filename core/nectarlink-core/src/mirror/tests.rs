@@ -4,7 +4,13 @@ use super::*;
 
 #[cfg(feature = "opus")]
 fn opus_config(channels: u8) -> MirrorAudioConfig {
-    MirrorAudioConfig { codec: mirror::OPUS.into(), rate: mirror::OPUS_RATE, channels, routes: None }
+    MirrorAudioConfig {
+        codec: mirror::OPUS.into(),
+        rate: mirror::OPUS_RATE,
+        channels,
+        routes: None,
+        capture: None,
+    }
 }
 
 #[cfg(feature = "opus")]
@@ -38,7 +44,13 @@ fn played(decoded: Decoded) -> Vec<u8> {
 
 #[test]
 fn pcm_sound_passes_through_as_it_came() {
-    let pcm = MirrorAudioConfig { codec: mirror::PCM.into(), rate: 44_100, channels: 1, routes: None };
+    let pcm = MirrorAudioConfig {
+        codec: mirror::PCM.into(),
+        rate: 44_100,
+        channels: 1,
+        routes: None,
+        capture: None,
+    };
     let (mut decoder, plays) = SoundDecoder::for_config(&pcm, true).unwrap();
     assert_eq!(plays, pcm);
     assert_eq!(decoder.decode(vec![1, 2, 3, 4]), Decoded::Play(vec![1, 2, 3, 4]));
@@ -59,7 +71,13 @@ fn opus_sound_plays_as_pcm_on_a_pc_that_offers_it() {
     let (mut decoder, plays) = SoundDecoder::for_config(&opus_config(2), true).unwrap();
     assert_eq!(
         plays,
-        MirrorAudioConfig { codec: mirror::PCM.into(), rate: 48_000, channels: 2, routes: None }
+        MirrorAudioConfig {
+            codec: mirror::PCM.into(),
+            rate: 48_000,
+            channels: 2,
+            routes: None,
+            capture: None
+        }
     );
     let mut loudest = 0i16;
     for packet in opus_tone_packets(10) {

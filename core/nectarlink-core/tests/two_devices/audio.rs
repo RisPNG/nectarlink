@@ -135,6 +135,7 @@ async fn a_calls_sound_moves_to_the_pc_and_back() {
         rate: 16_000,
         channels: 1,
         routes: None,
+        capture: None,
     };
     async fn send(
         stream: nectarlink_core::MirrorStream,
@@ -257,6 +258,7 @@ async fn a_test_sound_goes_to_the_phone_and_comes_back_with_no_call() {
         rate: 16_000,
         channels: 1,
         routes: None,
+        capture: None,
     };
     let sender = up.clone();
     let sent = tokio::task::spawn_blocking(move || {
@@ -335,6 +337,7 @@ async fn a_call_ringing_on_the_phone_ends_a_sound_test() {
         rate: 16_000,
         channels: 1,
         routes: None,
+        capture: None,
     };
     let sender = up.clone();
     let sent = tokio::task::spawn_blocking(move || {
@@ -460,6 +463,7 @@ async fn a_phone_streams_its_microphone_when_its_user_agrees() {
         rate: 48_000,
         channels: 1,
         routes: None,
+        capture: None,
     };
     let sender = stream.clone();
     let sent = tokio::task::spawn_blocking(move || {
@@ -515,6 +519,7 @@ async fn a_phone_can_start_its_microphone_for_a_pc_itself() {
         rate: 48_000,
         channels: 1,
         routes: None,
+        capture: None,
     };
     let sender = stream.clone();
     let sent = tokio::task::spawn_blocking(move || sender.send(PacketKind::Config, 0, config.to_cbor()))
@@ -569,6 +574,7 @@ async fn a_pc_without_mic_listen_refuses_a_phones_microphone() {
         rate: 48_000,
         channels: 1,
         routes: None,
+        capture: None,
     };
     let sender = stream.clone();
     tokio::task::spawn_blocking(move || sender.send(PacketKind::Config, 0, config.to_cbor())).await.unwrap();

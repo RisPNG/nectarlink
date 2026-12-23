@@ -10720,8 +10720,8 @@ Nó cần gì
         <translation>Wi‑Fi · %1 ms</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="105"/>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="111"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="116"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="122"/>
         <location filename="../qml/pages/HomePage.qml" line="505"/>
         <source>Wi‑Fi</source>
         <translation>Wi‑Fi</translation>
@@ -10910,7 +10910,7 @@ Nó cần gì
     </message>
     <message>
         <location filename="../qml/components/HomeNicknameSheet.qml" line="68"/>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="386"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="435"/>
         <location filename="../qml/components/HomeQuickActionsCard.qml" line="109"/>
         <location filename="../qml/components/HomeUnencryptedSheet.qml" line="34"/>
         <location filename="../qml/components/ShelfClearSheet.qml" line="41"/>
@@ -11047,49 +11047,49 @@ Nó cần gì
         <translation type="vanished">Âm thanh &amp; hiển thị</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="105"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="116"/>
         <source>DND</source>
         <translation>DND</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="111"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="122"/>
         <source>Do Not Disturb</source>
         <translation>Không làm phiền</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="105"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="116"/>
         <source>Torch</source>
         <translation>Đèn pin</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="111"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="122"/>
         <source>Flashlight</source>
         <translation>Đèn pin</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="106"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="117"/>
         <source>BT</source>
         <translation>BT</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="106"/>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="112"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="117"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="123"/>
         <source>Location</source>
         <translation>Vị trí</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="112"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="123"/>
         <source>Bluetooth</source>
         <translation>Bluetooth</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="106"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="117"/>
         <location filename="../qml/pages/HomePage.qml" line="504"/>
         <source>Hotspot</source>
         <translation>Hotspot</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="112"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="123"/>
         <source>Instant Hotspot</source>
         <translation>Hotspot tức thì</translation>
     </message>
@@ -11135,39 +11135,49 @@ Nó cần gì
         <translation>Âm thanh và hiển thị</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="242"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="253"/>
         <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="67"/>
         <source>Phone sound output</source>
         <translation>Đầu ra âm thanh điện thoại</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="279"/>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="294"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="283"/>
+        <source>Keep sound playing on the phone</source>
+        <translation>Tiếp tục phát âm thanh trên điện thoại</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="285"/>
+        <source>Applies to the next session</source>
+        <translation>Áp dụng từ phiên tiếp theo</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="328"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="343"/>
         <source>Phone sound volume</source>
         <translation>Âm lượng điện thoại</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="377"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="426"/>
         <source>Turning off Wi‑Fi may disconnect %1.</source>
         <translation>Tắt Wi‑Fi có thể ngắt kết nối %1.</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="392"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="441"/>
         <source>Turn off</source>
         <translation>Tắt</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="417"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="466"/>
         <source>Ring</source>
         <translation>Đổ chuông</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="418"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="467"/>
         <source>Vibrate</source>
         <translation>Rung</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="419"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="468"/>
         <source>Silent</source>
         <translation>Im lặng</translation>
     </message>
@@ -11248,7 +11258,7 @@ Nó cần gì
     <message>
         <location filename="../qml/components/HomeActionTile.qml" line="56"/>
         <location filename="../qml/components/HomeActionTile.qml" line="111"/>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="162"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="173"/>
         <location filename="../qml/components/HomeTypeOnPhoneCard.qml" line="52"/>
         <source>When connected</source>
         <translation>Khi đã kết nối</translation>
@@ -11655,8 +11665,8 @@ Nó cần gì
         <translation>%1% · đang sạc</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="287"/>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="295"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="336"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="344"/>
         <location filename="../qml/components/HomeToggleSlider.qml" line="69"/>
         <location filename="../qml/components/HomeToggleSlider.qml" line="81"/>
         <location filename="../qml/components/NowPlayingExpandedControls.qml" line="112"/>
@@ -13453,100 +13463,110 @@ Nó cần gì
 <context>
     <name>MediaHandoffToggles</name>
     <message>
-        <location filename="../qml/components/MediaHandoffToggles.qml" line="38"/>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="40"/>
         <source>Connect %1 to use its microphone.</source>
         <translation>Kết nối %1 để sử dụng micrô của nó.</translation>
     </message>
     <message>
-        <location filename="../qml/components/MediaHandoffToggles.qml" line="44"/>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="46"/>
         <source>Phone as microphone is off for %1 in Settings › Sound and media.</source>
         <translation>Điện thoại làm micrô đang tắt cho %1 trong Cài đặt › Âm thanh và đa phương tiện.</translation>
     </message>
     <message>
-        <location filename="../qml/components/MediaHandoffToggles.qml" line="45"/>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="47"/>
         <source>%1&apos;s microphone can&apos;t be used on this PC.</source>
         <translation>Không thể dùng micrô của %1 trên PC này.</translation>
     </message>
     <message>
-        <location filename="../qml/components/MediaHandoffToggles.qml" line="49"/>
-        <location filename="../qml/components/MediaHandoffToggles.qml" line="93"/>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="51"/>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="95"/>
         <source>Tap the notification on %1</source>
         <translation>Chạm vào thông báo trên %1</translation>
     </message>
     <message>
-        <location filename="../qml/components/MediaHandoffToggles.qml" line="50"/>
-        <location filename="../qml/components/MediaHandoffToggles.qml" line="100"/>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="52"/>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="104"/>
         <source>Allow it on %1</source>
         <translation>Cho phép trên %1</translation>
     </message>
     <message>
-        <location filename="../qml/components/MediaHandoffToggles.qml" line="64"/>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="66"/>
         <source>Speaker</source>
         <translation>Loa ngoài</translation>
     </message>
     <message>
-        <location filename="../qml/components/MediaHandoffToggles.qml" line="64"/>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="66"/>
         <source>Video</source>
         <translation>Video</translation>
     </message>
     <message>
-        <location filename="../qml/components/MediaHandoffToggles.qml" line="66"/>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="68"/>
         <source>Phone sound</source>
         <translation>Âm thanh điện thoại</translation>
     </message>
     <message>
-        <location filename="../qml/components/MediaHandoffToggles.qml" line="66"/>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="68"/>
         <source>Mic</source>
         <extracomment>Phone as microphone, under a small icon: as short as it can be.</extracomment>
         <translation>Micrô</translation>
     </message>
     <message>
-        <location filename="../qml/components/MediaHandoffToggles.qml" line="69"/>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="71"/>
         <source>Phone as speaker</source>
         <translation>Điện thoại làm loa</translation>
     </message>
     <message>
-        <location filename="../qml/components/MediaHandoffToggles.qml" line="69"/>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="71"/>
         <source>Play on phone</source>
         <translation>Phát trên điện thoại</translation>
     </message>
     <message>
-        <location filename="../qml/components/MediaHandoffToggles.qml" line="70"/>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="72"/>
         <source>Phone sound on this PC</source>
         <translation>Âm thanh điện thoại trên PC này</translation>
     </message>
     <message>
-        <location filename="../qml/components/MediaHandoffToggles.qml" line="82"/>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="84"/>
         <source>Play a video on this PC first</source>
         <translation>Phát video trên PC này trước</translation>
     </message>
     <message>
-        <location filename="../qml/components/MediaHandoffToggles.qml" line="90"/>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="92"/>
         <source>Streaming PC audio</source>
         <translation>Đang truyền âm thanh PC</translation>
     </message>
     <message>
-        <location filename="../qml/components/MediaHandoffToggles.qml" line="92"/>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="94"/>
         <source>Watching on %1</source>
         <translation>Đang xem trên %1</translation>
     </message>
     <message>
-        <location filename="../qml/components/MediaHandoffToggles.qml" line="96"/>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="98"/>
         <source>Using %1&apos;s microphone</source>
         <translation>Đang dùng micrô của %1</translation>
     </message>
     <message>
-        <location filename="../qml/components/MediaHandoffToggles.qml" line="99"/>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="101"/>
+        <source>Media only · App calls stay on phone</source>
+        <translation>Chỉ nội dung đa phương tiện · Cuộc gọi trong ứng dụng ở lại điện thoại</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="102"/>
+        <source>Playing on phone and PC</source>
+        <translation>Đang phát trên điện thoại và PC</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="103"/>
         <source>Playing %1&apos;s sound</source>
         <translation>Đang phát âm thanh của %1</translation>
     </message>
     <message>
-        <location filename="../qml/components/MediaHandoffToggles.qml" line="101"/>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="105"/>
         <source>Ready to play calls</source>
         <translation>Sẵn sàng phát cuộc gọi</translation>
     </message>
     <message>
-        <location filename="../qml/components/MediaHandoffToggles.qml" line="102"/>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="106"/>
         <source>Waiting for %1</source>
         <translation>Đang chờ %1</translation>
     </message>
@@ -18046,13 +18066,13 @@ Nó cần gì
         <translation>Chạm Bắt đầu trên %1 để sử dụng micrô của nó.</translation>
     </message>
     <message>
-        <location filename="../qml/components/MediaHandoffToggles.qml" line="43"/>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="45"/>
         <location filename="rust_strings.h" line="937"/>
         <source>The microphone is turned off for this PC on %1.</source>
         <translation>Micrô đang tắt cho PC này trên %1.</translation>
     </message>
     <message>
-        <location filename="../qml/components/MediaHandoffToggles.qml" line="42"/>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="44"/>
         <location filename="rust_strings.h" line="938"/>
         <source>Update NectarLink on %1 to use its microphone.</source>
         <translation>Cập nhật NectarLink trên %1 để sử dụng micrô của nó.</translation>
@@ -21178,7 +21198,7 @@ Nó cần gì
         <translation>Cuộc gọi</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsCallsSection.qml" line="126"/>
+        <location filename="../qml/components/SettingsCallsSection.qml" line="124"/>
         <location filename="../qml/pages/SettingsPage.qml" line="133"/>
         <source>Contacts</source>
         <translation>Danh bạ</translation>
@@ -21696,7 +21716,7 @@ Nó cần gì
     </message>
     <message>
         <location filename="../qml/components/HomeLayoutController.qml" line="291"/>
-        <location filename="../qml/components/MediaHandoffToggles.qml" line="70"/>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="72"/>
         <location filename="../qml/components/SettingsSoundSection.qml" line="208"/>
         <location filename="../qml/pages/SettingsPage.qml" line="196"/>
         <source>Phone as microphone</source>
@@ -21891,8 +21911,8 @@ Nó cần gì
         <translation>Đang trực tiếp từ %1, phát vào %2.</translation>
     </message>
     <message>
-        <location filename="../qml/components/MediaHandoffToggles.qml" line="51"/>
-        <location filename="../qml/components/MediaHandoffToggles.qml" line="97"/>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="53"/>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="99"/>
         <location filename="../qml/components/SettingsSoundSection.qml" line="215"/>
         <source>Tap Start on %1.</source>
         <translation>Nhấn Bắt đầu trên %1.</translation>
@@ -21908,7 +21928,7 @@ Nó cần gì
         <translation>Phát vào %1. Để dùng nó làm micrô trong các ứng dụng khác, hãy cài cáp âm thanh ảo như VB-CABLE.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsCallsSection.qml" line="87"/>
+        <location filename="../qml/components/SettingsCallsSection.qml" line="85"/>
         <location filename="../qml/components/SettingsSoundSection.qml" line="224"/>
         <source>Output</source>
         <translation>Đầu ra</translation>
@@ -22406,28 +22426,28 @@ Nó cần gì
         <translation>Bật webcam</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsCallsSection.qml" line="50"/>
+        <location filename="../qml/components/SettingsCallsSection.qml" line="48"/>
         <source>Calls through this PC</source>
         <translation>Cuộc gọi qua PC này</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsCallsSection.qml" line="55"/>
+        <location filename="../qml/components/SettingsCallsSection.qml" line="53"/>
         <location filename="../qml/pages/SettingsPage.qml" line="418"/>
         <source>Microphone for calls</source>
         <translation>Micrô cho cuộc gọi</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsCallsSection.qml" line="59"/>
+        <location filename="../qml/components/SettingsCallsSection.qml" line="57"/>
         <source>Windows default</source>
         <translation>Mặc định của Windows</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsCallsSection.qml" line="61"/>
+        <location filename="../qml/components/SettingsCallsSection.qml" line="59"/>
         <source>Talking through this PC on a call records %1.</source>
         <translation>Khi nói qua PC này trong cuộc gọi, dùng %1.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsCallsSection.qml" line="70"/>
+        <location filename="../qml/components/SettingsCallsSection.qml" line="68"/>
         <source>Microphone</source>
         <translation>Micrô</translation>
     </message>
@@ -23228,7 +23248,7 @@ Nó cần gì
         <translation>Kết nối cục bộ thay đổi sau khi khởi động lại ứng dụng. Kết nối qua máy chủ chuyển tiếp thay đổi ngay nếu đã chọn giao diện mạng khi ứng dụng khởi động.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsCallsSection.qml" line="59"/>
+        <location filename="../qml/components/SettingsCallsSection.qml" line="57"/>
         <location filename="../qml/components/SettingsConnectionSection.qml" line="142"/>
         <location filename="../qml/pages/SettingsPage.qml" line="2234"/>
         <source>System default</source>
@@ -26092,28 +26112,28 @@ Nó cần gì
         <translation>Chọn nơi lưu tệp nhận được</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsCallsSection.qml" line="130"/>
-        <location filename="../qml/components/SettingsCallsSection.qml" line="133"/>
+        <location filename="../qml/components/SettingsCallsSection.qml" line="128"/>
+        <location filename="../qml/components/SettingsCallsSection.qml" line="131"/>
         <source>Also use the Mac&apos;s Contacts</source>
         <translation>Dùng cả Danh bạ của Mac</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsCallsSection.qml" line="131"/>
+        <location filename="../qml/components/SettingsCallsSection.qml" line="129"/>
         <source>The phone&apos;s contacts are always used, as they are on the phone. This adds the people only this Mac knows, for names and pictures on calls and messages and for new-message suggestions. macOS asks once.</source>
         <translation>Danh bạ của điện thoại luôn được dùng, đúng như trên điện thoại. Tùy chọn này thêm những người chỉ Mac này biết, để hiện tên và ảnh trong cuộc gọi, tin nhắn và gợi ý khi soạn tin mới. macOS sẽ hỏi một lần.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsCallsSection.qml" line="107"/>
+        <location filename="../qml/components/SettingsCallsSection.qml" line="105"/>
         <source>Test call audio</source>
         <translation>Kiểm tra âm thanh cuộc gọi</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsCallsSection.qml" line="108"/>
+        <location filename="../qml/components/SettingsCallsSection.qml" line="106"/>
         <source>Speak into this PC&apos;s microphone and hear it come back through your phone, with the levels and numbers a call would use. Works without a call.</source>
         <translation>Nói vào micrô của PC này và nghe giọng quay lại qua điện thoại, với mức âm và số liệu như một cuộc gọi. Hoạt động mà không cần cuộc gọi.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsCallsSection.qml" line="112"/>
+        <location filename="../qml/components/SettingsCallsSection.qml" line="110"/>
         <source>Test</source>
         <translation>Kiểm tra</translation>
     </message>

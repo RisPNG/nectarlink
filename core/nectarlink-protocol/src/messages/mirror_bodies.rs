@@ -57,6 +57,9 @@ pub mod mirror {
     pub const OPUS: &str = "opus";
     /// The rate an Opus sound stream declares and plays at.
     pub const OPUS_RATE: u32 = 48_000;
+    pub const AUDIO_CAPTURE_COPY: &str = "copy";
+    pub const AUDIO_CAPTURE_MEDIA_ONLY: &str = "media_only";
+    pub const AUDIO_CAPTURE_DEVICE: &str = "device";
     /// Offered by phones that run an app on a display of its own, shown in
     /// a window of its own (Elevated).
     pub const VIRTUAL_DISPLAY: &str = "mirror.virtual_display";
@@ -861,6 +864,10 @@ pub struct MirrorAudioConfig {
     /// Samples per second.
     pub rate: u32,
     pub channels: u8,
+    /// How standalone phone sound was captured, when the phone reports it.
+    /// Receivers may ignore unrecognized values and still play the PCM.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub capture: Option<String>,
     /// Present only on the routed sound stream.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub routes: Option<MirrorAudioRouteConfig>,

@@ -10767,8 +10767,8 @@ Wymagania
         <translation>Wi‑Fi · %1 ms</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="105"/>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="111"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="116"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="122"/>
         <location filename="../qml/pages/HomePage.qml" line="505"/>
         <source>Wi‑Fi</source>
         <translation>Wi‑Fi</translation>
@@ -10957,7 +10957,7 @@ Wymagania
     </message>
     <message>
         <location filename="../qml/components/HomeNicknameSheet.qml" line="68"/>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="386"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="435"/>
         <location filename="../qml/components/HomeQuickActionsCard.qml" line="109"/>
         <location filename="../qml/components/HomeUnencryptedSheet.qml" line="34"/>
         <location filename="../qml/components/ShelfClearSheet.qml" line="41"/>
@@ -11096,49 +11096,49 @@ Wymagania
         <translation type="vanished">Dźwięk i ekran</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="105"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="116"/>
         <source>DND</source>
         <translation>Nie przeszkadzać</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="111"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="122"/>
         <source>Do Not Disturb</source>
         <translation>Nie przeszkadzać</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="105"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="116"/>
         <source>Torch</source>
         <translation>Latarka</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="111"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="122"/>
         <source>Flashlight</source>
         <translation>Latarka</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="106"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="117"/>
         <source>BT</source>
         <translation>BT</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="106"/>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="112"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="117"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="123"/>
         <source>Location</source>
         <translation>Lokalizacja</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="112"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="123"/>
         <source>Bluetooth</source>
         <translation>Bluetooth</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="106"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="117"/>
         <location filename="../qml/pages/HomePage.qml" line="504"/>
         <source>Hotspot</source>
         <translation>Hotspot</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="112"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="123"/>
         <source>Instant Hotspot</source>
         <translation>Szybki hotspot</translation>
     </message>
@@ -11184,39 +11184,49 @@ Wymagania
         <translation>Dźwięk i ekran</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="242"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="253"/>
         <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="67"/>
         <source>Phone sound output</source>
         <translation>Wyjście dźwięku telefonu</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="279"/>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="294"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="283"/>
+        <source>Keep sound playing on the phone</source>
+        <translation>Nadal odtwarzaj dźwięk na telefonie</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="285"/>
+        <source>Applies to the next session</source>
+        <translation>Obowiązuje od następnej sesji</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="328"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="343"/>
         <source>Phone sound volume</source>
         <translation>Głośność telefonu</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="377"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="426"/>
         <source>Turning off Wi‑Fi may disconnect %1.</source>
         <translation>Wyłączenie Wi-Fi może rozłączyć %1.</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="392"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="441"/>
         <source>Turn off</source>
         <translation>Wyłącz</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="417"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="466"/>
         <source>Ring</source>
         <translation>Dzwonek</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="418"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="467"/>
         <source>Vibrate</source>
         <translation>Wibracje</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="419"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="468"/>
         <source>Silent</source>
         <translation>Tryb cichy</translation>
     </message>
@@ -11301,7 +11311,7 @@ Wymagania
     <message>
         <location filename="../qml/components/HomeActionTile.qml" line="56"/>
         <location filename="../qml/components/HomeActionTile.qml" line="111"/>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="162"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="173"/>
         <location filename="../qml/components/HomeTypeOnPhoneCard.qml" line="52"/>
         <source>When connected</source>
         <translation>Po połączeniu</translation>
@@ -11705,8 +11715,8 @@ Wymagania
         <translation>%1% · ładowanie</translation>
     </message>
     <message>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="287"/>
-        <location filename="../qml/components/HomePhoneControlsCard.qml" line="295"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="336"/>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="344"/>
         <location filename="../qml/components/HomeToggleSlider.qml" line="69"/>
         <location filename="../qml/components/HomeToggleSlider.qml" line="81"/>
         <location filename="../qml/components/NowPlayingExpandedControls.qml" line="112"/>
@@ -13536,100 +13546,110 @@ Wymagania
 <context>
     <name>MediaHandoffToggles</name>
     <message>
-        <location filename="../qml/components/MediaHandoffToggles.qml" line="38"/>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="40"/>
         <source>Connect %1 to use its microphone.</source>
         <translation>Połącz %1, aby użyć mikrofonu telefonu.</translation>
     </message>
     <message>
-        <location filename="../qml/components/MediaHandoffToggles.qml" line="44"/>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="46"/>
         <source>Phone as microphone is off for %1 in Settings › Sound and media.</source>
         <translation>Opcja „Używaj mikrofonu telefonu” jest wyłączona dla %1 w Ustawienia › Dźwięk i multimedia.</translation>
     </message>
     <message>
-        <location filename="../qml/components/MediaHandoffToggles.qml" line="45"/>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="47"/>
         <source>%1&apos;s microphone can&apos;t be used on this PC.</source>
         <translation>Mikrofonu %1 nie można używać na tym komputerze.</translation>
     </message>
     <message>
-        <location filename="../qml/components/MediaHandoffToggles.qml" line="49"/>
-        <location filename="../qml/components/MediaHandoffToggles.qml" line="93"/>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="51"/>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="95"/>
         <source>Tap the notification on %1</source>
         <translation>Dotknij powiadomienia na %1</translation>
     </message>
     <message>
-        <location filename="../qml/components/MediaHandoffToggles.qml" line="50"/>
-        <location filename="../qml/components/MediaHandoffToggles.qml" line="100"/>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="52"/>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="104"/>
         <source>Allow it on %1</source>
         <translation>Zezwól na to na %1</translation>
     </message>
     <message>
-        <location filename="../qml/components/MediaHandoffToggles.qml" line="64"/>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="66"/>
         <source>Speaker</source>
         <translation>Głośnik</translation>
     </message>
     <message>
-        <location filename="../qml/components/MediaHandoffToggles.qml" line="64"/>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="66"/>
         <source>Video</source>
         <translation>Film</translation>
     </message>
     <message>
-        <location filename="../qml/components/MediaHandoffToggles.qml" line="66"/>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="68"/>
         <source>Phone sound</source>
         <translation>Dźwięk telefonu</translation>
     </message>
     <message>
-        <location filename="../qml/components/MediaHandoffToggles.qml" line="66"/>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="68"/>
         <source>Mic</source>
         <extracomment>Phone as microphone, under a small icon: as short as it can be.</extracomment>
         <translation>Mikrofon</translation>
     </message>
     <message>
-        <location filename="../qml/components/MediaHandoffToggles.qml" line="69"/>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="71"/>
         <source>Phone as speaker</source>
         <translation>Telefon jako głośnik</translation>
     </message>
     <message>
-        <location filename="../qml/components/MediaHandoffToggles.qml" line="69"/>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="71"/>
         <source>Play on phone</source>
         <translation>Odtwórz na telefonie</translation>
     </message>
     <message>
-        <location filename="../qml/components/MediaHandoffToggles.qml" line="70"/>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="72"/>
         <source>Phone sound on this PC</source>
         <translation>Dźwięk telefonu na tym komputerze</translation>
     </message>
     <message>
-        <location filename="../qml/components/MediaHandoffToggles.qml" line="82"/>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="84"/>
         <source>Play a video on this PC first</source>
         <translation>Najpierw odtwórz film na tym komputerze</translation>
     </message>
     <message>
-        <location filename="../qml/components/MediaHandoffToggles.qml" line="90"/>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="92"/>
         <source>Streaming PC audio</source>
         <translation>Przesyłanie dźwięku z komputera</translation>
     </message>
     <message>
-        <location filename="../qml/components/MediaHandoffToggles.qml" line="92"/>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="94"/>
         <source>Watching on %1</source>
         <translation>Oglądanie na %1</translation>
     </message>
     <message>
-        <location filename="../qml/components/MediaHandoffToggles.qml" line="96"/>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="98"/>
         <source>Using %1&apos;s microphone</source>
         <translation>Używany jest mikrofon %1</translation>
     </message>
     <message>
-        <location filename="../qml/components/MediaHandoffToggles.qml" line="99"/>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="101"/>
+        <source>Media only · App calls stay on phone</source>
+        <translation>Tylko multimedia · Połączenia w aplikacjach zostają na telefonie</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="102"/>
+        <source>Playing on phone and PC</source>
+        <translation>Odtwarzanie na telefonie i komputerze</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="103"/>
         <source>Playing %1&apos;s sound</source>
         <translation>Odtwarzanie dźwięku z %1</translation>
     </message>
     <message>
-        <location filename="../qml/components/MediaHandoffToggles.qml" line="101"/>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="105"/>
         <source>Ready to play calls</source>
         <translation>Gotowe do odtwarzania połączeń</translation>
     </message>
     <message>
-        <location filename="../qml/components/MediaHandoffToggles.qml" line="102"/>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="106"/>
         <source>Waiting for %1</source>
         <translation>Oczekiwanie na %1</translation>
     </message>
@@ -18197,13 +18217,13 @@ Wymagania
         <translation>Dotknij Start na %1, aby użyć mikrofonu telefonu.</translation>
     </message>
     <message>
-        <location filename="../qml/components/MediaHandoffToggles.qml" line="43"/>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="45"/>
         <location filename="rust_strings.h" line="937"/>
         <source>The microphone is turned off for this PC on %1.</source>
         <translation>Mikrofon telefonu jest wyłączony dla tego komputera na %1.</translation>
     </message>
     <message>
-        <location filename="../qml/components/MediaHandoffToggles.qml" line="42"/>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="44"/>
         <location filename="rust_strings.h" line="938"/>
         <source>Update NectarLink on %1 to use its microphone.</source>
         <translation>Zaktualizuj NectarLink na %1, aby użyć mikrofonu telefonu.</translation>
@@ -21285,7 +21305,7 @@ Wymagania
         <translation>Rozmawiaj przez ten komputer</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsCallsSection.qml" line="126"/>
+        <location filename="../qml/components/SettingsCallsSection.qml" line="124"/>
         <location filename="../qml/pages/SettingsPage.qml" line="133"/>
         <source>Contacts</source>
         <translation>Kontakty</translation>
@@ -21987,7 +22007,7 @@ Wymagania
     </message>
     <message>
         <location filename="../qml/components/HomeLayoutController.qml" line="291"/>
-        <location filename="../qml/components/MediaHandoffToggles.qml" line="70"/>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="72"/>
         <location filename="../qml/components/SettingsSoundSection.qml" line="208"/>
         <location filename="../qml/pages/SettingsPage.qml" line="196"/>
         <source>Phone as microphone</source>
@@ -22052,8 +22072,8 @@ Wymagania
         <translation>Na żywo z %1, z wyjściem do %2.</translation>
     </message>
     <message>
-        <location filename="../qml/components/MediaHandoffToggles.qml" line="51"/>
-        <location filename="../qml/components/MediaHandoffToggles.qml" line="97"/>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="53"/>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="99"/>
         <location filename="../qml/components/SettingsSoundSection.qml" line="215"/>
         <source>Tap Start on %1.</source>
         <translation>Dotknij przycisku Start na %1.</translation>
@@ -22069,7 +22089,7 @@ Wymagania
         <translation>Dźwięk trafia do %1. Aby używać go jako mikrofonu telefonu w innych aplikacjach, zainstaluj wirtualny kabel audio, np. VB-CABLE.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsCallsSection.qml" line="87"/>
+        <location filename="../qml/components/SettingsCallsSection.qml" line="85"/>
         <location filename="../qml/components/SettingsSoundSection.qml" line="224"/>
         <source>Output</source>
         <translation>Wyjście</translation>
@@ -22525,28 +22545,28 @@ Wymagania
         <translation>Uruchom kamerę telefonu</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsCallsSection.qml" line="50"/>
+        <location filename="../qml/components/SettingsCallsSection.qml" line="48"/>
         <source>Calls through this PC</source>
         <translation>Rozmowy przez ten komputer</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsCallsSection.qml" line="55"/>
+        <location filename="../qml/components/SettingsCallsSection.qml" line="53"/>
         <location filename="../qml/pages/SettingsPage.qml" line="418"/>
         <source>Microphone for calls</source>
         <translation>Mikrofon do rozmów</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsCallsSection.qml" line="59"/>
+        <location filename="../qml/components/SettingsCallsSection.qml" line="57"/>
         <source>Windows default</source>
         <translation>Domyślny w Windows</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsCallsSection.qml" line="61"/>
+        <location filename="../qml/components/SettingsCallsSection.qml" line="59"/>
         <source>Talking through this PC on a call records %1.</source>
         <translation>Podczas rozmowy przez ten komputer dźwięk nagrywa %1.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsCallsSection.qml" line="70"/>
+        <location filename="../qml/components/SettingsCallsSection.qml" line="68"/>
         <source>Microphone</source>
         <translation>Mikrofon telefonu</translation>
     </message>
@@ -23441,7 +23461,7 @@ Wymagania
         <translation>Połączenia lokalne przełączą się po ponownym uruchomieniu. Połączenia przez serwery pośredniczące przełączą się od razu, jeśli aplikacja została uruchomiona z wybranym interfejsem.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsCallsSection.qml" line="59"/>
+        <location filename="../qml/components/SettingsCallsSection.qml" line="57"/>
         <location filename="../qml/components/SettingsConnectionSection.qml" line="142"/>
         <location filename="../qml/pages/SettingsPage.qml" line="2234"/>
         <source>System default</source>
@@ -26374,28 +26394,28 @@ Wymagania
         <translation>Wybierz, gdzie zapisywać odebrane pliki</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsCallsSection.qml" line="130"/>
-        <location filename="../qml/components/SettingsCallsSection.qml" line="133"/>
+        <location filename="../qml/components/SettingsCallsSection.qml" line="128"/>
+        <location filename="../qml/components/SettingsCallsSection.qml" line="131"/>
         <source>Also use the Mac&apos;s Contacts</source>
         <translation>Używaj też kontaktów z Maca</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsCallsSection.qml" line="131"/>
+        <location filename="../qml/components/SettingsCallsSection.qml" line="129"/>
         <source>The phone&apos;s contacts are always used, as they are on the phone. This adds the people only this Mac knows, for names and pictures on calls and messages and for new-message suggestions. macOS asks once.</source>
         <translation>Kontakty z telefonu są zawsze używane tak, jak są na telefonie. To dodaje osoby znane tylko temu Macowi: ich imiona i zdjęcia przy rozmowach i wiadomościach oraz w podpowiedziach nowej wiadomości. macOS zapyta raz.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsCallsSection.qml" line="107"/>
+        <location filename="../qml/components/SettingsCallsSection.qml" line="105"/>
         <source>Test call audio</source>
         <translation>Przetestuj dźwięk rozmów</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsCallsSection.qml" line="108"/>
+        <location filename="../qml/components/SettingsCallsSection.qml" line="106"/>
         <source>Speak into this PC&apos;s microphone and hear it come back through your phone, with the levels and numbers a call would use. Works without a call.</source>
         <translation>Mów do mikrofonu tego komputera i posłuchaj, jak wraca przez telefon, z poziomami i liczbami, jakich użyłaby rozmowa. Działa bez rozmowy.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsCallsSection.qml" line="112"/>
+        <location filename="../qml/components/SettingsCallsSection.qml" line="110"/>
         <source>Test</source>
         <translation>Przetestuj</translation>
     </message>

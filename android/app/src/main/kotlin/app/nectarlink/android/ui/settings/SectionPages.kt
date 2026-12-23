@@ -43,6 +43,7 @@ import app.nectarlink.android.clipboard.PhoneClipboard
 import app.nectarlink.android.companion.PcCompanion
 import app.nectarlink.android.core.ReconnectPolicy
 import app.nectarlink.android.files.TransferNotifications
+import app.nectarlink.android.mirror.PhoneSoundPlayback
 import app.nectarlink.android.mirror.SoftKeyboardHider
 import app.nectarlink.android.notifications.BatteryLimits
 import app.nectarlink.android.photos.RecentPhotos
@@ -460,6 +461,17 @@ private fun SoundPage(env: SettingsEnv) {
             checked = env.pauseMediaOnPcSoundStop,
             onCheckedChange = env.onSetPauseMediaOnPcSoundStop,
         )
+        if (env.rowContext.phonePlayback) {
+            val context = LocalContext.current
+            val keepOnPhone by PhoneSoundPlayback.state(context).collectAsStateWithLifecycle()
+            SwitchRow(
+                key = SettingRow.KEEP_PHONE_SOUND.key,
+                title = stringResource(R.string.settings_phone_sound_keep_on_phone),
+                hint = stringResource(R.string.settings_phone_sound_keep_on_phone_hint),
+                checked = keepOnPhone,
+                onCheckedChange = { PhoneSoundPlayback.setKeepOnPhone(context, it) },
+            )
+        }
         // #321: more buffer survives a busy Wi-Fi, less is closer to live.
         SegmentRow(
             key = SettingRow.SOUND_BUFFER.key,

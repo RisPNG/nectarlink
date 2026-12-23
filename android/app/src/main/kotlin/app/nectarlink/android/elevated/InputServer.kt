@@ -47,8 +47,9 @@ internal const val COMPILE_APP_COMMAND = "cmd package compile -m speed-profile $
  * (see [AppDisplay]); a `K` line asks for a keyframe; closing the
  * connection closes the window.
  *
- * A first line of `A` streams the phone's sound instead, `A ROUTES …` separates
- * app playback into output slots, `CALL` carries the
+ * A first line of `A` streams the phone's sound instead, `A KEEP` copies it
+ * while it continues on the phone, `A ROUTES …` separates app playback into
+ * output slots, `CALL` carries the
  * call in progress both ways, `CALLCHECK` says whether this phone lets it
  * (see [CallAudio]), `APPS` lists launchable apps in secondary user profiles
  * (cloned/twin/work users), `MANAGE action package` does one thing a PC
@@ -1599,6 +1600,7 @@ object InputServer {
             if (first.startsWith("V ")) return appWindow(client, first, reader)
             if (first == "A") return streamDeviceAudio(client.getOutputStream())
             if (first.startsWith(RoutedAppAudio.COMMAND_PREFIX)) return RoutedAppAudio.stream(client, first)
+            if (first == DeviceAudioMix.COPY_COMMAND) return DeviceAudioMix.streamCopy(client)
             if (first == "CALL") return CallAudio.serve(client)
             if (first.startsWith("CALLAPP ")) {
                 return AppCallAudio.serve(client, first.removePrefix("CALLAPP ").toIntOrNull())

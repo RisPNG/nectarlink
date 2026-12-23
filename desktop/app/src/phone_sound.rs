@@ -55,6 +55,8 @@ struct Session {
     for_apps: bool,
     /// Explicit phone sound has played for this request or one it resumed.
     calls_armed: bool,
+    /// Capture mode reported by the phone, or empty for older phones.
+    capture: &'static str,
 }
 
 impl Session {
@@ -65,6 +67,7 @@ impl Session {
             phase: Phase::Asking,
             for_apps,
             calls_armed: !for_apps && previous.is_some_and(|session| session.calls_armed),
+            capture: "",
         }
     }
 
@@ -294,6 +297,15 @@ pub fn state(device: &DeviceId) -> &'static str {
 /// quietly, for app windows: turning it on here asks again).
 pub fn target() -> Option<DeviceId> {
     active().filter(|s| !s.waiting_quietly()).map(|session| session.device)
+}
+
+fn capture_for(session: Option<Session>, device: &DeviceId) -> &'static str {
+    session.filter(|s| s.device == *device && s.phase == Phase::Playing).map_or("", |s| s.capture)
+}
+
+/// The capture mode reported by this phone's current audio stream.
+pub fn capture(device: &DeviceId) -> &'static str {
+    capture_for(active(), device)
 }
 
 /// Starts or stops playing the selected phone's sound here.
@@ -635,6 +647,12 @@ impl MirrorSink for Sink {
         if !is_current(self.session) {
             return;
         }
+        let capture = match config.capture.as_deref() {
+            Some("copy") => "copy",
+            Some("media_only") => "media_only",
+            Some("device") => "device",
+            _ => "",
+        };
         // A new format: a new player (the old one ends when dropped).
         let player = match &self.audio_routes {
             #[cfg(any(windows, target_os = "linux"))]
@@ -665,6 +683,7 @@ impl MirrorSink for Sink {
                     s.request == self.session.request && matches!(s.phase, Phase::Asking | Phase::Playing)
                 }) {
                     s.phase = Phase::Playing;
+                    s.capture = capture;
                     s.calls_armed = !s.for_apps;
                     true
                 } else {
@@ -949,5 +968,16 @@ mod tests {
         assert!(start_problem(&Error::Denied, "GT Pro").contains("turned off"));
         assert!(start_problem(&Error::Unsupported, "GT Pro").contains("Update NectarLink on GT Pro"));
         assert!(start_problem(&Error::Offline, "GT Pro").contains("isn't connected"));
+    }
+
+    #[test]
+    fn capture_status_is_only_visible_for_the_playing_phone() {
+        let request = Session::ask(FIRST, false, None);
+        let playing = Session { phase: Phase::Playing, capture: "copy", ..request };
+        assert_eq!(capture_for(None, &FIRST), "");
+        assert_eq!(capture_for(Some(request), &FIRST), "");
+        assert_eq!(capture_for(Some(playing), &SECOND), "");
+        assert_eq!(capture_for(Some(playing), &FIRST), "copy");
+        assert_eq!(capture_for(Some(Session { capture: "", ..playing }), &FIRST), "");
     }
 }

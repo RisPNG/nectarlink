@@ -55,7 +55,8 @@ pub fn mirror_config_codec(codec: String, width: u32, height: u32, session: u32)
 /// The bytes of a config packet for 16-bit PCM sound.
 #[uniffi::export]
 pub fn mirror_audio_config(rate: u32, channels: u8) -> Vec<u8> {
-    core::MirrorAudioConfig { codec: core::MIRROR_PCM.into(), rate, channels, routes: None }.to_cbor()
+    core::MirrorAudioConfig { codec: core::MIRROR_PCM.into(), rate, channels, routes: None, capture: None }
+        .to_cbor()
 }
 
 /// The bytes of a config packet for separate sound-only capture.
@@ -66,8 +67,24 @@ pub fn mirror_routed_sound_config(rate: u32, channels: u8, nonce: u64, slots: Ve
         rate,
         channels,
         routes: Some(core::MirrorAudioRouteConfig { nonce, slots }),
+        capture: None,
     }
     .to_cbor()
+}
+
+/// The config packet for standalone phone sound, including the backend that started it.
+#[uniffi::export]
+pub fn mirror_sound_config(rate: u32, channels: u8, opus: bool, capture: String) -> Vec<u8> {
+    let capture = matches!(
+        capture.as_str(),
+        core::MIRROR_AUDIO_CAPTURE_COPY
+            | core::MIRROR_AUDIO_CAPTURE_MEDIA_ONLY
+            | core::MIRROR_AUDIO_CAPTURE_DEVICE
+    )
+    .then_some(capture);
+    let (codec, rate) =
+        if opus { (core::MIRROR_OPUS, core::MIRROR_OPUS_RATE) } else { (core::MIRROR_PCM, rate) };
+    core::MirrorAudioConfig { codec: codec.into(), rate, channels, routes: None, capture }.to_cbor()
 }
 
 /// The bytes of a config packet for Opus sound at 48 kHz, for a PC that
@@ -79,6 +96,7 @@ pub fn mirror_opus_config(channels: u8) -> Vec<u8> {
         rate: core::MIRROR_OPUS_RATE,
         channels,
         routes: None,
+        capture: None,
     }
     .to_cbor()
 }

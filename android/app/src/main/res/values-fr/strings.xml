@@ -441,6 +441,8 @@
     <string name="settings_volume_keys_control_pc_hint">Lorsque votre PC lit de la musique ou une vidéo, les boutons de volume du téléphone règlent le volume du PC.</string>
     <string name="settings_pause_media_on_pc_sound_stop">Mettre en pause quand le son s\'arrête sur le PC</string>
     <string name="settings_pause_media_on_pc_sound_stop_hint">Met en pause la lecture sur ce téléphone lorsque son son cesse d\'être diffusé sur le PC ou que la connexion est coupée, pour éviter qu\'il ne continue sur le haut-parleur du téléphone.</string>
+    <string name="settings_phone_sound_keep_on_phone">Garder le son sur le téléphone</string>
+    <string name="settings_phone_sound_keep_on_phone_hint">Au prochain partage du son du téléphone avec votre PC, le son des applis compatibles sera diffusé sur les deux appareils.</string>
     <string name="settings_pc_sound_buffer">Mémoire tampon du son PC</string>
     <string name="settings_pc_sound_buffer_hint">Si le son du PC saccade sur un Wi-Fi chargé, une mémoire tampon plus grande le fluidifie, avec un léger décalage supplémentaire.</string>
     <string name="settings_buffer_low">Faible</string>

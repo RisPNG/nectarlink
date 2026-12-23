@@ -95,6 +95,7 @@ ListModel {
     function phoneSoundOutputs() { return "[]" }
     function phoneAppRoutingAvailable(device) { return false }
     function phoneAppOutputLimit() { return 8 }
+    function phoneSoundCapture(device) { return "" }
     function setPlayOnPhone(on) { lastPlayOnPhone = on }
     function setPhoneSound(device, on) { lastPhoneSound = { device: device, on: on } }
     function setPhoneSoundVolume(level, done) {}

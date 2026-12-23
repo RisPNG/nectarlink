@@ -385,6 +385,7 @@ mod built {
                 notification_volume: None,
                 alarm_volume: None,
                 auto_brightness: None,
+                keep_sound_on_phone: None,
             },
         )]);
         let pixel = DeviceLists {

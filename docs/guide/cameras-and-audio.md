@@ -119,7 +119,7 @@ To hear what your phone plays (music, videos, app sounds) through your PC's spea
 
 - On Windows and Linux, **Phone sound output** lets you pick an output such as speakers or headphones before or during playback. NectarLink remembers the choice and uses it for mirroring too. Choose **System default** to follow your desktop's default. NectarLink also uses the default if it cannot open your chosen device.
 - If several phones are connected, select the phone’s tab on Home first. The toggle shows and controls that phone’s sound. Turning it on for another phone stops the previous phone’s sound.
-- With `Elevated` it starts right away. Otherwise your phone asks first, as it does for mirroring: tap the notification, then allow it. Android's prompt talks about sharing your screen, but only the sound goes to the PC.
+- With `Elevated` and the default playback setting, sharing usually starts right away. Otherwise your phone asks first, as it does for mirroring: tap the notification, then allow it. Android's prompt talks about sharing your screen, but only the sound goes to the PC.
 - It's the same sound mirroring sends: on Android 10 and newer, apps that allow their audio to be captured (most media and games). Calls aren't included.
 - The sound goes compressed (Opus), about 16 KB/s instead of 190 KB/s, when both apps are 0.1.7 or later and the phone runs Android 10 or later. That keeps it smooth over a slow connection or the relay. With an older app on either side, it goes uncompressed as before.
 - On Linux, the PC plays it with `pacat`, `pw-play` or `aplay` (in `pulseaudio-utils`, `pipewire-bin` or `alsa-utils`). With none of them, the PC says so and stops, rather than leave the phone sharing into nothing.
@@ -138,6 +138,11 @@ Overrides are saved for each phone. They apply to sound sharing on Android 13 or
 On Linux, named outputs need PulseAudio with `pactl` and `pacat`, or PipeWire with `wpctl` and `pw-play`. Linux systems with only ALSA can use **System default**.
 
 Android determines which sounds each app exposes to capture. Apps that share an Android user ID cannot have independent outputs. WhatsApp voice follows its app override when Android can capture it. The phone's native calls have their own playback controls when available.
+To hear playback on both devices, turn on **Keep sound playing on the phone** in **Phone controls** on the PC's Home screen. The same setting is available under **Settings › Sound and media** in NectarLink on your phone. Restart **Phone sound on this PC** if it was already on.
+
+On compatible Android 13 or newer phones, the Elevated helper can also copy eligible app calls while their sound continues playing on the phone. The calling app still uses the phone's microphone. If the helper can't start a playback copy, Android 10 or newer can share eligible media after you allow capture on the phone. Some apps prevent their playback from being copied.
+
+The PC's **Phone sound on this PC** row shows the active playback mode. **Playing on phone and PC** means the Elevated copy is active. **Media only · App calls stay on phone** means Android is sharing eligible media. To retry an app call in that case, check that Elevated is on and restart **Phone sound on this PC**. For PC-only WhatsApp playback, turn off **Keep sound playing on the phone** before restarting sharing. If the Elevated copy is active and you hear sound only on the phone, check **Phone sound volume** and select your speakers or headphones directly under **Phone sound output**.
 
 ### 4. Phone as Microphone
 
