@@ -65,6 +65,10 @@ class SoundCapture(
 
     private val endPauseGate = PhoneSoundPause.EndPauseGate()
 
+    /** Whether restoring speaker volume after stopping this capture should wait for media pause (#1445). */
+    internal val shouldDelayUnmute: Boolean
+        get() = endPauseGate.shouldDelayUnmute
+
     /** Runs the one-shot pause-on-stop check for this capture session. */
     internal fun runEndPauseOnce(pause: () -> Boolean): Boolean = endPauseGate.runOnce(pause)
 
