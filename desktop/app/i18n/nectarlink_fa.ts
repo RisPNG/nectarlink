@@ -25424,6 +25424,11 @@ What it needs
         <source>Remove from list</source>
         <translation>حذف از فهرست</translation>
     </message>
+    <message>
+        <location filename="../qml/components/SettingsUpdatesSection.qml" line="83"/>
+        <source>Checks %1 for updates and tells your phone.</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>SettingsSearch</name>
@@ -27894,6 +27899,11 @@ What it needs
         <location filename="rust_strings.h" line="1439"/>
         <source>Your phone reconnects on its own.</source>
         <translation>گوشی‌تان خودش دوباره وصل می‌شود.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1276"/>
+        <source>No newer package is available for this installation.</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
