@@ -77,6 +77,7 @@ pub(super) fn may_try_now(version: &str) -> bool {
 
 /// Whether the task was asked for an update that didn't install: "Update"
 /// then asks for an administrator instead of handing it over again.
+#[cfg_attr(target_os = "linux", allow(dead_code))]
 pub(super) fn task_failed() -> bool {
     read(&core_host::host().data_dir).is_some()
 }
