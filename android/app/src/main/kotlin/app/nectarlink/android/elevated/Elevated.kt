@@ -2152,7 +2152,7 @@ object Elevated {
     /** Opens an app's voice chat ([AppCallAudio]) for the app running as [uid], through the helper. */
     fun openAppCallAudio(uid: Int): ElevatedCallAudioStream? {
         callAudioEnded.set(null)
-        return askCallAudio("CALLAPP $uid")?.let(::SocketCallAudioStream)
+        return askAudio("CALLAPP $uid")?.let(::SocketCallAudioStream)
     }
 
     /**
