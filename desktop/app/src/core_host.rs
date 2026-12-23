@@ -848,6 +848,7 @@ const FOLLOWERS: &[Follower] = &[
     ("contacts_backup", crate::contacts_backup::on_event),
     ("folder_sync", crate::folder_sync::on_event),
     ("continuity_camera", crate::continuity_camera::on_event),
+    ("phone_sound", crate::phone_sound::on_event),
     ("calls", crate::calls::on_event),
     ("messages", crate::messages::on_event),
     ("phone_picker", crate::phone_picker::on_event),
