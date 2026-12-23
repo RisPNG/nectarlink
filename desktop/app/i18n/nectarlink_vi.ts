@@ -27535,7 +27535,7 @@ Nó cần gì
     <message>
         <location filename="../qml/components/SettingsUpdatesSection.qml" line="83"/>
         <source>Checks %1 for updates and tells your phone.</source>
-        <translation type="unfinished"></translation>
+        <translation>Kiểm tra bản cập nhật tại %1 và báo cho điện thoại của bạn.</translation>
     </message>
 </context>
 <context>
@@ -29782,6 +29782,11 @@ Nó cần gì
         <location filename="rust_strings.h" line="1325"/>
         <source>There&apos;s no update to install.</source>
         <translation>Không có bản cập nhật nào để cài đặt.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1276"/>
+        <source>No newer package is available for this installation.</source>
+        <translation>Không có gói mới hơn cho bản cài đặt này.</translation>
     </message>
 </context>
 <context>

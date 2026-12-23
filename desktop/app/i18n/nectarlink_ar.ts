@@ -27439,7 +27439,7 @@ What it needs
     <message>
         <location filename="../qml/components/SettingsUpdatesSection.qml" line="83"/>
         <source>Checks %1 for updates and tells your phone.</source>
-        <translation type="unfinished"></translation>
+        <translation>يبحث عن التحديثات في %1 ويخبر هاتفك.</translation>
     </message>
 </context>
 <context>
@@ -29689,6 +29689,11 @@ What it needs
         <location filename="rust_strings.h" line="1325"/>
         <source>There&apos;s no update to install.</source>
         <translation>لا يوجد تحديث للتثبيت.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1276"/>
+        <source>No newer package is available for this installation.</source>
+        <translation>لا توجد حزمة أحدث متاحة لهذا التثبيت.</translation>
     </message>
 </context>
 <context>

@@ -27623,7 +27623,7 @@ Qué necesitas
     <message>
         <location filename="../qml/components/SettingsUpdatesSection.qml" line="83"/>
         <source>Checks %1 for updates and tells your phone.</source>
-        <translation type="unfinished"></translation>
+        <translation>Busca actualizaciones en %1 y avisa a tu teléfono.</translation>
     </message>
 </context>
 <context>
@@ -29873,6 +29873,11 @@ Qué necesitas
         <location filename="rust_strings.h" line="1325"/>
         <source>There&apos;s no update to install.</source>
         <translation>No hay ninguna actualización para instalar.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1276"/>
+        <source>No newer package is available for this installation.</source>
+        <translation>No hay un paquete más nuevo para esta instalación.</translation>
     </message>
 </context>
 <context>
