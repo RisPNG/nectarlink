@@ -2401,17 +2401,17 @@
     <message>
         <location filename="../qml/components/CallOutputSheet.qml" line="8"/>
         <source>Output for calls</source>
-        <translation type="unfinished"></translation>
+        <translation>خروجی تماس‌ها</translation>
     </message>
     <message>
         <location filename="../qml/components/CallOutputSheet.qml" line="10"/>
         <source>System default</source>
-        <translation type="unfinished">پیش‌فرض سیستم</translation>
+        <translation>پیش‌فرض سیستم</translation>
     </message>
     <message>
         <location filename="../qml/components/CallOutputSheet.qml" line="43"/>
         <source>Close</source>
-        <translation type="unfinished">بستن</translation>
+        <translation>بستن</translation>
     </message>
 </context>
 <context>
@@ -2419,12 +2419,12 @@
     <message>
         <location filename="../qml/components/CallVolumeSlider.qml" line="7"/>
         <source>Call volume</source>
-        <translation type="unfinished"></translation>
+        <translation>صدای تماس</translation>
     </message>
     <message>
         <location filename="../qml/components/CallVolumeSlider.qml" line="8"/>
         <source>%1%</source>
-        <translation type="unfinished">%L1٪</translation>
+        <translation>%1٪</translation>
     </message>
 </context>
 <context>
