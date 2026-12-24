@@ -10078,12 +10078,12 @@ What it needs
     <message>
         <location filename="../qml/components/HomePhoneControlsCard.qml" line="271"/>
         <source>Keep sound playing on the phone</source>
-        <translation type="unfinished"></translation>
+        <translation>پخش صدا روی تلفن ادامه داشته باشد</translation>
     </message>
     <message>
         <location filename="../qml/components/HomePhoneControlsCard.qml" line="273"/>
         <source>Applies to the next session</source>
-        <translation type="unfinished"></translation>
+        <translation>از نشست بعدی اعمال می‌شود</translation>
     </message>
     <message>
         <location filename="../qml/components/HomePhoneControlsCard.qml" line="316"/>
@@ -12067,12 +12067,12 @@ What it needs
     <message>
         <location filename="../qml/components/MediaHandoffToggles.qml" line="101"/>
         <source>Media only · App calls stay on phone</source>
-        <translation type="unfinished"></translation>
+        <translation>فقط رسانه · تماس‌های برنامه‌ها روی تلفن می‌ماند</translation>
     </message>
     <message>
         <location filename="../qml/components/MediaHandoffToggles.qml" line="102"/>
         <source>Playing on phone and PC</source>
-        <translation type="unfinished"></translation>
+        <translation>در حال پخش روی تلفن و کامپیوتر</translation>
     </message>
     <message>
         <location filename="../qml/components/MediaHandoffToggles.qml" line="103"/>
