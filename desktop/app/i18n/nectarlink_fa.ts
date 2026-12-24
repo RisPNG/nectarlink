@@ -10080,7 +10080,7 @@ What it needs
         <location filename="../qml/components/HomePhoneControlsCard.qml" line="241"/>
         <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="67"/>
         <source>Phone sound output</source>
-        <translation type="unfinished"></translation>
+        <translation>خروجی صدای تلفن</translation>
     </message>
     <message>
         <location filename="../qml/components/HomePhoneControlsCard.qml" line="278"/>
@@ -10651,69 +10651,69 @@ What it needs
         <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="86"/>
         <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="210"/>
         <source>System default</source>
-        <translation type="unfinished">پیش‌فرض سیستم</translation>
+        <translation>پیش‌فرض سیستم</translation>
     </message>
     <message>
         <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="59"/>
         <source>Unavailable output</source>
-        <translation type="unfinished"></translation>
+        <translation>خروجی در دسترس نیست</translation>
     </message>
     <message>
         <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="68"/>
         <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="82"/>
         <source>App outputs</source>
-        <translation type="unfinished"></translation>
+        <translation>خروجی برنامه‌ها</translation>
     </message>
     <message>
         <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="113"/>
         <source>Restart Phone sound on this PC after adding or removing an app output.</source>
-        <translation type="unfinished"></translation>
+        <translation>پس از افزودن یا برداشتن خروجی یک برنامه، «صدای تلفن روی این کامپیوتر» را دوباره روشن کنید.</translation>
     </message>
     <message>
         <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="135"/>
         <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="140"/>
         <source>Search apps</source>
-        <translation type="unfinished">جستجوی برنامه‌ها</translation>
+        <translation>جستجوی برنامه‌ها</translation>
     </message>
     <message>
         <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="151"/>
         <source>App outputs require an updated Android app and Elevated mode.</source>
-        <translation type="unfinished"></translation>
+        <translation>خروجی برنامه‌ها به برنامهٔ Android به‌روز و حالت Elevated نیاز دارد.</translation>
     </message>
     <message>
         <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="154"/>
         <source>No apps match.</source>
-        <translation type="unfinished">برنامه‌ای پیدا نشد.</translation>
+        <translation>برنامه‌ای پیدا نشد.</translation>
     </message>
     <message>
         <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="155"/>
         <source>Getting the phone&apos;s apps…</source>
-        <translation type="unfinished">در حال گرفتن برنامه‌های گوشی…</translation>
+        <translation>در حال گرفتن برنامه‌های تلفن…</translation>
     </message>
     <message>
         <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="160"/>
         <source>Try again</source>
-        <translation type="unfinished">تلاش دوباره</translation>
+        <translation>تلاش دوباره</translation>
     </message>
     <message>
         <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="206"/>
         <source>The selected output is unavailable. This app will use the phone sound output.</source>
-        <translation type="unfinished"></translation>
+        <translation>خروجی انتخاب‌شده در دسترس نیست. این برنامه از خروجی صدای تلفن استفاده می‌کند.</translation>
     </message>
     <message>
         <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="209"/>
         <source>Use phone sound output</source>
-        <translation type="unfinished"></translation>
+        <translation>استفاده از خروجی صدای تلفن</translation>
     </message>
     <message>
         <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="239"/>
         <source>You can set outputs for up to %1 apps per phone. Clear one before adding another.</source>
-        <translation type="unfinished"></translation>
+        <translation>برای هر تلفن می‌توانید خروجی حداکثر %1 برنامه را تعیین کنید. پیش از افزودن برنامهٔ دیگر، یکی را پاک کنید.</translation>
     </message>
     <message>
         <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="253"/>
         <source>Close</source>
-        <translation type="unfinished">بستن</translation>
+        <translation>بستن</translation>
     </message>
 </context>
 <context>
@@ -16757,12 +16757,12 @@ What it needs
     <message>
         <location filename="rust_strings.h" line="968"/>
         <source>Check your app audio outputs and try again.</source>
-        <translation type="unfinished"></translation>
+        <translation>خروجی‌های صدای برنامه‌ها را بررسی کنید و دوباره تلاش کنید.</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="969"/>
         <source>Couldn&apos;t start app audio outputs. Check that NectarLink is Elevated on the phone, then try again.</source>
-        <translation type="unfinished"></translation>
+        <translation>خروجی صدای برنامه‌ها شروع نشد. بررسی کنید که NectarLink روی تلفن در حالت Elevated باشد، سپس دوباره تلاش کنید.</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="970"/>
@@ -16787,7 +16787,7 @@ What it needs
     <message>
         <location filename="rust_strings.h" line="974"/>
         <source>Update NectarLink on %1 and turn on Elevated mode to use app audio outputs.</source>
-        <translation type="unfinished"></translation>
+        <translation>برای استفاده از خروجی صدای برنامه‌ها، NectarLink را روی %1 به‌روز کنید و حالت Elevated را روشن کنید.</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="975"/>
