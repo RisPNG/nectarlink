@@ -2331,6 +2331,8 @@
     <string name="backup_pc_toggle_hint">به‌طور پیش‌فرض خاموش است. به این کامپیوتر اجازه می‌دهد نسخه‌ای رمزنگاری‌شده از پیامک‌ها، پیام‌های تصویری و سابقه تماس‌هایتان نگه دارد. فقط می‌خواند: چیزی روی این گوشی عوض نمی‌شود.</string>
     <string name="backup_contacts_pc_toggle">پشتیبان‌گیری از مخاطبین روی این کامپیوتر</string>
     <string name="backup_contacts_pc_toggle_hint">به‌طور پیش‌فرض خاموش است. به این کامپیوتر اجازه می‌دهد مخاطبینتان را در یک فایل vCard نگه دارد که رمزنگاری نشده است. فقط می‌خواند: چیزی روی این گوشی عوض نمی‌شود.</string>
+    <string name="settings_phone_sound_keep_on_phone">پخش صدا روی تلفن ادامه داشته باشد</string>
+    <string name="settings_phone_sound_keep_on_phone_hint">دفعهٔ بعد که صدای تلفن را با کامپیوتر هم‌رسانی می‌کنید، صدای برنامه‌های پشتیبانی‌شده روی هر دو دستگاه پخش می‌شود.</string>
     <!-- Copying the settings to another phone (#1709). -->
     <string name="settings_file_title">فایل تنظیمات</string>
     <string name="settings_export">خروجی گرفتن از تنظیمات</string>
