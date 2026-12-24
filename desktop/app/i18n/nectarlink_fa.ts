@@ -26340,7 +26340,7 @@ What it needs
     <message>
         <location filename="../qml/components/SettingsUpdatesSection.qml" line="85"/>
         <source>Checks %1 for updates and tells your phone.</source>
-        <translation type="unfinished"></translation>
+        <translation>%1 را برای به‌روزرسانی بررسی می‌کند و به تلفن شما خبر می‌دهد.</translation>
     </message>
     <message>
         <location filename="../qml/components/SettingsUpdatesSection.qml" line="101"/>
@@ -30537,7 +30537,7 @@ What it needs
     <message>
         <location filename="rust_strings.h" line="1413"/>
         <source>No newer package is available for this installation.</source>
-        <translation type="unfinished"></translation>
+        <translation>بستهٔ تازه‌تری برای این نصب در دسترس نیست.</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="1414"/>
