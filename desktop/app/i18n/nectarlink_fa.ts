@@ -2460,7 +2460,7 @@
     <message>
         <location filename="rust_strings.h" line="135"/>
         <source>The PC couldn&apos;t play the call.</source>
-        <translation type="unfinished"></translation>
+        <translation>کامپیوتر نتوانست تماس را پخش کند.</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="136"/>
@@ -12067,12 +12067,12 @@ What it needs
     <message>
         <location filename="../qml/components/MediaHandoffToggles.qml" line="101"/>
         <source>Ready to play calls</source>
-        <translation type="unfinished"></translation>
+        <translation>آمادهٔ پخش تماس‌ها</translation>
     </message>
     <message>
         <location filename="../qml/components/MediaHandoffToggles.qml" line="102"/>
         <source>Waiting for %1</source>
-        <translation type="unfinished">در انتظار %1</translation>
+        <translation>در انتظار %1</translation>
     </message>
 </context>
 <context>
