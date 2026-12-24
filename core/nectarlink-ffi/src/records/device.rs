@@ -171,6 +171,8 @@ pub struct LocalSendPeer {
 pub enum PairingFailure {
     Rejected,
     Declined,
+    /// Cancelled on the other device, or its pairing screen closed.
+    Cancelled,
     Expired,
     Unreachable,
     /// Reached, but not on its pairing screen.
@@ -444,6 +446,18 @@ pub struct PointerScreen {
     pub height: u32,
     /// Pixels per count.
     pub scale: f32,
+}
+
+/// The answer to `pointer_enter`.
+#[derive(Debug, Clone, Copy, PartialEq, uniffi::Enum)]
+pub enum PointerEntry {
+    Entered {
+        screen: PointerScreen,
+    },
+    /// The phone asks before it shares its screen, and doesn't share it with that PC now.
+    AsksFirst,
+    /// No pointer can be shown now (no Elevated).
+    Unable,
 }
 
 /// Where the pointer the PC's mouse moves is, in pixels.

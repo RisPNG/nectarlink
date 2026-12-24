@@ -98,7 +98,7 @@ internal object TransferNotifications {
     }
 
     /** A transfer notification's stage, as far as its look goes. */
-    internal enum class Stage { RUNNING, WAITING, PAUSED }
+    internal enum class Stage { RUNNING, PREPARING, WAITING, PAUSED }
 
     /** What a transfer's notification last showed, and when. */
     internal data class Posted(val atMs: Long, val stage: Stage, val percent: Int)
@@ -118,7 +118,7 @@ internal object TransferNotifications {
      */
     internal fun progressDue(last: Posted?, stage: Stage, percent: Int, nowMs: Long): Boolean {
         if (last == null || last.stage != stage) return true
-        if (stage != Stage.RUNNING) return last.percent != percent
+        if (stage != Stage.RUNNING && stage != Stage.PREPARING) return last.percent != percent
         val since = nowMs - last.atMs
         return since >= if (percent != last.percent) PROGRESS_EVERY_MS else PROGRESS_IDLE_EVERY_MS
     }
@@ -154,27 +154,33 @@ internal object TransferNotifications {
         val percent = if (transfer.total == 0uL) {
             if (status is TransferStatus.Paused) 0 else 100
         } else {
-            (transfer.done.toDouble() / transfer.total.toDouble() * 100).toInt().coerceIn(0, 100)
+            ((transfer.reading ?: transfer.done).toDouble() / transfer.total.toDouble() * 100).toInt().coerceIn(0, 100)
         }
         val now = android.os.SystemClock.elapsedRealtime()
         val stage = when (status) {
             is TransferStatus.Running -> Stage.RUNNING
-            is TransferStatus.Waiting -> Stage.WAITING
+            is TransferStatus.Waiting -> if (transfer.reading != null) Stage.PREPARING else Stage.WAITING
             else -> Stage.PAUSED
         }
         if (!progressDue(lastPosted[transfer.id], stage, percent, now)) return
         lastPosted[transfer.id] = Posted(now, stage, percent)
         val incoming = transfer.direction == TransferDirection.INCOMING
         val sizeProgress = if (transfer.total > 0uL) {
-            "${android.text.format.Formatter.formatShortFileSize(context, transfer.done.toLong())} / ${android.text.format.Formatter.formatShortFileSize(context, transfer.total.toLong())}"
+            "${FileSizes.short(context, transfer.done.toLong())} / ${FileSizes.short(context, transfer.total.toLong())}"
         } else {
             ""
         }
+        val preparing = transfer.reading
         val text = when {
             status is TransferStatus.Paused -> context.getString(
                 R.string.transfer_paused_progress,
-                android.text.format.Formatter.formatShortFileSize(context, transfer.done.toLong()),
-                android.text.format.Formatter.formatShortFileSize(context, transfer.total.toLong()),
+                FileSizes.short(context, transfer.done.toLong()),
+                FileSizes.short(context, transfer.total.toLong()),
+            )
+            preparing != null -> context.getString(
+                R.string.transfer_preparing,
+                FileSizes.short(context, preparing.toLong()),
+                FileSizes.short(context, transfer.total.toLong()),
             )
             status is TransferStatus.Waiting -> context.getString(R.string.transfer_waiting, pcName)
             incoming -> listOf(context.getString(R.string.transfer_receiving, pcName), sizeProgress).filter { it.isNotEmpty() }.joinToString(" · ")
@@ -197,7 +203,7 @@ internal object TransferNotifications {
             .setContentTitle(title(context, transfer))
             .setContentText(text)
             .setSubText(if (status is TransferStatus.Running && transfer.total > 0uL) "$percent%" else pcName)
-            .setProgress(100, percent, status is TransferStatus.Waiting)
+            .setProgress(100, percent, stage == Stage.WAITING)
             .setContentIntent(openApp)
             .setOngoing(status !is TransferStatus.Paused)
             .setOnlyAlertOnce(true)
@@ -405,6 +411,8 @@ internal object TransferNotifications {
             "unreachable" -> context.getString(R.string.transfer_unreachable, pcName)
             "noSpace" -> context.getString(R.string.transfer_no_space)
             "integrity" -> context.getString(R.string.transfer_failed_integrity)
+            "shareAgain" -> context.getString(R.string.transfer_share_again)
+            "noSpaceToWait" -> context.getString(R.string.transfer_no_space_to_wait)
             else -> context.getString(R.string.transfer_failed)
         }
         val notification = NotificationCompat.Builder(context, CHANNEL_RECEIVED)

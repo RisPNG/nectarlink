@@ -163,11 +163,17 @@ pub(super) fn hash_path(path: &Path, threads: usize) -> std::io::Result<(u64, St
 pub(super) struct HashStop {
     pub(super) cancel: CancellationToken,
     pub(super) shutdown: CancellationToken,
+    /// How many bytes were read so far, for the ones waiting.
+    pub(super) read: Arc<std::sync::atomic::AtomicU64>,
 }
 
 impl HashStop {
     pub(super) fn is_stopped(&self) -> bool {
         self.cancel.is_cancelled() || self.shutdown.is_cancelled()
+    }
+
+    fn note_read(&self, bytes: u64) {
+        self.read.fetch_add(bytes, std::sync::atomic::Ordering::Relaxed);
     }
 }
 
@@ -263,6 +269,9 @@ fn hash_range(
         let n = buf.len().min(usize::try_from(len).unwrap_or(usize::MAX));
         read_exact_at(file, &mut buf[..n], offset)?;
         hasher.update(&buf[..n]);
+        if let Some(stop) = stop {
+            stop.note_read(n as u64);
+        }
         offset += n as u64;
         len -= n as u64;
     }
@@ -277,22 +286,32 @@ pub(super) fn hash_queued(
     specs: &[crate::QueuedFileSpec],
     platform: &dyn crate::Platform,
 ) -> std::result::Result<Vec<(u64, String)>, String> {
-    hash_queued_cancellable(specs, platform, None)
+    hash_queued_cancellable(specs, &[], platform, None)
 }
 
+/// `open`: the specs' files that are read from what's open, by index.
 pub(super) fn hash_queued_cancellable(
     specs: &[crate::QueuedFileSpec],
+    open: &[OpenSource],
     platform: &dyn crate::Platform,
     stop: Option<&HashStop>,
 ) -> std::result::Result<Vec<(u64, String)>, String> {
-    let one = |spec: &crate::QueuedFileSpec, threads: usize| -> std::result::Result<(u64, String), String> {
+    let one = |i: usize, threads: usize| -> std::result::Result<(u64, String), String> {
+        let spec = &specs[i];
         if stop.is_some_and(HashStop::is_stopped) {
             return Err("Transfer cancelled".into());
         }
         if spec.has_lasting_digest()
             && let Some(digest) = &spec.blake3
         {
+            if let Some(stop) = stop {
+                stop.note_read(spec.size);
+            }
             return Ok((spec.size, digest.clone()));
+        }
+        if let Some(Some(file)) = open.get(i) {
+            return hash_file_with_stop(file, None, threads, stop)
+                .map_err(|_| format!("Cannot read source file: {}", spec.name));
         }
         if let Some(uri) = spec.uri.as_deref() {
             let file = platform
@@ -308,7 +327,7 @@ pub(super) fn hash_queued_cancellable(
     };
     let threads = hash_threads();
     if specs.len() <= 1 || threads < 2 {
-        return specs.iter().map(|spec| one(spec, threads)).collect();
+        return (0..specs.len()).map(|i| one(i, threads)).collect();
     }
     let next = std::sync::atomic::AtomicUsize::new(0);
     type Hashed = std::result::Result<(u64, String), String>;
@@ -322,8 +341,8 @@ pub(super) fn hash_queued_cancellable(
                         break;
                     }
                     let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                    let Some(spec) = specs.get(i) else { break };
-                    *results[i].lock().unwrap_or_else(|e| e.into_inner()) = Some(one(spec, 1));
+                    let Some(result) = results.get(i) else { break };
+                    *result.lock().unwrap_or_else(|e| e.into_inner()) = Some(one(i, 1));
                 }
             });
         }
@@ -573,28 +592,30 @@ async fn receive(shared: Arc<Shared>, peer: DeviceId, mut send: SendStream, mut 
     // What's still to come has to fit on the drive actually holding it (and the
     // destination drive as well when staging fell back to `data_dir/incoming`).
     // The sender reads Busy as "not enough space" (TransferFailure::NoSpace).
-    let to_come = offer
-        .total_size()
-        .saturating_sub(have.iter().sum())
-        .saturating_add(room_to_copy_out(&offer.files, cfg!(target_os = "android")));
+    let to_come = offer.total_size().saturating_sub(have.iter().sum()).saturating_add(room_to_copy_out(
+        &offer.files,
+        shared.copied_on_from.as_ref() == Some(&save_to)
+                // The app's own folder and Downloads are one storage there, and the save is a copy.
+                || (cfg!(target_os = "android") && !staging.on_destination),
+    ));
     let has_room = {
         let (dir, save, on_dest) = (dir.clone(), save_to.clone(), staging.on_destination);
         let shared = shared.clone();
         tokio::task::spawn_blocking(move || {
-            let has_room = || {
+            let has_room = |more: u64| {
                 let s_free = free_space(&dir);
                 let d_free = if on_dest { s_free } else { free_space(&save) };
-                has_space_for_incoming(s_free, d_free, on_dest, to_come)
+                has_space_once_freed(s_free, d_free, on_dest, to_come, more)
             };
-            if !has_room()
+            if !has_room(0)
                 && let Some(root) = dir.parent().and_then(Path::parent)
             {
                 let in_use = |peer: &str, id: &str| {
                     peer.parse::<DeviceId>().is_ok_and(|peer| shared.is_receiving(&peer, id))
                 };
-                make_room(root, in_use, has_room);
+                make_room(root, &peer, in_use, has_room);
             }
-            has_room()
+            has_room(0)
         })
         .await
         .unwrap_or(true)
@@ -647,6 +668,7 @@ async fn receive(shared: Arc<Shared>, peer: DeviceId, mut send: SendStream, mut 
         files: offer.files.len(),
         total: offer.total_size(),
         done: have.iter().sum(),
+        reading: None,
         state: TransferState::Running,
         recording: offer.recording,
         markers: offer.markers.clone(),
@@ -758,6 +780,18 @@ async fn receive(shared: Arc<Shared>, peer: DeviceId, mut send: SendStream, mut 
             state
         }
     };
+    if state == TransferState::Paused
+        && let Some(session) = shared.session(&peer)
+        && let Ok(env) = Envelope::new(
+            types::FILES_PAUSED,
+            &FilesPaused { id: offer.id.clone(), have: reporter.transfer.done },
+        )
+    {
+        // An older sender ignores it.
+        shared.runtime.spawn(async move {
+            let _ = session.send(env).await;
+        });
+    }
     if matches!(state, TransferState::Paused | TransferState::Waiting) {
         // Shown first: a cancel from here on is reported after it, below or
         // by the cancel itself.
@@ -834,7 +868,7 @@ pub(super) fn read_ahead(
 /// Fills `block` from `at`, whatever the file's position is. Handles from
 /// `try_clone` share one position, and a reader from an attempt that just ended
 /// can still be going: moving it under the next one would send the wrong bytes.
-fn read_exact_at(file: &std::fs::File, block: &mut [u8], at: u64) -> std::io::Result<()> {
+pub(super) fn read_exact_at(file: &std::fs::File, block: &mut [u8], at: u64) -> std::io::Result<()> {
     #[cfg(unix)]
     {
         std::os::unix::fs::FileExt::read_exact_at(file, block, at)

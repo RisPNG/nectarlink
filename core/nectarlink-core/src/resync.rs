@@ -85,6 +85,17 @@ impl LatestState {
             .cloned()
     }
 
+    /// How an outgoing transfer was last shown, if that was paused.
+    pub(crate) fn paused_outgoing(&self, id: &str) -> Option<Transfer> {
+        self.transfers
+            .get(id)
+            .filter(|t| {
+                t.direction == crate::transfer::Direction::Outgoing
+                    && t.state == crate::transfer::TransferState::Paused
+            })
+            .cloned()
+    }
+
     /// The latest of each, as events.
     pub(crate) fn snapshot(&self) -> Vec<NodeEvent> {
         let mut out: Vec<NodeEvent> = self.transfers.values().cloned().map(NodeEvent::Transfer).collect();
@@ -191,6 +202,7 @@ mod tests {
             files: 1,
             total: 10,
             done: 0,
+            reading: None,
             state,
             recording: false,
             markers: Vec::new(),

@@ -76,6 +76,8 @@ pub enum PairingFailure {
     Rejected,
     /// The user (on either device) declined.
     Declined,
+    /// It was cancelled on the other device, or its pairing screen closed.
+    Cancelled,
     /// Pairing mode expired before anyone connected.
     Expired,
     /// The other device couldn't be reached.
@@ -88,8 +90,8 @@ pub enum PairingFailure {
 }
 
 /// Why the other device couldn't be reached to pair
-/// ([`PairingFailure::Unreachable`]), as far as this device can tell. Only
-/// for what the user is told; it's not counted or sent anywhere.
+/// ([`PairingFailure::Unreachable`]), as far as this device can tell: for what
+/// the user is told, and the daily count says which of the four it was.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PairingUnreached {
     /// This device is on no network the other one could be on: none at all,
@@ -246,7 +248,8 @@ pub enum NodeEvent {
         on: bool,
     },
     /// A phone says something about a mirroring shown here (`mirror.notice`),
-    /// by code (`mirror::NOTICE_*`).
+    /// by code (`mirror::NOTICE_*`), or this side does that the connection went
+    /// (`MIRROR_CONNECTION_LOST`); `Mirroring` with `on: false` follows that one.
     MirrorNotice {
         device: DeviceId,
         session: u32,

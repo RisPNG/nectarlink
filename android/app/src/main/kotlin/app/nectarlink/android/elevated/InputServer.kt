@@ -32,11 +32,13 @@ internal const val COMPILE_APP_COMMAND = "cmd package compile -m speed-profile $
  * the helper was started with ([HelperProof], [HelperDoor]). One started over
  * USB ends when the app's connection does; one started with [STAY] waits for
  * the app to come back, and ends when it's told to ([QUIT]), after an hour
- * without the app ([AppAbsence]) or once NectarLink's APK is gone.
+ * without the app, or minutes when it never came ([AppAbsence]), or once
+ * NectarLink's APK is gone.
  *
  * Lines from the app, positions in pixels:
  *   D x y / M x y / U x y   finger down, moved, up
  *   S x y dx dy             wheel, in notches
+ *   PG x y w h density 1/-1 a page down or up, as one finger's swipe ([PageSwipe])
  *   K keycode               a key, pressed and released
  *   T text                  typed text (what the keyboard map can type)
  *   C command...            a shell command of a fixed set (see `allowed`)
@@ -140,6 +142,8 @@ object InputServer {
      */
     @Volatile private var staysForApp = false
     @Volatile private var controlOut: java.io.Writer? = null
+    /** The app connected at least once, so it may know this helper and come back to it. */
+    @Volatile private var appCame = false
     private val watchdogLock = Any()
     private var watchdogArmed = false
     private val watchdogTracker = AppWatchdog.Tracker()
@@ -776,6 +780,8 @@ object InputServer {
             ?: return fail("usage: InputServer <token> [$STAY]")
         staysForApp = args.getOrNull(1) == STAY
         endWhenNotNeeded()
+        // Before anything is put back below: what one of them left dark is lit again there.
+        runCatching { LeftoverHelpers.end(ownApkFile()) }.onFailure { System.err.println("can't look for leftover helpers: $it") }
         grantAppOps()
         // A helper killed with the backlight off (#1314) left the screen black.
         if (backlightWritable && runCatching { backlight.restoreLeftover() }.getOrDefault(false)) {
@@ -1424,8 +1430,8 @@ object InputServer {
                 val awaited = synchronized(watchdogLock) { watchdogThread?.isAlive == true }
                 val why = when {
                     apk != null && !apk.exists() -> "NectarLink's APK is gone"
-                    absence.over(SystemClock.elapsedRealtime(), connected = controlOut != null, awaited = awaited) ->
-                        "NectarLink hasn't been back for an hour"
+                    absence.over(SystemClock.elapsedRealtime(), connected = controlOut != null, awaited = awaited, came = appCame) ->
+                        if (appCame) "NectarLink hasn't been back for an hour" else "NectarLink never connected"
                     else -> continue
                 }
                 System.err.println("$why: stopping")
@@ -1636,6 +1642,7 @@ object InputServer {
             }
             val writer = java.io.OutputStreamWriter(client.getOutputStream(), Charsets.UTF_8)
             controlOut = writer
+            appCame = true
             onAppConnectedForWatchdog()
             blockedReported = false
             // Picking the phone up lights its screen (#1424): the app tells PCs.
@@ -3372,6 +3379,7 @@ object InputServer {
                     val (x, y, dx, dy) = rest.split(' ').map { it.toFloat() }
                     scroll(display, x, y, dx, dy)
                 }
+                "PG" -> PageSwipe.parse(rest)?.let { page(display, it) }
                 "K" -> key(display, rest.toInt())
                 "V" -> if (display < 0) stepVolumeTo(rest.toInt(), this)
                 "Y" -> {
@@ -3507,6 +3515,18 @@ object InputServer {
         fun liftFingers(on: Int?) = synchronized(fingers) {
             val now = SystemClock.uptimeMillis()
             for ((display, step) in fingers.liftAll(on)) inject(display, step, now)
+        }
+
+        /**
+         * A page as one finger's swipe, start to end: what the PC sends next
+         * waits for it, so the mouse can't cut it short. A finger still down
+         * from before lifts first, or this one would be the second of a pinch.
+         */
+        private fun page(display: Int, swipe: PageSwipe) {
+            liftFingers(display)
+            swipe.play(now = SystemClock::uptimeMillis, sleep = Thread::sleep) { action, x, y ->
+                finger(display, MultiTouch.Line(0, action, x, y))
+            }
         }
 
         private fun inject(display: Int, step: MultiTouch.Step, now: Long) {
@@ -3949,6 +3969,9 @@ object InputServer {
 
         @Volatile private var mouseFd: java.io.RandomAccessFile? = null
 
+        /** Whether the virtual mouse is there already. */
+        val hasMouse: Boolean get() = mouseFd != null
+
         @Synchronized
         fun openMouse(): Boolean {
             if (mouseFd == null) mouseFd = openDevice(MOUSE_NAME, 0x4EE9, MOUSE_RD)
@@ -4022,6 +4045,12 @@ object InputServer {
         private const val AT_REST_MS = 45L
         /** Time for Android to take the last reports in before `dumpsys input` says where the pointer is. */
         private const val SETTLE_MS = 40L
+        /** A new device may miss its first reports while Android adds it: it gets this long, or until it's listed. */
+        private const val ADD_MS = 400L
+        private const val ADD_CHECK_MS = 20L
+        /** Android 14 and older have no switch for the acceleration, so there's nothing to turn off or give back. */
+        private val HAS_ACCELERATION_SWITCH =
+            android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.VANILLA_ICE_CREAM
 
         /**
          * What the last start measured, for a screen of [width] by [height]
@@ -4042,6 +4071,8 @@ object InputServer {
         private const val DUMP_INPUT_TIMEOUT_MS = 2_000L
 
         @Volatile private var measured: Measured? = null
+        /** The number Android gave the last virtual mouse it listed. */
+        private var lastMouseId: String? = null
         private val whereExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
             Thread(r, "pointer-where").apply { isDaemon = true }
         }
@@ -4054,21 +4085,31 @@ object InputServer {
             owedX = 0f
             owedY = 0f
             buttonsSent = 0
-            saveAcceleration()
-            settings("put", ACCELERATION, "0")
+            // Each of these runs a program, slow on some phones, so they run
+            // while Android adds the mouse: the PC waits for the answer (#1411).
+            var speed = 0
+            val reading = thread(name = "pointer-settings") {
+                if (HAS_ACCELERATION_SWITCH) {
+                    saveAcceleration()
+                    settings("put", ACCELERATION, "0")
+                }
+                speed = pointerSpeed()
+            }
+            val added = !UhidBridge.hasMouse
             if (!UhidBridge.openMouse()) {
+                reading.join()
                 restoreAcceleration()
                 return "FI 0 0 0"
             }
-            // A new device may miss its first reports while Android adds it.
-            Thread.sleep(400)
-            val size = screen()
+            val size = screenOnceAdded(added)
+            reading.join()
             if (size == null) {
                 stop()
                 return "FI 0 0 0"
             }
+            // Android takes the device and the setting in just after it says so.
+            Thread.sleep(SETTLE_MS)
             val (width, height) = size
-            val speed = pointerSpeed()
             val left = edge == "left"
             val target = PointerEntry.targetY(y, height)
             val top = PointerEntry.fromTop(target, height)
@@ -4247,13 +4288,38 @@ object InputServer {
             if (proc.exitValue() == 0) output else null
         }.getOrNull()
 
+        /**
+         * The screen's size, once Android lists the virtual mouse ([added] just
+         * now), so its reports are read. After [ADD_MS] it goes on without:
+         * some phones may list it another way.
+         */
+        private fun screenOnceAdded(added: Boolean): Pair<Int, Int>? {
+            val until = SystemClock.uptimeMillis() + ADD_MS
+            var size: Pair<Int, Int>? = null
+            var listed = false
+            while (true) {
+                val dump = dumpInput()
+                if (dump != null) {
+                    size = screen(dump) ?: size
+                    val id = PointerPositionParser.deviceIds(dump, UhidBridge.MOUSE_NAME)
+                        .lastOrNull { !added || it != lastMouseId }
+                    if (id != null) {
+                        lastMouseId = id
+                        listed = true
+                    }
+                    if (listed && size != null) return size
+                }
+                val left = until - SystemClock.uptimeMillis()
+                if (left <= 0) return size
+                Thread.sleep(minOf(left, ADD_CHECK_MS))
+            }
+        }
+
         /** The screen's size as the pointer sees it (turned with the phone). */
-        private fun screen(): Pair<Int, Int>? {
-            val dump = dumpInput() ?: return null
-            return FRAME.findAll(dump)
+        private fun screen(dump: String): Pair<Int, Int>? =
+            FRAME.findAll(dump)
                 .map { it.groupValues[1].toInt() to it.groupValues[2].toInt() }
                 .firstOrNull { (w, h) -> w > 0 && h > 0 }
-        }
 
         /** Where the virtual mouse's pointer is, from `dumpsys input`. */
         private fun position(): Pair<Float, Float>? {

@@ -31,6 +31,7 @@
     <string name="pair_failed_title">Связать не удалось</string>
     <string name="pair_failed_rejected">Коды не совпали, поэтому ничего не связано.</string>
     <string name="pair_failed_declined">Связывание отклонено на одном из устройств.</string>
+    <string name="pair_failed_cancelled">Связывание отменено на другом устройстве.</string>
     <string name="pair_failed_expired">Срок действия кода истёк. Покажите новый на ПК.</string>
     <string name="pair_failed_unreachable">Не удалось связаться с ПК. Убедитесь, что оба устройства в одной сети. Если ПК так и не показывает этот телефон, откройте «Диагностику подключения» в NectarLink на ПК.</string>
     <string name="pair_still_trying">Попытки продолжаются. Проверьте, что этот телефон и ПК подключены к одному Wi-Fi или роутеру.</string>
@@ -213,6 +214,7 @@
     <string name="transfer_resume_named">Возобновить: %1$s</string>
     <string name="transfer_cancel_named">Отменить: %1$s</string>
     <string name="transfer_waiting">Ожидание %1$s</string>
+    <string name="transfer_preparing">Подготовка · %1$s из %2$s</string>
     <string name="transfer_paused_progress">На паузе · %1$s / %2$s</string>
     <string name="transfer_received_from">С %1$s · в Download/Nectarlink</string>
     <string name="transfer_unsaved">Файл получен, но сохранить его в «Загрузки» не удалось.</string>
@@ -227,6 +229,8 @@
     <string name="transfer_no_space">Недостаточно места.</string>
     <string name="transfer_failed_integrity">Файл пришёл повреждённым. Отправьте его ещё раз.</string>
     <string name="transfer_failed">Передача не прошла.</string>
+    <string name="transfer_share_again">NectarLink закрылся до окончания отправки. Поделитесь ещё раз.</string>
+    <string name="transfer_no_space_to_wait">Соединение прервалось, а на этом телефоне нет места для копии на потом. Поделитесь ещё раз.</string>
     <string name="transfer_nothing">Эти файлы не удаётся открыть.</string>
     <string name="transfer_off_for">Передача файлов отключена для %1$s.</string>
     <string name="transfer_pick_pc">На какой ПК отправить?</string>
@@ -651,6 +655,7 @@
     <string name="unlock_prompt_text">Подтверждайте, только если вы сейчас у этого ПК.</string>
     <string name="unlock_pc_toggle">Разблокировать этот ПК отпечатком пальца</string>
     <string name="unlock_pc_toggle_hint">Включите здесь и на ПК. Каждая разблокировка запрашивает отпечаток.</string>
+    <string name="unlock_pc_toggle_hint_linux">ПК с Linux сначала нужно один раз настроить: см. в руководстве разблокировку Linux с телефона. Затем включите здесь и на ПК. Каждая разблокировка запрашивает отпечаток.</string>
     <string name="unlock_prompt_directly_hint">Чтобы запрос отпечатка появлялся сразу, а не через уведомление, разрешите NectarLink показ поверх других приложений.</string>
     <string name="unlock_prompt_directly_action">Разрешить</string>
     <string name="unlock_key_refused_title">Не удаётся настроить разблокировку %1$s</string>
@@ -659,7 +664,7 @@
     <string name="start_without_asking_toggle">Включать камеру и микрофон без вопросов</string>
     <string name="start_without_asking_hint">Когда этот ПК просит, они сразу включаются, без нажатия на телефоне. Нужен Elevated. Без него телефон спрашивает как обычно.</string>
     <string name="mirror_ask_toggle">Спрашивать перед показом экрана</string>
-    <string name="mirror_ask_hint">Каждый раз, когда этот ПК хочет увидеть экран или открыть приложение в окне, он ждёт вашего нажатия. Без этого Elevated показывает экран сразу.</string>
+    <string name="mirror_ask_hint">Каждый раз, когда этот ПК хочет увидеть экран или открыть приложение в окне, он ждёт вашего нажатия. Печатать и пользоваться своей мышью здесь он может, только пока видит ваш экран. Без этого Elevated показывает экран сразу.</string>
     <string name="manage_apps_toggle">Управлять приложениями с этого ПК</string>
     <string name="manage_apps_hint">Позволяет этому ПК очищать хранилище приложения, отключать или включать приложения, а также удалять и восстанавливать их. Нужен Elevated. «О приложении» и «Остановить» работают и без этого.</string>
     <string name="clip_share_toggle">Делиться моим буфером обмена</string>

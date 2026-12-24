@@ -43,6 +43,7 @@ QtObject {
     property string mediaTime: "remaining"
     property bool exclusivePlayback: false
     property bool discordPresence: false
+    property bool discordCover: false
     // Whether the app has a Discord application id (#925).
     property bool stubDiscordAvailable: false
     function discordPresenceAvailable() { return stubDiscordAvailable }
@@ -113,14 +114,41 @@ QtObject {
     property string settingsFileReport: '{"ok":true,"error":"","applied":3,"changed":2,"skipped":[],"excluded":0}'
     property var settingsExports: []
     property var settingsImports: []
-    function exportSettings(url) { settingsExports = settingsExports.concat([url]); return true }
-    function checkSettingsFile(url) { return settingsFileReport }
-    function importSettings(url) { settingsImports = settingsImports.concat([url]); return settingsFileReport }
+    function exportSettings(url) { settingsExports = settingsExports.concat([url]) }
+    signal settingsFileChecked(string url, string report)
+    // Off: the file's folder hasn't answered yet.
+    property bool settingsFileAnswers: true
+    function checkSettingsFile(url) { if (settingsFileAnswers) settingsFileChecked(url, settingsFileReport) }
+    function importSettings(url) { settingsImports = settingsImports.concat([url]) }
     // Apps hidden from the Apps page, and phones whose page leaves out turned-off apps (#1606).
     property var hidden: ({})
     property var hideOff: ({})
-    function hiddenApps(device) { return JSON.stringify(hidden[device] || []) }
+    // Every phone's hidden apps while they're shared (#1628), otherwise null.
+    property var sharedHidden: null
+    function hidesAppsEverywhere() { return sharedHidden !== null }
+    function setHidesAppsEverywhere(on) {
+        if (on === hidesAppsEverywhere())
+            return
+        if (on) {
+            const all = []
+            Object.keys(hidden).forEach(d => hidden[d].forEach(k => { if (all.indexOf(k) < 0) all.push(k) }))
+            sharedHidden = all
+        } else {
+            const next = {}
+            Object.keys(hidden).forEach(d => next[d] = sharedHidden)
+            hidden = next
+            sharedHidden = null
+        }
+        pinsRevision++
+    }
+    function hiddenApps(device) { return JSON.stringify(sharedHidden || hidden[device] || []) }
     function setAppHidden(device, key, on) {
+        if (sharedHidden) {
+            const rest = sharedHidden.filter(k => k !== key)
+            sharedHidden = on ? rest.concat([key]) : rest
+            pinsRevision++
+            return
+        }
         const next = Object.assign({}, hidden)
         const list = (next[device] || []).filter(k => k !== key)
         next[device] = on ? list.concat([key]) : list

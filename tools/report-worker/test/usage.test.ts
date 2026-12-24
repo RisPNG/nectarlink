@@ -6,8 +6,8 @@ import { type GitHub } from "../src/github";
 import { type Env, handle, sweep } from "../src/index";
 import { hex, sha256, solve } from "../src/pow";
 import healthSource from "../../../core/nectarlink-core/src/diag/health.rs?raw";
-import { type Count, type Devices, compareVersions, crashesByRelease, failed, gotWorse, shiftDay, trend, versionRates } from "../src/glance";
-import { CODES, FEATURES, featureCounts, installHash, pairingPeople, parsePing, senderNetwork } from "../src/usage";
+import { type Count, type Devices, compareVersions, crashesByRelease, failed, gotWorse, makerRates, shiftDay, trend, versionRates } from "../src/glance";
+import { CODES, FEATURES, featureCounts, installHash, makerOf, pairingPeople, parsePing, senderNetwork, sweepUsage } from "../src/usage";
 
 const NOW = 1_795_000_000;
 const BITS = Number(env.POW_BITS);
@@ -52,7 +52,7 @@ const B = "fedcba9876543210fedcba9876543210";
 const DAY = 86_400;
 
 async function installs(): Promise<Record<string, unknown>[]> {
-  return (await env.DB.prepare("SELECT * FROM installs ORDER BY day, platform, hash").all()).results;
+  return (await env.DB.prepare("SELECT * FROM day_installs ORDER BY day, platform, hash").all()).results;
 }
 
 async function stats(key: string | null, now = NOW): Promise<Response> {
@@ -61,7 +61,7 @@ async function stats(key: string | null, now = NOW): Promise<Response> {
 }
 
 beforeEach(async () => {
-  for (const t of ["usage", "feature_day", "feature_counts", "version_counts", "pingers", "salts", "installs"]) await env.DB.prepare(`DELETE FROM ${t}`).run();
+  for (const t of ["usage", "feature_day", "feature_counts", "version_counts", "maker_counts", "day_senders", "day_installs", "pingers", "salts", "installs"]) await env.DB.prepare(`DELETE FROM ${t}`).run();
 });
 
 describe("the daily count", () => {
@@ -76,7 +76,7 @@ describe("the daily count", () => {
     ]);
     const counts = await env.DB.prepare("SELECT counts FROM version_counts WHERE platform = 'android'").first<{ counts: string }>();
     expect(JSON.parse(counts!.counts)).toEqual({ "connect/lan": 6, "connect/unreachable": 2, "mirror/ok": 4 });
-    const dump = JSON.stringify((await env.DB.prepare("SELECT * FROM pingers").all()).results);
+    const dump = JSON.stringify((await env.DB.prepare("SELECT * FROM day_senders").all()).results);
     expect(dump).not.toContain("198.51.100.7");
   });
 
@@ -85,10 +85,30 @@ describe("the daily count", () => {
     const many = { connect: { lan: 3, relay: 1, unreachable: 1 }, drop: { ok: 4 }, clipboard: { ok: 9 }, files: { ok: 2, failed: 1 } };
     expect((await send(ping({ id: A, features: many }))).status).toBe(204);
     const rows = async (t: string) => Number((await env.DB.prepare(`SELECT COUNT(*) AS n FROM ${t}`).first<{ n: number }>())!.n);
-    // One row each in pingers, usage, installs and version_counts; nothing in the tables from before.
-    expect([await rows("pingers"), await rows("usage"), await rows("installs"), await rows("version_counts"), await rows("feature_counts"), await rows("feature_day")]).toEqual([1, 1, 1, 1, 0, 0]);
+    // One row each in day_senders, usage, day_installs and version_counts; nothing in the tables from before.
+    expect([await rows("day_senders"), await rows("usage"), await rows("day_installs"), await rows("version_counts"), await rows("feature_counts"), await rows("feature_day")]).toEqual([1, 1, 1, 1, 0, 0]);
     const index = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'installs_by_day'").first();
     expect(index).toBeNull();
+    // An index of its own would be a second row for every report (0010).
+    const own = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name IN ('day_senders', 'day_installs')").all();
+    expect(own.results).toEqual([]);
+  });
+
+  it("counts installs from before the change once with the new ones, and forgets them after 30 days", async () => {
+    const day = (offset: number) => new Date((NOW - offset * DAY) * 1000).toISOString().slice(0, 10);
+    const old = async (d: string, id: string) =>
+      env.DB.prepare("INSERT INTO installs (day, platform, channel, hash) VALUES (?1, 'android', 'stable', ?2)").bind(d, await installHash("test-count-key", id)).run();
+    await old(day(30), A);
+    await old(day(2), A);
+    await old(day(1), A);
+    await send(ping({ id: A }), "a", NOW - DAY);
+    await send(ping({ id: B }), "b", NOW - DAY);
+    const html = await (await stats("test-stats-key")).text();
+    expect(html).toContain(`<em>Installs on ${day(1)}</em><b>2</b>distinct`);
+    expect(html).toContain("<em>Installs, last 30 days</em><b>2</b>distinct");
+    await sweep(env, github, NOW);
+    const kept = await env.DB.prepare("SELECT day FROM installs ORDER BY day").all<{ day: string }>();
+    expect(kept.results.map((r) => r.day)).toEqual([day(2), day(1)]);
   });
 
   it("adds counts kept before the change to the new ones on /stats", async () => {
@@ -228,19 +248,66 @@ describe("the daily count", () => {
     );
     expect(unproven.status).toBe(403);
     expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM salts").first<{ n: number }>())?.n).toBe(0);
-    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM pingers").first<{ n: number }>())?.n).toBe(0);
+    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM day_senders").first<{ n: number }>())?.n).toBe(0);
   });
 
-  it("counts at most 20 a day from one address", async () => {
-    for (let i = 0; i < 25; i++) await send(ping());
+  it("adds up phones by maker, never by model, and PCs not at all", async () => {
+    const features = { background_kill: { ok: 2 }, drop: { cut: 1 } };
+    await send(ping({ hardware: "Xiaomi 24129PN74C", features }));
+    await send(ping({ hardware: "XIAOMI Redmi Note 9", features }), "203.0.113.8");
+    await send(ping({ hardware: "Xiaomi 14", features: {} }), "203.0.113.9");
+    await send(ping({ hardware: "Homemade One", features }), "203.0.113.10");
+    await send(ping({ platform: "windows", os: "Windows 11", hardware: "", features }), "203.0.113.11");
+    const rows = (await env.DB.prepare("SELECT maker, devices, counts FROM maker_counts ORDER BY maker").all<{ maker: string; devices: number; counts: string }>()).results;
+    expect(rows.map((r) => [r.maker, r.devices, JSON.parse(r.counts)])).toEqual([
+      ["other", 1, { "background_kill/ok": 2, "drop/cut": 1 }],
+      ["xiaomi", 3, { "background_kill/ok": 4, "drop/cut": 2 }],
+    ]);
+    expect([makerOf("TECNO MOBILE LIMITED TECNO CG6j"), makerOf(""), makerOf("constructor x")]).toEqual(["tecno", "other", "other"]);
+  });
+
+  it("forgets makers' counts with the other totals", async () => {
+    await send(ping());
+    await env.DB.batch(sweepUsage(env, NOW + 401 * DAY));
+    expect(await env.DB.prepare("SELECT 1 FROM maker_counts").first()).toBeNull();
+  });
+
+  it("shows a maker only for days with 50 or more of its devices", async () => {
+    const day = (offset: number) => new Date((NOW - offset * DAY) * 1000).toISOString().slice(0, 10);
+    const row = (d: string, maker: string, devices: number, counts: Record<string, number>) =>
+      env.DB.prepare("INSERT INTO maker_counts (day, maker, devices, counts) VALUES (?1, ?2, ?3, ?4)").bind(d, maker, devices, JSON.stringify(counts));
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO usage (day, platform, app, channel, os, hardware, count) VALUES (?1, 'android', '0.1.7', 'stable', 'Android 16', 'x', 200)").bind(day(1)),
+      row(day(1), "xiaomi", 100, { "background_kill/ok": 25 }),
+      row(day(1), "fairphone", 49, { "background_kill/ok": 49 }),
+      row(day(1), "google", 60, {}),
+    ]);
+    const html = await (await stats("test-stats-key")).text();
+    expect(html).toContain("<td>xiaomi</td><td>100</td><td>250.0</td>");
+    expect(html).toContain("<td>google</td><td>60</td><td>0.0</td>");
+    expect(html).not.toContain("fairphone");
+  });
+
+  it("averages a maker over its days", () => {
+    const none = { cuts: 0, relayed: 0, crashes: 0 };
+    const days = [
+      { day: "2026-12-01", maker: "vivo", devices: 100, kills: 10, ...none },
+      { day: "2026-12-02", maker: "vivo", devices: 300, kills: 30, ...none },
+      { day: "2026-12-02", maker: "oppo", devices: 250, kills: 0, ...none },
+    ];
+    expect(makerRates(days).map((r) => [r.maker, r.devices, r.days, r.kills])).toEqual([["oppo", 250, 1, 0], ["vivo", 400, 2, 40]]);
+  });
+
+  it("counts at most 50 a day from one address", async () => {
+    for (let i = 0; i < 55; i++) await send(ping());
     const row = await env.DB.prepare("SELECT count FROM usage").first<{ count: number }>();
-    expect(row?.count).toBe(20);
+    expect(row?.count).toBe(50);
   });
 
   it("forgets senders the next day", async () => {
     await send(ping());
     await sweep(env, github, NOW + 86_400);
-    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM pingers").first<{ n: number }>())?.n).toBe(0);
+    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM day_senders").first<{ n: number }>())?.n).toBe(0);
     expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM usage").first<{ n: number }>())?.n).toBe(1);
   });
 });
@@ -265,7 +332,7 @@ describe("distinct installs", () => {
   });
 
   it("keep nothing but the day, platform, channel and hash", async () => {
-    const columns = (await env.DB.prepare("PRAGMA table_info(installs)").all<{ name: string }>()).results.map((c) => c.name);
+    const columns = (await env.DB.prepare("PRAGMA table_info(day_installs)").all<{ name: string }>()).results.map((c) => c.name);
     expect(columns.sort()).toEqual(["channel", "day", "hash", "platform"]);
   });
 
@@ -339,7 +406,7 @@ describe("how versions compare", () => {
   const since = "2026-11-20";
   const days = (app: string, n: Record<string, number>, platform = "windows"): Devices[] =>
     Object.entries(n).map(([day, count]) => ({ day, platform, app, n: count }));
-  const crashed = (app: string, day: string, crashes: number, platform = "windows") => ({ day, platform, app, crashes, unexplained: 0, failures: crashes });
+  const crashed = (app: string, day: string, crashes: number, platform = "windows") => ({ day, platform, app, crashes, unexplained: 0, failures: crashes, cuts: crashes * 10 });
   const [from, to] = ["2026-12-10", "2026-12-16"];
 
   it("leaves out a version's first day and days with fewer than 50 devices", () => {
@@ -359,8 +426,8 @@ describe("how versions compare", () => {
       crashed("0.1.9-nightly.1", "2026-12-13", 7),
     ];
     expect(versionRates(devices, wrong, since, from, to)).toEqual([
-      { platform: "windows", app: "0.1.8", devices: 500, days: 1, crashes: 1, unexplained: 0, failures: 1 },
-      { platform: "windows", app: "0.1.7", devices: 1000, days: 1, crashes: 4, unexplained: 0, failures: 4 },
+      { platform: "windows", app: "0.1.8", devices: 500, days: 1, crashes: 1, unexplained: 0, failures: 1, cuts: 10 },
+      { platform: "windows", app: "0.1.7", devices: 1000, days: 1, crashes: 4, unexplained: 0, failures: 4, cuts: 40 },
     ]);
   });
 
@@ -371,7 +438,7 @@ describe("how versions compare", () => {
 
   it("put the newest release beside the one before it", () => {
     expect(["0.1.10", "0.1.8", "0.1.8-nightly.3", "0.1.9"].sort(compareVersions)).toEqual(["0.1.8-nightly.3", "0.1.8", "0.1.9", "0.1.10"]);
-    const rate = (app: string, platform: string, devices: number, crashes: number) => ({ app, platform, devices, days: 1, crashes, unexplained: 0, failures: 0 });
+    const rate = (app: string, platform: string, devices: number, crashes: number) => ({ app, platform, devices, days: 1, crashes, unexplained: 0, failures: 0, cuts: 0 });
     expect(
       crashesByRelease([
         rate("0.1.6", "windows", 500, 9),
@@ -437,7 +504,7 @@ describe("the top of the stats page", () => {
   it("says who paired, how releases crash and why PCs ended", async () => {
     await day(3, "android", "0.1.8", 400, { "people/paired": 1 });
     await day(8, "android", "0.1.8", 400, { "people/paired": 50, "people/unreached": 40 });
-    await day(1, "android", "0.1.8", 500, { "people/paired": 60, "people/unreached": 20, "people/both": 12, "crash/ok": 1, "pairing/no_answer": 30, "pairing/unreachable": 4 });
+    await day(1, "android", "0.1.8", 500, { "people/paired": 60, "people/unreached": 20, "people/both": 12, "crash/ok": 1, "pairing/no_answer": 30, "pairing/unreachable": 4, "drop/ok": 700, "drop/cut": 90 });
     await day(1, "windows", "0.1.8", 90, { "unclean_exit/ok": 3, "unclean_exit/shutdown": 70 });
     const html = await (await stats(key)).text();
     expect(html).toContain("<b>60</b> paired <em>▲ 20% in a week</em>");
@@ -445,6 +512,8 @@ describe("the top of the stats page", () => {
     expect(html).toContain("12 of them paired the same day");
     expect(html).toContain("on 0.1.8");
     expect(html).toContain("<td>In all</td><td>34</td>");
+    // Cut connections have a column of their own and aren't failures.
+    expect(html).toContain("<td>37.8</td><td>100.0</td></tr>");
     expect(html).toContain("<td>PC shut down, restarted or signed out</td><td>70</td><td>0</td><td>0</td>");
   });
 

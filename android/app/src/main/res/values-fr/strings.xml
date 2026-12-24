@@ -34,6 +34,7 @@
     <string name="pair_failed_title">Échec de l\'association</string>
     <string name="pair_failed_rejected">Les codes ne correspondaient pas, rien n\'a été associé.</string>
     <string name="pair_failed_declined">L\'association a été refusée sur l\'un des appareils.</string>
+    <string name="pair_failed_cancelled">L\'association a été annulée sur l\'autre appareil.</string>
     <string name="pair_failed_expired">Le code a expiré. Affichez-en un nouveau sur votre PC.</string>
     <string name="pair_failed_unreachable">Impossible de joindre le PC. Vérifiez que les deux appareils sont sur le même réseau. Si le PC n\'affiche jamais ce téléphone, ouvrez le Diagnostic de connexion dans NectarLink sur le PC.</string>
     <string name="pair_still_trying">Nouvelles tentatives en cours. Vérifiez que ce téléphone et le PC sont sur le même Wi-Fi ou le même routeur.</string>
@@ -205,6 +206,7 @@
     <string name="transfer_resume_named">Reprendre %1$s</string>
     <string name="transfer_cancel_named">Annuler %1$s</string>
     <string name="transfer_waiting">En attente de %1$s</string>
+    <string name="transfer_preparing">Préparation · %1$s sur %2$s</string>
     <string name="transfer_paused_progress">En pause · %1$s / %2$s</string>
     <string name="transfer_received_from">De %1$s · dans Download/Nectarlink</string>
     <string name="transfer_unsaved">Arrivé, mais impossible de l’enregistrer dans Téléchargements.</string>
@@ -219,6 +221,8 @@
     <string name="transfer_no_space">L\'espace de stockage est insuffisant.</string>
     <string name="transfer_failed_integrity">Le fichier est arrivé endommagé. Renvoyez-le.</string>
     <string name="transfer_failed">Le transfert n\'a pas abouti.</string>
+    <string name="transfer_share_again">NectarLink a été fermé avant la fin de l’envoi. Partagez-le à nouveau.</string>
+    <string name="transfer_no_space_to_wait">La connexion a été perdue et ce téléphone n’a pas la place de garder une copie pour plus tard. Partagez-le à nouveau.</string>
     <string name="transfer_nothing">Impossible d\'ouvrir ces fichiers.</string>
     <string name="transfer_off_for">Les fichiers sont désactivés pour %1$s.</string>
     <string name="transfer_pick_pc">Envoyer vers quel PC ?</string>
@@ -614,6 +618,7 @@
     <string name="unlock_prompt_text">Confirmez uniquement si vous êtes devant ce PC maintenant.</string>
     <string name="unlock_pc_toggle">Déverrouiller ce PC avec votre empreinte</string>
     <string name="unlock_pc_toggle_hint">Activez-le ici et sur le PC. Chaque déverrouillage demande votre empreinte digitale.</string>
+    <string name="unlock_pc_toggle_hint_linux">Un PC Linux doit d\'abord être configuré une fois : voir le déverrouillage de Linux avec le téléphone dans le guide. Activez-le ensuite ici et sur le PC. Chaque déverrouillage demande votre empreinte digitale.</string>
     <string name="unlock_prompt_directly_hint">Pour afficher l\'invite d\'empreinte directement au lieu d\'une notification à toucher, autorisez NectarLink à s\'afficher au-dessus des autres applis.</string>
     <string name="unlock_prompt_directly_action">Autoriser</string>
     <string name="unlock_key_refused_title">Impossible de configurer le déverrouillage de %1$s</string>
@@ -622,7 +627,7 @@
     <string name="start_without_asking_toggle">Démarrer la caméra et le microphone sans demander</string>
     <string name="start_without_asking_hint">Lorsque ce PC les demande, ils s\'activent immédiatement sans rien toucher sur le téléphone. Nécessite Elevated. Sans lui, le téléphone demande comme d\'habitude.</string>
     <string name="mirror_ask_toggle">Demander avant de partager mon écran</string>
-    <string name="mirror_ask_hint">Chaque fois que ce PC souhaite voir votre écran ou ouvrir une appli dans une fenêtre, il attend votre validation. Sans cette option, Elevated le partage aussitôt.</string>
+    <string name="mirror_ask_hint">Chaque fois que ce PC souhaite voir votre écran ou ouvrir une appli dans une fenêtre, il attend votre validation. Il ne peut écrire et utiliser sa souris ici que tant qu\'il voit votre écran. Sans cette option, Elevated le partage aussitôt.</string>
     <string name="manage_apps_toggle">Gérer les applis depuis ce PC</string>
     <string name="manage_apps_hint">Permet à ce PC d\'effacer le stockage d\'une appli, d\'activer ou désactiver des applis, et de les retirer ou les restaurer. Nécessite Elevated. Infos sur l\'appli et Forcer l\'arrêt fonctionnent sans.</string>
     <string name="clip_share_toggle">Partager mon presse-papiers avec lui</string>

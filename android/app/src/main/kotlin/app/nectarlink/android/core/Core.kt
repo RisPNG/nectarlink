@@ -16,6 +16,7 @@ import app.nectarlink.android.links.LinkNotifications
 import app.nectarlink.android.media.PcMedia
 import app.nectarlink.android.media.PhoneMedia
 import app.nectarlink.android.files.OutgoingFiles
+import app.nectarlink.android.files.ReceivedFiles
 import app.nectarlink.android.files.TransferPower
 import app.nectarlink.android.R
 import app.nectarlink.android.notifications.NotificationListener
@@ -212,6 +213,7 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
         nameOf = { pc -> _state.value.distinctName(pc) },
         onKeyboardFromPc = { pc, on -> setKeyboardFromPc(pc, on) },
         typingFrom = { pc -> pc in _state.value.keyboardFromPc },
+        onKeyboardRefused = { pc -> stopKeyboardFromPc(pc) },
         onAppWindowRefused = { pc, session ->
             scope.launch(Dispatchers.IO) { runCatching { node?.mirrorStop(pc, session) } }
         },
@@ -486,6 +488,7 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
         // A PC typing here shows wherever the phone is, until it stops or leaves.
         scope.launch(Dispatchers.Default) {
             var shown = emptySet<String>()
+            app.nectarlink.android.mirror.TypingNotice.clearOld(this@Core.context)
             _state.map { it.keyboardFromPc }.distinctUntilChanged().collect { typing ->
                 app.nectarlink.android.mirror.TypingNotice.update(this@Core.context, shown, typing) { _state.value.nameOf(it) }
                 shown = typing
@@ -586,6 +589,11 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
         _state.update { it.copy(status = CoreStatus.Failed(e.message ?: e.javaClass.simpleName)) }
     }
 
+    /** How long the last start took, for a problem report: until the core was up, and until Home could show. */
+    @Volatile
+    var startTook: String? = null
+        private set
+
     fun start() = startCore(allowForegroundFallback = false)
 
     private fun startCore(allowForegroundFallback: Boolean) {
@@ -601,6 +609,7 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
                 val currentRunScope = CoroutineScope(scope.coroutineContext + currentRun)
                 runScope = currentRunScope
                 val job = currentRunScope.launch(Dispatchers.IO) {
+            val startedMs = android.os.SystemClock.elapsedRealtime()
             try {
                 initLogging(
                     if (BuildConfig.DEBUG) "debug,iroh=info,iroh::net_report=error,swarm_discovery=error" else "info,iroh=warn,iroh::net_report=error,swarm_discovery=error",
@@ -633,6 +642,7 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
             }
             val initialAwayMode = app.nectarlink.android.ui.Preferences.isAwayModeEnabled(context)
             val initialUsbOnly = app.nectarlink.android.ui.Preferences.isUsbOnlyEnabled(context)
+            val receivedInto = ReceivedFiles.receiveInto(context)
             val options = NodeOptions(
                 dataDir = context.noBackupFilesDir.resolve("core").absolutePath,
                 device = deviceInfo(context),
@@ -640,7 +650,8 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
                 power = PowerLevel.BASIC,
                 awayMode = initialAwayMode,
                 usbOnly = initialUsbOnly,
-                downloadsDir = context.cacheDir.resolve("received").absolutePath,
+                downloadsDir = receivedInto.absolutePath,
+                copiedOnFrom = ReceivedFiles.cached(context).absolutePath,
                 usbPort = 53319u.toUShort(),
             )
             val started = try {
@@ -656,6 +667,7 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
                 startFailed(e)
                 return@launch
             }
+            val coreUpMs = android.os.SystemClock.elapsedRealtime()
             if (!currentRun.isActive || startGuard.isCancelled(token)) {
                 shutdownAndCloseNode(started)
                 return@launch
@@ -674,6 +686,23 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
             moveKept(started)
             val devices = runCatching { started.pairedDevices() }.getOrDefault(emptyList())
             val pcToggles = perPcToggles(started, devices.map { it.id })
+            // Before the slower reading below: what the core tells of a device meanwhile needs it here.
+            _state.update {
+                it.withDevices(
+                    devices,
+                    pcToggles.storageAllowed,
+                    pcToggles.micOff,
+                    pcToggles.unlockAllowed,
+                    pcToggles.controlAllowed,
+                    pcToggles.linksOff,
+                    pcToggles.backupAllowed,
+                    pcToggles.contactsBackupAllowed,
+                    pcToggles.accessOff,
+                )
+            }
+            LinkChanges.catchUp(read = { runCatching { started.pairedDevices() }.getOrNull() }) { now ->
+                _state.update { now.fold(it) { state, device -> state.reduce(Event.LinkChanged(device.id, device.link)) } }
+            }
             val pcIds = devices.filterNot { it.toDevice().isAndroid }.map { it.id }
             val proximitySettings = pcIds.associateWith { id ->
                 runCatching { started.proximitySettings(id) }.getOrDefault(app.nectarlink.android.proximity.PROXIMITY_OFF)
@@ -706,20 +735,8 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
             }
             val initialQueue = initialRawQueue?.map { it.toUi() }.orEmpty()
             updateLocalSendMulticast(lsEnabled)
-            timeline.pruneOldTempCaches()
-            transfers.saveLeftovers()
             _state.update {
-                it.withDevices(
-                    devices,
-                    pcToggles.storageAllowed,
-                    pcToggles.micOff,
-                    pcToggles.unlockAllowed,
-                    pcToggles.controlAllowed,
-                    pcToggles.linksOff,
-                    pcToggles.backupAllowed,
-                    pcToggles.contactsBackupAllowed,
-                    pcToggles.accessOff,
-                ).copy(
+                it.copy(
                     sendQueue = initialQueue,
                     clipboardHistoryEnabled = clipHistEnabled,
                     clipboardHistory = clipHist,
@@ -747,6 +764,9 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
             _state.update {
                 it.copy(status = CoreStatus.Ready(started.deviceId()))
             }
+            startTook = "core ${coreUpMs - startedMs} ms, ready ${android.os.SystemClock.elapsedRealtime() - startedMs} ms"
+            timeline.pruneOldTempCaches()
+            transfers.saveLeftovers()
             NotificationListener.instance?.refreshActive()
             startBluetoothLink(started)
             refreshBluetoothLinkStatus()
@@ -1445,8 +1465,9 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
                 // Paired again later, it asks again until chosen again.
                 PcAutoStart.set(context, event.id, false)
                 // Managing apps is turned on again by hand too. "Ask before sharing my
-                // screen" stays: it only ever asks more. It goes along to the new ID of a
-                // PC that was paired again, which is known before this event.
+                // screen" and a clipboard that isn't shared stay: they only ever ask more
+                // and send less. They go along to the new ID of a PC that was paired
+                // again, which is known before this event.
                 launchEvent("MoveKept", Dispatchers.IO) { node?.let(::moveKept) }
                 app.nectarlink.android.mirror.AppManage.set(context, event.id, false)
                 launchEvent("DeviceRemoved", Dispatchers.Default) {
@@ -1767,7 +1788,9 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
     private fun moveKept(node: NectarlinkNode) {
         val replaced = runCatching { node.replacedDevices() }.getOrDefault(emptyList())
         if (replaced.isEmpty()) return
-        app.nectarlink.android.mirror.MirrorAsk.move(context, replaced.associate { it.oldId to it.newId })
+        val newIds = replaced.associate { it.oldId to it.newId }
+        app.nectarlink.android.mirror.MirrorAsk.move(context, newIds)
+        app.nectarlink.android.clipboard.ClipboardPeers.move(context, newIds)
     }
 
     private fun perPcToggles(node: NectarlinkNode, ids: List<String>): PerPcToggles {
@@ -3611,8 +3634,9 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
 
     fun setStorageEnabled(pcId: String, enabled: Boolean) {
         _state.update { it.withStorageEnabled(pcId, enabled) }
+        val saved = saveToggle(pcId, PhoneStorage.TOGGLE_NAME, enabled) { state, kept -> state.withStorageEnabled(pcId, kept) }
         scope.launch(Dispatchers.IO) {
-            saveToggle(pcId, PhoneStorage.TOGGLE_NAME, enabled) { state, kept -> state.withStorageEnabled(pcId, kept) }.join()
+            saved.join()
             enqueueNotificationOp {
                 it.updatePower(powerLevel(), capabilities(_state.value.notificationAccess))
             }

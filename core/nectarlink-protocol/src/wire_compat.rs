@@ -537,7 +537,10 @@ fn mirror_inputs(rng: &mut Rng) -> Result<Vec<MirrorInput>, String> {
             y: rng.f32(),
             pointer: rng.unsigned(u8::MAX.into()) as u8,
         });
-        out.push(MirrorInput::Scroll { x: rng.f32(), y: rng.f32(), dx: rng.f32(), dy: rng.f32() });
+        // `page` is on the wire only when it's set (#1633).
+        for page in [false, true] {
+            out.push(MirrorInput::Scroll { x: rng.f32(), y: rng.f32(), dx: rng.f32(), dy: rng.f32(), page });
+        }
         out.push(MirrorInput::Key { key: rng.text() });
         out.push(MirrorInput::Text { text: rng.text() });
         out.push(MirrorInput::Gamepad {
@@ -721,7 +724,8 @@ fn registry() -> Vec<(&'static str, Check, Typed)> {
         Contact, ContactsListGet, ContactsList, ContactsChanged, PhotoNew, PhotoAlbum, PhotoAlbumsGet,
         PhotoAlbumsList, PhotoListGet, PhotoItem, PhotoItems, PhotoThumbsGet, PhotoDelete, PhotosDeleted,
         PhotoThumb, PhotoThumbsList, PhotoGet, PhotoSending, PhotosChanged, UpdateHint, LinkOpen, TaskNotify,
-        RecordingMarker, FileEntry, FilesOffer, FilesAccept, FilesControl, ClipSet, ClipImage, PeerIdentity,
+        RecordingMarker, FileEntry, FilesOffer, FilesAccept, FilesControl, FilesPaused, ClipSet, ClipImage,
+        PeerIdentity,
         PadState, MouseButton, ButtonAction, KeyMod, SlideAction, TouchGesture, MagnifyAction,
         RemoteInput => remote_inputs,
         PhoneToggles,

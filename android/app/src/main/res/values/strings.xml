@@ -37,6 +37,7 @@
     <string name="pair_failed_title">Pairing didn\'t work</string>
     <string name="pair_failed_rejected">The codes didn\'t match, so nothing was paired.</string>
     <string name="pair_failed_declined">Pairing was declined on one of the devices.</string>
+    <string name="pair_failed_cancelled">Pairing was cancelled on the other device.</string>
     <string name="pair_failed_expired">The code expired. Show a new one on your PC.</string>
     <string name="pair_failed_unreachable">Couldn\'t reach the PC. Make sure both are on the same network. If the PC never shows this phone, open Connection Doctor in NectarLink on the PC.</string>
     <string name="pair_still_trying">Still trying. Check that this phone and the PC are on the same Wi-Fi or router.</string>
@@ -233,6 +234,7 @@
     <string name="transfer_resume_named">Resume %1$s</string>
     <string name="transfer_cancel_named">Cancel %1$s</string>
     <string name="transfer_waiting">Waiting for %1$s</string>
+    <string name="transfer_preparing">Preparing · %1$s of %2$s</string>
     <string name="transfer_paused_progress">Paused · %1$s / %2$s</string>
     <string name="transfer_received_from">From %1$s · in Download/Nectarlink</string>
     <string name="transfer_unsaved">Arrived, but couldn\'t be saved to Downloads.</string>
@@ -249,6 +251,8 @@
     <string name="transfer_no_space">There isn\'t enough space.</string>
     <string name="transfer_failed_integrity">The file arrived damaged. Send it again.</string>
     <string name="transfer_failed">The transfer didn\'t go through.</string>
+    <string name="transfer_share_again">NectarLink was closed before this was sent. Share it again.</string>
+    <string name="transfer_no_space_to_wait">The connection dropped, and this phone has no space to keep a copy for later. Share it again.</string>
     <string name="transfer_nothing">Those files can\'t be opened.</string>
     <string name="transfer_off_for">Files are turned off for %1$s.</string>
     <string name="transfer_pick_pc">Send to which PC?</string>
@@ -680,6 +684,7 @@
     <string name="unlock_prompt_text">Only confirm if you\'re at this PC right now.</string>
     <string name="unlock_pc_toggle">Unlock this PC with your fingerprint</string>
     <string name="unlock_pc_toggle_hint">Turn it on here and on the PC. Every unlock asks for your fingerprint.</string>
+    <string name="unlock_pc_toggle_hint_linux">A Linux PC needs a one-time setup first: see Linux phone unlock in the guide. Then turn it on here and on the PC. Every unlock asks for your fingerprint.</string>
     <string name="unlock_prompt_directly_hint">To get the fingerprint prompt straight away instead of a notification to tap, allow NectarLink to display over other apps.</string>
     <string name="unlock_prompt_directly_action">Allow</string>
     <string name="unlock_key_refused_title">Can\'t set up unlocking %1$s</string>
@@ -688,7 +693,7 @@
     <string name="start_without_asking_toggle">Start the camera and microphone without asking</string>
     <string name="start_without_asking_hint">When this PC asks, they turn on right away, with no tap on the phone. Needs Elevated. Without it, the phone asks as usual.</string>
     <string name="mirror_ask_toggle">Ask before sharing my screen</string>
-    <string name="mirror_ask_hint">Each time this PC wants to see your screen or open an app in a window, it waits for your tap. Without this, Elevated shares it at once.</string>
+    <string name="mirror_ask_hint">Each time this PC wants to see your screen or open an app in a window, it waits for your tap. It can type and use its mouse here only while it sees your screen. Without this, Elevated shares it at once.</string>
     <string name="manage_apps_toggle">Manage apps from this PC</string>
     <string name="manage_apps_hint">Lets this PC clear an app\'s storage, turn apps off or on, and remove or restore them. Needs Elevated. App info and Force stop work without this.</string>
     <string name="clip_share_toggle">Share my clipboard with it</string>

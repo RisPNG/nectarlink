@@ -9,7 +9,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Process
-import android.view.WindowManager
+import android.text.Html
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -205,7 +205,7 @@ class SendActivity : ComponentActivity() {
                 validStreams.isNotEmpty() -> SharePayload.Files(uris = validStreams)
                 stream != null -> null
                 !text.isNullOrBlank() && link != null -> SharePayload.Link(url = link, text = text)
-                !text.isNullOrBlank() -> SharePayload.Text(text = text, html = html)
+                !text.isNullOrBlank() -> SharePayload.Text(text = text, html = html?.takeIf { readsAs(it, text) })
                 else -> null
             }
         }
@@ -275,8 +275,6 @@ class SendActivity : ComponentActivity() {
         if (sheetSet) return
         sheetSet = true
         enableEdgeToEdge()
-        // The translucent theme is older than see-through bars: without this the status bar is a black strip.
-        window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
         val preferences = Preferences(this)
         setContent {
             val appearance by preferences.appearance.collectAsStateWithLifecycle()
@@ -452,6 +450,15 @@ class SendActivity : ComponentActivity() {
         finishOverlay()
     }
 
+    /**
+     * Left without an answer: it closes, and nothing is sent. Kept, Android would bring this
+     * one back for the next text shared straight to it, and Send would send the old text.
+     */
+    override fun onStop() {
+        super.onStop()
+        if (asking != null && !isChangingConfigurations) closeActivity()
+    }
+
     override fun onDestroy() {
         scope.cancel()
         super.onDestroy()
@@ -487,8 +494,8 @@ class SendActivity : ComponentActivity() {
          */
         private const val OPEN_WAIT_MS = 10_000L
 
-        /** The most of a shared text or link the confirmation shows. */
-        private const val PREVIEW_CHARS = 300
+        /** The most of a shared text or link the confirmation shows: a few pages, which it scrolls. */
+        internal const val PREVIEW_CHARS = 10_000
 
         /** What the confirmation shows of [text]: trimmed, and cut short when long. */
         internal fun sharePreview(text: String): String {
@@ -498,6 +505,27 @@ class SendActivity : ComponentActivity() {
             // Never between the two halves of a surrogate pair.
             if (Character.isHighSurrogate(trimmed[end - 1])) end--
             return trimmed.substring(0, end).trimEnd() + "…"
+        }
+
+        /** What a list's items start with, in text made from one. */
+        private val BULLETS = Regex("(?m)^[ \\t\\u00a0]*[•◦▪‣*-][ \\t\\u00a0]+")
+        private val SPACES = Regex("[\\s\\u00a0]+")
+
+        /** The most HTML that's compared, as it holds up the question; more than that stays here. */
+        internal const val COMPARED_CHARS = 200_000
+
+        /**
+         * Whether [html] says what [text] does, apart from its formatting. The confirmation
+         * only shows the text, while a rich text editor on the PC pastes the HTML: one that
+         * says something else, or holds a picture, isn't what the user agreed to send.
+         */
+        internal fun readsAs(html: String, text: String): Boolean {
+            if (html.length > COMPARED_CHARS || text.length > COMPARED_CHARS) return false
+            fun words(s: String) = s.replace(BULLETS, "").replace(SPACES, " ").trim()
+            // Another app wrote it: what Android can't read isn't sent either.
+            return runCatching {
+                words(Html.fromHtml(html, Html.FROM_HTML_MODE_LEGACY).toString()) == words(text)
+            }.getOrDefault(false)
         }
 
         /** The text as a web link, if it's one (apps often share "Title https://…"). */

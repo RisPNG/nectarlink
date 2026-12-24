@@ -29,6 +29,10 @@ void pace_animations(bool on);
 // system's), on open windows and those opened later. Windows 11 only
 // (title_bar.cpp).
 void tint_title_bars(int32_t surface, int32_t text);
+// Turns off the animation Windows and macOS give a window as it opens and
+// closes, on open windows and those opened later, or gives it back to the
+// system (window_motion.cpp). Nothing on Linux.
+void still_windows(bool on);
 double app_pixel_ratio();
 int32_t qml_problem_count();
 
@@ -45,8 +49,8 @@ rust::Vec<int32_t> shelf_work_area(int32_t x, int32_t y, int32_t width, int32_t 
 // The hover trigger's primary-screen edge area and the pointer, in logical pixels.
 rust::Vec<int32_t> shelf_edge_sample();
 
-// Whether LayerShellQt is compiled in, Qt is on Wayland, and its shell
-// integration plugin is available to load (Linux).
+// Whether Qt is on Wayland and LayerShellQt is there for this Qt (Linux).
+// Loads it, so ask only on a desktop with layer-shell.
 bool linux_layer_shell_ready();
 
 // Promotes Wayland overlay windows (Island, Shelf, Laser) to wlr-layer-shell
@@ -257,8 +261,8 @@ bool linux_clipboard_write_files(rust::Slice<const rust::String> paths);
 // Quitting (#814). Watches for Qt starting to end the app, and for the
 // session ending, so no window holds its close back then.
 void watch_app_quit();
-// Keeps the rest of a click that closed one of our windows from the window
-// underneath (#1653). Windows only; nothing elsewhere.
+// Keeps the second press of a double click that closed one of our windows from
+// the window underneath (#1653). Windows only; nothing elsewhere.
 void guard_closing_clicks();
 // Qt has started to end the app (QEvent::Quit or aboutToQuit).
 bool app_quit_in_progress();

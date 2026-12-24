@@ -33,6 +33,7 @@
     <string name="pair_failed_title">Kopplung fehlgeschlagen</string>
     <string name="pair_failed_rejected">Die Codes stimmten nicht überein, daher wurde nichts gekoppelt.</string>
     <string name="pair_failed_declined">Die Kopplung wurde auf einem der Geräte abgelehnt.</string>
+    <string name="pair_failed_cancelled">Die Kopplung wurde auf dem anderen Gerät abgebrochen.</string>
     <string name="pair_failed_expired">Der Code ist abgelaufen. Lass dir auf deinem PC einen neuen anzeigen.</string>
     <string name="pair_failed_unreachable">Der PC konnte nicht erreicht werden. Stelle sicher, dass beide Geräte im selben Netzwerk sind. Wenn der PC dieses Telefon nie anzeigt, öffne auf dem PC in NectarLink den Verbindungs-Doktor.</string>
     <string name="pair_still_trying">Es wird weiter versucht. Prüfe, ob dieses Telefon und der PC mit demselben WLAN oder Router verbunden sind.</string>
@@ -217,6 +218,7 @@
     <string name="transfer_resume_named">%1$s fortsetzen</string>
     <string name="transfer_cancel_named">%1$s abbrechen</string>
     <string name="transfer_waiting">Warte auf %1$s</string>
+    <string name="transfer_preparing">Wird vorbereitet · %1$s von %2$s</string>
     <string name="transfer_paused_progress">Pausiert · %1$s / %2$s</string>
     <string name="transfer_received_from">Von %1$s · in Download/Nectarlink</string>
     <string name="transfer_unsaved">Angekommen, konnte aber nicht in Downloads gespeichert werden.</string>
@@ -231,6 +233,8 @@
     <string name="transfer_no_space">Nicht genügend Speicherplatz vorhanden.</string>
     <string name="transfer_failed_integrity">Die Datei ist beschädigt angekommen. Sende sie erneut.</string>
     <string name="transfer_failed">Die Übertragung ist fehlgeschlagen.</string>
+    <string name="transfer_share_again">NectarLink wurde geschlossen, bevor alles gesendet war. Teile es noch einmal.</string>
+    <string name="transfer_no_space_to_wait">Die Verbindung ist abgebrochen, und auf diesem Telefon ist kein Platz für eine Kopie. Teile es noch einmal.</string>
     <string name="transfer_nothing">Diese Dateien können nicht geöffnet werden.</string>
     <string name="transfer_off_for">Dateiübertragungen sind für %1$s deaktiviert.</string>
     <string name="transfer_pick_pc">An welchen PC senden?</string>
@@ -657,6 +661,7 @@
     <string name="unlock_prompt_text">Bestätige nur, wenn du gerade an diesem PC bist.</string>
     <string name="unlock_pc_toggle">Diesen PC mit dem Fingerabdruck entsperren</string>
     <string name="unlock_pc_toggle_hint">Hier und am PC einschalten. Jedes Entsperren fragt nach deinem Fingerabdruck.</string>
+    <string name="unlock_pc_toggle_hint_linux">Ein Linux-PC muss zuerst einmal eingerichtet werden: siehe Linux mit dem Handy entsperren in der Anleitung. Dann hier und am PC einschalten. Jedes Entsperren fragt nach deinem Fingerabdruck.</string>
     <string name="unlock_prompt_directly_hint">Damit die Fingerabdruck-Abfrage sofort erscheint statt einer Benachrichtigung zum Antippen, erlaube NectarLink, über anderen Apps einzublenden.</string>
     <string name="unlock_prompt_directly_action">Erlauben</string>
     <string name="unlock_key_refused_title">Entsperren von %1$s lässt sich nicht einrichten</string>
@@ -665,7 +670,7 @@
     <string name="start_without_asking_toggle">Kamera und Mikrofon ohne Nachfrage starten</string>
     <string name="start_without_asking_hint">Wenn dieser PC fragt, schalten sie sich sofort ein, ohne Tippen auf dem Telefon. Braucht Elevated. Ohne Elevated fragt das Telefon wie gewohnt.</string>
     <string name="mirror_ask_toggle">Vor dem Teilen des Bildschirms fragen</string>
-    <string name="mirror_ask_hint">Jedes Mal, wenn dieser PC deinen Bildschirm sehen oder eine App in einem Fenster öffnen will, wartet er auf deinen Tipp. Ohne diese Option teilt Elevated ihn sofort.</string>
+    <string name="mirror_ask_hint">Jedes Mal, wenn dieser PC deinen Bildschirm sehen oder eine App in einem Fenster öffnen will, wartet er auf deinen Tipp. Hier tippen und seine Maus benutzen kann er nur, solange er deinen Bildschirm sieht. Ohne diese Option teilt Elevated ihn sofort.</string>
     <string name="manage_apps_toggle">Apps von diesem PC aus verwalten</string>
     <string name="manage_apps_hint">Erlaubt diesem PC, den Speicher einer App zu löschen, Apps zu deaktivieren oder zu aktivieren und sie zu entfernen oder wiederherzustellen. Braucht Elevated. App-Info und Beenden erzwingen gehen auch ohne.</string>
     <string name="clip_share_toggle">Meine Zwischenablage teilen</string>

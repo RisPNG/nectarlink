@@ -2,8 +2,11 @@
 
 use super::*;
 
+mod accents;
 mod keys;
+mod lag;
 mod motion;
+mod paging;
 mod watch;
 mod zone;
 

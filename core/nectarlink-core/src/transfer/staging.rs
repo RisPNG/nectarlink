@@ -209,7 +209,13 @@ pub(super) async fn receive_bytes(
         // What the last write gave back, or the unused buffer of an empty file.
         spare = out.spare.take().or(Some(piece)).filter(|buf| buf.capacity() > 0);
         // Closed here, so the part's time stays what the note says.
-        let hasher = out.idle.take().and_then(|(_, hasher)| hasher);
+        let hasher = match out.idle.take() {
+            Some((part, hasher)) => {
+                on_disk_for_sure(part).await.map_err(|e| write_failed(&e, recv))?;
+                hasher
+            }
+            None => None,
+        };
         let Some(expected) = file.blake3.clone() else { continue };
         let arrived = hasher.map(|h| h.finalize().to_hex());
         let checked = tokio::task::spawn_blocking(move || {
@@ -231,6 +237,15 @@ pub(super) async fn receive_bytes(
         }
     }
     Ok(())
+}
+
+/// Waits until what was written to `file` is on the disk. Android keeps writes to
+/// Downloads back, and says that the phone is full only then. Elsewhere a write says so.
+async fn on_disk_for_sure(file: std::fs::File) -> std::io::Result<()> {
+    if !cfg!(target_os = "android") {
+        return Ok(());
+    }
+    tokio::task::spawn_blocking(move || file.sync_all()).await.map_err(std::io::Error::other)?
 }
 
 /// Moves complete files where the user finds them; returns their paths.
@@ -425,6 +440,30 @@ pub(crate) fn mark_hidden_dir(path: &Path) {
     }
     #[cfg(not(windows))]
     let _ = path;
+}
+
+/// Tells Android's galleries to leave out a folder and everything in it.
+pub(super) const NO_MEDIA: &str = ".nomedia";
+
+/// Half received pictures and videos in the staging folder `root` don't belong
+/// in a gallery (Android; other systems don't know the file).
+fn keep_out_of_galleries(root: &Path) {
+    if cfg!(any(target_os = "android", test)) {
+        let _ = std::fs::OpenOptions::new().write(true).create_new(true).open(root.join(NO_MEDIA));
+    }
+}
+
+/// Removes the staging folder `root` when nothing but its [`NO_MEDIA`] is left in it.
+fn remove_empty_root(root: &Path) {
+    if !is_real_dir(root) {
+        return;
+    }
+    let only_no_media = std::fs::read_dir(root)
+        .is_ok_and(|mut entries| entries.all(|e| e.is_ok_and(|e| e.file_name() == NO_MEDIA)));
+    if only_no_media {
+        let _ = std::fs::remove_file(root.join(NO_MEDIA));
+        let _ = std::fs::remove_dir(root);
+    }
 }
 
 /// `FILE_ATTRIBUTE_REPARSE_POINT` (`winnt.h`).
@@ -888,6 +927,7 @@ pub(crate) fn choose_incoming_staging(
             && dir_is_writable(&preferred_dir)
         {
             mark_hidden_dir(&preferred_root);
+            keep_out_of_galleries(&preferred_root);
             return Ok(IncomingStaging { dir: preferred_dir, on_destination: true });
         }
         remove_empty_staging_ancestors_locked(&preferred_dir);
@@ -956,7 +996,7 @@ fn remove_empty_staging_sub_dir_locked(dir: &Path) {
     if is_real_dir(dir) {
         let _ = std::fs::remove_dir(dir);
     }
-    let _ = std::fs::remove_dir(parent);
+    remove_empty_root(parent);
 }
 
 fn remove_empty_staging_ancestors_locked(dir: &Path) {
@@ -974,7 +1014,7 @@ fn remove_empty_staging_ancestors_locked(dir: &Path) {
         let _ = std::fs::remove_dir(parent);
     }
     if let Some(root) = root {
-        let _ = std::fs::remove_dir(root);
+        remove_empty_root(root);
     }
 }
 
@@ -992,9 +1032,23 @@ pub(crate) fn has_space_for_incoming(
     if on_destination { fits(staging_free) } else { fits(staging_free) && fits(dest_free) }
 }
 
+/// [`has_space_for_incoming`] once `more` bytes are freed where transfers are staged.
+/// Drives with exactly as much free are taken as one, which gains for both.
+pub(crate) fn has_space_once_freed(
+    staging_free: Option<u64>,
+    dest_free: Option<u64>,
+    on_destination: bool,
+    to_come: u64,
+    more: u64,
+) -> bool {
+    let staging = staging_free.map(|f| f.saturating_add(more));
+    let dest = if dest_free == staging_free { staging } else { dest_free };
+    has_space_for_incoming(staging, dest, on_destination, to_come)
+}
+
 /// Extra room for an app that copies each received file on to its final place
 /// before it deletes the first copy, as the Android app does from its cache to
-/// Downloads: as much as the largest file.
+/// Downloads where it can't receive straight into it: as much as the largest file.
 pub(super) fn room_to_copy_out(files: &[FileEntry], copies_out: bool) -> u64 {
     if copies_out { files.iter().map(|f| f.size).max().unwrap_or(0) } else { 0 }
 }
@@ -1080,10 +1134,17 @@ fn copy_over(from: &Path, to: &Path) -> std::io::Result<()> {
     std::fs::remove_file(from)
 }
 
-/// Makes room in the staging folder `root` by removing transfers nobody goes on with
-/// right now, the ones untouched for longest first, until `enough` says so. `in_use`
-/// tells the device's and the transfer's ID that stay.
-pub(crate) fn make_room(root: &Path, in_use: impl Fn(&str, &str) -> bool, enough: impl Fn() -> bool) {
+/// Makes room in the staging folder `root` for a transfer from `sender` by removing
+/// ones nobody goes on with right now: `sender`'s own first, then other devices', each
+/// time the ones untouched for longest first, until it fits. `fits` says whether it
+/// does with that many more bytes free. If it wouldn't with all of them gone, none
+/// goes. `in_use` tells the device's and the transfer's ID that stay.
+pub(crate) fn make_room(
+    root: &Path,
+    sender: &DeviceId,
+    in_use: impl Fn(&str, &str) -> bool,
+    fits: impl Fn(u64) -> bool,
+) {
     let root_lock = staging_lock_for(root);
     let _guard = root_lock.lock().unwrap_or_else(|e| e.into_inner());
     if !is_real_dir(root) {
@@ -1098,27 +1159,29 @@ pub(crate) fn make_room(root: &Path, in_use: impl Fn(&str, &str) -> bool, enough
             .filter(|(path, _)| is_real_dir(path))
             .collect()
     };
-    let mut left: Vec<(std::time::SystemTime, PathBuf)> = Vec::new();
+    let mut left: Vec<(bool, std::time::SystemTime, PathBuf)> = Vec::new();
+    let mut size = 0u64;
     for (peer_dir, peer) in dirs(root) {
-        if peer.parse::<DeviceId>().is_err() {
-            continue;
-        }
+        let Ok(owner) = peer.parse::<DeviceId>() else { continue };
         for (dir, id) in dirs(&peer_dir) {
             if in_use(&peer, &id) {
                 continue;
             }
-            let touched = std::fs::read_dir(&dir)
-                .into_iter()
-                .flatten()
-                .flatten()
-                .filter_map(|e| e.metadata().ok()?.modified().ok())
-                .max();
-            left.push((touched.unwrap_or(std::time::UNIX_EPOCH), dir));
+            let mut touched = std::time::UNIX_EPOCH;
+            let parts = std::fs::read_dir(&dir).into_iter().flatten().flatten();
+            for part in parts.filter_map(|e| e.metadata().ok()) {
+                size = size.saturating_add(part.len());
+                touched = part.modified().map_or(touched, |at| at.max(touched));
+            }
+            left.push((owner != *sender, touched, dir));
         }
     }
+    if !fits(size) {
+        return;
+    }
     left.sort();
-    for (_, dir) in left {
-        if enough() {
+    for (_, _, dir) in left {
+        if fits(0) {
             return;
         }
         tracing::info!("removing an old unfinished transfer to make room for a new one");
@@ -1193,6 +1256,9 @@ fn clean_incoming_locked(dir: &Path) {
     let Ok(peers) = std::fs::read_dir(dir) else { return };
     for peer in peers.flatten() {
         let path = peer.path();
+        if peer.file_name() == NO_MEDIA {
+            continue;
+        }
         let Ok(meta) = std::fs::symlink_metadata(&path) else { continue };
         if is_symlink_or_redirect_path(&path, &meta) {
             continue;
@@ -1250,6 +1316,6 @@ fn clean_incoming_locked(dir: &Path) {
         let _ = std::fs::remove_dir(&path);
     }
     if dir.file_name().is_some_and(|n| n == INCOMING_STAGING_DIR) && is_real_dir(dir) {
-        let _ = std::fs::remove_dir(dir);
+        remove_empty_root(dir);
     }
 }

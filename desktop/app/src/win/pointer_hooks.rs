@@ -41,7 +41,7 @@
 
 use std::path::PathBuf;
 use std::sync::{
-    Mutex,
+    Arc, Mutex,
     atomic::{AtomicBool, AtomicI32, AtomicIsize, AtomicU8, AtomicU32, Ordering},
     mpsc,
 };
@@ -57,9 +57,12 @@ use windows::Win32::{
         Threading::{GetCurrentThread, GetCurrentThreadId, SetThreadPriority, THREAD_PRIORITY_HIGHEST},
     },
     UI::{
-        HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetThreadDpiAwarenessContext},
+        HiDpi::{
+            DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForMonitor, MDT_EFFECTIVE_DPI,
+            SetThreadDpiAwarenessContext,
+        },
         Input::KeyboardAndMouse::{
-            GetAsyncKeyState, GetKeyState, ToUnicodeEx, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON, VK_XBUTTON1,
+            GetAsyncKeyState, GetKeyState, HKL, ToUnicodeEx, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON, VK_XBUTTON1,
             VK_XBUTTON2,
         },
         Shell::{
@@ -86,14 +89,17 @@ use windows::core::w;
 
 use super::edge_drop;
 use crate::pointer_flow::{
-    self, Answer, Bounds, DragEvent, DragScroll, EdgeWatch, Held, KeyAction, KeyEvent, KeyOwners, KeyTo,
-    NearEdge, OnPhone, PcKey, Report, Seen, Shortcut, Side, vk,
+    self, Accents, Answer, Bounds, DragEvent, DragScroll, EdgeWatch, FacingEdge, Held, KeyAction, KeyEvent,
+    KeyOwners, KeyTo, LagLog, Late, NearEdge, OnPhone, Paging, PcKey, Report, Seen, Shortcut, Side, Stroke,
+    Typed, vk,
 };
 
 /// What the hooks saw, and what came back from the phone.
 enum Event {
     /// The PC's mouse moved (while it's on the PC), at `ms` (hook clock).
     Moved(i32, i32, u32, bool),
+    /// A mouse button went down while the mouse is on the PC.
+    Pressed,
     /// A shell drop accepted at the edge that faces the phone.
     FilesDropped {
         x: i32,
@@ -653,6 +659,9 @@ unsafe extern "system" fn mouse_proc(code: i32, wparam: WPARAM, lparam: LPARAM) 
                 // Swallowed: the cursor stays put and nothing on the PC sees it.
                 return LRESULT(1);
             }
+            if matches!(msg, WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN | WM_XBUTTONDOWN) {
+                queue(Event::Pressed);
+            }
             if msg == WM_MOUSEMOVE && from_held_cursor(info.pt.x, info.pt.y) {
                 // It would put the cursor back in the middle of the screen,
                 // over where the mouse just came back.
@@ -848,6 +857,31 @@ fn screen_at(x: i32, y: i32) -> Bounds {
     }
 }
 
+/// The DPI of the screen at (`x`, `y`), 96 at 100 %.
+fn dpi_at(x: i32, y: i32) -> u32 {
+    let (mut dpi_x, mut dpi_y) = (0, 0);
+    // SAFETY: MonitorFromPoint always returns a monitor with this flag;
+    // GetDpiForMonitor writes the two numbers.
+    let read = unsafe {
+        let monitor = MonitorFromPoint(POINT { x, y }, MONITOR_DEFAULTTONEAREST);
+        GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dpi_x, &mut dpi_y)
+    };
+    if read.is_ok() && dpi_x > 0 { dpi_x } else { 96 }
+}
+
+/// The edge facing `device`, for the mouse at (`x`, `y`), which may be past it.
+fn facing_edge(device: &DeviceId, x: i32, y: i32) -> FacingEdge {
+    let desk = desktop();
+    let (x, y) = (x.clamp(desk.left, desk.right - 1), y.clamp(desk.top, desk.bottom - 1));
+    FacingEdge {
+        desk,
+        screen: screen_at(x, y),
+        dpi: dpi_at(x, y),
+        zone: crate::settings::beside_edge_zone(device),
+        dwell_ms: crate::settings::beside_dwell_ms(device),
+    }
+}
+
 /// What goes to the phone (or the other PC), in order.
 enum Out {
     Move(PointerMove),
@@ -855,6 +889,64 @@ enum Out {
     /// A key or text for another PC (D432).
     Remote(nectarlink_core::RemoteInput),
     Leave,
+}
+
+/// Moves of the mouse got here late: Windows, or this app, was held up.
+fn moves_waited(late: Late) {
+    tracing::info!(worst_ms = late.worst_ms, times = late.times, "the PC's mouse moves waited on this PC");
+}
+
+/// Times the way to the other PC and back while the mouse moves there
+/// (#1450): the question goes behind the moves and is answered in turn, so it
+/// waits for whatever holds them up, on the network or over there.
+#[derive(Default)]
+struct WayThere {
+    asked: Option<Instant>,
+    waiting: Arc<AtomicBool>,
+    log: Arc<Mutex<LagLog>>,
+}
+
+impl WayThere {
+    /// How often it asks, while the mouse moves.
+    const EVERY: std::time::Duration = std::time::Duration::from_millis(500);
+
+    /// A move went out to `device`.
+    fn moved(&mut self, node: &nectarlink_core::Node, device: DeviceId) {
+        let now = Instant::now();
+        if self.asked.is_some_and(|at| now.saturating_duration_since(at) < Self::EVERY)
+            || self.waiting.swap(true, Ordering::AcqRel)
+        {
+            return;
+        }
+        self.asked = Some(now);
+        let (node, waiting, log) = (node.clone(), self.waiting.clone(), self.log.clone());
+        crate::core_host::spawn(async move {
+            let answer = node.remote_check(device).await;
+            waiting.store(false, Ordering::Release);
+            // A connection that's gone has a line of its own.
+            if matches!(answer, Ok(()) | Err(nectarlink_core::Error::Timeout)) {
+                let late = lock(&log).note(pointer_flow::ms_since(now), Instant::now());
+                if let Some(late) = late {
+                    Self::say(late);
+                }
+            }
+        });
+    }
+
+    fn finish(&self) {
+        let late = lock(&self.log).finish();
+        if let Some(late) = late {
+            Self::say(late);
+        }
+    }
+
+    fn say(late: Late) {
+        tracing::info!(
+            worst_ms = late.worst_ms,
+            times = late.times,
+            "the PC with the mouse on it answered late"
+        );
+    }
 }
 
 /// Sends to the phone in the order things happened, merging moves that
@@ -865,6 +957,7 @@ fn sender(device: DeviceId, handoff: u32) -> tokio::sync::mpsc::UnboundedSender<
     crate::core_host::spawn(async move {
         let Some(node) = crate::core_host::node() else { return queue(Event::Lost(Some(handoff))) };
         let mut held: Option<Out> = None;
+        let mut way_there = is_pc(device).then(WayThere::default);
         loop {
             let next = match held.take() {
                 Some(out) => out,
@@ -897,7 +990,11 @@ fn sender(device: DeviceId, handoff: u32) -> tokio::sync::mpsc::UnboundedSender<
                     if let Some(rest) = rest {
                         held = Some(Out::Move(rest));
                     }
-                    node.pointer_move(device, moved).await
+                    let sent = node.pointer_move(device, moved).await;
+                    if let Some(way_there) = way_there.as_mut().filter(|_| sent.is_ok()) {
+                        way_there.moved(&node, device);
+                    }
+                    sent
                 }
                 Out::Input(mut input) => {
                     if matches!(
@@ -928,6 +1025,9 @@ fn sender(device: DeviceId, handoff: u32) -> tokio::sync::mpsc::UnboundedSender<
                 Out::Remote(input) => node.remote_input(device, input).await,
                 Out::Leave => {
                     let _ = node.pointer_leave(device).await;
+                    if let Some(way_there) = &way_there {
+                        way_there.finish();
+                    }
                     return;
                 }
             };
@@ -968,6 +1068,8 @@ struct Mods {
     win: bool,
     /// Win went down and nothing else since: on its own, it opens Start.
     win_alone: bool,
+    /// Accents that wait for their letter. Dropped with these as the mouse goes over anew.
+    accents: Accents,
 }
 
 impl Mods {
@@ -998,6 +1100,7 @@ impl Mods {
             win: mods & pointer_flow::MOD_WIN != 0,
             caps,
             win_alone: false,
+            accents: Accents::default(),
         }
     }
 
@@ -1005,35 +1108,75 @@ impl Mods {
         Held { ctrl: self.ctrl, alt: self.alt, shift: self.shift, win: self.win }
     }
 
-    /// What the key types on the PC's keyboard layout, with these held.
-    fn text(&self, code: u16, scan: u16) -> Option<String> {
-        let mut state = [0u8; 256];
-        let set = |state: &mut [u8; 256], k: u16| state[k as usize] = 0x80;
-        if self.shift {
-            set(&mut state, vk::SHIFT);
-        }
-        if self.ctrl {
-            set(&mut state, vk::CONTROL);
-        }
-        if self.alt {
-            set(&mut state, vk::MENU);
-        }
-        if self.caps {
-            state[vk::CAPITAL as usize] = 0x01;
-        }
+    /// What the key types on the PC's keyboard layout, with these held: with
+    /// the accent typed before it, or nothing yet when it's one (#1450).
+    fn text(&mut self, code: u16, scan: u16) -> Option<String> {
+        // The window being typed into has it: this thread keeps the one it started with.
+        self.text_on(super::input::foreground_layout(), code, scan)
+    }
+
+    fn text_on(&mut self, layout: HKL, code: u16, scan: u16) -> Option<String> {
+        let stroke =
+            Stroke { code, scan, shift: self.shift, ctrl: self.ctrl, alt: self.alt, caps: self.caps };
+        self.accents.key(layout.0 as isize, stroke, |strokes| typed_on(layout, strokes))
+    }
+}
+
+/// The key state `ToUnicodeEx` reads, with what was held at `stroke`.
+fn key_state(stroke: &Stroke) -> [u8; 256] {
+    let mut state = [0u8; 256];
+    let held = [(vk::SHIFT, stroke.shift), (vk::CONTROL, stroke.ctrl), (vk::MENU, stroke.alt)];
+    for (key, _) in held.into_iter().filter(|&(_, on)| on) {
+        state[usize::from(key)] = 0x80;
+    }
+    if stroke.caps {
+        state[usize::from(vk::CAPITAL)] = 0x01;
+    }
+    state
+}
+
+/// What the last of `strokes` types on `layout`, pressed after the others.
+///
+/// Windows keeps the accent of a dead key with the layout, so they're all
+/// replayed at once and nothing is left there, neither before (an accent typed
+/// here just before the mouse went over) nor after: the next key typed on
+/// this PC would get it.
+fn typed_on(layout: HKL, strokes: &[Stroke]) -> Typed {
+    drop_waiting_accent(layout);
+    let mut typed = Typed::Nothing;
+    for stroke in strokes {
         let mut buf = [0u16; 8];
-        // SAFETY: a key state of 256 bytes and a buffer for the result; flag 4
-        // leaves the layout's dead-key state alone.
+        // SAFETY: a key state of 256 bytes and a buffer for the result.
         let n = unsafe {
-            // The window being typed into has it: this thread keeps the one it started with.
-            let layout = super::input::foreground_layout();
-            ToUnicodeEx(code as u32, scan as u32, &state, &mut buf, 4, Some(layout))
+            let state = key_state(stroke);
+            ToUnicodeEx(u32::from(stroke.code), u32::from(stroke.scan), &state, &mut buf, 0, Some(layout))
         };
-        if n <= 0 {
-            return None;
+        typed = match usize::try_from(n) {
+            Err(_) => Typed::Waits,
+            Ok(0) => Typed::Nothing,
+            Ok(n) => Typed::Text(String::from_utf16_lossy(&buf[..n.min(buf.len())])),
+        };
+    }
+    if !matches!(typed, Typed::Text(_)) {
+        drop_waiting_accent(layout);
+    }
+    typed
+}
+
+/// Takes an accent that waits off `layout`: Space after it types it, and with
+/// none there Space changes nothing.
+fn drop_waiting_accent(layout: HKL) {
+    // Space's scan code, the same on every keyboard.
+    const SPACE_SCAN: u32 = 0x39;
+    for _ in 0..4 {
+        let mut buf = [0u16; 8];
+        // SAFETY: a key state of 256 bytes and a buffer for the result.
+        let n =
+            unsafe { ToUnicodeEx(u32::from(vk::SPACE), SPACE_SCAN, &[0u8; 256], &mut buf, 0, Some(layout)) };
+        // Negative: the layout made another accent of the two.
+        if n >= 0 {
+            return;
         }
-        let text = String::from_utf16_lossy(&buf[..n as usize]);
-        (!text.chars().any(char::is_control)).then_some(text)
     }
 }
 
@@ -1043,6 +1186,12 @@ enum State {
     Entering {
         at: (i32, i32),
         y: f32,
+        /// When it was asked.
+        since: Instant,
+        /// How long the mouse had pushed against the edge, when that's what
+        /// asked: leaving the edge calls it off. `None` for a shortcut or a
+        /// file dropped there.
+        pushed_ms: Option<u32>,
     },
     OnPhone {
         track: OnPhone,
@@ -1050,12 +1199,12 @@ enum State {
         buttons: u8,
         drag: DragScroll,
         asked_where: bool,
-        /// The held cursor was found moved during this handoff (logged once).
-        held_again: bool,
+        /// How often the held cursor was found moved during this handoff: each
+        /// time a move is lost (logged the first time, and as the mouse goes back).
+        held_again: u32,
         entry_edge: Option<(i32, i32)>,
-        /// Until when Page Up or Page Down still scrolls: a held key's repeats
-        /// don't pile up behind it.
-        paging: Option<Instant>,
+        /// When each page of Page Up and Page Down goes.
+        paging: Paging,
     },
 }
 
@@ -1078,6 +1227,8 @@ struct Flow {
     /// Where the cursor was when the shortcut took the mouse over (#1411):
     /// the shortcuts bring it back there. `None` when it went over the edge.
     came_from: Option<(i32, i32)>,
+    /// How long the mouse's moves wait here before they go on (#1450).
+    waited: LagLog,
 }
 
 /// Gives the PC its mouse and keyboard back if the flow's thread panics:
@@ -1117,6 +1268,7 @@ impl Flow {
             handoff: 0,
             cant_say_where: false,
             came_from: None,
+            waited: LagLog::default(),
         }
     }
 
@@ -1130,7 +1282,7 @@ impl Flow {
         // SAFETY: this thread uses screen coordinates from the low-level
         // hooks and the drop target, both in physical pixels.
         let _ = unsafe { SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
-        while let Ok(event) = rx.recv() {
+        while let Some(event) = self.next_event(&rx) {
             if matches!(event, Event::Stop) {
                 break;
             }
@@ -1146,6 +1298,29 @@ impl Flow {
         }
     }
 
+    /// The next event; `None` when nobody can send one any more. Pages that
+    /// wait go to the phone in the meantime.
+    fn next_event(&mut self, rx: &mpsc::Receiver<Event>) -> Option<Event> {
+        loop {
+            let due = match &self.state {
+                State::OnPhone { paging, .. } => paging.due(),
+                _ => None,
+            };
+            let Some(due) = due else { return rx.recv().ok() };
+            // Before the events: a mouse that moves on and on doesn't hold a page up.
+            let wait = due.saturating_duration_since(Instant::now());
+            if wait.is_zero() {
+                self.next_page(Instant::now());
+                continue;
+            }
+            match rx.recv_timeout(wait) {
+                Ok(event) => return Some(event),
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+                Err(mpsc::RecvTimeoutError::Disconnected) => return None,
+            }
+        }
+    }
+
     fn handle(&mut self, event: Event) {
         match (&mut self.state, event) {
             (State::Watching(watch), Event::Moved(x, y, ms, can_push)) => {
@@ -1155,32 +1330,40 @@ impl Flow {
                     let _ = buttons_held();
                     return;
                 }
-                let desk = desktop();
-                let clamped_x = x.clamp(desk.left, desk.right - 1);
-                let clamped_y = y.clamp(desk.top, desk.bottom - 1);
-                let screen = screen_at(clamped_x, clamped_y);
-                let zone = crate::settings::beside_edge_zone(&self.device);
-                let dwell_ms = crate::settings::beside_dwell_ms(&self.device);
-                if watch.moved(x, y, ms, desk, screen, zone, dwell_ms) {
+                if watch.moved(x, y, ms, &facing_edge(&self.device, x, y)) {
                     if let Some(why) = pc_has_the_mouse() {
                         tracing::debug!(why, "the mouse stays: an app here has it");
                         watch.disarm();
                         return;
                     }
                     tracing::debug!(x, y, "the mouse pushed against the edge facing the phone");
+                    let pushed_ms = watch.pushed_ms();
                     if !buttons_held() {
-                        self.go_over(x, y, None);
+                        self.go_over(x, y, None, Some(pushed_ms));
                     }
                 }
+            }
+            (State::Watching(watch), Event::Pressed) => watch.clear_push(),
+            // The phone takes a moment to show its pointer. The mouse that has
+            // moved on by then stays here (#1411), whoever moved it.
+            (State::Entering { pushed_ms: Some(_), .. }, Event::Moved(x, y, ..)) => {
+                if facing_edge(&self.device, x, y).left_by(self.side, x, y) {
+                    self.call_off("it left the edge");
+                }
+            }
+            (State::Entering { pushed_ms: Some(_), .. }, Event::Pressed) => {
+                self.call_off("a button went down")
             }
             (state, Event::FilesDropped { x, y, paths }) => {
                 let watching = matches!(state, State::Watching(_));
                 if watching {
-                    self.go_over(x, y, None);
+                    self.go_over(x, y, None, None);
                 }
                 crate::transfers::send_share(self.device, paths);
             }
-            (State::Entering { at, y }, Event::Entered(handoff, Ok(screen))) if handoff == self.handoff => {
+            (State::Entering { at, y, since, pushed_ms }, Event::Entered(handoff, Ok(screen)))
+                if handoff == self.handoff =>
+            {
                 // A new local gesture can begin while the phone answers.
                 // An app here keeps the mouse from the edge, not from the shortcut.
                 if buttons_held() || (self.came_from.is_none() && pc_has_the_mouse().is_some()) {
@@ -1189,6 +1372,7 @@ impl Flow {
                     return;
                 }
                 let ((x, py), fraction) = (*at, *y);
+                let (pushed_ms, answered_ms) = (*pushed_ms, pointer_flow::ms_since(*since));
                 // The hook sees where a push would have gone, past the edge:
                 // it comes back to the edge itself.
                 let desk = desktop();
@@ -1213,10 +1397,10 @@ impl Flow {
                     buttons: 0,
                     drag: DragScroll::default(),
                     asked_where: false,
-                    held_again: false,
+                    held_again: 0,
                     // Moves on their way were measured from where the cursor was.
                     entry_edge: Some(self.came_from.map_or((x - cx, py - cy), |(x, y)| (x - cx, y - cy))),
-                    paging: None,
+                    paging: Paging::default(),
                 };
                 ON_PHONE.store(true, Ordering::Release);
                 // Asked once the hook sends releases here too, so none is missed.
@@ -1229,6 +1413,8 @@ impl Flow {
                     width = screen.width,
                     height = screen.height,
                     scale = screen.scale,
+                    pushed_ms,
+                    answered_ms,
                     "the PC's mouse is on the phone"
                 );
             }
@@ -1244,11 +1430,18 @@ impl Flow {
                 State::OnPhone { track, out, buttons, drag, asked_where, held_again, entry_edge, .. },
                 Event::Delta(dx, dy, ms),
             ) => {
+                // SAFETY: GetTickCount has no preconditions.
+                let waited = unsafe { GetTickCount() }.wrapping_sub(ms);
+                // A time ahead of now (another program's own) wraps around.
+                let waited = if waited > u32::MAX / 2 { 0 } else { waited };
+                if let Some(late) = self.waited.note(waited, Instant::now()) {
+                    moves_waited(late);
+                }
                 // Moves are measured from where the cursor is held: one that
                 // isn't there any more would add its distance to every move.
                 if let Some((off_x, off_y)) = hold_cursor() {
-                    if !*held_again {
-                        *held_again = true;
+                    *held_again = held_again.saturating_add(1);
+                    if *held_again == 1 {
                         tracing::info!(off_x, off_y, "the held cursor had moved; held again");
                     }
                     return;
@@ -1328,7 +1521,10 @@ impl Flow {
                     Report::Elsewhere => {}
                 }
             }
-            (State::OnPhone { track, out, buttons, drag, .. }, Event::Button(bit, down)) => {
+            (State::OnPhone { track, out, buttons, drag, paging, .. }, Event::Button(bit, down)) => {
+                if down {
+                    paging.stop();
+                }
                 if bit == 1 && !self.to_pc {
                     if down && *buttons == 0 && crate::settings::beside_drag_to_scroll(&self.device) {
                         drag.left_down(track.position());
@@ -1343,7 +1539,8 @@ impl Flow {
                 *buttons = if down { *buttons | bit } else { *buttons & !bit };
                 let _ = out.send(Out::Move(PointerMove { dx: 0, dy: 0, buttons: *buttons, wheel: 0 }));
             }
-            (State::OnPhone { out, buttons, .. }, Event::Wheel(notches)) => {
+            (State::OnPhone { out, buttons, paging, .. }, Event::Wheel(notches)) => {
+                paging.stop();
                 let _ = out.send(Out::Move(PointerMove { dx: 0, dy: 0, buttons: *buttons, wheel: notches }));
             }
             (State::OnPhone { out, .. }, Event::BackButton) => {
@@ -1359,7 +1556,10 @@ impl Flow {
                 let _ = out.send(back);
             }
             (State::OnPhone { .. }, Event::Key { code, scan, down }) => self.key(code, scan, down),
-            (_, Event::Fired) => self.mods.win_alone = false,
+            (_, Event::Fired) => {
+                self.mods.win_alone = false;
+                self.mods.accents.forget();
+            }
             (State::Watching(_), Event::Switch) => self.go_over_from_here(),
             (State::OnPhone { .. }, Event::Switch) => self.come_back_from_shortcut("shortcut"),
             // Pressed again before the phone answered: it stays.
@@ -1397,12 +1597,22 @@ impl Flow {
         if self.to_pc {
             return self.pc_key(code, scan, down, win_alone);
         }
+        let State::OnPhone { out, paging, .. } = &mut self.state else { return };
         if !down {
+            if matches!(code, vk::PRIOR | vk::NEXT) {
+                paging.released(code == vk::NEXT);
+            }
             return;
         }
-        let State::OnPhone { out, .. } = &self.state else { return };
         let (ctrl, alt, shift) = (self.mods.ctrl, self.mods.alt, self.mods.shift);
         let action = pointer_flow::phone_key_action(code, ctrl, alt, shift, crate::settings::enter_sends());
+        if action != KeyAction::Text && !vk::is_modifier(code) {
+            self.mods.accents.forget();
+        }
+        // Back, Home or typing: pages that still wait were for what showed before.
+        if !matches!(action, KeyAction::Page { .. } | KeyAction::Ignore) {
+            paging.stop();
+        }
         let input = match action {
             KeyAction::Key(key) => Some(MirrorInput::Key { key: key.into() }),
             KeyAction::Text => self.mods.text(code, scan).map(|text| MirrorInput::Text { text }),
@@ -1445,7 +1655,11 @@ impl Flow {
             return;
         }
         let held = self.mods.held();
-        let input = match pointer_flow::pc_key(code, held) {
+        let key = pointer_flow::pc_key(code, held);
+        if key != PcKey::Text && !vk::is_modifier(code) {
+            self.mods.accents.forget();
+        }
+        let input = match key {
             PcKey::Key(key) => Some(RemoteInput::Key { key: key.into(), mods: held.mods() }),
             PcKey::Text => self.mods.text(code, scan).map(|text| RemoteInput::Text { text }),
             PcKey::Leave => {
@@ -1462,25 +1676,28 @@ impl Flow {
         }
     }
 
-    /// Page Up or Page Down: scrolls the phone by a page, a notch at a time.
-    /// Once the mouse leaves, nothing takes the rest.
+    /// Page Up or Page Down was pressed, or repeats. Not while the left button
+    /// scrolls: that finger is down already.
     fn page(&mut self, down: bool) {
-        let State::OnPhone { track, out, drag, paging, .. } = &mut self.state else { return };
-        let now = Instant::now();
-        if drag.is_active() || paging.is_some_and(|until| now < until) {
-            return;
+        let State::OnPhone { drag, paging, .. } = &mut self.state else { return };
+        if !drag.is_active() && paging.pressed(down, Instant::now()) {
+            self.send_page(down);
         }
-        let (notch, count) = track.page(down);
-        *paging = Some(now + pointer_flow::PAGE_NOTCH * u32::from(count));
-        let out = out.clone();
-        crate::core_host::spawn(async move {
-            for _ in 0..count {
-                if out.send(Out::Input(notch.clone())).is_err() {
-                    return;
-                }
-                tokio::time::sleep(pointer_flow::PAGE_NOTCH).await;
-            }
-        });
+    }
+
+    /// The page that waited, or the held key's next, if it's due at `now`.
+    fn next_page(&mut self, now: Instant) {
+        let State::OnPhone { paging, .. } = &mut self.state else { return };
+        if let Some(down) = paging.go_on(now) {
+            self.send_page(down);
+        }
+    }
+
+    /// One message a page: the phone does the rest, so nothing that happens
+    /// here or on the way leaves it half done.
+    fn send_page(&self, down: bool) {
+        let State::OnPhone { track, out, buttons, .. } = &self.state else { return };
+        let _ = out.send(Out::Input(track.page(down, *buttons == 0)));
     }
 
     /// The shortcut takes the mouse over, wherever the cursor is: at the edge
@@ -1498,7 +1715,7 @@ impl Flow {
         };
         // The screens needn't all be as tall.
         let screen = screen_at(edge, y);
-        self.go_over(edge, y.clamp(screen.top, screen.bottom - 1), Some((x, y)));
+        self.go_over(edge, y.clamp(screen.top, screen.bottom - 1), Some((x, y)), None);
     }
 
     /// Back where the shortcut took the mouse from, or else at the edge it
@@ -1518,14 +1735,15 @@ impl Flow {
 
     /// Asks the phone to show its pointer, from the PC's mouse at (`x`, `y`).
     /// `came_from`: where the cursor was, when a shortcut asked. Then why it
-    /// couldn't is said too.
-    fn go_over(&mut self, x: i32, y: i32, came_from: Option<(i32, i32)>) {
+    /// couldn't is said too. `pushed_ms`: how long it pushed against the edge,
+    /// when that's what asked.
+    fn go_over(&mut self, x: i32, y: i32, came_from: Option<(i32, i32)>, pushed_ms: Option<u32>) {
         self.came_from = came_from;
         self.to_pc = is_pc(self.device);
         let screen = screen_at(x, y);
         let fraction = pointer_flow::fraction(y, screen.top, screen.bottom);
         self.handoff = self.handoff.wrapping_add(1);
-        self.state = State::Entering { at: (x, y), y: fraction };
+        self.state = State::Entering { at: (x, y), y: fraction, since: Instant::now(), pushed_ms };
         // In before the first key goes over.
         watch_keys(true);
         let (device, edge) = (self.device, self.side.phone_edge());
@@ -1536,8 +1754,14 @@ impl Flow {
                 return;
             };
             let result = node.pointer_enter(device, edge, fraction).await;
-            if let (Err(e), Some(_)) = (&result, came_from) {
-                crate::beside_shortcuts::say_cant_go_over(e);
+            match (&result, came_from) {
+                // At the edge too: the user's own setting keeps the mouse here, so say which.
+                // Once a visit: after a refusal the mouse has to leave the edge to try again.
+                (Err(nectarlink_core::Error::AsksFirst), _) => {
+                    crate::beside_shortcuts::tell_asks_first(device)
+                }
+                (Err(e), Some(_)) => crate::beside_shortcuts::say_cant_go_over(e),
+                _ => {}
             }
             let result = result.map_err(|e| e.to_string());
             let entered = result.is_ok();
@@ -1548,13 +1772,30 @@ impl Flow {
         });
     }
 
+    /// The mouse moved on before the phone answered its push: it stays here,
+    /// and can push again. The phone puts its pointer away once it has answered
+    /// (`Event::Entered` with nobody waiting).
+    fn call_off(&mut self, why: &'static str) {
+        if let State::Entering { since, .. } = &self.state {
+            let after_ms = pointer_flow::ms_since(*since);
+            tracing::info!(why, handoff = self.handoff, after_ms, "the PC's mouse stays: called off");
+        }
+        self.come_back(None, why);
+        self.state = State::Watching(EdgeWatch::new(self.side));
+    }
+
     /// The mouse comes back to the PC, at the edge facing the phone,
     /// `fraction` of the way down (or where it was held), for the reason `why`
     /// (logged).
     fn come_back(&mut self, fraction: Option<f32>, why: &'static str) {
         // By this flow's own word: the hook thread clears `ON_PHONE` too when it ends.
         let was_on_phone = matches!(self.state, State::OnPhone { .. });
-        if let State::OnPhone { track, out, buttons, drag, .. } = &mut self.state {
+        let mut held_again = 0;
+        let mut at_exit_ms = None;
+        if let State::OnPhone { track, out, buttons, drag, held_again: times, .. } = &mut self.state {
+            held_again = *times;
+            // SAFETY: GetTickCount has no preconditions.
+            at_exit_ms = track.at_exit_ms(unsafe { GetTickCount() });
             if let Some(up) = drag.cancel(track) {
                 let _ = out.send(Out::Input(up));
             }
@@ -1584,7 +1825,10 @@ impl Flow {
             ON_PHONE.store(false, Ordering::Release);
             catch_scroll(None);
             crate::input_share::leave_remote();
-            tracing::info!(why, handoff = self.handoff, "the PC's mouse is back");
+            if let Some(late) = self.waited.finish() {
+                moves_waited(late);
+            }
+            tracing::info!(why, handoff = self.handoff, held_again, at_exit_ms, "the PC's mouse is back");
         }
         if !matches!(self.state, State::Watching(_)) {
             watch_keys(false);
@@ -1667,8 +1911,14 @@ mod tests {
 
     use windows::Win32::{
         System::Threading::GetCurrentProcessId,
-        UI::WindowsAndMessaging::{
-            GetWindowRect, GetWindowThreadProcessId, HTCLIENT, IsWindowVisible, SendMessageW, WindowFromPoint,
+        UI::{
+            Input::KeyboardAndMouse::{
+                GetKeyboardLayoutList, KLF_NOTELLSHELL, LoadKeyboardLayoutW, UnloadKeyboardLayout,
+            },
+            WindowsAndMessaging::{
+                GetWindowRect, GetWindowThreadProcessId, HTCLIENT, IsWindowVisible, SendMessageW,
+                WindowFromPoint,
+            },
         },
     };
 
@@ -1691,9 +1941,9 @@ mod tests {
                 buttons: 0,
                 drag: DragScroll::default(),
                 asked_where: true,
-                held_again: false,
+                held_again: 0,
                 entry_edge: None,
-                paging: None,
+                paging: Paging::default(),
             },
             mods: Mods::default(),
             events,
@@ -1701,6 +1951,7 @@ mod tests {
             handoff: 1,
             cant_say_where: false,
             came_from: None,
+            waited: LagLog::default(),
         };
 
         // Stale answer from an earlier handoff is ignored.
@@ -1735,9 +1986,9 @@ mod tests {
                 buttons: 0,
                 drag: DragScroll::default(),
                 asked_where: false,
-                held_again: false,
+                held_again: 0,
                 entry_edge: None,
-                paging: None,
+                paging: Paging::default(),
             },
             mods: Mods::default(),
             events,
@@ -1745,6 +1996,7 @@ mod tests {
             handoff: 1,
             cant_say_where: false,
             came_from: None,
+            waited: LagLog::default(),
         };
         (flow, sent)
     }
@@ -1767,6 +2019,74 @@ mod tests {
         assert!(!crate::input_share::leave_remote_for(flow.device), "let go already");
     }
 
+    /// The pages sent to the phone: down or up, and whether as a swipe.
+    fn pages(sent: &mut tokio::sync::mpsc::UnboundedReceiver<Out>) -> Vec<(bool, bool)> {
+        std::iter::from_fn(|| sent.try_recv().ok())
+            .filter_map(|out| match out {
+                Out::Input(MirrorInput::Scroll { dy, page, .. }) => Some((dy > 0.0, page)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Reels stopped between two and the keys then did nothing (#1633).
+    #[test]
+    fn page_keys_send_a_page_each_whatever_comes_between() {
+        let key = |code, down| Event::Key { code, scan: 0, down };
+        let (mut flow, mut sent) = on_phone();
+        let mut now = Instant::now();
+        flow.handle(key(vk::NEXT, true));
+        flow.handle(key(vk::NEXT, false));
+        assert_eq!(pages(&mut sent), [(true, true)], "at once");
+        flow.handle(key(vk::NEXT, true));
+        flow.handle(key(vk::NEXT, false));
+        assert!(pages(&mut sent).is_empty(), "in turn");
+        now += pointer_flow::PAGE_EVERY * 2;
+        flow.next_page(now);
+        assert_eq!(pages(&mut sent), [(true, true)]);
+
+        // A click, the wheel and Back each end what waits, and the next press goes.
+        for between in [Event::Button(2, true), Event::Wheel(1), key(vk::ESCAPE, true)] {
+            flow.handle(key(vk::PRIOR, true));
+            flow.handle(key(vk::PRIOR, false));
+            flow.handle(between);
+            flow.handle(Event::Button(2, false));
+            now += pointer_flow::PAGE_EVERY * 2;
+            flow.next_page(now);
+            assert!(pages(&mut sent).is_empty());
+            let State::OnPhone { paging, .. } = &flow.state else { panic!("still on the phone") };
+            assert_eq!(paging.due(), None);
+            flow.handle(key(vk::PRIOR, true));
+            flow.handle(key(vk::PRIOR, false));
+            assert_eq!(pages(&mut sent), [(false, true)]);
+        }
+
+        // With a button held the wheel turns: a finger would end the drag.
+        let (mut flow, mut sent) = on_phone();
+        flow.handle(Event::Button(2, true));
+        flow.handle(key(vk::NEXT, true));
+        assert_eq!(pages(&mut sent), [(true, false)]);
+    }
+
+    /// A page that waits goes when it's due, with no other event to wake the flow.
+    #[test]
+    fn a_page_that_waits_goes_by_itself() {
+        let (mut flow, mut sent) = on_phone();
+        let (events, rx) = mpsc::channel();
+        for down in [true, false, true, false] {
+            flow.handle(Event::Key { code: vk::NEXT, scan: 0, down });
+        }
+        assert_eq!(pages(&mut sent), [(true, true)]);
+        let ends = std::thread::spawn(move || {
+            std::thread::sleep(pointer_flow::PAGE_EVERY * 3);
+            let _ = events.send(Event::Stop);
+        });
+        assert!(matches!(flow.next_event(&rx), Some(Event::Stop)));
+        assert_eq!(pages(&mut sent), [(true, true)]);
+        ends.join().unwrap();
+        assert!(flow.next_event(&rx).is_none(), "nobody sends any more");
+    }
+
     /// The device beside the PC is set before the core has loaded who's
     /// paired, as here, where there's no core to ask (#1450).
     #[test]
@@ -1780,11 +2100,38 @@ mod tests {
     fn an_answer_to_an_earlier_push_is_not_this_ones() {
         let (mut flow, _sent) = on_phone();
         flow.handoff = 2;
-        flow.state = State::Entering { at: (0, 0), y: 0.5 };
+        flow.state = entering(None);
         flow.handle(Event::Entered(1, Err("no".into())));
         assert!(matches!(flow.state, State::Entering { .. }));
         flow.handle(Event::Entered(2, Err("no".into())));
         assert!(matches!(flow.state, State::Watching(_)));
+    }
+
+    /// Waiting for the phone, after a push of `pushed_ms` or a shortcut.
+    fn entering(pushed_ms: Option<u32>) -> State {
+        State::Entering { at: (0, 0), y: 0.5, since: Instant::now(), pushed_ms }
+    }
+
+    /// The phone shows its pointer a while after it's asked: a mouse that has
+    /// moved on, or clicked, isn't taken there later (#1411).
+    #[test]
+    fn a_push_is_called_off_when_the_mouse_moves_on_before_the_phone_answers() {
+        let _guard = lock(&crate::input_share::ONE_AT_A_TIME);
+        let desk = desktop();
+        let (edge, y) = (desk.right - 1, (desk.top + desk.bottom) / 2);
+        let after = |pushed_ms, event| {
+            let (mut flow, _sent) = on_phone();
+            flow.state = entering(pushed_ms);
+            flow.handle(event);
+            matches!(flow.state, State::Entering { .. })
+        };
+        assert!(after(Some(10), Event::Moved(edge + 5, y, 0, true)), "still pushing");
+        assert!(!after(Some(10), Event::Moved(edge - 200, y, 0, true)), "went back");
+        assert!(!after(Some(10), Event::Moved(edge - 200, y, 0, false)), "whoever moved it");
+        assert!(!after(Some(10), Event::Pressed), "clicked here");
+        // A shortcut or a dropped file doesn't need the mouse at the edge.
+        assert!(after(None, Event::Moved(edge - 200, y, 0, true)));
+        assert!(after(None, Event::Pressed));
     }
 
     /// Everything queued for the phone.
@@ -1834,7 +2181,7 @@ mod tests {
     fn the_shortcut_again_before_the_phone_answers_keeps_the_mouse_here() {
         let _guard = lock(&crate::input_share::ONE_AT_A_TIME);
         let (mut flow, _sent) = on_phone();
-        flow.state = State::Entering { at: (0, 0), y: 0.5 };
+        flow.state = entering(None);
         flow.handle(Event::Switch);
         assert!(matches!(flow.state, State::Watching(_)));
     }
@@ -1861,6 +2208,82 @@ mod tests {
         flow.handle(win(true));
         flow.handle(win(false));
         assert!(matches!(&sent_to(&mut sent)[..], [Out::Remote(_)]), "on its own it opens Start there");
+    }
+
+    /// A layout with the Greek tone, and whether to unload it: one this PC has
+    /// already, or, on CI only, a loaded one. A user's list stays as it is.
+    fn greek_layout() -> Option<(HKL, bool)> {
+        const GREEK: usize = 0x0408;
+        let mut layouts = [HKL::default(); 64];
+        // SAFETY: Windows writes at most as many handles as the slice holds.
+        let count = unsafe { GetKeyboardLayoutList(Some(&mut layouts)) };
+        let count = usize::try_from(count).unwrap_or(0).min(layouts.len());
+        // The low word is the language, the high one the plain layout of it.
+        let plain = (GREEK << 16) | GREEK;
+        if let Some(&layout) = layouts[..count].iter().find(|l| l.0 as usize & 0xFFFF_FFFF == plain) {
+            return Some((layout, false));
+        }
+        std::env::var_os("CI")?;
+        // SAFETY: a valid layout name; unloaded again by the test.
+        let layout =
+            unsafe { LoadKeyboardLayoutW(w!("00000408"), KLF_NOTELLSHELL) }.expect("CI has the Greek layout");
+        // Another one would have been put in its place.
+        assert_eq!(layout.0 as usize & 0xFFFF, GREEK, "CI loads the Greek layout");
+        Some((layout, true))
+    }
+
+    /// The layout composes, as for a keyboard plugged in, and keeps nothing
+    /// for the next key typed on this PC (#1450).
+    #[test]
+    fn windows_puts_the_greek_tone_on_the_letter() {
+        const TONE: (u16, u16) = (0xBA, 0x27);
+        const IOTA: (u16, u16) = (0x49, 0x17);
+        const SPACE: (u16, u16) = (vk::SPACE, 0x39);
+        let Some((layout, unload)) = greek_layout() else {
+            println!("no Greek layout here: not checked");
+            return;
+        };
+        let mut mods = Mods::default();
+        let press = |mods: &mut Mods, key: (u16, u16)| mods.text_on(layout, key.0, key.1);
+        let plain = [TONE, IOTA, IOTA, TONE].map(|key| press(&mut mods, key));
+        mods.shift = true;
+        let capital = press(&mut mods, IOTA);
+        // An accent that waits goes with the modifiers, and isn't left with the layout.
+        mods = Mods::default();
+        let dropped = press(&mut mods, TONE);
+        mods = Mods::default();
+        let after = press(&mut mods, IOTA);
+        let alone = [TONE, SPACE].map(|key| press(&mut mods, key));
+        if unload {
+            // SAFETY: the layout this test loaded.
+            let _ = unsafe { UnloadKeyboardLayout(layout) };
+        }
+        assert_eq!(plain.each_ref().map(Option::as_deref), [None, Some("\u{3af}"), Some("\u{3b9}"), None]);
+        assert_eq!(capital.as_deref(), Some("\u{38a}"));
+        assert_eq!((dropped, after.as_deref()), (None, Some("\u{3b9}")));
+        assert_eq!(alone[0], None);
+        assert!(alone[1].as_deref().is_some_and(|accent| accent.chars().count() == 1 && accent != " "));
+    }
+
+    #[test]
+    fn an_arrow_or_a_shortcut_drops_the_accent() {
+        for to_pc in [false, true] {
+            for between in [vk::LEFT, vk::BACK, vk::ESCAPE] {
+                let (mut flow, _sent) = on_phone();
+                flow.to_pc = to_pc;
+                flow.mods.accents.key(1, Stroke::default(), |_| Typed::Waits);
+                // Shift on its own is for the next letter.
+                flow.handle(Event::Key { code: vk::LSHIFT, scan: 0x2A, down: true });
+                assert!(flow.mods.accents.any_waiting());
+                flow.handle(Event::Key { code: between, scan: 0, down: true });
+                assert!(!flow.mods.accents.any_waiting());
+            }
+            let (mut flow, _sent) = on_phone();
+            flow.to_pc = to_pc;
+            flow.mods.accents.key(1, Stroke::default(), |_| Typed::Waits);
+            flow.handle(Event::Fired);
+            assert!(!flow.mods.accents.any_waiting());
+        }
     }
 
     /// The window under (`x`, `y`) and the process it belongs to.

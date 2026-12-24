@@ -492,6 +492,10 @@ pub struct Settings {
     /// on this PC. Off by default.
     #[serde(alias = "discord_presence")]
     pub discord_presence: bool,
+    /// The song's cover in that status, found online by its title and
+    /// artist. Off by default.
+    #[serde(alias = "discord_cover")]
+    pub discord_cover: bool,
     /// The app's language: a locale name from `i18n::LANGUAGES`, or "" for
     /// the system's.
     pub language: String,
@@ -657,6 +661,11 @@ pub struct Settings {
     /// the phone, and Apps shows them again on request.
     #[serde(default, skip_serializing_if = "std::collections::HashMap::is_empty")]
     pub hidden_apps: std::collections::HashMap<String, Vec<String>>,
+    /// The apps hidden from Apps on every phone (#1628), by app key. Set
+    /// while hiding an app applies to all phones: then this list stands in
+    /// for each phone's own in `hidden_apps`, a phone paired later included.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shared_hidden_apps: Option<Vec<String>>,
     /// The phones whose Apps page leaves out turned-off apps (#1606), by
     /// device ID. Shown by default, as they always were.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -707,6 +716,10 @@ pub struct Settings {
     /// Turn the phone's torch on when the webcam starts with the back camera (#353).
     #[serde(default)]
     pub webcam_torch: bool,
+    /// Start the phone's camera when an app opens the virtual camera, and stop
+    /// it when the last one closes it (#1665, Windows).
+    #[serde(default)]
+    pub webcam_auto_start: bool,
     /// Where a phone's microphone plays (an output endpoint ID; `None`: a
     /// virtual audio cable if there is one, else the default output).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1107,6 +1120,7 @@ impl Default for Settings {
             call_media_skip_quiet: true,
             exclusive_playback: false,
             discord_presence: false,
+            discord_cover: false,
             mute_while_watched: true,
             boost_phone_speaker: false,
             pc_screen_resolution: 0,
@@ -1159,6 +1173,7 @@ impl Default for Settings {
             device_nicknames: std::collections::HashMap::new(),
             pinned_apps: std::collections::HashMap::new(),
             hidden_apps: std::collections::HashMap::new(),
+            shared_hidden_apps: None,
             apps_hide_off: Vec::new(),
             home_layouts: crate::home_layout::HomeLayouts::default(),
             rail_devices: Vec::new(),
@@ -1174,6 +1189,7 @@ impl Default for Settings {
             webcam_height: 720,
             webcam_mirror: false,
             webcam_torch: false,
+            webcam_auto_start: false,
             webcam_camera: default_webcam_camera(),
             webcam_source: default_webcam_source(),
             webcam_file: None,
@@ -1348,6 +1364,7 @@ impl Settings {
         self.shelf_device = normalize_shelf_device(self.shelf_device.take());
         self.incognito_until = self.incognito_until.filter(|&until| until > 0);
         self.hidden_apps = normalize_hidden_apps(std::mem::take(&mut self.hidden_apps));
+        self.shared_hidden_apps = self.shared_hidden_apps.take().map(normalize_app_keys);
         self.apps_hide_off = normalize_device_list(std::mem::take(&mut self.apps_hide_off));
         self.shelf_controls.normalize();
         self.beside_options = normalize_beside_options(std::mem::take(&mut self.beside_options));

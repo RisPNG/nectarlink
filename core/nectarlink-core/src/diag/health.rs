@@ -25,7 +25,7 @@ use nectarlink_protocol::DeviceId;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    events::{ConnectionPath, LinkState, NodeEvent, PairingEvent, PairingFailure},
+    events::{ConnectionPath, LinkState, NodeEvent, PairingEvent, PairingFailure, PairingUnreached},
     transfer::{TransferFailure, TransferState},
 };
 
@@ -98,6 +98,17 @@ closed_enum! {
         Integrity => "integrity",
         QueueFull => "queue_full",
         Other => "other",
+        // Pairing: why the other device couldn't be reached (`PairingUnreached`).
+        NoNetwork => "no_network",
+        OtherNetwork => "other_network",
+        ShutOut => "shut_out",
+        NoAnswer => "no_answer",
+        // A PC's run that ended without quitting: why, where it can be told (`crash::Ending`).
+        Shutdown => "shutdown",
+        Update => "update",
+        Power => "power",
+        // A connection that went without either device ending it ([`count_cut`]).
+        Cut => "cut",
     }
 }
 
@@ -111,7 +122,12 @@ impl Code {
             | Code::UsbNetwork
             | Code::Relay
             | Code::Bluetooth
-            | Code::Cancelled => false,
+            | Code::Cancelled
+            | Code::Shutdown
+            | Code::Update
+            | Code::Power
+            // Leaving the house does it too.
+            | Code::Cut => false,
             Code::Denied
             | Code::Declined
             | Code::Rejected
@@ -121,12 +137,16 @@ impl Code {
             | Code::Interrupted
             | Code::Integrity
             | Code::QueueFull
-            | Code::Other => true,
+            | Code::Other
+            | Code::NoNetwork
+            | Code::OtherNetwork
+            | Code::ShutOut
+            | Code::NoAnswer => true,
         }
     }
 }
 
-const CELLS: usize = 14 * 17;
+const CELLS: usize = 14 * 25;
 const _: () = assert!(Feature::ALL.len() * Code::ALL.len() == CELLS);
 
 static COUNTS: [AtomicU32; CELLS] = [const { AtomicU32::new(0) }; CELLS];
@@ -170,6 +190,8 @@ pub fn observe(event: &NodeEvent) {
             flush_if_due();
         }
         NodeEvent::Pairing(PairingEvent::Paired(_)) => count(Feature::Pairing, Code::Ok),
+        // Counted where it's found out, which knows more ([`count_unreached`]).
+        NodeEvent::Pairing(PairingEvent::Failed(PairingFailure::Unreachable)) => {}
         NodeEvent::Pairing(PairingEvent::Failed(why)) => count(Feature::Pairing, pairing_code(why)),
         NodeEvent::Transfer(transfer) if transfer.state.is_finished() => {
             // A finished transfer may be sent more than once; count it once.
@@ -195,6 +217,35 @@ pub fn observe(event: &NodeEvent) {
     }
 }
 
+/// Counts the connection to `device` as cut: it went without either side ending
+/// it. Called before the device shows as offline, which then isn't counted as a
+/// connection that was ended too.
+pub(crate) fn count_cut(device: &DeviceId) {
+    let was = {
+        let mut seen = STATE.lock().unwrap_or_else(|e| e.into_inner());
+        seen.online.get_or_insert_with(HashMap::new).insert(*device, false)
+    };
+    if was == Some(true) {
+        count(Feature::Drop, Code::Cut);
+    }
+}
+
+/// Counts a pairing that couldn't reach the other device: why, or `None` when
+/// it was reached and then lost.
+pub(crate) fn count_unreached(why: Option<PairingUnreached>) {
+    count(Feature::Pairing, unreached_code(why));
+}
+
+fn unreached_code(why: Option<PairingUnreached>) -> Code {
+    match why {
+        Some(PairingUnreached::NoNetwork) => Code::NoNetwork,
+        Some(PairingUnreached::OtherNetwork) => Code::OtherNetwork,
+        Some(PairingUnreached::ShutOut) => Code::ShutOut,
+        Some(PairingUnreached::NoAnswer) => Code::NoAnswer,
+        None => Code::Unreachable,
+    }
+}
+
 fn path_code(path: ConnectionPath) -> Code {
     match path {
         ConnectionPath::Lan => Code::Lan,
@@ -208,7 +259,7 @@ fn path_code(path: ConnectionPath) -> Code {
 fn pairing_code(why: &PairingFailure) -> Code {
     match why {
         PairingFailure::Rejected => Code::Rejected,
-        PairingFailure::Declined => Code::Declined,
+        PairingFailure::Declined | PairingFailure::Cancelled => Code::Declined,
         PairingFailure::Expired => Code::Expired,
         PairingFailure::Unreachable => Code::Unreachable,
         PairingFailure::NotPairing => Code::Denied,
@@ -226,7 +277,8 @@ fn transfer_code(state: &TransferState) -> Code {
             TransferFailure::NoSpace => Code::NoSpace,
             TransferFailure::Interrupted => Code::Interrupted,
             TransferFailure::Integrity => Code::Integrity,
-            TransferFailure::Other(_) => Code::Other,
+            TransferFailure::NoSpaceToWait => Code::NoSpace,
+            TransferFailure::ShareAgain | TransferFailure::Other(_) => Code::Other,
         },
         _ => Code::Other,
     }
@@ -417,10 +469,36 @@ mod tests {
     }
 
     #[test]
+    fn a_cut_connection_is_counted_once_and_only_while_it_was_there() {
+        // Other tests of this crate count too: only this device's own state is looked at.
+        let device = DeviceId([0xC7; 32]);
+        let online = || STATE.lock().unwrap().online.as_ref().and_then(|o| o.get(&device).copied());
+        let cuts =
+            || COUNTS[Feature::Drop as usize * Code::ALL.len() + Code::Cut as usize].load(Ordering::Relaxed);
+        STATE.lock().unwrap().online.get_or_insert_with(HashMap::new).insert(device, true);
+        let before = cuts();
+        count_cut(&device);
+        assert!(cuts() > before);
+        // The offline event that follows finds it gone already.
+        assert_eq!(online(), Some(false));
+        assert!(!Code::Cut.is_failure());
+    }
+
+    #[test]
     fn transfers_and_pairing_map_to_codes() {
         assert_eq!(transfer_code(&TransferState::Failed(TransferFailure::NoSpace)), Code::NoSpace);
         assert_eq!(transfer_code(&TransferState::Failed(TransferFailure::Other("x".into()))), Code::Other);
         assert_eq!(transfer_code(&TransferState::Cancelled), Code::Cancelled);
         assert_eq!(pairing_code(&PairingFailure::Expired), Code::Expired);
+        let reasons = [
+            None,
+            Some(PairingUnreached::NoNetwork),
+            Some(PairingUnreached::OtherNetwork),
+            Some(PairingUnreached::ShutOut),
+            Some(PairingUnreached::NoAnswer),
+        ];
+        let codes: Vec<&str> = reasons.into_iter().map(|why| unreached_code(why).as_str()).collect();
+        assert_eq!(codes, ["unreachable", "no_network", "other_network", "shut_out", "no_answer"]);
+        assert!(reasons.into_iter().all(|why| unreached_code(why).is_failure()));
     }
 }

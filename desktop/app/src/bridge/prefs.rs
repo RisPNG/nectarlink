@@ -127,6 +127,8 @@ pub mod qobject {
         #[qproperty(bool, exclusive_playback, cxx_name = "exclusivePlayback")]
         /// What's playing as the Discord status (#925).
         #[qproperty(bool, discord_presence, cxx_name = "discordPresence")]
+        /// The song's cover in that status, looked up online.
+        #[qproperty(bool, discord_cover, cxx_name = "discordCover")]
         /// Mute this PC while a phone plays its sound (#1082): Stream PC audio
         /// to phone, Play on phone or Sound on phone.
         #[qproperty(bool, mute_while_watched, cxx_name = "muteWhileWatched")]
@@ -669,22 +671,26 @@ pub mod qobject {
         #[cxx_name = "movePinnedApp"]
         fn move_pinned_app(self: Pin<&mut Preferences>, device_id: &QString, key: &QString, to: &QString);
         /// Saves the preferences to a settings file (#1607), from a picker's
-        /// `file:` URL; whether it did. Says so either way.
+        /// `file:` URL, in the background. Says whether it did.
         #[qinvokable]
         #[cxx_name = "exportSettings"]
-        fn export_settings(self: &Preferences, url: &QString) -> bool;
-        /// What importing the settings file at a picker's URL would do, as
-        /// JSON `{ ok, error, applied, changed, skipped, excluded }`, without
-        /// changing anything (#1607).
+        fn export_settings(self: &Preferences, url: &QString);
+        /// Works out what importing the settings file at a picker's URL would
+        /// do, without changing anything (#1607); `settingsFileChecked` has it.
         #[qinvokable]
         #[cxx_name = "checkSettingsFile"]
-        fn check_settings_file(self: &Preferences, url: &QString) -> QString;
-        /// Imports the settings file at a picker's URL (#1607): its valid keys
-        /// apply, the rest stay as they are. Says how it went; the same JSON
-        /// as `checkSettingsFile`.
+        fn check_settings_file(self: &Preferences, url: &QString);
+        /// What `checkSettingsFile` found for `url`, as JSON `{ ok, error,
+        /// applied, changed, skipped, excluded, shortened }`.
+        #[qsignal]
+        #[cxx_name = "settingsFileChecked"]
+        fn settings_file_checked(self: Pin<&mut Preferences>, url: QString, report: QString);
+        /// Imports the settings file at a picker's URL (#1607), read in the
+        /// background: its valid keys apply, the rest stay as they are. Says
+        /// how it went.
         #[qinvokable]
         #[cxx_name = "importSettings"]
-        fn import_settings(self: Pin<&mut Preferences>, url: &QString) -> QString;
+        fn import_settings(self: &Preferences, url: &QString);
         /// A phone's apps hidden from Apps (#1606) as a JSON list of app keys.
         #[qinvokable]
         #[cxx_name = "hiddenApps"]
@@ -693,6 +699,14 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "setAppHidden"]
         fn set_app_hidden(self: Pin<&mut Preferences>, device_id: &QString, key: &QString, on: bool);
+        /// Whether hiding an app applies to every phone (#1628).
+        #[qinvokable]
+        #[cxx_name = "hidesAppsEverywhere"]
+        fn hides_apps_everywhere(self: &Preferences) -> bool;
+        /// Makes hiding an app apply to every phone, or to each on its own (#1628).
+        #[qinvokable]
+        #[cxx_name = "setHidesAppsEverywhere"]
+        fn set_hides_apps_everywhere(self: Pin<&mut Preferences>, on: bool);
         /// Whether a phone's Apps page leaves out turned-off apps (#1606).
         #[qinvokable]
         #[cxx_name = "hideOffApps"]
@@ -922,6 +936,7 @@ pub struct PreferencesRust {
     call_media_skip_quiet: bool,
     exclusive_playback: bool,
     discord_presence: bool,
+    discord_cover: bool,
     mute_while_watched: bool,
     boost_phone_speaker: bool,
     pc_screen_resolution: i32,
@@ -1534,6 +1549,19 @@ impl qobject::Preferences {
 
     pub fn set_app_hidden(mut self: Pin<&mut Self>, device_id: &QString, key: &QString, on: bool) {
         crate::settings::set_app_hidden(&String::from(device_id), &String::from(key), on);
+        let next = self.pins_revision().wrapping_add(1);
+        self.as_mut().set_pins_revision(next);
+        self.save();
+    }
+
+    pub fn hides_apps_everywhere(&self) -> bool {
+        crate::settings::shared_hidden_apps().is_some()
+    }
+
+    pub fn set_hides_apps_everywhere(mut self: Pin<&mut Self>, on: bool) {
+        let paired: Vec<String> =
+            core_host::host().hub.read(|s| s.devices.iter().map(|d| d.id.to_string()).collect());
+        crate::settings::set_hide_apps_everywhere(&paired, on);
         let next = self.pins_revision().wrapping_add(1);
         self.as_mut().set_pins_revision(next);
         self.save();
@@ -2363,6 +2391,7 @@ impl qobject::Preferences {
             call_media_skip_quiet: p.call_media_skip_quiet,
             exclusive_playback: p.exclusive_playback,
             discord_presence: p.discord_presence,
+            discord_cover: p.discord_cover,
             mute_while_watched: p.mute_while_watched,
             boost_phone_speaker: p.boost_phone_speaker,
             pc_screen_resolution: crate::settings::sane_pc_screen_resolution(p.pc_screen_resolution),
@@ -2438,6 +2467,7 @@ impl qobject::Preferences {
             device_nicknames: crate::settings::device_nicknames(),
             pinned_apps: crate::settings::pinned_apps_all(),
             hidden_apps: crate::settings::hidden_apps_all(),
+            shared_hidden_apps: crate::settings::shared_hidden_apps(),
             apps_hide_off: crate::settings::apps_hide_off_phones(),
             incognito_until: crate::settings::incognito_until(),
             home_layouts: crate::settings::home_layouts_all(),
@@ -2454,6 +2484,7 @@ impl qobject::Preferences {
             webcam_height: crate::webcam::height(),
             webcam_mirror: crate::webcam::mirror(),
             webcam_torch: crate::webcam::torch(),
+            webcam_auto_start: crate::webcam::auto_start(),
             webcam_camera: crate::webcam::camera().to_owned(),
             webcam_source: crate::webcam::source().as_str().to_owned(),
             webcam_file: crate::webcam::video_file(),

@@ -14,6 +14,8 @@ pub mod bluetooth_link;
 pub mod browser;
 pub mod bt_hfp;
 pub mod clipboard;
+#[cfg(test)]
+mod closing_click;
 pub mod crash_note;
 pub mod displays;
 pub mod doctor;
@@ -26,6 +28,7 @@ pub mod fake_encoder_mft;
 pub mod gpu_video;
 pub mod h264;
 mod hdr;
+pub mod hidden_admin;
 pub mod http;
 pub mod icon;
 pub mod image;
@@ -47,6 +50,7 @@ pub mod resources;
 pub mod screen_capture;
 pub mod secure_desktop;
 pub mod send_menu;
+pub mod session_end;
 pub mod share;
 pub mod share_target;
 pub mod shell;
@@ -83,6 +87,7 @@ use windows::{
                 HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, RRF_RT_REG_BINARY, RRF_RT_REG_DWORD,
                 RRF_RT_REG_SZ, RegGetValueW,
             },
+            SystemInformation::GetTickCount64,
         },
         UI::{
             Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW},
@@ -112,6 +117,14 @@ fn reg_dword(root: HKEY, key: &str, value: &str) -> Option<u32> {
         )
     };
     (status == ERROR_SUCCESS).then_some(data)
+}
+
+/// How long Windows has been running, in seconds, sleep and hibernation (so
+/// Fast Startup's shutdown too) included.
+#[allow(unsafe_code)]
+pub fn uptime() -> Option<u64> {
+    // SAFETY: only reads a counter.
+    Some(unsafe { GetTickCount64() } / 1000)
 }
 
 /// The user's accent color as WinUI 3 apps use it: `(light, dark)`, the

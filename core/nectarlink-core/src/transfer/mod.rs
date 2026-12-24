@@ -16,7 +16,7 @@ pub use nectarlink_protocol::messages::{RecordingMarker, files::RECORDER};
 use nectarlink_protocol::{
     DeviceId, Envelope, ErrorCode,
     messages::{
-        ErrorBody, FileEntry, FilesAccept, FilesControl, FilesOffer, StreamHeader, clip, files,
+        ErrorBody, FileEntry, FilesAccept, FilesControl, FilesOffer, FilesPaused, StreamHeader, clip, files,
         is_direction_mark, is_valid_file_name, is_valid_folder, mirror, types,
     },
     read_frame, write_frame,
@@ -48,9 +48,12 @@ const NOTE_CHECKED_MIN: u64 = 1024 * 1024;
 const PROGRESS_EVERY: Duration = Duration::from_millis(200);
 /// The queue's own copy of the progress is written at most this often per transfer.
 const QUEUE_PROGRESS_EVERY: Duration = Duration::from_millis(1000);
+/// How often a send that's still reading its files says how far it is.
+const READING_EVERY: Duration = Duration::from_millis(400);
 /// Partly received files are kept this long for resuming: as long as their sender's
 /// queue keeps the send ([`crate::QueueKind::ttl_ms`]). When the drive has no room for
-/// another transfer, the oldest go first ([`make_room`]).
+/// another transfer, its sender's own go first, the oldest before the rest
+/// ([`make_room`]).
 const KEEP_PARTIAL: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 /// What a nearby device, a guest or a write to this phone's storage left half done:
 /// nobody goes on with those later.
@@ -83,6 +86,12 @@ pub enum TransferFailure {
     Interrupted,
     /// Received bytes did not match the sender's BLAKE3 digest.
     Integrity,
+    /// What another app opened for this one is gone, and no copy of it was made:
+    /// only sharing it again helps.
+    ShareAgain,
+    /// The connection dropped, and this device has no room to keep a copy of what
+    /// another app opened for it.
+    NoSpaceToWait,
     /// Anything else; for logs, never holds file names.
     Other(String),
 }
@@ -127,6 +136,10 @@ pub struct Transfer {
     /// Bytes in total and done so far.
     pub total: u64,
     pub done: u64,
+    /// While the sender still reads its files to check them, before the first
+    /// byte goes: how many it has read (the state is [`TransferState::Waiting`]).
+    /// Known to the sender only.
+    pub reading: Option<u64>,
     pub state: TransferState,
     /// True when this transfer is a voice recording (`docs/protocol/recorder.md`).
     pub recording: bool,
@@ -374,6 +387,7 @@ pub fn is_from_app(id: &str) -> bool {
 }
 
 pub(crate) fn cleanup_staging_id(shared: &Shared, id: &str) {
+    shared.open_sources.close(id);
     let dir = shared.queue_staging_dir().join(id);
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -421,6 +435,24 @@ impl Reporter {
         self.transfer.state = state;
         self.shared.emit(NodeEvent::Transfer(self.transfer.clone()));
         self.last = Instant::now();
+    }
+
+    /// Shows a send paused, at what the receiver says it has once it said so
+    /// ([`Shared::received_when_paused`] shows an answer that comes later).
+    fn pause(&mut self) {
+        self.take_received();
+        self.set(TransferState::Paused);
+        // It came between the two: that one found the transfer still running.
+        if self.take_received() {
+            self.set(TransferState::Paused);
+        }
+    }
+
+    /// Counts from what the receiver said it has, if it did; whether that changed anything.
+    fn take_received(&mut self) -> bool {
+        let Some(have) = self.shared.take_received(&self.transfer.id) else { return false };
+        let have = have.min(self.transfer.total);
+        std::mem::replace(&mut self.transfer.done, have) != have
     }
 
     fn progress(&mut self, done: u64) {
@@ -543,11 +575,13 @@ fn transfer_timeline_detail(entries: &[FileEntry], recording: bool, markers: &[R
     }
 }
 
+mod open;
 mod recv;
 mod send;
 mod speed;
 mod staging;
 
+pub(crate) use open::*;
 pub(crate) use recv::*;
 pub(crate) use send::*;
 pub use staging::*;

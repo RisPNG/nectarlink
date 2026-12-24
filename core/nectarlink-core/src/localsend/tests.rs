@@ -262,6 +262,14 @@ async fn chunked_upload_must_match_the_offered_size() {
     let mut empty: &[u8] = &[];
     assert!(read_chunked_vec(&mut empty, b"3\r\nhelXX0\r\n\r\n", 64).await.is_err());
     assert!(read_chunked_vec(&mut empty, b"5\r\nhel", 64).await.is_err());
+    // The empty line that ends the body is read with it, however it arrives.
+    for (here, later) in
+        [("2\r\nhi\r\n0\r\n\r\n", ""), ("2\r\nhi\r\n0\r\n\r", "\n"), ("2\r\nhi\r\n0\r\n", "\r\n")]
+    {
+        let mut stream = later.as_bytes();
+        assert_eq!(read_chunked_vec(&mut stream, here.as_bytes(), 64).await.unwrap(), b"hi");
+        assert!(stream.is_empty(), "{later:?} left over");
+    }
     // A size line that never ends is refused once it's too long, not buffered on.
     let mut endless: &[u8] = &[b'a'; 64 * 1024];
     let err = read_chunked_vec(&mut endless, b"", 1 << 20).await.unwrap_err();
@@ -447,6 +455,7 @@ fn upload_must_come_from_the_session_sender() {
             files: 1,
             total: 12,
             done: 0,
+            reading: None,
             state: TransferState::Running,
             recording: false,
             markers: Vec::new(),
@@ -655,6 +664,21 @@ fn a_peer_that_proved_itself_outlasts_ones_that_only_claim() {
         map.insert(DeviceId(id), known);
     }
     assert!(map.contains_key(&DeviceId([200; 32])), "the one heard from longest ago, but proven");
+}
+
+#[test]
+fn a_known_peer_says_otherwise_with_another_address_or_name() {
+    let (_, known) = listed_peer(1, "192.168.1.9", Instant::now());
+    let said = |change: fn(&mut LocalSendPeer)| {
+        let mut peer = known.peer.clone();
+        change(&mut peer);
+        known.says_otherwise(&peer)
+    };
+    assert!(!said(|_| {}));
+    assert!(!said(|p| p.device_model = Some("Pixel".into())), "still the same device at the same place");
+    assert!(said(|p| p.ip = "192.168.1.10".into()));
+    assert!(said(|p| p.port = 53318));
+    assert!(said(|p| p.alias = "Another".into()));
 }
 
 #[tokio::test]

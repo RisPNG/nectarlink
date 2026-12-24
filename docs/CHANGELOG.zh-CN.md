@@ -5,8 +5,8 @@ English line, indented by two spaces, as plain text on one line: no `**`,
 backticks or links, no full stop, and at most 48 characters. Leave the English
 line as it is; the apps find the Chinese by it. A line without Chinese shows
 in English. Names of features and settings are the ones the app shows in
-Chinese ([docs/translating.md](docs/translating.md)). The whole entry behind a
-line is in [CHANGELOG.md](CHANGELOG.md).
+Chinese ([docs/translating.md](translating.md)). The whole entry behind a
+line is in [CHANGELOG.md](../CHANGELOG.md).
 
 `python .github/scripts/whats_new_zh.py --update` adds the lines that are
 missing.
@@ -21,14 +21,20 @@ missing.
   可在电脑上调节手机的铃声、通知和闹钟音量，并切换自动亮度
 - Put pinned apps in your own order
   可自由调整已固定应用的顺序
+- Hide an app on all your phones at once
+  可在所有手机上同时隐藏同一个应用
 - See the battery of every connected device
   可查看每台已连接设备的电量
 - Back up a phone's contacts
   可将手机联系人备份到电脑
 - Shortcuts for the phone beside your PC
   新增快捷键，用于操控电脑旁的手机
+- The laser dot shows on Hyprland, KDE Plasma, Sway and Niri
+  激光点现可在 Hyprland、KDE Plasma、Sway 和 Niri 上显示
 - Ask the phone to share its files, from the PC
   可在电脑上请求手机共享文件
+- The phone's camera starts when an app opens NectarLink Webcam
+  电脑应用打开 NectarLink Webcam 时，手机相机自动启动
 - What's new is in Simplified Chinese
   更新内容支持简体中文
 - Setup on the phone moves on by itself
@@ -119,11 +125,15 @@ missing.
   另一台电脑的鼠标可移到电脑的所有显示器上
 - Phone as microphone on Home
   可在首页开启或停止“手机作为麦克风”
+- The player's icon and the song's cover in your Discord status
+  Discord 状态显示播放器图标，并可显示歌曲封面
 
 ### Changed
 
 - Files go faster over Wi-Fi
   通过 Wi-Fi 传输文件更快
+- Files from the PC go straight into Downloads
+  电脑发来的文件直接存入手机的下载文件夹
 - Home closes up columns no card uses
   电脑首页会自动收起没有卡片的空列
 - App clones show their own name or a number
@@ -186,19 +196,63 @@ missing.
   更新了 Infinix、Tecno 和 itel 手机的后台电池设置步骤
 - The PC's screen on the phone has its controls as icons under the picture
   在手机上查看电脑屏幕时，控制按钮改为画面下方的图标
+- Files shared from another app on the phone are no longer copied first
+  从手机其他应用分享的文件不再先复制一份
 
 ### Fixed
 
+- Beside this PC goes over quickly when you mean it, and not when you don't
+  鼠标移到旁边的设备更快，也不再误移过去
+- Page Up and Page Down go to the next Reel
+  Page Up 和 Page Down 可完整切换 Reels 视频
+- Dragging from the Files app to the screen's edge brings out the pill
+  从 Files 应用拖到屏幕边缘也会显示投放胶囊
+- Pair with the phone's camera before setup is done
+  设置完成前也可用手机相机扫码配对
+- No black strip on top of other apps while something is shared to NectarLink
+  分享到 NectarLink 时，屏幕顶部不再出现黑条
+- Music comes back after a call with more players on Windows
+  通话结束后，Windows 上更多播放器会恢复播放
 - The PC's Files view works without showing the phone in File Explorer
   电脑的文件视图无需在文件资源管理器中显示手机也能使用
 - With Connect over mobile data off, NectarLink contacts no relay server at all
   关闭通过移动数据连接后，不再联系任何中继服务器
 - Allowing NectarLink through Windows Firewall no longer opens it on public networks
   在 Windows 防火墙中允许 NectarLink 时，不再对公用网络开放
+- Unpairing reaches the other device when it is slow to answer too
+  对方设备响应较慢时，取消配对也能送达
+- The Quick actions, Now playing and Unlock PC widgets load on Android 8 to 11
+  快捷操作、正在播放和解锁电脑小组件可在 Android 8 至 11 上正常加载
+- The phone app no longer says a connected PC is offline
+  手机应用不再把已连接的电脑显示为离线
+- The Connection Doctor no longer blames the router for a phone that went to sleep
+  手机让 NectarLink 休眠时，连接诊断不再误判为路由器问题
+- The phone says that unlocking a Linux PC needs a one-time setup first
+  手机会提示：解锁 Linux 电脑需要先做一次性设置
+- A crash report from Windows says where the PC app ran out of stack
+  Windows 崩溃报告现在会记录电脑应用堆栈溢出的位置
+- The Connection Doctor says when a phone is connected over the internet instead of your Wi-Fi
+  手机通过互联网而不是 Wi-Fi 连接时，连接诊断会说明
+- Mirroring and file transfers go on when the network changes for a moment
+  网络短暂变化时，投屏和文件传输不再中断
+- Report a problem on the PC says when you haven't written what happened
+  在电脑上报告问题时，如果没有写明情况，发送前会提示
+- A problem report has the PC's graphics card and driver version
+  问题报告包含电脑的显卡和驱动版本
+- The laser dot shows on the PC's screen again
+  激光笔光点重新显示在电脑屏幕上
+- A phone on a cable no longer disconnects every minute
+  用数据线连接的手机不再每分钟断开一次
+- Reconnect and Stop reconnecting on the PC's Home no longer trade places
+  电脑首页的“重新连接”和“停止自动重连”按钮不再互换位置
+- Settings changed just before Windows shuts down or restarts are kept
+  Windows 关机或重启前刚改的设置会保留
 - The phone app says when your phone keeps closing it in the background
   手机经常在后台关闭 NectarLink 时，手机应用会提示
 - Pairing gets through more often, and says what's wrong when it can't
   配对更容易成功，失败时会说明原因
+- Cancelling on one device while comparing codes says so on the other
+  比对配对码时取消，另一台设备会显示已取消
 - The pairing code always has your PC's Wi-Fi or Ethernet address
   配对二维码始终包含电脑的 Wi-Fi 或以太网地址
 - Cancelling a pairing no longer says the other device couldn't be reached
@@ -213,12 +267,16 @@ missing.
   应用窗口被手机改机模块缩小时，会自动恢复全屏
 - Closing a mirror window on Windows no longer clicks what's under it
   修复在 Windows 上关闭镜像窗口时误点到下方内容的问题
+- Start at login works for NectarLink installed with Nix
+  通过 Nix 安装的 NectarLink 现在可以在登录时启动
 - On Linux and macOS, NectarLink keeps running when the terminal it was started from closes
   在 Linux 和 macOS 上，关闭启动它的终端后 NectarLink 仍会运行
 - Accented letters typed in a phone's window stay in order
   修复在手机窗口中输入带声调的字母时顺序错乱的问题
 - "Ask before sharing my screen" stays on for a PC you pair again
   重新配对电脑后，“共享屏幕前先询问”会保持开启
+- "Share my clipboard with it" stays off for a PC you pair again
+  重新配对电脑后，“共享我的剪贴板”会保持关闭
 - Renaming a phone no longer starts a second photo backup folder
   重命名手机后，不再新建另一个照片备份文件夹
 - Started without a display on Linux, the app says so
@@ -235,6 +293,18 @@ missing.
   连接两台电脑时，手机首页每次启动都显示同一台
 - A phone near its PC moves off Bluetooth right away
   手机在电脑附近时，会立即从蓝牙切换到更快的连接
+- A big file says it's being prepared before it goes
+  大文件发送前会显示正在准备
+- A file shows once on the phone's Home
+  同一文件在手机主页只显示一次
+- A paused transfer shows the same percentage and size on both devices
+  暂停的传输在两端显示相同的进度和大小
+- The mirror window says when the connection was lost
+  连接断开时，投屏窗口会说明原因
+- Phone setup says why no PC turns up
+  手机设置向导会说明为何找不到电脑
+- Elevated clears up helpers that 0.1.7 left running
+  Elevated 会清理 0.1.7 遗留的后台进程
 - Folder sync never overwrites or deletes a file it couldn't check
   文件夹同步不会再覆盖或删除未能核对的文件
 - Synced folders that would mix are refused or paused
@@ -251,6 +321,8 @@ missing.
   电脑静音时，“让电脑响铃”的声音也能听到
 - Recording a mirrored phone goes on in a second file when you turn it
   录制手机屏幕时旋转手机，会接着录到第二个文件
+- "Ask before sharing my screen" covers the PC's keyboard and mouse too
+  “共享屏幕前先询问”现在也适用于电脑的键盘和鼠标
 - The volume buttons change the phone's loudness while it's the PC's speaker
   手机用作电脑扬声器时，音量键可调节手机音量
 - Copying the same text again sends it again
@@ -261,6 +333,8 @@ missing.
   用电脑键盘操作旁边的手机时，按键会遵循当前键盘布局
 - The keyboard works on another PC beside this one after NectarLink restarts
   重启 NectarLink 后，键盘也能操作旁边的另一台电脑
+- Accents reach the device beside your PC
+  在旁边的设备上输入时，重音符号不再丢失
 - The device you pick on the PC stays selected
   在电脑上选中的设备不会再自动切换
 - The camera window says when the picture stopped and why
@@ -305,6 +379,8 @@ missing.
   手机息屏时会减少查找已关闭的电脑，更省电
 - Files you get from your PC show their progress and can be cancelled
   接收电脑发来的文件时会显示进度，并可取消
+- Text shared to a PC is the text the phone showed you
+  分享到电脑的文字与手机上显示的一致
 - Files another app shares through NectarLink are saved on the PC
   其他应用通过 NectarLink 分享的文件会直接保存到电脑
 - Widget buttons are easier to tap
@@ -373,6 +449,8 @@ missing.
   修复部分手机的通知无法传到电脑的问题
 - Control PC's touchpad no longer stops moving the pointer until the phone app restarts
   修复“控制电脑”的触控板失灵、需重启应用才能恢复的问题
+- The phone can move the PC's pointer again when every window is closed
+  关闭所有窗口后，手机可以重新移动电脑的光标
 - The PC app no longer crashes on Windows when a file picker opens a second time
   修复在 Windows 上再次打开文件选择窗口时崩溃的问题
 - The phone app no longer runs out of memory after you copy pictures
@@ -509,3 +587,5 @@ missing.
   通话结束后，电脑媒体能更可靠地恢复播放
 - A text sent from the PC goes into the conversation its number already has
   从电脑发送的短信会归入该号码已有的对话
+- Reduce motion also turns off the system's window animation
+  减弱动态效果也会关闭系统的窗口动画

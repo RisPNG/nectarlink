@@ -33,6 +33,7 @@
     <string name="pair_failed_title">Спарювання не вдалося</string>
     <string name="pair_failed_rejected">Коди не збіглися, тому нічого не спарено.</string>
     <string name="pair_failed_declined">Спарювання відхилено на одному з пристроїв.</string>
+    <string name="pair_failed_cancelled">Спарювання скасовано на іншому пристрої.</string>
     <string name="pair_failed_expired">Термін дії коду минув. Покажіть новий на ПК.</string>
     <string name="pair_failed_unreachable">Не вдалося зв\'язатися з ПК. Переконайтеся, що обидва пристрої в одній мережі. Якщо ПК так і не показує цей телефон, відкрийте «Діагностику з\'єднання» в NectarLink на ПК.</string>
     <string name="pair_still_trying">Спроби тривають. Перевірте, що цей телефон і ПК під\'єднані до одного Wi-Fi або роутера.</string>
@@ -219,6 +220,7 @@
     <string name="transfer_resume_named">Відновити: %1$s</string>
     <string name="transfer_cancel_named">Скасувати: %1$s</string>
     <string name="transfer_waiting">Чекаємо на %1$s</string>
+    <string name="transfer_preparing">Підготовка · %1$s з %2$s</string>
     <string name="transfer_paused_progress">Призупинено · %1$s / %2$s</string>
     <string name="transfer_received_from">Від %1$s · у Download/Nectarlink</string>
     <string name="transfer_unsaved">Файл отримано, але зберегти його в «Завантаження» не вдалося.</string>
@@ -233,6 +235,8 @@
     <string name="transfer_no_space">Недостатньо місця.</string>
     <string name="transfer_failed_integrity">Файл надійшов пошкодженим. Надішліть його ще раз.</string>
     <string name="transfer_failed">Передача не вдалася.</string>
+    <string name="transfer_share_again">NectarLink закрився до завершення надсилання. Поділіться ще раз.</string>
+    <string name="transfer_no_space_to_wait">З’єднання перервалося, а на цьому телефоні немає місця для копії на потім. Поділіться ще раз.</string>
     <string name="transfer_nothing">Ці файли не вдається відкрити.</string>
     <string name="transfer_off_for">Файли вимкнено для %1$s.</string>
     <string name="transfer_pick_pc">На який ПК надіслати?</string>
@@ -667,6 +671,7 @@
     <string name="unlock_prompt_text">Підтверджуйте, лише якщо ви зараз за цим ПК.</string>
     <string name="unlock_pc_toggle">Розблоковувати цей ПК відбитком пальця</string>
     <string name="unlock_pc_toggle_hint">Увімкніть тут і на ПК. Кожне розблокування питає відбиток пальця.</string>
+    <string name="unlock_pc_toggle_hint_linux">ПК з Linux спершу треба один раз налаштувати: див. у посібнику розблокування Linux з телефона. Потім увімкніть тут і на ПК. Кожне розблокування питає відбиток пальця.</string>
     <string name="unlock_prompt_directly_hint">Щоб одразу бачити запит відбитка пальця замість сповіщення, яке треба натиснути, дозвольте NectarLink показуватися поверх інших застосунків.</string>
     <string name="unlock_prompt_directly_action">Дозволити</string>
     <string name="unlock_key_refused_title">Не вдається налаштувати розблокування %1$s</string>
@@ -675,7 +680,7 @@
     <string name="start_without_asking_toggle">Вмикати камеру й мікрофон без запиту</string>
     <string name="start_without_asking_hint">Коли цей ПК попросить, вони вмикаються одразу, без натискання на телефоні. Потрібен Elevated. Без нього телефон питає як завжди.</string>
     <string name="mirror_ask_toggle">Питати перед показом екрана</string>
-    <string name="mirror_ask_hint">Щоразу, коли цей ПК хоче бачити ваш екран або відкрити застосунок у вікні, він чекає на ваше натискання. Без цього Elevated показує екран одразу.</string>
+    <string name="mirror_ask_hint">Щоразу, коли цей ПК хоче бачити ваш екран або відкрити застосунок у вікні, він чекає на ваше натискання. Друкувати й користуватися своєю мишею тут він може, лише поки бачить ваш екран. Без цього Elevated показує екран одразу.</string>
     <string name="manage_apps_toggle">Керувати застосунками з цього ПК</string>
     <string name="manage_apps_hint">Дозволяє цьому ПК очищати сховище застосунку, вимикати або вмикати застосунки, а також вилучати та відновлювати їх. Потрібен Elevated. «Про застосунок» і «Примусово зупинити» працюють і без цього.</string>
     <string name="clip_share_toggle">Ділитися з ним буфером обміну</string>

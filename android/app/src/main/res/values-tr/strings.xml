@@ -33,6 +33,7 @@
     <string name="pair_failed_title">Eşleştirme başarısız oldu</string>
     <string name="pair_failed_rejected">Kodlar eşleşmedi, bu yüzden hiçbir şey eşleştirilmedi.</string>
     <string name="pair_failed_declined">Eşleştirme cihazlardan birinde reddedildi.</string>
+    <string name="pair_failed_cancelled">Eşleştirme diğer cihazda iptal edildi.</string>
     <string name="pair_failed_expired">Kodun süresi doldu. Bilgisayarınızda yeni bir kod gösterin.</string>
     <string name="pair_failed_unreachable">Bilgisayara ulaşılamadı. İkisinin de aynı ağda olduğundan emin olun. Bilgisayar bu telefonu hiç göstermiyorsa bilgisayardaki NectarLink\'te Bağlantı Doktoru\'nu açın.</string>
     <string name="pair_still_trying">Hâlâ deneniyor. Bu telefonun ve bilgisayarın aynı Wi-Fi ağında veya yönlendiricide olduğunu kontrol edin.</string>
@@ -217,6 +218,7 @@
     <string name="transfer_resume_named">Sürdür: %1$s</string>
     <string name="transfer_cancel_named">İptal et: %1$s</string>
     <string name="transfer_waiting">%1$s bekleniyor</string>
+    <string name="transfer_preparing">Hazırlanıyor · %1$s / %2$s</string>
     <string name="transfer_paused_progress">Duraklatıldı · %1$s / %2$s</string>
     <string name="transfer_received_from">Kaynak: %1$s · Download/Nectarlink klasöründe</string>
     <string name="transfer_unsaved">Ulaştı, ancak İndirilenler\'e kaydedilemedi.</string>
@@ -231,6 +233,8 @@
     <string name="transfer_no_space">Yeterli alan yok.</string>
     <string name="transfer_failed_integrity">Dosya hasarlı geldi. Yeniden gönderin.</string>
     <string name="transfer_failed">Aktarım tamamlanamadı.</string>
+    <string name="transfer_share_again">NectarLink, bu gönderilmeden kapandı. Yeniden paylaşın.</string>
+    <string name="transfer_no_space_to_wait">Bağlantı koptu ve bu telefonda sonrası için bir kopya saklayacak yer yok. Yeniden paylaşın.</string>
     <string name="transfer_nothing">Bu dosyalar açılamıyor.</string>
     <string name="transfer_off_for">%1$s için dosyalar kapalı.</string>
     <string name="transfer_pick_pc">Hangi bilgisayara gönderilsin?</string>
@@ -657,6 +661,7 @@
     <string name="unlock_prompt_text">Yalnızca şu anda bu bilgisayarın başındaysanız onaylayın.</string>
     <string name="unlock_pc_toggle">Bu bilgisayarın kilidini parmak izinizle açın</string>
     <string name="unlock_pc_toggle_hint">Burada ve bilgisayarda açın. Her kilit açma parmak izinizi ister.</string>
+    <string name="unlock_pc_toggle_hint_linux">Linux bilgisayarın önce bir kez kurulması gerekir: kılavuzda telefonla Linux kilidini açma bölümüne bakın. Sonra burada ve bilgisayarda açın. Her kilit açma parmak izinizi ister.</string>
     <string name="unlock_prompt_directly_hint">Dokunulacak bir bildirim yerine parmak izi isteminin hemen açılması için NectarLink\'in diğer uygulamaların üzerinde gösterilmesine izin verin.</string>
     <string name="unlock_prompt_directly_action">İzin ver</string>
     <string name="unlock_key_refused_title">%1$s kilidini açma ayarlanamıyor</string>
@@ -665,7 +670,7 @@
     <string name="start_without_asking_toggle">Kamerayı ve mikrofonu sormadan başlat</string>
     <string name="start_without_asking_hint">Bu bilgisayar istediğinde telefona dokunmadan hemen açılırlar. Elevated gerekir. Elevated olmadan telefon her zamanki gibi sorar.</string>
     <string name="mirror_ask_toggle">Ekranımı paylaşmadan önce sor</string>
-    <string name="mirror_ask_hint">Bu bilgisayar ekranınızı her görmek veya bir uygulamayı pencerede açmak istediğinde dokunmanızı bekler. Bu kapalıyken Elevated ekranı hemen paylaşır.</string>
+    <string name="mirror_ask_hint">Bu bilgisayar ekranınızı her görmek veya bir uygulamayı pencerede açmak istediğinde dokunmanızı bekler. Burada yalnızca ekranınızı gördüğü sürece yazabilir ve faresini kullanabilir. Bu kapalıyken Elevated ekranı hemen paylaşır.</string>
     <string name="manage_apps_toggle">Uygulamaları bu bilgisayardan yönet</string>
     <string name="manage_apps_hint">Bu bilgisayarın bir uygulamanın depolama alanını temizlemesine, uygulamaları kapatıp açmasına ve kaldırıp geri yüklemesine izin verir. Elevated gerekir. Uygulama bilgileri ve Durmaya zorla bu olmadan da çalışır.</string>
     <string name="clip_share_toggle">Panomu paylaş</string>

@@ -28,6 +28,8 @@ mod call_audio;
 mod call_audio_test;
 mod call_volume;
 mod calls;
+#[cfg(windows)]
+pub(crate) use nectarlink_desktop_logic::camera_demand;
 mod camera_window;
 mod chat;
 mod clipboard;
@@ -49,6 +51,7 @@ mod feed;
 mod folder_sync;
 pub(crate) use nectarlink_desktop_logic::fonts;
 mod gamepad;
+mod graphics;
 mod hdc;
 pub(crate) use nectarlink_desktop_logic::home_layout;
 // Shared by the Windows and Linux shortcut parsers; the Mac has no global shortcuts yet.
@@ -129,6 +132,7 @@ mod ring_sound;
 pub(crate) use nectarlink_desktop_logic::search;
 pub(crate) use nectarlink_desktop_logic::section_status;
 mod send_to;
+mod session_end;
 mod settings;
 mod setup;
 mod sharing_sign;
@@ -520,6 +524,9 @@ fn main() -> ExitCode {
     // phone storage is unmounted instead of left behind.
     #[cfg(target_os = "linux")]
     platform::quit_on_signals(bridge::app::request_quit);
+    // Windows asks for nothing: it says so, and ends the app soon after.
+    #[cfg(windows)]
+    platform::session_end::watch();
     // Takes a moment and nothing waits for it: the window icon is only
     // needed once Qt is up.
     let icons = std::thread::spawn(app_icons);
@@ -607,6 +614,7 @@ fn main() -> ExitCode {
     notifications::start_lock_watch();
     calls::set_call_media(&settings.call_media, settings.call_media_skip_quiet);
     media::set_exclusive_playback(settings.exclusive_playback);
+    discord_presence::set_covers_enabled(settings.discord_cover);
     discord_presence::set_enabled(settings.discord_presence);
     recordings::init(&settings);
     send_to::set_enabled(settings.send_to_menu);

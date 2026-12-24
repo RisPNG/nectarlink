@@ -34,6 +34,7 @@
     <string name="pair_failed_title">لم ينجح الإقران</string>
     <string name="pair_failed_rejected">لم تكن الرموز متطابقة، لذلك لم يتم إقران أي شيء.</string>
     <string name="pair_failed_declined">تم رفض الإقران على أحد الجهازين.</string>
+    <string name="pair_failed_cancelled">تم إلغاء الإقران على الجهاز الآخر.</string>
     <string name="pair_failed_expired">انتهت صلاحية الرمز. اعرض رمزًا جديدًا على الكمبيوتر.</string>
     <string name="pair_failed_unreachable">تعذّر الوصول إلى الكمبيوتر. تأكد من أن الجهازين على الشبكة نفسها. إذا لم يظهر هذا الهاتف على الكمبيوتر أبدًا، فافتح تشخيص الاتصال في NectarLink على الكمبيوتر.</string>
     <string name="pair_still_trying">ما زالت المحاولة جارية. تأكد من أن هذا الهاتف والكمبيوتر على شبكة Wi-Fi نفسها أو جهاز التوجيه نفسه.</string>
@@ -212,6 +213,7 @@
     <string name="transfer_resume_named">استئناف %1$s</string>
     <string name="transfer_cancel_named">إلغاء %1$s</string>
     <string name="transfer_waiting">في انتظار %1$s</string>
+    <string name="transfer_preparing">جارٍ التحضير · %1$s من %2$s</string>
     <string name="transfer_paused_progress">متوقف مؤقتًا · %1$s / %2$s</string>
     <string name="transfer_received_from">من %1$s · في Download/Nectarlink</string>
     <string name="transfer_unsaved">وصل، لكن تعذّر حفظه في التنزيلات.</string>
@@ -226,6 +228,8 @@
     <string name="transfer_no_space">لا توجد مساحة كافية.</string>
     <string name="transfer_failed_integrity">وصل الملف تالفًا. أرسله مرة أخرى.</string>
     <string name="transfer_failed">لم تكتمل عملية النقل.</string>
+    <string name="transfer_share_again">أُغلق NectarLink قبل اكتمال الإرسال. شاركه مرة أخرى.</string>
+    <string name="transfer_no_space_to_wait">انقطع الاتصال، ولا توجد مساحة على هذا الهاتف لحفظ نسخة لإرسالها لاحقًا. شاركه مرة أخرى.</string>
     <string name="transfer_nothing">لا يمكن فتح هذه الملفات.</string>
     <string name="transfer_off_for">ميزة الملفات متوقفة لـ %1$s.</string>
     <string name="transfer_pick_pc">إرسال إلى أي جهاز كمبيوتر؟</string>
@@ -653,6 +657,7 @@
     <string name="unlock_prompt_text">لا تؤكد إلا إذا كنت أمام هذا الكمبيوتر الآن.</string>
     <string name="unlock_pc_toggle">افتح قفل هذا الكمبيوتر باستخدام بصمة إصبعك</string>
     <string name="unlock_pc_toggle_hint">فعّله هنا وعلى الكمبيوتر. كل عملية فتح قفل تطلب بصمة إصبعك.</string>
+    <string name="unlock_pc_toggle_hint_linux">يحتاج كمبيوتر Linux إلى إعداد لمرة واحدة أولًا: راجع فتح قفل Linux بالهاتف في الدليل. ثم فعّله هنا وعلى الكمبيوتر. كل عملية فتح قفل تطلب بصمة إصبعك.</string>
     <string name="unlock_prompt_directly_hint">لعرض طلب بصمة الإصبع مباشرة بدلاً من إشعار تنقر عليه، اسمح لـ NectarLink بالظهور فوق التطبيقات الأخرى.</string>
     <string name="unlock_prompt_directly_action">السماح</string>
     <string name="unlock_key_refused_title">تعذّر إعداد فتح قفل %1$s</string>
@@ -661,7 +666,7 @@
     <string name="start_without_asking_toggle">تشغيل الكاميرا والميكروفون دون سؤال</string>
     <string name="start_without_asking_hint">عندما يطلبهما هذا الكمبيوتر، يعملان على الفور دون النقر على الهاتف. يحتاج إلى Elevated. وبدونه، يسأل الهاتف كالمعتاد.</string>
     <string name="mirror_ask_toggle">السؤال قبل مشاركة شاشتي</string>
-    <string name="mirror_ask_hint">في كل مرة يريد فيها هذا الكمبيوتر رؤية شاشتك أو فتح تطبيق في نافذة، ينتظر نقرتك. وبدون هذا الخيار، تشاركها Elevated فورًا.</string>
+    <string name="mirror_ask_hint">في كل مرة يريد فيها هذا الكمبيوتر رؤية شاشتك أو فتح تطبيق في نافذة، ينتظر نقرتك. ولا يمكنه الكتابة أو استخدام الماوس هنا إلا أثناء رؤيته لشاشتك. وبدون هذا الخيار، تشاركها Elevated فورًا.</string>
     <string name="manage_apps_toggle">إدارة التطبيقات من هذا الكمبيوتر</string>
     <string name="manage_apps_hint">يتيح لهذا الكمبيوتر مسح بيانات تخزين التطبيقات وتعطيل التطبيقات أو تفعيلها وإزالتها أو استعادتها. يحتاج إلى Elevated. تعمل معلومات التطبيق وفرض الإيقاف بدونه.</string>
     <string name="clip_share_toggle">مشاركة الحافظة معه</string>

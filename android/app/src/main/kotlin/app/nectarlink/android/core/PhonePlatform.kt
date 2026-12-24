@@ -59,6 +59,7 @@ import app.nectarlink.core.PhotoItem
 import app.nectarlink.core.PhotoThumb
 import app.nectarlink.core.NotificationFailure
 import app.nectarlink.core.Platform
+import app.nectarlink.core.PointerEntry
 import app.nectarlink.core.PointerPosition
 import app.nectarlink.core.PointerScreen
 import app.nectarlink.core.StorageEntry
@@ -114,6 +115,8 @@ internal class PhonePlatform(
     private val onKeyboardFromPc: (String, Boolean) -> Unit = { _, _ -> },
     /** Whether "Typing from" a PC shows now. */
     private val typingFrom: (String) -> Boolean = { false },
+    /** Ends a PC's typing on this phone and tells the PC. */
+    private val onKeyboardRefused: (String) -> Unit = {},
     /** Tells a PC that the app window it waits for won't open. */
     private val onAppWindowRefused: (String, UInt) -> Unit = { _, _ -> },
     /** Notifies when a clip from a paired device was written to this phone's clipboard (#1315). */
@@ -387,17 +390,23 @@ internal class PhonePlatform(
 
     // The PC's mouse over the edge of its screen (#107): a pointer of the
     // phone's own, moved by a virtual mouse the Elevated helper adds.
-    override fun pointerEnter(pcId: String, edge: String, y: Float): PointerScreen? {
-        if (edge != "left" && edge != "right") return null
-        val info = Elevated.pointerStart(edge, y) ?: return null
+    override fun pointerEnter(pcId: String, edge: String, y: Float): PointerEntry {
+        if (edge != "left" && edge != "right") return PointerEntry.Unable
+        // Asked each time for the screen, the phone doesn't hand it over to a mouse unasked.
+        if (!PcInput.mayControl(context, pcId)) return PointerEntry.AsksFirst
+        val asked = android.os.SystemClock.elapsedRealtime()
+        val info = Elevated.pointerStart(edge, y) ?: return PointerEntry.Unable
+        Log.i(TAG, "the pointer for the PC's mouse took ${android.os.SystemClock.elapsedRealtime() - asked} ms")
         PcInput.pointerEntered(pcId)
         // Its keys type on the phone now: with Assist on demand, Assist comes
         // on for them, to hide the phone's keyboard as they type (#892, #921).
         app.nectarlink.android.banking.AssistOnDemand.pointer(context, pcId, true)
-        return PointerScreen(info.width.toUInt(), info.height.toUInt(), info.scale)
+        return PointerEntry.Entered(PointerScreen(info.width.toUInt(), info.height.toUInt(), info.scale))
     }
 
     override fun pointerMove(pcId: String, dx: Int, dy: Int, buttons: UByte, wheel: Byte) {
+        // The screen isn't shared with that PC any more, and it has to ask.
+        if (!PcInput.mayControl(context, pcId)) return PcInput.sharingEnded(context, pcId)
         Elevated.pointerMove(dx, dy, PcInput.buttons(context, buttons.toInt()), wheel.toInt())
     }
 
@@ -462,7 +471,7 @@ internal class PhonePlatform(
         if (input is MirrorInputEvent.Key) {
             when (input.key) {
                 "keyboard_on" -> {
-                    onKeyboardFromPc(pcId, true)
+                    if (PcInput.mayControl(context, pcId)) onKeyboardFromPc(pcId, true) else onKeyboardRefused(pcId)
                     return
                 }
                 "keyboard_off" -> {

@@ -94,13 +94,14 @@
     <string name="unlock_prompt_text">Konfirmasi hanya jika Anda sedang berada di PC ini.</string>
     <string name="unlock_pc_toggle">Buka kunci PC ini dengan sidik jari Anda</string>
     <string name="unlock_pc_toggle_hint">Aktifkan di sini dan di PC. Setiap pembukaan kunci meminta sidik jari Anda.</string>
+    <string name="unlock_pc_toggle_hint_linux">PC Linux perlu disiapkan sekali terlebih dahulu: lihat buka kunci Linux dengan ponsel di panduan. Lalu aktifkan di sini dan di PC. Setiap pembukaan kunci meminta sidik jari Anda.</string>
     <string name="unlock_prompt_directly_hint">Untuk langsung mendapat permintaan sidik jari tanpa notifikasi yang harus diketuk, izinkan NectarLink tampil di atas aplikasi lain.</string>
     <string name="unlock_prompt_directly_action">Izinkan</string>
     <string name="mic_pc_toggle_hint_auto">Aktif secara default. PC ini dapat meminta mikrofon, dan mikrofon langsung menyala.</string>
     <string name="start_without_asking_toggle">Mulai kamera dan mikrofon tanpa bertanya</string>
     <string name="start_without_asking_hint">Saat PC ini meminta, keduanya langsung menyala tanpa ketukan di ponsel. Memerlukan Elevated. Tanpa itu, ponsel bertanya seperti biasa.</string>
     <string name="mirror_ask_toggle">Tanya sebelum membagikan layar saya</string>
-    <string name="mirror_ask_hint">Setiap kali PC ini ingin melihat layar Anda atau membuka aplikasi di jendela, ia menunggu ketukan Anda. Tanpa ini, Elevated langsung membagikannya.</string>
+    <string name="mirror_ask_hint">Setiap kali PC ini ingin melihat layar Anda atau membuka aplikasi di jendela, ia menunggu ketukan Anda. PC ini hanya bisa mengetik dan memakai mouse-nya di sini selama melihat layar Anda. Tanpa ini, Elevated langsung membagikannya.</string>
     <string name="manage_apps_toggle">Kelola aplikasi dari PC ini</string>
     <string name="manage_apps_hint">Memungkinkan PC ini menghapus penyimpanan aplikasi, menonaktifkan atau mengaktifkan aplikasi, serta menghapus atau memulihkannya. Perlu Elevated. Info aplikasi dan Paksa berhenti tetap bisa tanpa ini.</string>
     <string name="clip_share_toggle">Bagikan papan klip saya kepadanya</string>
@@ -1472,6 +1473,7 @@
     <string name="pair_failed_title">Pemasangan gagal</string>
     <string name="pair_failed_rejected">Kode tidak cocok, jadi tidak ada perangkat yang dipasangkan.</string>
     <string name="pair_failed_declined">Pemasangan ditolak di salah satu perangkat.</string>
+    <string name="pair_failed_cancelled">Pemasangan dibatalkan di perangkat lain.</string>
     <string name="pair_failed_expired">Kode sudah kedaluwarsa. Tampilkan kode baru di PC Anda.</string>
     <string name="pair_failed_unreachable">Tidak dapat menjangkau PC. Pastikan keduanya berada di jaringan yang sama. Jika PC tidak pernah menampilkan ponsel ini, buka Connection Doctor di NectarLink pada PC.</string>
     <string name="pair_still_trying">Masih mencoba. Pastikan ponsel ini dan PC berada di Wi-Fi atau router yang sama.</string>
@@ -1655,6 +1657,7 @@
     <string name="transfer_resume_named">Lanjutkan %1$s</string>
     <string name="transfer_cancel_named">Batalkan %1$s</string>
     <string name="transfer_waiting">Menunggu %1$s</string>
+    <string name="transfer_preparing">Menyiapkan · %1$s dari %2$s</string>
     <string name="transfer_paused_progress">Dijeda · %1$s / %2$s</string>
     <string name="transfer_received_from">Dari %1$s · di Download/Nectarlink</string>
     <string name="transfer_unsaved">Sudah tiba, tetapi tidak bisa disimpan ke Download.</string>
@@ -1669,6 +1672,8 @@
     <string name="transfer_no_space">Ruang penyimpanan tidak cukup.</string>
     <string name="transfer_failed_integrity">Berkas tiba dalam keadaan rusak. Kirim lagi.</string>
     <string name="transfer_failed">Transfer gagal diselesaikan.</string>
+    <string name="transfer_share_again">NectarLink ditutup sebelum ini selesai dikirim. Bagikan lagi.</string>
+    <string name="transfer_no_space_to_wait">Koneksi terputus, dan ponsel ini tidak punya ruang untuk menyimpan salinan. Bagikan lagi.</string>
     <string name="transfer_nothing">File tersebut tidak dapat dibuka.</string>
     <string name="transfer_off_for">Transfer file dinonaktifkan untuk %1$s.</string>
     <string name="transfer_pick_pc">Kirim ke PC mana?</string>

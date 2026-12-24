@@ -234,6 +234,7 @@ impl From<core::PairingFailure> for PairingFailure {
         match f {
             core::PairingFailure::Rejected => PairingFailure::Rejected,
             core::PairingFailure::Declined => PairingFailure::Declined,
+            core::PairingFailure::Cancelled => PairingFailure::Cancelled,
             core::PairingFailure::Expired => PairingFailure::Expired,
             core::PairingFailure::Unreachable => PairingFailure::Unreachable,
             core::PairingFailure::NotPairing => PairingFailure::NotPairing,
@@ -474,6 +475,7 @@ impl From<core::Transfer> for Transfer {
             files: u32::try_from(t.files).unwrap_or(u32::MAX),
             total: t.total,
             done: t.done,
+            reading: t.reading,
             status: match t.state {
                 core::TransferState::Requested => TransferStatus::Requested,
                 core::TransferState::Waiting => TransferStatus::Waiting,
@@ -489,6 +491,8 @@ impl From<core::Transfer> for Transfer {
                         core::TransferFailure::NoSpace => "noSpace",
                         core::TransferFailure::Interrupted => "interrupted",
                         core::TransferFailure::Integrity => "integrity",
+                        core::TransferFailure::ShareAgain => "shareAgain",
+                        core::TransferFailure::NoSpaceToWait => "noSpaceToWait",
                         core::TransferFailure::Other(_) => "other",
                     }
                     .into(),

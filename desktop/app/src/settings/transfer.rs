@@ -125,6 +125,7 @@ pub const EXPORTED_KEYS: &[&str] = &[
     "syncDnd",
     // Sound and media
     "boostPhoneSpeaker",
+    "discordCover",
     "discordPresence",
     "exclusivePlayback",
     "mediaActiveAtBottom",
@@ -153,6 +154,7 @@ pub const EXPORTED_KEYS: &[&str] = &[
     "pcScreenFps",
     "pcScreenResolution",
     "rightClickLongPress",
+    "webcamAutoStart",
     "webcamCamera",
     "webcamHeight",
     "webcamMirror",
@@ -202,6 +204,7 @@ pub const EXCLUDED_KEYS: &[(&str, &str)] = &[
     ("firstPhoneOff", "devices"),
     ("folderSyncRules", "devices and folders on this PC"),
     ("hiddenApps", "devices"),
+    ("sharedHiddenApps", "goes with hiddenApps"),
     ("homeLayouts", "devices"),
     ("keepScreenOff", "devices"),
     ("pcAudioPhones", "devices"),

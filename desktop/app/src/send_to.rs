@@ -643,17 +643,19 @@ fn update(map: &mut HashMap<String, Tracked>, transfer: &Transfer) {
         | TransferState::Waiting
         | TransferState::Running
         | TransferState::Paused => {
+            let done = transfer.reading.unwrap_or(transfer.done);
             let progress = Progress {
                 status: match transfer.state {
                     TransferState::Paused => tr!("SendTo", "Paused"),
+                    TransferState::Waiting if transfer.reading.is_some() => tr!("SendTo", "Preparing…"),
                     TransferState::Waiting => {
                         tr!("SendTo", "%1 is offline. Will send when it's back.", device)
                     }
                     TransferState::Requested => tr!("SendTo", "Waiting for %1…", device),
                     _ => tr!("SendTo", "Sending to %1…", device),
                 },
-                value: (transfer.total > 0).then(|| transfer.done as f64 / transfer.total as f64),
-                label: tr!("SendTo", "%1 of %2", size(transfer.done), size(transfer.total)),
+                value: (transfer.total > 0).then(|| done as f64 / transfer.total as f64),
+                label: tr!("SendTo", "%1 of %2", size(done), size(transfer.total)),
             };
             match &tracked.shown {
                 None => toast::show(Toast {
@@ -683,7 +685,10 @@ fn update(map: &mut HashMap<String, Tracked>, transfer: &Transfer) {
                 TransferFailure::Integrity => {
                     tr!("SendTo", "The file arrived damaged. Send it again.")
                 }
-                TransferFailure::Interrupted | TransferFailure::Other(_) => {
+                TransferFailure::Interrupted
+                | TransferFailure::ShareAgain
+                | TransferFailure::NoSpaceToWait
+                | TransferFailure::Other(_) => {
                     tr!("SendTo", "The transfer didn't go through.")
                 }
             };
@@ -697,18 +702,18 @@ fn update(map: &mut HashMap<String, Tracked>, transfer: &Transfer) {
     }
 }
 
-/// "12.5 MB": decimal units, as Explorer shows them.
+/// "4.0 MB": as the app's window, the phone and Explorer count it, 1024 bytes to a KB.
 fn size(bytes: u64) -> String {
     const UNITS: [&str; 5] = ["bytes", "KB", "MB", "GB", "TB"];
     let mut value = bytes as f64;
     let mut unit = 0;
-    while value >= 1000.0 && unit < UNITS.len() - 1 {
-        value /= 1000.0;
+    while value >= 1024.0 && unit < UNITS.len() - 1 {
+        value /= 1024.0;
         unit += 1;
     }
     match unit {
         0 => format!("{bytes} bytes"),
-        _ if value < 10.0 => format!("{value:.1} {}", UNITS[unit]),
+        2.. if value < 10.0 => format!("{value:.1} {}", UNITS[unit]),
         _ => format!("{value:.0} {}", UNITS[unit]),
     }
 }
@@ -733,9 +738,10 @@ mod tests {
     fn sizes_read_like_explorer() {
         assert_eq!(size(0), "0 bytes");
         assert_eq!(size(999), "999 bytes");
-        assert_eq!(size(1_500), "1.5 KB");
-        assert_eq!(size(12_600_000), "13 MB");
-        assert_eq!(size(3_200_000_000), "3.2 GB");
+        assert_eq!(size(1_500), "1 KB");
+        assert_eq!(size(12_600_000), "12 MB");
+        assert_eq!(size(4 << 20), "4.0 MB");
+        assert_eq!(size(1_150_000_000), "1.1 GB");
     }
 
     #[test]

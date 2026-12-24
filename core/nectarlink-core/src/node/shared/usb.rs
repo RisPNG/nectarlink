@@ -167,6 +167,8 @@ impl Shared {
                 matched_ports.push(addr.port());
             }
             if !matched_ports.is_empty() {
+                #[cfg(feature = "test-support")]
+                self.holds.pass("usb.verified").await;
                 for port in matched_ports {
                     let pending = lock(&self.usb_pending).remove(&port);
                     if let Some(pending) = pending {
@@ -406,7 +408,7 @@ impl Shared {
         let survived = if let Some(session) = self.session(&peer) {
             let rode_tunnel = on_tunnel.is_some_and(|s| Arc::ptr_eq(&s, &session));
             if rode_tunnel && !session.selected_path_avoids(bridge_addr) {
-                session.close(CLOSE_NORMAL, b"tunnel disconnected");
+                session.close(CLOSE_NORMAL, crate::session::TUNNEL_GONE);
                 None
             } else {
                 Some(session)

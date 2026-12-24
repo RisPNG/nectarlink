@@ -51,6 +51,10 @@ pub mod ffi {
         /// Windows' own title bars take these colors (0xRRGGBB; below zero, the
         /// system's), now and on windows opened later. Windows 11 only.
         fn tint_title_bars(surface: i32, text: i32);
+        /// Turns off the animation Windows and macOS give a window as it opens
+        /// and closes, now and on windows opened later, or gives it back to
+        /// the system. Nothing on Linux.
+        fn still_windows(on: bool);
         /// The highest device pixel ratio of the screens (App size included),
         /// or 1 before the app object is made (#1163).
         fn app_pixel_ratio() -> f64;
@@ -65,8 +69,8 @@ pub mod ffi {
         /// Primary work area and current pointer in the same logical coordinates.
         #[cfg(windows)]
         fn shelf_edge_sample() -> Vec<i32>;
-        /// Whether LayerShellQt is compiled in, Qt is on Wayland, and its shell
-        /// integration plugin is available to load (Linux).
+        /// Whether Qt is on Wayland and LayerShellQt is there for this Qt
+        /// (Linux). Loads it, so ask only on a desktop with layer-shell.
         #[allow(dead_code)]
         fn linux_layer_shell_ready() -> bool;
         /// Promotes Wayland overlay windows (Island, Shelf, Laser) to
@@ -76,8 +80,8 @@ pub mod ffi {
         /// Watches for Qt ending the app and for the session ending, so no
         /// window holds its close back then (#814). After the app is made.
         fn watch_app_quit();
-        /// Keeps the rest of a click that closed one of our windows from the
-        /// window underneath (#1653, Windows). After the app is made.
+        /// Keeps the second press of a double click that closed one of our windows
+        /// from the window underneath (#1653, Windows). After the app is made.
         fn guard_closing_clicks();
         /// Qt has started to end the app (a quit event, from us or the system).
         fn app_quit_in_progress() -> bool;

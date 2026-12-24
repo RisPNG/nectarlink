@@ -67,7 +67,7 @@ static const char *const nectarlink_rust_strings[] = {
     QT_TRANSLATE_NOOP("App", "Toggle Shelf"), // desktop/app/src/bridge/app.rs
     QT_TRANSLATE_NOOP("App", "Undo"), // desktop/app/src/bridge/app/toasts.rs
     QT_TRANSLATE_NOOP("App", "Wi-Fi %1/4"), // desktop/app/src/bridge/app/tray_events.rs
-    QT_TRANSLATE_NOOP("App", "Your phone"), // desktop/app/src/bridge/app/toasts.rs
+    QT_TRANSLATE_NOOP("App", "Your phone"), // desktop/app/src/beside_shortcuts.rs
     QT_TRANSLATE_NOOP("App", "your phone"), // desktop/app/src/bridge/clipboard_overlays.rs
     QT_TRANSLATE_NOOP("Apps", "Added %1 to your app menu."), // desktop/app/src/bridge/mirror.rs
     QT_TRANSLATE_NOOP("Apps", "Added %1 to your desktop."), // desktop/app/src/bridge/mirror.rs
@@ -438,8 +438,11 @@ static const char *const nectarlink_rust_strings[] = {
     QT_TRANSLATE_NOOP("Doctor", "%1 doesn't have this PC in its list of devices any more, so this PC stopped connecting to it. Pair them again, or remove %1 on this PC too."), // desktop/app/src/doctor.rs
     QT_TRANSLATE_NOOP("Doctor", "%1 hours ago"), // desktop/app/src/doctor.rs
     QT_TRANSLATE_NOOP("Doctor", "%1 is connected"), // desktop/app/src/doctor.rs
+    QT_TRANSLATE_NOOP("Doctor", "%1 is connected over the internet, not directly"), // desktop/app/src/doctor.rs
     QT_TRANSLATE_NOOP("Doctor", "%1 is on this Wi-Fi at an address outside the usual home ranges"), // desktop/app/src/doctor.rs
     QT_TRANSLATE_NOOP("Doctor", "%1 is on this Wi-Fi, but the router blocks direct connections (AP isolation)"), // desktop/app/src/doctor.rs
+    QT_TRANSLATE_NOOP("Doctor", "%1 is on this network but stopped answering"), // desktop/app/src/doctor.rs
+    QT_TRANSLATE_NOOP("Doctor", "%1 is on this network, but the two only reach each other over the internet, which is slower. A VPN on either one, or a router that keeps devices apart (such as a guest Wi-Fi), causes this."), // desktop/app/src/doctor.rs
     QT_TRANSLATE_NOOP("Doctor", "%1 is set as a public network"), // desktop/app/src/doctor.rs
     QT_TRANSLATE_NOOP("Doctor", "%1 is this PC's router, so no router setting is keeping them apart. Another network on this PC can get in the way, such as a hotspot this PC shares. Turn it off, or connect with a USB cable."), // desktop/app/src/doctor.rs
     QT_TRANSLATE_NOOP("Doctor", "%1 is turning this PC away"), // desktop/app/src/doctor.rs
@@ -507,6 +510,7 @@ static const char *const nectarlink_rust_strings[] = {
     QT_TRANSLATE_NOOP("Doctor", "Speed not tested: the connection goes over the internet, which can use mobile data"), // desktop/app/src/doctor.rs
     QT_TRANSLATE_NOOP("Doctor", "Speed not tested: the connection goes through a relay, which can use mobile data"), // desktop/app/src/doctor.rs
     QT_TRANSLATE_NOOP("Doctor", "Testing the speed needs a newer NectarLink on %1"), // desktop/app/src/doctor.rs
+    QT_TRANSLATE_NOOP("Doctor", "That's normal while it's away. If it's here with you, it's slower than it needs to be: connect it to the same Wi-Fi as this PC, not a guest network, and turn off any VPN on both."), // desktop/app/src/doctor.rs
     QT_TRANSLATE_NOOP("Doctor", "The firewall blocks NectarLink"), // desktop/app/src/doctor.rs
     QT_TRANSLATE_NOOP("Doctor", "The firewall blocks files from LocalSend devices"), // desktop/app/src/linux/doctor.rs
     QT_TRANSLATE_NOOP("Doctor", "The firewall is off for this network"), // desktop/app/src/doctor.rs
@@ -516,6 +520,7 @@ static const char *const nectarlink_rust_strings[] = {
     QT_TRANSLATE_NOOP("Doctor", "The test couldn't run. Try again."), // desktop/app/src/doctor.rs
     QT_TRANSLATE_NOOP("Doctor", "The touchpad and keyboard on your phone need the desktop portal (xdg-desktop-portal) or access to /dev/uinput."), // desktop/app/src/linux/doctor.rs
     QT_TRANSLATE_NOOP("Doctor", "This PC can see %1 announce itself on the network, but the router is blocking devices from talking directly to each other (often called AP Isolation, Client Isolation, or Guest Wi-Fi). Move both devices off any Guest Wi-Fi network, turn off AP / Client Isolation in your router's Wi-Fi settings, or connect with a USB cable."), // desktop/app/src/doctor.rs
+    QT_TRANSLATE_NOOP("Doctor", "This PC has connected to %1 on this network before, so the phone has most likely put NectarLink to sleep. Open NectarLink on the phone. If that brings it back, allow NectarLink to run in the background in the phone's battery settings."), // desktop/app/src/doctor.rs
     QT_TRANSLATE_NOOP("Doctor", "This PC is on %1's hotspot but can't reach it"), // desktop/app/src/doctor.rs
     QT_TRANSLATE_NOOP("Doctor", "This PC isn't on a network"), // desktop/app/src/doctor.rs
     QT_TRANSLATE_NOOP("Doctor", "This PC reaches %1, but reconnecting to this PC is off on it. On the phone, open NectarLink and tap Reconnect for this PC."), // desktop/app/src/doctor.rs
@@ -549,6 +554,7 @@ static const char *const nectarlink_rust_strings[] = {
     QT_TRANSLATE_NOOP("Errors", "The device didn't answer in time."), // desktop/app/src/bridge/app/errors.rs
     QT_TRANSLATE_NOOP("Errors", "The device isn't connected right now."), // desktop/app/src/bridge/app/errors.rs
     QT_TRANSLATE_NOOP("Errors", "The device's app doesn't support that yet."), // desktop/app/src/bridge/app/errors.rs
+    QT_TRANSLATE_NOOP("Errors", "The phone asks before it shares its screen. Mirror it first, then try again."), // desktop/app/src/bridge/app/errors.rs
     QT_TRANSLATE_NOOP("Errors", "The phone is away from this PC. Bring it closer and try again."), // desktop/app/src/bridge/app/errors.rs
     QT_TRANSLATE_NOOP("Errors", "There isn't enough free space on the device."), // desktop/app/src/bridge/app/errors.rs
     QT_TRANSLATE_NOOP("Errors", "This picture is %1. Only pictures up to %2 can wait for an offline device."), // desktop/app/src/bridge/app/errors.rs
@@ -818,6 +824,7 @@ static const char *const nectarlink_rust_strings[] = {
     QT_TRANSLATE_NOOP("Mirror", "Show in folder"), // desktop/app/src/mirror/record.rs
     QT_TRANSLATE_NOOP("Mirror", "Showing the phone's video needs Windows' Media Feature Pack. Add it in Settings › System › Optional features."), // desktop/app/src/mirror/decode.rs
     QT_TRANSLATE_NOOP("Mirror", "The app didn't open on the phone. Try again, or open NectarLink on the phone to check Wireless debugging."), // desktop/app/src/mirror/mod.rs
+    QT_TRANSLATE_NOOP("Mirror", "The connection to %1 was lost."), // desktop/app/src/mirror/mod.rs
     QT_TRANSLATE_NOOP("Mirror", "The phone couldn't start the app: %1"), // desktop/app/src/mirror/mod.rs
     QT_TRANSLATE_NOOP("Mirror", "The phone ignores taps from this PC. In its Developer options, turn on USB debugging (Security settings)."), // desktop/app/src/mirror/mod.rs
     QT_TRANSLATE_NOOP("Mirror", "The phone isn't connected."), // desktop/app/src/mirror/mod.rs
@@ -1059,6 +1066,7 @@ static const char *const nectarlink_rust_strings[] = {
     QT_TRANSLATE_NOOP("SendTo", "No phone paired"), // desktop/app/src/send_to.rs
     QT_TRANSLATE_NOOP("SendTo", "Pair your phone in NectarLink to share with it."), // desktop/app/src/send_to.rs
     QT_TRANSLATE_NOOP("SendTo", "Paused"), // desktop/app/src/send_to.rs
+    QT_TRANSLATE_NOOP("SendTo", "Preparing…"), // desktop/app/src/send_to.rs
     QT_TRANSLATE_NOOP("SendTo", "Send to %1 with NectarLink"), // desktop/app/src/send_to.rs
     QT_TRANSLATE_NOOP("SendTo", "Send with NectarLink"), // desktop/app/src/win/send_menu.rs
     QT_TRANSLATE_NOOP("SendTo", "Sending to %1…"), // desktop/app/src/send_to.rs
@@ -1098,6 +1106,8 @@ static const char *const nectarlink_rust_strings[] = {
     QT_TRANSLATE_NOOP("Shortcuts", "Open File Shelf"), // desktop/app/src/linux/tray/portal_shortcuts.rs
     QT_TRANSLATE_NOOP("Shortcuts", "Scan document with phone"), // desktop/app/src/linux/tray/portal_shortcuts.rs
     QT_TRANSLATE_NOOP("Shortcuts", "Take photo with phone"), // desktop/app/src/linux/tray/portal_shortcuts.rs
+    QT_TRANSLATE_NOOP("Shortcuts", "The mouse can't go over to %1 yet"), // desktop/app/src/beside_shortcuts.rs
+    QT_TRANSLATE_NOOP("Shortcuts", "The phone asks before it shares its screen. Mirror it first, then try again."), // desktop/app/src/beside_shortcuts.rs
     QT_TRANSLATE_NOOP("Shortcuts", "The phone can't take the mouse right now. Check that Elevated is on."), // desktop/app/src/beside_shortcuts.rs
     QT_TRANSLATE_NOOP("Shortcuts", "To lock the phone from this PC, turn on Assist or Elevated on it and let this PC mirror it."), // desktop/app/src/beside_shortcuts.rs
     QT_TRANSLATE_NOOP("Shortcuts", "Update NectarLink on the phone to lock it from this PC."), // desktop/app/src/beside_shortcuts.rs
@@ -1113,7 +1123,7 @@ static const char *const nectarlink_rust_strings[] = {
     QT_TRANSLATE_NOOP("Storage", "NectarLink sends what's waiting as soon as the phone can take it."), // desktop/app/src/storage/imp/win.rs
     QT_TRANSLATE_NOOP("Storage", "On that PC, open Settings › Files. Turn on “Your PC in your pocket”, and “See this PC's folders” for this one."), // desktop/app/src/storage/imp/win.rs
     QT_TRANSLATE_NOOP("Storage", "On the phone, allow All files access for NectarLink."), // desktop/app/src/storage/imp/win.rs
-    QT_TRANSLATE_NOOP("Storage", "On the phone, turn on Browse this phone's storage in File Explorer in NectarLink."), // desktop/app/src/storage/imp/win.rs
+    QT_TRANSLATE_NOOP("Storage", "On the phone, turn on Browse this phone's storage for this PC in NectarLink."), // desktop/app/src/storage/imp/win.rs
     QT_TRANSLATE_NOOP("Storage", "Still on this PC, in %1."), // desktop/app/src/storage/imp/win.rs
     QT_TRANSLATE_NOOP("Storage", "The phone's folder isn't available"), // desktop/app/src/storage/imp/mod.rs
     QT_TRANSLATE_NOOP("Storage", "What you wrote is in %1 on this PC."), // desktop/app/src/linux/storage/spool.rs

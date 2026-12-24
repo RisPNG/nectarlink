@@ -480,10 +480,16 @@ pub(crate) struct Shared {
     pub(crate) queue_active_peers: Mutex<std::collections::HashSet<(DeviceId, crate::store::QueueLane)>>,
     /// Number of wake-up ticks executed by `run_queue_coordinator`.
     pub(crate) queue_coordinator_ticks: std::sync::atomic::AtomicUsize,
+    /// Files being sent straight from what another app opened for this one, by
+    /// transfer: they can't be opened again, so what has to wait is copied
+    /// first ([`transfer::OpenSources`]).
+    pub(crate) open_sources: transfer::OpenSources,
     pub data_dir: std::path::PathBuf,
     /// Where received files go. It can change while the node runs; each
     /// transfer reads it once, so files already coming in keep their folder.
     downloads_dir: std::sync::RwLock<std::path::PathBuf>,
+    /// [`NodeConfig::copied_on_from`].
+    pub(crate) copied_on_from: Option<std::path::PathBuf>,
     /// Remembered save and staging folders for in-flight or paused incoming
     /// transfers (keyed by `(peer, offer_id)`), plus per-transfer destination overrides.
     pub(crate) incoming_targets: Mutex<HashMap<(DeviceId, String), IncomingTarget>>,
@@ -612,6 +618,9 @@ pub(crate) struct TransferControl {
     /// know it was paused yet: the resume travels on the control stream and
     /// can overtake the paused transfer stream's reset.
     pub early_resume: Option<std::time::Instant>,
+    /// For an outgoing one: the bytes the receiver said it has as it paused,
+    /// until the sending task counts from them.
+    pub received: Option<u64>,
     /// Driven by a local node task (such as `storage_save`) rather than a
     /// `files.*` stream, so pause/resume/cancel never send `files.resume` or
     /// `files.cancel` on the wire.
@@ -789,6 +798,11 @@ pub struct PeerDiagnostics {
     /// hotspot, so no router in between can be keeping them apart.
     #[serde(default)]
     pub is_router: bool,
+    /// It announces itself at an address this device has had a session with it
+    /// at: the network let the two through before, so a router keeping devices
+    /// apart is unlikely to be why it doesn't answer now.
+    #[serde(default)]
+    pub reached_here_before: bool,
 }
 
 /// Summary of locally stored history and cache counts for the Privacy & Data settings UI.

@@ -30,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -38,10 +39,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.nectarlink.android.R
+import app.nectarlink.android.files.FileSizes
 import app.nectarlink.android.ui.icons.NectarIconSize
 import app.nectarlink.android.ui.icons.NectarIcons
 import app.nectarlink.android.core.Device
 import app.nectarlink.android.core.isClipboard
+import app.nectarlink.android.core.isFileBacked
 import androidx.compose.ui.draw.clip
 import app.nectarlink.android.ui.theme.LocalGlassTheme
 import app.nectarlink.android.ui.theme.LocalReducedMotion
@@ -58,7 +61,6 @@ import app.nectarlink.core.Transfer
 import app.nectarlink.core.TransferDirection
 import app.nectarlink.core.TransferStatus
 import java.io.File
-import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 @Composable
@@ -125,9 +127,37 @@ internal fun LocalSendPeerRow(
     }
 }
 
-/** What the send queue's card lists: everything but clips, which have their own notice (#1197). */
-internal fun sendQueueCardItems(queue: List<QueueItemUi>): List<QueueItemUi> =
-    queue.filterNot { it.kind.isClipboard() }
+/**
+ * What the send queue's card lists: everything but clips, which have their own notice (#1197), and
+ * files the Transfers card shows. A file is on one of the two cards: on Transfers once it goes, and
+ * here while it only waits ([transferCardItems]).
+ */
+internal fun sendQueueCardItems(queue: List<QueueItemUi>, transfers: List<Transfer>): List<QueueItemUi> =
+    queue.filterNot { item -> item.kind.isClipboard() || item.goesIn(transfers) }
+
+/** What the Transfers card lists: every transfer but one that waits in the send queue's card. */
+internal fun transferCardItems(queue: List<QueueItemUi>, transfers: List<Transfer>): List<Transfer> {
+    val waiting = queue.filter { it.kind.isFileBacked() && it.status is FfiQueueStatus.Waiting }
+        .mapTo(HashSet()) { it.activeTransferId ?: it.id }
+    if (waiting.isEmpty()) return transfers
+    return transfers.filterNot { it.onlyWaits() && it.id in waiting }
+}
+
+/** Whether Transfers shows this queued file: it's being sent or paused. A failed one stays here, with its Retry. */
+private fun QueueItemUi.goesIn(transfers: List<Transfer>): Boolean {
+    if (!kind.isFileBacked()) return false
+    val row = transfers.firstOrNull {
+        it.id == (activeTransferId ?: id) && it.direction == TransferDirection.OUTGOING
+    } ?: return false
+    return when (status) {
+        is FfiQueueStatus.Sending -> true
+        is FfiQueueStatus.Waiting -> !row.onlyWaits()
+        else -> false
+    }
+}
+
+private fun Transfer.onlyWaits(): Boolean =
+    direction == TransferDirection.OUTGOING && status is TransferStatus.Waiting && reading == null
 
 @Composable
 internal fun SendQueueCard(
@@ -137,8 +167,7 @@ internal fun SendQueueCard(
     onRetry: (String) -> Unit,
     onClearFinished: () -> Unit,
 ) {
-    val queue = live.sendQueue.items
-    val items = remember(queue) { sendQueueCardItems(queue) }
+    val items = live.sendQueue.cardItems
     if (items.isEmpty()) return
     val isGlass = LocalGlassTheme.current
 
@@ -174,7 +203,10 @@ internal fun SendQueueCard(
     }
 }
 
-/** The send queue's Cancel all and Clear. They touch only what's on its card: a clip in its notice stays. */
+/**
+ * The send queue's Cancel all and Clear. They touch only what's on its card: a clip in its notice
+ * and a file under Transfers stay.
+ */
 @Composable
 internal fun SendQueueActions(
     live: HomeLiveState,
@@ -183,17 +215,17 @@ internal fun SendQueueActions(
     onClearFinished: () -> Unit,
 ) {
     val queue = live.sendQueue.items
-    val items = remember(queue) { sendQueueCardItems(queue) }
+    val items = live.sendQueue.cardItems
     val hasActive = items.any { it.status is FfiQueueStatus.Waiting || it.status is FfiQueueStatus.Sending }
     val hasFinished = items.any { it.status is FfiQueueStatus.Failed || it.status is FfiQueueStatus.Expired }
-    val clipsElsewhere = items.size != queue.size
-    val cancelAll: () -> Unit = if (!clipsElsewhere) onCancelAll else {
+    val othersElsewhere = items.size != queue.size
+    val cancelAll: () -> Unit = if (!othersElsewhere) onCancelAll else {
         {
             items.filter { it.status is FfiQueueStatus.Waiting || it.status is FfiQueueStatus.Sending }
                 .forEach { onCancel(it.id) }
         }
     }
-    val clearFinished: () -> Unit = if (!clipsElsewhere) onClearFinished else {
+    val clearFinished: () -> Unit = if (!othersElsewhere) onClearFinished else {
         {
             items.filter { it.status is FfiQueueStatus.Failed || it.status is FfiQueueStatus.Expired }
                 .forEach { onCancel(it.id) }
@@ -236,7 +268,7 @@ internal fun SendQueueRows(
     onRetry: (String) -> Unit,
 ) {
     val slice = live.sendQueue
-    val items = remember(slice.items) { sendQueueCardItems(slice.items) }
+    val items = slice.cardItems
     val shown = if (limit != null) items.take(limit) else items
     val showPeerChip = slice.showPeerChip
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -279,6 +311,8 @@ internal fun queueReason(reason: String): String = when {
     reason == "BLAKE3 integrity check failed" -> stringResource(R.string.queue_label_integrity)
     reason == "File sharing is disabled for this device" -> stringResource(R.string.queue_label_disabled)
     reason == "Cannot read source files" -> stringResource(R.string.queue_label_read_files)
+    reason == "Has to be shared again" -> stringResource(R.string.transfer_share_again)
+    reason == "Not enough storage space here to send it later" -> stringResource(R.string.transfer_no_space_to_wait)
     reason == "Failed to send" -> stringResource(R.string.queue_label_send)
     // A queued link that went out but got no answer: it may not have opened.
     reason == "Sent, but the device didn't answer" -> stringResource(R.string.error_timed_out)
@@ -341,10 +375,10 @@ private fun SendQueueRow(
     } else {
         null
     }
-    val progressDone = activeTransfer?.done?.toLong() ?: item.bytesDone
+    val progressDone = activeTransfer?.shownDone()?.toLong() ?: item.bytesDone
     val progressTotal = activeTransfer?.total?.toLong()?.takeIf { it > 0L } ?: item.totalBytes
     val progressPercent = if (status is FfiQueueStatus.Sending && isFileKind && progressTotal > 0L) {
-        ((progressDone.toDouble() / progressTotal.toDouble()) * 100.0).roundToInt().coerceIn(0, 100)
+        ((progressDone.toDouble() / progressTotal.toDouble()) * 100.0).toInt().coerceIn(0, 100)
     } else {
         null
     }
@@ -352,7 +386,14 @@ private fun SendQueueRow(
     val displayTitle = queueTitle(item, queueFallback)
     val statusText = when (status) {
         is FfiQueueStatus.Waiting -> stringResource(R.string.send_queue_waiting_for, item.peerName)
-        is FfiQueueStatus.Sending -> if (progressPercent != null) {
+        is FfiQueueStatus.Sending -> if (activeTransfer?.reading != null) {
+            val context = LocalContext.current
+            stringResource(
+                R.string.transfer_preparing,
+                FileSizes.short(context, progressDone),
+                FileSizes.short(context, progressTotal),
+            )
+        } else if (progressPercent != null) {
             stringResource(R.string.send_queue_sending_progress, progressPercent)
         } else {
             stringResource(R.string.send_queue_sending)

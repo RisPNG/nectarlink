@@ -33,6 +33,7 @@
     <string name="pair_failed_title">ペアリングがうまくいきませんでした</string>
     <string name="pair_failed_rejected">コードが一致しなかったため、何もペアリングされませんでした。</string>
     <string name="pair_failed_declined">いずれかのデバイスでペアリングが拒否されました。</string>
+    <string name="pair_failed_cancelled">相手のデバイスでペアリングがキャンセルされました。</string>
     <string name="pair_failed_expired">コードの有効期限が切れました。PCで新しいコードを表示してください。</string>
     <string name="pair_failed_unreachable">PCに接続できませんでした。両方が同じネットワークにつながっているか確認してください。PCにこのスマートフォンが表示されない場合は、PCのNectarLinkで接続診断を開いてください。</string>
     <string name="pair_still_trying">接続を試みています。このスマートフォンとPCが同じWi-Fiまたはルーターにつながっているか確認してください。</string>
@@ -216,6 +217,7 @@
     <string name="transfer_resume_named">%1$s を再開</string>
     <string name="transfer_cancel_named">%1$s をキャンセル</string>
     <string name="transfer_waiting">%1$s を待機中</string>
+    <string name="transfer_preparing">準備中 · %1$s / %2$s</string>
     <string name="transfer_paused_progress">一時停止中 · %1$s / %2$s</string>
     <string name="transfer_received_from">%1$s から · Download/Nectarlink 内</string>
     <string name="transfer_unsaved">届きましたが、ダウンロードに保存できませんでした。</string>
@@ -230,6 +232,8 @@
     <string name="transfer_no_space">スペースが足りません。</string>
     <string name="transfer_failed_integrity">ファイルが破損した状態で届きました。もう一度送信してください。</string>
     <string name="transfer_failed">転送がうまくいきませんでした。</string>
+    <string name="transfer_share_again">送信が終わる前に NectarLink が終了しました。もう一度共有してください。</string>
+    <string name="transfer_no_space_to_wait">接続が切れましたが、後で送るためのコピーを保存する空き容量がこのスマートフォンにありません。もう一度共有してください。</string>
     <string name="transfer_nothing">それらのファイルは開けません。</string>
     <string name="transfer_off_for">%1$s のファイルは無効になっています。</string>
     <string name="transfer_pick_pc">どのPCに送信しますか？</string>
@@ -652,6 +656,7 @@
     <string name="unlock_prompt_text">今この PC の前にいる場合のみ確認してください。</string>
     <string name="unlock_pc_toggle">指紋でこの PC のロックを解除</string>
     <string name="unlock_pc_toggle_hint">ここと PC の両方でオンにします。ロック解除のたびに指紋が必要です。</string>
+    <string name="unlock_pc_toggle_hint_linux">Linux PC では、最初に一度だけ設定が必要です。ガイドの「スマートフォンで Linux のロックを解除」をご覧ください。その後、ここと PC の両方でオンにします。ロック解除のたびに指紋が必要です。</string>
     <string name="unlock_prompt_directly_hint">通知をタップせずにすぐ指紋の確認を表示するには、NectarLink に「他のアプリの上に重ねて表示」を許可してください。</string>
     <string name="unlock_prompt_directly_action">許可</string>
     <string name="unlock_key_refused_title">%1$s のロック解除を設定できません</string>
@@ -660,7 +665,7 @@
     <string name="start_without_asking_toggle">確認なしでカメラとマイクを開始</string>
     <string name="start_without_asking_hint">このPCがリクエストすると、スマートフォンを操作しなくてもすぐにオンになります。Elevated が必要です。Elevated がない場合は、通常通りスマートフォン側にリクエストが届きます。</string>
     <string name="mirror_ask_toggle">画面を共有する前に確認する</string>
-    <string name="mirror_ask_hint">この PC が画面を見ようとしたり、アプリをウィンドウで開こうとしたりするたびに、タップを待ちます。オフの場合、Elevated はすぐに共有します。</string>
+    <string name="mirror_ask_hint">この PC が画面を見ようとしたり、アプリをウィンドウで開こうとしたりするたびに、タップを待ちます。画面が見えている間だけ、ここで入力したりマウスを使ったりできます。オフの場合、Elevated はすぐに共有します。</string>
     <string name="manage_apps_toggle">このPCからアプリを管理</string>
     <string name="manage_apps_hint">このPCからアプリのストレージを消去したり、アプリを無効化・有効化したり、アプリを削除・復元したりできます。Elevated が必要です。アプリ情報と強制停止はオフでも使えます。</string>
     <string name="clip_share_toggle">クリップボードを共有</string>

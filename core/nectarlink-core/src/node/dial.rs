@@ -175,9 +175,13 @@ pub(super) const SHORT_SESSION: Duration = Duration::from_secs(15);
 
 /// After a session that lasted `lived` ended: `None` to dial again at once
 /// with the backoff back at [`BACKOFF_MIN`], or the wait before dialing
-/// (before jitter) and the backoff after it.
+/// (before jitter) and the backoff after it. The longer waits with the screen
+/// off were for a device that was away: they don't count once it was here.
 pub(super) fn after_session(lived: Duration, backoff: Duration) -> Option<(Duration, Duration)> {
-    if lived >= STABLE_SESSION { None } else { Some((backoff, (backoff * 2).min(BACKOFF_MAX))) }
+    if lived >= STABLE_SESSION {
+        return None;
+    }
+    Some((backoff.min(BACKOFF_MAX), (backoff * 2).min(BACKOFF_MAX)))
 }
 
 /// What the reconnect loop does once a session ends.
@@ -281,11 +285,15 @@ pub(super) fn keeps_existing_session(is_usb: bool, existing: &Session, dialer: D
         (true, ConnectionPath::UsbNetwork) => true,
         // The cable beats any other way.
         (true, _) => false,
-        (false, ConnectionPath::Usb) => true,
         // Two dials over the phone's USB tethering at once are both
         // "not adb" here, and each side may have registered the other's
         // first: only the dialer tie-break makes both keep the same one.
         // QUIC still picks the tethering path for whichever stays.
+        // The same when `existing` reads as on the cable and the new one
+        // doesn't: that is a tunnel coming up or going away as this side
+        // looks. The other side may have it up already and go by the
+        // tie-break, so keeping `existing` whatever the IDs could turn away
+        // the cable dial that side had just greeted with.
         (false, _) => tie_break,
     }
 }

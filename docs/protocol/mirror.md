@@ -254,7 +254,7 @@ during a stream, the sender sends a new config packet.
 
 ```
 t = "mirror.input"   b = { type: "touch", action: "down" | "move" | "up", x: float, y: float, ? pointer: uint }
-                   | { type: "scroll", x: float, y: float, dx: float, dy: float }
+                   | { type: "scroll", x: float, y: float, dx: float, dy: float, ? page: bool }
                    | { type: "key", key: text }
                    | { type: "text", text: text }
                    | { type: "gamepad", buttons: uint, lx: int, ly: int, rx: int, ry: int, lt: uint, rt: uint }
@@ -284,6 +284,13 @@ bottom), so they hold at any size and rotation.
   closes.
 - `scroll`: the mouse wheel at a point, in notches (positive: down or
   right); the phone swipes the other way.
+- `page` on a `scroll` (left out for false) is a whole page, down for a
+  positive `dy` and up for a negative one (#1633). At Elevated the phone plays
+  it as one finger's swipe, start to end, before any input after it: it starts
+  at the point as far as there's room, and lifts while it moves, so an app with
+  pages of its own turns one and a list moves about a page. The phone times it,
+  so the network doesn't change its speed. `dy` is about a page in notches, for
+  phones from before `page`, which turn the wheel by it, and for Assist.
 - `key`: `back`, `home`, `recents`, `notifications`, `lock`, `enter`, `backspace`,
   `delete`, `left`, `right`, `up`, `down`, `tab`, `copy`, `cut`,
   `select_all`, `send`, `keyboard_on` or `keyboard_off`. Others are dropped (so
@@ -315,6 +322,12 @@ A phone takes `mirror.input` for `session` 0 only:
 - `key` `lock` at any time, on a phone that offers `mirror.lock`. The PC's
   shortcut for it sends it to a phone without that only while one of the
   above holds.
+
+With **Ask before sharing my screen** on for that PC, the second and third
+count only while the first holds: the phone refuses `pointer.enter` with
+`UNSUPPORTED` and `msg` "asks before sharing its screen", which a PC tells its
+user (an older one reads it as any other `UNSUPPORTED`), and answers
+`keyboard_on` with `mirror.stop`.
 
 While one of NectarLink's own screens is in front on the phone, only `back`,
 `home`, `recents`, `lock`, `keyboard_on` and `keyboard_off` go through, and
@@ -363,7 +376,9 @@ t = "pointer.leave"          b = {}
   `pointer.enter` while it's off is `DENIED` and asks the user once, like
   `remote.check`. Keys to a PC go as `remote.input` ([remote.md](remote.md));
   to a phone, as `mirror.input` `key` and `text`. Page Up and Page Down go to a
-  phone as `mirror.input` `scroll`, one notch after another at the pointer.
+  phone as one `mirror.input` `scroll` each, at the pointer, with `page` set
+  unless a mouse button is held. The PC leaves 600 ms from one to the next, so
+  the app's page settles in between.
 - A PC places its cursor rather than nudging it (`scale` 1), so its pointer
   speed doesn't change the distances counted, and lets go of any held button
   on `pointer.leave` or when the session ends. A phone does too, and lifts any

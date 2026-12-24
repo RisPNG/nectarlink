@@ -21,7 +21,7 @@ mise exec -- git remote add upstream https://github.com/thtbee/nectarlink.git
 1. Fetch `upstream` and start a separate branch from the current `upstream/main` for each feature or fix. Use a descriptive `feature/<topic>` or `fix/<topic>` name.
 2. Make the branch a complete change that upstream can review and merge on its own. Follow NectarLink's architecture and conventions, and include the code, tests, and documentation needed for that change.
 3. Keep integration merges and fork maintenance out of contribution branches. Review the branch against its upstream base, run the relevant checks, and record any verification that could not run.
-4. Sign off contribution commits under the Developer Certificate of Origin. Follow the original project's requirements when preparing an upstream submission. [Upstream contribution guide](../CONTRIBUTING.md)
+4. Sign off contribution commits under the Developer Certificate of Origin. Follow the original project's requirements when preparing an upstream submission. [Upstream contribution guide](../.github/CONTRIBUTING.md)
 
 ## Integrate a contribution
 

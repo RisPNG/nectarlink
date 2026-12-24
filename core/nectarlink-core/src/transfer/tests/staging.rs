@@ -748,13 +748,59 @@ fn making_room_removes_the_oldest_unused_transfer_first_and_only_as_needed() {
     let (receiving, oldest, older, newest) =
         (part("receiving", 90), part("oldest", 80), part("older", 40), part("newest", 2));
     let in_use = |of: &str, id: &str| of == peer && id == "receiving";
+    let sender = DeviceId([8; 32]);
     // Room comes with the second one gone.
-    make_room(root.path(), in_use, || !older.exists());
+    make_room(root.path(), &sender, in_use, |more| more > 0 || !older.exists());
     assert!(!oldest.exists() && !older.exists());
     assert!(newest.exists() && receiving.exists());
-    // Never enough: the one being received stays all the same.
-    make_room(root.path(), in_use, || false);
+    // All of them have to go: the one being received stays all the same.
+    make_room(root.path(), &sender, in_use, |more| more > 0);
     assert!(!newest.exists() && receiving.exists());
+}
+
+#[test]
+fn making_room_starts_with_the_senders_own_and_removes_none_for_what_cant_fit() {
+    let root = tempfile::tempdir().unwrap();
+    let (sender, other) = (DeviceId([8; 32]), DeviceId([9; 32]));
+    let part = |of: &DeviceId, id: &str, hours: u64| {
+        let dir = root.path().join(of.to_string()).join(id);
+        std::fs::create_dir_all(&dir).unwrap();
+        let part = dir.join("0.part");
+        std::fs::write(&part, b"half").unwrap();
+        let time = std::time::SystemTime::now() - Duration::from_secs(hours * 3600);
+        std::fs::File::options().write(true).open(&part).unwrap().set_modified(time).unwrap();
+        part
+    };
+    let (theirs, own, own_new) = (part(&other, "a", 90), part(&sender, "b", 40), part(&sender, "c", 2));
+    let in_use = |_: &str, _: &str| false;
+
+    // 13 bytes are needed, and all three are 12.
+    make_room(root.path(), &sender, in_use, |more| more >= 13);
+    assert!(theirs.exists() && own.exists() && own_new.exists());
+
+    // Room for one is enough, then for two, then for all.
+    make_room(root.path(), &sender, in_use, |more| more > 0 || !own.exists());
+    assert!(theirs.exists() && !own.exists() && own_new.exists(), "the sender's oldest, not the oldest");
+    make_room(root.path(), &sender, in_use, |more| more > 0 || !own_new.exists());
+    assert!(theirs.exists() && !own_new.exists());
+    make_room(root.path(), &sender, in_use, |more| more > 0);
+    assert!(!theirs.exists(), "another device's only when that's what it takes");
+}
+
+#[test]
+fn freed_space_counts_where_transfers_are_staged() {
+    let mib = 1024 * 1024;
+    let need = 10 * mib + SPACE_MARGIN;
+    let fits = |staging, dest, on_dest, more| has_space_once_freed(staging, dest, on_dest, 10 * mib, more);
+    assert!(!fits(Some(need - mib), Some(need - mib), true, 0));
+    assert!(fits(Some(need - mib), Some(need - mib), true, mib));
+    assert!(!fits(Some(need - mib), Some(need - mib), true, mib - 1));
+    // Staged on another drive than the one files are saved on: that one gains nothing.
+    assert!(!fits(Some(need), Some(need - mib), false, mib));
+    assert!(fits(Some(need - mib), Some(need), false, mib));
+    // Both on one drive.
+    assert!(fits(Some(need - mib), Some(need - mib), false, mib));
+    assert!(fits(None, None, false, 0), "unknown never blocks");
 }
 
 #[test]
@@ -770,4 +816,20 @@ fn a_saved_file_gets_a_free_name_and_leaves_nothing_where_it_was() {
     // One that can't be moved leaves no empty file with its name.
     assert!(put_under_free_name(to.path(), "b.txt", &from.path().join("gone")).is_err());
     assert!(!to.path().join("b.txt").exists());
+}
+
+#[test]
+fn half_received_files_stay_out_of_galleries_and_nothing_is_left_of_that() {
+    let dir = tempfile::tempdir().unwrap();
+    let (save_to, fallback) = (dir.path().join("Download"), dir.path().join("incoming"));
+    let root = save_to.join(INCOMING_STAGING_DIR);
+    let first = choose_incoming_staging(&save_to, &fallback, "peer", "one").unwrap();
+    let second = choose_incoming_staging(&save_to, &fallback, "peer", "two").unwrap();
+    assert!(first.on_destination && root.join(NO_MEDIA).is_file());
+
+    remove_incoming_staging(&first.dir);
+    clean_incoming(&root);
+    assert!(root.join(NO_MEDIA).is_file(), "another transfer is still there");
+    remove_incoming_staging(&second.dir);
+    assert!(!root.exists());
 }

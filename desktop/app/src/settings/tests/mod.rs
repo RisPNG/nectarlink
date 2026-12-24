@@ -13,7 +13,7 @@ mod tray;
 /// Every key the settings file holds, as saved. Settings keys are never
 /// renamed (a file from an older or newer build must still read), so a
 /// change to this list is a change to the file format.
-const ALWAYS_SAVED_KEYS: [&str; 173] = [
+const ALWAYS_SAVED_KEYS: [&str; 175] = [
     "agentAccessEnabled",
     "agentReadOnly",
     "amoled",
@@ -55,6 +55,7 @@ const ALWAYS_SAVED_KEYS: [&str; 173] = [
     "dailyCount",
     "detailedLog",
     "disconnectAlerts",
+    "discordCover",
     "discordPresence",
     "enterSends",
     "exclusivePlayback",
@@ -178,6 +179,7 @@ const ALWAYS_SAVED_KEYS: [&str; 173] = [
     "usbDebugging",
     "walkthroughCompleted",
     "walkthroughStep",
+    "webcamAutoStart",
     "webcamCamera",
     "webcamHeight",
     "webcamMirror",
@@ -188,7 +190,7 @@ const ALWAYS_SAVED_KEYS: [&str; 173] = [
     "windowMaximized",
     "windowWidth",
 ];
-const SAVED_WHEN_SET_KEYS: [&str; 36] = [
+const SAVED_WHEN_SET_KEYS: [&str; 37] = [
     "appsHideOff",
     "automationRules",
     "besideOptions",
@@ -217,6 +219,7 @@ const SAVED_WHEN_SET_KEYS: [&str; 36] = [
     "receivedFolder",
     "recordingsFolder",
     "ringSound",
+    "sharedHiddenApps",
     "shelfDevice",
     "shelfGeometry",
     "startWithWindows",

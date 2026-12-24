@@ -33,6 +33,7 @@
     <string name="pair_failed_title">Nie udało się sparować</string>
     <string name="pair_failed_rejected">Kody się nie zgadzały, więc urządzenia nie zostały sparowane.</string>
     <string name="pair_failed_declined">Parowanie zostało odrzucone na jednym z urządzeń.</string>
+    <string name="pair_failed_cancelled">Parowanie zostało anulowane na drugim urządzeniu.</string>
     <string name="pair_failed_expired">Kod wygasł. Wyświetl nowy kod na komputerze.</string>
     <string name="pair_failed_unreachable">Nie udało się połączyć z komputerem. Upewnij się, że oba urządzenia są w tej samej sieci. Jeśli komputer nigdy nie pokazuje tego telefonu, otwórz Diagnostykę połączenia w NectarLink na komputerze.</string>
     <string name="pair_still_trying">Trwają kolejne próby. Sprawdź, czy ten telefon i komputer są połączone z tą samą siecią Wi-Fi lub tym samym routerem.</string>
@@ -219,6 +220,7 @@
     <string name="transfer_resume_named">Wznów: %1$s</string>
     <string name="transfer_cancel_named">Anuluj: %1$s</string>
     <string name="transfer_waiting">Oczekiwanie na %1$s</string>
+    <string name="transfer_preparing">Przygotowywanie · %1$s z %2$s</string>
     <string name="transfer_paused_progress">Wstrzymano · %1$s / %2$s</string>
     <string name="transfer_received_from">Z %1$s · w folderze Download/Nectarlink</string>
     <string name="transfer_unsaved">Plik dotarł, ale nie udało się go zapisać w Pobranych.</string>
@@ -233,6 +235,8 @@
     <string name="transfer_no_space">Za mało wolnego miejsca.</string>
     <string name="transfer_failed_integrity">Plik dotarł uszkodzony. Wyślij go ponownie.</string>
     <string name="transfer_failed">Nie udało się przesłać plików.</string>
+    <string name="transfer_share_again">NectarLink został zamknięty przed zakończeniem wysyłania. Udostępnij ponownie.</string>
+    <string name="transfer_no_space_to_wait">Połączenie zostało przerwane, a na tym telefonie brakuje miejsca na kopię do wysłania później. Udostępnij ponownie.</string>
     <string name="transfer_nothing">Nie można otworzyć tych plików.</string>
     <string name="transfer_off_for">Przesyłanie plików jest wyłączone dla %1$s.</string>
     <string name="transfer_pick_pc">Na który komputer wysłać?</string>
@@ -667,6 +671,7 @@
     <string name="unlock_prompt_text">Potwierdź tylko, jeśli jesteś teraz przy tym komputerze.</string>
     <string name="unlock_pc_toggle">Odblokowuj ten komputer odciskiem palca</string>
     <string name="unlock_pc_toggle_hint">Włącz to tutaj i na komputerze. Każde odblokowanie wymaga odcisku palca.</string>
+    <string name="unlock_pc_toggle_hint_linux">Komputer z Linuksem trzeba najpierw raz skonfigurować: zobacz w przewodniku odblokowywanie Linuksa telefonem. Potem włącz to tutaj i na komputerze. Każde odblokowanie wymaga odcisku palca.</string>
     <string name="unlock_prompt_directly_hint">Aby od razu pokazać prośbę o odcisk palca zamiast powiadomienia do kliknięcia, pozwól NectarLink wyświetlać nad innymi aplikacjami.</string>
     <string name="unlock_prompt_directly_action">Zezwól</string>
     <string name="unlock_key_refused_title">Nie można skonfigurować odblokowywania %1$s</string>
@@ -675,7 +680,7 @@
     <string name="start_without_asking_toggle">Włączaj kamerę i mikrofon telefonu bez pytania</string>
     <string name="start_without_asking_hint">Na żądanie tego komputera kamera i mikrofon włączą się od razu, bez dotykania telefonu. Wymaga Elevated. Bez niego telefon zapyta o zgodę jak zwykle.</string>
     <string name="mirror_ask_toggle">Pytaj przed udostępnieniem ekranu</string>
-    <string name="mirror_ask_hint">Za każdym razem, gdy ten komputer chce zobaczyć ekran lub otworzyć aplikację w oknie, czeka na Twoje dotknięcie. Bez tego Elevated udostępnia go od razu.</string>
+    <string name="mirror_ask_hint">Za każdym razem, gdy ten komputer chce zobaczyć ekran lub otworzyć aplikację w oknie, czeka na Twoje dotknięcie. Może tu pisać i używać swojej myszy tylko wtedy, gdy widzi Twój ekran. Bez tego Elevated udostępnia go od razu.</string>
     <string name="manage_apps_toggle">Zarządzaj aplikacjami z tego komputera</string>
     <string name="manage_apps_hint">Pozwala temu komputerowi czyścić pamięć aplikacji, wyłączać i włączać aplikacje oraz usuwać je i przywracać. Wymaga Elevated. Informacje o aplikacji i Wymuś zatrzymanie działają bez tego.</string>
     <string name="clip_share_toggle">Udostępniaj mój schowek</string>

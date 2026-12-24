@@ -558,6 +558,8 @@ pub fn handle_input(peer: &DeviceId, session: u32, input: MirrorInput) {
         return;
     }
     let _ = crate::input_share::enter_remote(*peer);
+    #[cfg(windows)]
+    platform::hidden_admin::input_comes();
     let inject = || match input {
         MirrorInput::Touch { action, x, y, pointer: 0 } if x.is_finite() && y.is_finite() => {
             crate::remote::handle_mirror_touch(*peer, action, || {
@@ -566,7 +568,7 @@ pub fn handle_input(peer: &DeviceId, session: u32, input: MirrorInput) {
         }
         // This PC has one pointer, and offers no more (`mirror.touch.multi`).
         MirrorInput::Touch { .. } => {}
-        MirrorInput::Scroll { x, y, dx, dy } => {
+        MirrorInput::Scroll { x, y, dx, dy, .. } => {
             platform::input::move_absolute(x, y);
             platform::input::scroll(dx, dy);
         }

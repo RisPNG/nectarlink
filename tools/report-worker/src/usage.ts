@@ -13,12 +13,14 @@ import {
   type Count,
   type Devices,
   MIN_DEVICES,
+  type MakerDay,
   NOT_FAILED,
   UNREACHED,
   type VersionDay,
   crashesByRelease,
   failed,
   gotWorse,
+  makerRates,
   per1000,
   shiftDay,
   split,
@@ -31,8 +33,8 @@ import { hex, sha256, verify } from "./pow";
 /** Zero bits the daily report's proof needs: a few milliseconds. */
 export const PING_BITS = 16;
 const MAX_PING = 8 * 1024;
-/** Daily reports from one address (households and offices share one). */
-const PER_SENDER = 20;
+/** Daily reports from one address: households and offices share one, and so do many of a mobile network's customers. */
+const PER_SENDER = 50;
 const KEEP_DAYS = 400;
 
 const PLATFORMS = ["windows", "linux", "macos", "android"];
@@ -56,11 +58,26 @@ export const CODES = [
   "rejected", "expired", "unreachable", "no_space", "interrupted", "integrity", "queue_full", "other",
   // Why a phone couldn't reach a PC to pair, and why a PC's app ended without quitting (0.1.8).
   "no_network", "other_network", "shut_out", "no_answer", "shutdown", "update", "power",
+  // A connection that went without either device ending it (0.1.8); "drop/ok" is one a device ended.
+  "cut",
+];
+/**
+ * Phone makers told apart in `maker_counts`, by the first word of what the
+ * phone says it is. Any other is "other".
+ */
+export const MAKERS = [
+  "samsung", "xiaomi", "google", "vivo", "oneplus", "motorola", "realme", "oppo", "nothing", "infinix",
+  "honor", "tecno", "huawei", "lenovo", "nubia", "sony", "itel", "asus", "zte", "meizu", "fairphone", "tcl",
 ];
 /** An install's count ID: 128 random bits, lowercase hex. */
 const ID = /^[0-9a-f]{32}$/;
 /** Days of install hashes kept: today and the 29 before. */
 export const INSTALL_DAYS = 30;
+/**
+ * Install hashes, with the days from before 0010 in the table they were in. UNION,
+ * not UNION ALL: an install in both on the day of the change counts once.
+ */
+const INSTALLS = "(SELECT day, platform, channel, hash FROM installs UNION SELECT day, platform, channel, hash FROM day_installs)";
 
 export interface Ping {
   app: string;
@@ -158,14 +175,14 @@ export async function receivePing(request: Request, env: Env, now: number): Prom
 
   const day = new Date(now * 1000).toISOString().slice(0, 10);
   const sender = await senderHash(env, day, request.headers.get("cf-connecting-ip") ?? "");
-  const seen = await env.DB.prepare("SELECT count FROM pingers WHERE day = ?1 AND hash = ?2")
+  const seen = await env.DB.prepare("SELECT count FROM day_senders WHERE day = ?1 AND hash = ?2")
     .bind(day, sender)
     .first<{ count: number }>();
   if ((seen?.count ?? 0) >= PER_SENDER) return new Response(null, { status: 204 });
 
   const statements = [
     env.DB.prepare(
-      "INSERT INTO pingers (day, hash, count) VALUES (?1, ?2, 1) ON CONFLICT (day, hash) DO UPDATE SET count = count + 1",
+      "INSERT INTO day_senders (day, hash, count) VALUES (?1, ?2, 1) ON CONFLICT (day, hash) DO UPDATE SET count = count + 1",
     ).bind(day, sender),
     env.DB.prepare(
       `INSERT INTO usage (day, platform, app, channel, os, hardware, count) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 1)
@@ -176,7 +193,7 @@ export async function receivePing(request: Request, env: Env, now: number): Prom
   // sender or the rest of the report beside it.
   if (ping.id !== undefined && env.COUNT_KEY) {
     statements.push(
-      env.DB.prepare("INSERT OR IGNORE INTO installs (day, platform, channel, hash) VALUES (?1, ?2, ?3, ?4)").bind(
+      env.DB.prepare("INSERT OR IGNORE INTO day_installs (day, platform, channel, hash) VALUES (?1, ?2, ?3, ?4)").bind(
         day,
         ping.platform,
         ping.channel,
@@ -184,12 +201,12 @@ export async function receivePing(request: Request, env: Env, now: number): Prom
       ),
     );
   }
-  // All of this report's feature counts in one write: D1's free plan counts
-  // every row written, and one row per feature and code made a report cost
-  // ten or more. On its own, after the rest, so the day's totals don't depend
-  // on it.
+  // All of this report's feature counts in one write for its version, and one
+  // for a phone's maker: a row per feature and code made a report cost ten or
+  // more. On their own, after the rest, so the day's totals don't depend on them.
   await env.DB.batch(statements);
-  const counts = { ...featureCounts(ping.features), ...pairingPeople(ping.features) };
+  const features = featureCounts(ping.features);
+  const counts = { ...features, ...pairingPeople(ping.features) };
   if (Object.keys(counts).length > 0) {
     await env.DB
       .prepare(
@@ -208,7 +225,32 @@ export async function receivePing(request: Request, env: Env, now: number): Prom
       .run()
       .catch((e) => console.error("feature counts failed", e instanceof Error ? e.message : "unknown"));
   }
+  if (ping.platform === "android") {
+    // Also with no counts at all: the maker's devices are what its rates are per.
+    await env.DB
+      .prepare(
+        `INSERT INTO maker_counts (day, maker, devices, counts) VALUES (?1, ?2, 1, ?3)
+         ON CONFLICT (day, maker) DO UPDATE SET devices = devices + 1, counts = (
+           SELECT json_group_object(key, total) FROM (
+             SELECT key, SUM(value) AS total FROM (
+               SELECT key, value FROM json_each(maker_counts.counts)
+               UNION ALL
+               SELECT key, value FROM json_each(excluded.counts)
+             ) GROUP BY key
+           )
+         )`,
+      )
+      .bind(day, makerOf(ping.hardware), JSON.stringify(features))
+      .run()
+      .catch((e) => console.error("maker counts failed", e instanceof Error ? e.message : "unknown"));
+  }
   return new Response(null, { status: 204 });
+}
+
+/** The maker a phone's report counts for: one of MAKERS or "other", never its model. */
+export function makerOf(hardware: string): string {
+  const first = hardware.trim().split(" ")[0].toLowerCase();
+  return MAKERS.includes(first) ? first : "other";
 }
 
 /**
@@ -247,11 +289,14 @@ export function sweepUsage(env: Env, now: number): D1PreparedStatement[] {
   const oldest = new Date((now - KEEP_DAYS * 86_400) * 1000).toISOString().slice(0, 10);
   const oldestInstall = new Date((now - (INSTALL_DAYS - 1) * 86_400) * 1000).toISOString().slice(0, 10);
   return [
+    env.DB.prepare("DELETE FROM day_senders WHERE day <> ?1").bind(today),
     env.DB.prepare("DELETE FROM pingers WHERE day <> ?1").bind(today),
     env.DB.prepare("DELETE FROM usage WHERE day < ?1").bind(oldest),
     env.DB.prepare("DELETE FROM feature_day WHERE day < ?1").bind(oldest),
     env.DB.prepare("DELETE FROM feature_counts WHERE day < ?1").bind(oldest),
     env.DB.prepare("DELETE FROM version_counts WHERE day < ?1").bind(oldest),
+    env.DB.prepare("DELETE FROM maker_counts WHERE day < ?1").bind(oldest),
+    env.DB.prepare("DELETE FROM day_installs WHERE day < ?1").bind(oldestInstall),
     env.DB.prepare("DELETE FROM installs WHERE day < ?1").bind(oldestInstall),
   ];
 }
@@ -297,15 +342,15 @@ export async function statsPage(env: Env, now: number): Promise<Response> {
   // Distinct installs, by the hashes of their count IDs (0.1.7 and later).
   const installsFrom = day(INSTALL_DAYS - 1);
   const installsDaily = await all(
-    "SELECT day, platform, channel, COUNT(*) AS n FROM installs WHERE day >= ?1 GROUP BY day, platform, channel ORDER BY day DESC",
+    `SELECT day, platform, channel, COUNT(*) AS n FROM ${INSTALLS} WHERE day >= ?1 GROUP BY day, platform, channel ORDER BY day DESC`,
     installsFrom,
   );
   const installsMonth = await all(
-    "SELECT platform, channel, COUNT(DISTINCT hash) AS n FROM installs WHERE day >= ?1 GROUP BY platform, channel ORDER BY n DESC",
+    `SELECT platform, channel, COUNT(DISTINCT hash) AS n FROM ${INSTALLS} WHERE day >= ?1 GROUP BY platform, channel ORDER BY n DESC`,
     installsFrom,
   );
   const installsMonthTotal = Number(
-    (await all("SELECT COUNT(DISTINCT hash) AS n FROM installs WHERE day >= ?1", installsFrom))[0]?.n ?? 0,
+    (await all(`SELECT COUNT(DISTINCT hash) AS n FROM ${INSTALLS} WHERE day >= ?1`, installsFrom))[0]?.n ?? 0,
   );
   const installsOn = (d: string, platform?: string, channel?: string) =>
     installsDaily
@@ -345,6 +390,7 @@ export async function statsPage(env: Env, now: number): Promise<Response> {
       `SELECT v.day, v.platform, v.app,
               SUM(CASE WHEN j.key = 'crash/ok' THEN j.value ELSE 0 END) AS crashes,
               SUM(CASE WHEN j.key = 'unclean_exit/ok' THEN j.value ELSE 0 END) AS unexplained,
+              SUM(CASE WHEN j.key = 'drop/cut' THEN j.value ELSE 0 END) AS cuts,
               SUM(CASE WHEN j.key NOT LIKE 'people/%'
                         AND substr(j.key, instr(j.key, '/') + 1) NOT IN (${NOT_FAILED.map((c) => `'${c}'`).join(", ")})
                        THEN j.value ELSE 0 END) AS failures
@@ -362,6 +408,29 @@ export async function statsPage(env: Env, now: number): Promise<Response> {
     crashes: one(per1000(r.crashes, r.devices)),
     unexplained: r.platform === "android" ? "" : one(per1000(r.unexplained, r.devices)),
     failures: one(per1000(r.failures, r.devices)),
+    // Versions before 0.1.8 don't say.
+    cuts: r.cuts === 0 ? "" : one(per1000(r.cuts, r.devices)),
+  }));
+
+  const makerDays = (await env.DB
+    .prepare(
+      `SELECT m.day, m.maker, m.devices,
+              SUM(CASE WHEN j.key = 'background_kill/ok' THEN j.value ELSE 0 END) AS kills,
+              SUM(CASE WHEN j.key = 'drop/cut' THEN j.value ELSE 0 END) AS cuts,
+              SUM(CASE WHEN j.key = 'connect/relay' THEN j.value ELSE 0 END) AS relayed,
+              SUM(CASE WHEN j.key = 'crash/ok' THEN j.value ELSE 0 END) AS crashes
+       FROM maker_counts m LEFT JOIN json_each(m.counts) j WHERE m.day >= ?1 AND m.day <= ?2
+       GROUP BY m.day, m.maker, m.devices`,
+    )
+    .bind(shiftDay(latest, -6), latest)
+    .all<MakerDay>()).results;
+  const makerRows: Row[] = makerRates(makerDays).map((r) => ({
+    maker: r.maker,
+    devices: Math.round(r.devices / r.days).toLocaleString("en"),
+    kills: one(per1000(r.kills, r.devices)),
+    cuts: one(per1000(r.cuts, r.devices)),
+    relayed: one(per1000(r.relayed, r.devices)),
+    crashes: one(per1000(r.crashes, r.devices)),
   }));
 
   const sum = (key: string, from: string, platform?: string, to = today) =>
@@ -468,8 +537,10 @@ td,th{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}th{col
 <h2>Devices a day, last 30 days</h2>
 <div class="chart">${bars || `<p class="none">Nothing yet.</p>`}</div>
 <p class="sub">Hover a bar for the split by platform.</p>
-${table("How each version did, last 7 days", versionRows, [["platform", "Platform"], ["app", "Version"], ["devices", "Devices a day"], ["crashes", "Crashes"], ["unexplained", "Ended, no reason known"], ["failures", "Failures"]])}
+${table("How each version did, last 7 days", versionRows, [["platform", "Platform"], ["app", "Version"], ["devices", "Devices a day"], ["crashes", "Crashes"], ["unexplained", "Ended, no reason known"], ["failures", "Failures"], ["cuts", "Connections cut"]])}
 <p class="sub">Per 1,000 devices a day. Only days with ${MIN_DEVICES} or more devices of a version, without its first: a report has the day before's counts, made before the update. Just after a release, some of the version before is still in it.</p>
+${table("How each phone maker did, last 7 days", makerRows, [["maker", "Maker"], ["devices", "Devices a day"], ["kills", "Closed in the background"], ["cuts", "Connections cut"], ["relayed", "Connected over the internet"], ["crashes", "Crashes"]])}
+<p class="sub">Per 1,000 devices a day. Only days with ${MIN_DEVICES} or more devices of a maker. Connections cut are counted by 0.1.8 and later.</p>
 <div class="grid">
 ${table("Why phones couldn't reach a PC to pair, last 7 days", reasonRows, [["name", "Reason"], ["n", "Times"]])}
 ${table("Ended without quitting, last 7 days", endRows, [["name", "Why"], ["windows", "Windows"], ["linux", "Linux"], ["macos", "macOS"]])}

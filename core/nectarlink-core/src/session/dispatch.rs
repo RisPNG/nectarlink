@@ -237,16 +237,12 @@ pub(super) async fn handle(
         }
         types::EVENT_DEVICE => {
             let info = env.body::<DeviceInfo>()?.sanitized();
-            shared.update_peer_info(&peer, &info)?;
-            let effective = shared.store.get_peer(&peer).ok().flatten().map(|p| p.info).unwrap_or(info);
-            shared.emit(NodeEvent::PeerInfoChanged { device: peer, info: effective });
+            shared.peer_described_itself(&peer, &info)?;
         }
         types::HELLO_UPDATE => {
             let update: HelloUpdate = env.body()?;
             if let Some(info) = update.device.map(DeviceInfo::sanitized) {
-                shared.update_peer_info(&peer, &info)?;
-                let effective = shared.store.get_peer(&peer).ok().flatten().map(|p| p.info).unwrap_or(info);
-                shared.emit(NodeEvent::PeerInfoChanged { device: peer, info: effective });
+                shared.peer_described_itself(&peer, &info)?;
             }
             let caps = update.caps.map(crate::features::sanitize_capabilities);
             let power = update.power.map(PowerLevel::effective);
@@ -334,7 +330,7 @@ pub(super) async fn handle(
         t if t.starts_with("unlock.linux.v1.")
             && crate::linux_unlock::handle(shared, session, &env, unlock).await? => {}
         t if t.starts_with("unlock.") && crate::unlock::handle(shared, session, &env).await? => {}
-        t if (t == types::FILES_RESUME || t == types::FILES_CANCEL)
+        t if (t == types::FILES_RESUME || t == types::FILES_CANCEL || t == types::FILES_PAUSED)
             && crate::transfer::handle_control(shared, peer, &env).await? => {}
         types::WAKE_RELAY => {
             let req = env.body::<WakeRelay>().ok();

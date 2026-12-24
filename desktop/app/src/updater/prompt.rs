@@ -238,7 +238,7 @@ pub(super) fn install_linux(update: &Update, staged: &Path, mode: InstallMode) -
     if let Some(exe) = exe {
         relaunch_after_install(&exe, &update.version, mode == InstallMode::Manual)?;
     }
-    crate::bridge::app::request_quit();
+    super::quit_for_update();
     Ok(())
 }
 

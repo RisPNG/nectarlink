@@ -37,6 +37,7 @@
     <string name="pair_failed_title">페어링하지 못했습니다</string>
     <string name="pair_failed_rejected">코드가 일치하지 않아 페어링되지 않았습니다.</string>
     <string name="pair_failed_declined">기기 중 하나에서 페어링을 거부했습니다.</string>
+    <string name="pair_failed_cancelled">상대 기기에서 페어링을 취소했습니다.</string>
     <string name="pair_failed_expired">코드가 만료되었습니다. PC에서 새 코드를 표시하세요.</string>
     <string name="pair_failed_unreachable">PC에 연결할 수 없습니다. 두 기기가 같은 네트워크에 있는지 확인하세요. PC에 이 휴대폰이 나타나지 않으면 PC의 NectarLink에서 연결 진단을 여세요.</string>
     <string name="pair_still_trying">계속 시도하고 있습니다. 이 휴대폰과 PC가 같은 Wi-Fi 또는 라우터에 연결되어 있는지 확인하세요.</string>
@@ -215,6 +216,7 @@
     <string name="transfer_resume_named">%1$s 다시 시작</string>
     <string name="transfer_cancel_named">%1$s 취소</string>
     <string name="transfer_waiting">%1$s 기다리는 중</string>
+    <string name="transfer_preparing">준비 중 · %1$s / %2$s</string>
     <string name="transfer_paused_progress">일시정지됨 · %1$s / %2$s</string>
     <string name="transfer_received_from">%1$s에서 받음 · Download/Nectarlink에 저장됨</string>
     <string name="transfer_unsaved">도착했지만 다운로드에 저장하지 못했습니다.</string>
@@ -229,6 +231,8 @@
     <string name="transfer_no_space">공간이 부족합니다.</string>
     <string name="transfer_failed_integrity">파일이 손상된 상태로 도착했습니다. 다시 보내세요.</string>
     <string name="transfer_failed">전송하지 못했습니다.</string>
+    <string name="transfer_share_again">전송이 끝나기 전에 NectarLink가 종료되었습니다. 다시 공유해 주세요.</string>
+    <string name="transfer_no_space_to_wait">연결이 끊겼고, 나중에 보낼 사본을 저장할 공간이 이 휴대전화에 없습니다. 다시 공유해 주세요.</string>
     <string name="transfer_nothing">이 파일을 열 수 없습니다.</string>
     <string name="transfer_off_for">%1$s에 대해 파일 전송이 꺼져 있습니다.</string>
     <string name="transfer_pick_pc">어느 PC로 보낼까요?</string>
@@ -649,6 +653,7 @@
     <string name="unlock_prompt_text">지금 이 PC 앞에 있는 경우에만 확인하세요.</string>
     <string name="unlock_pc_toggle">지문으로 이 PC 잠금 해제</string>
     <string name="unlock_pc_toggle_hint">여기와 PC에서 모두 켜세요. 잠금을 해제할 때마다 지문을 확인합니다.</string>
+    <string name="unlock_pc_toggle_hint_linux">Linux PC는 먼저 한 번 설정해야 합니다. 가이드의 휴대폰으로 Linux 잠금 해제를 참고하세요. 그런 다음 여기와 PC에서 모두 켜세요. 잠금을 해제할 때마다 지문을 확인합니다.</string>
     <string name="unlock_prompt_directly_hint">알림을 탭하지 않고 바로 지문 확인 창을 표시하려면 NectarLink에 다른 앱 위에 표시 권한을 허용하세요.</string>
     <string name="unlock_prompt_directly_action">허용</string>
     <string name="unlock_key_refused_title">%1$s 잠금 해제를 설정할 수 없음</string>
@@ -657,7 +662,7 @@
     <string name="start_without_asking_toggle">묻지 않고 카메라와 마이크 시작</string>
     <string name="start_without_asking_hint">이 PC에서 요청하면 휴대폰을 탭하지 않아도 바로 켜집니다. Elevated가 필요합니다. Elevated가 없으면 평소처럼 휴대폰에서 확인을 요청합니다.</string>
     <string name="mirror_ask_toggle">화면 공유 전에 확인</string>
-    <string name="mirror_ask_hint">이 PC에서 화면을 보거나 앱을 창으로 열려고 할 때마다 탭을 기다립니다. 이 설정을 끄면 Elevated가 바로 공유합니다.</string>
+    <string name="mirror_ask_hint">이 PC에서 화면을 보거나 앱을 창으로 열려고 할 때마다 탭을 기다립니다. 화면을 보고 있는 동안에만 여기에서 입력하고 마우스를 쓸 수 있습니다. 이 설정을 끄면 Elevated가 바로 공유합니다.</string>
     <string name="manage_apps_toggle">이 PC에서 앱 관리</string>
     <string name="manage_apps_hint">이 PC에서 앱의 저장공간을 지우고, 앱을 끄거나 켜고, 앱을 제거하거나 복원할 수 있습니다. Elevated가 필요합니다. 앱 정보와 강제 중지는 이 설정 없이도 작동합니다.</string>
     <string name="clip_share_toggle">내 클립보드 공유</string>

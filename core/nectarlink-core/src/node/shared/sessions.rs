@@ -36,6 +36,8 @@ impl Shared {
             return None;
         }
         let is_usb = self.is_usb_connection(&conn);
+        #[cfg(feature = "test-support")]
+        self.holds.pass_blocking("register.usb_read");
         // Read before the sessions lock, which the proximity side doesn't nest in.
         let held_while_away = self.holds_while_away(&peer);
         let mut sessions = lock(&self.sessions);
@@ -193,7 +195,11 @@ impl Shared {
             if paired {
                 // Why, as QUIC tells it: timed out, closed by the other side...
                 let reason = ended.conn.close_reason().map(|r| r.to_string()).unwrap_or_default();
-                tracing::info!(peer = %ended.peer.short(), %reason, "disconnected");
+                let cut = ended.was_cut();
+                tracing::info!(peer = %ended.peer.short(), %reason, cut, "disconnected");
+                if cut {
+                    crate::diag::health::count_cut(&ended.peer);
+                }
                 // Still under the lock: a new session for the peer can't
                 // register (and say it's online) until this is said, so a
                 // stale "offline" never lands after a fresh "online".
@@ -395,6 +401,8 @@ impl Shared {
                 return Err(e);
             }
         };
+        #[cfg(feature = "test-support")]
+        self.holds.pass("dial.greeted").await;
         let conn = guard.0.take().expect("connection present");
         let answered = conn.clone();
         match self.register_session(conn, self.id, (send, recv), remote).or_else(|| self.session(&peer)) {

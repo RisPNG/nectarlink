@@ -36,6 +36,13 @@ class PcInputTest {
     }
 
     @Test
+    fun aPcThatHasToAskControlsNothingUntilTheScreenIsShared() {
+        assertFalse(PcInput.mayControl(asks = true, shared = false))
+        assertTrue(PcInput.mayControl(asks = true, shared = true))
+        assertTrue(PcInput.mayControl(asks = false, shared = false))
+    }
+
+    @Test
     fun aPcCanAlwaysLockThePhone() {
         assertEquals(Verdict.TAKE, verdict(key("lock")))
         assertEquals(Verdict.TAKE, verdict(key("lock"), ownScreen = true))
@@ -83,6 +90,20 @@ class PcInputTest {
         assertEquals(Verdict.TAKE, verdict(lift, shared = true, ownScreen = true, fingerDown = true))
         assertEquals(Verdict.TAKE, verdict(lift, fingerDown = true))
         assertEquals(Verdict.NOT_SHARED, verdict(lift))
+    }
+
+    @Test
+    fun aControllerCanAlwaysBeLetGoOf() {
+        fun pad(lx: Int = 0, rt: Int = 0) =
+            MirrorInputEvent.Gamepad(0u.toUShort(), lx.toShort(), 0, 0, 0, 0u.toUByte(), rt.toUByte())
+        assertEquals(Verdict.TAKE, verdict(pad()))
+        assertEquals(Verdict.TAKE, verdict(pad(), shared = true, ownScreen = true))
+        assertFalse(PcInput.presses(pad()))
+        for (held in listOf(pad(lx = 9_000), pad(rt = 255))) {
+            assertEquals(Verdict.NOT_SHARED, verdict(held))
+            assertEquals(Verdict.OWN_SCREEN, verdict(held, shared = true, ownScreen = true))
+            assertTrue(PcInput.presses(held))
+        }
     }
 
     @Test

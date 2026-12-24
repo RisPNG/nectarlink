@@ -31,6 +31,7 @@
     <string name="pair_failed_title">配对失败</string>
     <string name="pair_failed_rejected">配对码不一致，未完成配对。</string>
     <string name="pair_failed_declined">其中一台设备拒绝了配对。</string>
+    <string name="pair_failed_cancelled">另一台设备取消了配对。</string>
     <string name="pair_failed_expired">配对码已过期，请在电脑上显示新的配对码。</string>
     <string name="pair_failed_unreachable">无法连接到电脑，请确认两者在同一网络。如果电脑一直没有显示这台手机，请在电脑上的 NectarLink 中打开连接诊断。</string>
     <string name="pair_still_trying">仍在尝试。请确认这台手机和电脑连接的是同一 Wi-Fi 或路由器。</string>
@@ -211,6 +212,7 @@
     <string name="transfer_resume_named">继续 %1$s</string>
     <string name="transfer_cancel_named">取消 %1$s</string>
     <string name="transfer_waiting">正在等待 %1$s</string>
+    <string name="transfer_preparing">正在准备 · %1$s / %2$s</string>
     <string name="transfer_paused_progress">已暂停 · %1$s / %2$s</string>
     <string name="transfer_received_from">来自 %1$s · 位于Download/Nectarlink</string>
     <string name="transfer_unsaved">已收到，但无法保存到“下载”。</string>
@@ -225,6 +227,8 @@
     <string name="transfer_no_space">存储空间不足。</string>
     <string name="transfer_failed_integrity">文件送达时已损坏。请重新发送。</string>
     <string name="transfer_failed">传输未完成。</string>
+    <string name="transfer_share_again">NectarLink 在发送完成前已关闭。请重新分享。</string>
+    <string name="transfer_no_space_to_wait">连接已断开，而此手机没有足够空间保存副本以便稍后发送。请重新分享。</string>
     <string name="transfer_nothing">这些文件无法打开。</string>
     <string name="transfer_off_for">已对 %1$s 关闭文件传输。</string>
     <string name="transfer_pick_pc">发送到哪台电脑？</string>
@@ -640,6 +644,7 @@
     <string name="unlock_prompt_text">只有在你正坐在这台电脑前时才确认。</string>
     <string name="unlock_pc_toggle">用指纹解锁这台电脑</string>
     <string name="unlock_pc_toggle_hint">在这里和电脑上都打开。每次解锁都需要你的指纹。</string>
+    <string name="unlock_pc_toggle_hint_linux">Linux 电脑需要先做一次性设置：请看指南中的“用手机解锁 Linux”。然后在这里和电脑上都打开。每次解锁都需要你的指纹。</string>
     <string name="unlock_prompt_directly_hint">要直接弹出指纹验证而不是先点通知，请允许 NectarLink 显示在其他应用上层。</string>
     <string name="unlock_prompt_directly_action">允许</string>
     <string name="unlock_key_refused_title">无法设置解锁 %1$s</string>
@@ -648,7 +653,7 @@
     <string name="start_without_asking_toggle">无需询问即可启动相机和麦克风</string>
     <string name="start_without_asking_hint">此电脑请求时，相机或麦克风会立即开启，无需在手机上轻触。需要 Elevated。没有 Elevated 时，手机会照常询问。</string>
     <string name="mirror_ask_toggle">共享屏幕前先询问</string>
-    <string name="mirror_ask_hint">每次这台电脑想查看你的屏幕或在窗口中打开应用时，都会等你点按。关闭后，Elevated 会立即共享。</string>
+    <string name="mirror_ask_hint">每次这台电脑想查看你的屏幕或在窗口中打开应用时，都会等你点按。只有在它看到你的屏幕时，才能在这里打字和使用它的鼠标。关闭后，Elevated 会立即共享。</string>
     <string name="manage_apps_toggle">允许此电脑管理应用</string>
     <string name="manage_apps_hint">允许此电脑清除应用的存储空间、停用或启用应用，以及移除或恢复应用。需要 Elevated。应用信息和强行停止无需开启此项。</string>
     <string name="clip_share_toggle">共享我的剪贴板</string>

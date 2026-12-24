@@ -14,13 +14,19 @@
 //! keeps the furthest from that edge the pointer could be (#892). This file is
 //! the arithmetic; `win::pointer_hooks` takes the mouse and keyboard.
 
+mod accents;
 mod keys;
+mod lag;
 mod motion;
+mod paging;
 mod watch;
 mod zone;
 
+pub use accents::*;
 pub use keys::*;
+pub use lag::*;
 pub use motion::*;
+pub use paging::*;
 pub use watch::*;
 pub use zone::*;
 
@@ -37,7 +43,7 @@ pub enum KeyAction {
     /// A new line, typed as text: Shift+Enter or Ctrl+Enter with "Enter
     /// sends messages" on.
     NewLine,
-    /// Page Up or Page Down: scrolls by a page ([`OnPhone::page`], #1633).
+    /// Page Up or Page Down: a page up or down ([`OnPhone::page`], [`Paging`], #1633).
     Page { down: bool },
     /// Ctrl+Alt+Esc: the mouse comes back to the PC, wherever it is.
     Leave,

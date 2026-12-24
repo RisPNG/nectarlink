@@ -99,13 +99,29 @@ async fn a_pc_that_cancels_isnt_called_unreachable() {
     sas_code(&mut pc).await;
     pc.node.pairing_cancel();
     let result = with_timeout("nearby pairing", task).await.unwrap();
-    assert!(matches!(result, Err(Error::Declined | Error::Denied)), "got {result:?}");
+    assert!(matches!(result, Err(Error::Cancelled)), "got {result:?}");
     let why = wait_for(&mut phone, "the failure", |e| match e {
         NodeEvent::Pairing(PairingEvent::Failed(why)) => Some(why.clone()),
         _ => None,
     })
     .await;
-    assert!(matches!(why, PairingFailure::Declined | PairingFailure::Rejected), "got {why:?}");
+    assert_eq!(why, PairingFailure::Cancelled);
+}
+
+/// Nor does a PC that turns the request down say the codes differ, and its QR code stays.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pc_that_ignores_the_request_cancels_it() {
+    let (mut pc, mut phone, _) = start_nearby_setup().await;
+    let (pc_id, phone_id) = (pc.node.device_id(), phone.node.device_id());
+    let initiator = phone.node.clone();
+    let task = tokio::spawn(async move { initiator.pairing_start_nearby(pc_id).await });
+    sas_code(&mut phone).await;
+    let code = sas_code(&mut pc).await;
+    pc.node.pairing_ignore(&phone_id, "not this one");
+    pc.node.pairing_ignore(&phone_id, &code);
+    let result = with_timeout("nearby pairing", task).await.unwrap();
+    assert!(matches!(result, Err(Error::Cancelled)), "got {result:?}");
+    assert!(pc.node.is_pairing());
 }
 
 /// A link from outside the app pairs by comparing codes, although it has the secret.
@@ -368,7 +384,15 @@ async fn qr_pairing_recovers_after_an_offline_unpair() {
     assert_eq!(pc_peers[0].id, phone_id);
     assert_eq!(phone_peers.len(), 1);
     assert_eq!(phone_peers[0].id, pc_id);
-    with_timeout("ring after pairing again", pc.node.ring(phone_id, true)).await.unwrap();
+    // The phone was dialing its old pairing meanwhile: that connection can take the place of
+    // this one while the ring is on its way, and it isn't sent twice by itself.
+    with_timeout("ring after pairing again", async {
+        while let Err(e) = pc.node.ring(phone_id, true).await {
+            assert!(matches!(e, Error::Offline), "{e}");
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await;
 
     pc.node.shutdown().await;
     phone.node.shutdown().await;
