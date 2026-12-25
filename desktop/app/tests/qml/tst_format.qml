@@ -19,7 +19,7 @@ TestCase {
             { tag: "pt_BR", day: "terça-feira, 3 de março" },
             { tag: "ru_RU", day: "вторник, 3 марта" },
             { tag: "uk_UA", day: "вівторок, 3 березня" },
-            { tag: "tr_TR" }, { tag: "ar_EG" }, { tag: "ja_JP" }, { tag: "ko_KR" }, { tag: "zh_CN" }, { tag: "zh_TW" }
+            { tag: "tr_TR" }, { tag: "ar_EG" }, { tag: "fa_IR" }, { tag: "ja_JP" }, { tag: "ko_KR" }, { tag: "zh_CN" }, { tag: "zh_TW" }
         ]
     }
     function test_days_without_their_year(data) {
@@ -30,6 +30,29 @@ TestCase {
         verify(/d/.test(pattern) && /M/.test(pattern), pattern)
         if (data.day !== undefined)
             compare(new Date(2026, 2, 3).toLocaleDateString(locale, pattern), data.day)
+    }
+
+    function test_names_are_set_apart_only_from_right_to_left() {
+        const language = Preferences.uiLanguage
+        compare(Format.name("BEE-PC"), "BEE-PC")
+        for (const rtl of ["ar", "fa"]) {
+            Preferences.uiLanguage = rtl
+            compare(Format.name("BEE-PC (2)"), "\u2068BEE-PC (2)\u2069")
+            compare(Format.name(""), "")
+        }
+        Preferences.uiLanguage = language
+    }
+
+    function test_numbers_by_themselves_are_in_persians_digits_only_in_persian() {
+        const language = Preferences.uiLanguage
+        compare(Format.digits(1250), "1250")
+        Preferences.uiLanguage = "ar"
+        compare(Format.digits("64"), "64")
+        Preferences.uiLanguage = "fa"
+        compare(Format.digits(0), "۰")
+        compare(Format.digits("64"), "۶۴")
+        Preferences.uiLanguage = language
+        compare(Format.digits("64"), "64")
     }
 
     function test_the_day_of_something_recent() {

@@ -1237,6 +1237,7 @@ fn local_state(kind: DeviceKind, os: &str, adb: bool, extra: &[&str]) -> crate::
             install_id: None,
         },
         install_key: None,
+        account: None,
         power: PowerLevel::NotApplicable,
         extra_capabilities: extra.iter().map(|c| (*c).to_owned()).collect(),
         battery: None,
@@ -1306,8 +1307,15 @@ fn pinned_capabilities_each_kind_of_device_announces() {
         ("linux desktop", DeviceKind::Desktop, "linux", false, &[], with(PC, &[])),
         ("unknown kind on linux", DeviceKind::Unknown, "linux", false, &[], with(PC, &[])),
         ("linux server", DeviceKind::Server, "linux", false, &[], with(SERVER, &[])),
-        // Watching adb for USB phones adds the Elevated-over-USB capability.
-        ("pc watching adb", DeviceKind::Desktop, "windows", true, &[], with(PC, &["elevated.usb"])),
+        // Watching adb for USB phones adds what it does over adb.
+        (
+            "pc watching adb",
+            DeviceKind::Desktop,
+            "windows",
+            true,
+            &[],
+            with(PC, &["elevated.usb", "adb.proof"]),
+        ),
         // The app's own extras follow, once each.
         (
             "pc with extras",

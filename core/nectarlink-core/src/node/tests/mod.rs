@@ -10,6 +10,14 @@ mod clipboard_expiry_tests;
 #[cfg(test)]
 mod sighting_tests;
 
+/// Reading mDNS packets goes on after one that can't be read.
+#[cfg(test)]
+mod mdns_reading_tests;
+
+/// The endpoint's sockets come back after a network change.
+#[cfg(test)]
+mod socket_rebind_tests;
+
 #[cfg(test)]
 mod seen_on_lan_tests;
 

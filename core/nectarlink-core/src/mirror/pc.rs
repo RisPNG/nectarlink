@@ -262,9 +262,10 @@ fn pointer_allowed(shared: &Shared, session: &Session) -> Result<()> {
     Ok(())
 }
 
-/// The PC's mouse goes over to a phone at `edge`, `y` of the way down: the
+/// The PC's mouse goes over to a phone at `edge`, `y` of the way along it: the
 /// phone's screen as its pointer sees it. Fails when the phone can't show a
-/// pointer of its own right now (no Elevated).
+/// pointer of its own right now (no Elevated), or is from before it took the
+/// mouse at its top and bottom edges.
 pub(crate) async fn pointer_enter(
     shared: &Shared,
     session: &Session,
@@ -275,6 +276,10 @@ pub(crate) async fn pointer_enter(
     let body = PointerEnter { edge, y };
     if !body.is_valid() {
         return Err(Error::Protocol("invalid pointer.enter".into()));
+    }
+    // One from before these edges can't read the message, and says nothing.
+    if edge.is_level() && !shared.offers(&session.peer, mirror::POINTER_EDGES)? {
+        return Err(Error::Unsupported);
     }
     let env = Envelope::new(types::POINTER_ENTER, &body)?;
     let screen: PointerScreen =
@@ -512,6 +517,16 @@ pub(crate) async fn receive(shared: Arc<Shared>, peer: DeviceId, mut send: SendS
                 _ => ShowEnd::ReportFailed,
             };
         }
+    };
+    // A session's end stops its streams too, and can get here before the stream's own
+    // error does: still the connection's doing, not a stop.
+    let end = match end {
+        ShowEnd::Here
+            if shared.session(&peer).is_none() && shared.store.is_paired(&peer).unwrap_or(false) =>
+        {
+            ShowEnd::ConnectionLost("the session ended".into())
+        }
+        end => end,
     };
     // Which side ended it and why (#1113).
     end.log(&peer, mirroring, "video", started_at);
