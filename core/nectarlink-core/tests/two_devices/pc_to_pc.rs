@@ -26,6 +26,7 @@ fn screen() -> MirrorStart {
         sound_only: false,
         display: None,
         app_user: None,
+        audio_routes: None,
         window: None,
         no_prompt: false,
         notification_key: None,

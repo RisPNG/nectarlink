@@ -1195,6 +1195,7 @@ async fn a_link_doesnt_rest_while_the_phones_screen_is_shown() {
         sound_only: false,
         display: None,
         app_user: None,
+        audio_routes: None,
         window: None,
         no_prompt: false,
         notification_key: None,
