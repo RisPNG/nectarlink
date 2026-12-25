@@ -10,8 +10,8 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /** Local playback preference for the next standalone phone sound session. */
 object PhoneSoundPlayback {
-    private const val PREFS = "phone_sound_playback"
-    private const val KEEP_ON_PHONE = "keep_on_phone"
+    internal const val PREFS = "phone_sound_playback"
+    internal const val KEEP_ON_PHONE = "keep_on_phone"
 
     private val current = MutableStateFlow(false)
     private val observable = current.asStateFlow()
