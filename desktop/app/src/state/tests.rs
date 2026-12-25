@@ -295,8 +295,17 @@ fn pairing_flow() {
         PairingView::Paired { device: peer, name: "Pixel".into(), kind: DeviceKind::Phone }
     );
 
-    s.apply(&NodeEvent::Pairing(PairingEvent::Failed(PairingFailure::Expired)));
-    assert_eq!(s.pairing, PairingView::Failed(PairingFailure::Expired));
+    // A QR code that runs out once it's off the screen changes nothing there.
+    let expired = NodeEvent::Pairing(PairingEvent::Failed(PairingFailure::Expired));
+    for shown in [
+        s.pairing.clone(),
+        PairingView::Connecting { peer },
+        PairingView::Failed(PairingFailure::Unreachable),
+    ] {
+        s.set_pairing(shown.clone());
+        assert_eq!(s.apply(&expired), Changes::NONE);
+        assert_eq!(s.pairing, shown);
+    }
 
     // While the QR code shows, a device that asks waits beside it.
     let hosting =
@@ -312,6 +321,9 @@ fn pairing_flow() {
     s.apply(&over(PairingFailure::Unreachable));
     assert_eq!((&s.pairing, &s.pairing_ask), (&hosting, &None));
     assert_eq!(s.apply(&over(PairingFailure::Declined)), Changes::NONE);
+    s.apply(&expired);
+    assert_eq!(s.pairing, PairingView::Failed(PairingFailure::Expired));
+    s.set_pairing(hosting);
     // Pairing mode itself ended: the code on screen wouldn't work any more.
     s.apply(&over(PairingFailure::Rejected));
     assert_eq!(s.pairing, PairingView::Failed(PairingFailure::Rejected));
@@ -819,6 +831,92 @@ fn cleared_notifications_stay_cleared_until_a_new_post() {
     assert!(s.cleared.is_empty());
 }
 
+/// A step of a download, with the new time apps give each.
+fn step(key: &str, when: i64, progress: u32) -> Notification {
+    let live = nectarlink_core::NotificationLive {
+        v: 1,
+        progress: Some(progress),
+        max: Some(100),
+        indeterminate: false,
+        chip: None,
+        segments: Vec::new(),
+        points: Vec::new(),
+        chronometer: false,
+        countdown: false,
+    };
+    Notification { live: Some(live), ..note(key, when) }
+}
+
+/// Clears a notification as `notifications::dismiss` does.
+fn clear_here(s: &mut AppState, device: DeviceId, key: &str) {
+    assert!(s.mark_cleared(device, key));
+    s.apply(&NodeEvent::NotificationRemoved { device, key: key.into() });
+}
+
+#[test]
+fn a_cleared_download_stays_away_until_it_ends() {
+    let phone = DeviceId([1; 32]);
+    let mut s = AppState::default();
+    let posted = |notification| NodeEvent::NotificationPosted { device: phone, notification };
+    let removed = NodeEvent::NotificationRemoved { device: phone, key: "file".into() };
+    s.apply(&posted(step("file", 10, 5)));
+    clear_here(&mut s, phone, "file");
+    // One was on its way; the phone removes it, and the app posts its next steps (#1723).
+    assert_eq!(s.apply(&posted(step("file", 11, 6))), Changes::NONE);
+    assert_eq!(s.apply(&removed), Changes::NONE);
+    for i in 0..5 {
+        assert_eq!(s.apply(&posted(step("file", 12 + i, 10))), Changes::NONE);
+    }
+    s.apply(&NodeEvent::NotificationsReset { device: phone, items: vec![step("file", 20, 50)] });
+    assert!(keys(&s).is_empty(), "nor with the phone's list");
+    // Its end shows, even under the time it began with, and so does another download after it.
+    s.apply(&posted(note("file", 10)));
+    assert_eq!(keys(&s), ["file"]);
+    s.apply(&posted(step("file", 40, 1)));
+    assert!(s.notifications[0].notification.live.is_some());
+}
+
+#[test]
+fn a_cleared_download_that_just_goes_away_does_not_hold_back_the_next() {
+    let phone = DeviceId([1; 32]);
+    let posted = |when| NodeEvent::NotificationPosted { device: phone, notification: step("file", when, 5) };
+    let removed = NodeEvent::NotificationRemoved { device: phone, key: "file".into() };
+    let mut s = AppState::default();
+    s.apply(&posted(10));
+    clear_here(&mut s, phone, "file");
+    s.apply(&removed);
+    s.apply(&posted(11));
+    s.apply(&removed);
+    s.apply(&posted(12));
+    assert_eq!(keys(&s), ["file"]);
+
+    // Android doesn't let the phone remove an ongoing one: the first removal is its end.
+    let mut s = AppState::default();
+    let ongoing = Notification { ongoing: true, ..step("file", 10, 5) };
+    s.apply(&NodeEvent::NotificationPosted { device: phone, notification: ongoing });
+    clear_here(&mut s, phone, "file");
+    s.apply(&posted(11));
+    assert!(keys(&s).is_empty());
+    s.apply(&removed);
+    s.apply(&posted(12));
+    assert_eq!(keys(&s), ["file"]);
+}
+
+#[test]
+fn a_cleared_ride_shows_its_next_step() {
+    let phone = DeviceId([1; 32]);
+    let mut s = AppState::default();
+    let ride = |when| {
+        let mut n = step("ride", when, 20);
+        n.live.as_mut().unwrap().segments = vec![nectarlink_core::LiveSegment { length: 50, color: None }];
+        NodeEvent::NotificationPosted { device: phone, notification: n }
+    };
+    s.apply(&ride(10));
+    clear_here(&mut s, phone, "ride");
+    s.apply(&ride(11));
+    assert_eq!(keys(&s), ["ride"]);
+}
+
 #[test]
 fn clears_are_forgotten_once_the_phone_drops_them() {
     let phone = DeviceId([1; 32]);
@@ -1026,6 +1124,43 @@ fn notification_alert_revision_tracks_alertable_posts_and_skips_live_quiet_and_s
 
     s.apply(&NodeEvent::DeviceRemoved(phone));
     assert_eq!(s.last_alert_notification, None);
+}
+
+#[test]
+fn not_when_open_is_quiet_only_while_the_app_is_open_here() {
+    let phone = DeviceId([1; 32]);
+    let mut s = AppState { history_enabled: true, ..AppState::default() };
+    let app = note("a", 1).app;
+    s.set_app_rule(&app, AppRule::NotWhenOpen);
+    assert!(s.hidden_apps().is_empty(), "the phone still sends them");
+
+    s.apply(&NodeEvent::NotificationPosted { device: phone, notification: note("a", 10) });
+    assert_eq!(s.notification_alert_revision, 1, "not open: it alerts");
+
+    s.set_open_here(&app, true);
+    s.apply(&NodeEvent::NotificationPosted { device: phone, notification: note("b", 20) });
+    assert!(!s.pops_up(&note("b", 20)));
+    assert_eq!(s.notification_alert_revision, 1);
+    assert_eq!(s.notifications.len(), 2, "it's in the list all the same");
+
+    // A one-time code comes through.
+    let mut code = note("c", 30);
+    code.text = Some("Your verification code is 482913".into());
+    assert!(s.pops_up(&code));
+    s.apply(&NodeEvent::NotificationPosted { device: phone, notification: code });
+    assert_eq!(s.notification_alert_revision, 2);
+
+    // Cleared on the phone: gone here, and in the history.
+    s.apply(&NodeEvent::NotificationRemoved { device: phone, key: "b".into() });
+    assert_eq!(s.notifications.len(), 2);
+    assert_eq!(s.history[0].notification.key, "b");
+
+    s.set_open_here(&app, false);
+    assert!(s.pops_up(&note("d", 40)), "closed again");
+    // Another rule doesn't ask whether it's open.
+    s.set_open_here(&app, true);
+    s.set_app_rule(&app, AppRule::Show);
+    assert!(s.pops_up(&note("d", 40)));
 }
 
 #[test]

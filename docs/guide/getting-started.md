@@ -90,7 +90,7 @@ When you open NectarLink for the first time on a new installation, a guided walk
 1. **Welcome**: Introduces NectarLink and how your phone and PC work together.
 2. **Privacy**: What stays on your devices, how the connection is encrypted, and what's sent (a daily count you can turn off).
 3. **Install the Phone App**: A QR code of the download page for the phone's camera, or **Install over USB** with a cable.
-4. **Pair**: Displays your PC's live pairing QR code and listens for nearby phones or USB connections. Look for a check mark in your theme's colour when the phone pairs.
+4. **Pair**: Displays your PC's live pairing QR code and listens for nearby phones or USB connections. Look for a check mark in your theme's color when the phone pairs.
 5. **What's Shared**: Switches for what your first phone and this PC share. What you turn off here is off from the moment the phone pairs. What starts off (seeing this PC's screen, controlling this PC, opening this PC's folders) can be turned on once a phone is paired. Each feature's section in **Settings** changes it later.
 6. **Optional PC Setup**: Checks that notifications are allowed, whether NectarLink starts with your PC, and the firewall and network through the `Connection Doctor`.
 7. **Done**: Opens the in-app **Features Guide**, which shows every feature, its live availability for your paired phone, and a **Show me** button that navigates straight to each control.
@@ -169,7 +169,7 @@ The device at the bottom of the sidebar, above the **+** button, is the one the 
 
 In a shorter window the pinned devices drop their names (hover one to see its name and whether it's connected), and when even that doesn't fit, the last ones move to the top of the **More** list. Up to 8 devices can be pinned. Unpairing a device unpins it.
 
-A small battery on each connected device's button shows its level, with a bolt while it charges. When it's low (20%, or the phone's own lower limit from **Battery limit alerts**), the battery is filled in and has a **!** before the number. The list of devices shows it for the ones that aren't pinned. To see every connected device's battery without opening NectarLink, rest the pointer on the tray icon. To hide the batteries in the sidebar and the list, turn off **Settings › Appearance › Battery on device buttons**.
+The list of devices also shows each connected device's battery, with a bolt while it charges. When it's low (20%, or the phone's own lower limit from **Battery limit alerts**), the battery is filled in and has a **!** before the number. To see every connected device's battery without opening NectarLink, rest the pointer on the tray icon.
 
 ### Reordering Sidebar Pages
 

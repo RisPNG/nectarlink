@@ -18,7 +18,7 @@ documented in `docs/architecture/capabilities.md`).
 
 A server without a screen (`kind: "server"`, `nectarlink daemon`, 0.1.7)
 announces only `core.ping`, `device.ring`, `files.transfer`, `update.hint`,
-`diag.link`, and `clip.write` when its config takes text. Nothing unlocks the
+`diag.link`, `link.rest`, and `clip.write` when its config takes text. Nothing unlocks the
 rest on a server.
 
 ## Both devices
@@ -39,6 +39,7 @@ rest on a server.
 | `notify.hide` | Keeps the notifications of apps a PC hides, after `notify.hide` ([notifications](notifications.md)) | app update |
 | `chat.messages` | Takes notes in the chat between two devices ([chat](chat.md)) | app update |
 | `diag.report` | Answers `diag.ask` with its part of a problem report; shares its log only when its user taps Share ([problem reports](diag.md)) | app update |
+| `link.rest` | Lets an idle link rest while a phone's screen is off ([protocol §7.1.1](v0.md#711-a-link-that-rests)) | app update (0.1.8) |
 | `diag.link` | Answers link test streams (`sink` and `source`, [problem reports](diag.md) §4) | app update (0.1.7) |
 | `notify.posted.same_pictures` | Takes `notify.posted.same_pictures`: keeps a notification's picture and avatars across its updates, so they needn't be sent again ([notifications](notifications.md)) | app update (0.1.7) |
 | `mirror.volume` | Keeps the phone's sound on the PC at its own volume and shares it both ways: the PC's slider, and the phone's volume keys while its sound plays on the PC (`mirror.volume`, [mirroring](mirror.md)) | phone: Android 10+ or Elevated · desktop: app update |
@@ -164,6 +165,7 @@ rest on a server.
 | `mirror.listen` | Plays a mirrored phone's sound ([mirroring](mirror.md)) | app update |
 | `mirror.listen.ask` | Takes a phone's `mirror.listen.ask` and plays its sound as if its user had turned it on ([mirroring](mirror.md)) | app update |
 | `mirror.audio.opus` | Plays a phone's sound sent as Opus, about a tenth of the data of PCM ([mirroring](mirror.md) §5) | app update |
+| `mirror.capture.pc` | Shows its screen, with its sound, to another PC that asks, once its user agrees ([mirroring](mirror.md) §9) | app update; Windows, Linux |
 | `mirror.capture.sound` | Sends its sound with its screen to a phone that views it and asks (Sound on phone, [mirroring](mirror.md) §2) | app update; offered with `mirror.capture` |
 | `mirror.camera` | Streams its webcam, instead of its screen, to a phone that views it (`MirrorStart.camera`, [mirroring](mirror.md)) | Linux |
 | `adb.proof` | Shows a phone that this PC has debugging access to it, when the phone asks ([Elevated over USB](elevated-usb.md) §4) | adb on the PC |

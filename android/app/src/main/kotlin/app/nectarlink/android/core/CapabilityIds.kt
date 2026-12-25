@@ -297,6 +297,12 @@ object CapabilityIds {
     const val LINK_OPEN = "link.open"
 
     /**
+     * Lets an idle link rest while a phone's screen is off (`link.rest`). Sent by phone/android,
+     * pc/windows, pc/linux, pc/macos, server.
+     */
+    const val LINK_REST = "link.rest"
+
+    /**
      * Shares its media players for remote control (a phone: needs notification access). Sent by
      * phone/android, pc/windows, pc/linux. Needed by media.phone_control: phone, media.pc_control:
      * desktop. Comes with the notification_access permission.
@@ -391,6 +397,12 @@ object CapabilityIds {
      * mirroring.control: phone, mirroring.key_mapping: phone, camera.webcam_screen: phone.
      */
     const val MIRROR_CAPTURE = "mirror.capture"
+
+    /**
+     * Shows its screen, with its sound, to another PC that asks, once its user agrees. Sent by
+     * pc/windows, pc/linux. Needed by pc.screen: peer.
+     */
+    const val MIRROR_CAPTURE_PC = "mirror.capture.pc"
 
     /**
      * Sends its sound with its screen to a phone that views it and asks (Sound on phone). Sent by
@@ -493,7 +505,7 @@ object CapabilityIds {
      * Shows another device's screen. Sent by phone/android, pc/windows, pc/linux, pc/macos. Needed
      * by mirroring.view: desktop, mirror.windows: phone, mirror.camera: phone, mirroring.control:
      * desktop, mirroring.app_windows: desktop, mirroring.key_mapping: desktop,
-     * camera.webcam_screen: desktop.
+     * camera.webcam_screen: desktop, pc.screen: here.
      */
     const val MIRROR_VIEW = "mirror.view"
 
@@ -909,6 +921,7 @@ object CapabilityIds {
         INPUT_MAGNIFIER,
         INPUT_POSITIONS,
         LINK_OPEN,
+        LINK_REST,
         MEDIA_CONTROL,
         MEDIA_REMOTE,
         MEDIA_STREAM,
@@ -925,6 +938,7 @@ object CapabilityIds {
         MIRROR_AUDIO_PLAYBACK,
         MIRROR_CAMERA,
         MIRROR_CAPTURE,
+        MIRROR_CAPTURE_PC,
         MIRROR_CAPTURE_SOUND,
         MIRROR_DECODE_HEVC,
         MIRROR_DISPLAYS,

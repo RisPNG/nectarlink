@@ -23,7 +23,7 @@ NectarLink streams your phone's screen to your PC in a dedicated window at up to
 
 1. On your PC, click **Mirror screen** on the **Home** screen (or press `Ctrl+Alt+Space` and choose **Mirror phone screen**).
 2. If your phone is at `Standard` or `Assist`, tap the notification on your phone and approve Android's screen-sharing dialog. If your phone is at `Elevated`, the `mirror` window opens immediately on your PC without a prompt on the phone.
-3. Your phone's screen streams at up to 1920 pixels on the long edge and 60 fps by default. NectarLink uses H.265 when both devices can and H.264 otherwise, and adapts when you rotate your phone between portrait and landscape. If the phone's hardware encoder can't take that size (some tablets stop at 1920 x 1088), the picture is scaled down to the largest size it takes, keeping its shape.
+3. Your phone's screen streams at up to 1920 pixels on the long edge and 60 fps by default. NectarLink uses H.265 when both devices can and H.264 otherwise (always H.264 from the Redmi Note 12 Pro 4G, whose H.265 picture arrives broken), and adapts when you rotate your phone between portrait and landscape. If the phone's hardware encoder can't take that size (some tablets stop at 1920 x 1088), the picture is scaled down to the largest size it takes, keeping its shape.
 4. On Android 10 and newer, your phone's media and game audio plays through your PC's speakers automatically during mirroring. Click the speaker icon in the `mirror` window toolbar at any time to mute or unmute the phone's audio on your PC. While the phone's own speaker would play it, the phone goes quiet so the sound isn't heard twice; connecting earbuds or a Bluetooth speaker restores the phone's volume. Some audio (apps that opt out of playback capture, navigation voice, the Assistant, and apps targeting Android 9 or older) can't be captured by Android and won't play on the PC.
 
 ### Controlling Your Phone from the Mirror Window
@@ -186,6 +186,8 @@ Right-click an app (or long-press it, or press the Menu key) and choose **Pin to
 
 Each phone has its own pinned apps, and their order stays across restarts.
 
+To have the same ones everywhere, open the **More** menu (`...`) beside the search box and turn on **Pin the same apps on all phones** (off by default). The phones' pins are joined, and from then on pinning, unpinning and moving an app counts for every phone paired with this PC, one you pair later included. A phone that doesn't have an app leaves it out; install it there and it's pinned. When you turn it off, each phone keeps the pins it has now.
+
 ### Hiding Apps from the Apps Page
 
 To keep **Apps** short, right-click an app (or long-press it, or press the Menu key) and choose **Hide from this page**. The app stays on the phone, turned on and working; it just leaves the page, **Pinned** and **Recent** included. To get it back, open the **More** menu (`...`) beside the search box, choose **Show hidden apps**, and pick **Show on this page** from the app's menu. While they're shown, hidden apps are faded and marked **Hidden**. Showing them lasts until you leave the page.
@@ -269,7 +271,7 @@ Gamescope takes input only from input devices, so in Game Mode taps and moves fr
 - **Pin an app to the taskbar** (Windows): right-click an app window's taskbar button and pick **Pin to taskbar**. The pinned icon opens that app in a window, starting NectarLink first if it isn't running.
 - **Dark picture** (the moon button on a mirroring or app window): Swaps light and dark in the picture, for apps with no dark mode of their own, such as a white map. Colors keep their hue. It's remembered for each app and for the phone's screen.
 - **Screen mirroring** (`Settings › Screen` on PC, default: **On**): Allows your PC and phone to start phone-to-PC screen mirroring and `app window` sessions.
-- **Share PC screen to phone** (`Settings › Screen` on PC, default: **Off**): Allows the selected phone to view this PC's screen without showing the one-time consent dialog each time.
+- **Share PC screen to phone** (`Settings › Screen` on PC, default: **Off**): Allows the selected phone to view this PC's screen without the PC asking each time.
 - **Remote mouse, keyboard and Deck** (`Settings › Control` on PC, default: **Off**): Allows the selected phone to send touch/mouse clicks and keystrokes to this PC (including during reverse mirroring).
 - **Assist** (`Settings › Power and permissions` on Android): Opens Android Accessibility settings to enable or disable `Assist` mode. While `Assist` is off, NectarLink hides it from Android, so it shows in Android's Accessibility settings only when opened from here, unless **Keep Assist in Android's Accessibility list** is on.
 - **Elevated** (`Settings › Power and permissions` on Android): Guides you through setting up or turning off `Elevated` mode.

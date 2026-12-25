@@ -62,7 +62,7 @@ Switch to **Slides** on the phone when giving a talk or slideshow:
 
 - Tap **Next slide** or **Previous** to step through slides. While Slides is open on your phone and the PC is connected, your phone's physical **Volume Up** and **Volume Down** buttons also advance or go back a slide without looking at the screen.
 - Tap **Start show** (`F5`), **End show** (`Esc`), or **Black screen** (`B`) to control PowerPoint, Google Slides, Keynote Web, or PDF presenters.
-- **Hold for laser pointer**: Press and hold the laser button to project a bright, accent-colored laser dot overlay onto your PC monitor that follows how you tilt your phone (via gyroscope) or drag your finger. On Linux with Wayland the dot needs NectarLink running on X11 for now (see [Known Limitations](known-limitations.md#on-linux)).
+- **Hold for laser pointer**: Press and hold the laser button to project a bright, accent-colored laser dot overlay onto your PC monitor that follows how you tilt your phone (via gyroscope) or drag your finger. On GNOME with Wayland the dot needs NectarLink running through X11 (see [Known Limitations](known-limitations.md#on-linux)).
 
 #### Screen Mode
 
@@ -149,6 +149,16 @@ The same works between two paired PCs, with no phone needed: your mouse goes ove
 With several monitors on the other PC, the mouse reaches all of them. It comes in on the outermost monitor at that height and goes from one to the next as they're arranged in that PC's display settings, about as fast on each whatever its scaling. It comes back only where no other monitor is further out at that height. Plug in, remove or rearrange a monitor meanwhile, and the mouse goes on from the nearest one. Only the other PC needs NectarLink 0.1.8 or later for this. On Linux it needs X11: with Wayland, or in Steam's Game Mode, the mouse stays on the main screen.
 
 The other PC can be on Windows, Linux or a Mac. On a Mac, allow NectarLink under **System Settings › Privacy & Security › Accessibility** the first time (NectarLink notifies you with a button to open it, or click **Allow…** under **Settings › Control**). One device at a time can be beside a PC, a phone or another PC. This PC's cursor is out of sight while the mouse is over there, as with a phone. Keys are sent as they're pressed, not held, so it's for working across two PCs rather than for games.
+
+**Which key is which on a Mac.** With a Mac beside the PC, its card in **Settings › Control** has **Keys on that Mac**:
+
+| Choice | Ctrl | Win | Alt |
+| :--- | :--- | :--- | :--- |
+| **As on Windows** (default) | Command | Control | Option |
+| **As on a Mac** | Control | Option | Command |
+| **Your own** | your pick | your pick | your pick |
+
+**As on Windows** keeps shortcuts where your fingers know them, so Ctrl+C copies on the Mac too. **As on a Mac** puts the keys where they are on a Mac's keyboard. The left and right keys are the same, except that where your keyboard language has AltGr, it still types its characters. The choice is kept for each Mac and counts from the next key you press; the Mac needs no particular version. The Windows key on its own opens Spotlight only while it's Control. Ctrl+Alt+Esc brings the mouse back with every choice.
 
 #### The phone as a touchpad and keyboard for a tablet
 

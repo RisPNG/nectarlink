@@ -82,6 +82,8 @@ pub(super) struct RecordingPlatform {
     /// The new pen samples a phone sent, and how often it only repeated itself.
     pub(super) pen: Mutex<Vec<nectarlink_core::PenSample>>,
     pub(super) pen_repeats: std::sync::atomic::AtomicUsize,
+    /// Drops another PC's mouse, as an app without that does.
+    pub(super) refuses_pc_mouse: std::sync::atomic::AtomicBool,
     /// Says no computer can be reaching it through adb.
     pub(super) adb_off: std::sync::atomic::AtomicBool,
     pub(super) watch_offers: Mutex<Vec<String>>,
@@ -362,6 +364,15 @@ impl Platform for RecordingPlatform {
         input: nectarlink_core::MirrorInput,
     ) {
         self.mirror_asks.lock().unwrap().push(format!("{input:?} on {session}"));
+    }
+    fn takes_pc_mouse(&self) -> bool {
+        !self.refuses_pc_mouse.load(std::sync::atomic::Ordering::SeqCst)
+    }
+    fn mirror_mouse(&self, _peer: &nectarlink_core::DeviceId, mouse: nectarlink_core::MirrorMouse) {
+        self.mirror_asks.lock().unwrap().push(format!(
+            "mouse {} {} held {} wheel {} {}",
+            mouse.x, mouse.y, mouse.buttons, mouse.dx, mouse.dy
+        ));
     }
     fn mirror_pen(&self, _peer: &nectarlink_core::DeviceId, samples: &[nectarlink_core::PenSample]) {
         if samples.is_empty() {
@@ -1421,9 +1432,19 @@ pub(super) async fn device_with(name: &'static str, kind: DeviceKind, offers: &[
 pub(super) async fn wait_for<T>(
     dev: &mut TestDevice,
     what: &str,
+    pick: impl FnMut(&NodeEvent) -> Option<T>,
+) -> T {
+    wait_for_within(dev, what, WAIT, pick).await
+}
+
+/// [`wait_for`] with its own time limit.
+pub(super) async fn wait_for_within<T>(
+    dev: &mut TestDevice,
+    what: &str,
+    limit: Duration,
     mut pick: impl FnMut(&NodeEvent) -> Option<T>,
 ) -> T {
-    let deadline = tokio::time::Instant::now() + WAIT;
+    let deadline = tokio::time::Instant::now() + limit;
     loop {
         let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
         match tokio::time::timeout(remaining, dev.events.recv()).await {

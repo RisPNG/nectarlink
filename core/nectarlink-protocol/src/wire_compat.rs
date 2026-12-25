@@ -713,6 +713,7 @@ fn registry() -> Vec<(&'static str, Check, Typed)> {
         MirrorNotice, MirrorDisplay, MirrorDisplays, MirrorWindow, MirrorWindows, MirrorResize, PhoneApp,
         AppUninstall, AppManage, AppsQuery, PhoneApps,
         MirrorInput => mirror_inputs,
+        MirrorMouse,
         TouchAction, PointerEdge, PointerEnter, PointerScreen, PointerMove, PointerAt, PenContact, PenTool,
         PenSample, PenReport, MirrorConfig,
         MirrorAudioConfig, MirrorAudioRouteConfig, MirrorAudioRoutes, ElevatedUsbStart, ElevatedUsbReady, AdbProve, WebcamStart, WebcamConfig, WebcamPicture, CameraCaptureMode,
@@ -741,7 +742,7 @@ fn registry() -> Vec<(&'static str, Check, Typed)> {
         StorageRename, StorageDelete, StorageChanged, StorageThumb, StorageThumbData, DiagAsk, DiagFacts, DiagDay, DiagCrash, DiagLogState,
         DiagPart, DiagLog, UnlockEnroll, UnlockWrapped, UnlockRequest, UnlockRelease, UnlockForget,
         LinuxUnlockEnroll, LinuxUnlockEnrolled, LinuxUnlockChallenge, LinuxUnlockSigned, LinuxUnlockForget,
-        ProximityGates, ProximityState, ProximityWatch, PcBeaconState, LinkTestAsk, LinkTestDone,
+        ProximityGates, ProximityState, ProximityWatch, PcBeaconState, LinkTestAsk, LinkTestDone, LinkRest,
         WallpaperWatch, Wallpaper,
     ]
 }

@@ -12,6 +12,20 @@ impl Node {
         crate::mirror::start(&self.shared, &session, options).await
     }
 
+    /// Asks another paired PC for its screen. Its user is asked there unless
+    /// this PC may see it already; the answer says which. Video then arrives
+    /// as from a phone, and a no as [`NodeEvent::MirrorNotice`](crate::NodeEvent)
+    /// `pc_refused`. `Unsupported` for a PC that doesn't offer
+    /// `mirror.capture.pc`.
+    pub async fn pc_view_start(
+        &self,
+        peer: DeviceId,
+        options: crate::MirrorStart,
+    ) -> Result<crate::PcViewAnswer> {
+        let session = self.connected(&peer)?;
+        crate::mirror::view_pc(&self.shared, &session, options).await
+    }
+
     /// Stops showing a phone's screen or app window (`mirroring`), and
     /// tells the phone.
     pub async fn mirror_stop(&self, peer: DeviceId, mirroring: u32) {
@@ -23,9 +37,15 @@ impl Node {
     /// A reason over 300 bytes is cut short.
     pub async fn mirror_end(&self, peer: DeviceId, mirroring: u32, reason: Option<String>) {
         let reason = reason.map(|r| crate::mirror::cap_reason(&r)).filter(|r| !r.is_empty());
-        self.shared.stop_showing(&peer, mirroring);
+        let shown = self.shared.stop_showing(&peer, mirroring);
+        if !shown && self.shared.is_phone() {
+            // The phone ended what it was sending. Kept as going on, it would keep the link
+            // from resting (`session/rest.rs`).
+            self.shared.remove_outgoing_mirror_session(&peer, mirroring);
+        }
         if mirroring == crate::MIRROR_SCREEN {
             lock(&self.shared.pc_camera_views).remove(&peer);
+            lock(&self.shared.pc_views).remove(&peer);
         }
         if let Ok(session) = self.connected(&peer) {
             let _ = crate::mirror::stop(&session, mirroring, reason).await;
@@ -95,6 +115,14 @@ impl Node {
     ) -> Result<()> {
         let session = self.connected(&peer)?;
         crate::mirror::input(&self.shared, &session, mirroring, input).await
+    }
+
+    /// This PC's mouse on the screen of another PC it sees. Not answered: the
+    /// other PC drops it while this one may not control it, and asks its user
+    /// once.
+    pub async fn mirror_mouse(&self, peer: DeviceId, mouse: crate::MirrorMouse) -> Result<()> {
+        let session = self.connected(&peer)?;
+        crate::mirror::mouse(&self.shared, &session, mouse).await
     }
 
     /// Sends this phone's stylus to a paired PC whose screen it views, as

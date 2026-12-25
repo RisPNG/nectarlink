@@ -76,13 +76,17 @@
     <string name="settings_theme">主题</string>
     <string name="settings_mode">模式</string>
     <string name="settings_language">语言</string>
+    <string name="settings_direction">布局方向</string>
+    <string name="settings_direction_hint">菜单和按钮从哪一侧开始。文字仍从右向左阅读。</string>
+    <string name="settings_direction_language">跟随语言</string>
+    <string name="settings_direction_ltr">从左到右</string>
     <string name="settings_dynamic_color">壁纸取色</string>
     <string name="settings_dynamic_color_hint">使用壁纸的颜色。</string>
     <string name="settings_about">关于</string>
     <string name="settings_notifications">通知</string>
     <string name="notifications_title">在电脑上显示通知</string>
     <string name="notifications_off">NectarLink需要通知使用权，才能把本手机的通知显示在电脑上。</string>
-    <string name="notifications_restricted">开关是灰色的？打开应用信息，点按 ⋮，选择“允许受限设置”，然后重试。</string>
+    <string name="notifications_restricted">开关是灰色的？打开应用信息，点按 ⋮，选择“允许受限制的设置”，然后重试。</string>
     <string name="action_allow">允许</string>
     <string name="clip_share_label">用 NectarLink 发送</string>
     <string name="process_text_send">发送到电脑</string>
@@ -304,9 +308,9 @@
     <string name="battery_guide_oneplus">一加 / OxygenOS：打开应用信息 › 电池用量 › 开启“允许后台活动”和“允许自启动”。</string>
     <string name="battery_guide_oppo_realme">Oppo / Realme：打开应用信息 › 电池用量 › 开启“允许后台活动”和“允许自启动”。</string>
     <string name="battery_guide_vivo">vivo / Funtouch / OriginOS：打开应用信息 › 电池 › 选择“不受限制（高耗电后台运行）”并允许自启动。</string>
-    <string name="battery_guide_huawei">华为 / 荣耀：打开“应用启动管理”（手机管家）› 关闭 NectarLink 的“自动管理”，并保持“自启动”“关联启动”“后台活动”开启。</string>
+    <string name="battery_guide_huawei">华为 / 荣耀：打开“应用启动管理”（手机管家）› 关闭 NectarLink 的“自动管理”，并保持“自启动”“关联启动”“允许后台活动”开启。</string>
     <string name="battery_guide_transsion">Infinix / Tecno / itel：打开应用信息 › 电池，选择“无限制”，再打开设置 › 电池 › 耗电排行（Power Consumption Ranking） › NectarLink，在耗电行为控制（Power Consumption Behavior Control）下选择“无限制（No Restrictions）”。如果手机有 Phone Master，也请在其中开启自启动，或在主屏幕上添加一个 NectarLink 小组件。</string>
-    <string name="battery_guide_pixel">Pixel：打开应用信息 › 应用电池用量 › 点按“允许后台使用”并选择“不受限制”。</string>
+    <string name="battery_guide_pixel">Pixel：打开应用信息 › 应用的电池使用情况 › 点按“允许后台使用”并选择“不受限制”。</string>
     <string name="action_manage">管理</string>
     <string name="action_app_info">应用信息</string>
     <string name="theme_hive">Hive</string>
@@ -1090,7 +1094,7 @@
     <string name="walkthrough_restricted_title">Android 已阻止此设置</string>
     <string name="walkthrough_restricted_body">对于从文件而非应用商店安装的应用，Android 会限制某些权限。要允许此权限：</string>
     <string name="walkthrough_restricted_step1">点按“打开应用信息”。</string>
-    <string name="walkthrough_restricted_step2">点按右上角的 ⋮，然后选择“允许受限设置”并确认。</string>
+    <string name="walkthrough_restricted_step2">点按右上角的 ⋮，然后选择“允许受限制的设置”并确认。</string>
     <string name="walkthrough_restricted_step3">返回此处，再次点按“允许”。</string>
     <string name="walkthrough_restricted_note">只有在你尝试授予该权限一次后，菜单才会显示此选项。部分手机的措辞可能不同。</string>
     <string name="walkthrough_restricted_open">打开应用信息</string>
@@ -1163,7 +1167,7 @@
     <string name="walkthrough_done_try_heading">先试试</string>
     <string name="walkthrough_done_try_1">1. 复制文本并点按“发送剪贴板”磁贴，即可粘贴到电脑。</string>
     <string name="walkthrough_done_try_2">2. 通过 Android 分享功能将任意文件或链接分享到 NectarLink。</string>
-    <string name="guide_open_walkthrough">设置引导</string>
+    <string name="guide_open_walkthrough">设置向导</string>
     <string name="guide_title">功能指南</string>
     <string name="guide_subtitle">查看此手机上各功能的就绪状态，或直接跳转到其控制项。</string>
     <string name="guide_search_placeholder">搜索功能或权限</string>
@@ -1274,7 +1278,7 @@
     <string name="guide_clip_pc_1">在电脑上复制文本或图片，即可发送到手机剪贴板。</string>
     <string name="guide_clip_opt_1">显示 / 隐藏：在首页遮蔽或显示最新剪贴板内容预览。</string>
     <string name="guide_clip_opt_2">固定：将内容保留在 50 条历史记录的顶部。</string>
-    <string name="guide_clip_opt_3">为复制的文本建议操作：可在电脑上打开链接、地图或号码。</string>
+    <string name="guide_clip_opt_3">为复制的文本推荐操作：可在电脑上打开链接、地图或号码。</string>
     <string name="guide_clip_privacy">剪贴板历史记录在磁盘上加密存储，并排除密码管理器标记为敏感的内容。</string>
     <string name="guide_clip_limits">在 Android 10 及以上，若没有 Elevated或点按发送剪贴板，系统会阻止后台读取剪贴板。</string>
     <string name="guide_tile_title">发送剪贴板</string>
@@ -1369,7 +1373,7 @@
     <string name="guide_timeline_limits">最多保留 5,000 项。</string>
     <string name="guide_localsend_title">LocalSend</string>
     <string name="guide_localsend_summary">无需配对，即可与同一 Wi-Fi 网络中的附近 LocalSend 设备收发文件。</string>
-    <string name="guide_localsend_where">设置 › 文件与照片 › LocalSend（以及 首页 › 附近 LocalSend）</string>
+    <string name="guide_localsend_where">设置 › 文件与照片 › LocalSend（以及 首页 › 附近的 LocalSend）</string>
     <string name="guide_localsend_needs">在“设置 › 文件与照片”中打开 LocalSend</string>
     <string name="guide_localsend_need_1">已在 设置 › 文件与照片 中打开 LocalSend 开关。</string>
     <string name="guide_localsend_phone_1">在“设置 › 文件与照片”中打开 LocalSend，然后使用首页上的“附近的 LocalSend”卡片。</string>
@@ -1500,7 +1504,7 @@
     <string name="guide_quick_where">首页 › 系统与电源（以及 设置 › 屏幕与控制）</string>
     <string name="guide_quick_needs">“勿扰模式”和“屏幕亮度”的使用权，用于从电脑更改它们</string>
     <string name="guide_quick_need_1">电脑响铃、锁定电脑、睡眠和手机手电筒无需额外权限即可使用。</string>
-    <string name="guide_quick_need_2">“勿扰模式”和静音模式需要“勿扰模式”使用权。</string>
+    <string name="guide_quick_need_2">“勿扰模式”和静音模式需要勿扰模式访问权限。</string>
     <string name="guide_quick_need_3">手机亮度控制需要屏幕亮度权限或 Elevated。</string>
     <string name="guide_quick_phone_1">在首页使用“让电脑响铃”“锁定电脑”“解锁电脑”和“睡眠”，或添加“电脑一览”或“快捷操作”小组件。</string>
     <string name="guide_quick_pc_1">从电脑首页更改此手机的勿扰、铃声、手电筒、音量和亮度。</string>
@@ -2099,15 +2103,15 @@
     <string name="home_card_desc_control">控制电脑、Deck、桌面时钟与摄像头。</string>
     <string name="home_card_desc_send">发送文件、文件夹、剪贴板、浏览电脑文件与聊天。</string>
     <string name="home_card_desc_sound">手机作扬声器、麦克风与电脑音量。</string>
-    <string name="home_card_desc_system_power">Wi-Fi、蓝牙、语音备忘、响铃找电脑、锁定与电源。</string>
+    <string name="home_card_desc_system_power">Wi-Fi、蓝牙、语音备忘、让电脑响铃、锁定与电源。</string>
     <string name="home_card_desc_localsend">向附近的 LocalSend 设备发送文件。</string>
     <string name="home_card_desc_clipboard">你在两台设备上复制的内容。</string>
     <string name="home_card_desc_timeline">最近在设备之间传过的内容。</string>
     <string name="home_need_localsend">在设置中开启 LocalSend</string>
-    <string name="home_need_clipboard_history">在设置中开启剪贴板历史</string>
+    <string name="home_need_clipboard_history">在设置中开启剪贴板历史记录</string>
     <string name="home_ghost_now_playing">有内容播放时显示</string>
     <string name="home_ghost_localsend">开启 LocalSend 时显示</string>
-    <string name="home_ghost_clipboard">开启剪贴板历史时显示</string>
+    <string name="home_ghost_clipboard">开启剪贴板历史记录时显示</string>
     <string name="home_card_send_queue">等待发送</string>
     <string name="home_ghost_send_queue">有内容等待发送时显示</string>
     <string name="home_ghost_transfers">传输文件时显示</string>
@@ -2342,4 +2346,30 @@
     <plurals name="transfer_too_many_picked">
         <item quantity="other">一次最多可以选择 %1$d 个文件。请分成较小的批次发送，或发送文件夹。</item>
     </plurals>
+    <!-- Copying the settings to another phone (#1709). -->
+    <string name="settings_file_title">设置文件</string>
+    <string name="settings_export">导出设置</string>
+    <string name="settings_export_hint">将此手机的设置保存到文件，供另一部手机使用。</string>
+    <string name="settings_export_action">导出</string>
+    <string name="settings_import">导入设置</string>
+    <string name="settings_import_hint">导入另一部手机的设置。更改前会先询问你。</string>
+    <string name="settings_import_action">导入</string>
+    <string name="settings_import_ask">要导入设置吗？</string>
+    <string name="settings_import_cant">无法导入这些设置</string>
+    <string name="settings_import_changes">将更改的设置：%1$d 项。其余保持不变。</string>
+    <string name="settings_import_same">没有需要更改的设置。</string>
+    <string name="settings_import_timeline">Timeline 之后的保留时间：%1$s。更早的条目会被删除。</string>
+    <string name="settings_import_by_hand">已略过，需要时请自行开启：%1$s</string>
+    <string name="settings_import_not_here">此手机不支持：%1$s</string>
+    <string name="settings_import_unknown">此版本无法识别：%1$d 项</string>
+    <string name="settings_import_never">已配对的设备、密钥、权限和文件夹绝不会写入设置文件。</string>
+    <string name="settings_import_close">关闭</string>
+    <string name="settings_exported">设置已保存到文件。</string>
+    <string name="settings_export_failed">无法保存设置。</string>
+    <string name="settings_imported">设置已导入。</string>
+    <string name="settings_import_failed">无法导入设置。未做任何更改。</string>
+    <string name="settings_file_unreadable">无法读取此文件。</string>
+    <string name="settings_file_wrong">这不是 NectarLink 设置文件。</string>
+    <string name="settings_file_newer">这些设置来自更新版本的 NectarLink。请更新 NectarLink 后再导入。</string>
+    <string name="settings_file_from_pc">这是电脑的设置。请改用从手机导出的文件。</string>
 </resources>

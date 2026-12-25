@@ -17,7 +17,7 @@ HomeCardFrame {
     readonly property int count: NotificationList.count >= 0 ? NotificationList.countFor(home.deviceId) : 0
     // How many show at this size.
     readonly property int limit: arrange.countFor("notifications", size)
-    title: feed.count > 0 ? qsTranslate("HomePage", "Notifications · %1").arg(feed.count) : qsTranslate("HomePage", "Notifications")
+    title: feed.count > 0 ? qsTranslate("HomePage", "Notifications · %1").arg(Format.digits(feed.count)) : qsTranslate("HomePage", "Notifications")
     headerActions: [
         Button {
             anchors.verticalCenter: parent.verticalCenter
@@ -146,7 +146,7 @@ HomeCardFrame {
                     canOpenApp: home.feature("mirroring.app_windows").state === "available" && app.length > 0
                     onOpenAppRequested: Mirror.startAppFromNotification(deviceId, app, appName.length > 0 ? appName : app, key)
                     onOptionsRequested: appSheet.openFor(app, appName, title, text)
-                    onImageClicked: (url) => imagePreviewSheet.openFor(url, title.length > 0 ? title : appName)
+                    onImageClicked: (image) => imagePreviewSheet.openFor(image, title.length > 0 ? title : appName)
                 }
             }
         }

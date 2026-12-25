@@ -181,13 +181,19 @@ Item {
             { toggle: "mirroring", feature: "mirroring.view", icon: StrokeIcons.mirror, kinds: ["phone", "tablet"],
               title: qsTr("Screen mirroring"), description: qsTr("Its screen and apps in windows on this PC.") },
             { toggle: "pc_mirror", platforms: ["windows", "linux"], icon: StrokeIcons.laptop, kinds: ["phone", "tablet"],
-              title: qsTr("Share PC screen to phone"), description: qsTr("Allow this phone to view this PC's screen.") }
+              title: qsTr("Share PC screen to phone"), description: qsTr("Allow this phone to view this PC's screen.") },
+            // Another PC has a switch of its own: what a phone was allowed never counts for it.
+            { toggle: "pc_screen", platforms: ["windows", "linux"], icon: StrokeIcons.desktop, kinds: ["pc"],
+              title: qsTr("Share this PC's screen"), description: qsTr("It may see it without asking. Control has its own switch.") }
         ],
         camera: [
             { toggle: "webcam", feature: "camera.webcam", icon: StrokeIcons.video, kinds: ["phone", "tablet"],
               title: qsTr("Webcam"), description: qsTr("Use it as this PC's camera, as NectarLink Webcam.") },
             { toggle: "pc_camera", platforms: ["linux"], icon: StrokeIcons.video, kinds: ["phone", "tablet"],
-              title: qsTr("Share PC webcam to phone"), description: qsTr("Allow this phone to view this PC's webcam.") }
+              title: qsTr("Share PC webcam to phone"), description: qsTr("Allow this phone to view this PC's webcam.") },
+            // As with the screen: only to take it back.
+            { toggle: "pc_camera", platforms: ["linux"], icon: StrokeIcons.video, kinds: ["pc"], whileOn: true,
+              title: qsTr("See this PC's webcam") }
         ],
         sound: [
             { toggle: "media", feature: "media.phone_control", icon: StrokeIcons.music, kinds: ["phone", "tablet"],
@@ -1527,6 +1533,11 @@ Item {
                 return isFinite(n) ? Math.max(0, Math.min(2000, n)) : 200
             }
             readonly property bool besideDragToScroll: Boolean(besideOpts.dragToScroll)
+            readonly property bool isMac: deviceCard.isPc && (settingsLogic.device(deviceCard.deviceId) || {}).os === "macos"
+            readonly property string macKeys: {
+                const keys = besideOpts.macKeys
+                return keys === "mac" || keys === "own" ? keys : "windows"
+            }
             function saveBeside(patch) {
                 const next = Object.assign({
                     zonePosition: deviceCard.besideZonePosition,
@@ -1650,6 +1661,62 @@ Item {
                         ? qsTr("Instant")
                         : qsTr("%1 s").arg((deviceCard.besideDwellMs / 1000).toFixed(1))
                     onMoved: (v) => deviceCard.saveBeside({ dwellMs: v })
+                }
+            }
+            // Which key is which on a Mac (Discussion #432).
+            Divider {
+                width: parent.width
+                visible: Qt.platform.os === "windows" && deviceCard.isBeside && deviceCard.isMac
+            }
+            ListRow {
+                objectName: "besideMacKeysRow"
+                width: parent.width
+                readonly property bool platformExcluded: Qt.platform.os !== "windows" || !deviceCard.isMac
+                visible: !platformExcluded && deviceCard.isBeside
+                iconPath: StrokeIcons.keyboard
+                title: qsTr("Keys on that Mac")
+                description: deviceCard.macKeys === "mac"
+                    ? qsTr("In the same places as on a Mac's keyboard: Ctrl is Control, Win is Option and Alt is Command.")
+                    : deviceCard.macKeys === "own"
+                    ? qsTr("Pick what each key is there.")
+                    : qsTr("Ctrl is Command, Win is Control and Alt is Option, so Ctrl+C copies there too.")
+                Segmented {
+                    objectName: "besideMacKeys"
+                    options: [
+                        { value: "windows", label: qsTr("As on Windows") },
+                        { value: "mac", label: qsTr("As on a Mac") },
+                        { value: "own", label: qsTr("Your own") }
+                    ]
+                    value: deviceCard.macKeys
+                    onPicked: (keys) => deviceCard.saveBeside({ macKeys: keys })
+                }
+            }
+            Repeater {
+                // The names on the keys, the same in every language.
+                model: [
+                    { option: "macCtrl", name: "Ctrl", usual: "command" },
+                    { option: "macWin", name: "Win", usual: "control" },
+                    { option: "macAlt", name: "Alt", usual: "option" }
+                ]
+                ListRow {
+                    id: macKeyRow
+                    required property var modelData
+                    width: deviceCard.width
+                    readonly property bool platformExcluded: Qt.platform.os !== "windows" || !deviceCard.isMac
+                        || deviceCard.macKeys !== "own"
+                    visible: !platformExcluded && deviceCard.isBeside
+                    subRow: true
+                    title: modelData.name
+                    Segmented {
+                        objectName: "beside:" + macKeyRow.modelData.option
+                        options: [
+                            { value: "command", label: "Command" },
+                            { value: "control", label: "Control" },
+                            { value: "option", label: "Option" }
+                        ]
+                        value: deviceCard.besideOpts[macKeyRow.modelData.option] || macKeyRow.modelData.usual
+                        onPicked: (key) => deviceCard.saveBeside({ [macKeyRow.modelData.option]: key })
+                    }
                 }
             }
             // Left-button drag scrolls like a finger swipe on the phone's screen (#1070).
@@ -1780,6 +1847,7 @@ Item {
         property string pcBase: ""
         // In the chosen folder, each phone folder gets a folder of its name (#491).
         property bool keepNames: true
+        property bool keepNamesEdited: false
         property string mode: "one_way_phone_to_pc"
         property bool removeDeleted: false
         property string ignorePatternsText: ""
@@ -1856,6 +1924,10 @@ Item {
             && folderProblem.length === 0
         cardWidth: 480
 
+        function applyDefaultKeepNames() {
+            if (!keepNamesEdited && editId.length === 0)
+                keepNames = !(mode === "one_way_pc_to_phone" && phoneFolders.length <= 1)
+        }
         function openFor(id) {
             stopBrowsing()
             phoneId = id
@@ -1866,7 +1938,8 @@ Item {
             includeDotfiles = false
             pcBase = ""
             keepNames = true
-            picked = ["DCIM/Camera"]
+            keepNamesEdited = false
+            picked = []
             typed = ""
             phoneFolderInput.text = ""
             open()
@@ -1886,6 +1959,7 @@ Item {
             // Kept as it is: the chosen folder, exactly.
             pcBase = rule.pcFolder
             keepNames = false
+            keepNamesEdited = false
             open()
         }
         function startBrowsing() {
@@ -1910,6 +1984,7 @@ Item {
                 stopBrowsing()
             } else if (picked.indexOf(folder) < 0) {
                 picked = picked.concat([folder])
+                applyDefaultKeepNames()
             }
         }
         function togglePhoneFolder(folder) {
@@ -1918,8 +1993,10 @@ Item {
                 picked = [folder]
             } else if (at >= 0) {
                 picked = picked.filter(f => f !== folder)
+                applyDefaultKeepNames()
             } else {
                 picked = picked.concat([folder])
+                applyDefaultKeepNames()
             }
         }
 
@@ -2003,6 +2080,7 @@ Item {
                         // Editing has one folder: what's typed replaces the chip.
                             if (sheet.editId.length > 0 && text.trim().length > 0)
                                 sheet.picked = []
+                            sheet.applyDefaultKeepNames()
                     }
                     Txt {
                         anchors.verticalCenter: parent.verticalCenter
@@ -2061,38 +2139,49 @@ Item {
                 title: qsTr("Keep each folder's name")
                 description: qsTr("Each phone folder goes into a folder of its own name in the one you chose, instead of straight into it.")
                 Toggle {
+                    objectName: "folderSyncKeepNames"
                     label: qsTr("Keep each folder's name")
                         checked: sheet.keepNames
-                        onToggled: (on) => sheet.keepNames = on
+                        onToggled: (on) => {
+                            sheet.keepNamesEdited = true
+                            sheet.keepNames = on
+                        }
                 }
             }
-            // Where each goes, when there's more than one or a name is added.
+            // Where each goes, when there's more than one or a name is added, and always when the
+            // PC's files go to the phone.
             Column {
                 width: parent.width
                 spacing: 2
-                    visible: sheet.phoneFolders.length > 1
-                        || (sheet.pcBase.length > 0 && sheet.keepNames)
+                    objectName: "folderSyncPreview"
+                    visible: sheet.phoneFolders.length > 1 || (sheet.phoneFolders.length === 1
+                        && (sheet.mode === "one_way_pc_to_phone" || (sheet.pcBase.length > 0 && sheet.keepNames)))
                 Repeater {
                         model: sheet.phoneFolders
                     delegate: Txt {
                         required property string modelData
+                        objectName: "folderSyncPreview:" + modelData
                         width: parent.width
                         role: "caption"
                         muted: true
                         elide: Text.ElideMiddle
-                            text: modelData + "  →  " + sheet.pcFolderFor(modelData)
+                            text: modelData + (sheet.mode === "two_way" ? "  ⇄  " : sheet.mode === "one_way_pc_to_phone" ? "  ←  " : "  →  ") + sheet.pcFolderFor(modelData)
                     }
                 }
             }
 
             Segmented {
+                objectName: "folderSyncMode"
                 options: [
                     { value: "one_way_phone_to_pc", label: qsTr("Phone to PC") },
                     { value: "one_way_pc_to_phone", label: qsTr("PC to phone") },
                     { value: "two_way", label: qsTr("Both ways") }
                 ]
                     value: sheet.mode
-                    onPicked: (v) => sheet.mode = v
+                    onPicked: (v) => {
+                        sheet.mode = v
+                        sheet.applyDefaultKeepNames()
+                    }
             }
             Txt {
                 width: parent.width

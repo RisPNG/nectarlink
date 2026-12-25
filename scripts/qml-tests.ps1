@@ -11,9 +11,12 @@
   The tests mostly wait for the app's own timers, so they run in up to four
   groups side by side. Each group's results are in target/qml-tests.
   Needs Qt (qmake on PATH, or QT_ROOT_DIR / -QtRoot).
+  With -Pictures it also draws Home with its cards, in a window, and keeps the
+  pictures in target/qml-tests/pictures: look at them before a release.
 #>
 param(
-    [string]$QtRoot
+    [string]$QtRoot,
+    [switch]$Pictures
 )
 
 $ErrorActionPreference = 'Stop'
@@ -48,6 +51,7 @@ Copy-Item (Join-Path $qml 'ShelfWindow.qml') $module
 Copy-Item (Join-Path $qml 'pages\MessagesPage.qml') $module
 Copy-Item (Join-Path $qml 'pages\PhotosPage.qml') $module
 Copy-Item (Join-Path $qml 'MirrorWindow.qml') $module
+Copy-Item (Join-Path $qml 'PcScreenWindow.qml') $module
 Copy-Item (Join-Path $qml 'pages\AppsPage.qml') $module
 Copy-Item (Join-Path $qml 'CameraWindow.qml') $module
 Copy-Item (Join-Path $qml 'pages\SettingsPage.qml') $module
@@ -55,6 +59,9 @@ Copy-Item (Join-Path $qml 'pages\DeckPage.qml') $module
 Copy-Item (Join-Path $qml 'pages\HomePage.qml') $module
 Copy-Item (Join-Path $qml 'pages\ChatPage.qml') $module
 Copy-Item (Join-Path $qml 'EdgeDropWindow.qml') $module
+Copy-Item (Join-Path $qml 'pages\WalkthroughPage.qml') $module
+# The walkthrough's Pair step shows it.
+Copy-Item (Join-Path $qml 'pages\PairingPanel.qml') $module
 $stubs = Get-ChildItem (Join-Path $tests 'stubs') -Filter *.qml
 $stubs | Copy-Item -Destination $module
 # Stand-ins for the app's C++ items, such as the mirror window's VideoView.
@@ -80,6 +87,7 @@ $lines += 'ShelfWindow 1.0 ShelfWindow.qml'
 $lines += 'MessagesPage 1.0 MessagesPage.qml'
 $lines += 'PhotosPage 1.0 PhotosPage.qml'
 $lines += 'MirrorWindow 1.0 MirrorWindow.qml'
+$lines += 'PcScreenWindow 1.0 PcScreenWindow.qml'
 $lines += 'AppsPage 1.0 AppsPage.qml'
 $lines += 'CameraWindow 1.0 CameraWindow.qml'
 $lines += 'SettingsPage 1.0 SettingsPage.qml'
@@ -87,6 +95,8 @@ $lines += 'DeckPage 1.0 DeckPage.qml'
 $lines += 'HomePage 1.0 HomePage.qml'
 $lines += 'ChatPage 1.0 ChatPage.qml'
 $lines += 'EdgeDropWindow 1.0 EdgeDropWindow.qml'
+$lines += 'WalkthroughPage 1.0 WalkthroughPage.qml'
+$lines += 'PairingPanel 1.0 PairingPanel.qml'
 [System.IO.File]::WriteAllLines((Join-Path $module 'qmldir'), $lines)
 
 $env:PATH = "$(Join-Path $QtRoot 'bin');$env:PATH"
@@ -178,6 +188,24 @@ try {
 if ($scaleExit -ne 0) {
     if (Test-Path $scaleResults) { Get-Content $scaleResults }
     throw "QML tests with two screens failed"
+}
+
+# Home as people see it, in a real window: off screen, some of it isn't drawn.
+if ($Pictures) {
+    $drawn = Join-Path $imports 'pictures'
+    New-Item -ItemType Directory -Force $drawn | Out-Null
+    $pictureResults = Join-Path $imports 'picture-results.txt'
+    Push-Location $drawn
+    try {
+        & $runner -import $imports -input (Join-Path $tests 'pictures') -o "-,txt" -o "$pictureResults,txt"
+        $pictureExit = $LASTEXITCODE
+    } finally {
+        Pop-Location
+    }
+    if ($pictureExit -ne 0) {
+        if (Test-Path $pictureResults) { Get-Content $pictureResults }
+        throw "couldn't draw Home"
+    }
 }
 
 # With each translation: that no text runs out of its row, sheet or panel.

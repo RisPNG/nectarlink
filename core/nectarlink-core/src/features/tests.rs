@@ -1265,6 +1265,7 @@ fn pinned_capabilities_each_kind_of_device_announces() {
         "notify.posted.same_pictures",
         "notify.chat_id",
         "chat.messages",
+        "link.rest",
         "beacon.rotating",
         "proximity",
         "beacon.proximity",
@@ -1289,10 +1290,12 @@ fn pinned_capabilities_each_kind_of_device_announces() {
         "notify.posted.same_pictures",
         "notify.chat_id",
         "chat.messages",
+        "link.rest",
         "camera.continuity",
         "proximity",
     ];
-    const SERVER: &[&str] = &["core.ping", "device.ring", "files.transfer", "update.hint", "diag.link"];
+    const SERVER: &[&str] =
+        &["core.ping", "device.ring", "files.transfer", "update.hint", "diag.link", "link.rest"];
     let with = |base: &[&str], more: &[&str]| -> Vec<String> {
         base.iter().chain(more).map(|c| (*c).to_owned()).collect()
     };
@@ -1475,6 +1478,7 @@ fn pinned_capabilities_the_registry_asks_of_each_side() {
             "pc.clipboard: peer=clip.write",
             "pc.files: peer=files.transfer",
             "pc.links: peer=link.open",
+            "pc.screen: peer=mirror.capture.pc here=mirror.view",
         ],
     );
     let headless: Vec<String> =

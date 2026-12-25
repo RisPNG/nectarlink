@@ -75,6 +75,9 @@ pub mod types {
     pub const PC_POWER: &str = "pc.power";
     pub const PC_WAKE_INFO: &str = "pc.wake_info";
     pub const LINK_OPEN: &str = "link.open";
+    /// A phone's screen went off or came on, so an idle link can rest
+    /// (docs/protocol/v0.md §7.1.1). Sent only to a device offering `link.rest`.
+    pub const LINK_REST: &str = "link.rest";
     pub const TASK_NOTIFY: &str = "task.notify";
     pub const PHOTOS_NEW: &str = "photos.new";
     pub const PHOTOS_ALBUMS: &str = "photos.albums";
@@ -144,6 +147,8 @@ pub mod types {
     /// Phone → PC: its screens (an empty `MirrorDisplays` asks; answered with one).
     pub const MIRROR_DISPLAYS: &str = "mirror.displays";
     pub const MIRROR_WINDOWS: &str = "mirror.windows";
+    /// PC → PC: the viewer's mouse on the screen it sees (`MirrorMouse`), not answered.
+    pub const MIRROR_MOUSE: &str = "mirror.mouse";
     pub const POINTER_ENTER: &str = "pointer.enter";
     pub const POINTER_MOVE: &str = "pointer.move";
     pub const POINTER_WHERE: &str = "pointer.where";

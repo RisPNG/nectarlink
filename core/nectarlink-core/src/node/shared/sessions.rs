@@ -49,6 +49,8 @@ impl Shared {
             return None;
         }
         let mut replaced = false;
+        // The PC says `pc_active` only when it changes, so a new session takes it over.
+        let quieted = sessions.get(&peer).is_some_and(|s| s.is_quieted());
         if let Some(existing) = sessions.get(&peer).filter(|s| s.is_alive()) {
             let over_there = !is_usb && dialer == peer && existing.started.elapsed() >= KEPT_OVER_A_GREETING;
             if !over_there && keeps_existing_session(is_usb, existing, dialer) {
@@ -95,7 +97,8 @@ impl Shared {
         self.listen_for_usb_only(peer, &conn);
         let weak = Arc::downgrade(self);
         let no_history = caps.contains("clip.no_history");
-        let session = Session::spawn(self, conn, dialer, streams, no_history, move |ended| {
+        let may_rest = caps.contains(nectarlink_protocol::capabilities::LINK_REST);
+        let session = Session::spawn(self, conn, dialer, streams, no_history, may_rest, move |ended| {
             if let Some(shared) = weak.upgrade() {
                 shared.on_session_end(&ended);
             }
@@ -104,6 +107,9 @@ impl Shared {
         // it: replacing a held session must not let one out (prime_proximity below
         // is too late for that).
         session.hold_for_proximity(held_while_away);
+        if quieted {
+            session.set_quieted(true);
+        }
         sessions.insert(peer, session.clone());
         drop(sessions);
         // The session it replaced ends as not the current one, so its own end
@@ -222,7 +228,8 @@ impl Shared {
     /// forgets what was only for it.
     pub(in crate::node) fn forget_session_state(&self, peer: &DeviceId) {
         self.clear_remote_ring(*peer, None);
-        lock(&self.pc_mirror_sessions).remove(peer);
+        self.end_one_time_view(peer);
+        lock(&self.pc_views).remove(peer);
         lock(&self.pc_camera_sessions).remove(peer);
         lock(&self.pc_camera_views).remove(peer);
         lock(&self.watch_offers).remove(peer);

@@ -205,6 +205,10 @@ pub const INPUT_POSITIONS: &str = "input.positions";
 /// device.links_to_pc: desktop, device.links_to_phone: phone, pair.links: peer, pc.links: peer.
 pub const LINK_OPEN: &str = "link.open";
 
+/// Lets an idle link rest while a phone's screen is off (`link.rest`). Sent by phone/android,
+/// pc/windows, pc/linux, pc/macos, server.
+pub const LINK_REST: &str = "link.rest";
+
 /// Shares its media players for remote control (a phone: needs notification access). Sent by
 /// phone/android, pc/windows, pc/linux. Needed by media.phone_control: phone, media.pc_control:
 /// desktop. Comes with the notification_access permission.
@@ -270,6 +274,10 @@ pub const MIRROR_CAMERA: &str = "mirror.camera";
 /// Basic). Sent by phone/android, pc/windows, pc/linux. Needed by mirroring.view: phone,
 /// mirroring.control: phone, mirroring.key_mapping: phone, camera.webcam_screen: phone.
 pub const MIRROR_CAPTURE: &str = "mirror.capture";
+
+/// Shows its screen, with its sound, to another PC that asks, once its user agrees. Sent by
+/// pc/windows, pc/linux. Needed by pc.screen: peer.
+pub const MIRROR_CAPTURE_PC: &str = "mirror.capture.pc";
 
 /// Sends its sound with its screen to a phone that views it and asks (Sound on phone). Sent by
 /// pc/windows, pc/linux.
@@ -339,7 +347,7 @@ pub const MIRROR_TOUCH_MULTI: &str = "mirror.touch.multi";
 /// Shows another device's screen. Sent by phone/android, pc/windows, pc/linux, pc/macos. Needed by
 /// mirroring.view: desktop, mirror.windows: phone, mirror.camera: phone, mirroring.control:
 /// desktop, mirroring.app_windows: desktop, mirroring.key_mapping: desktop, camera.webcam_screen:
-/// desktop.
+/// desktop, pc.screen: here.
 pub const MIRROR_VIEW: &str = "mirror.view";
 
 /// Runs apps on displays of their own, shown in windows on the PC. Sent by phone/android. Needed by
@@ -645,6 +653,7 @@ pub const ALL: &[&str] = &[
     INPUT_MAGNIFIER,
     INPUT_POSITIONS,
     LINK_OPEN,
+    LINK_REST,
     MEDIA_CONTROL,
     MEDIA_REMOTE,
     MEDIA_STREAM,
@@ -661,6 +670,7 @@ pub const ALL: &[&str] = &[
     MIRROR_AUDIO_PLAYBACK,
     MIRROR_CAMERA,
     MIRROR_CAPTURE,
+    MIRROR_CAPTURE_PC,
     MIRROR_CAPTURE_SOUND,
     MIRROR_DECODE_HEVC,
     MIRROR_DISPLAYS,

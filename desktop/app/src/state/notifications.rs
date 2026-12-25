@@ -2,6 +2,28 @@
 
 use super::*;
 
+/// A notification cleared here: what tells it from a new one under its key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ClearedPost {
+    /// The post time it had.
+    pub when: i64,
+    /// It was a download under way, so its later posts are the same one
+    /// (#1723): apps give each step a new time.
+    pub download: bool,
+    /// The phone still has to say that it removed it, as it does for a
+    /// dismissal; the next removal is that and not the download's end.
+    pub echo: bool,
+}
+
+/// Whether `n` shows a download (an upload, an export) under way: it has a
+/// plain progress bar. One with stages or stops is a ride or a delivery, whose
+/// steps are news.
+fn is_download(n: &Notification) -> bool {
+    n.live.as_ref().is_some_and(|l| {
+        (l.indeterminate || l.max.is_some_and(|max| max > 0)) && l.segments.is_empty() && l.points.is_empty()
+    })
+}
+
 impl AppState {
     /// Updates an existing live notification in place (so `ListView.add` animations
     /// don't re-run on progress updates) or inserts at its sorted position.
@@ -62,10 +84,33 @@ impl AppState {
         self.app_rules.get(app).copied().unwrap_or_default()
     }
 
+    /// Whether the app's rule lets `notification` pop up and make a sound. A
+    /// one-time code does even while the app is open here: it's for something
+    /// else on this PC.
+    pub fn pops_up(&self, notification: &Notification) -> bool {
+        match self.app_rule(&notification.app) {
+            AppRule::Show => true,
+            AppRule::NotWhenOpen => {
+                !self.open_here.contains(&notification.app)
+                    || crate::notifications::notification_otp(notification).is_some()
+            }
+            AppRule::Quiet | AppRule::Hidden => false,
+        }
+    }
+
+    /// Keeps whether an app's version for this PC is open, for [`Self::pops_up`].
+    pub fn set_open_here(&mut self, app: &str, open: bool) {
+        if open {
+            self.open_here.insert(app.to_owned());
+        } else {
+            self.open_here.remove(app);
+        }
+    }
+
     /// Whether `notification` can alert on Nectar Island: non-live and from an
-    /// app whose rule allows pop-ups (`AppRule::Show`).
+    /// app whose rule allows pop-ups ([`Self::pops_up`]).
     pub fn is_alertable_notification(&self, notification: &Notification) -> bool {
-        notification.live.is_none() && self.app_rule(&notification.app) == AppRule::Show
+        notification.live.is_none() && self.pops_up(notification)
     }
 
     /// The apps whose notifications are hidden on the PC; their chats stay
@@ -129,15 +174,38 @@ impl AppState {
         self.set_app_expanded(app, next)
     }
 
-    /// Whether `n` is a post the user cleared here.
+    /// Whether `n` is a post the user cleared here, or the next step of a
+    /// download they cleared. What ends the download (done, failed) isn't.
     pub fn is_cleared(&self, device: DeviceId, n: &Notification) -> bool {
-        self.cleared.get(&(device, n.key.clone())).is_some_and(|&when| when == n.when)
+        self.cleared
+            .get(&(device, n.key.clone()))
+            .is_some_and(|c| if c.download { is_download(n) } else { c.when == n.when })
     }
 
-    /// Remembers that the user cleared a notification here (before it's removed).
-    pub fn mark_cleared(&mut self, device: DeviceId, key: &str) {
-        if let Some(n) = self.notifications.iter().find(|n| n.device == device && n.notification.key == key) {
-            self.cleared.insert((device, key.to_owned()), n.notification.when);
+    /// Remembers that the user cleared a notification here (before it's
+    /// removed); false when it isn't in the feed.
+    pub fn mark_cleared(&mut self, device: DeviceId, key: &str) -> bool {
+        let Some(n) = self.notifications.iter().find(|n| n.device == device && n.notification.key == key)
+        else {
+            return false;
+        };
+        let n = &n.notification;
+        let post = ClearedPost { when: n.when, download: is_download(n), echo: !n.ongoing };
+        self.cleared.insert((device, key.to_owned()), post);
+        true
+    }
+
+    /// The phone removed a notification that isn't in the feed. After the
+    /// answer to the dismissal itself, that's the end of a cleared download,
+    /// and the next one under its key shows.
+    pub(super) fn cleared_removed(&mut self, device: DeviceId, key: &str) {
+        let id = (device, key.to_owned());
+        match self.cleared.get_mut(&id) {
+            Some(c) if c.download && c.echo => c.echo = false,
+            Some(c) if c.download => {
+                self.cleared.remove(&id);
+            }
+            _ => {}
         }
     }
 

@@ -26,7 +26,6 @@ const ALWAYS_SAVED_KEYS: [&str; 176] = [
     "batteryAlerts",
     "batteryFullThreshold",
     "batteryLowThreshold",
-    "batteryOnDevices",
     "besideLeftHotkey",
     "besideRightHotkey",
     "besideSwitchHotkey",
@@ -75,6 +74,7 @@ const ALWAYS_SAVED_KEYS: [&str; 176] = [
     "installUpdates",
     "keepPopupsPaused",
     "language",
+    "layoutDirection",
     "localApiEnabled",
     "localApiPort",
     "localApiPrivate",
@@ -191,7 +191,7 @@ const ALWAYS_SAVED_KEYS: [&str; 176] = [
     "windowMaximized",
     "windowWidth",
 ];
-const SAVED_WHEN_SET_KEYS: [&str; 37] = [
+const SAVED_WHEN_SET_KEYS: [&str; 38] = [
     "appsHideOff",
     "automationRules",
     "besideOptions",
@@ -221,6 +221,7 @@ const SAVED_WHEN_SET_KEYS: [&str; 37] = [
     "recordingsFolder",
     "ringSound",
     "sharedHiddenApps",
+    "sharedPinnedApps",
     "shelfDevice",
     "shelfGeometry",
     "startWithWindows",

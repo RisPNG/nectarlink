@@ -3,8 +3,9 @@ import QtQuick
 import QtTest
 import app.nectarlink
 
-// A device's battery on its button (#1019): when it shows, how it says low
-// without the color, and that a new level reaches it.
+// A device's battery in the device list (#1019): when it shows, how it says low
+// without the color, and that a new level reaches it. The sidebar's buttons have
+// a dot for the connection and no battery.
 Item {
     id: root
     width: 420
@@ -52,14 +53,16 @@ Item {
         }
 
         function init() {
-            Preferences.batteryOnDevices = true
             DeviceList.clear()
             DeviceList.append(device("a", "Pixel", true, 64))
             DeviceList.append(device("b", "Tab", true, 12))
             DeviceList.append(device("c", "Desk PC", true, -1))
             DeviceList.revision++
         }
-        function cleanup() { DeviceList.clear(); DeviceList.revision++ }
+        function cleanup() {
+            DeviceList.clear()
+            DeviceList.revision++
+        }
 
         function text() { return root.find(mark, "batteryMarkText").text }
 
@@ -105,33 +108,24 @@ Item {
             verify(!mark.low)
         }
 
-        function test_nothingWithoutABatteryAConnectionOrTheSetting() {
+        function test_nothingWithoutABatteryOrAConnection() {
             DeviceList.setProperty(0, "online", false)
             verify(!mark.visible)
             compare(mark.description, "")
             DeviceList.setProperty(0, "online", true)
             verify(mark.visible)
-            Preferences.batteryOnDevices = false
-            verify(!mark.visible)
-            Preferences.batteryOnDevices = true
             DeviceList.setProperty(0, "battery", -1)
             verify(!mark.visible)
         }
 
-        function test_everyDeviceInTheSidebarHasItsOwn() {
-            const marks = [0, 1, 2].map(i => root.find(root.find(stack, "railPin_" + i), "railDeviceBattery"))
-            verify(marks[0].visible)
-            verify(marks[1].visible)
-            verify(!marks[2].visible, "a PC without a battery")
-            const pin = root.find(stack, "railPin_1")
-            compare(pin.statusLine, "Tab · Connected · Battery 12%, low")
-            compare(pin.spokenStatus, "Tab, connected, Battery 12%, low")
-            compare(root.find(stack, "railPin_2").statusLine, "Desk PC · Connected")
-            // It stays inside the rail, a full charge on the charger too.
-            DeviceList.setProperty(0, "battery", 100)
-            DeviceList.setProperty(0, "charging", true)
-            const left = marks[0].mapToItem(stack, 0, 0).x
-            verify(left >= 0, left)
+        // Home and the device list have the level; a button says only whether it's connected.
+        function test_theSidebarHasADotAndNoBattery() {
+            for (const i of [0, 1, 2]) {
+                const pin = root.find(stack, "railPin_" + i)
+                compare(root.find(pin, "batteryMarkCell"), null)
+                verify(root.find(pin, "railDeviceStatus").visible)
+            }
+            compare(root.find(stack, "railPin_1").statusLine, "Tab · Connected")
         }
 
         // Only the row changes when a device drops off in place: the pin's dot follows.

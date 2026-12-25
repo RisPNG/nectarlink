@@ -113,6 +113,7 @@ pub use clipboard_history::{
     ClipboardHistoryEntry, ClipboardItemKind, MAX_CLIPBOARD_AGE_SECS, MAX_CLIPBOARD_HISTORY,
 };
 pub use config::{Congestion, NodeConfig, NoopPlatform, Platform, TransportTuning};
+pub use data_key::{DataKey, KEY_STORE_FILES, reseal_file};
 pub use deck::{
     COMMANDS_TOGGLE as DECK_COMMANDS_TOGGLE, DECK_ACTIONS, DeckAction, DeckConfig, DeckLayout, DeckPage,
     DeckPageConfig, DeckPress, DeckState, DeckTile, DeckTileConfig, INPUT_TOGGLE as DECK_INPUT_TOGGLE,
@@ -134,7 +135,8 @@ pub use handoff::{
     with_video_timestamp,
 };
 pub use identity::{
-    KeyProtector, PlainKeyProtector, default_protector, install_id_from, set_device_key_aside,
+    KeyProtector, PlainKeyProtector, default_protector, install_id_from, opens_device_key, seal_device_key,
+    set_device_key_aside, stored_key_method, unseal_device_key,
 };
 pub use link_test::{LinkTest, ThroughputSkipped};
 pub use localsend::{
@@ -146,7 +148,7 @@ pub use media::{MediaAction, MediaError};
 pub use mic::{MicSink, TOGGLE as MIC_TOGGLE};
 pub use mirror::{
     ASKS_FIRST, AppManageError, AppManageRefusal, CONNECTION_LOST as MIRROR_CONNECTION_LOST, MirrorEndReason,
-    MirrorSend, MirrorSink, MirrorStream, PC_CAMERA_TOGGLE, PC_MIRROR_TOGGLE,
+    MirrorSend, MirrorSink, MirrorStream, PC_CAMERA_TOGGLE, PC_MIRROR_TOGGLE, PC_SCREEN_TOGGLE, PcViewAnswer,
 };
 pub use nectarlink_adb::{
     configured_server as configured_adb_server, locate_adb, server_answers as adb_server_answers,
@@ -162,15 +164,15 @@ pub use nectarlink_protocol::{
         CallSim, CallSims, CallState, CameraCaptureCancel, CameraCaptureMode, CameraCaptureOk,
         CameraCaptureRequest, CameraCaptureResultMeta, Contact, ContactNumber, DeviceInfo, DeviceKind,
         LivePoint, LiveSegment, MediaPlayer, MirrorAudioConfig, MirrorAudioRouteConfig, MirrorAudioRoutes,
-        MirrorConfig, MirrorDisplay, MirrorInput, MirrorPower, MirrorResize, MirrorRotate, MirrorStart,
-        MirrorWindow, Notification, NotificationAction, NotificationChatMessage, NotificationConversation,
-        NotificationLive, PcAudioSet, PcRadioSet, PcWakeInfo, PhoneApp, PhoneToggleSet, PhoneToggleValue,
-        PhoneToggles, PhotoAlbum, PhotoItem, PhotoNew as Photo, PhotoThumb, PointerAt, PointerEdge,
-        PointerMove, PointerScreen, PowerLevel, ScreenCorners, ScreenRect, ScreenShape, SmsAttachment,
-        SmsMessage, SmsPart, SmsThread, StorageChanged, StorageDelete, StorageEntries, StorageEntry,
-        StorageList, StorageMkdir, StorageRead, StorageReadMeta, StorageRename, StorageThumb,
-        StorageThumbData, StorageWriteAccept, StorageWriteDone, StorageWriteOffer, TaskNotify, TouchAction,
-        WatchFile, WebcamConfig, WebcamPicture, WebcamStart, app_key, app_manage,
+        MirrorConfig, MirrorDisplay, MirrorInput, MirrorMouse, MirrorPower, MirrorResize, MirrorRotate,
+        MirrorStart, MirrorWindow, Notification, NotificationAction, NotificationChatMessage,
+        NotificationConversation, NotificationLive, PcAudioSet, PcRadioSet, PcWakeInfo, PhoneApp,
+        PhoneToggleSet, PhoneToggleValue, PhoneToggles, PhotoAlbum, PhotoItem, PhotoNew as Photo, PhotoThumb,
+        PointerAt, PointerEdge, PointerMove, PointerScreen, PowerLevel, ScreenCorners, ScreenRect,
+        ScreenShape, SmsAttachment, SmsMessage, SmsPart, SmsThread, StorageChanged, StorageDelete,
+        StorageEntries, StorageEntry, StorageList, StorageMkdir, StorageRead, StorageReadMeta, StorageRename,
+        StorageThumb, StorageThumbData, StorageWriteAccept, StorageWriteDone, StorageWriteOffer, TaskNotify,
+        TouchAction, WatchFile, WebcamConfig, WebcamPicture, WebcamStart, app_key, app_manage,
         calls::{
             AUDIO as CALLS_AUDIO, AUDIO_APP as CALLS_AUDIO_APP, AUDIO_RATE as CALLS_AUDIO_RATE,
             AUDIO_TEST as CALLS_AUDIO_TEST, CONTROL as CALLS_CONTROL, DIAL as CALLS_DIAL,
@@ -193,14 +195,15 @@ pub use nectarlink_protocol::{
             AUDIO_CAPTURE_DEVICE as MIRROR_AUDIO_CAPTURE_DEVICE,
             AUDIO_CAPTURE_MEDIA_ONLY as MIRROR_AUDIO_CAPTURE_MEDIA_ONLY, AUDIO_OPUS as MIRROR_AUDIO_OPUS,
             AUDIO_PLAYBACK as MIRROR_AUDIO_PLAYBACK, AV1 as MIRROR_AV1, CAMERA as MIRROR_CAMERA,
-            CAPTURE as MIRROR_CAPTURE, CAPTURE_SOUND as MIRROR_CAPTURE_SOUND, DISPLAYS as MIRROR_DISPLAYS,
-            H264 as MIRROR_H264, H265 as MIRROR_H265, HEVC as MIRROR_HEVC, INPUT as MIRROR_INPUT,
-            LISTEN as MIRROR_LISTEN, LISTEN_ASK as MIRROR_LISTEN_ASK, LOCK as MIRROR_LOCK,
-            MAX_APP_USER as MIRROR_MAX_APP_USER, MAX_POINTER as MIRROR_MAX_POINTER, MAX_SOUND_APPS,
-            MAX_TEXT_BYTES as MIRROR_MAX_TEXT_BYTES, NOTICE_INPUT_BLOCKED as MIRROR_NOTICE_INPUT_BLOCKED,
+            CAPTURE as MIRROR_CAPTURE, CAPTURE_PC as MIRROR_CAPTURE_PC,
+            CAPTURE_SOUND as MIRROR_CAPTURE_SOUND, DISPLAYS as MIRROR_DISPLAYS, H264 as MIRROR_H264,
+            H265 as MIRROR_H265, HEVC as MIRROR_HEVC, INPUT as MIRROR_INPUT, LISTEN as MIRROR_LISTEN,
+            LISTEN_ASK as MIRROR_LISTEN_ASK, LOCK as MIRROR_LOCK, MAX_APP_USER as MIRROR_MAX_APP_USER,
+            MAX_POINTER as MIRROR_MAX_POINTER, MAX_SOUND_APPS, MAX_TEXT_BYTES as MIRROR_MAX_TEXT_BYTES,
+            NOTICE_INPUT_BLOCKED as MIRROR_NOTICE_INPUT_BLOCKED,
             NOTICE_PC_CAPTURE_FAILED as MIRROR_NOTICE_PC_CAPTURE_FAILED,
             NOTICE_PC_DESKTOP_BACK as MIRROR_NOTICE_PC_DESKTOP_BACK,
-            NOTICE_PC_LOCKED as MIRROR_NOTICE_PC_LOCKED,
+            NOTICE_PC_LOCKED as MIRROR_NOTICE_PC_LOCKED, NOTICE_PC_REFUSED as MIRROR_NOTICE_PC_REFUSED,
             NOTICE_PC_SECURE_SCREEN as MIRROR_NOTICE_PC_SECURE_SCREEN,
             NOTICE_PHONE_SOUND_STOPPED as MIRROR_NOTICE_PHONE_SOUND_STOPPED,
             NOTICE_SCREEN_LIT_ALERT as MIRROR_NOTICE_SCREEN_LIT_ALERT,

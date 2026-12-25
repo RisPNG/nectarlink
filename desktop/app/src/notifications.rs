@@ -7,14 +7,15 @@
 use crate::i18n::tr;
 use std::{
     collections::{HashMap, HashSet},
+    path::{Path, PathBuf},
     sync::{
-        Mutex,
+        Mutex, OnceLock,
         atomic::{AtomicBool, Ordering},
     },
     time::{Duration, Instant},
 };
 
-use nectarlink_core::{DeviceId, Error, NodeEvent, Notification};
+use nectarlink_core::{DataKey, DeviceId, Error, KeyProtector, NodeEvent, Notification};
 
 use crate::{
     core_host, icons,
@@ -272,6 +273,7 @@ fn quiet_device_toasts(device: DeviceId) {
     toasted(|t| t.remove(&device));
     live_toasts(|l| l.retain(|(d, _)| *d != device));
     toast::remove_device(&device.to_string());
+    drop_popup_pictures(|d, _| *d == device);
 }
 
 /// Extracts a one-time code from a phone notification, if present.
@@ -390,7 +392,87 @@ pub(crate) fn try_images_dir() -> Option<std::path::PathBuf> {
     core_host::try_host().map(|h| h.data_dir.join("cache").join("images"))
 }
 
-/// Saves the pictures an event's notifications carry; returns where each
+/// What seals the pictures: a key of this run's own, never written anywhere.
+/// They're only shown while the app runs (the phone sends them again after
+/// that), so what's left on the disk, even by a crash, opens for nobody.
+fn picture_key() -> std::io::Result<&'static DataKey> {
+    static KEY: OnceLock<Option<DataKey>> = OnceLock::new();
+    KEY.get_or_init(|| DataKey::for_this_run().ok())
+        .as_ref()
+        .ok_or_else(|| std::io::Error::other("no key for pictures"))
+}
+
+/// The picture sealed at `path`.
+fn open_picture_file(path: &Path) -> std::io::Result<Vec<u8>> {
+    picture_key()?.unprotect(&std::fs::read(path)?)
+}
+
+/// The notification picture `name` (a file's name in [`images_dir`]) as a data
+/// URL for QML, or "".
+pub fn picture_url(name: &str) -> String {
+    if !is_notification_image_file(name) {
+        return String::new();
+    }
+    match open_picture_file(&images_dir().join(name)) {
+        Ok(picture) => format!("data:image/jpeg;base64,{}", data_encoding::BASE64.encode(&picture)),
+        Err(e) => {
+            tracing::debug!(error = %e, "can't open a notification picture");
+            String::new()
+        }
+    }
+}
+
+/// Opens the notification picture `name` in the system's app for pictures. That
+/// app reads a plain copy, which stays until this one quits.
+pub fn open_picture(name: &str) {
+    if !is_notification_image_file(name) {
+        return;
+    }
+    let data_dir = &core_host::host().data_dir;
+    match plain_copy(data_dir, &images_dir().join(name), "opened") {
+        Ok(copy) => crate::transfers::open(&copy),
+        Err(e) => tracing::warn!(error = %e, "can't open a notification picture"),
+    }
+}
+
+/// Where plain copies of pictures are while something outside the app shows them.
+fn plain_dir(data_dir: &Path) -> PathBuf {
+    data_dir.join("cache").join("pictures-shown")
+}
+
+/// Puts a plain copy of the sealed picture at `sealed` where another program can
+/// read it. `for_whom` keeps the copies for a pop-up and for an app apart.
+fn plain_copy(data_dir: &Path, sealed: &Path, for_whom: &str) -> std::io::Result<PathBuf> {
+    let picture = open_picture_file(sealed)?;
+    let dir = plain_dir(data_dir);
+    std::fs::create_dir_all(&dir)?;
+    let name = sealed.file_stem().unwrap_or_default().to_string_lossy();
+    let copy = dir.join(format!("{for_whom}-{name}.jpg"));
+    nectarlink_core::state_file::write_private(&copy, &picture)?;
+    Ok(copy)
+}
+
+/// The plain picture each pop-up shows, by device and key: the system reads the
+/// file itself, also when it shows the pop-up again in its list.
+fn popup_pictures<T>(f: impl FnOnce(&mut HashMap<(DeviceId, String), PathBuf>) -> T) -> T {
+    static SHOWN: Mutex<Option<HashMap<(DeviceId, String), PathBuf>>> = Mutex::new(None);
+    f(SHOWN.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new))
+}
+
+/// The pop-ups `gone` picks out went away, so their plain pictures do too.
+fn drop_popup_pictures(gone: impl Fn(&DeviceId, &str) -> bool) {
+    popup_pictures(|shown| {
+        shown.retain(|(device, key), copy| {
+            let keep = !gone(device, key);
+            if !keep {
+                let _ = std::fs::remove_file(copy);
+            }
+            keep
+        });
+    });
+}
+
+/// Saves the pictures an event's notifications carry, sealed; returns where each
 /// went by device and key, or `None` for a notification without one.
 fn save_images(event: &NodeEvent) -> Vec<((DeviceId, String), Option<std::path::PathBuf>)> {
     let (device, items): (DeviceId, Vec<&Notification>) = match event {
@@ -407,10 +489,18 @@ fn save_images(event: &NodeEvent) -> Vec<((DeviceId, String), Option<std::path::
             };
             // Named after the notification and the picture: an update with a
             // new picture gets a new file (the UI caches by name).
-            let name = format!("{:016x}.jpg", fnv(&[device.to_string().as_bytes(), n.key.as_bytes(), image]));
+            let name = format!(
+                "{:016x}{PICTURE_SUFFIX}",
+                fnv(&[device.to_string().as_bytes(), n.key.as_bytes(), image])
+            );
             let path = dir.join(name);
-            let saved = std::fs::create_dir_all(&dir)
-                .and_then(|()| if path.exists() { Ok(()) } else { std::fs::write(&path, image) });
+            let saved = std::fs::create_dir_all(&dir).and_then(|()| {
+                // It comes again with every list the phone sends.
+                if open_picture_file(&path).is_ok() {
+                    return Ok(());
+                }
+                std::fs::write(&path, picture_key()?.protect(image)?)
+            });
             match saved {
                 Ok(()) => Some(((device, n.key.clone()), Some(path))),
                 Err(e) => {
@@ -427,14 +517,27 @@ pub fn prune_images() {
     remove_images(&images_dir(), Some(keep_images()));
 }
 
+/// Sealed pictures. The same names with `.jpg` are plain ones from 0.1.7 and
+/// earlier, which only ever go.
+const PICTURE_SUFFIX: &str = ".pic";
+
 fn is_notification_image_file(name: &str) -> bool {
-    name.strip_suffix(".jpg")
+    name.strip_suffix(PICTURE_SUFFIX)
+        .or_else(|| name.strip_suffix(".jpg"))
         .is_some_and(|hash| hash.len() == 16 && hash.bytes().all(|b| b.is_ascii_hexdigit()))
 }
 
-/// Immediately removes cached notification images from `cache/images/`.
+/// Immediately removes cached notification images, and the plain copies made of
+/// them.
 pub fn clear_cached_images() {
-    remove_images(&images_dir(), None);
+    popup_pictures(HashMap::clear);
+    clear_cached_images_at(&core_host::host().data_dir);
+}
+
+/// [`clear_cached_images`] before the host is started.
+pub fn clear_cached_images_at(data_dir: &Path) {
+    remove_images(&data_dir.join("cache").join("images"), None);
+    let _ = std::fs::remove_dir_all(plain_dir(data_dir));
 }
 
 fn remove_images(dir: &std::path::Path, keep: Option<std::time::Duration>) {
@@ -506,14 +609,27 @@ fn suppress_silent_update(silent: bool, is_live: bool, seen_before: bool) -> boo
     silent && !is_live && seen_before
 }
 
+/// For a notification whose app has the rule "Not when open on PC": the app,
+/// and whether its version for this PC is open now.
+fn open_here(event: &NodeEvent) -> Option<(&str, bool)> {
+    let NodeEvent::NotificationPosted { notification, .. } = event else { return None };
+    let app = notification.app.as_str();
+    let asks = core_host::host().hub.read(|s| s.app_rule(app) == AppRule::NotWhenOpen);
+    asks.then(|| (app, crate::desktop_apps::is_open(app)))
+}
+
 /// Folds an event into the hub, saving icons first.
 pub fn apply(event: &NodeEvent) {
     let mut island_alerted = None;
     let mut existed_before = None;
     let icons = save_icons(event);
     let images = save_images(event);
+    let open_here = open_here(event);
     core_host::host().hub.update(|s| {
         let before = s.notification_alert_revision;
+        if let Some((app, open)) = open_here {
+            s.set_open_here(app, open);
+        }
         if let NodeEvent::NotificationPosted { device, notification } = event
             && s.notifications.iter().any(|v| v.device == *device && v.notification.key == notification.key)
         {
@@ -549,6 +665,7 @@ pub fn update_toasts(event: &NodeEvent) {
             live_toasts(|l| l.remove(&(*device, key.clone())));
             otp_codes(|c| c.remove(&(*device, key.clone())));
             toast::remove(&device.to_string(), key);
+            drop_popup_pictures(|d, k| d == device && k == key);
         }
         NodeEvent::NotificationsReset { device, items } => {
             for n in items {
@@ -571,6 +688,7 @@ pub fn update_toasts(event: &NodeEvent) {
             for key in gone {
                 toast::remove(&device.to_string(), &key);
             }
+            drop_popup_pictures(|d, k| d == device && !keep.contains(k));
         }
         NodeEvent::PhoneToggles { device, toggles } => {
             if SYNC_DND.load(Ordering::Relaxed) && toggles.dnd {
@@ -587,6 +705,7 @@ pub fn update_toasts(event: &NodeEvent) {
             live_toasts(|l| l.retain(|(d, _)| d != device));
             otp_codes(|c| c.retain(|(d, _), _| d != device));
             toast::remove_device(&device.to_string());
+            drop_popup_pictures(|d, _| d == device);
         }
         _ => {}
     }
@@ -624,12 +743,13 @@ fn show(device: DeviceId, n: &Notification) {
     if core_host::host().hub.read(|s| s.is_cleared(device, n)) {
         return;
     }
-    let (device_name, icon, rule, image, phone_dnd) = core_host::host().hub.read(|s| {
+    let (device_name, icon, rule, pops_up, image, phone_dnd) = core_host::host().hub.read(|s| {
         let dnd = s.toggles.get(&device).is_some_and(|t| t.dnd);
         (
             s.name_of(&device),
             s.app_icons.get(&n.app).cloned(),
             s.app_rule(&n.app),
+            s.pops_up(n),
             s.notification_images.get(&(device, n.key.clone())).cloned(),
             dnd,
         )
@@ -641,9 +761,13 @@ fn show(device: DeviceId, n: &Notification) {
     } else {
         otp_codes(|c| c.remove(&(device, n.key.clone())));
     }
+    // Its app is open here now: a pop-up from before would keep the old text.
+    if !pops_up && rule == AppRule::NotWhenOpen {
+        take_down(device, &n.key);
+    }
     // The user chose no pop-ups (or nothing at all) for this app, or the phone
     // is in Do Not Disturb while DND quieting is turned on.
-    if rule != AppRule::Show || (SYNC_DND.load(Ordering::Relaxed) && phone_dnd) {
+    if !pops_up || (SYNC_DND.load(Ordering::Relaxed) && phone_dnd) {
         return;
     }
     if stays_quiet(paused(), QUIET_WHEN_LOCKED.load(Ordering::Relaxed), crate::platform::session_locked) {
@@ -685,6 +809,16 @@ fn show(device: DeviceId, n: &Notification) {
     }
     actions.extend(n.actions.iter().filter(|a| !a.reply).map(|a| (a.id.clone(), a.title.clone())));
     let reply = n.actions.iter().find(|a| a.reply);
+    // The one this replaces showed its own.
+    drop_popup_pictures(|d, k| *d == device && k == n.key);
+    let image = image.and_then(|sealed| {
+        plain_copy(&core_host::host().data_dir, &sealed, "popup")
+            .inspect_err(|e| tracing::debug!(error = %e, "a pop-up goes without its picture"))
+            .ok()
+    });
+    if let Some(copy) = &image {
+        popup_pictures(|shown| shown.insert((device, n.key.clone()), copy.clone()));
+    }
     let toast = Toast {
         device: device.to_string(),
         key: n.key.clone(),
@@ -708,6 +842,14 @@ fn show(device: DeviceId, n: &Notification) {
         live_toasts(|l| l.insert(id));
     }
     toast::show(toast);
+}
+
+/// Removes a notification's pop-up, if it had one; the notification stays.
+fn take_down(device: DeviceId, key: &str) {
+    live_toasts(|l| l.remove(&(device, key.to_owned())));
+    if toasted(|t| t.get_mut(&device).is_some_and(|keys| keys.remove(key))) {
+        toast::remove(&device.to_string(), key);
+    }
 }
 
 /// What the user did with a toast.
@@ -871,6 +1013,15 @@ pub fn on_toast(event: ToastEvent) {
             return;
         }
         ToastEvent::Dismissed { device, .. } if device == crate::remote::TOAST_GROUP => return,
+        // The core waiting for the keyring: show why.
+        ToastEvent::Opened { device, .. } if device == core_host::KEYRING_TOAST_GROUP => {
+            return crate::bridge::app::request_activation();
+        }
+        ToastEvent::Dismissed { device, .. } | ToastEvent::Action { device, .. }
+            if device == core_host::KEYRING_TOAST_GROUP =>
+        {
+            return;
+        }
         _ => {}
     }
     match event {
@@ -1002,14 +1153,14 @@ pub fn send_hidden_apps() {
 }
 
 /// Sets what an app's notifications do on this PC. Pop-ups it no longer
-/// gets are taken away.
+/// gets are taken away; with "Not when open on PC", as the next one comes.
 pub fn set_app_rule(app: &str, rule: AppRule) {
     let hub = &core_host::host().hub;
     hub.update(|s| s.set_app_rule(app, rule));
     // A hidden app's chats leave the Messages badge, and come back with it (#700).
     crate::badges::publish();
     send_hidden_apps();
-    if rule == AppRule::Show {
+    if matches!(rule, AppRule::Show | AppRule::NotWhenOpen) {
         return;
     }
     let shown: Vec<(DeviceId, String)> = hub.read(|s| {
@@ -1046,7 +1197,10 @@ pub fn forget_app(app: &str) {
 pub fn dismiss(device: &str, key: String) {
     let (Ok(device), Some(node)) = (device.parse::<DeviceId>(), core_host::node()) else { return };
     core_host::host().hub.update(|s| {
-        s.mark_cleared(device, &key);
+        // Not in the feed: a removal would read as the phone's.
+        if !s.mark_cleared(device, &key) {
+            return Changes::NONE;
+        }
         s.apply(&NodeEvent::NotificationRemoved { device, key: key.clone() })
     });
     crate::badges::publish();
@@ -1103,20 +1257,49 @@ mod tests {
     }
 
     #[test]
+    fn a_picture_is_plain_only_where_the_system_shows_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let picture = b"a photo from a chat";
+        let sealed = dir.path().join("0123456789abcdef.pic");
+        std::fs::write(&sealed, picture_key().unwrap().protect(picture).unwrap()).unwrap();
+        assert!(!std::fs::read(&sealed).unwrap().windows(picture.len()).any(|w| w == picture));
+        assert_eq!(open_picture_file(&sealed).unwrap(), picture);
+
+        let copy = plain_copy(dir.path(), &sealed, "popup").unwrap();
+        assert_eq!(copy.extension().unwrap(), "jpg", "the system goes by the name");
+        assert_eq!(std::fs::read(&copy).unwrap(), picture);
+        let device = DeviceId([7; 32]);
+        popup_pictures(|shown| shown.insert((device, "chat".into()), copy.clone()));
+        drop_popup_pictures(|d, k| *d == device && k == "another");
+        assert!(copy.exists());
+        drop_popup_pictures(|d, k| *d == device && k == "chat");
+        assert!(!copy.exists());
+
+        // The next start, also after a crash.
+        let left = plain_copy(dir.path(), &sealed, "opened").unwrap();
+        let images = dir.path().join("cache").join("images");
+        std::fs::create_dir_all(&images).unwrap();
+        std::fs::rename(&sealed, images.join("0123456789abcdef.pic")).unwrap();
+        clear_cached_images_at(dir.path());
+        assert!(!left.exists() && std::fs::read_dir(&images).unwrap().next().is_none());
+    }
+
+    #[test]
     fn notification_cleanup_keeps_message_state_and_avatars() {
         let dir = tempfile::tempdir().unwrap();
         let others =
             ["sms-seen-1.json", "sms-1.jpg", "chat-a.jpg", "call-a.jpg", "contact-a.jpg", "pccontact-a.jpg"];
         for keep in [Some(keep_images()), None] {
-            let picture = "0123456789abcdef.jpg";
-            for name in others.into_iter().chain([picture]) {
+            // One of this version's, and one of 0.1.7's, which was plain.
+            let pictures = ["0123456789abcdef.pic", "0123456789abcdef.jpg"];
+            for name in others.into_iter().chain(pictures) {
                 std::fs::File::create(dir.path().join(name))
                     .unwrap()
                     .set_modified(std::time::SystemTime::UNIX_EPOCH)
                     .unwrap();
             }
             remove_images(dir.path(), keep);
-            assert!(!dir.path().join(picture).exists());
+            assert!(pictures.iter().all(|name| !dir.path().join(name).exists()));
             assert!(others.iter().all(|name| dir.path().join(name).exists()));
         }
     }
@@ -1255,6 +1438,7 @@ mod tests {
         let n = make_note(None, Some("Your verification code is 482913"));
         assert_eq!(visible_code(&n, AppRule::Hidden), None);
         assert_eq!(visible_code(&n, AppRule::Quiet).as_deref(), Some("482913"));
+        assert_eq!(visible_code(&n, AppRule::NotWhenOpen).as_deref(), Some("482913"));
         assert!(stays_quiet(false, true, || true));
         assert!(stays_quiet(true, true, || false));
     }

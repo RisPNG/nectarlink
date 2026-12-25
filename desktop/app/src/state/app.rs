@@ -37,8 +37,8 @@ pub struct AppState {
     pub ringing_devices: BTreeSet<DeviceId>,
     /// Phone notifications, newest first.
     pub notifications: Vec<NotificationView>,
-    /// Bumped whenever an alertable (non-live, `AppRule::Show`) notification is
-    /// posted with new or changed content and kept in `notifications`, so
+    /// Bumped whenever an alertable notification (non-live, and one that
+    /// [`AppState::pops_up`]) is posted with new or changed content and kept in `notifications`, so
     /// Nectar Island alerts on real arrivals (including same-key updates)
     /// without reacting to Live Updates, Quiet apps, snapshots or undo.
     pub notification_alert_revision: u32,
@@ -60,16 +60,20 @@ pub struct AppState {
     pub app_names: BTreeMap<String, String>,
     pub app_rules: BTreeMap<String, AppRule>,
     pub newer_app_rules: BTreeMap<String, serde_json::Value>,
+    /// Of the apps with [`AppRule::NotWhenOpen`], those whose version for
+    /// this PC was open when their last notification came.
+    pub open_here: BTreeSet<String>,
     /// Apps whose notification groups are currently expanded in the feed.
     pub expanded_apps: BTreeSet<String>,
     /// Most recently dismissed notification(s) for in-feed undo.
     pub last_dismissed: Vec<NotificationView>,
     pub last_dismissed_label: String,
-    /// Notifications cleared here, by device and key, with the post time they
-    /// had. The phone can't always remove them (missed calls, alarms) or
-    /// isn't reachable yet, and its next list (after a reconnect, or Refresh)
-    /// mustn't bring them back. A newer post under the same key shows again.
-    pub cleared: HashMap<(DeviceId, String), i64>,
+    /// Notifications cleared here, by device and key. The phone can't always
+    /// remove them (missed calls, alarms) or isn't reachable yet, and its next
+    /// list (after a reconnect, or Refresh) mustn't bring them back. A newer
+    /// post under the same key shows again, unless it's a cleared download
+    /// that goes on.
+    pub cleared: HashMap<(DeviceId, String), ClearedPost>,
     /// Notifications that went away, newest first, while history is kept.
     pub history: Vec<HistoryEntry>,
     pub history_enabled: bool,
@@ -235,6 +239,9 @@ impl AppState {
             PairingEvent::Failed(PairingFailure::Declined | PairingFailure::Cancelled) if hosting => {
                 return Changes::NONE;
             }
+            // The QR code ran out after it left the screen: that says nothing about
+            // the pairing shown now, or why it failed.
+            PairingEvent::Failed(PairingFailure::Expired) if !hosting => return Changes::NONE,
             PairingEvent::Failed(failure) => {
                 // The core reports failures of attempts the UI isn't showing
                 // (e.g. a stranger's wrong code while idle); keep idle then.
@@ -260,6 +267,11 @@ impl AppState {
     /// Takes away what a device asked about `kind`.
     pub fn withdraw_ask(&mut self, device: DeviceId, kind: AskKind) -> Changes {
         if self.asks.withdraw(device, Some(kind), Instant::now()) { Changes::REMOTE } else { Changes::NONE }
+    }
+
+    /// `device` took its question back itself.
+    pub fn ask_given_up(&mut self, device: DeviceId, kind: AskKind) -> Changes {
+        if self.asks.gave_up(device, kind, Instant::now()) { Changes::REMOTE } else { Changes::NONE }
     }
 
     pub fn set_matrix(&mut self, matrix: CapabilityMatrix) -> Changes {

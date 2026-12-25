@@ -82,6 +82,10 @@
     <string name="settings_theme">Motyw</string>
     <string name="settings_mode">Tryb</string>
     <string name="settings_language">Język</string>
+    <string name="settings_direction">Kierunek</string>
+    <string name="settings_direction_hint">Od której strony zaczynają się menu i przyciski. Teksty nadal czyta się od prawej do lewej.</string>
+    <string name="settings_direction_language">Zgodny z językiem</string>
+    <string name="settings_direction_ltr">Od lewej do prawej</string>
     <string name="settings_dynamic_color">Kolory z tapety</string>
     <string name="settings_dynamic_color_hint">Używaj kolorów tapety.</string>
     <string name="settings_about">O aplikacji</string>
@@ -314,7 +318,7 @@
     <string name="battery_guide_vivo">Na telefonach Vivo / Funtouch / OriginOS: otwórz Informacje o aplikacji › Bateria › wybierz Bez ograniczeń (Wysokie zużycie energii w tle) i zezwól na Autostart.</string>
     <string name="battery_guide_huawei">Na telefonach Huawei / Honor: otwórz Uruchamianie aplikacji (Menedżer telefonu) › wyłącz Zarządzaj automatycznie dla NectarLink i pozostaw włączone Automatyczne uruchamianie, Uruchamianie pośrednie i Działanie w tle.</string>
     <string name="battery_guide_transsion">Na telefonach Infinix / Tecno / itel: otwórz Informacje o aplikacji › Bateria i wybierz Bez ograniczeń, a następnie otwórz Ustawienia › Bateria › Power Consumption Ranking › NectarLink i w Power Consumption Behavior Control wybierz No Restrictions. Jeśli telefon ma Phone Master, włącz w nim też autostart albo dodaj widżet NectarLink do ekranu głównego.</string>
-    <string name="battery_guide_pixel">Na telefonie Pixel: otwórz Informacje o aplikacji › Użycie baterii przez aplikację › dotknij Zezwalaj na działanie w tle i wybierz Bez ograniczeń.</string>
+    <string name="battery_guide_pixel">Na telefonie Pixel: otwórz Informacje o aplikacji › Wykorzystanie baterii przez aplikacje › dotknij Zezwalaj na użycie w tle i wybierz Bez ograniczeń.</string>
     <string name="action_manage">Zarządzaj</string>
     <string name="action_app_info">Informacje o aplikacji</string>
     <string name="theme_hive">Hive</string>
@@ -665,7 +669,7 @@
     <string name="mic_request_start">Uruchom</string>
     <string name="mic_request_card_text">Mikrofon pozostanie włączony, dopóki nie wyłączysz go na telefonie lub komputerze.</string>
     <string name="mic_pc_toggle">Używaj tego telefonu jako mikrofonu</string>
-    <string name="mic_pc_toggle_hint">Domyślnie włączone. Ten komputer może poprosić o mikrofon, ale pozostaje on wyłączony, dopóki nie dotkniesz Rozpocznij.</string>
+    <string name="mic_pc_toggle_hint">Domyślnie włączone. Ten komputer może poprosić o mikrofon, ale pozostaje on wyłączony, dopóki nie dotkniesz Uruchom.</string>
     <string name="channel_unlock_requests">Odblokowywanie komputera</string>
     <string name="unlock_enroll_title">Pozwolić odblokowywać %1$s tym telefonem?</string>
     <string name="unlock_enroll_text">Od teraz odcisk palca może odblokować %1$s. Za każdym razem trzeba go potwierdzić.</string>
@@ -1236,8 +1240,8 @@
     <string name="walkthrough_power_elevated_hide_steps">Ukryj kroki</string>
     <string name="walkthrough_power_elevated_show_steps">Pokaż kroki</string>
     <string name="walkthrough_power_elevated_steps_heading">Konfiguracja debugowania bezprzewodowego</string>
-    <string name="walkthrough_power_elevated_step1">1. W sekcji Ustawienia › Informacje o telefonie dotknij 7 razy pozycji Numer kompilacji, aby włączyć opcje programistyczne.</string>
-    <string name="walkthrough_power_elevated_step2">2. Dotknij Skonfiguruj, aby otworzyć opcje programistyczne.</string>
+    <string name="walkthrough_power_elevated_step1">1. W sekcji Ustawienia › Informacje o telefonie dotknij 7 razy pozycji Numer kompilacji, aby włączyć opcje programisty.</string>
+    <string name="walkthrough_power_elevated_step2">2. Dotknij Skonfiguruj, aby otworzyć opcje programisty.</string>
     <string name="walkthrough_power_elevated_step3">3. Włącz debugowanie bezprzewodowe, dotknij Sparuj urządzenie za pomocą kodu parowania i wpisz 6-cyfrowy kod w powiadomieniu.</string>
 
     <string name="walkthrough_done_title">Konfiguracja zakończona</string>
@@ -1598,7 +1602,7 @@
     <string name="guide_elevated_summary">Prawdziwy dotyk i klawisze, aplikacje telefonu w oknach na komputerze, synchronizacja schowka w tle i sterowanie rozmowami, przez debugowanie bezprzewodowe, Shizuku lub root.</string>
     <string name="guide_elevated_where">Ustawienia › Dostęp i uprawnienia › Elevated</string>
     <string name="guide_elevated_needs">Debugowanie bezprzewodowe</string>
-    <string name="guide_elevated_need_1">Włączone opcje programistyczne i debugowanie bezprzewodowe.</string>
+    <string name="guide_elevated_need_1">Włączone opcje programisty i debugowanie bezprzewodowe.</string>
     <string name="guide_elevated_phone_1">Otwórz Ustawienia › Dostęp i uprawnienia i dotknij Skonfiguruj w sekcji Elevated.</string>
     <string name="guide_elevated_phone_2">W ustawieniach debugowania bezprzewodowego dotknij Sparuj urządzenie za pomocą kodu parowania i wpisz 6-cyfrowy kod w powiadomieniu.</string>
     <string name="guide_elevated_pc_1">Otwieraj aplikacje telefonu w oknach i używaj myszy oraz klawiatury jak prawdziwego ekranu dotykowego.</string>
@@ -2260,10 +2264,10 @@
     <string name="home_card_sound">Dźwięk</string>
     <string name="home_card_system_power">System i zasilanie</string>
     <string name="home_card_desc_now_playing">Odtwarzaj, wstrzymuj i przełączaj wyjście dźwięku.</string>
-    <string name="home_card_desc_control">Sterowanie PC, Deck, Zegar biurkowy i Kamera.</string>
-    <string name="home_card_desc_send">Wysyłaj pliki, foldery, schowek, przeglądaj pliki PC i Czat.</string>
+    <string name="home_card_desc_control">Sterowanie komputerem, Deck, Zegar biurkowy i Kamera.</string>
+    <string name="home_card_desc_send">Wysyłaj pliki, foldery, schowek, przeglądaj pliki komputera i Czat.</string>
     <string name="home_card_desc_sound">Telefon jako głośnik, mikrofon i głośność komputera.</string>
-    <string name="home_card_desc_system_power">Wi-Fi, Bluetooth, notatka głosowa, Zadzwoń na PC, blokada i zasilanie.</string>
+    <string name="home_card_desc_system_power">Wi-Fi, Bluetooth, notatka głosowa, Włącz dzwonek na komputerze, blokada i zasilanie.</string>
     <string name="home_card_desc_localsend">Wysyłaj pliki do pobliskich urządzeń LocalSend.</string>
     <string name="home_card_desc_clipboard">Rzeczy skopiowane na jednym z urządzeń.</string>
     <string name="home_card_desc_timeline">Ostatnie elementy przesłane między urządzeniami.</string>
@@ -2517,4 +2521,30 @@
         <item quantity="many">Możesz wybrać naraz do %1$d plików. Wyślij je w mniejszych grupach albo wyślij folder.</item>
         <item quantity="other">Możesz wybrać naraz do %1$d pliku. Wyślij je w mniejszych grupach albo wyślij folder.</item>
     </plurals>
+    <!-- Copying the settings to another phone (#1709). -->
+    <string name="settings_file_title">Plik ustawień</string>
+    <string name="settings_export">Eksportuj ustawienia</string>
+    <string name="settings_export_hint">Zapisz ustawienia tego telefonu w pliku, dla innego telefonu.</string>
+    <string name="settings_export_action">Eksportuj</string>
+    <string name="settings_import">Importuj ustawienia</string>
+    <string name="settings_import_hint">Wczytaj ustawienia z innego telefonu. Przed każdą zmianą pojawi się pytanie.</string>
+    <string name="settings_import_action">Importuj</string>
+    <string name="settings_import_ask">Zaimportować ustawienia?</string>
+    <string name="settings_import_cant">Nie można zaimportować tych ustawień</string>
+    <string name="settings_import_changes">Zmieniane ustawienia: %1$d. Pozostałe zostają bez zmian.</string>
+    <string name="settings_import_same">Nie ma nic do zmiany.</string>
+    <string name="settings_import_timeline">Czas przechowywania Timeline: %1$s. Starsze wpisy zostaną usunięte.</string>
+    <string name="settings_import_by_hand">Pominięte, włącz samodzielnie, jeśli chcesz: %1$s</string>
+    <string name="settings_import_not_here">Niedostępne na tym telefonie: %1$s</string>
+    <string name="settings_import_unknown">Nieznane tej wersji: %1$d</string>
+    <string name="settings_import_never">Sparowane urządzenia, klucze, uprawnienia i foldery nigdy nie trafiają do pliku ustawień.</string>
+    <string name="settings_import_close">Zamknij</string>
+    <string name="settings_exported">Zapisano ustawienia w pliku.</string>
+    <string name="settings_export_failed">Nie udało się zapisać ustawień.</string>
+    <string name="settings_imported">Zaimportowano ustawienia.</string>
+    <string name="settings_import_failed">Nie udało się zaimportować ustawień. Nic się nie zmieniło.</string>
+    <string name="settings_file_unreadable">Nie udało się odczytać tego pliku.</string>
+    <string name="settings_file_wrong">To nie jest plik ustawień NectarLink.</string>
+    <string name="settings_file_newer">Te ustawienia pochodzą z nowszej wersji NectarLink. Zaktualizuj NectarLink, aby je zaimportować.</string>
+    <string name="settings_file_from_pc">To są ustawienia komputera. Wyeksportuj plik z telefonu.</string>
 </resources>

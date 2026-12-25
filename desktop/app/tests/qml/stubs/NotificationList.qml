@@ -33,6 +33,8 @@ QtObject {
     property int undoDismissCount: 0
     property int clearUndoCount: 0
     property var appRules: ({})
+    // The apps with a version for this PC.
+    property var pcApps: []
     property var removeAppCalls: []
     property var markSeenCalls: []
     // Whether a notification opens in Messages or Calls (the setting on, and
@@ -61,10 +63,13 @@ QtObject {
         undoDismissCount = 0
         clearUndoCount = 0
         appRules = ({})
+        pcApps = []
         removeAppCalls = []
         markSeenCalls = []
         opensInApp = false
         openInAppCalls = []
+        pictures = ({})
+        openPictureCalls = []
     }
 
     function countFor(device) { return count }
@@ -84,6 +89,12 @@ QtObject {
         next[app] = rule
         appRules = next
     }
+    function runsOnPc(app) { return pcApps.indexOf(app) >= 0 }
+    // The pictures there are, by imageId, and which were opened outside the app.
+    property var pictures: ({})
+    property var openPictureCalls: []
+    function picture(image) { return pictures[image] || "" }
+    function openPicture(image) { openPictureCalls = openPictureCalls.concat([image]) }
     function markSeen(device, key) { markSeenCalls = markSeenCalls.concat([{ device: device, key: key }]) }
     function canOpenInApp(device, key) { return opensInApp }
     function openInApp(device, key) {

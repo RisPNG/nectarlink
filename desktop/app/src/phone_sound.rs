@@ -155,6 +155,8 @@ fn gain(level: u8) -> f32 {
 
 pub(crate) struct Playback {
     player: Player,
+    /// A phone's sound goes by the mute, volume, and output chosen for phones. Another PC's doesn't.
+    phone: bool,
     #[cfg(any(windows, target_os = "linux"))]
     format: MirrorAudioConfig,
     #[cfg(any(windows, target_os = "linux"))]
@@ -162,15 +164,16 @@ pub(crate) struct Playback {
 }
 
 impl Playback {
-    pub(crate) fn start(format: MirrorAudioConfig) -> Option<Self> {
+    pub(crate) fn start(format: MirrorAudioConfig, phone: bool) -> Option<Self> {
         #[cfg(any(windows, target_os = "linux"))]
         let mut output = crate::settings::PHONE_SOUND_OUTPUT.subscribe();
         #[cfg(any(windows, target_os = "linux"))]
-        let device = output.borrow_and_update().clone();
+        let device = if phone { output.borrow_and_update().clone() } else { None };
         #[cfg(not(any(windows, target_os = "linux")))]
         let device = None;
         Some(Self {
             player: Self::open(&format, device)?,
+            phone,
             #[cfg(any(windows, target_os = "linux"))]
             format,
             #[cfg(any(windows, target_os = "linux"))]
@@ -189,6 +192,10 @@ impl Playback {
     }
 
     pub(crate) fn push(&mut self, mut data: Vec<u8>) {
+        if !self.phone {
+            self.player.push(data);
+            return;
+        }
         #[cfg(any(windows, target_os = "linux"))]
         if self.output.has_changed().unwrap_or_default() {
             let device = self.output.borrow_and_update().clone();
@@ -672,7 +679,7 @@ impl MirrorSink for Sink {
             }
             #[cfg(not(any(windows, target_os = "linux")))]
             Some(_) => return,
-            None => Playback::start(config).map(SoundPlayback::Mixed),
+            None => Playback::start(config, true).map(SoundPlayback::Mixed),
         };
         let playing = player.is_some();
         *self.player.lock().unwrap_or_else(|e| e.into_inner()) = player;
