@@ -2380,17 +2380,17 @@
     <message>
         <location filename="../qml/components/CallOutputSheet.qml" line="8"/>
         <source>Output for calls</source>
-        <translation type="unfinished"></translation>
+        <translation>خروجی تماس‌ها</translation>
     </message>
     <message>
         <location filename="../qml/components/CallOutputSheet.qml" line="10"/>
         <source>System default</source>
-        <translation type="unfinished">پیش‌فرض سیستم</translation>
+        <translation>پیش‌فرض سیستم</translation>
     </message>
     <message>
         <location filename="../qml/components/CallOutputSheet.qml" line="43"/>
         <source>Close</source>
-        <translation type="unfinished">بستن</translation>
+        <translation>بستن</translation>
     </message>
 </context>
 <context>
@@ -2398,12 +2398,12 @@
     <message>
         <location filename="../qml/components/CallVolumeSlider.qml" line="7"/>
         <source>Call volume</source>
-        <translation type="unfinished"></translation>
+        <translation>صدای تماس</translation>
     </message>
     <message>
         <location filename="../qml/components/CallVolumeSlider.qml" line="8"/>
         <source>%1%</source>
-        <translation type="unfinished">%L1٪</translation>
+        <translation>%1٪</translation>
     </message>
 </context>
 <context>
@@ -2491,7 +2491,7 @@
     <message>
         <location filename="rust_strings.h" line="135"/>
         <source>The PC couldn&apos;t play the call.</source>
-        <translation type="unfinished"></translation>
+        <translation>کامپیوتر نتوانست تماس را پخش کند.</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="136"/>
@@ -10115,28 +10115,28 @@ What it needs
     <message>
         <location filename="../qml/components/HomePhoneControlsCard.qml" line="170"/>
         <source>Elevated on</source>
-        <translation type="unfinished"></translation>
+        <translation>Elevated روشن</translation>
     </message>
     <message>
         <location filename="../qml/components/HomePhoneControlsCard.qml" line="170"/>
         <source>Elevated off</source>
-        <translation type="unfinished"></translation>
+        <translation>Elevated خاموش</translation>
     </message>
     <message>
         <location filename="../qml/components/HomePhoneControlsCard.qml" line="266"/>
         <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="67"/>
         <source>Phone sound output</source>
-        <translation type="unfinished"></translation>
+        <translation>خروجی صدای تلفن</translation>
     </message>
     <message>
         <location filename="../qml/components/HomePhoneControlsCard.qml" line="296"/>
         <source>Keep sound playing on the phone</source>
-        <translation type="unfinished"></translation>
+        <translation>پخش صدا روی تلفن ادامه داشته باشد</translation>
     </message>
     <message>
         <location filename="../qml/components/HomePhoneControlsCard.qml" line="298"/>
         <source>Applies to the next session</source>
-        <translation type="unfinished"></translation>
+        <translation>از نشست بعدی اعمال می‌شود</translation>
     </message>
     <message>
         <location filename="../qml/components/HomePhoneControlsCard.qml" line="341"/>
@@ -10707,69 +10707,69 @@ What it needs
         <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="86"/>
         <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="210"/>
         <source>System default</source>
-        <translation type="unfinished">پیش‌فرض سیستم</translation>
+        <translation>پیش‌فرض سیستم</translation>
     </message>
     <message>
         <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="59"/>
         <source>Unavailable output</source>
-        <translation type="unfinished"></translation>
+        <translation>خروجی در دسترس نیست</translation>
     </message>
     <message>
         <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="68"/>
         <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="82"/>
         <source>App outputs</source>
-        <translation type="unfinished"></translation>
+        <translation>خروجی برنامه‌ها</translation>
     </message>
     <message>
         <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="113"/>
         <source>Restart Phone sound on this PC after adding or removing an app output.</source>
-        <translation type="unfinished"></translation>
+        <translation>پس از افزودن یا برداشتن خروجی یک برنامه، «صدای تلفن روی این کامپیوتر» را دوباره روشن کنید.</translation>
     </message>
     <message>
         <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="135"/>
         <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="140"/>
         <source>Search apps</source>
-        <translation type="unfinished">جستجوی برنامه‌ها</translation>
+        <translation>جستجوی برنامه‌ها</translation>
     </message>
     <message>
         <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="151"/>
         <source>App outputs require an updated Android app and Elevated mode.</source>
-        <translation type="unfinished"></translation>
+        <translation>خروجی برنامه‌ها به برنامهٔ Android به‌روز و حالت Elevated نیاز دارد.</translation>
     </message>
     <message>
         <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="154"/>
         <source>No apps match.</source>
-        <translation type="unfinished">برنامه‌ای پیدا نشد.</translation>
+        <translation>برنامه‌ای پیدا نشد.</translation>
     </message>
     <message>
         <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="155"/>
         <source>Getting the phone&apos;s apps…</source>
-        <translation type="unfinished">در حال گرفتن برنامه‌های گوشی…</translation>
+        <translation>در حال گرفتن برنامه‌های تلفن…</translation>
     </message>
     <message>
         <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="160"/>
         <source>Try again</source>
-        <translation type="unfinished">تلاش دوباره</translation>
+        <translation>تلاش دوباره</translation>
     </message>
     <message>
         <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="206"/>
         <source>The selected output is unavailable. This app will use the phone sound output.</source>
-        <translation type="unfinished"></translation>
+        <translation>خروجی انتخاب‌شده در دسترس نیست. این برنامه از خروجی صدای تلفن استفاده می‌کند.</translation>
     </message>
     <message>
         <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="209"/>
         <source>Use phone sound output</source>
-        <translation type="unfinished"></translation>
+        <translation>استفاده از خروجی صدای تلفن</translation>
     </message>
     <message>
         <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="239"/>
         <source>You can set outputs for up to %1 apps per phone. Clear one before adding another.</source>
-        <translation type="unfinished"></translation>
+        <translation>برای هر تلفن می‌توانید خروجی حداکثر %1 برنامه را تعیین کنید. پیش از افزودن برنامهٔ دیگر، یکی را پاک کنید.</translation>
     </message>
     <message>
         <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="253"/>
         <source>Close</source>
-        <translation type="unfinished">بستن</translation>
+        <translation>بستن</translation>
     </message>
 </context>
 <context>
@@ -12190,12 +12190,12 @@ What it needs
     <message>
         <location filename="../qml/components/MediaHandoffToggles.qml" line="101"/>
         <source>Media only · App calls stay on phone</source>
-        <translation type="unfinished"></translation>
+        <translation>فقط رسانه · تماس‌های برنامه‌ها روی تلفن می‌ماند</translation>
     </message>
     <message>
         <location filename="../qml/components/MediaHandoffToggles.qml" line="102"/>
         <source>Playing on phone and PC</source>
-        <translation type="unfinished"></translation>
+        <translation>در حال پخش روی تلفن و کامپیوتر</translation>
     </message>
     <message>
         <location filename="../qml/components/MediaHandoffToggles.qml" line="103"/>
@@ -12205,12 +12205,12 @@ What it needs
     <message>
         <location filename="../qml/components/MediaHandoffToggles.qml" line="105"/>
         <source>Ready to play calls</source>
-        <translation type="unfinished"></translation>
+        <translation>آمادهٔ پخش تماس‌ها</translation>
     </message>
     <message>
         <location filename="../qml/components/MediaHandoffToggles.qml" line="106"/>
         <source>Waiting for %1</source>
-        <translation type="unfinished">در انتظار %1</translation>
+        <translation>در انتظار %1</translation>
     </message>
 </context>
 <context>
@@ -16833,12 +16833,12 @@ What it needs
     <message>
         <location filename="rust_strings.h" line="969"/>
         <source>Check your app audio outputs and try again.</source>
-        <translation type="unfinished"></translation>
+        <translation>خروجی‌های صدای برنامه‌ها را بررسی کنید و دوباره تلاش کنید.</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="970"/>
         <source>Couldn&apos;t start app audio outputs. Check that NectarLink is Elevated on the phone, then try again.</source>
-        <translation type="unfinished"></translation>
+        <translation>خروجی صدای برنامه‌ها شروع نشد. بررسی کنید که NectarLink روی تلفن در حالت Elevated باشد، سپس دوباره تلاش کنید.</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="971"/>
@@ -16863,7 +16863,7 @@ What it needs
     <message>
         <location filename="rust_strings.h" line="975"/>
         <source>Update NectarLink on %1 and turn on Elevated mode to use app audio outputs.</source>
-        <translation type="unfinished"></translation>
+        <translation>برای استفاده از خروجی صدای برنامه‌ها، NectarLink را روی %1 به‌روز کنید و حالت Elevated را روشن کنید.</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="976"/>
@@ -22763,7 +22763,7 @@ What it needs
     <message>
         <location filename="../qml/components/SettingsUpdatesSection.qml" line="83"/>
         <source>Checks %1 for updates and tells your phone.</source>
-        <translation type="unfinished"></translation>
+        <translation>%1 را برای به‌روزرسانی بررسی می‌کند و به تلفن شما خبر می‌دهد.</translation>
     </message>
     <message>
         <location filename="../qml/components/SettingsUpdatesSection.qml" line="85"/>
@@ -26222,7 +26222,7 @@ What it needs
     <message>
         <location filename="rust_strings.h" line="1269"/>
         <source>No newer package is available for this installation.</source>
-        <translation type="unfinished"></translation>
+        <translation>بستهٔ تازه‌تری برای این نصب در دسترس نیست.</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="1270"/>
