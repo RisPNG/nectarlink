@@ -16,6 +16,7 @@ import app.nectarlink.android.diag.Reports
 import app.nectarlink.android.files.TransferNotifications
 import app.nectarlink.android.links.LinkNotifications
 import app.nectarlink.android.mic.MicService
+import app.nectarlink.android.mirror.PhoneSoundPlayback
 import app.nectarlink.android.mirror.SoftKeyboardHider
 import app.nectarlink.android.notifications.BatteryLimits
 import app.nectarlink.android.notifications.NotificationListener
@@ -344,6 +345,14 @@ internal object CopiedSettings {
             ),
         )
         add(CopiedSetting("sound.pauseWhenItStops", Place.Saved(LOOK, Preferences.PAUSE_MEDIA_ON_PC_SOUND_STOP), true))
+        add(
+            CopiedSetting(
+                "sound.keepOnPhone", Place.Saved(PhoneSoundPlayback.PREFS, PhoneSoundPlayback.KEEP_ON_PHONE), false,
+                title = SettingRow.KEEP_PHONE_SOUND.title,
+                works = { _, _ -> PhoneSoundPlayback.supported },
+                after = { app, keep -> PhoneSoundPlayback.setKeepOnPhone(app, keep as Boolean) },
+            ),
+        )
         add(
             CopiedSetting(
                 "sound.bufferMs", Place.Saved(LOOK, Preferences.PC_SOUND_BUFFER_MS), Preferences.MIN_SOUND_BUFFER_MS,

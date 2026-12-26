@@ -120,6 +120,7 @@ class SettingsFileTest {
             SettingRow.PC_MEDIA to "sound.pcMedia",
             SettingRow.VOLUME_KEYS to "sound.volumeButtons",
             SettingRow.PAUSE_ON_PC_SOUND_STOP to "sound.pauseWhenItStops",
+            SettingRow.KEEP_PHONE_SOUND to "sound.keepOnPhone",
             SettingRow.SOUND_BUFFER to "sound.bufferMs",
             SettingRow.MOBILE_DATA to "connection.mobileData",
             SettingRow.BLUETOOTH to "connection.bluetooth",
