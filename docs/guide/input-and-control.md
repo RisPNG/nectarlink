@@ -53,7 +53,7 @@ Tap **Control PC** on the Android Home screen. The first time you open it, click
 
 #### Keyboard and Voice Dictation
 
-- **Remote Keyboard**: Tap **Keyboard** to open your phone's soft keyboard and type straight into the focused window on your PC. Above the keyboard sits a scrollable bar of PC modifier and special keys: **`Ctrl`**, **`Alt`**, **`Shift`**, **`Win`**, **`Esc`**, **`Tab`**, **Arrow keys**, **`Home`**, **`End`**, **`PgUp`**, **`PgDn`**, **`Del`**, **`Copy`**, and **`Paste`**. Tap a modifier key (`Ctrl`, `Alt`, `Shift`, `Win`) to latch it for the next keystroke. The phone's keyboard is asked not to learn from what you type for the PC.
+- **Remote Keyboard**: Tap **Keyboard** to open your phone's soft keyboard and type straight into the focused window on your PC. Above the keyboard sits a scrollable bar of PC modifier and special keys: **`Ctrl`**, **`Alt`**, **`Shift`**, **`Win`**, **`Esc`**, **`Tab`**, **Arrow keys**, **`Home`**, **`End`**, **`PgUp`**, **`PgDn`**, **`Del`**, **`Copy`**, and **`Paste`**. Tap a modifier key (`Ctrl`, `Alt`, `Shift`, `Win`) to latch it for the next keystroke.
 - **Voice Dictation**: Tap or hold **Dictate** and speak. NectarLink uses your phone's speech recognizer (on-device recognition where available) to stream live partial transcripts and type the finished sentence directly into the active text field on your PC.
 
 #### Presentation Remote and Laser Pointer
@@ -186,7 +186,7 @@ The pointer crosses the tablet's screen about as fast as it crosses a PC's. Both
 
 ### Now playing on the phone
 
-When anything plays on your PCs or on the phone, the phone's Home shows **Now playing**: every player, a page each to swipe through, with play and pause, previous and next, and the position where the app allows seeking. **Plays on** opens **Where it plays**: for a PC's player, that PC's outputs or **This phone** (the PC's sound streamed to the phone); for the phone's own, **This phone**, Android's own switcher for headphones, Bluetooth and casting (Android 10 and later), or a PC that plays the phone's sound (it needs Screen mirroring on for this phone in the PC's **Settings › Screen**). Both move all of that device's sound, not one app's. The phone's own players need notification access, as for showing them on the PC.
+When anything plays on your PCs or on the phone, the phone's Home shows **Now playing**: every player, a page each to swipe through, with play and pause, previous and next, and the position where the app allows seeking. **Plays on** opens **Where it plays**: for a PC's player, that PC's outputs, each with its own volume, or **This phone** (the PC's sound streamed to the phone); for the phone's own, **This phone**, Android's own switcher for headphones, Bluetooth and casting (Android 10 and later), or a PC that plays the phone's sound (it needs Screen mirroring on for this phone in the PC's **Settings › Screen**). Both move all of that device's sound, not one app's. The phone's own players need notification access, as for showing them on the PC.
 
 Tap the **Now playing** chevron to fold the card down to one row. To hide it completely, turn off **Show Now playing on Home** under **Settings › Appearance**. Both controls leave playback running.
 
@@ -283,7 +283,7 @@ When the PC is locked, pick **Unlock with phone** on the lock screen and touch t
 
 1. On the phone, in **Settings**, turn on **Unlock this PC with your fingerprint** under that PC. It needs Android 11 or newer with a fingerprint (or another strong biometric) set up.
 2. On the PC, in **Settings › Lock, unlock and wake**, turn on **Unlock this PC with the phone** for that phone. Windows asks for an administrator once: this adds NectarLink's sign-in option to the lock screen. It needs NectarLink in its default folder, Program Files, the only place Windows loads a sign-in option from that no one else can change. Installed somewhere else, the switch stays off and says so; reinstall NectarLink without changing **Installs in** (your settings and pairings stay).
-3. Type your Windows password there once and press **Set up**. The phone asks you to confirm with your fingerprint.
+3. Enter your Microsoft account password or local Windows account password and press **Set up**. Windows Hello PINs and passwordless accounts aren't supported. The phone asks you to confirm with your fingerprint.
 
 You can also start from the phone while the PC is locked: tap **Unlock PC** on the PC's card on the phone's Home, or **Power** on the **PC at a glance** widget and then **Unlock PC**, or the small **Unlock PC** widget, which unlocks in one tap. With more than one PC, the widget's first tap asks which PC it's for. The PC brings up the same fingerprint prompt, without picking NectarLink on the lock screen first.
 
@@ -293,7 +293,26 @@ If **Unlock PC** doesn't bring up the prompt, the phone says why: unlocking is o
 
 The lock screen's **Unlock with phone** only asks the NectarLink installed in Program Files, running as the account that is signed in. If it says NectarLink isn't running for this account, start NectarLink and lock the PC again. If it says NectarLink is running under another account, quit it and start it normally from your own account, not with **Run as administrator**. If it says something other than the installed NectarLink answered, use your password and restart NectarLink. Each time it can't reach NectarLink, the tile writes which check failed to the Windows Application event log (source "NectarLink Unlock"), without names or passwords.
 
-How it's kept: the PC stores your password encrypted, and the key to it lives only on the phone, inside its secure hardware, where it needs your fingerprint for every use. A new fingerprint on the phone, turning the switch off on either side, or unpairing ends it; change your Windows password and you set it up again. Five failed tries in 15 minutes pause it for 15 minutes: **Cancel** on the phone, too many wrong fingers, or a prompt nobody answered. A prompt the phone closed by itself doesn't count. Microsoft accounts that have no password (Windows Hello PIN only) can't use it.
+How it's kept: the PC stores your password encrypted, and the key to it lives only on the phone, inside its secure hardware, where it needs your fingerprint for every use. A new fingerprint on the phone, turning the switch off on either side, or unpairing ends it; change your Windows password and you set it up again. Five failed tries in 15 minutes pause it for 15 minutes: **Cancel** on the phone, too many wrong fingers, or a prompt nobody answered. A prompt the phone closed by itself doesn't count.
+
+### 7. Run adb Commands on Your Phone from the PC
+
+If you use Android's `adb`, a page in the PC app runs one command at a time on the phone you've picked, so you don't have to look up its serial or its address. Off by default.
+
+1. Turn on **adb commands** in **Settings › Connection** on the PC. **adb** appears in the sidebar.
+2. Pick the phone at the top, if you have more than one. The line under it says whether `adb` reaches it, by USB or by Wi-Fi, or what's missing: `adb` isn't on this PC, debugging is off, or the phone hasn't allowed this PC.
+3. Type what comes after `adb`, such as `shell getprop ro.product.model`, `logcat`, `install C:\Downloads\app.apk` or `pull /sdcard/DCIM/photo.jpg`, and press **Enter** or **Run**. The output shows as it comes, with the exit code at the end. **Stop** ends the command, and so does leaving the page.
+4. **Save…** keeps a command under a name, to run with one click. The up arrow brings back what you ran since NectarLink started; that isn't kept.
+
+**The right phone.** Before each command, NectarLink asks its own app on the phone, through `adb`, which phone it is, and runs nothing unless it's the one you picked. The phone needs NectarLink 0.1.7 or newer, and has to have been unlocked once since it started.
+
+**Without a cable**, turn on **Wireless debugging** in the phone's **Developer options** and pair it with this PC once, with `adb pair` in a terminal. After that NectarLink finds the phone by itself on the same network. It never turns debugging on, and never pairs `adb`.
+
+**What's typed.** Everything after `shell` goes to the phone's shell exactly as you typed it, quotes and spaces too. For the other commands, put a path with spaces in `"` quotes. No command prompt or shell on the PC reads it, so `~`, `*` and `%NAME%` on the PC's side stay as they are: type the whole path. A file pulled without a place goes to your Downloads folder.
+
+**What it doesn't run.** Commands that would reach another device or change `adb` itself: `-s`, `-H` and the other options before the command, `connect`, `disconnect`, `pair`, `tcpip`, `usb`, `kill-server`, `start-server` and `keygen`, `forward --remove-all`, and any port NectarLink's own cable connection uses. There's no terminal either: `shell` needs a command after it.
+
+**In a rule.** In **Settings › Shortcuts and rules**, a rule of your own can run a saved command on the phone it happens on: when it connects, for example. It keeps running with the page closed, until it ends or you press **Stop** on the page.
 
 ## What the Options Do
 
@@ -315,6 +334,7 @@ How it's kept: the PC stores your password encrypted, and the key to it lives on
 
 - **Consent before remote input**: Incoming mouse, keyboard, and `Deck` input from a phone is **off by default** on the PC and prompts for your approval the first time a paired phone requests control. Once allowed, the phone can do anything you can do at the PC. Custom shell command tiles have their own toggle (**Run Deck shell commands**) in PC Settings, so one can't be pressed by accident.
 - **Visible banner when typing on phone**: Whenever your PC keyboard is typing into your phone via **Type on phone**, your phone shows an active banner (**Typing from `<PC>`**) with a one-tap **Stop typing** button.
+- **adb commands**: They run only when someone at the PC runs them, or from a rule made there. A phone, another PC, the Deck, AI agents, the local API and the command line can't run, save or turn them on, and a settings file never brings any. The output stays in memory, the last 2,000 lines and at most 256 KB of it, and is gone when you quit. Neither the commands nor their output are logged or go into a problem report. A device you let use this PC's mouse and keyboard can use this page too, like everything else on the PC.
 - **Voice dictation**: Voice typing uses Android's system `SpeechRecognizer` (preferring on-device recognition when installed on your phone) and sends only the recognized text strings over your encrypted QUIC connection to the PC.
 
 ## Limits

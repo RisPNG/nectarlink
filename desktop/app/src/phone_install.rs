@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Additional permission: LICENSES/APP-STORE-EXCEPTION.md
 //! Settings › Install on a phone: puts the phone app on a phone over a USB
 //! cable. It's for phones where installing from a browser is blocked (Play
 //! Protect, some makers' installers) and for anyone who'd rather not hunt for
@@ -408,7 +409,7 @@ fn version_name(dumpsys: &str) -> Option<String> {
 }
 
 /// Runs an adb request from a plain thread.
-fn block_on<T>(fut: impl std::future::Future<Output = T>) -> T {
+pub(crate) fn block_on<T>(fut: impl std::future::Future<Output = T>) -> T {
     // A small runtime of its own: the core's is busy with connections and
     // this mustn't hold one of its two threads.
     thread_local! {

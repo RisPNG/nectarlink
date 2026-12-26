@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Additional permission: LICENSES/APP-STORE-EXCEPTION.md -->
 <resources>
     <string name="app_name">NectarLink</string>
 
@@ -89,6 +90,14 @@
     <string name="settings_dynamic_color">Duvar kağıdından renkler</string>
     <string name="settings_dynamic_color_hint">Duvar kağıdınızın renklerini kullanın.</string>
     <string name="settings_about">Hakkında</string>
+    <string name="licenses_title">Lisanslar</string>
+    <string name="licenses_hint">NectarLink\'in nelerden oluştuğu ve hangi lisansları kullandığı.</string>
+    <string name="licenses_own">NectarLink özgür yazılımdır. GNU General Public License sürüm 3 veya sonrası kapsamında kullanabilir, paylaşabilir ve değiştirebilirsiniz.</string>
+    <string name="licenses_source">Kaynak kodu</string>
+    <string name="licenses_group_assets">Yazı tipleri ve simgeler</string>
+    <string name="licenses_group_libraries">Android kitaplıkları</string>
+    <string name="licenses_group_crates">Rust kitaplıkları</string>
+    <string name="licenses_failed">Lisanslar okunamadı.</string>
     <string name="settings_notifications">Bildirimler</string>
     <string name="notifications_title">Bildirimleri bilgisayarınızda göster</string>
     <string name="notifications_off">NectarLink\'in bu telefonun bildirimlerini bilgisayarınızda göstermesi için bildirim erişimine ihtiyacı var.</string>
@@ -277,7 +286,6 @@
     <string name="clipboard_clear_text">Sabitlenenler dahil bu telefondaki öğeler silinir. Bilgisayarlarınızdakiler kalır.</string>
     <string name="clip_hidden">Kopyalanan metin</string>
     <string name="clip_hidden_hint">özel olabilir, göstermek için dokunun</string>
-    <string name="clipboard_history_done">Bitti</string>
     <string name="settings_clipboard_title">Pano</string>
     <string name="settings_clipboard_passwords">Kopyalanan parolaları eşitle</string>
     <string name="settings_clipboard_passwords_hint">Parola yöneticilerinin özel olarak işaretlediklerini de gönderir. Bir dakika sonra bilgisayarın panosundan silinir ve geçmişte hiç tutulmaz.</string>
@@ -742,6 +750,10 @@
     <string name="pc_audio_outputs_title">%1$s üzerindeki ses çıkışları</string>
     <string name="pc_audio_default_badge">Varsayılan</string>
     <string name="pc_audio_outputs_hint">%1$s sesini orada çalmak için birine dokunun.</string>
+    <string name="pc_output_volume">%1$s ses düzeyi</string>
+    <string name="pc_output_mute">%1$s sesini kapat</string>
+    <string name="pc_output_unmute">%1$s sesini aç</string>
+    <string name="pc_output_switch_failed">%1$s bu çıkışa geçemedi.</string>
     <string name="pc_audio_use_phone_speaker">Telefonu hoparlör olarak kullan</string>
     <string name="pc_audio_use_phone_speaker_sub">Bilgisayar sesini bu telefonda çal</string>
     <string name="pc_audio_use_phone_speaker_on">Bilgisayar sesi bu telefona aktarılıyor</string>
@@ -2106,7 +2118,14 @@
     <string name="chat_send">Gönder</string>
     <string name="chat_save">Kaydet</string>
     <string name="chat_editing">Mesaj düzenleniyor</string>
-    <string name="chat_offline">Mesaj göndermek için %1$s cihazına bağlanın.</string>
+    <string name="chat_waits">Mesajlar burada bekler ve %1$s bağlanınca gönderilir.</string>
+    <string name="chat_state_waiting">Gönderilmeyi bekliyor</string>
+    <string name="chat_state_failed">Gönderilmedi</string>
+    <string name="chat_action_select">Metin seç</string>
+    <string name="chat_delete_text_waiting">%1$s cihazına henüz ulaşmadı ve ulaşmayacak.</string>
+    <string name="chat_clear_waiting">Hâlâ bekleyen mesajlar gönderilmez.</string>
+    <string name="chat_cancel_file">%1$s dosyasını iptal et</string>
+    <string name="chat_cancel_too_late">Bu dosyalar zaten yolda. İptal, hepsini durdurur.</string>
     <string name="chat_too_old">Mesaj göndermek için %1$s cihazında NectarLink\'i güncelleyin.</string>
     <string name="chat_too_long">Bir mesaj en fazla %1$d karakter olabilir.</string>
     <string name="chat_not_connected">%1$s bağlı değil.</string>

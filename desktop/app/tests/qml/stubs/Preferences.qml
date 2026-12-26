@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Additional permission: LICENSES/APP-STORE-EXCEPTION.md
 pragma Singleton
 import QtQuick
 
@@ -455,7 +456,7 @@ QtObject {
     }
 
     // Order of the movable pages in the sidebar (#1062).
-    readonly property var defaultRailPages: ["notifications", "messages", "calls", "photos", "apps", "deck", "guide"]
+    readonly property var defaultRailPages: ["notifications", "messages", "calls", "photos", "apps", "deck", "guide", "adb"]
     property string railPages: JSON.stringify(defaultRailPages)
     readonly property bool railPagesCustom: railPages !== JSON.stringify(defaultRailPages)
     function normalizeRailPages(list) {

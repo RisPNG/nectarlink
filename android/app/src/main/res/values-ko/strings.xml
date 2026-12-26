@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Additional permission: LICENSES/APP-STORE-EXCEPTION.md -->
 <resources>
     <string name="app_quit">NectarLink 종료</string>
     <string name="app_quit_confirm_title">NectarLink를 종료할까요?</string>
@@ -93,6 +94,14 @@
     <string name="settings_dynamic_color">배경화면 색상</string>
     <string name="settings_dynamic_color_hint">배경화면의 색상을 사용합니다.</string>
     <string name="settings_about">정보</string>
+    <string name="licenses_title">라이선스</string>
+    <string name="licenses_hint">NectarLink를 구성하는 소프트웨어와 그 라이선스.</string>
+    <string name="licenses_own">NectarLink는 자유 소프트웨어입니다. GNU General Public License 버전 3 이상에 따라 사용, 공유, 수정할 수 있습니다.</string>
+    <string name="licenses_source">소스 코드</string>
+    <string name="licenses_group_assets">글꼴 및 아이콘</string>
+    <string name="licenses_group_libraries">Android 라이브러리</string>
+    <string name="licenses_group_crates">Rust 라이브러리</string>
+    <string name="licenses_failed">라이선스를 읽을 수 없습니다.</string>
     <string name="settings_notifications">알림</string>
     <string name="notifications_title">PC에 알림 표시</string>
     <string name="notifications_off">이 휴대폰의 알림을 PC에 표시하려면 NectarLink에 알림 접근 권한이 필요합니다.</string>
@@ -275,7 +284,6 @@
     <string name="clipboard_clear_text">고정된 항목을 포함해 이 휴대폰의 클립이 삭제됩니다. PC의 클립은 그대로 유지됩니다.</string>
     <string name="clip_hidden">복사한 텍스트</string>
     <string name="clip_hidden_hint">비공개일 수 있음, 탭하여 표시</string>
-    <string name="clipboard_history_done">완료</string>
     <string name="settings_clipboard_title">클립보드</string>
     <string name="settings_clipboard_passwords">복사한 비밀번호 동기화</string>
     <string name="settings_clipboard_passwords_hint">비밀번호 관리자가 비공개로 지정한 내용도 보냅니다. 1분 후 PC 클립보드에서 삭제되며 기록에 저장되지 않습니다.</string>
@@ -733,6 +741,10 @@
     <string name="pc_audio_outputs_title">%1$s의 오디오 출력</string>
     <string name="pc_audio_default_badge">기본</string>
     <string name="pc_audio_outputs_hint">탭하면 %1$s의 소리를 해당 기기에서 재생합니다.</string>
+    <string name="pc_output_volume">%1$s 음량</string>
+    <string name="pc_output_mute">%1$s 음소거</string>
+    <string name="pc_output_unmute">%1$s 음소거 해제</string>
+    <string name="pc_output_switch_failed">%1$s에서 해당 출력으로 전환하지 못했습니다.</string>
     <string name="pc_audio_use_phone_speaker">휴대폰을 스피커로 사용</string>
     <string name="pc_audio_use_phone_speaker_sub">이 휴대폰에서 PC 오디오 재생</string>
     <string name="pc_audio_use_phone_speaker_on">PC 오디오를 이 휴대폰으로 스트리밍 중</string>
@@ -2091,7 +2103,14 @@
     <string name="chat_send">보내기</string>
     <string name="chat_save">저장</string>
     <string name="chat_editing">메시지 수정 중</string>
-    <string name="chat_offline">메시지를 보내려면 %1$s에 연결하세요.</string>
+    <string name="chat_waits">메시지는 여기서 기다렸다가 %1$s이(가) 연결되면 전송됩니다.</string>
+    <string name="chat_state_waiting">전송 대기 중</string>
+    <string name="chat_state_failed">전송되지 않음</string>
+    <string name="chat_action_select">텍스트 선택</string>
+    <string name="chat_delete_text_waiting">아직 %1$s에 전달되지 않았으며, 앞으로도 전달되지 않습니다.</string>
+    <string name="chat_clear_waiting">아직 대기 중인 메시지는 전송되지 않습니다.</string>
+    <string name="chat_cancel_file">%1$s 취소</string>
+    <string name="chat_cancel_too_late">이 파일들은 이미 전송 중입니다. 취소하면 모두 중단됩니다.</string>
     <string name="chat_too_old">메시지를 보내려면 %1$s의 NectarLink를 업데이트하세요.</string>
     <string name="chat_too_long">메시지는 최대 %1$d자까지 입력할 수 있습니다.</string>
     <string name="chat_not_connected">%1$s이(가) 연결되어 있지 않습니다.</string>

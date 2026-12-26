@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Additional permission: LICENSES/APP-STORE-EXCEPTION.md
 //! The Qt objects QML talks to. Each one is a thin view over the shared
 //! [`crate::state::Hub`]: it subscribes to the parts it shows and refreshes
 //! on the Qt thread, coalesced so a burst of core events costs one refresh
@@ -6,6 +7,8 @@
 //! `git show 34985f5bc:spikes/s1-qt-rust/README.md`).
 
 // cxx-qt generates FFI code with `unsafe`; these modules are the boundary.
+#[allow(unsafe_code)]
+pub mod adb_commands;
 #[allow(unsafe_code)]
 pub mod agents;
 #[allow(unsafe_code)]
@@ -93,6 +96,8 @@ pub mod timeline;
 pub mod transfers;
 #[allow(unsafe_code)]
 pub mod updater;
+#[allow(unsafe_code)]
+pub mod video_player;
 #[allow(unsafe_code)]
 pub mod web_share;
 #[allow(unsafe_code)]

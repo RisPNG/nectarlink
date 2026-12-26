@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Additional permission: LICENSES/APP-STORE-EXCEPTION.md
 package app.nectarlink.android.core
 
 import app.nectarlink.android.webcam.WebcamRequest
@@ -37,7 +38,14 @@ data class QueueItemUi(
     val status: FfiQueueStatus,
     val error: String?,
     val activeTransferId: String? = null,
+    /** Where its first files are, a `content://` URI or a path each: enough for a picture of it. */
+    val firstTargets: List<String> = emptyList(),
+    /** The names of the files that can be cancelled one by one, [LISTED_QUEUE_FILES] at most. */
+    val fileNames: List<String> = emptyList(),
 )
+
+/** The files of one waiting send the UI lists. A send can have 5,000; cancelling one brings the next in. */
+internal const val LISTED_QUEUE_FILES = 200
 
 internal fun FfiQueueKind.isFileBacked(): Boolean = when (this) {
     FfiQueueKind.FILES,
@@ -97,6 +105,13 @@ internal fun FfiQueueItem.toUi(): QueueItemUi = QueueItemUi(
         else -> null
     },
     activeTransferId = if (kind.isFileBacked()) id else null,
+    firstTargets = files.take(2).map { it.uri ?: it.path }.filter { it.isNotEmpty() },
+    // Once it began, the other device has them as one.
+    fileNames = if (files.size > 1 && !started && status !is FfiQueueStatus.Sending) {
+        files.take(LISTED_QUEUE_FILES).map { it.name }
+    } else {
+        emptyList()
+    },
 )
 
 /** Whether the core is running. */
@@ -608,6 +623,7 @@ data class CoreState(
         is Event.PhoneToggles,
         is Event.Mirroring,
         is Event.StorageChanged,
+        is Event.PcOutputs,
         is Event.Webcam,
         is Event.PcAudioFrame,
         is Event.CallAudioUplink,
@@ -702,6 +718,7 @@ internal fun Event.affectsCoreState(): Boolean = when (this) {
     is Event.PhoneToggles,
     is Event.Mirroring,
     is Event.StorageChanged,
+    is Event.PcOutputs,
     is Event.Webcam,
     is Event.PcAudioFrame,
     is Event.CallAudioUplink,

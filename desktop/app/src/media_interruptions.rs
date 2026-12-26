@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Additional permission: LICENSES/APP-STORE-EXCEPTION.md
 //! What PC media does for a moment while a phone call or a phone's
 //! notification sound goes on (#1090): paused, or this PC's volume lowered,
 //! and put back afterwards. One worker thread does every pause, lowering and
@@ -142,9 +143,15 @@ impl Effects {
     fn apply(self, before: Self) {
         for step in self.steps(before) {
             match step {
-                Step::Pause => media_sessions::pause_for_call_now(),
+                Step::Pause => {
+                    media_sessions::pause_for_call_now();
+                    crate::video_player::pause_for_call();
+                }
                 Step::Lower => call_volume::lower(),
-                Step::Resume => media_sessions::resume_after_call_now(),
+                Step::Resume => {
+                    media_sessions::resume_after_call_now();
+                    crate::video_player::resume_after_call();
+                }
                 Step::Restore => call_volume::restore(),
             }
         }
@@ -256,6 +263,7 @@ fn run(receiver: Receiver<Event>) {
                         state.notification = None;
                     }
                     media_sessions::pause_for_automation_now(notification_paused);
+                    crate::video_player::pause();
                     continue;
                 }
             }

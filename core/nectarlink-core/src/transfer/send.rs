@@ -612,6 +612,9 @@ pub(super) enum BluetoothWait {
     Shutdown,
     Expired,
     Paused,
+    /// The waiting item's file list changed (e.g. one file was cancelled);
+    /// re-read the item from the queue.
+    Changed,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -883,6 +886,7 @@ pub(crate) async fn deliver_queued_files(
                     {
                         Some(BluetoothWait::Expired)
                     }
+                    Ok(Some((q, ..))) if q.files.len() != specs.len() => Some(BluetoothWait::Changed),
                     _ => None,
                 }
             },
@@ -891,6 +895,13 @@ pub(crate) async fn deliver_queued_files(
         match pre_wait {
             BluetoothWait::NetworkReady => break,
             BluetoothWait::Paused | BluetoothWait::Cancelled => continue,
+            BluetoothWait::Changed => {
+                if cancel.is_cancelled() || shared.is_transfer_cancelled(peer, &item.id) {
+                    continue;
+                }
+                shared.mark_transfer_idle(&item.id);
+                return;
+            }
             BluetoothWait::Shutdown => {
                 shared.mark_transfer_idle(&item.id);
                 return;
@@ -955,6 +966,13 @@ pub(crate) async fn deliver_queued_files(
         shared.unregister_transfer(&item.id);
         return;
     }
+    // One of its files was cancelled since it was read from the queue, and may be what's
+    // missing now: the lane's worker reads it again and sends the others.
+    let one_less = || matches!(shared.store.get_queue_item(&item.id), Ok(Some((now, ..))) if now.files.len() != specs.len());
+    if verify_err.is_some() && one_less() {
+        shared.unregister_transfer(&item.id);
+        return;
+    }
     if let Some(reason) = verify_err {
         let _ = shared.store.mark_queue_failed(&item.id, &reason);
         shared.emit(NodeEvent::QueueChanged);
@@ -977,7 +995,7 @@ pub(crate) async fn deliver_queued_files(
         return;
     }
 
-    if !matches!(shared.store.mark_queue_sending(&item.id), Ok(true)) {
+    if !matches!(shared.store.mark_files_sending(&item.id, specs.len()), Ok(true)) {
         if cancel.is_cancelled()
             || shared.is_transfer_cancelled(peer, &item.id)
             || !shared.store.has_queue_item(&item.id)
@@ -1250,7 +1268,7 @@ pub(crate) async fn deliver_queued_files(
                     bt_waiting = false;
                     continue;
                 }
-                BluetoothWait::Paused => continue,
+                BluetoothWait::Paused | BluetoothWait::Changed => continue,
                 BluetoothWait::Expired => {
                     expire_after_wait(shared, &item.id, current.expires_at).await;
                     shared.emit(NodeEvent::QueueChanged);
@@ -1376,7 +1394,8 @@ pub(crate) async fn deliver_queued_files(
                 device_id: peer,
                 device_name: shared.peer_name(&peer),
                 incoming: false,
-                timestamp: crate::now_unix(),
+                // Where the chat showed it while it waited, so it stays in its place.
+                timestamp: (item.created_at / 1000).min(crate::now_unix()),
                 title: transfer_timeline_title(&reporter.transfer.names),
                 detail: tl_detail,
                 target: tl_target,

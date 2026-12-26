@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Additional permission: LICENSES/APP-STORE-EXCEPTION.md
 
 use super::*;
 
@@ -678,6 +679,17 @@ mod built {
         }
         // No phone to call the copied number from.
         assert_eq!(ids, expected);
+    }
+
+    #[test]
+    fn the_adb_page_is_listed_only_while_adb_commands_are_on() {
+        let files = Files::new("adb-page");
+        let mut inputs = representative(&files);
+        inputs.settings.adb_commands = false;
+        assert!(candidates(inputs).iter().all(|c| c.id != "nav:adb"));
+        let mut inputs = representative(&files);
+        inputs.settings.adb_commands = true;
+        assert_eq!(candidates(inputs).iter().filter(|c| c.id == "nav:adb").count(), 1);
     }
 
     #[test]

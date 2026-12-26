@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Additional permission: LICENSES/APP-STORE-EXCEPTION.md
 //! `POST /v1/page` and `POST /v1/page-action` (API level 2): a phone's
 //! Messages, Calls, Photos and Apps, and this PC's Deck, a page at a time, and
 //! the actions on them. Reading a page never acts. An action runs only with
@@ -876,6 +877,8 @@ mod tests {
             assert!(valid_query(&query(json!({ "page": page }))), "{page}");
         }
         assert!(!valid_query(&query(json!({ "page": "contacts" }))));
+        // The page of adb commands is for whoever sits at this PC (#1733).
+        assert!(!valid_query(&query(json!({ "page": "adb" }))));
         // The binary form a core message would carry isn't an HTTP device.
         assert!(
             serde_json::from_value::<Query>(json!({ "device": DeviceId([7; 32]), "page": "calls" })).is_err()

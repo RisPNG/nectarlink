@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Additional permission: LICENSES/APP-STORE-EXCEPTION.md
 //! Builds the QML module `app.nectarlink` (QML files compiled ahead of time,
 //! Rust QObjects, C++ helpers), compiles in the bundled fonts, gives the
 //! executable its icon and version information, and links the Windows
@@ -11,7 +12,10 @@ use std::{
 
 use cxx_qt_build::{CxxQtBuilder, QmlFile, QmlModule};
 #[cfg(windows)]
-use windows::{Win32::Graphics::Direct3D::Fxc::D3DCompile, core::s};
+use windows::{
+    Win32::Graphics::Direct3D::{Fxc::D3DCompile, ID3DBlob},
+    core::s,
+};
 
 // The mark the app draws at runtime, rendered here for the .exe's icon.
 #[path = "src/mark.rs"]
@@ -255,6 +259,9 @@ const QML: &[&str] = &[
     "qml/components/PhotosPhotoTile.qml",
     "qml/components/PhotosToolbarActions.qml",
     "qml/components/PhotosTransferCard.qml",
+    "qml/components/PhotosVideo.qml",
+    "qml/components/PhotosVideoControls.qml",
+    "qml/components/PhotosVideoWindow.qml",
     "qml/components/ProgressBar.qml",
     "qml/components/PhotosViewerStage.qml",
     "qml/components/ShelfClearSheet.qml",
@@ -312,6 +319,7 @@ const QML: &[&str] = &[
     "qml/components/PhoneSoundOutputSheet.qml",
     "qml/components/HomeHistorySheet.qml",
     "qml/components/HomeClipboardSheet.qml",
+    "qml/pages/AdbPage.qml",
     "qml/pages/AppsPage.qml",
     "qml/pages/CallsPage.qml",
     "qml/pages/ChatPage.qml",
@@ -733,18 +741,24 @@ fn prepare_shelf_focus_grab(out_dir: &Path) -> Option<(PathBuf, pkg_config::Libr
 #[allow(unsafe_code)]
 fn capture_shaders() {
     println!("cargo:rerun-if-changed=src/win/hdr.hlsl");
-    let source = include_bytes!("src/win/hdr.hlsl");
+    println!("cargo:rerun-if-changed=src/win/video.hlsl");
     let out = PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR"));
-    for (entry, profile, file) in
-        [(s!("vertex"), s!("vs_4_0"), "hdr.vs"), (s!("pixel"), s!("ps_4_0"), "hdr.ps")]
-    {
+    let hdr = (s!("hdr.hlsl"), include_bytes!("src/win/hdr.hlsl").as_slice());
+    let video = (s!("video.hlsl"), include_bytes!("src/win/video.hlsl").as_slice());
+    for ((name, source), entry, profile, file) in [
+        (hdr, s!("vertex"), s!("vs_4_0"), "hdr.vs"),
+        (hdr, s!("pixel"), s!("ps_4_0"), "hdr.ps"),
+        (video, s!("vertex"), s!("vs_4_0"), "video.vs"),
+        (video, s!("pixel"), s!("ps_4_0"), "video.ps"),
+    ] {
         let mut code = None;
-        // SAFETY: the compiler reads the static source and writes an owned blob.
+        let mut said = None;
+        // SAFETY: the compiler reads the static source and writes owned blobs.
         unsafe {
-            D3DCompile(
+            let done = D3DCompile(
                 source.as_ptr().cast(),
                 source.len(),
-                s!("hdr.hlsl"),
+                name,
                 None,
                 None,
                 entry,
@@ -752,13 +766,19 @@ fn capture_shaders() {
                 0,
                 0,
                 &mut code,
-                None,
-            )
-            .expect("compile HDR capture shader");
+                Some(&mut said),
+            );
+            let text = |blob: &ID3DBlob| {
+                let bytes =
+                    std::slice::from_raw_parts(blob.GetBufferPointer().cast::<u8>(), blob.GetBufferSize());
+                bytes.to_vec()
+            };
+            if let Err(e) = done {
+                let said = said.as_ref().map(text).unwrap_or_default();
+                panic!("compile {file}: {e}: {}", String::from_utf8_lossy(&said));
+            }
             let code = code.expect("compiled shader");
-            let bytes =
-                std::slice::from_raw_parts(code.GetBufferPointer().cast::<u8>(), code.GetBufferSize());
-            fs::write(out.join(file), bytes).expect("write HDR capture shader");
+            fs::write(out.join(file), text(&code)).expect("write shader");
         }
     }
 }
@@ -893,6 +913,7 @@ fn main() {
             "src/bridge/diagnostics.rs",
             "src/bridge/appearance.rs",
             "src/bridge/updater.rs",
+            "src/bridge/adb_commands.rs",
             "src/bridge/agents.rs",
             "src/bridge/calls.rs",
             "src/bridge/chat.rs",
@@ -925,6 +946,7 @@ fn main() {
             "src/bridge/timeline.rs",
             "src/bridge/transfers.rs",
             "src/bridge/web_share.rs",
+            "src/bridge/video_player.rs",
             "src/bridge/webcam.rs",
         ])
         .build();
@@ -976,6 +998,7 @@ fn main() {
         build_macos_beacon();
         build_macos_sysext();
         build_macos_vcam();
+        build_macos_video_player();
         println!("cargo:rustc-link-lib=framework=Accelerate");
         println!("cargo:rustc-link-lib=framework=AppKit");
         println!("cargo:rustc-link-lib=framework=Carbon");
@@ -992,6 +1015,7 @@ fn main() {
         println!("cargo:rustc-link-lib=framework=CoreVideo");
         println!("cargo:rustc-link-lib=framework=Foundation");
         println!("cargo:rustc-link-lib=framework=AVFoundation");
+        println!("cargo:rustc-link-lib=framework=QuartzCore");
         println!("cargo:rustc-link-lib=framework=Contacts");
         println!("cargo:rustc-link-lib=framework=CoreBluetooth");
         println!("cargo:rustc-link-lib=framework=UserNotifications");
@@ -1115,6 +1139,15 @@ fn build_macos_sysext() {
         .flag("-fobjc-arc")
         .flag("-std=c++17")
         .compile("nectarlink_mac_sysext");
+}
+
+fn build_macos_video_player() {
+    println!("cargo::rerun-if-changed=cpp/mac_video_player.mm");
+    cc::Build::new()
+        .file("cpp/mac_video_player.mm")
+        .flag("-fobjc-arc")
+        .flag("-std=c++17")
+        .compile("nectarlink_mac_video_player");
 }
 
 fn build_macos_vcam() {

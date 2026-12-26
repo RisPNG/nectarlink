@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Additional permission: LICENSES/APP-STORE-EXCEPTION.md -->
 <resources>
     <string name="app_name">NectarLink</string>
 
@@ -89,6 +90,14 @@
     <string name="settings_dynamic_color">Colores del fondo de pantalla</string>
     <string name="settings_dynamic_color_hint">Usa los colores de tu fondo de pantalla.</string>
     <string name="settings_about">Acerca de</string>
+    <string name="licenses_title">Licencias</string>
+    <string name="licenses_hint">Con qué está hecho NectarLink y bajo qué licencias.</string>
+    <string name="licenses_own">NectarLink es software libre. Puedes usarlo, compartirlo y modificarlo según la GNU General Public License, versión 3 o posterior.</string>
+    <string name="licenses_source">Código fuente</string>
+    <string name="licenses_group_assets">Fuentes e iconos</string>
+    <string name="licenses_group_libraries">Bibliotecas de Android</string>
+    <string name="licenses_group_crates">Bibliotecas de Rust</string>
+    <string name="licenses_failed">No se pudieron leer las licencias.</string>
     <string name="settings_notifications">Notificaciones</string>
     <string name="notifications_title">Mostrar notificaciones en tu PC</string>
     <string name="notifications_off">NectarLink necesita acceso a las notificaciones para mostrarlas en tu PC.</string>
@@ -280,7 +289,6 @@
     <string name="clipboard_clear_text">Se eliminan los elementos de este teléfono, también los fijados. Tus PC conservan los suyos.</string>
     <string name="clip_hidden">Texto copiado</string>
     <string name="clip_hidden_hint">puede ser privado, toca para mostrarlo</string>
-    <string name="clipboard_history_done">Listo</string>
     <string name="settings_clipboard_title">Portapapeles</string>
     <string name="settings_clipboard_passwords">Sincronizar contraseñas copiadas</string>
     <string name="settings_clipboard_passwords_hint">También envía lo que los gestores de contraseñas marcan como privado. Se elimina del portapapeles del PC al cabo de un minuto y nunca se guarda en el historial.</string>
@@ -750,6 +758,10 @@
     <string name="pc_audio_outputs_title">Salidas de audio en %1$s</string>
     <string name="pc_audio_default_badge">Predeterminado</string>
     <string name="pc_audio_outputs_hint">Toca una salida para reproducir en ella el sonido de %1$s.</string>
+    <string name="pc_output_volume">Volumen de %1$s</string>
+    <string name="pc_output_mute">Silenciar %1$s</string>
+    <string name="pc_output_unmute">Activar el sonido de %1$s</string>
+    <string name="pc_output_switch_failed">%1$s no pudo cambiar a esa salida.</string>
     <string name="pc_audio_use_phone_speaker">Usar el teléfono como altavoz</string>
     <string name="pc_audio_use_phone_speaker_sub">Reproducir el audio del PC en este teléfono</string>
     <string name="pc_audio_use_phone_speaker_on">Transmitiendo el audio del PC a este teléfono</string>
@@ -2120,7 +2132,14 @@
     <string name="chat_send">Enviar</string>
     <string name="chat_save">Guardar</string>
     <string name="chat_editing">Editando mensaje</string>
-    <string name="chat_offline">Conéctate a %1$s para enviar mensajes.</string>
+    <string name="chat_waits">Los mensajes esperan aquí y se envían cuando %1$s se conecta.</string>
+    <string name="chat_state_waiting">Pendiente de envío</string>
+    <string name="chat_state_failed">No enviado</string>
+    <string name="chat_action_select">Seleccionar texto</string>
+    <string name="chat_delete_text_waiting">%1$s aún no lo tiene y no lo recibirá.</string>
+    <string name="chat_clear_waiting">Los mensajes que aún esperan no se enviarán.</string>
+    <string name="chat_cancel_file">Cancelar %1$s</string>
+    <string name="chat_cancel_too_late">Estos archivos ya están en camino. Cancelar los detiene todos.</string>
     <string name="chat_too_old">Actualiza NectarLink en %1$s para enviar mensajes.</string>
     <string name="chat_too_long">Un mensaje puede tener hasta %1$d caracteres.</string>
     <string name="chat_not_connected">%1$s no está conectado.</string>

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Additional permission: LICENSES/APP-STORE-EXCEPTION.md -->
 <resources>
     <string name="app_name">NectarLink</string>
 
@@ -88,6 +89,14 @@
     <string name="settings_dynamic_color">Кольори зі шпалер</string>
     <string name="settings_dynamic_color_hint">Використовувати кольори ваших шпалер.</string>
     <string name="settings_about">Про застосунок</string>
+    <string name="licenses_title">Ліцензії</string>
+    <string name="licenses_hint">З чого складається NectarLink і за якими ліцензіями.</string>
+    <string name="licenses_own">NectarLink — вільне програмне забезпечення. Його можна використовувати, поширювати й змінювати на умовах GNU General Public License версії 3 або новішої.</string>
+    <string name="licenses_source">Вихідний код</string>
+    <string name="licenses_group_assets">Шрифти й значки</string>
+    <string name="licenses_group_libraries">Бібліотеки Android</string>
+    <string name="licenses_group_crates">Бібліотеки Rust</string>
+    <string name="licenses_failed">Не вдалося прочитати ліцензії.</string>
     <string name="settings_notifications">Сповіщення</string>
     <string name="notifications_title">Показувати сповіщення на ПК</string>
     <string name="notifications_off">NectarLink потребує доступу до сповіщень, щоб показувати сповіщення цього телефона на ПК.</string>
@@ -279,7 +288,6 @@
     <string name="clipboard_clear_text">Фрагменти на цьому телефоні буде видалено, зокрема й закріплені. На ПК вони залишаться.</string>
     <string name="clip_hidden">Скопійований текст</string>
     <string name="clip_hidden_hint">може бути особистим, натисніть, щоб показати</string>
-    <string name="clipboard_history_done">Готово</string>
     <string name="settings_clipboard_title">Буфер обміну</string>
     <string name="settings_clipboard_passwords">Синхронізувати скопійовані паролі</string>
     <string name="settings_clipboard_passwords_hint">Також надсилає те, що менеджери паролів позначають як приватне. Воно зникає з буфера обміну ПК за хвилину й ніколи не зберігається в історії.</string>
@@ -754,6 +762,10 @@
     <string name="pc_audio_outputs_title">Аудіовиходи на %1$s</string>
     <string name="pc_audio_default_badge">Типовий</string>
     <string name="pc_audio_outputs_hint">Натисніть, щоб відтворювати там звук %1$s.</string>
+    <string name="pc_output_volume">Гучність: %1$s</string>
+    <string name="pc_output_mute">Вимкнути звук: %1$s</string>
+    <string name="pc_output_unmute">Увімкнути звук: %1$s</string>
+    <string name="pc_output_switch_failed">Не вдалося перемкнути %1$s на цей вихід.</string>
     <string name="pc_audio_use_phone_speaker">Телефон як динамік</string>
     <string name="pc_audio_use_phone_speaker_sub">Відтворювати звук ПК на цьому телефоні</string>
     <string name="pc_audio_use_phone_speaker_on">Звук ПК транслюється на цей телефон</string>
@@ -2128,7 +2140,14 @@
     <string name="chat_send">Надіслати</string>
     <string name="chat_save">Зберегти</string>
     <string name="chat_editing">Редагування повідомлення</string>
-    <string name="chat_offline">Підключіть %1$s, щоб надсилати повідомлення.</string>
+    <string name="chat_waits">Повідомлення чекають тут і надішлються, коли підключиться %1$s.</string>
+    <string name="chat_state_waiting">Очікує надсилання</string>
+    <string name="chat_state_failed">Не надіслано</string>
+    <string name="chat_action_select">Виділити текст</string>
+    <string name="chat_delete_text_waiting">На %1$s його ще немає, і воно туди не потрапить.</string>
+    <string name="chat_clear_waiting">Повідомлення, які ще чекають, не буде надіслано.</string>
+    <string name="chat_cancel_file">Скасувати %1$s</string>
+    <string name="chat_cancel_too_late">Ці файли вже надсилаються. Скасування зупинить їх усі.</string>
     <string name="chat_too_old">Оновіть NectarLink на пристрої %1$s, щоб надсилати повідомлення.</string>
     <string name="chat_too_long">Повідомлення може містити до %1$d символів.</string>
     <string name="chat_not_connected">Немає з\'єднання з %1$s.</string>

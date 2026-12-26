@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Additional permission: LICENSES/APP-STORE-EXCEPTION.md -->
 <resources>
     <string name="app_name">NectarLink</string>
     <!-- Devices, notifications, privacy toggles, community, remaining labels -->
@@ -947,6 +948,10 @@
     <string name="pc_audio_outputs_title">Keluaran audio di %1$s</string>
     <string name="pc_audio_default_badge">Bawaan</string>
     <string name="pc_audio_outputs_hint">Ketuk salah satu untuk memutar suara %1$s di sana.</string>
+    <string name="pc_output_volume">Volume %1$s</string>
+    <string name="pc_output_mute">Bisukan %1$s</string>
+    <string name="pc_output_unmute">Bunyikan %1$s</string>
+    <string name="pc_output_switch_failed">%1$s tidak bisa beralih ke keluaran itu.</string>
     <string name="pc_audio_use_phone_speaker">Pakai ponsel sebagai speaker</string>
     <string name="pc_audio_use_phone_speaker_sub">Putar audio PC di ponsel ini</string>
     <string name="pc_audio_use_phone_speaker_on">Menyiarkan audio PC ke ponsel ini</string>
@@ -1538,6 +1543,14 @@
     <string name="settings_dynamic_color">Warna dari wallpaper</string>
     <string name="settings_dynamic_color_hint">Gunakan warna dari wallpaper Anda.</string>
     <string name="settings_about">Tentang</string>
+    <string name="licenses_title">Lisensi</string>
+    <string name="licenses_hint">Komponen pembentuk NectarLink dan lisensinya.</string>
+    <string name="licenses_own">NectarLink adalah perangkat lunak bebas. Anda boleh menggunakan, membagikan, dan mengubahnya berdasarkan GNU General Public License versi 3 atau yang lebih baru.</string>
+    <string name="licenses_source">Kode sumber</string>
+    <string name="licenses_group_assets">Font dan ikon</string>
+    <string name="licenses_group_libraries">Pustaka Android</string>
+    <string name="licenses_group_crates">Pustaka Rust</string>
+    <string name="licenses_failed">Lisensi tidak dapat dibaca.</string>
     <string name="settings_notifications">Notifikasi</string>
     <string name="notifications_title">Tampilkan notifikasi di PC Anda</string>
     <string name="notifications_off">NectarLink memerlukan akses notifikasi untuk menampilkan notifikasi ponsel ini di PC Anda.</string>
@@ -1725,7 +1738,6 @@
     <string name="clipboard_clear_text">Klip di ponsel ini dihapus, termasuk yang disematkan. PC Anda tetap menyimpan klipnya sendiri.</string>
     <string name="clip_hidden">Teks yang disalin</string>
     <string name="clip_hidden_hint">mungkin pribadi, ketuk untuk menampilkan</string>
-    <string name="clipboard_history_done">Selesai</string>
     <string name="settings_clipboard_title">Papan klip</string>
     <string name="settings_clipboard_passwords">Sinkronkan kata sandi yang disalin</string>
     <string name="settings_clipboard_passwords_hint">Juga mengirim teks yang ditandai privat oleh pengelola kata sandi. Teks dihapus dari papan klip PC setelah satu menit dan tidak pernah disimpan di riwayat.</string>
@@ -2019,7 +2031,14 @@
     <string name="chat_send">Kirim</string>
     <string name="chat_save">Simpan</string>
     <string name="chat_editing">Mengedit pesan</string>
-    <string name="chat_offline">Hubungkan ke %1$s untuk mengirim pesan.</string>
+    <string name="chat_waits">Pesan menunggu di sini dan dikirim saat %1$s terhubung.</string>
+    <string name="chat_state_waiting">Menunggu dikirim</string>
+    <string name="chat_state_failed">Tidak terkirim</string>
+    <string name="chat_action_select">Pilih teks</string>
+    <string name="chat_delete_text_waiting">%1$s belum menerimanya dan tidak akan menerimanya.</string>
+    <string name="chat_clear_waiting">Pesan yang masih menunggu tidak akan dikirim.</string>
+    <string name="chat_cancel_file">Batalkan %1$s</string>
+    <string name="chat_cancel_too_late">File ini sudah dalam perjalanan. Batal menghentikan semuanya.</string>
     <string name="chat_too_old">Perbarui NectarLink di %1$s untuk mengirim pesan.</string>
     <string name="chat_too_long">Satu pesan maksimal %1$d karakter.</string>
     <string name="chat_not_connected">%1$s tidak terhubung.</string>

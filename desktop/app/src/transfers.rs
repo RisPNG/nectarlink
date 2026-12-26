@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Additional permission: LICENSES/APP-STORE-EXCEPTION.md
 //! File transfers on this PC (docs/protocol/files.md): sending what the
 //! user picks or drops, opening what arrived, and a Windows notification
 //! when files from a phone are saved.
@@ -118,6 +119,19 @@ pub fn cancel_queue_item(id: &str) {
     cancel(id_owned);
 }
 
+/// Cancels one file of a queued send of several: file `index`, called `name`.
+pub fn cancel_queued_file(id: &str, index: u32, name: &str) {
+    let Some(node) = core_host::node() else { return };
+    match node.cancel_queued_file(id, index, name) {
+        Ok(true) => {}
+        // It began, or ended, since the list was drawn.
+        Ok(false) => {
+            show_message(tr!("Transfers", "These files are already on their way. Cancel stops them all."))
+        }
+        Err(e) => show_message(describe(&e)),
+    }
+}
+
 /// Cancels the queued items still to go for `device` (or every device when
 /// `None`): the ones the queue panel lists. An item already sending with its
 /// own row in Transfers is left alone; that row has its own cancel button.
@@ -184,7 +198,7 @@ fn picker_problem(outcome: &str) -> Option<String> {
 
 // Old queue rows carry the original English messages. Match only generated
 // labels, keeping file names, links and other user text as supplied.
-fn queue_reason(reason: &str) -> String {
+pub(crate) fn queue_reason(reason: &str) -> String {
     if let Some(name) = reason.strip_prefix("File was deleted before sending: ") {
         return tr!("Transfers", "File was deleted before sending: %1", name);
     }
@@ -429,7 +443,11 @@ fn open_now(path: &Path) {
         return;
     }
     #[cfg(windows)]
-    if let Err(e) = std::process::Command::new("explorer").arg(native_windows_path(path)).spawn() {
+    if path.is_dir() {
+        if let Err(e) = crate::platform::shell::open_folder(path) {
+            tracing::warn!(error = %e, "can't open a received folder");
+        }
+    } else if let Err(e) = std::process::Command::new("explorer").arg(native_windows_path(path)).spawn() {
         tracing::warn!(error = %e, "can't open a received file");
     }
     #[cfg(target_os = "macos")]
@@ -453,11 +471,21 @@ fn show_in_folder_now(path: &Path) {
     }
     #[cfg(windows)]
     {
-        use std::os::windows::process::CommandExt;
-        // raw_arg: a normal argument with a space in it gets quoted whole, and
-        // Explorer then ignores it and opens Documents.
-        if let Err(e) = std::process::Command::new("explorer").raw_arg(explorer_select_arg(path)).spawn() {
-            tracing::warn!(error = %e, "can't show a received file");
+        // `SHOpenFolderAndSelectItems` reuses an already-open Explorer window for
+        // the parent folder and highlights `path`, avoiding duplicate windows (#1758).
+        let shown = match path.parent().filter(|p| !p.as_os_str().is_empty()) {
+            Some(parent) => crate::platform::shell::select_in_folder(parent, &[path]),
+            None => crate::platform::shell::open_folder(path),
+        };
+        if let Err(e) = shown {
+            use std::os::windows::process::CommandExt;
+            // raw_arg: a normal argument with a space in it gets quoted whole, and
+            // Explorer then ignores it and opens Documents.
+            if let Err(fallback) =
+                std::process::Command::new("explorer").raw_arg(explorer_select_arg(path)).spawn()
+            {
+                tracing::warn!(error = %e, fallback = %fallback, "can't show a received file");
+            }
         }
     }
     #[cfg(target_os = "macos")]
@@ -736,6 +764,7 @@ mod tests {
             files_total: 1,
             files_done: 0,
             files: Vec::new(),
+            started: false,
         };
         let make_transfer = |id: &str| crate::state::TransferView {
             transfer: Transfer {

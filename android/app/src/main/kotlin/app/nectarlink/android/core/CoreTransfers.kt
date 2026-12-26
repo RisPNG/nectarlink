@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Additional permission: LICENSES/APP-STORE-EXCEPTION.md
 package app.nectarlink.android.core
 
 import android.content.Context
@@ -582,6 +583,18 @@ internal class CoreTransfers(
         host.scope.launch(Dispatchers.IO) {
             host.awaitStart()
             runCatching { node?.cancelQueueItem(id) }
+            refreshSendQueue()
+        }
+    }
+
+    /** Cancels file [index], called [name], of the queued send [id]; its others still go. */
+    fun cancelQueuedFile(id: String, index: Int, name: String) {
+        host.scope.launch(Dispatchers.IO) {
+            host.awaitStart()
+            // It began, or ended, since the list was drawn.
+            if (runCatching { node?.cancelQueuedFile(id, index.toUInt(), name) }.getOrNull() == false) {
+                host.message(context.getString(R.string.chat_cancel_too_late))
+            }
             refreshSendQueue()
         }
     }

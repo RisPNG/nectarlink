@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Additional permission: LICENSES/APP-STORE-EXCEPTION.md
 //! Windows integration: system facts, single instance, tray, power and
 //! network notifications, ringing. Window chrome lives in C++
 //! (`cpp/native_window.cpp`) because it hooks Qt's native event handling.
@@ -69,6 +70,8 @@ pub mod unlock;
 pub mod update_off;
 pub mod usb_driver;
 pub mod vcam;
+mod video_shader;
+pub(crate) mod video_source;
 pub mod wallpaper;
 pub mod widget;
 pub mod wifi;

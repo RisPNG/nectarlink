@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Additional permission: LICENSES/APP-STORE-EXCEPTION.md
 import QtQuick
 import app.nectarlink
 
@@ -64,6 +65,37 @@ SettingsSection {
                     label: qsTranslate("SettingsPage", "Use USB debugging")
                     checked: Preferences.usbDebugging
                     onToggled: function(v) { Preferences.usbDebugging = v }
+                }
+            }
+            Divider { width: parent.width }
+            // #1733: a page for one adb command at a time on the selected phone.
+            ListRow {
+                objectName: "adbCommandsRow"
+                width: parent.width
+                iconPath: StrokeIcons.terminal
+                title: qsTranslate("SettingsPage", "adb commands")
+                newKey: "adb-commands"
+                description: qsTranslate("SettingsPage", "Adds a page to the sidebar that runs adb commands on the selected phone, over a cable or Wireless debugging. They run only from this PC.")
+                reason: AdbCommands.enabled && !Preferences.usbDebugging
+                    ? qsTranslate("SettingsPage", "Needs Use USB debugging, which is off.") : ""
+                Row {
+                    spacing: 8
+                    Button {
+                        objectName: "adbCommandsOpen"
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: AdbCommands.enabled
+                        variant: "tonal"
+                        size: "sm"
+                        text: qsTranslate("SettingsPage", "Open")
+                        onClicked: AppController.currentPage = "adb"
+                    }
+                    Toggle {
+                        objectName: "adbCommandsToggle"
+                        anchors.verticalCenter: parent.verticalCenter
+                        label: qsTranslate("SettingsPage", "adb commands")
+                        checked: AdbCommands.enabled
+                        onToggled: function(v) { AdbCommands.turn(v) }
+                    }
                 }
             }
             Divider { width: parent.width; visible: Qt.platform.os !== "osx" }

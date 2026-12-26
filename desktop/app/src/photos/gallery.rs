@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Additional permission: LICENSES/APP-STORE-EXCEPTION.md
 
 use super::*;
 
@@ -127,6 +128,11 @@ pub(super) fn gallery_state<T>(f: impl FnOnce(&mut GalleryState) -> T) -> T {
 
 pub(super) fn gallery_changed() {
     core_host::host().hub.changed(Changes::PHOTOS);
+}
+
+/// The phone whose photos the gallery shows.
+pub(crate) fn gallery_device() -> Option<DeviceId> {
+    gallery_state(|s| s.device)
 }
 
 /// The whole gallery as rows, for a page showing nothing yet.

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Additional permission: LICENSES/APP-STORE-EXCEPTION.md -->
 <resources>
     <string name="app_name">NectarLink</string>
 
@@ -89,6 +90,14 @@
     <string name="settings_dynamic_color">Farben aus Hintergrundbild</string>
     <string name="settings_dynamic_color_hint">Farben deines Hintergrundbilds verwenden.</string>
     <string name="settings_about">Info</string>
+    <string name="licenses_title">Lizenzen</string>
+    <string name="licenses_hint">Woraus NectarLink besteht und unter welchen Lizenzen.</string>
+    <string name="licenses_own">NectarLink ist freie Software. Du darfst sie unter der GNU General Public License, Version 3 oder neuer, nutzen, weitergeben und verändern.</string>
+    <string name="licenses_source">Quellcode</string>
+    <string name="licenses_group_assets">Schriften und Symbole</string>
+    <string name="licenses_group_libraries">Android-Bibliotheken</string>
+    <string name="licenses_group_crates">Rust-Bibliotheken</string>
+    <string name="licenses_failed">Die Lizenzen konnten nicht gelesen werden.</string>
     <string name="settings_notifications">Benachrichtigungen</string>
     <string name="notifications_title">Benachrichtigungen auf deinem PC anzeigen</string>
     <string name="notifications_off">NectarLink benötigt Benachrichtigungszugriff, um die Benachrichtigungen dieses Telefons auf deinem PC anzuzeigen.</string>
@@ -277,7 +286,6 @@
     <string name="clipboard_clear_text">Die Einträge auf diesem Telefon werden gelöscht, auch angeheftete. Deine PCs behalten ihre.</string>
     <string name="clip_hidden">Kopierter Text</string>
     <string name="clip_hidden_hint">vielleicht privat, zum Anzeigen tippen</string>
-    <string name="clipboard_history_done">Fertig</string>
     <string name="settings_clipboard_title">Zwischenablage</string>
     <string name="settings_clipboard_passwords">Kopierte Passwörter synchronisieren</string>
     <string name="settings_clipboard_passwords_hint">Sendet auch, was Passwort-Manager als privat markieren. Es verschwindet nach einer Minute aus der Zwischenablage des PCs und landet nie im Verlauf.</string>
@@ -742,6 +750,10 @@
     <string name="pc_audio_outputs_title">Audioausgänge auf %1$s</string>
     <string name="pc_audio_default_badge">Standard</string>
     <string name="pc_audio_outputs_hint">Tippe auf ein Gerät, um den Ton von %1$s dort abzuspielen.</string>
+    <string name="pc_output_volume">Lautstärke von %1$s</string>
+    <string name="pc_output_mute">%1$s stummschalten</string>
+    <string name="pc_output_unmute">Stummschaltung von %1$s aufheben</string>
+    <string name="pc_output_switch_failed">%1$s konnte nicht zu diesem Ausgang wechseln.</string>
     <string name="pc_audio_use_phone_speaker">Telefon als Lautsprecher verwenden</string>
     <string name="pc_audio_use_phone_speaker_sub">PC-Audio auf diesem Telefon wiedergeben</string>
     <string name="pc_audio_use_phone_speaker_on">PC-Audio wird auf dieses Telefon gestreamt</string>
@@ -2107,7 +2119,14 @@
     <string name="chat_send">Senden</string>
     <string name="chat_save">Speichern</string>
     <string name="chat_editing">Nachricht bearbeiten</string>
-    <string name="chat_offline">Verbinde dich mit %1$s, um Nachrichten zu senden.</string>
+    <string name="chat_waits">Nachrichten warten hier und gehen raus, sobald %1$s verbunden ist.</string>
+    <string name="chat_state_waiting">Wartet auf Senden</string>
+    <string name="chat_state_failed">Nicht gesendet</string>
+    <string name="chat_action_select">Text auswählen</string>
+    <string name="chat_delete_text_waiting">%1$s hat sie noch nicht und bekommt sie auch nicht.</string>
+    <string name="chat_clear_waiting">Noch wartende Nachrichten werden nicht gesendet.</string>
+    <string name="chat_cancel_file">%1$s abbrechen</string>
+    <string name="chat_cancel_too_late">Diese Dateien sind schon unterwegs. Abbrechen stoppt alle.</string>
     <string name="chat_too_old">Aktualisiere NectarLink auf %1$s, um Nachrichten zu senden.</string>
     <string name="chat_too_long">Eine Nachricht darf bis zu %1$d Zeichen haben.</string>
     <string name="chat_not_connected">%1$s ist nicht verbunden.</string>

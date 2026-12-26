@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Additional permission: LICENSES/APP-STORE-EXCEPTION.md
 //! Settings to a file and back (#1607): the user's preferences as a small
 //! JSON file, to set up another PC or this one after a reinstall.
 //!
@@ -237,6 +238,8 @@ pub const EXCLUDED_KEYS: &[(&str, &str)] = &[
     ("windowX", "this PC's screens"),
     ("windowY", "this PC's screens"),
     // Secrets, and what lets other programs control NectarLink or this PC.
+    ("adbCommands", "runs commands on phones"),
+    ("adbSavedCommands", "runs commands on phones"),
     ("agentAccessEnabled", "access for other programs"),
     ("agentReadOnly", "access for other programs"),
     ("automationRules", "runs commands and Deck tiles on this PC"),

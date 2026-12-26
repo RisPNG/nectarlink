@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Additional permission: LICENSES/APP-STORE-EXCEPTION.md
 //! Playing a mirrored phone's sound on the PC's speakers: 16-bit PCM from
 //! the phone goes through a small jitter buffer to the default output
 //! device (WASAPI, shared mode), on a thread of its own.
@@ -104,7 +105,7 @@ impl Drop for Counted {
 #[derive(Debug)]
 pub struct Player {
     queue: SyncSender<Vec<u8>>,
-    _counted: Counted,
+    _counted: Option<Counted>,
 }
 
 impl Player {
@@ -127,6 +128,23 @@ impl Player {
         fallback: Option<String>,
         rate: u32,
         channels: u16,
+    ) -> std::io::Result<Player> {
+        Self::start_counted(device, fallback, rate, channels, Some(Counted::new()))
+    }
+
+    /// As [`Player::start`], for sound of this PC's own (a video in Photos):
+    /// Phone as speaker plays it like any other app's, so [`playing`] leaves
+    /// it out.
+    pub fn start_own(rate: u32, channels: u16) -> std::io::Result<Player> {
+        Self::start_counted(None, None, rate, channels, None)
+    }
+
+    fn start_counted(
+        device: Option<String>,
+        fallback: Option<String>,
+        rate: u32,
+        channels: u16,
+        counted: Option<Counted>,
     ) -> std::io::Result<Player> {
         let (queue, packets) = sync_channel(QUEUE);
         std::thread::Builder::new().name("mirror-sound".into()).spawn(move || {
@@ -155,7 +173,7 @@ impl Player {
                 }
             }
         })?;
-        Ok(Player { queue, _counted: Counted::new() })
+        Ok(Player { queue, _counted: counted })
     }
 
     /// Hands over a packet without waiting (dropped if the player is far

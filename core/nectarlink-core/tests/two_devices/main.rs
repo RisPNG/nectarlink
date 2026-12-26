@@ -12,10 +12,10 @@ use std::{
 };
 
 use nectarlink_core::{
-    Battery, DeviceId, DeviceInfo, DeviceKind, Direction, Error, FeatureState, FileSource, LinkState,
-    MediaAction, MediaError, MediaPlayer, Node, NodeConfig, NodeEvent, Notification, NotificationAction,
-    NotificationError, OutgoingFile, PairingEvent, PairingFailure, PairingUri, PlainKeyProtector, Platform,
-    PowerAction, PowerLevel, Transfer, TransferFailure, TransferState,
+    AdbPhone, Battery, DeviceId, DeviceInfo, DeviceKind, Direction, Error, FeatureState, FileSource,
+    LinkState, MediaAction, MediaError, MediaPlayer, Node, NodeConfig, NodeEvent, Notification,
+    NotificationAction, NotificationError, OutgoingFile, PairingEvent, PairingFailure, PairingUri,
+    PlainKeyProtector, Platform, PowerAction, PowerLevel, Transfer, TransferFailure, TransferState,
     features::{Effort, Upgrade, UpgradeAction},
 };
 use tempfile::TempDir;
@@ -28,6 +28,7 @@ const WAIT: Duration = Duration::from_secs(20);
 mod chaos;
 
 mod audio;
+mod chat;
 mod clipboard;
 mod communications;
 mod controls;

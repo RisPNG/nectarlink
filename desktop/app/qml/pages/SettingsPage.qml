@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Additional permission: LICENSES/APP-STORE-EXCEPTION.md
 import QtQuick
 import QtQuick.Dialogs
 import app.nectarlink
@@ -562,6 +563,7 @@ Item {
         case "unmute_pc": return qsTr("Unmute PC audio")
         case "run_command": return qsTr("Run command")
         case "deck_tile": return qsTr("Run Deck tile")
+        case "adb_command": return qsTr("Run adb command")
         case "notify":
         case "show_toast": return qsTr("Show notification")
         default: return (a || "").replace(/_/g, " ")
@@ -737,7 +739,7 @@ Item {
         try { return JSON.parse(Preferences.automationRulesJson || "[]") } catch (e) { return [] }
     }
     readonly property int automationRuleCount: automationRules.length
-    readonly property string unlockDescription: qsTr("Unlock the lock screen with your fingerprint on the phone. Off by default; asks for an administrator once.")
+    readonly property string unlockDescription: qsTr("Unlock this PC using your phone's fingerprint sensor. Off by default. Setup requires administrator approval once.")
 
     OnDemand {
         id: textsBackupSaver

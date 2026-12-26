@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Additional permission: LICENSES/APP-STORE-EXCEPTION.md
 package app.nectarlink.android.core
 
 import android.Manifest
@@ -249,6 +250,7 @@ class CapabilityListPinTest {
                 "media.control",
             ) + notPlay("notify.sensitive") + listOf(
                 "photos.read",
+                "photos.stream",
                 "photos.trash-check",
             ) + notPlay("photos.trash") + onlyPlay("photos.delete.ask") + listOf(
                 "call.state",
@@ -311,7 +313,7 @@ class CapabilityListPinTest {
         assertEquals(listOf("clip.write", "clip.share", "mirror.capture", "mirror.view"), constant("CLIPBOARD_CAPABILITIES"))
         assertEquals(listOf("notify.mirror", "notify.reply", "notify.live"), constant("NOTIFICATION_CAPABILITIES"))
         assertEquals(listOf("media.control"), constant("MEDIA_CAPABILITIES"))
-        assertEquals(listOf("photos.read", "photos.trash-check"), constant("PHOTO_CAPABILITIES"))
+        assertEquals(listOf("photos.read", "photos.stream", "photos.trash-check"), constant("PHOTO_CAPABILITIES"))
         assertEquals("backup.read", constant("BACKUP_CAPABILITY"))
         assertEquals("beacon.wake", constant("BEACON_WAKE"))
         // What this phone checks a PC offers.

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Additional permission: LICENSES/APP-STORE-EXCEPTION.md
 //! macOS integration: system facts, single instance, clipboard, sound,
 //! notifications, volume, and shell operations.
 
@@ -37,6 +38,7 @@ pub mod storage;
 pub mod toast;
 pub mod tray;
 pub mod vcam;
+pub(crate) mod video_source;
 pub mod wallpaper;
 pub mod widget;
 pub mod wifi;

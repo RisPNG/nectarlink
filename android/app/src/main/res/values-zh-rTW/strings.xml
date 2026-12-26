@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Additional permission: LICENSES/APP-STORE-EXCEPTION.md -->
 <resources>
     <string name="app_name">NectarLink</string>
     <string name="pair_title">與電腦配對</string>
@@ -83,6 +84,14 @@
     <string name="settings_dynamic_color">桌布取色</string>
     <string name="settings_dynamic_color_hint">使用桌布的顏色。</string>
     <string name="settings_about">關於</string>
+    <string name="licenses_title">授權條款</string>
+    <string name="licenses_hint">NectarLink 用到的軟體及其授權條款。</string>
+    <string name="licenses_own">NectarLink 是自由軟體。你可以依 GNU 通用公共授權條款（第 3 版或更新版本）使用、分享和修改它。</string>
+    <string name="licenses_source">原始碼</string>
+    <string name="licenses_group_assets">字型和圖示</string>
+    <string name="licenses_group_libraries">Android 程式庫</string>
+    <string name="licenses_group_crates">Rust 程式庫</string>
+    <string name="licenses_failed">無法讀取授權條款。</string>
     <string name="settings_notifications">通知</string>
     <string name="notifications_title">在電腦上顯示通知</string>
     <string name="notifications_off">NectarLink 需要通知存取權，才能把本手機的通知顯示在電腦上。</string>
@@ -266,7 +275,6 @@
     <string name="clipboard_clear_text">本手機上的剪貼簿紀錄會被刪除，包括已釘選的。電腦上的紀錄會保留。</string>
     <string name="clip_hidden">已複製的文字</string>
     <string name="clip_hidden_hint">可能是私人內容，輕觸即可顯示</string>
-    <string name="clipboard_history_done">完成</string>
     <string name="settings_clipboard_title">剪貼簿</string>
     <string name="settings_clipboard_passwords">同步複製的密碼</string>
     <string name="settings_clipboard_passwords_hint">也會傳送密碼管理器標記為私密的內容。一分鐘後會從電腦的剪貼簿清除，且不會儲存到歷史紀錄。</string>
@@ -716,6 +724,10 @@
     <string name="pc_audio_outputs_title">%1$s 上的音訊輸出</string>
     <string name="pc_audio_default_badge">預設</string>
     <string name="pc_audio_outputs_hint">輕觸一個裝置，讓 %1$s 的聲音從那裡播放。</string>
+    <string name="pc_output_volume">%1$s 的音量</string>
+    <string name="pc_output_mute">將 %1$s 靜音</string>
+    <string name="pc_output_unmute">取消 %1$s 的靜音</string>
+    <string name="pc_output_switch_failed">%1$s 無法切換到該輸出。</string>
     <string name="pc_audio_use_phone_speaker">將手機用作喇叭</string>
     <string name="pc_audio_use_phone_speaker_sub">在此手機上播放電腦音訊</string>
     <string name="pc_audio_use_phone_speaker_on">正在將電腦音訊傳輸到此手機</string>
@@ -1956,7 +1968,14 @@
     <string name="chat_send">傳送</string>
     <string name="chat_save">儲存</string>
     <string name="chat_editing">正在編輯訊息</string>
-    <string name="chat_offline">連線 %1$s 後才能傳送訊息。</string>
+    <string name="chat_waits">訊息會在這裡等待，%1$s 連線後送出。</string>
+    <string name="chat_state_waiting">等待傳送</string>
+    <string name="chat_state_failed">未傳送</string>
+    <string name="chat_action_select">選取文字</string>
+    <string name="chat_delete_text_waiting">%1$s 還沒有收到，也不會再收到。</string>
+    <string name="chat_clear_waiting">仍在等待的訊息不會傳送。</string>
+    <string name="chat_cancel_file">取消 %1$s</string>
+    <string name="chat_cancel_too_late">這些檔案已在傳送中。取消會停止全部檔案。</string>
     <string name="chat_too_old">在 %1$s 上更新 NectarLink 後才能傳送訊息。</string>
     <string name="chat_too_long">一則訊息最多 %1$d 個字元。</string>
     <string name="chat_not_connected">%1$s 未連線。</string>

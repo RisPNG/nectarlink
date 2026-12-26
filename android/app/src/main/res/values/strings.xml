@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Additional permission: LICENSES/APP-STORE-EXCEPTION.md -->
 <resources>
     <string name="app_quit">Quit NectarLink</string>
     <string name="app_quit_confirm_title">Quit NectarLink?</string>
@@ -93,6 +94,15 @@
     <string name="settings_dynamic_color">Colors from wallpaper</string>
     <string name="settings_dynamic_color_hint">Use your wallpaper\'s colors.</string>
     <string name="settings_about">About</string>
+    <!-- Settings > Help and about > Licenses. -->
+    <string name="licenses_title">Licenses</string>
+    <string name="licenses_hint">What NectarLink is made with, and under which licenses.</string>
+    <string name="licenses_own">NectarLink is free software. You may use, share and change it under the GNU General Public License, version 3 or later.</string>
+    <string name="licenses_source">Source code</string>
+    <string name="licenses_group_assets">Fonts and icons</string>
+    <string name="licenses_group_libraries">Android libraries</string>
+    <string name="licenses_group_crates">Rust libraries</string>
+    <string name="licenses_failed">The licenses couldn\'t be read.</string>
     <string name="settings_notifications">Notifications</string>
     <string name="notifications_title">Show notifications on your PC</string>
     <string name="notifications_off">NectarLink needs notification access to show this phone\'s notifications on your PC.</string>
@@ -295,7 +305,6 @@
     <string name="clipboard_clear_text">The clips on this phone are deleted, pinned ones too. Your PCs keep theirs.</string>
     <string name="clip_hidden">Copied text</string>
     <string name="clip_hidden_hint">may be private, tap to show</string>
-    <string name="clipboard_history_done">Done</string>
     <string name="settings_clipboard_title">Clipboard</string>
     <string name="settings_clipboard_passwords">Sync copied passwords</string>
     <string name="settings_clipboard_passwords_hint">Also sends what password managers mark private. It leaves the PC\'s clipboard after a minute, and is never kept in history.</string>
@@ -765,6 +774,10 @@
     <string name="pc_audio_outputs_title">Audio outputs on %1$s</string>
     <string name="pc_audio_default_badge">Default</string>
     <string name="pc_audio_outputs_hint">Tap one to play %1$s\'s sound there.</string>
+    <string name="pc_output_volume">Volume of %1$s</string>
+    <string name="pc_output_mute">Mute %1$s</string>
+    <string name="pc_output_unmute">Unmute %1$s</string>
+    <string name="pc_output_switch_failed">%1$s couldn\'t switch to that output.</string>
     <string name="pc_audio_use_phone_speaker">Use phone as speaker</string>
     <string name="pc_audio_use_phone_speaker_sub">Play PC audio on this phone</string>
     <string name="pc_audio_use_phone_speaker_on">Streaming PC audio to this phone</string>
@@ -2141,7 +2154,14 @@
     <string name="chat_send">Send</string>
     <string name="chat_save">Save</string>
     <string name="chat_editing">Editing message</string>
-    <string name="chat_offline">Connect to %1$s to send messages.</string>
+    <string name="chat_waits">Messages wait here and go out when %1$s connects.</string>
+    <string name="chat_state_waiting">Waiting to send</string>
+    <string name="chat_state_failed">Not sent</string>
+    <string name="chat_action_select">Select text</string>
+    <string name="chat_delete_text_waiting">%1$s doesn\'t have it yet, and won\'t get it.</string>
+    <string name="chat_clear_waiting">Messages still waiting won\'t be sent.</string>
+    <string name="chat_cancel_file">Cancel %1$s</string>
+    <string name="chat_cancel_too_late">These files are already on their way. Cancel stops them all.</string>
     <string name="chat_too_old">Update NectarLink on %1$s to send messages.</string>
     <string name="chat_too_long">A message can be up to %1$d characters.</string>
     <string name="chat_not_connected">%1$s isn\'t connected.</string>

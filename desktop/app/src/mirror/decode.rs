@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Additional permission: LICENSES/APP-STORE-EXCEPTION.md
 
 use super::*;
 
@@ -69,7 +70,7 @@ pub fn stop_decoders() {
 }
 
 /// Joins the threads that finish before `deadline`; returns how many didn't.
-pub(super) fn join_by(threads: Vec<std::thread::JoinHandle<()>>, deadline: Instant) -> usize {
+pub(crate) fn join_by(threads: Vec<std::thread::JoinHandle<()>>, deadline: Instant) -> usize {
     let mut left = 0;
     for thread in threads {
         while !thread.is_finished() && Instant::now() < deadline {

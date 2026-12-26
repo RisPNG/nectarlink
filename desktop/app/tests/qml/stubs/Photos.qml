@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Additional permission: LICENSES/APP-STORE-EXCEPTION.md
 pragma Singleton
 import QtQuick
 
@@ -109,7 +110,8 @@ ListModel {
         return true
     }
     function selectionLimit() { return 500 }
-    function openItem(id) {}
+    property var opened: []
+    function openItem(id) { opened = opened.concat([id]) }
     function chooseSaveFolder(folder) {}
     function dismissDownload() {
         dismissedCount++

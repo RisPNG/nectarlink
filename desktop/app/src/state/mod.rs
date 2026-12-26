@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Additional permission: LICENSES/APP-STORE-EXCEPTION.md
 //! What the UI shows, kept in plain Rust: the core's events and the UI's own
 //! commands are folded into [`AppState`], and Qt objects are told which parts
 //! changed so they can refresh. Nothing here touches Qt, so it is unit-tested.
@@ -96,6 +97,11 @@ impl Changes {
     /// AI agents: what they did, their settings, or a request for the user
     /// (kept by crate::agents).
     pub const AGENTS: Changes = Changes(1 << 39);
+    /// adb commands on a phone: what runs, whether adb reaches it, and the saved ones
+    /// (kept by crate::adb_commands).
+    pub const ADB_COMMANDS: Changes = Changes(1 << 40);
+    /// The video playing in the Photos viewer (kept by crate::video_player).
+    pub const VIDEO: Changes = Changes(1 << 41);
 
     pub fn is_empty(self) -> bool {
         self.0 == 0

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Additional permission: LICENSES/APP-STORE-EXCEPTION.md
 //! `AppController`'s tests, and the pins of what it shows QML.
 
 use super::*;
@@ -189,6 +190,13 @@ fn list_models_keep_every_role_qml_reads() {
                 "canShowInFolder",
                 "media",
                 "mediaUrl",
+                "noteState",
+                "queueId",
+                "queueState",
+                "progress",
+                "reason",
+                "files",
+                "fileCount",
             ],
         ),
         (

@@ -31,8 +31,18 @@ missing.
   可在所有手机上同时隐藏同一个应用
 - The same pinned apps on all your phones
   可让所有手机固定相同的应用，顺序也一致
+- Write chat notes while your other device is away
+  另一台设备未连接时也能写聊天消息，连接后自动发出
+- See the files that wait in the chat, and cancel them there
+  在聊天中查看等待发送的文件，并可直接取消
+- Copy a chat note with one tap
+  轻点一下即可复制聊天消息
 - Copy the phone app's settings to another phone
   可将手机应用的设置复制到另一部手机
+- Hidden and turned-off apps have groups of their own
+  已隐藏和已停用的应用现在各自单独分组
+- Pick your PC's sound output on the phone, and set each one's volume
+  可在手机上选择电脑的声音输出设备，并分别调节各自的音量
 - See the battery of every connected device
   可查看每台已连接设备的电量
 - Back up a phone's contacts
@@ -159,9 +169,17 @@ missing.
   可在首页开启或停止“手机作为麦克风”
 - The player's icon and the song's cover in your Discord status
   Discord 状态显示播放器图标，并可显示歌曲封面
+- The phone app lists what it's made with
+  手机应用新增许可证页面，列出所用的软件及其许可
+- Play the phone's videos in Photos
+  在照片查看器中直接播放手机里的视频，无需先复制
+- Run adb commands on the phone you picked, from the PC
+  可在电脑上对所选手机运行 adb 命令，默认关闭
 
 ### Changed
 
+- Setting up unlock with the phone on Windows says which password it needs
+  设置手机解锁 Windows 时，会说明需要哪个密码
 - The apps no longer name the folders of the machine that built them
   安装包中不再包含构建机器的文件夹路径
 - Chats from apps are encrypted on the PC's disk
@@ -245,6 +263,12 @@ missing.
 
 ### Fixed
 
+- A copied picture is sent to each device once
+  复制的图片只会向每台设备发送一次，不再在设备间来回循环
+- Show in folder and Open folder use the File Explorer window that already shows the folder
+  “在文件夹中显示”和“打开文件夹”会使用已打开该文件夹的资源管理器窗口，不再重复打开新窗口
+- A rare crash of the PC app while it draws its icons
+  修复电脑端绘制图标时的偶发崩溃
 - On Linux, NectarLink no longer crashes now and then as it starts
   在 Linux 上启动时不再偶尔崩溃
 - The animation that moves Home's cards no longer loses its values
@@ -335,6 +359,8 @@ missing.
   用数据线连接的手机不再每分钟断开一次
 - Reconnect and Stop reconnecting on the PC's Home no longer trade places
   电脑首页的“重新连接”和“停止自动重连”按钮不再互换位置
+- Pairing again connects the two devices, also after Disconnect or Stop reconnecting
+  断开连接或停止自动重连后，重新配对会恢复连接
 - Settings changed just before Windows shuts down or restarts are kept
   Windows 关机或重启前刚改的设置会保留
 - The phone app says when your phone keeps closing it in the background

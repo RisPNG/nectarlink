@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Additional permission: LICENSES/APP-STORE-EXCEPTION.md
 //! Runs `nectarlink-core` beside Qt: a small Tokio runtime owns the [`Node`],
 //! core events are folded into the [`Hub`], and Qt objects issue commands
 //! through [`spawn`]. The UI starts before the node, which comes up in the
@@ -287,6 +288,7 @@ pub fn compute_capabilities(node: Option<&Node>) -> Vec<String> {
     #[cfg(target_os = "macos")]
     {
         caps.push(cap::PC_AUDIO.into());
+        caps.push(cap::PC_AUDIO_OUTPUTS.into());
         caps.push(cap::STORAGE_MOUNT.into());
         caps.push(cap::STORAGE_READ.into());
         // Its beacon is a rotating service UUID (#862).
@@ -300,6 +302,7 @@ pub fn compute_capabilities(node: Option<&Node>) -> Vec<String> {
         caps.push(cap::STORAGE_READ.into());
         caps.push(cap::DECK_ACTIONS.into());
         caps.push(cap::PC_AUDIO.into());
+        caps.push(cap::PC_AUDIO_OUTPUTS.into());
         // Wi-Fi and Bluetooth for phones, where there are any (#636).
         if crate::platform::radios::available() {
             caps.push(cap::PC_RADIOS.into());
@@ -1176,6 +1179,7 @@ const FOLLOWERS: &[Follower] = &[
     ("phone_mic", crate::phone_mic::on_event),
     ("report_requests", crate::report_requests::on_event),
     ("automations", crate::automations::on_event),
+    ("adb_commands", crate::adb_commands::on_event),
 ];
 
 /// Told after the link changes.
@@ -1894,7 +1898,7 @@ mod capability_tests {
         caps.push("call.audio.app");
         #[cfg(target_os = "macos")]
         {
-            caps.extend(["pc.audio", "storage.mount", "storage.read", "beacon.uuid"]);
+            caps.extend(["pc.audio", "pc.audio.outputs", "storage.mount", "storage.read", "beacon.uuid"]);
             if crate::platform::vcam::is_available() {
                 caps.extend(["camera.virtual", "camera.screen"]);
             }
@@ -1910,6 +1914,7 @@ mod capability_tests {
                 "storage.read",
                 "deck.actions",
                 "pc.audio",
+                "pc.audio.outputs",
             ]);
             if crate::platform::radios::available() {
                 caps.push("pc.radios");

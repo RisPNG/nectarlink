@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Additional permission: LICENSES/APP-STORE-EXCEPTION.md
 
 use super::*;
 
@@ -52,6 +53,24 @@ pub fn usb_debugging() -> bool {
 
 pub fn set_usb_debugging(on: bool) {
     change_runtime(|s| s.usb_debugging = on);
+}
+
+/// Whether the adb page is there, and rules may run its saved commands (#1733).
+pub fn adb_commands() -> bool {
+    read_runtime(|s| s.adb_commands)
+}
+
+pub fn set_adb_commands(on: bool) {
+    change_runtime(|s| s.adb_commands = on);
+}
+
+/// The commands saved on the adb page, in the order they were saved.
+pub fn adb_saved_commands() -> Vec<crate::adb_commands::SavedAdbCommand> {
+    read_runtime(|s| s.adb_saved_commands.clone())
+}
+
+pub fn set_adb_saved_commands(commands: Vec<crate::adb_commands::SavedAdbCommand>) {
+    change_runtime(|s| s.adb_saved_commands = commands);
 }
 
 pub fn sync_passwords() -> bool {
@@ -847,9 +866,9 @@ pub fn unpin_rail_device(id: &str) -> bool {
 
 /// Default order of the movable pages in the navigation rail (#1062).
 /// Home stays first and Settings stays last; everything in between can be
-/// reordered by the user.
+/// reordered by the user. `adb` shows only while adb commands are on (#1733).
 pub const DEFAULT_RAIL_PAGES: &[&str] =
-    &["notifications", "messages", "calls", "photos", "apps", "deck", "guide"];
+    &["notifications", "messages", "calls", "photos", "apps", "deck", "guide", "adb"];
 
 /// The user's order of the movable pages in the sidebar (#1062); empty means
 /// [`DEFAULT_RAIL_PAGES`].
@@ -1178,6 +1197,8 @@ impl Settings {
         );
         set_keep_popups_paused(self.keep_popups_paused);
         set_usb_debugging(self.usb_debugging);
+        set_adb_commands(self.adb_commands);
+        set_adb_saved_commands(self.adb_saved_commands.clone());
         crate::platform::bluetooth_link::set_enabled(self.bluetooth_link);
         crate::state::set_history_days(self.notification_history_days);
         set_notification_badge_all(self.notification_badge_all);

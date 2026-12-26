@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Additional permission: LICENSES/APP-STORE-EXCEPTION.md
 package app.nectarlink.android.ui.home
 
 import androidx.compose.material3.Slider
@@ -15,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import app.nectarlink.android.R
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
@@ -77,7 +79,10 @@ internal fun rememberPcVolumeState(reported: Int): PcVolumeState {
 
 private const val RELEASE_HOLD_MS = 1_000L
 
-/** A PC's volume slider. [live] sends each step while it moves; without it, only where it's let go. */
+/**
+ * A PC's volume slider. [live] sends each step while it moves; without it, only where it's let go.
+ * [label] is what it sets the volume of, and [valueText] its level in words, both for TalkBack.
+ */
 @Composable
 internal fun PcVolumeSlider(
     state: PcVolumeState,
@@ -86,8 +91,9 @@ internal fun PcVolumeSlider(
     modifier: Modifier = Modifier,
     live: Boolean = true,
     colors: SliderColors = SliderDefaults.colors(),
+    label: String = stringResource(R.string.pc_audio_volume),
+    valueText: String? = null,
 ) {
-    val label = stringResource(R.string.pc_audio_volume)
     Slider(
         value = state.shown(reported),
         onValueChange = { value ->
@@ -100,6 +106,9 @@ internal fun PcVolumeSlider(
         },
         valueRange = 0f..100f,
         colors = colors,
-        modifier = modifier.semantics { contentDescription = label },
+        modifier = modifier.semantics {
+            contentDescription = label
+            if (valueText != null) stateDescription = valueText
+        },
     )
 }

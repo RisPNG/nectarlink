@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Additional permission: LICENSES/APP-STORE-EXCEPTION.md
 //! NectarLink for Windows.
 //!
 //! One process: Rust runs the core (`nectarlink-core`) and OS integration,
@@ -8,6 +9,7 @@
 // A GUI app: no console window in release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod adb_commands;
 mod agents;
 mod app_badge;
 #[cfg(test)]
@@ -152,6 +154,7 @@ mod transfers;
 mod tray_clicks;
 mod update_relay;
 mod updater;
+mod video_player;
 pub(crate) use nectarlink_desktop_logic::version;
 #[cfg(any(windows, test))]
 mod volume_keys;
@@ -917,6 +920,8 @@ fn main() -> ExitCode {
     core_stop::quitting();
     tracing::info!(code, "shutting down");
     disconnect_alerts::shutdown();
+    // What the user runs through adb ends with the app.
+    adb_commands::shutdown();
     // Before the deadline below: a recording that isn't finished doesn't play.
     let saving = if core_stop::stopped() { core_stop::RECORDINGS_WITHIN } else { mirror::SAVE_WAIT };
     mirror::finish_recordings(saving);
@@ -937,6 +942,7 @@ fn main() -> ExitCode {
         notification_store::flush(&host.data_dir);
     }
     quit.at(Step::Decoders);
+    video_player::shut_down();
     mirror::stop_decoders();
     quit.at(Step::PcSound);
     pc_audio_stream::stop();

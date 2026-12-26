@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Additional permission: LICENSES/APP-STORE-EXCEPTION.md
 package app.nectarlink.android.core
 
 import app.nectarlink.android.webcam.WebcamRequest
@@ -140,6 +141,7 @@ class CoreStateEventsTest {
         ),
         Event.Mirroring(PC, 1u, true),
         Event.StorageChanged(PC, "/"),
+        Event.PcOutputs(PC, listOf(app.nectarlink.core.PcOutput("spk", "Speakers", true, 40u, false))),
         Event.Webcam(PC, true),
         Event.PcAudioFrame(PC, 48_000u, 2u, ByteArray(4)),
         Event.CallAudioUplink(PC, ByteArray(4)),
@@ -190,7 +192,7 @@ class CoreStateEventsTest {
         val covered = (quiet + shown).map { it.javaClass.simpleName }
         assertEquals("each kind once", covered.size, covered.toSet().size)
         assertEquals(kinds, covered.toSet())
-        assertEquals(58, kinds.size)
+        assertEquals(59, kinds.size)
     }
 
     @Test

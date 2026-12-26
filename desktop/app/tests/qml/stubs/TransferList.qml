@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Additional permission: LICENSES/APP-STORE-EXCEPTION.md
 pragma Singleton
 import QtQuick
 
@@ -22,7 +23,7 @@ ListModel {
     property bool hasFailedOrExpiredQueue: false
     function open(id) { openedIds = openedIds.concat([id]) }
     function pause(id) {}
-    function resume(id) {}
+    function resume(id) { queueCalls = queueCalls.concat([{ name: "resume", args: [id] }]) }
     function retryQueueItem(id) { queueCalls = queueCalls.concat([{ name: "retryQueueItem", args: [id] }]) }
     function send(device, urls) {}
     function sendHandoff(device, urls) {}

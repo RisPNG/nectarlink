@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Additional permission: LICENSES/APP-STORE-EXCEPTION.md
 //! New settings (#656): the options a recent release added, each with a
 //! **New** pill on its row and on its section in the Settings sidebar until
 //! the user has looked at that section.
@@ -59,6 +60,7 @@ pub const NEW: &[(&str, &str)] = &[
     ("notification-history", "storage"),
     ("bluetooth-link", "connection"),
     ("usb-debugging", "connection"),
+    ("adb-commands", "connection"),
     ("agent-send-folders", "agents"),
     ("api-notifications", "connection"),
     ("updates", "updates"),

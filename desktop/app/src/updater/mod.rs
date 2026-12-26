@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Additional permission: LICENSES/APP-STORE-EXCEPTION.md
 //! Installed copies check signed release feeds at startup and on a schedule unless disabled. A newer compatible package is verified against its SHA-256 before installation. Windows and user-owned Linux installs can update while idle.
 //!
 //! The app lives in Program Files, so installing needs administrator rights.
