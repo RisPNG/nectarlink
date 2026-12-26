@@ -190,7 +190,7 @@ const ALWAYS_SAVED_KEYS: [&str; 175] = [
     "windowMaximized",
     "windowWidth",
 ];
-const SAVED_WHEN_SET_KEYS: [&str; 36] = [
+const SAVED_WHEN_SET_KEYS: [&str; 37] = [
     "appsHideOff",
     "automationRules",
     "besideOptions",
