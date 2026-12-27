@@ -111,6 +111,32 @@ fn excluded_keys_are_never_exported() {
     }
 }
 
+// A page added since the file was made comes last, and the file's order stays.
+#[test]
+fn a_sidebar_order_from_before_a_page_was_added_is_kept() {
+    let current = Settings::default();
+    // As if each page were the newest one, so this holds for the next one too.
+    for newest in DEFAULT_RAIL_PAGES {
+        let order: Vec<&str> =
+            DEFAULT_RAIL_PAGES.iter().rev().filter(|page| *page != newest).copied().collect();
+        let imported = import(&file(serde_json::json!({ "railPages": order })), &current).unwrap();
+        assert!(imported.skipped.is_empty(), "{newest}: {:?}", imported.skipped);
+        assert_eq!(imported.applied, ["railPages"]);
+        let got = effective_rail_pages(&imported.settings.rail_pages);
+        assert_eq!(got[..order.len()], order[..]);
+        assert_eq!(got.last().unwrap(), newest);
+    }
+    // The order the pages had by themselves before the last one was added.
+    let before = &DEFAULT_RAIL_PAGES[..DEFAULT_RAIL_PAGES.len() - 1];
+    let imported = import(&file(serde_json::json!({ "railPages": before })), &current).unwrap();
+    assert!(imported.skipped.is_empty() && imported.settings.rail_pages.is_empty());
+    // One it doesn't know, or one twice, isn't an order.
+    for wrong in [serde_json::json!(["photos", "home"]), serde_json::json!(["photos", "photos"])] {
+        let imported = import(&file(serde_json::json!({ "railPages": wrong })), &current).unwrap();
+        assert_eq!(imported.skipped, [("railPages".to_owned(), Skip::Invalid)]);
+    }
+}
+
 // A file exported here and imported on a fresh install sets every exported
 // preference as it was, and nothing of that PC's own.
 #[test]
@@ -175,21 +201,43 @@ fn a_file_that_isnt_settings_is_refused_whole() {
     assert_eq!(import("{ \"format\": 1, ", &current).unwrap_err(), ImportError::NotJson);
     assert_eq!(import("[1, 2]", &current).unwrap_err(), ImportError::NotSettings);
     assert_eq!(import("{}", &current).unwrap_err(), ImportError::NotSettings);
-    assert_eq!(import("{\"settings\": {}}", &current).unwrap_err(), ImportError::NotSettings);
-    assert_eq!(
-        import("{\"format\": \"1\", \"settings\": {}}", &current).unwrap_err(),
-        ImportError::NotSettings
-    );
-    assert_eq!(import("{\"format\": 0, \"settings\": {}}", &current).unwrap_err(), ImportError::NotSettings);
-    assert_eq!(import("{\"format\": 1, \"settings\": []}", &current).unwrap_err(), ImportError::NotSettings);
+    let ours = serde_json::json!({ "format": 1, "app": "NectarLink", "settings": {} });
+    assert!(import(&ours.to_string(), &current).is_ok());
+    for (key, wrong) in [
+        ("format", serde_json::json!(null)),
+        ("format", serde_json::json!("1")),
+        ("format", serde_json::json!(0)),
+        ("app", serde_json::json!(null)),
+        ("app", serde_json::json!("Another app")),
+        ("settings", serde_json::json!([])),
+    ] {
+        let mut file = ours.clone();
+        file[key] = wrong;
+        assert_eq!(import(&file.to_string(), &current).unwrap_err(), ImportError::NotSettings, "{file}");
+    }
     // The app's own settings file isn't one either.
     let own = serde_json::to_string(&with_everything()).unwrap();
     assert_eq!(import(&own, &current).unwrap_err(), ImportError::NotSettings);
-    assert_eq!(
-        import(&format!("{{\"format\": {}, \"settings\": {{\"theme\": \"bloom\"}}}}", FORMAT + 1), &current)
-            .unwrap_err(),
-        ImportError::Newer
-    );
+    let mut newer = ours;
+    newer["format"] = (FORMAT + 1).into();
+    assert_eq!(import(&newer.to_string(), &current).unwrap_err(), ImportError::Newer);
+}
+
+// The phone app's file has the same form with other keys: it isn't taken for one that
+// changes nothing.
+#[test]
+fn a_phones_settings_are_refused() {
+    for format in [FORMAT, FORMAT + 1] {
+        let text = serde_json::json!({
+            "format": format,
+            "app": "NectarLink",
+            "device": "phone",
+            "version": "0.1.8",
+            "settings": { "look.theme": "dark" },
+        });
+        let refused = import(&text.to_string(), &Settings::default());
+        assert_eq!(refused.unwrap_err(), ImportError::FromPhone);
+    }
 }
 
 // Unknown, excluded and invalid keys are skipped and said; the rest applies,

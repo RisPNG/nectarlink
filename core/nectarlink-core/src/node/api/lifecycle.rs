@@ -236,6 +236,7 @@ impl Node {
             deck: Default::default(),
             mirror_stops: Mutex::new(HashMap::new()),
             outgoing_mirror_sessions: Mutex::new(HashMap::new()),
+            mirror_sends: Mutex::new(HashMap::new()),
             pc_mirror_sessions: Mutex::new(std::collections::HashSet::new()),
             pc_control_sessions: Mutex::new(std::collections::HashSet::new()),
             pc_views: Mutex::new(HashMap::new()),
@@ -294,6 +295,9 @@ impl Node {
                 config.downloads_dir.clone().unwrap_or_else(|| config.data_dir.join("received")),
             ),
             copied_on_from: config.copied_on_from.clone(),
+            picked_dirs: Mutex::new(
+                config.downloads_dir.iter().filter(|_| config.downloads_dir_picked).cloned().collect(),
+            ),
             incoming_targets: Mutex::new(HashMap::new()),
             pending_photo_fetches: Mutex::new(HashMap::new()),
             photo_reads: Default::default(),
@@ -521,6 +525,18 @@ impl Node {
     /// Where received files go from now on. Transfers already under way keep
     /// the folder they started with.
     pub fn set_downloads_dir(&self, dir: std::path::PathBuf) {
+        lock(&self.shared.picked_dirs).remove(&dir);
+        self.change_downloads_dir(dir);
+    }
+
+    /// [`Node::set_downloads_dir`] with a folder the user picked, which is never made
+    /// when it's gone ([`NodeConfig::downloads_dir_picked`]).
+    pub fn set_picked_downloads_dir(&self, dir: std::path::PathBuf) {
+        lock(&self.shared.picked_dirs).insert(dir.clone());
+        self.change_downloads_dir(dir);
+    }
+
+    fn change_downloads_dir(&self, dir: std::path::PathBuf) {
         let prev = {
             let mut guard = self.shared.downloads_dir.write().unwrap_or_else(|e| e.into_inner());
             if *guard == dir {
@@ -739,6 +755,16 @@ impl Node {
             return None;
         }
         self.shared.usb_nonces.allow(pc, nonce, std::time::Instant::now()).then(|| self.shared.id.to_string())
+    }
+
+    /// Phone: all it answers a PC's probe through adb with: [`Node::allow_usb_pairing`]'s
+    /// device ID, and this phone's signature on that PC's ID and `nonce`, which shows the PC
+    /// that the answer is this phone's own. Call it only where that may be called.
+    pub fn answer_adb_probe(&self, pc: &str, nonce: &str) -> Option<crate::AdbProbeAnswer> {
+        let phone = self.allow_usb_pairing(pc, nonce)?;
+        let pc: DeviceId = pc.parse().ok()?;
+        let signature = crate::usb::sign_probe(&self.shared.secret, &pc, nonce)?;
+        Some(crate::AdbProbeAnswer { phone, signature })
     }
 
     /// Phone: starts (once) the loopback listener the platform pipes each

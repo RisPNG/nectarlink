@@ -188,6 +188,11 @@
         <source>That command is too long.</source>
         <translation>Cette commande est trop longue.</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="30"/>
+        <source>The adb running on this PC is too old for this page. Update Android&apos;s platform-tools, then restart this PC.</source>
+        <translation>La version d&apos;adb en service sur ce PC est trop ancienne pour cette page. Mettez à jour les platform-tools d&apos;Android, puis redémarrez ce PC.</translation>
+    </message>
 </context>
 <context>
     <name>AdbPage</name>
@@ -20125,6 +20130,16 @@ Ce qu&apos;il vous faut
         <source>Windows needs the HEVC Video Extensions from the Microsoft Store to play this video here.</source>
         <translation>Windows a besoin des extensions vidéo HEVC du Microsoft Store pour lire cette vidéo ici.</translation>
     </message>
+    <message>
+        <location filename="../qml/components/PhotosVideo.qml" line="170"/>
+        <source>%1 is busy right now. Try again in a moment.</source>
+        <translation>%1 est occupé pour le moment. Réessayez dans un instant.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhotosVideo.qml" line="173"/>
+        <source>The graphics card was reset while this video played.</source>
+        <translation>La carte graphique a été réinitialisée pendant la lecture de cette vidéo.</translation>
+    </message>
 </context>
 <context>
     <name>PictureViewer</name>
@@ -20268,6 +20283,11 @@ Ce qu&apos;il vous faut
         <location filename="rust_strings.h" line="1095"/>
         <source>This isn&apos;t a NectarLink settings file.</source>
         <translation>Ce n&apos;est pas un fichier de paramètres NectarLink.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1091"/>
+        <source>These are a phone&apos;s settings. Export a file from a PC instead.</source>
+        <translation>Ce sont les paramètres d&apos;un téléphone. Exportez plutôt un fichier depuis un PC.</translation>
     </message>
 </context>
 <context>

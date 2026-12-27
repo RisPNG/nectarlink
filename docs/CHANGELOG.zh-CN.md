@@ -101,6 +101,8 @@ missing.
   可限定 AI 智能体能使用的设备
 - Hide pages from the sidebar
   可在侧边栏中隐藏页面
+- Choose the folder for received files on the phone
+  可在手机上选择收到的文件的保存文件夹，也支持 SD 卡
 - Reduce motion inside NectarLink
   可单独为 NectarLink 减弱动态效果
 - Hide the tray icon
@@ -200,6 +202,8 @@ missing.
   需要 Android 系统授权共享屏幕时，手机会明确说明
 - The Shelf opens with less work
   优化 Shelf 的加载方式，打开时更省资源
+- The Shelf reopens faster on Windows
+  在 Windows 上再次打开 Shelf 时更快
 - Synced folders can be checked every 5 seconds
   同步文件夹可设为每 5 秒检查一次
 - After Wake, the phone says when the PC may be waiting for sign-in
@@ -263,12 +267,20 @@ missing.
 
 ### Fixed
 
+- Chinese one-time codes work without a space after the label
+  中文短信和通知中，数字紧跟“验证码”或“验证码为”时也能识别
 - A copied picture is sent to each device once
   复制的图片只会向每台设备发送一次，不再在设备间来回循环
+- A picture copied on a Mac goes to your other devices
+  在 Mac 上复制的图片现在也会发送到你的其他设备
 - Show in folder and Open folder use the File Explorer window that already shows the folder
   “在文件夹中显示”和“打开文件夹”会使用已打开该文件夹的资源管理器窗口，不再重复打开新窗口
 - A rare crash of the PC app while it draws its icons
   修复电脑端绘制图标时的偶发崩溃
+- The PC app no longer keeps a CPU core busy on some Windows PCs
+  修复在部分 Windows 电脑上持续占满一个 CPU 核心的问题
+- Home's picture of your phone has the phone's own shape
+  首页上的手机图片现在与手机的真实形状一致
 - On Linux, NectarLink no longer crashes now and then as it starts
   在 Linux 上启动时不再偶尔崩溃
 - The animation that moves Home's cards no longer loses its values
@@ -565,6 +577,8 @@ missing.
   修复部分手机的通知无法传到电脑的问题
 - Control PC's touchpad no longer stops moving the pointer until the phone app restarts
   修复“控制电脑”的触控板失灵、需重启应用才能恢复的问题
+- Line breaks in text you paste into Control PC's typing field reach the PC
+  粘贴到“控制电脑”输入框的多行文字会在电脑上正确换行
 - The phone can move the PC's pointer again when every window is closed
   关闭所有窗口后，手机可以重新移动电脑的光标
 - The PC app no longer crashes on Windows when a file picker opens a second time
@@ -709,3 +723,5 @@ missing.
   重新配对已连接的电脑后不再显示为离线
 - A pairing that fails says why
   配对失败时会显示正确的原因
+- Another program can no longer cut NectarLink off from the desktop on Linux
+  在 Linux 上，其他程序不再能让 NectarLink 与桌面断开连接

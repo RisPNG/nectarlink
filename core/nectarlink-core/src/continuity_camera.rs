@@ -385,10 +385,12 @@ async fn take_result(
 
     let downloads_dir = shared.downloads_dir();
     let name = safe_name.clone();
-    let (saved, data) =
-        tokio::task::spawn_blocking(move || (save_capture(&downloads_dir, &name, &data), data))
-            .await
-            .map_err(|_| (ErrorCode::Internal, "can't save continuity camera capture"))?;
+    let saves = shared.clone();
+    let (saved, data) = tokio::task::spawn_blocking(move || {
+        (save_capture(&saves.folder_to_save_in(downloads_dir), &name, &data), data)
+    })
+    .await
+    .map_err(|_| (ErrorCode::Internal, "can't save continuity camera capture"))?;
     let saved_path = match saved {
         Ok(dest) => Some(dest),
         Err(e) => {
@@ -437,8 +439,9 @@ fn save_capture(dir: &std::path::Path, name: &str, data: &[u8]) -> std::io::Resu
     use std::io::Write;
     let _saving = crate::transfer::saving();
     std::fs::create_dir_all(dir)?;
-    let dest = crate::transfer::unique_path(dir, name);
-    let mut file = std::fs::OpenOptions::new().write(true).create_new(true).open(&dest)?;
+    let (dest, mut file) = crate::transfer::at_free_name(dir, name, |dest| {
+        std::fs::OpenOptions::new().write(true).create_new(true).open(dest)
+    })?;
     if let Err(e) = file.write_all(data) {
         drop(file);
         let _ = std::fs::remove_file(&dest);

@@ -188,6 +188,11 @@
         <source>A phone hasn&apos;t allowed this PC yet. Unlock %1 and allow USB debugging when it asks.</source>
         <translation>Ada ponsel yang belum mengizinkan PC ini. Buka kunci %1 dan izinkan USB debugging saat diminta.</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="30"/>
+        <source>The adb running on this PC is too old for this page. Update Android&apos;s platform-tools, then restart this PC.</source>
+        <translation>adb yang berjalan di PC ini terlalu lama untuk halaman ini. Perbarui platform-tools Android, lalu mulai ulang PC ini.</translation>
+    </message>
 </context>
 <context>
     <name>AdbPage</name>
@@ -20324,6 +20329,16 @@ Kebutuhannya
         <source>The connection is too slow to play this video without breaks.</source>
         <translation>Koneksi terlalu lambat untuk memutar video ini tanpa jeda.</translation>
     </message>
+    <message>
+        <location filename="../qml/components/PhotosVideo.qml" line="170"/>
+        <source>%1 is busy right now. Try again in a moment.</source>
+        <translation>%1 sedang sibuk. Coba lagi sebentar lagi.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhotosVideo.qml" line="173"/>
+        <source>The graphics card was reset while this video played.</source>
+        <translation>Kartu grafis direset saat video ini diputar.</translation>
+    </message>
 </context>
 <context>
     <name>PictureViewer</name>
@@ -20467,6 +20482,11 @@ Kebutuhannya
         <location filename="rust_strings.h" line="1095"/>
         <source>This isn&apos;t a NectarLink settings file.</source>
         <translation>Ini bukan berkas pengaturan NectarLink.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1091"/>
+        <source>These are a phone&apos;s settings. Export a file from a PC instead.</source>
+        <translation>Ini pengaturan ponsel. Ekspor berkas dari PC saja.</translation>
     </message>
 </context>
 <context>

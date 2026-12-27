@@ -19,7 +19,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Arc, LazyLock, Mutex, MutexGuard,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
     time::{Duration, Instant, SystemTime},
 };
@@ -88,6 +88,8 @@ struct Run {
 #[derive(Default)]
 struct Phone {
     run: Option<Arc<Run>>,
+    /// Which command the output and `last` are of, counted over all phones; 0 for none.
+    number: u64,
     last: Last,
     output: Arc<Mutex<Output>>,
     /// The connection it proved itself over, and what adb last knew of it.
@@ -95,9 +97,24 @@ struct Phone {
     found: Option<AdbPhone>,
 }
 
+impl Phone {
+    /// `run` starts: what the one before it printed goes. Where its own output goes.
+    fn begin(&mut self, run: Arc<Run>) -> Arc<Mutex<Output>> {
+        static RUNS: AtomicU64 = AtomicU64::new(0);
+        self.run = Some(run);
+        self.number = RUNS.fetch_add(1, Ordering::Relaxed) + 1;
+        self.last = Last::Nothing;
+        lock(&self.output).clear();
+        self.output.clone()
+    }
+}
+
 /// What the page shows of a phone.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct View {
+    /// Another number for each command: one can start and end before the page looks, with
+    /// the same result as the one before it.
+    pub number: u64,
     pub running: bool,
     pub started: bool,
     pub last: Last,
@@ -224,10 +241,7 @@ fn start(phone: DeviceId, line: &str, by: By) -> Result<(), String> {
         if entry.run.is_some() {
             return Err(tr!("AdbCommands", "A command is already running on this phone. Stop it first."));
         }
-        entry.run = Some(run.clone());
-        entry.last = Last::Nothing;
-        lock(&entry.output).clear();
-        entry.output.clone()
+        entry.begin(run.clone())
     };
     changed();
     let working = run.clone();
@@ -262,30 +276,9 @@ fn ended(phone: DeviceId, run: &Arc<Run>, last: Last) {
 
 /// Finds the phone, has it prove itself, and runs `command` on it to its end.
 fn work(phone: DeviceId, command: &AdbCommand, run: &Arc<Run>, output: &Arc<Mutex<Output>>) -> Last {
-    let proved = match find(phone, &run.control) {
-        Some(AdbPhone::Ready(proved)) => proved,
-        Some(found) => return Last::Failed(status(Some(&found), &name_of(phone)).text),
-        None => return Last::Stopped,
-    };
-    let Some(adb) = nectarlink_core::locate_adb() else {
-        return Last::Failed(status(Some(&AdbPhone::NoServer), &name_of(phone)).text);
-    };
-    if let Err(why) = same_version(&adb, &proved) {
-        return Last::Failed(why);
-    }
-    if let Some(local) = &command.forward
-        && let Err(why) = may_forward(&proved, local)
-    {
-        return Last::Failed(why);
-    }
-    // Those took a moment: the connection it proved itself over is still there, or it proves
-    // itself over the one it has now.
-    let node = core_host::node();
-    let proved = match node.map(|node| block_on(node.adb_phone(phone, Some(&proved), false))) {
-        Some(AdbPhone::Ready(now)) => now,
-        gone => {
-            return Last::Failed(status(gone.as_ref().or(Some(&AdbPhone::NoServer)), &name_of(phone)).text);
-        }
+    let (adb, proved) = match ready(phone, command, &run.control) {
+        Ok(ready) => ready,
+        Err(last) => return last,
     };
     if run.control.is_stopped() {
         return Last::Stopped;
@@ -293,7 +286,7 @@ fn work(phone: DeviceId, command: &AdbCommand, run: &Arc<Run>, output: &Arc<Mute
     tracing::info!(peer = %phone.short(), by = ?run.by, wireless = proved.wireless, "running an adb command");
     run.started.store(true, Ordering::Release);
     changed();
-    let args = adb_command::full_args(proved.server, &proved.serial, command);
+    let args = adb_command::full_args(proved.server, proved.transport, command);
     let into = output.clone();
     // The page reads it on its own time, so a flood of output asks nothing of the window.
     match adb_command::run(&adb, &args, &folder(), &run.control, move |bytes| lock(&into).push(bytes)) {
@@ -306,27 +299,67 @@ fn work(phone: DeviceId, command: &AdbCommand, run: &Arc<Run>, output: &Arc<Mute
     }
 }
 
-/// What adb has of `phone` now, asked anew. `None` when it was stopped meanwhile.
-fn find(phone: DeviceId, control: &Control) -> Option<AdbPhone> {
-    if !core_host::adb_enabled() {
-        return Some(AdbPhone::Off);
-    }
-    let Some(node) = core_host::node() else { return Some(AdbPhone::NoServer) };
-    let ask = || {
-        block_on(async {
-            tokio::select! {
-                found = node.adb_phone(phone, None, true) => Some(found),
-                () = stopped(control) => None,
-            }
-        })
+/// All that comes before `command` runs: the adb to run it with, and the phone that proved
+/// itself. Else how it ended without running; a stop ends it at any point.
+fn ready(phone: DeviceId, command: &AdbCommand, control: &Control) -> Result<(PathBuf, ProvedAdb), Last> {
+    let or_why = |found: AdbPhone| match found {
+        AdbPhone::Ready(proved) => Ok(proved),
+        found => Err(Last::Failed(status(Some(&found), &name_of(phone)).text)),
     };
-    let mut found = ask()?;
+    let proved = or_why(find(phone, control)?)?;
+    let Some(adb) = nectarlink_core::locate_adb() else {
+        return Err(Last::Failed(status(Some(&AdbPhone::NoServer), &name_of(phone)).text));
+    };
+    same_version(&adb, &proved, control)?;
+    if let Some(local) = &command.forward {
+        may_forward(&proved, local, control)?;
+    }
+    // Those took a moment: the connection it proved itself over is still there, or it proves
+    // itself over the one it has now.
+    let now = match core_host::node() {
+        Some(node) => unless_stopped(control, node.adb_phone(phone, Some(&proved), false))?,
+        None => AdbPhone::NoServer,
+    };
+    Ok((adb, or_why(now)?))
+}
+
+/// What adb has of `phone` now, asked anew.
+fn find(phone: DeviceId, control: &Control) -> Result<AdbPhone, Last> {
+    if !core_host::adb_enabled() {
+        return Ok(AdbPhone::Off);
+    }
+    let Some(node) = core_host::node() else { return Ok(AdbPhone::NoServer) };
+    let mut found = unless_stopped(control, node.adb_phone(phone, None, true))?;
     if found == AdbPhone::NoServer && nectarlink_core::locate_adb().is_some() {
-        nectarlink_core::start_adb_server(nectarlink_core::configured_adb_server());
-        found = ask()?;
+        aside(control, || nectarlink_core::start_adb_server(nectarlink_core::configured_adb_server()))?;
+        found = unless_stopped(control, node.adb_phone(phone, None, true))?;
     }
     keep_found(phone, &found);
-    Some(found)
+    Ok(found)
+}
+
+/// What `asking` gives, or [`Last::Stopped`] as soon as the command is stopped.
+fn unless_stopped<T>(control: &Control, asking: impl Future<Output = T>) -> Result<T, Last> {
+    block_on(async {
+        tokio::select! {
+            biased;
+            () = stopped(control) => Err(Last::Stopped),
+            answer = asking => Ok(answer),
+        }
+    })
+}
+
+/// The same for a `job` that blocks: a thread of its own does it, and ends by itself after a
+/// stop. `None` when this PC couldn't start one.
+fn aside<T: Send + 'static>(
+    control: &Control,
+    job: impl FnOnce() -> T + Send + 'static,
+) -> Result<Option<T>, Last> {
+    let (done, answer) = tokio::sync::oneshot::channel();
+    nectarlink_core::threads::spawn("adb-check", move || {
+        let _ = done.send(job());
+    });
+    unless_stopped(control, async { answer.await.ok() })
 }
 
 async fn stopped(control: &Control) {
@@ -338,7 +371,7 @@ async fn stopped(control: &Control) {
 /// Whether the program at `adb` is of the version of the server it would talk to. Of
 /// another one, it would stop that server and start its own, under every other program
 /// that uses adb, and under NectarLink's cable connections.
-fn same_version(adb: &Path, phone: &ProvedAdb) -> Result<(), String> {
+fn same_version(adb: &Path, phone: &ProvedAdb, control: &Control) -> Result<(), Last> {
     /// The last program asked: its path, when it was changed, and its version.
     static ASKED: Mutex<Option<(PathBuf, Option<SystemTime>, u32)>> = Mutex::new(None);
     let changed = std::fs::metadata(adb).and_then(|m| m.modified()).ok();
@@ -346,37 +379,42 @@ fn same_version(adb: &Path, phone: &ProvedAdb) -> Result<(), String> {
     let program = match known {
         Some(version) => version,
         None => {
-            let version = nectarlink_adb::program_version(adb)
-                .ok_or_else(|| tr!("AdbCommands", "This PC couldn't run adb."))?;
+            let program = adb.to_owned();
+            let version = aside(control, move || nectarlink_adb::program_version(&program))?
+                .flatten()
+                .ok_or_else(|| Last::Failed(tr!("AdbCommands", "This PC couldn't run adb.")))?;
             *lock(&ASKED) = Some((adb.to_owned(), changed, version));
             version
         }
     };
-    let server = block_on(nectarlink_adb::server_version(phone.server))
-        .map_err(|_| tr!("AdbCommands", "adb isn't answering. Try again in a moment."))?;
+    let server = unless_stopped(control, nectarlink_adb::server_version(phone.server))?
+        .map_err(|_| Last::Failed(tr!("AdbCommands", "adb isn't answering. Try again in a moment.")))?;
     if program == server {
         return Ok(());
     }
-    Err(tr!(
+    Err(Last::Failed(tr!(
         "AdbCommands",
         "The adb running on this PC is another version than the one NectarLink found, and running this would \
          restart it. Close the other app that uses adb, or make both the same version."
-    ))
+    )))
 }
 
 /// Whether a forward on `local` leaves NectarLink's own and other devices' alone.
-fn may_forward(phone: &ProvedAdb, local: &str) -> Result<(), String> {
-    let node = core_host::node().ok_or_else(|| tr!("AdbCommands", "NectarLink isn't ready yet."))?;
-    match block_on(node.adb_forward_owner(phone, local)) {
-        Ok(None) => Ok(()),
+fn may_forward(phone: &ProvedAdb, local: &str, control: &Control) -> Result<(), Last> {
+    let Some(node) = core_host::node() else {
+        return Err(Last::Failed(tr!("AdbCommands", "NectarLink isn't ready yet.")));
+    };
+    let why = match unless_stopped(control, node.adb_forward_owner(phone, local))? {
+        Ok(None) => return Ok(()),
         Ok(Some(ForwardOwner::NectarLink)) => {
-            Err(tr!("AdbCommands", "NectarLink's own cable connection uses that port. Choose another."))
+            tr!("AdbCommands", "NectarLink's own cable connection uses that port. Choose another.")
         }
         Ok(Some(ForwardOwner::OtherDevice)) => {
-            Err(tr!("AdbCommands", "That port is forwarded to another device. Choose another."))
+            tr!("AdbCommands", "That port is forwarded to another device. Choose another.")
         }
-        Err(_) => Err(tr!("AdbCommands", "adb isn't answering. Try again in a moment.")),
-    }
+        Err(_) => tr!("AdbCommands", "adb isn't answering. Try again in a moment."),
+    };
+    Err(Last::Failed(why))
 }
 
 /// Where a file goes that's pulled without saying where: Downloads, else the home folder.
@@ -431,6 +469,7 @@ pub fn on_event(event: &NodeEvent) {
 
 pub fn view(phone: &DeviceId) -> View {
     lock(&PHONES).get(phone).map_or_else(View::default, |phone| View {
+        number: phone.number,
         running: phone.run.is_some(),
         started: phone.run.as_ref().is_some_and(|run| run.started.load(Ordering::Acquire)),
         last: phone.last.clone(),
@@ -544,6 +583,11 @@ fn status(found: Option<&AdbPhone>, name: &str) -> Status {
             "AdbCommands",
             "NectarLink on %1 is too old to show adb which phone it is. Update it.",
             name
+        )),
+        Some(AdbPhone::OldAdb) => todo(tr!(
+            "AdbCommands",
+            "The adb running on this PC is too old for this page. Update Android's platform-tools, then \
+             restart this PC."
         )),
         Some(AdbPhone::Offline) => todo(tr!(
             "AdbCommands",
@@ -716,6 +760,51 @@ mod tests {
         }
     }
 
+    /// Two commands that each ended before the page looked, with the same result: the page
+    /// hears of the second too, and reads its output.
+    #[test]
+    fn a_command_as_fast_as_the_last_one_still_looks_different() {
+        let phone = DeviceId([0xAD; 32]);
+        let finish = || {
+            let run =
+                Arc::new(Run { control: Control::default(), by: By::Page, started: AtomicBool::new(false) });
+            lock(&PHONES).entry(phone).or_default().begin(run.clone());
+            ended(phone, &run, Last::Exit(Some(0)));
+            view(&phone)
+        };
+        let (first, second) = (finish(), finish());
+        lock(&PHONES).remove(&phone);
+        assert_eq!((first.running, &first.last), (second.running, &second.last));
+        assert_ne!(first, second);
+    }
+
+    /// adb, or a phone, can take many seconds to answer what comes before a command.
+    #[test]
+    fn stop_ends_a_check_that_still_waits_for_its_answer() {
+        let stop_soon = || {
+            let control = Arc::new(Control::default());
+            let stopping = control.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(100));
+                stopping.stop();
+            });
+            control
+        };
+        assert_eq!(unless_stopped(&stop_soon(), std::future::pending::<()>()), Err(Last::Stopped));
+        let (finish, blocked) = std::sync::mpsc::channel::<()>();
+        let job = move || {
+            let _ = blocked.recv();
+        };
+        assert_eq!(aside(&stop_soon(), job), Err(Last::Stopped));
+        drop(finish);
+
+        // Stopped before it's asked, nothing is; without a stop, the answer comes back.
+        let stopped = Control::default();
+        stopped.stop();
+        assert_eq!(unless_stopped(&stopped, async { panic!("asked") }), Err::<(), _>(Last::Stopped));
+        assert_eq!(aside(&Control::default(), || 7), Ok(Some(7)));
+    }
+
     #[test]
     fn a_saved_command_never_shows_in_a_log() {
         let saved = SavedAdbCommand {
@@ -737,6 +826,7 @@ mod tests {
             AdbPhone::NoPermissions,
             AdbPhone::NoAnswer,
             AdbPhone::OlderApp,
+            AdbPhone::OldAdb,
             AdbPhone::Offline,
             AdbPhone::WirelessRefused,
             AdbPhone::NotThere,

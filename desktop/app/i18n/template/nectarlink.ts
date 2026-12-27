@@ -188,6 +188,11 @@
         <source>NectarLink&apos;s own cable connection uses that port. Choose another.</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <location filename="../rust_strings.h" line="30"/>
+        <source>The adb running on this PC is too old for this page. Update Android&apos;s platform-tools, then restart this PC.</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>AdbPage</name>
@@ -18079,6 +18084,16 @@ What it needs
         <source>This PC can&apos;t decode this video&apos;s format. Another player may.</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <location filename="../../qml/components/PhotosVideo.qml" line="173"/>
+        <source>The graphics card was reset while this video played.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../qml/components/PhotosVideo.qml" line="170"/>
+        <source>%1 is busy right now. Try again in a moment.</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>PictureViewer</name>
@@ -18221,6 +18236,11 @@ What it needs
     <message>
         <location filename="../rust_strings.h" line="1095"/>
         <source>This isn&apos;t a NectarLink settings file.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../rust_strings.h" line="1091"/>
+        <source>These are a phone&apos;s settings. Export a file from a PC instead.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

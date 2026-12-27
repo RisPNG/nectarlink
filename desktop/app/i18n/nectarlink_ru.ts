@@ -188,6 +188,11 @@
         <source>This PC has no adb yet. Install on a phone, in Settings, gets it.</source>
         <translation>На этом ПК пока нет adb. Его загрузит раздел настроек «Установить на телефон».</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="30"/>
+        <source>The adb running on this PC is too old for this page. Update Android&apos;s platform-tools, then restart this PC.</source>
+        <translation>adb, работающий на этом ПК, слишком старый для этой страницы. Обновите platform-tools Android и перезагрузите этот ПК.</translation>
+    </message>
 </context>
 <context>
     <name>AdbPage</name>
@@ -20543,6 +20548,16 @@ What it needs
         <source>This video changed on the phone while it played.</source>
         <translation>Это видео изменилось на телефоне во время воспроизведения.</translation>
     </message>
+    <message>
+        <location filename="../qml/components/PhotosVideo.qml" line="170"/>
+        <source>%1 is busy right now. Try again in a moment.</source>
+        <translation>%1 сейчас занят. Повторите попытку чуть позже.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhotosVideo.qml" line="173"/>
+        <source>The graphics card was reset while this video played.</source>
+        <translation>Видеокарта была сброшена во время воспроизведения этого видео.</translation>
+    </message>
 </context>
 <context>
     <name>PictureViewer</name>
@@ -20686,6 +20701,11 @@ What it needs
         <location filename="rust_strings.h" line="1095"/>
         <source>This isn&apos;t a NectarLink settings file.</source>
         <translation>Это не файл настроек NectarLink.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1091"/>
+        <source>These are a phone&apos;s settings. Export a file from a PC instead.</source>
+        <translation>Это настройки телефона. Экспортируйте файл с компьютера.</translation>
     </message>
 </context>
 <context>

@@ -188,6 +188,11 @@
         <source>%1 isn&apos;t run here: it changes which phones adb is connected to, or how.</source>
         <translation>%1 burada çalıştırılmaz: adb&apos;nin hangi telefonlara, nasıl bağlı olduğunu değiştirir.</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="30"/>
+        <source>The adb running on this PC is too old for this page. Update Android&apos;s platform-tools, then restart this PC.</source>
+        <translation>Bu bilgisayarda çalışan adb bu sayfa için çok eski. Android&apos;in platform-tools paketini güncelleyin, sonra bu bilgisayarı yeniden başlatın.</translation>
+    </message>
 </context>
 <context>
     <name>AdbPage</name>
@@ -20436,6 +20441,16 @@ Neler gerekir
         <source>This PC can&apos;t decode this video&apos;s format. Another player may.</source>
         <translation>Bu bilgisayar bu videonun biçimini çözemiyor. Başka bir oynatıcı çözebilir.</translation>
     </message>
+    <message>
+        <location filename="../qml/components/PhotosVideo.qml" line="170"/>
+        <source>%1 is busy right now. Try again in a moment.</source>
+        <translation>%1 şu anda meşgul. Birazdan yeniden deneyin.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhotosVideo.qml" line="173"/>
+        <source>The graphics card was reset while this video played.</source>
+        <translation>Bu video oynatılırken ekran kartı sıfırlandı.</translation>
+    </message>
 </context>
 <context>
     <name>PictureViewer</name>
@@ -20579,6 +20594,11 @@ Neler gerekir
         <location filename="rust_strings.h" line="1095"/>
         <source>This isn&apos;t a NectarLink settings file.</source>
         <translation>Bu bir NectarLink ayar dosyası değil.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1091"/>
+        <source>These are a phone&apos;s settings. Export a file from a PC instead.</source>
+        <translation>Bunlar bir telefonun ayarları. Bunun yerine bir PC&apos;den dosya dışa aktar.</translation>
     </message>
 </context>
 <context>

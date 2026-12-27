@@ -2,8 +2,10 @@
 // Additional permission: LICENSES/APP-STORE-EXCEPTION.md
 package app.nectarlink.android.core
 
+import android.content.ComponentCallbacks
 import android.content.Context
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.service.notification.NotificationListenerService
@@ -52,6 +54,8 @@ import app.nectarlink.android.ui.settings.DeviceAccess
 import app.nectarlink.android.webcam.WebcamRequests
 import app.nectarlink.android.webcam.WebcamService
 import app.nectarlink.services.client.NectarlinkServiceContract
+import app.nectarlink.core.AdbProbeAnswer
+import app.nectarlink.core.DeviceInfo
 import app.nectarlink.core.FfiQueueStatus
 import app.nectarlink.core.Event
 import app.nectarlink.core.EventListener
@@ -365,6 +369,7 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
     @Volatile private var runScope: CoroutineScope? = null
     @Volatile private var networkChange: Job? = null
     private val lifecycleMutex = Mutex()
+    private val receiveFolderMutex = Mutex()
     private val startGuard = StartGuard()
     @Volatile private var activeStartSeq = 0
     private val wakeTimers = java.util.concurrent.ConcurrentHashMap<String, Job>()
@@ -658,6 +663,7 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
                 usbOnly = initialUsbOnly,
                 downloadsDir = receivedInto.absolutePath,
                 copiedOnFrom = ReceivedFiles.cached(context).absolutePath,
+                downloadsDirPicked = ReceivedFiles.isPicked(context, receivedInto),
                 usbPort = 53319u.toUShort(),
             )
             val started = try {
@@ -802,6 +808,7 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
                         .onFailure { Log.w(TAG, "can't send the new device name", it) }
                 }
             }
+            currentRunScope.launch(Dispatchers.IO) { tellScreenChanges(started, options.device) }
             currentRunScope.launch(Dispatchers.IO) {
                 _state
                     .map { s ->
@@ -954,6 +961,8 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
                     waitingScrolls.settle()
                     waitingLaser.settle()
                     waitingOutputVolumes.settle()
+                    triedOutputs.clear()
+                    triedMutes.clear()
                 }
                 startJob = null
                 runJob = null
@@ -1116,6 +1125,8 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
                     val storageAllFilesAccess = PhoneStorage.hasAllFilesAccess(context)
                     val storageSafFolders = PhoneStorage.safFolders(context).map { it.name }
                     if (!storageAllFilesAccess) storage.stopWatching()
+                    // The picked folder may have been removed, or be there again.
+                    if (app.nectarlink.android.files.ReceiveDestination.chosen(context) != null) refreshReceiveFolder()
                     val localNetwork = LocalNetwork.granted(context)
                     val closedOften = BackgroundAccess.oemGuideResId() != null &&
                         app.nectarlink.android.diag.Crashes.closedOften(context)
@@ -1427,6 +1438,7 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
                 if (event.link is Link.Online) {
                     wakeTimers.remove(event.id)?.cancel()
                     taskTimers.remove(event.id)?.cancel()
+                    followPcOutputsAgain(event.id)
                     // Maybe updated while away: it may take notes now.
                     timeline.chatMayWork(event.id)
                     transfers.retryWaitingRecordings(event.id)
@@ -2374,11 +2386,12 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
     /**
      * Hands the core a nonce the PC [pc] sent through adb
      * ([app.nectarlink.android.usb.AdbProbeProvider], which answers only the shell), so the
-     * USB tunnel that PC opens next may pair. Returns this phone's device ID, or null while
-     * the core isn't running: the PC asks only a phone that answered it.
+     * USB tunnel that PC opens next may pair. Returns this phone's device ID with its
+     * signature on the two, or null while the core isn't running: the PC asks only a phone
+     * that answered it.
      */
-    fun allowUsbPairing(pc: String, nonce: String): String? =
-        runCatching { node?.allowUsbPairing(pc, nonce) }
+    fun answerAdbProbe(pc: String, nonce: String): AdbProbeAnswer? =
+        runCatching { node?.answerAdbProbe(pc, nonce) }
             .onFailure { Log.w(TAG, "couldn't hand the core a USB nonce", it) }
             .getOrNull()
 
@@ -3678,14 +3691,19 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
     /** Makes [output], one of the PC's audio outputs, its default (`pc.audio.set { output }`). */
     fun setPcAudioOutput(id: String, output: String) {
         val before = _state.value.device(id)?.deckState?.outputDevices?.firstOrNull { it.isDefault }?.id
+        triedOutputs.begin(id, before)
         // Shown at once; the PC's next state confirms it.
         _state.update { it.withDefaultOutput(id, output) }
-        enqueueRemoteOp { node ->
+        // Nothing changed there, so the PC sends nothing: put back here.
+        fun putBack() {
+            triedOutputs.failed(id)?.let { had -> _state.update { it.withDefaultOutput(id, had) } }
+        }
+        val queued = enqueueRemoteOp { node ->
             try {
                 node.setPcAudioOutput(id, output)
+                triedOutputs.took(id, output)
             } catch (e: NectarlinkException) {
-                // Nothing changed there, so the PC sends nothing: put back here.
-                if (before != null) _state.update { it.withDefaultOutput(id, before) }
+                putBack()
                 val name = _state.value.nameOf(id).orEmpty()
                 when (e) {
                     is NectarlinkException.Offline -> Unit
@@ -3697,6 +3715,7 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
                 }
             }
         }
+        if (!queued) putBack()
     }
 
     private fun CoreState.withDefaultOutput(id: String, output: String): CoreState {
@@ -3715,6 +3734,10 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
     /** The PCs whose list of outputs is open here. */
     private val openPcOutputs = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
+    /** The default output and the mutes shown here before the PC took them. */
+    private val triedOutputs = TriedValues<String>()
+    private val triedMutes = TriedValues<Boolean>()
+
     /** Of the volumes of an output that wait, only the last is sent. */
     private val waitingOutputVolumes = WaitingUpdates<Int>()
 
@@ -3729,12 +3752,24 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
             openPcOutputs.remove(id)
             _pcOutputs.update { it - id }
         }
-        enqueueRemoteOp { node ->
-            try {
-                node.watchPcOutputs(id, on)
-            } catch (e: NectarlinkException) {
-                Log.d(TAG, "a PC's outputs aren't followed: ${e.javaClass.simpleName}")
-            }
+        enqueueRemoteOp { node -> askForPcOutputs(node, id, on) }
+    }
+
+    /**
+     * PC [id] has a new connection, and knows nothing of what was asked over the one before. When
+     * that one was replaced at once, the open list never saw the PC offline and doesn't ask itself.
+     */
+    private fun followPcOutputsAgain(id: String) {
+        if (id !in openPcOutputs) return
+        // It can be closed before this has its turn.
+        enqueueRemoteOp { node -> if (id in openPcOutputs) askForPcOutputs(node, id, true) }
+    }
+
+    private suspend fun askForPcOutputs(node: NectarlinkNode, id: String, on: Boolean) {
+        try {
+            node.watchPcOutputs(id, on)
+        } catch (e: NectarlinkException) {
+            Log.d(TAG, "a PC's outputs aren't followed: ${e.javaClass.simpleName}")
         }
     }
 
@@ -3751,11 +3786,17 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
 
     /** Mutes or unmutes [output], one of PC [id]'s [pcOutputs], and no other. */
     fun setPcOutputMuted(id: String, output: String, muted: Boolean) {
+        val key = "$id $output"
+        triedMutes.begin(key, _pcOutputs.value[id]?.firstOrNull { it.id == output }?.muted ?: !muted)
         // Shown at once; the PC's next list confirms it.
         showPcOutputMuted(id, output, muted)
-        enqueueRemoteOp { node ->
-            if (!sendPcOutput(id) { node.setPcOutput(id, output, null, muted) }) showPcOutputMuted(id, output, !muted)
+        fun putBack() {
+            triedMutes.failed(key)?.let { had -> showPcOutputMuted(id, output, had) }
         }
+        val queued = enqueueRemoteOp { node ->
+            if (sendPcOutput(id) { node.setPcOutput(id, output, null, muted) }) triedMutes.took(key, muted) else putBack()
+        }
+        if (!queued) putBack()
     }
 
     private fun showPcOutputMuted(id: String, output: String, muted: Boolean) = _pcOutputs.update { all ->
@@ -3777,6 +3818,38 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
     }
 
     // ---- Phone storage (File Explorer on PC) ----
+
+    /**
+     * Measures the phone's screen again when it changes (a foldable opens or closes) and tells
+     * the PCs when its shape isn't what [first], the details the core started with, said.
+     */
+    private suspend fun tellScreenChanges(node: NectarlinkNode, first: DeviceInfo) {
+        var told = first.screen
+        callbackFlow {
+            val callbacks = object : ComponentCallbacks {
+                override fun onConfigurationChanged(newConfig: Configuration) {
+                    trySend(Unit)
+                }
+
+                @Deprecated("Deprecated in Java")
+                override fun onLowMemory() = Unit
+            }
+            context.registerComponentCallbacks(callbacks)
+            awaitClose { context.unregisterComponentCallbacks(callbacks) }
+        }.collectLatest {
+            // The screen may still be turning.
+            delay(SCREEN_SETTLE_MS)
+            val screen = measureScreenShape(context) ?: return@collectLatest
+            if (told?.let { sameScreen(it, screen) } == true) return@collectLatest
+            runCatching {
+                // Opened or closed, it's the same device to the PCs, of the same kind.
+                node.updateDeviceInfo(
+                    deviceInfo(context, _state.value.activeMediaColor).copy(kind = first.kind, screen = screen),
+                )
+            }.onSuccess { told = screen }
+                .onFailure { Log.w(TAG, "can't send the new screen shape", it) }
+        }
+    }
 
     /**
      * Gives this phone a name of its own on the PCs it's paired with, or ""
@@ -3823,6 +3896,27 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
     fun addSafFolder(treeUri: Uri) {
         PhoneStorage.addSafFolder(context, treeUri)
         refreshNotificationAccess()
+    }
+
+    /** Saves received files in the folder [tree] from now on (#1773), or (`null`) in Download/Nectarlink. */
+    fun setReceiveFolder(tree: Uri?) {
+        app.nectarlink.android.files.ReceiveDestination.choose(context, tree)
+        refreshReceiveFolder()
+    }
+
+    /**
+     * Tells the core where received files go now. Transfers under way keep the
+     * folder they started with.
+     */
+    private fun refreshReceiveFolder() {
+        scope.launch(Dispatchers.IO) {
+            startJob?.join()
+            receiveFolderMutex.withLock {
+                val into = ReceivedFiles.receiveInto(context)
+                runCatching { node?.setDownloadsDir(into.absolutePath, picked = ReceivedFiles.isPicked(context, into)) }
+                    .onFailure { Log.i(TAG, "can't change the folder for received files: ${it.javaClass.name}") }
+            }
+        }
     }
 
     fun removeSafFolder(name: String) {
@@ -3965,6 +4059,8 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
         const val TASKS_AWAY_MS = 30 * 60_000L
         /** How often, at most, waking the screen checks the connections. */
         const val RECONNECT_CHECK_EVERY_MS = 30_000L
+        /** How long after the screen changed it is measured again. */
+        const val SCREEN_SETTLE_MS = 1_000L
         /** What a device that takes notes offers (`chat.messages` in the protocol). */
         const val CHAT_CAPABILITY = CapabilityIds.CHAT_MESSAGES
         /** What a PC that plays the phone's sound sent as Opus offers (#1043). */

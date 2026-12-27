@@ -81,7 +81,7 @@ internal object TransferNotifications {
         /** The first file, in an app the user picks. */
         OPEN_FILE,
 
-        /** Android's Downloads list. */
+        /** The folder they were saved in, or Android's Downloads list. */
         DOWNLOADS,
     }
 
@@ -227,8 +227,15 @@ internal object TransferNotifications {
      * (`openOnArrival`) opens by itself only with [openSharedFiles] on;
      * otherwise its notification has an Open button. Show in folder opens
      * where they are, in the file manager the user picked ([ReceivedFolder]).
+     * [into]: the picked folder they were meant for.
      */
-    fun received(context: Context, transfer: Transfer, files: List<ReceivedFiles.Published>, pcName: String) {
+    fun received(
+        context: Context,
+        transfer: Transfer,
+        files: List<ReceivedFiles.Published>,
+        pcName: String,
+        into: ReceiveDestination.Picked?,
+    ) {
         if (files.isEmpty()) return
         val first = files[0]
         val isHandoffDoc = isHandoffDocument(
@@ -253,7 +260,12 @@ internal object TransferNotifications {
         // except in the Play build (tapFor).
         val tapTo = tapFor(BuildConfig.PLAY, files.size, first.mime, allNamed = transfer.files.toInt() == transfer.names.size)
         val isApp = tapTo == Tap.INSTALL
-        val showFolder = ReceivedFolder.intent(context, ReceivedFolder.commonFolder(files.map { it.folder }))
+        val place = ReceivedFiles.placeOf(files) ?: first.place
+        val showFolder = ReceivedFolder.intent(
+            context,
+            ReceivedFolder.commonFolder(files.filter { it.place == place }.map { it.folder }),
+            place,
+        )
         val open = when (tapTo) {
             Tap.INSTALL ->
                 Intent(Intent.ACTION_VIEW).setDataAndType(first.uri, first.mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -268,12 +280,15 @@ internal object TransferNotifications {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val from = context.setApart(pcName).ifEmpty { context.getString(R.string.your_pc) }
-        val text = if (isApp) {
+        val tellFellBack = files.any { it.fellBack } && ReceiveDestination.tellNow(context, into)
+        val text = if (tellFellBack) {
+            context.getString(R.string.transfer_folder_unreachable)
+        } else if (isApp) {
             context.getString(R.string.transfer_app_received_from, from)
         } else if (isHandoffDoc) {
             context.getString(R.string.handoff_doc_received_from, from)
         } else {
-            context.getString(R.string.transfer_received_from, from)
+            context.getString(R.string.transfer_received_from, from, context.setApart(place.label))
         }
         val builder = NotificationCompat.Builder(context, CHANNEL_RECEIVED)
             .setSmallIcon(R.drawable.ic_notification)
@@ -281,6 +296,7 @@ internal object TransferNotifications {
             .setContentText(text)
             .setContentIntent(tap)
             .setAutoCancel(true)
+        if (tellFellBack) builder.setStyle(NotificationCompat.BigTextStyle().bigText(text))
         if (isHandoffDoc) {
             builder.addAction(0, context.getString(R.string.clip_action_open), tap)
         }

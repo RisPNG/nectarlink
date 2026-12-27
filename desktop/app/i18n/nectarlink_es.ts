@@ -188,6 +188,11 @@
         <source>A command is already running on this phone. Stop it first.</source>
         <translation>Ya se está ejecutando un comando en este teléfono. Detenlo primero.</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="30"/>
+        <source>The adb running on this PC is too old for this page. Update Android&apos;s platform-tools, then restart this PC.</source>
+        <translation>El adb que funciona en este PC es demasiado antiguo para esta página. Actualiza platform-tools de Android y reinicia este PC.</translation>
+    </message>
 </context>
 <context>
     <name>AdbPage</name>
@@ -20474,6 +20479,16 @@ Qué necesitas
         <source>The connection is too slow to play this video without breaks.</source>
         <translation>La conexión es demasiado lenta para reproducir este vídeo sin pausas.</translation>
     </message>
+    <message>
+        <location filename="../qml/components/PhotosVideo.qml" line="173"/>
+        <source>The graphics card was reset while this video played.</source>
+        <translation>La tarjeta gráfica se reinició mientras se reproducía este vídeo.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhotosVideo.qml" line="170"/>
+        <source>%1 is busy right now. Try again in a moment.</source>
+        <translation>%1 está ocupado ahora mismo. Inténtalo de nuevo en un momento.</translation>
+    </message>
 </context>
 <context>
     <name>PictureViewer</name>
@@ -20617,6 +20632,11 @@ Qué necesitas
         <location filename="rust_strings.h" line="1095"/>
         <source>This isn&apos;t a NectarLink settings file.</source>
         <translation>Este no es un archivo de ajustes de NectarLink.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1091"/>
+        <source>These are a phone&apos;s settings. Export a file from a PC instead.</source>
+        <translation>Estos son los ajustes de un teléfono. Exporta un archivo desde un PC.</translation>
     </message>
 </context>
 <context>

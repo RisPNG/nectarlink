@@ -188,6 +188,11 @@
         <source>adb commands are for Android phones.</source>
         <translation>Lệnh adb dành cho điện thoại Android.</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="30"/>
+        <source>The adb running on this PC is too old for this page. Update Android&apos;s platform-tools, then restart this PC.</source>
+        <translation>adb đang chạy trên PC này quá cũ đối với trang này. Hãy cập nhật platform-tools của Android rồi khởi động lại PC này.</translation>
+    </message>
 </context>
 <context>
     <name>AdbPage</name>
@@ -20405,6 +20410,16 @@ Nó cần gì
         <source>%1 isn&apos;t connected any more.</source>
         <translation>%1 không còn kết nối.</translation>
     </message>
+    <message>
+        <location filename="../qml/components/PhotosVideo.qml" line="173"/>
+        <source>The graphics card was reset while this video played.</source>
+        <translation>Card đồ họa đã bị đặt lại khi video này đang phát.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhotosVideo.qml" line="170"/>
+        <source>%1 is busy right now. Try again in a moment.</source>
+        <translation>%1 đang bận. Hãy thử lại sau giây lát.</translation>
+    </message>
 </context>
 <context>
     <name>PictureViewer</name>
@@ -20548,6 +20563,11 @@ Nó cần gì
         <location filename="rust_strings.h" line="1095"/>
         <source>This isn&apos;t a NectarLink settings file.</source>
         <translation>Đây không phải tệp cài đặt NectarLink.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1091"/>
+        <source>These are a phone&apos;s settings. Export a file from a PC instead.</source>
+        <translation>Đây là cài đặt của điện thoại. Hãy xuất tệp từ PC.</translation>
     </message>
 </context>
 <context>

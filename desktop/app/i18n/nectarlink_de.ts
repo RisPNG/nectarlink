@@ -188,6 +188,11 @@
         <source>Wireless debugging is on, but adb on this PC isn&apos;t paired with %1. Pair them once with adb pair in a terminal, or use a cable.</source>
         <translation>Kabelloses Debugging ist an, aber adb auf diesem PC ist nicht mit %1 gekoppelt. Kopple sie einmal mit adb pair in einem Terminal oder nimm ein Kabel.</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="30"/>
+        <source>The adb running on this PC is too old for this page. Update Android&apos;s platform-tools, then restart this PC.</source>
+        <translation>Das adb, das auf diesem PC läuft, ist zu alt für diese Seite. Aktualisiere die platform-tools von Android und starte dann diesen PC neu.</translation>
+    </message>
 </context>
 <context>
     <name>AdbPage</name>
@@ -20509,6 +20514,16 @@ Voraussetzungen
         <source>This PC can&apos;t decode this video&apos;s format. Another player may.</source>
         <translation>Dieser PC kann das Format dieses Videos nicht dekodieren. Ein anderer Player vielleicht schon.</translation>
     </message>
+    <message>
+        <location filename="../qml/components/PhotosVideo.qml" line="173"/>
+        <source>The graphics card was reset while this video played.</source>
+        <translation>Die Grafikkarte wurde zurückgesetzt, während dieses Video lief.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhotosVideo.qml" line="170"/>
+        <source>%1 is busy right now. Try again in a moment.</source>
+        <translation>%1 ist gerade beschäftigt. Versuche es gleich noch einmal.</translation>
+    </message>
 </context>
 <context>
     <name>PictureViewer</name>
@@ -20652,6 +20667,11 @@ Voraussetzungen
         <location filename="rust_strings.h" line="1095"/>
         <source>This isn&apos;t a NectarLink settings file.</source>
         <translation>Das ist keine NectarLink-Einstellungsdatei.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1091"/>
+        <source>These are a phone&apos;s settings. Export a file from a PC instead.</source>
+        <translation>Das sind die Einstellungen eines Telefons. Exportiere stattdessen eine Datei auf einem PC.</translation>
     </message>
 </context>
 <context>

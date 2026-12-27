@@ -41,7 +41,7 @@ fn main() -> ExitCode {
 
 // ---- The stand-in ----
 
-/// What it does is the command after `-H <ip> -P <port> -s <serial>`.
+/// What it does is the command after `-H <ip> -P <port> -t <number>`.
 fn adb(args: &[String]) -> ExitCode {
     let command: Vec<&str> = args[6..].iter().map(String::as_str).collect();
     match command[..] {
@@ -98,7 +98,7 @@ const SERVER: &str = "127.0.0.1:5037";
 
 fn args_for(line: &str) -> Vec<String> {
     let command = parse(line, cfg!(windows)).unwrap_or_else(|e| panic!("{line}: {e:?}"));
-    full_args(SERVER.parse().unwrap(), "PIXEL9", &command)
+    full_args(SERVER.parse().unwrap(), 12, &command)
 }
 
 /// Runs `args` and returns how it ended, with all it printed.
@@ -171,6 +171,23 @@ fn beats(file: &Path) -> bool {
     std::fs::read_to_string(file).unwrap_or_default() != before
 }
 
+/// Whether something writes to `file`, given time: a busy machine can hold it up for longer
+/// than [`beats`] looks.
+fn starts_to_beat(file: &Path) -> bool {
+    let until = Instant::now() + Duration::from_secs(20);
+    let read = || std::fs::read_to_string(file).ok().filter(|n| !n.is_empty());
+    let mut first = None;
+    while Instant::now() < until {
+        match (&first, read()) {
+            (None, n) => first = n,
+            (Some(before), Some(now)) if *before != now => return true,
+            _ => {}
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    false
+}
+
 fn stop_ends_it_and_what_it_started() {
     let dir = tempfile::tempdir().unwrap();
     let file = beat_file(dir.path());
@@ -182,7 +199,7 @@ fn stop_ends_it_and_what_it_started() {
             while !file.exists() && Instant::now() < until {
                 std::thread::sleep(Duration::from_millis(5));
             }
-            let ran = beats(&file);
+            let ran = starts_to_beat(&file);
             control.stop();
             (ran, Instant::now())
         })

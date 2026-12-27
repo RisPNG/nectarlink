@@ -406,6 +406,10 @@ pub(crate) struct Shared {
     /// each with the generation token of its newest start so an older stream
     /// closing cannot clear a replacement share.
     pub(crate) outgoing_mirror_sessions: Mutex<HashMap<(DeviceId, u32), u64>>,
+    /// How many screen and sound streams are open to each peer now
+    /// (`crate::mirror::open`). Unlike a mirroring that was asked for, one of these
+    /// always ends, so only they keep a link from resting (`session/rest.rs`).
+    pub(crate) mirror_sends: Mutex<HashMap<DeviceId, usize>>,
     /// Peers granted one-time reverse-mirror consent for the current session.
     pub(crate) pc_mirror_sessions: Mutex<std::collections::HashSet<DeviceId>>,
     /// PCs allowed to use this PC's mouse and keyboard while they view its
@@ -533,6 +537,9 @@ pub(crate) struct Shared {
     downloads_dir: std::sync::RwLock<std::path::PathBuf>,
     /// [`NodeConfig::copied_on_from`].
     pub(crate) copied_on_from: Option<std::path::PathBuf>,
+    /// The folders of this run that the user picked for received files, never made
+    /// when they're gone ([`Shared::folder_to_save_in`]).
+    picked_dirs: Mutex<std::collections::HashSet<std::path::PathBuf>>,
     /// Remembered save and staging folders for in-flight or paused incoming
     /// transfers (keyed by `(peer, offer_id)`), plus per-transfer destination overrides.
     pub(crate) incoming_targets: Mutex<HashMap<(DeviceId, String), IncomingTarget>>,

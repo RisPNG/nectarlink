@@ -12,7 +12,10 @@
 //! state rather than a choice. Every key the settings file has is in one of
 //! the two lists (a test checks), so a new setting needs a decision.
 //!
-//! Importing checks the file as a whole (JSON, `format`, a `settings`
+//! The phone app's file has the same form, and `"device": "phone"`; its keys
+//! are its own, so neither app takes the other's.
+//!
+//! Importing checks the file as a whole (JSON, `format`, `app`, a `settings`
 //! object) and then each key: unknown and excluded keys are skipped, and so
 //! is a value of the wrong type, one the settings wouldn't keep as given, or
 //! one the app would change or ignore ([`CHECKED_KEYS`]). Keys the settings
@@ -436,8 +439,11 @@ pub fn export(settings: &Settings, version: &str) -> String {
 pub enum ImportError {
     /// Not JSON.
     NotJson,
-    /// JSON, but not a settings file: no `format`, or no `settings` object.
+    /// JSON, but not a settings file: no `format`, not NectarLink's, or no
+    /// `settings` object.
     NotSettings,
+    /// The phone app's settings.
+    FromPhone,
     /// From a newer NectarLink, whose format this build doesn't know.
     Newer,
 }
@@ -517,6 +523,13 @@ fn kept_as_given(given: &Value, kept: Option<&Value>) -> bool {
     }
 }
 
+/// Whether the sidebar takes the order `given` as it is. A file from before a page was added
+/// doesn't name that page, which then comes after the ones it does.
+fn is_rail_order(given: &Value) -> bool {
+    serde_json::from_value::<Vec<String>>(given.clone())
+        .is_ok_and(|pages| super::effective_rail_pages(&pages).starts_with(&pages))
+}
+
 /// Reads a settings file's `text` for importing over `current`. The file is
 /// checked whole first; then each key is applied, or skipped and said why.
 /// What a file doesn't name stays as it is in `current`.
@@ -524,8 +537,11 @@ pub fn import(text: &str, current: &Settings) -> Result<Imported, ImportError> {
     let file: Value = serde_json::from_str(text).map_err(|_| ImportError::NotJson)?;
     let file = file.as_object().ok_or(ImportError::NotSettings)?;
     let format = file.get("format").and_then(Value::as_u64).ok_or(ImportError::NotSettings)?;
-    if format == 0 {
+    if format == 0 || file.get("app").and_then(Value::as_str) != Some("NectarLink") {
         return Err(ImportError::NotSettings);
+    }
+    if file.get("device").and_then(Value::as_str) == Some("phone") {
+        return Err(ImportError::FromPhone);
     }
     if format > FORMAT {
         return Err(ImportError::Newer);
@@ -573,8 +589,9 @@ pub fn import(text: &str, current: &Settings) -> Result<Imported, ImportError> {
         let mut wrong: Vec<&str> = candidates
             .iter()
             .filter(|(key, value)| {
-                !kept_as_given(value, kept.get(key.as_str()))
-                    || (CHECKED_KEYS.contains(&key.as_str()) && !app_takes(key, &read))
+                let taken = kept_as_given(value, kept.get(key.as_str()))
+                    || (key.as_str() == "railPages" && is_rail_order(value));
+                !taken || (CHECKED_KEYS.contains(&key.as_str()) && !app_takes(key, &read))
             })
             .map(|(key, _)| key.as_str())
             .collect();

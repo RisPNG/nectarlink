@@ -188,6 +188,11 @@
         <source>That command is too long.</source>
         <translation>این دستور بیش از حد طولانی است.</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="30"/>
+        <source>The adb running on this PC is too old for this page. Update Android&apos;s platform-tools, then restart this PC.</source>
+        <translation>نسخه adb در حال اجرا روی این کامپیوتر برای این صفحه خیلی قدیمی است. platform-tools اندروید را به‌روز کنید و بعد این کامپیوتر را از نو راه بیندازید.</translation>
+    </message>
 </context>
 <context>
     <name>AdbPage</name>
@@ -18382,6 +18387,16 @@ What it needs
         <source>This video changed on the phone while it played.</source>
         <translation>این ویدیو هنگام پخش روی گوشی تغییر کرد.</translation>
     </message>
+    <message>
+        <location filename="../qml/components/PhotosVideo.qml" line="173"/>
+        <source>The graphics card was reset while this video played.</source>
+        <translation>کارت گرافیک هنگام پخش این ویدیو بازنشانی شد.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhotosVideo.qml" line="170"/>
+        <source>%1 is busy right now. Try again in a moment.</source>
+        <translation>%1 الان مشغول است. کمی بعد دوباره امتحان کنید.</translation>
+    </message>
 </context>
 <context>
     <name>PictureViewer</name>
@@ -18525,6 +18540,11 @@ What it needs
         <location filename="rust_strings.h" line="1095"/>
         <source>This isn&apos;t a NectarLink settings file.</source>
         <translation>این فایل تنظیمات NectarLink نیست.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1091"/>
+        <source>These are a phone&apos;s settings. Export a file from a PC instead.</source>
+        <translation>این‌ها تنظیمات یک گوشی است. به‌جای آن، از یک کامپیوتر فایل خروجی بگیرید.</translation>
     </message>
 </context>
 <context>

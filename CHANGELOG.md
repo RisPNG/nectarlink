@@ -151,6 +151,10 @@ change things that need a step from you, and its notes say so.
   Command Palette and links. **Home** and **Settings** always stay. Thanks to
   [@jed84](https://github.com/jed84) for the idea
   ([#1608](https://github.com/thtbee/nectarlink/issues/1608)).
+- **Choose the folder for received files on the phone,** also on an SD card. **Settings › Files and photos ›
+  Save received files in** opens Android's folder picker. If the folder can't be used, files go to
+  `Download/Nectarlink` and the phone tells you. Thanks to [@jed84](https://github.com/jed84) for asking
+  ([#1773](https://github.com/thtbee/nectarlink/issues/1773)).
 - **Reduce motion inside NectarLink.** **Settings › Appearance › Reduce motion** has **System**,
   **On** and **Off**. **System** keeps following Windows, macOS or your Linux desktop, and on KDE
   Plasma it now follows **Animation speed** too, when set to **Instant** or slowed down. **On** and
@@ -371,7 +375,8 @@ change things that need a step from you, and its notes say so.
 - **Run adb commands on the phone you picked, from the PC.** Turn on **adb commands** in **Settings ›
   Connection**, and a page in the sidebar runs what you'd type after `adb`, over a cable or Wireless
   debugging, with live output, **Stop** and commands you can save. NectarLink adds the phone itself, once
-  the phone has shown it's the right one. A saved command can also be a rule's action. Off by default, and
+  the phone has shown it's the right one, which takes this version on the phone too. A saved command can
+  also be a rule's action. Off by default, and
   only from the PC: not from a phone, an AI agent or the Deck. Thanks to
   [@s-shahriar](https://github.com/s-shahriar) for the idea
   ([#1733](https://github.com/thtbee/nectarlink/issues/1733)).
@@ -406,6 +411,9 @@ change things that need a step from you, and its notes say so.
   uses the phone ([#1420](https://github.com/thtbee/nectarlink/issues/1420)).
 - **The Shelf opens with less work:** it builds only the clips near the screen. Thanks to
   [@jed84](https://github.com/jed84) for asking
+  ([#1391](https://github.com/thtbee/nectarlink/issues/1391)).
+- **The Shelf reopens faster on Windows:** for half an hour after you close it, its window is kept ready,
+  hidden and without your clips. Thanks to [@jed84](https://github.com/jed84) for measuring it
   ([#1391](https://github.com/thtbee/nectarlink/issues/1391)).
 - **Synced folders can be checked every 5 seconds.** It uses more of the phone's battery, and slows down
   for big folders and on battery saver. Thanks to [@liuyixin0302](https://github.com/liuyixin0302) for
@@ -471,15 +479,31 @@ change things that need a step from you, and its notes say so.
 
 ### Fixed
 
+- **Chinese one-time codes work without a space after the label.** NectarLink now recognises digits
+  directly after labels such as 验证码 and 验证码为 in messages and notifications. Thanks to
+  [@h897105167](https://github.com/h897105167) for finding and fixing it
+  ([#1787](https://github.com/thtbee/nectarlink/issues/1787), [#1788](https://github.com/thtbee/nectarlink/pull/1788)).
 - **A copied picture is sent to each device once.** One picture could go round between a PC, a Mac and a phone,
   again and again, when another app put it back on the clipboard as a copy of its own. NectarLink now knows a
   picture by what it shows, also as a bitmap, a JPEG or smaller. Thanks to
   [@herman925](https://github.com/herman925) for the report
   ([#1765](https://github.com/thtbee/nectarlink/issues/1765)).
+- **A picture copied on a Mac goes to your other devices.** Only text did. Screenshots and pictures from a browser
+  or Preview are sent as a PNG, also with **Send clipboard**, and you can paste one into a conversation. A copied
+  file's icon isn't sent. Thanks to [@herman925](https://github.com/herman925) for the report
+  ([#1786](https://github.com/thtbee/nectarlink/issues/1786)).
 - **Show in folder and Open folder use the File Explorer window that already shows the folder.** Each click
   opened another one. Thanks to [@UnnamedPeople-Chin](https://github.com/UnnamedPeople-Chin)
   ([#1759](https://github.com/thtbee/nectarlink/pull/1759), [#1758](https://github.com/thtbee/nectarlink/issues/1758)).
 - **A rare crash of the PC app while it draws its icons** ([#1755](https://github.com/thtbee/nectarlink/issues/1755)).
+- **The PC app no longer keeps a CPU core busy on some Windows PCs,** seen on Windows 11 26H2 with AdGuard's network
+  filter on. Windows' answer about a network connection was dropped and asked for again without end, and the PC
+  didn't hear devices looking for it on the network. Thanks to [@15759928829](https://github.com/15759928829) for
+  finding and fixing it ([#1778](https://github.com/thtbee/nectarlink/issues/1778),
+  [#1779](https://github.com/thtbee/nectarlink/pull/1779)).
+- **Home's picture of your phone has the phone's own shape.** It could be too wide and miss the camera, because the
+  phone sometimes sent the shape of a window instead of its screen's. The phone also tells the PC when its screen
+  changes, as when a foldable opens.
 - **On Linux, NectarLink no longer crashes now and then as it starts.** It gave Qt its options while other parts of
   the app were already reading theirs. They're now set before anything else runs.
 - **The animation that moves Home's cards no longer loses its values.** In our tests on a busy PC, Qt often
@@ -515,7 +539,8 @@ change things that need a step from you, and its notes say so.
   woke it up. While nothing runs between the two on your local network, it's now about every 50
   seconds, and everything you send still goes out at once. A phone sleeps better, unless something on the PC
   waits for it to disconnect, such as a **When phone disconnects** rule or **Disconnect alerts**: then the
-  PC goes on checking every 5 seconds. Update both the PC and the phone. Thanks to
+  PC goes on checking every 5 seconds. A chat's notification no longer makes the PC read the phone's
+  texts and calls again either. Update both the PC and the phone. Thanks to
   [@Neubulae](https://github.com/Neubulae) for the measurements
   ([#1729](https://github.com/thtbee/nectarlink/issues/1729)).
 - **A PC no longer stays out of reach after a network change on Windows.** When Windows was slow to
@@ -813,6 +838,9 @@ change things that need a step from you, and its notes say so.
   moved a finger on it while NectarLink was stopping or starting on the phone, that movement was
   never sent, and every one after it waited behind it. Sticks on the Gamepad could stop the same way
   ([#1631](https://github.com/thtbee/nectarlink/issues/1631)).
+- **Line breaks in text you paste into Control PC's typing field reach the PC,** as Enter. The lines ran
+  together there before, and Backspaces after that deleted too much. The same goes for a real keyboard's
+  Enter in that field.
 - **The phone can move the PC's pointer again when every window is closed.** A program running as
   administrator without a window could hold the focus, and Windows then ignored the phone. NectarLink now
   takes the focus back from it, within about a third of a second. Thanks to [@wsjohncai](https://github.com/wsjohncai) for reporting and
@@ -1136,6 +1164,10 @@ change things that need a step from you, and its notes say so.
 - **A PC you pair again while it's connected no longer shows as offline** on the phone.
 - **A pairing that fails says why.** When you said the codes don't match, the other device could say the
   pairing was cancelled, and after a few minutes the reason on screen could change to an expired code.
+- **Another program can no longer cut NectarLink off from the desktop on Linux.** Where the system uses
+  dbus-broker, one unusual D-Bus message was enough, and media keys, portals, Bluetooth and sleep notices could stop
+  until a restart. This was a bug in the zbus library
+  ([RUSTSEC-2026-0724](https://rustsec.org/advisories/RUSTSEC-2026-0724)), which is updated.
 
 ## 0.1.7 (2026-12-14)
 

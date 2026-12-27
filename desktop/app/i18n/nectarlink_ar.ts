@@ -188,6 +188,11 @@
         <source>This PC has no adb yet. Install on a phone, in Settings, gets it.</source>
         <translation>لا يوجد adb على هذا الكمبيوتر بعد. يمكن تنزيله من «تثبيت على هاتف» في الإعدادات.</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="30"/>
+        <source>The adb running on this PC is too old for this page. Update Android&apos;s platform-tools, then restart this PC.</source>
+        <translation>إصدار adb العامل على هذا الكمبيوتر قديم جدًا لهذه الصفحة. حدّث platform-tools من Android، ثم أعد تشغيل هذا الكمبيوتر.</translation>
+    </message>
 </context>
 <context>
     <name>AdbPage</name>
@@ -20442,6 +20447,16 @@ What it needs
         <source>%1 is away from this PC. Its videos play again when it&apos;s near.</source>
         <translation>%1 بعيد عن هذا الكمبيوتر. ستعمل مقاطع الفيديو مجددًا عندما يقترب.</translation>
     </message>
+    <message>
+        <location filename="../qml/components/PhotosVideo.qml" line="173"/>
+        <source>The graphics card was reset while this video played.</source>
+        <translation>أُعيد ضبط بطاقة الرسومات أثناء تشغيل هذا الفيديو.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhotosVideo.qml" line="170"/>
+        <source>%1 is busy right now. Try again in a moment.</source>
+        <translation>%1 مشغول الآن. حاول مرة أخرى بعد قليل.</translation>
+    </message>
 </context>
 <context>
     <name>PictureViewer</name>
@@ -20585,6 +20600,11 @@ What it needs
         <location filename="rust_strings.h" line="1095"/>
         <source>This isn&apos;t a NectarLink settings file.</source>
         <translation>هذا ليس ملف إعدادات NectarLink.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1091"/>
+        <source>These are a phone&apos;s settings. Export a file from a PC instead.</source>
+        <translation>هذه إعدادات هاتف. صدّر ملفًا من كمبيوتر بدلًا من ذلك.</translation>
     </message>
 </context>
 <context>

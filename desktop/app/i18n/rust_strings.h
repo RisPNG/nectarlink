@@ -27,6 +27,7 @@ static const char *const nectarlink_rust_strings[] = {
     QT_TRANSLATE_NOOP("AdbCommands", "That command is too long."), // desktop/app/src/adb_commands.rs
     QT_TRANSLATE_NOOP("AdbCommands", "That port is forwarded to another device. Choose another."), // desktop/app/src/adb_commands.rs
     QT_TRANSLATE_NOOP("AdbCommands", "The adb running on this PC is another version than the one NectarLink found, and running this would restart it. Close the other app that uses adb, or make both the same version."), // desktop/app/src/adb_commands.rs
+    QT_TRANSLATE_NOOP("AdbCommands", "The adb running on this PC is too old for this page. Update Android's platform-tools, then restart this PC."), // desktop/app/src/adb_commands.rs
     QT_TRANSLATE_NOOP("AdbCommands", "The phone doesn't answer adb. Unplug it and plug it in again, or turn Wireless debugging off and on."), // desktop/app/src/adb_commands.rs
     QT_TRANSLATE_NOOP("AdbCommands", "This PC couldn't run adb."), // desktop/app/src/adb_commands.rs
     QT_TRANSLATE_NOOP("AdbCommands", "This PC couldn't start the command."), // desktop/app/src/adb_commands.rs
@@ -1091,6 +1092,7 @@ static const char *const nectarlink_rust_strings[] = {
     QT_TRANSLATE_NOOP("Prefs", "Settings imported."), // desktop/app/src/bridge/prefs/transfer.rs
     QT_TRANSLATE_NOOP("Prefs", "Settings saved to a file."), // desktop/app/src/bridge/prefs/transfer.rs
     QT_TRANSLATE_NOOP("Prefs", "That isn't a folder on this PC. Choose a folder on one of its drives."), // desktop/app/src/bridge/prefs/folders.rs
+    QT_TRANSLATE_NOOP("Prefs", "These are a phone's settings. Export a file from a PC instead."), // desktop/app/src/bridge/prefs/transfer.rs
     QT_TRANSLATE_NOOP("Prefs", "These settings are from a newer NectarLink. Update NectarLink to import them."), // desktop/app/src/bridge/prefs/transfer.rs
     QT_TRANSLATE_NOOP("Prefs", "This isn't a NectarLink settings file."), // desktop/app/src/bridge/prefs/transfer.rs
     QT_TRANSLATE_NOOP("Recordings", "%1 markers"), // desktop/app/src/recordings/mod.rs

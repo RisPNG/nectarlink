@@ -188,6 +188,11 @@
         <source>%1 isn&apos;t a command this page runs.</source>
         <translation>%1 はこのページで実行できるコマンドではありません。</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="30"/>
+        <source>The adb running on this PC is too old for this page. Update Android&apos;s platform-tools, then restart this PC.</source>
+        <translation>この PC で動いている adb は古く、このページでは使えません。Android の platform-tools を更新してから、この PC を再起動してください。</translation>
+    </message>
 </context>
 <context>
     <name>AdbPage</name>
@@ -20396,6 +20401,16 @@ Windows のあらゆるアプリからスマートフォンのカメラを起動
         <source>The connection is too slow to play this video without breaks.</source>
         <translation>接続が遅いため、この動画は途切れずに再生できません。</translation>
     </message>
+    <message>
+        <location filename="../qml/components/PhotosVideo.qml" line="173"/>
+        <source>The graphics card was reset while this video played.</source>
+        <translation>この動画の再生中にグラフィックカードがリセットされました。</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhotosVideo.qml" line="170"/>
+        <source>%1 is busy right now. Try again in a moment.</source>
+        <translation>%1 は今ほかの処理をしています。少し待ってからやり直してください。</translation>
+    </message>
 </context>
 <context>
     <name>PictureViewer</name>
@@ -20539,6 +20554,11 @@ Windows のあらゆるアプリからスマートフォンのカメラを起動
         <location filename="rust_strings.h" line="1095"/>
         <source>This isn&apos;t a NectarLink settings file.</source>
         <translation>これは NectarLink の設定ファイルではありません。</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1091"/>
+        <source>These are a phone&apos;s settings. Export a file from a PC instead.</source>
+        <translation>これはスマートフォンの設定です。代わりに PC で書き出したファイルを使ってください。</translation>
     </message>
 </context>
 <context>

@@ -25,19 +25,26 @@ pub(crate) mod slow;
 
 /// Why a video can't be played, or not on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-// Only Windows says which decoder is missing, and only a Mac has them all.
+// Only Windows says which decoder is missing and that the card went, and only a Mac has them all.
 #[cfg_attr(not(windows), allow(dead_code))]
 pub(crate) enum Failure {
     /// The phone isn't connected any more.
     Offline,
+    /// The phone is connected over Bluetooth only, which doesn't carry videos.
+    NoNetwork,
     /// The phone is away from this PC, and gives its photos only near it.
     Away,
     /// Photos or files are off for this PC on the phone.
     Denied,
+    /// The phone still has too many reads open for this PC, also after a few more tries.
+    Busy,
     /// The video is gone from the phone.
     Missing,
     /// It changed on the phone while it played.
     Changed,
+    /// The graphics card that decoded it was reset or went away. Opened again, it plays on that
+    /// card, another one, or the processor.
+    CardLost,
     /// This PC has no decoder for its format.
     NoDecoder,
     /// Windows has none for HEVC: an extension from its Store.
@@ -53,10 +60,13 @@ impl Failure {
     fn word(self) -> &'static str {
         match self {
             Failure::Offline => "offline",
+            Failure::NoNetwork => "network",
             Failure::Away => "away",
             Failure::Denied => "denied",
+            Failure::Busy => "busy",
             Failure::Missing => "missing",
             Failure::Changed => "changed",
+            Failure::CardLost => "card",
             Failure::NoDecoder => "decoder",
             Failure::NoHevc => "hevc",
             Failure::CantPlay | Failure::Closed => "format",
@@ -69,8 +79,24 @@ impl From<Error> for Failure {
         match e {
             Error::PhoneAway => Failure::Away,
             Error::Denied | Error::NotPaired | Error::Unsupported => Failure::Denied,
+            Error::Busy => Failure::Busy,
             Error::NotFound => Failure::Missing,
             _ => Failure::Offline,
+        }
+    }
+}
+
+impl Failure {
+    /// Why a part didn't come from a phone, which may be on Bluetooth by now: a read is refused
+    /// there as by a phone that doesn't offer it, and one that was on its way when the network
+    /// went is cut short.
+    fn of(error: Error, on_bluetooth: impl FnOnce() -> bool) -> Self {
+        let unsupported = matches!(error, Error::Unsupported);
+        let failure = Failure::from(error);
+        if (unsupported || failure == Failure::Offline) && on_bluetooth() {
+            Failure::NoNetwork
+        } else {
+            failure
         }
     }
 }
@@ -129,8 +155,8 @@ pub(crate) struct View {
     pub stream: String,
     /// "opening", "waiting", "playing", "paused", "ended", "failed", or "".
     pub phase: &'static str,
-    /// Why it failed: "offline", "away", "denied", "missing", "changed",
-    /// "decoder", "hevc" or "format".
+    /// Why it failed: "offline", "network", "away", "denied", "busy", "missing",
+    /// "changed", "card", "decoder", "hevc" or "format".
     pub problem: &'static str,
     pub slow: bool,
     pub position_ms: f64,
@@ -300,8 +326,21 @@ pub(crate) fn toggle() {
     changed();
 }
 
-/// Pauses it, if it plays.
+/// Pauses it for good: one a call paused doesn't play on after the call either.
 pub(crate) fn pause() {
+    let mut state = lock();
+    if let Some(open) = &mut state.open {
+        open.paused_for_call = false;
+    }
+    if state.open.as_ref().is_some_and(|open| open.playing) {
+        state.set_playing(false);
+        drop(state);
+        changed();
+    }
+}
+
+/// A trigger-action rule pauses PC media: what a call paused before plays on after it.
+pub(crate) fn pause_for_rule() {
     let mut state = lock();
     if state.open.as_ref().is_some_and(|open| open.playing) {
         state.set_playing(false);
@@ -450,11 +489,28 @@ mod tests {
         for (error, word) in [
             (Error::PhoneAway, "away"),
             (Error::Denied, "denied"),
+            (Error::Busy, "busy"),
             (Error::NotFound, "missing"),
             (Error::Offline, "offline"),
             (Error::Timeout, "offline"),
         ] {
-            assert_eq!(Failure::from(error).word(), word);
+            assert_eq!(Failure::of(error, || false).word(), word);
+        }
+        assert_eq!(Failure::of(Error::Unsupported, || false).word(), "denied");
+    }
+
+    #[test]
+    fn on_bluetooth_a_video_needs_a_network_unless_the_phone_said_why_not() {
+        for (error, word) in [
+            (Error::Unsupported, "network"),
+            (Error::Offline, "network"),
+            (Error::Timeout, "network"),
+            (Error::Denied, "denied"),
+            (Error::PhoneAway, "away"),
+            (Error::Busy, "busy"),
+            (Error::NotFound, "missing"),
+        ] {
+            assert_eq!(Failure::of(error, || true).word(), word);
         }
     }
 
@@ -463,6 +519,7 @@ mod tests {
         // Each of these finds nothing open.
         toggle();
         pause();
+        pause_for_rule();
         pause_for_call();
         resume_after_call();
         seek(f64::NAN);
@@ -500,6 +557,23 @@ mod tests {
         pause_for_call();
         toggle();
         pause();
+        resume_after_call();
+        assert_eq!(super::view().phase, "paused");
+        assert_eq!(take(), ["play", "pause", "play", "pause"]);
+        // Its page left, or opened in the default player, during the call: it stays paused.
+        toggle();
+        pause_for_call();
+        pause();
+        resume_after_call();
+        assert_eq!(super::view().phase, "paused");
+        assert_eq!(take(), ["play", "pause"]);
+        // A rule's pause during the call changes nothing about that, as with other players.
+        toggle();
+        pause_for_call();
+        pause_for_rule();
+        resume_after_call();
+        assert_eq!(super::view().phase, "playing");
+        pause_for_rule();
         resume_after_call();
         assert_eq!(super::view().phase, "paused");
         assert_eq!(take(), ["play", "pause", "play", "pause"]);

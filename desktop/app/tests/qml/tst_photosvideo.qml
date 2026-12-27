@@ -168,13 +168,14 @@ Item {
             const text = findChild(video, "videoProblemText")
             const retry = findChild(video, "videoRetry"), other = findChild(video, "videoElsewhere")
             const seen = {}
-            for (const problem of ["offline", "away", "denied", "missing", "changed", "decoder", "hevc", "format"]) {
+            for (const problem of ["offline", "network", "away", "denied", "busy", "missing", "changed", "card", "decoder", "hevc", "format"]) {
                 VideoPlayer.phase = "failed"
                 VideoPlayer.problem = problem
                 verify(text.text.length > 0 && !seen[text.text], problem)
                 seen[text.text] = true
                 verify(!(retry.visible && other.visible))
                 compare(problem === "missing", !retry.visible && !other.visible, problem)
+                compare(["offline", "network", "away", "denied", "busy", "changed", "card"].indexOf(problem) >= 0, retry.visible, problem)
             }
             VideoPlayer.problem = "offline"
             VideoPlayer.asked = []
@@ -227,6 +228,17 @@ Item {
             page.viewerIndex = -1
             verify(!page.videoFullscreen)
             tryCompare(root.Window.window, "active", true)
+        }
+
+        function test_another_page_in_front_ends_full_screen() {
+            play()
+            page.videoFullscreen = true
+            page.active = false
+            verify(!page.videoFullscreen)
+            compare(VideoPlayer.phase, "paused")
+            page.active = true
+            verify(!page.videoFullscreen, "back in Photos it's in the viewer")
+            verify(page.videoStarted)
         }
     }
 }

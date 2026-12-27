@@ -188,6 +188,11 @@
         <source>Type a command, such as shell getprop.</source>
         <translation>Введіть команду, наприклад shell getprop.</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="30"/>
+        <source>The adb running on this PC is too old for this page. Update Android&apos;s platform-tools, then restart this PC.</source>
+        <translation>adb, що працює на цьому ПК, застарий для цієї сторінки. Оновіть platform-tools Android і перезавантажте цей ПК.</translation>
+    </message>
 </context>
 <context>
     <name>AdbPage</name>
@@ -20462,6 +20467,16 @@ What it needs
         <source>This video isn&apos;t on the phone any more.</source>
         <translation>Цього відео більше немає на телефоні.</translation>
     </message>
+    <message>
+        <location filename="../qml/components/PhotosVideo.qml" line="170"/>
+        <source>%1 is busy right now. Try again in a moment.</source>
+        <translation>%1 зараз зайнятий. Спробуйте ще раз за мить.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhotosVideo.qml" line="173"/>
+        <source>The graphics card was reset while this video played.</source>
+        <translation>Відеокарту було скинуто під час відтворення цього відео.</translation>
+    </message>
 </context>
 <context>
     <name>PictureViewer</name>
@@ -20605,6 +20620,11 @@ What it needs
         <location filename="rust_strings.h" line="1095"/>
         <source>This isn&apos;t a NectarLink settings file.</source>
         <translation>Це не файл налаштувань NectarLink.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1091"/>
+        <source>These are a phone&apos;s settings. Export a file from a PC instead.</source>
+        <translation>Це налаштування телефона. Експортуйте файл із комп&apos;ютера.</translation>
     </message>
 </context>
 <context>

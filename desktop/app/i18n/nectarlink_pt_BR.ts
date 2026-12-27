@@ -188,6 +188,11 @@
         <source>That command is too long.</source>
         <translation>Esse comando é longo demais.</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="30"/>
+        <source>The adb running on this PC is too old for this page. Update Android&apos;s platform-tools, then restart this PC.</source>
+        <translation>O adb em execução neste PC é antigo demais para esta página. Atualize o platform-tools do Android e depois reinicie este PC.</translation>
+    </message>
 </context>
 <context>
     <name>AdbPage</name>
@@ -20486,6 +20491,16 @@ O que precisa
         <source>The connection is too slow to play this video without breaks.</source>
         <translation>A conexão está lenta demais para reproduzir este vídeo sem pausas.</translation>
     </message>
+    <message>
+        <location filename="../qml/components/PhotosVideo.qml" line="173"/>
+        <source>The graphics card was reset while this video played.</source>
+        <translation>A placa de vídeo foi redefinida durante a reprodução deste vídeo.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhotosVideo.qml" line="170"/>
+        <source>%1 is busy right now. Try again in a moment.</source>
+        <translation>%1 está ocupado agora. Tente de novo daqui a pouco.</translation>
+    </message>
 </context>
 <context>
     <name>PictureViewer</name>
@@ -20629,6 +20644,11 @@ O que precisa
         <location filename="rust_strings.h" line="1095"/>
         <source>This isn&apos;t a NectarLink settings file.</source>
         <translation>Este não é um arquivo de configurações do NectarLink.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1091"/>
+        <source>These are a phone&apos;s settings. Export a file from a PC instead.</source>
+        <translation>Estas são as configurações de um celular. Exporte um arquivo de um PC.</translation>
     </message>
 </context>
 <context>

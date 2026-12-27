@@ -188,6 +188,11 @@
         <source>NectarLink on %1 is too old to show adb which phone it is. Update it.</source>
         <translation>%1 上的 NectarLink 版本太旧，无法向 adb 表明是哪台手机。请更新。</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="30"/>
+        <source>The adb running on this PC is too old for this page. Update Android&apos;s platform-tools, then restart this PC.</source>
+        <translation>这台电脑上正在运行的 adb 版本太旧，无法用于此页面。请更新 Android 的 platform-tools，然后重启这台电脑。</translation>
+    </message>
 </context>
 <context>
     <name>AdbPage</name>
@@ -20440,6 +20445,16 @@ What it needs
         <source>This video can&apos;t be played here. Another player may play it.</source>
         <translation>无法在此播放此视频。其他播放器或许可以播放。</translation>
     </message>
+    <message>
+        <location filename="../qml/components/PhotosVideo.qml" line="173"/>
+        <source>The graphics card was reset while this video played.</source>
+        <translation>播放此视频时，显卡被重置了。</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhotosVideo.qml" line="170"/>
+        <source>%1 is busy right now. Try again in a moment.</source>
+        <translation>%1 现在正忙。请稍后再试。</translation>
+    </message>
 </context>
 <context>
     <name>PictureViewer</name>
@@ -20583,6 +20598,11 @@ What it needs
         <location filename="rust_strings.h" line="1095"/>
         <source>This isn&apos;t a NectarLink settings file.</source>
         <translation>这不是 NectarLink 设置文件。</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1091"/>
+        <source>These are a phone&apos;s settings. Export a file from a PC instead.</source>
+        <translation>这是手机的设置。请改为从电脑导出文件。</translation>
     </message>
 </context>
 <context>

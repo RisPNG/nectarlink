@@ -188,6 +188,11 @@
         <source>adb doesn&apos;t see %1. In its Developer options, turn on USB debugging and plug it in, or turn on Wireless debugging.</source>
         <translation>adb 找不到 %1。請在手機的開發人員選項中開啟 USB 偵錯並接上傳輸線，或開啟無線偵錯。</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="30"/>
+        <source>The adb running on this PC is too old for this page. Update Android&apos;s platform-tools, then restart this PC.</source>
+        <translation>這台電腦上正在執行的 adb 版本太舊，無法用於此頁面。請更新 Android 的 platform-tools，然後重新啟動這台電腦。</translation>
+    </message>
 </context>
 <context>
     <name>AdbPage</name>
@@ -20440,6 +20445,16 @@ What it needs
         <source>%1 is away from this PC. Its videos play again when it&apos;s near.</source>
         <translation>%1 不在這台電腦附近。靠近後即可繼續播放其中的影片。</translation>
     </message>
+    <message>
+        <location filename="../qml/components/PhotosVideo.qml" line="173"/>
+        <source>The graphics card was reset while this video played.</source>
+        <translation>播放這部影片時，顯示卡被重設了。</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhotosVideo.qml" line="170"/>
+        <source>%1 is busy right now. Try again in a moment.</source>
+        <translation>%1 目前忙碌中。請稍後再試。</translation>
+    </message>
 </context>
 <context>
     <name>PictureViewer</name>
@@ -20583,6 +20598,11 @@ What it needs
         <location filename="rust_strings.h" line="1095"/>
         <source>This isn&apos;t a NectarLink settings file.</source>
         <translation>這不是 NectarLink 設定檔。</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1091"/>
+        <source>These are a phone&apos;s settings. Export a file from a PC instead.</source>
+        <translation>這是手機的設定。請改為從電腦匯出檔案。</translation>
     </message>
 </context>
 <context>

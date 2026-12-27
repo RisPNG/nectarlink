@@ -188,6 +188,11 @@
         <source>Start with the command, not %1. NectarLink chooses the phone and the adb server itself.</source>
         <translation>Zacznij od polecenia, nie od %1. NectarLink sam wybiera telefon i serwer adb.</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="30"/>
+        <source>The adb running on this PC is too old for this page. Update Android&apos;s platform-tools, then restart this PC.</source>
+        <translation>adb działające na tym komputerze jest zbyt stare dla tej strony. Zaktualizuj platform-tools Androida, a potem uruchom ponownie ten komputer.</translation>
+    </message>
 </context>
 <context>
     <name>AdbPage</name>
@@ -20578,6 +20583,16 @@ Wymagania
         <source>%1 is away from this PC. Its videos play again when it&apos;s near.</source>
         <translation>%1 jest daleko od tego komputera. Jego filmy będzie można odtwarzać, gdy znów będzie w pobliżu.</translation>
     </message>
+    <message>
+        <location filename="../qml/components/PhotosVideo.qml" line="173"/>
+        <source>The graphics card was reset while this video played.</source>
+        <translation>Karta graficzna została zresetowana podczas odtwarzania tego filmu.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhotosVideo.qml" line="170"/>
+        <source>%1 is busy right now. Try again in a moment.</source>
+        <translation>%1 jest teraz zajęty. Spróbuj ponownie za chwilę.</translation>
+    </message>
 </context>
 <context>
     <name>PictureViewer</name>
@@ -20721,6 +20736,11 @@ Wymagania
         <location filename="rust_strings.h" line="1095"/>
         <source>This isn&apos;t a NectarLink settings file.</source>
         <translation>To nie jest plik ustawień NectarLink.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1091"/>
+        <source>These are a phone&apos;s settings. Export a file from a PC instead.</source>
+        <translation>To są ustawienia telefonu. Zamiast tego wyeksportuj plik z komputera.</translation>
     </message>
 </context>
 <context>

@@ -188,6 +188,11 @@
         <source>Type a command, such as shell getprop.</source>
         <translation>명령을 입력하세요. 예: shell getprop</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="30"/>
+        <source>The adb running on this PC is too old for this page. Update Android&apos;s platform-tools, then restart this PC.</source>
+        <translation>이 PC에서 실행 중인 adb가 너무 오래되어 이 페이지에서 사용할 수 없습니다. Android platform-tools를 업데이트한 다음 이 PC를 다시 시작하세요.</translation>
+    </message>
 </context>
 <context>
     <name>AdbPage</name>
@@ -20106,6 +20111,16 @@ What it needs
         <source>This PC can&apos;t decode this video&apos;s format. Another player may.</source>
         <translation>이 PC에서는 이 동영상 형식을 디코딩할 수 없습니다. 다른 플레이어에서는 재생될 수도 있습니다.</translation>
     </message>
+    <message>
+        <location filename="../qml/components/PhotosVideo.qml" line="170"/>
+        <source>%1 is busy right now. Try again in a moment.</source>
+        <translation>%1이(가) 지금 다른 작업을 하고 있습니다. 잠시 후 다시 시도하세요.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhotosVideo.qml" line="173"/>
+        <source>The graphics card was reset while this video played.</source>
+        <translation>이 동영상을 재생하는 동안 그래픽 카드가 재설정되었습니다.</translation>
+    </message>
 </context>
 <context>
     <name>PictureViewer</name>
@@ -20249,6 +20264,11 @@ What it needs
         <location filename="rust_strings.h" line="1095"/>
         <source>This isn&apos;t a NectarLink settings file.</source>
         <translation>NectarLink 설정 파일이 아닙니다.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1091"/>
+        <source>These are a phone&apos;s settings. Export a file from a PC instead.</source>
+        <translation>휴대폰의 설정입니다. 대신 PC에서 파일을 내보내세요.</translation>
     </message>
 </context>
 <context>
