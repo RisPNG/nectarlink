@@ -1869,6 +1869,7 @@ async fn a_link_rests_after_a_webcam_view_that_outlived_screen_sharing() {
         fps: 30,
         bitrate: 4_000_000,
         audio: false,
+        audio_routes: None,
         session: nectarlink_core::MIRROR_SCREEN,
         app: None,
         stay_awake: false,
