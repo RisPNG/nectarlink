@@ -190,6 +190,7 @@ class SoundCapture(
                 onStreamLost()
                 return false
             }
+            onSent()
         }
         return false
     }
