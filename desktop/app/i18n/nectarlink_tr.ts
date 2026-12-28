@@ -504,6 +504,16 @@
         <source>Send once</source>
         <translation>Bir kez gönder</translation>
     </message>
+    <message>
+        <location filename="../qml/components/AgentConfirmSheet.qml" line="135"/>
+        <source>Without a picture to show: %1. Deny it if you aren&apos;t sure which they are.</source>
+        <translation>Gösterilecek resmi olmayan: %1. Hangileri olduğundan emin değilseniz reddedin.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/AgentConfirmSheet.qml" line="84"/>
+        <source>Getting the pictures from the phone…</source>
+        <translation>Resimler telefondan alınıyor…</translation>
+    </message>
 </context>
 <context>
     <name>AgentLimits</name>
@@ -706,6 +716,21 @@
         <source>Shuts it down</source>
         <translation>Kapatır</translation>
     </message>
+    <message>
+        <location filename="../qml/components/AgentWords.qml" line="55"/>
+        <source>Replaces</source>
+        <translation>Değiştirir</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/AgentWords.qml" line="85"/>
+        <source>The file with that name, for good</source>
+        <translation>O addaki dosya, kalıcı olarak</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/AgentWords.qml" line="96"/>
+        <source>Moves them to the phone&apos;s trash</source>
+        <translation>Onları telefonun çöp kutusuna taşır</translation>
+    </message>
 </context>
 <context>
     <name>Agents</name>
@@ -793,6 +818,30 @@
     <message>
         <source>Your user folders couldn&apos;t be found.</source>
         <translation type="vanished">Kullanıcı klasörlerin bulunamadı.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="47"/>
+        <source>Allowed. It happens if %1 asks again soon.</source>
+        <translation>İzin verildi. %1 yakında yeniden isterse gerçekleşir.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="52"/>
+        <source>Presses %1</source>
+        <translation>%1 tuşuna basar</translation>
+    </message>
+    <message>
+        <source>%1 isn&apos;t waiting any more, so nothing was done. Ask it to try again.</source>
+        <translation type="vanished">%1 artık beklemiyor, bu yüzden hiçbir şey yapılmadı. Yeniden denemesini isteyin.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="61"/>
+        <source>Types text</source>
+        <translation>Metin yazar</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="51"/>
+        <source>Opens %1</source>
+        <translation>%1 açar</translation>
     </message>
 </context>
 <context>
@@ -1251,6 +1300,15 @@
         <source>Nothing yet.</source>
         <translation>Henüz bir şey yok.</translation>
     </message>
+    <message>
+        <source>allowed too late</source>
+        <translation type="vanished">çok geç izin verildi</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/AgentsSection.qml" line="106"/>
+        <source>allowed later</source>
+        <translation>sonradan izin verildi</translation>
+    </message>
 </context>
 <context>
     <name>App</name>
@@ -1557,6 +1615,31 @@
         <location filename="rust_strings.h" line="74"/>
         <source>It can use the mouse and keyboard too.</source>
         <translation>Fareyi ve klavyeyi de kullanabilir.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="64"/>
+        <source>%1 wants to be the microphone</source>
+        <translation>%1 mikrofon olmak istiyor</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="113"/>
+        <source>Switch</source>
+        <translation>Değiştir</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="69"/>
+        <source>Another phone is the microphone now. It stays the microphone until you switch.</source>
+        <translation>Şu anda mikrofon başka bir telefon ve siz değiştirene kadar öyle kalır.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="70"/>
+        <source>Another phone is the webcam now. It stays the webcam until you switch.</source>
+        <translation>Şu anda web kamerası başka bir telefon ve siz değiştirene kadar öyle kalır.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="65"/>
+        <source>%1 wants to be the webcam</source>
+        <translation>%1 web kamerası olmak istiyor</translation>
     </message>
 </context>
 <context>
@@ -2317,6 +2400,11 @@
     <message>
         <source>Triggered by %1</source>
         <translation type="vanished">Tetikleyen: %1</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="156"/>
+        <source>The rule &quot;%1&quot; ran a moment ago, so it didn&apos;t run again.</source>
+        <translation>&quot;%1&quot; kuralı az önce çalıştığı için yeniden çalışmadı.</translation>
     </message>
 </context>
 <context>
@@ -3956,6 +4044,11 @@
         <source>What you copied is marked private by its app, so it wasn&apos;t sent.</source>
         <translation>Kopyaladığınız içerik, uygulaması tarafından gizli olarak işaretlendiği için gönderilmedi.</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="220"/>
+        <source>That clip couldn&apos;t be deleted. Try again.</source>
+        <translation>Bu öğe silinemedi. Tekrar deneyin.</translation>
+    </message>
 </context>
 <context>
     <name>ClipboardExcludedAppsRow</name>
@@ -4432,14 +4525,12 @@
         <translation>%1 cihazındaki en yeni fotoğrafı veya ekran görüntüsünü aç</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="308"/>
         <source>Open voice recordings folder for %1</source>
-        <translation>%1 için ses kayıtları klasörünü aç</translation>
+        <translation type="vanished">%1 için ses kayıtları klasörünü aç</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="309"/>
         <source>Opened Recordings folder. Start a voice note in NectarLink on %1 to send it here.</source>
-        <translation>Kayıtlar klasörü açıldı. Buraya göndermek için %1 cihazındaki NectarLink&apos;te bir sesli not başlatın.</translation>
+        <translation type="vanished">Kayıtlar klasörü açıldı. Buraya göndermek için %1 cihazındaki NectarLink&apos;te bir sesli not başlatın.</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="311"/>
@@ -4487,9 +4578,8 @@
         <translation>Eşleştirilmiş telefonlara yeniden bağlanın, bildirimleri ve medyayı yenileyin</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="324"/>
         <source>Record voice</source>
-        <translation>Ses kaydet</translation>
+        <translation type="vanished">Ses kaydet</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="326"/>
@@ -4942,9 +5032,8 @@
         <translation>Yeni</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="293"/>
         <source>Now Playing controls and audio output switcher</source>
-        <translation>Şimdi çalıyor denetimleri ve ses çıkışı seçici</translation>
+        <translation type="vanished">Şimdi çalıyor denetimleri ve ses çıkışı seçici</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="294"/>
@@ -5084,6 +5173,21 @@
         <location filename="rust_strings.h" line="334"/>
         <source>Run one adb command on the phone, or a saved one</source>
         <translation>Telefonda bir adb komutu veya kayıtlı bir komut çalıştırın</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="398"/>
+        <source>Your tiles</source>
+        <translation>Kutucuklarınız</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="382"/>
+        <source>To record, start a voice note in NectarLink on %1.</source>
+        <translation>Kaydetmek için %1 cihazındaki NectarLink&apos;te bir sesli not başlatın.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="318"/>
+        <source>Open voice recordings</source>
+        <translation>Ses kayıtlarını aç</translation>
     </message>
 </context>
 <context>
@@ -5932,10 +6036,8 @@
         <translation>Bilgisayarı kapat</translation>
     </message>
     <message>
-        <location filename="../qml/components/DeckEditorSheet.qml" line="416"/>
-        <location filename="../qml/components/DeckEditorSheet.qml" line="644"/>
         <source>Settings › Control › Run Deck shell commands</source>
-        <translation>Ayarlar › Kontrol › Deck kabuk komutlarını çalıştır</translation>
+        <translation type="vanished">Ayarlar › Kontrol › Deck kabuk komutlarını çalıştır</translation>
     </message>
     <message>
         <location filename="../qml/components/DeckEditorSheet.qml" line="429"/>
@@ -6535,6 +6637,12 @@
         <source>Edit %1</source>
         <translation>Düzenle: %1</translation>
     </message>
+    <message>
+        <location filename="../qml/components/DeckEditorSheet.qml" line="416"/>
+        <location filename="../qml/components/DeckEditorSheet.qml" line="644"/>
+        <source>Phones can run this only if Run Deck shell commands is on in Settings › Control.</source>
+        <translation>Telefonlar bunu yalnızca Ayarlar › Kontrol altındaki Deck kabuk komutlarını çalıştır açıksa çalıştırabilir.</translation>
+    </message>
 </context>
 <context>
     <name>DesktopShortcutRows</name>
@@ -6901,9 +7009,8 @@
         <translation>Araçları Ayarlar › Telefona yükle bölümünden yükleyin. Telefonda USB hata ayıklamayı açın.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="529"/>
         <source>Install v4l2loopback-dkms, then restart, so apps can use your phone as a camera.</source>
-        <translation>Uygulamaların telefonunuzu kamera olarak kullanabilmesi için v4l2loopback-dkms paketini kurun ve yeniden başlatın.</translation>
+        <translation type="vanished">Uygulamaların telefonunuzu kamera olarak kullanabilmesi için v4l2loopback-dkms paketini kurun ve yeniden başlatın.</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="530"/>
@@ -7321,6 +7428,26 @@
         <location filename="rust_strings.h" line="581"/>
         <source>This PC has connected to %1 on this network before, so the phone has most likely put NectarLink to sleep. Open NectarLink on the phone. If that brings it back, allow NectarLink to run in the background in the phone&apos;s battery settings.</source>
         <translation>Bu bilgisayar bu ağda daha önce %1 cihazına bağlandı, yani büyük olasılıkla telefon NectarLink&apos;i uyku durumuna aldı. Telefonda NectarLink&apos;i açın. Bağlantı geri gelirse telefonun pil ayarlarından NectarLink&apos;in arka planda çalışmasına izin verin.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="613"/>
+        <source>Your phone&apos;s gamepad and pen work here</source>
+        <translation>Telefonunuzun oyun kumandası ve kalemi burada çalışıyor</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="539"/>
+        <source>Install v4l2loopback-dkms, then set up the virtual camera add-on in Settings › Camera.</source>
+        <translation>v4l2loopback-dkms paketini kurun, sonra Ayarlar › Kamera bölümünde sanal kamera eklentisini ayarlayın.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="612"/>
+        <source>Your phone&apos;s gamepad and pen don&apos;t work here yet</source>
+        <translation>Telefonunuzun oyun kumandası ve kalemi burada henüz çalışmıyor</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="590"/>
+        <source>They need access to /dev/uinput, which the .deb, the .rpm and the one-command install set up. Restart your PC after installing one.</source>
+        <translation>/dev/uinput erişimi gerekir; bunu .deb, .rpm ve tek komutla kurulum ayarlar. Kurduktan sonra bilgisayarınızı yeniden başlatın.</translation>
     </message>
 </context>
 <context>
@@ -8796,6 +8923,11 @@
         <location filename="rust_strings.h" line="646"/>
         <source>Waiting for Wi-Fi. Sync on Wi-Fi only is on, and the phone is away.</source>
         <translation>Wi-Fi bekleniyor. Yalnızca Wi-Fi&apos;da eşitle açık ve telefon uzakta.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="657"/>
+        <source>There isn&apos;t enough room on this PC for files from the phone: %1. They come over once there is.</source>
+        <translation>Bu bilgisayarda telefondaki dosyalar için yeterli yer yok: %1. Yer açılınca gelirler.</translation>
     </message>
 </context>
 <context>
@@ -14686,6 +14818,11 @@ Neler gerekir
         <source>To text a group, update NectarLink on the phone.</source>
         <translation>Bir gruba mesaj göndermek için telefondaki NectarLink&apos;i güncelleyin.</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="854"/>
+        <source>The phone didn&apos;t answer. Check there if your text went out before you send it again.</source>
+        <translation>Telefon yanıt vermedi. Yeniden göndermeden önce mesajınızın gidip gitmediğine telefondan bakın.</translation>
+    </message>
 </context>
 <context>
     <name>MessagesPage</name>
@@ -15381,6 +15518,36 @@ Neler gerekir
             <numerusform>%n okunmamış</numerusform>
         </translation>
     </message>
+    <message>
+        <location filename="../qml/components/MessagesKeptRow.qml" line="60"/>
+        <source>Not sent: %1</source>
+        <translation>Gönderilmedi: %1</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MessagesKeptRow.qml" line="62"/>
+        <source>Draft: %1</source>
+        <translation>Taslak: %1</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MessagesKeptRow.qml" line="61"/>
+        <source>Check on the phone: %1</source>
+        <translation>Telefondan bakın: %1</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MessagesKeptRow.qml" line="63"/>
+        <source>Draft</source>
+        <translation>Taslak</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MessagesKeptRow.qml" line="73"/>
+        <source>Attachment</source>
+        <translation>Ek</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MessagesBubble.qml" line="321"/>
+        <source>May not have gone out. Check on the phone.</source>
+        <translation>Gitmemiş olabilir. Telefondan bakın.</translation>
+    </message>
 </context>
 <context>
     <name>Mirror</name>
@@ -15702,6 +15869,36 @@ Neler gerekir
         <location filename="rust_strings.h" line="894"/>
         <source>The connection to %1 was lost.</source>
         <translation>%1 ile bağlantı kesildi.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="920"/>
+        <source>The sound couldn&apos;t be put in the recording. It&apos;s in %1.</source>
+        <translation>Ses kayda eklenemedi. Ses %1 içinde.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="911"/>
+        <source>The drive is almost full, so the recording stopped.</source>
+        <translation>Sürücü neredeyse dolu olduğu için kayıt durduruldu.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="915"/>
+        <source>The recording couldn&apos;t be finished and may not play. What was recorded is in %1.</source>
+        <translation>Kayıt tamamlanamadı ve oynatılamayabilir. Kaydedilen kısım %1 içinde.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="916"/>
+        <source>The recording couldn&apos;t be saved.</source>
+        <translation>Kayıt kaydedilemedi.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="917"/>
+        <source>The recording stopped, because its file can&apos;t be written.</source>
+        <translation>Dosyasına yazılamadığı için kayıt durduruldu.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="862"/>
+        <source>%1 couldn&apos;t ask to share its screen. Check that NectarLink can show notifications on the phone, or open NectarLink there, then try again.</source>
+        <translation>%1 cihazı ekran paylaşımı için izin isteyemedi. NectarLink&apos;in telefonda bildirim gösterebildiğini kontrol edin veya NectarLink&apos;i orada açıp yeniden deneyin.</translation>
     </message>
 </context>
 <context>
@@ -25886,9 +26083,8 @@ Neler gerekir
         <translation>Çevrimdışı cihazlara göndermeyi şu süre boyunca dene</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsClipboardSection.qml" line="62"/>
         <source>How long copied items wait for an offline device before they are dropped.</source>
-        <translation>Kopyalanan öğelerin silinmeden önce çevrimdışı bir cihaz için ne kadar bekleyeceği.</translation>
+        <translation type="vanished">Kopyalanan öğelerin silinmeden önce çevrimdışı bir cihaz için ne kadar bekleyeceği.</translation>
     </message>
     <message>
         <location filename="../qml/components/SettingsClipboardSection.qml" line="66"/>
@@ -26845,9 +27041,8 @@ Neler gerekir
         <translation>Bu bilgisayarda Bluetooth kapalı</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsConnectionSection.qml" line="119"/>
         <source>No phone is paired with this PC yet. Select Pair over Bluetooth and add your phone. On the phone, keep Bluetooth settings open so the PC can find it.</source>
-        <translation>Bu bilgisayarla henüz eşleştirilmiş bir telefon yok. Bluetooth ile eşleştir&apos;i seçip telefonunuzu ekleyin. Bilgisayarın bulabilmesi için telefonda Bluetooth ayarlarını açık tutun.</translation>
+        <translation type="vanished">Bu bilgisayarla henüz eşleştirilmiş bir telefon yok. Bluetooth ile eşleştir&apos;i seçip telefonunuzu ekleyin. Bilgisayarın bulabilmesi için telefonda Bluetooth ayarlarını açık tutun.</translation>
     </message>
     <message>
         <location filename="../qml/components/SettingsConnectionSection.qml" line="120"/>
@@ -27116,9 +27311,8 @@ Neler gerekir
         <translation type="vanished">Tüm yerel geçmiş ve önbellekler temizlensin mi?</translation>
     </message>
     <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="2970"/>
         <source>Deletes clipboard history, Timeline, notification history, cached messages, photo thumbnails and transfer history on this PC. Paired devices, settings and downloaded files are kept.</source>
-        <translation>Bu bilgisayardaki pano geçmişini, Timeline&apos;ı, bildirim geçmişini, önbellekteki mesajları, fotoğraf küçük resimlerini ve aktarım geçmişini siler. Eşleştirilmiş cihazlar, ayarlar ve indirilen dosyalar korunur.</translation>
+        <translation type="vanished">Bu bilgisayardaki pano geçmişini, Timeline&apos;ı, bildirim geçmişini, önbellekteki mesajları, fotoğraf küçük resimlerini ve aktarım geçmişini siler. Eşleştirilmiş cihazlar, ayarlar ve indirilen dosyalar korunur.</translation>
     </message>
     <message>
         <location filename="../qml/pages/SettingsPage.qml" line="2979"/>
@@ -27760,6 +27954,46 @@ Neler gerekir
         <location filename="../qml/components/SettingsShortcutsSection.qml" line="372"/>
         <source>adb commands are off in Connection, so this rule does nothing.</source>
         <translation>adb komutları Bağlantı bölümünde kapalı, bu yüzden bu kural hiçbir şey yapmaz.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsConnectionSection.qml" line="205"/>
+        <source>Tools that use it can send texts, place calls, send files and press Deck tiles without asking you.</source>
+        <translation>Onu kullanan araçlar size sormadan mesaj gönderebilir, arama yapabilir, dosya gönderebilir ve Deck kutucuklarına basabilir.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsConnectionSection.qml" line="210"/>
+        <source>It isn&apos;t running: something else on this PC uses port %1. Choose another one.</source>
+        <translation>Çalışmıyor: bu bilgisayarda başka bir şey %1 numaralı bağlantı noktasını kullanıyor. Başka birini seçin.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsConnectionSection.qml" line="212"/>
+        <source>It couldn&apos;t start. Turn it off and on to try again.</source>
+        <translation>Başlatılamadı. Yeniden denemek için kapatıp açın.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsClipboardSection.qml" line="62"/>
+        <source>How long what you send with Send clipboard waits for an offline device. What you only copy doesn&apos;t wait.</source>
+        <translation>Panoyu gönder ile gönderdiklerinizin çevrimdışı bir cihazı ne kadar bekleyeceği. Yalnızca kopyaladıklarınız beklemez.</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/SettingsPage.qml" line="973"/>
+        <source>Nothing else in this file changes a setting.</source>
+        <translation>Bu dosyadaki başka hiçbir şey bir ayarı değiştirmiyor.</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/SettingsPage.qml" line="2992"/>
+        <source>Deletes clipboard history with pinned clips, Timeline, chat notes, notification history, cached messages, photo thumbnails and transfer history on this PC, and copied items and links waiting to be sent. Paired devices, settings and downloaded files are kept.</source>
+        <translation>Bu bilgisayardaki pano geçmişini sabitlenen öğelerle birlikte, Timeline&apos;ı, sohbet notlarını, bildirim geçmişini, önbellekteki mesajları, fotoğraf küçük resimlerini ve aktarım geçmişini, ayrıca gönderilmeyi bekleyen kopyalanmış öğeleri ve bağlantıları siler. Eşleştirilmiş cihazlar, ayarlar ve indirilen dosyalar korunur.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsConnectionSection.qml" line="119"/>
+        <source>No phone is paired over Bluetooth yet. Open Bluetooth settings on the phone, then select Pair over Bluetooth.</source>
+        <translation>Henüz Bluetooth ile eşleştirilmiş bir telefon yok. Telefonda Bluetooth ayarlarını açın, ardından Bluetooth ile eşleştir&apos;i seçin.</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/SettingsPage.qml" line="993"/>
+        <source>Left out, change yourself if you want: %1</source>
+        <translation>Uygulanmadı, isterseniz kendiniz değiştirin: %1</translation>
     </message>
 </context>
 <context>
@@ -28781,6 +29015,64 @@ Neler gerekir
         <source>On the phone, turn on Browse this phone&apos;s storage for this PC in NectarLink.</source>
         <translation>Telefonda NectarLink&apos;te bu bilgisayar için Bu telefonun depolama alanına göz at seçeneğini açın.</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="1219"/>
+        <source>Unsaved file</source>
+        <translation>Kaydedilmemiş dosya</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1215"/>
+        <source>Some files weren&apos;t copied. Make room on the phone, then copy them again.</source>
+        <translation>Bazı dosyalar kopyalanmadı. Telefonda yer açın, sonra yeniden kopyalayın.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1218"/>
+        <source>There&apos;s no room left on %1</source>
+        <translation>%1 cihazında yer kalmadı</translation>
+    </message>
+</context>
+<context>
+    <name>StoredData</name>
+    <message>
+        <location filename="rust_strings.h" line="1223"/>
+        <source>NectarLink went back to its copy from the last update. Check your devices in Settings.</source>
+        <translation>NectarLink son güncellemedeki kopyasına döndü. Ayarlar&apos;da cihazlarınızı kontrol edin.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1225"/>
+        <source>Please pair your devices again.</source>
+        <translation>Lütfen cihazlarınızı yeniden eşleştirin.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1228"/>
+        <source>The file was damaged, so they were reset, with clipboard sharing off.</source>
+        <translation>Dosya hasarlı olduğu için ayarlar sıfırlandı; pano paylaşımı kapalı.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1227"/>
+        <source>The file was damaged, so NectarLink went back to its last copy.</source>
+        <translation>Dosya hasarlı olduğu için NectarLink son kopyasına döndü.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1226"/>
+        <source>Some of them couldn&apos;t be read and were reset.</source>
+        <translation>Bazıları okunamadı ve sıfırlandı.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1229"/>
+        <source>Your devices are still paired, but some history may be gone.</source>
+        <translation>Cihazlarınız hâlâ eşleştirilmiş, ancak geçmişin bir kısmı kaybolmuş olabilir.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1224"/>
+        <source>NectarLink&apos;s database was damaged</source>
+        <translation>NectarLink&apos;in veritabanı hasarlıydı</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1222"/>
+        <source>Check your settings</source>
+        <translation>Ayarlarınızı kontrol edin</translation>
+    </message>
 </context>
 <context>
     <name>TextsBackup</name>
@@ -29736,6 +30028,21 @@ Neler gerekir
         <source>These files are already on their way. Cancel stops them all.</source>
         <translation>Bu dosyalar zaten yolda. İptal, hepsini durdurur.</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="1324"/>
+        <source>NectarLink was closed before this was sent. Send it again.</source>
+        <translation>Bu gönderilmeden NectarLink kapatıldı. Yeniden gönderin.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1340"/>
+        <source>There&apos;s no space on this PC to keep a copy for later. Send it again.</source>
+        <translation>Bu bilgisayarda sonrası için bir kopya saklayacak yer yok. Yeniden gönderin.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1339"/>
+        <source>The transfer didn&apos;t go through.</source>
+        <translation>Aktarım tamamlanamadı.</translation>
+    </message>
 </context>
 <context>
     <name>TrayActionSheet</name>
@@ -30023,6 +30330,16 @@ Neler gerekir
         <location filename="rust_strings.h" line="1330"/>
         <source>There&apos;s no update to install.</source>
         <translation>Yüklenecek güncelleme yok.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1348"/>
+        <source>Another program was using NectarLink&apos;s files. Restart your PC, then try again from Settings.</source>
+        <translation>Başka bir program NectarLink&apos;in dosyalarını kullanıyordu. Bilgisayarınızı yeniden başlatın, sonra Ayarlar&apos;dan tekrar deneyin.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1363"/>
+        <source>There isn&apos;t enough free space on your drive. Free some up, then try again from Settings.</source>
+        <translation>Sürücünüzde yeterli boş alan yok. Biraz yer açın, sonra Ayarlar&apos;dan tekrar deneyin.</translation>
     </message>
 </context>
 <context>
@@ -30465,9 +30782,8 @@ Neler gerekir
         <translation>Paylaşılanlar</translation>
     </message>
     <message>
-        <location filename="../qml/pages/WalkthroughPage.qml" line="67"/>
         <source>No accounts and no cloud servers. Only a daily count, which you can turn off.</source>
-        <translation>Hesap yok, bulut sunucusu yok. Yalnızca kapatabileceğiniz bir günlük sayım var.</translation>
+        <translation type="vanished">Hesap yok, bulut sunucusu yok. Yalnızca kapatabileceğiniz bir günlük sayım var.</translation>
     </message>
     <message>
         <source>Checking the local network...</source>
@@ -30768,6 +31084,11 @@ Neler gerekir
     <message>
         <source>Next step</source>
         <translation type="vanished">Sonraki adım</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/WalkthroughPage.qml" line="67"/>
+        <source>No account and no cloud. NectarLink sends a daily count, which you can turn off.</source>
+        <translation>Hesap yok, bulut yok. NectarLink günlük bir sayım gönderir; bunu kapatabilirsiniz.</translation>
     </message>
 </context>
 <context>

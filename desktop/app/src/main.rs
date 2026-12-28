@@ -66,6 +66,7 @@ mod i18n;
 pub(crate) use nectarlink_desktop_logic::icons;
 mod input_share;
 mod keymap;
+mod last_private;
 mod launch;
 pub(crate) use nectarlink_desktop_logic::link_change;
 mod links;
@@ -134,8 +135,11 @@ mod remote;
 mod replaced;
 mod report_requests;
 mod ring_sound;
+#[cfg(any(target_os = "linux", target_os = "macos", test))]
+mod same_copy;
 pub(crate) use nectarlink_desktop_logic::search;
 pub(crate) use nectarlink_desktop_logic::section_status;
+mod second_phone;
 mod send_to;
 mod session_end;
 mod settings;
@@ -146,6 +150,7 @@ mod startup;
 mod state;
 mod storage;
 mod storage_thumbs;
+mod stored_data;
 pub(crate) use nectarlink_desktop_logic::switch_worker;
 mod texts_backup;
 mod transfers;
@@ -410,7 +415,7 @@ fn main() -> ExitCode {
         return updater::run_service();
     }
     if let Some(channel) = &options.update_elevated {
-        return updater::run_elevated(Some(channel.as_str()));
+        return updater::run_elevated(Some(channel.as_str()), options.open_after);
     }
     #[cfg(windows)]
     if options.set_up_update_choices {
@@ -465,6 +470,22 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
     let data_dir = options.data_dir.clone().unwrap_or_else(default_data_dir);
+    // Neither needs the data folder.
+    #[cfg(windows)]
+    {
+        if options.remove_user_entries {
+            remove_user_entries();
+            return ExitCode::SUCCESS;
+        }
+        if options.uninstall {
+            uninstall();
+        }
+        if (options.quit || options.uninstall)
+            && (single_instance::ask_to_quit(&data_dir) || platform::elevated::is_elevated())
+        {
+            return ExitCode::SUCCESS;
+        }
+    }
     if let Err(e) = std::fs::create_dir_all(&data_dir) {
         eprintln!("nectarlink: can't create {}: {e}", data_dir.display());
         return ExitCode::FAILURE;
@@ -473,6 +494,7 @@ fn main() -> ExitCode {
     set_environment_early(&data_dir);
     // It runs on after the terminal it was started from closes.
     nectarlink_core::diag::terminal::outlive();
+    nectarlink_core::diag::terminal::ignore_hangup();
     logging::init(&data_dir);
     nectarlink_core::diag::crash::install_panic_hook();
     // A thread Windows refused notes what the app held then (#1222).
@@ -491,6 +513,7 @@ fn main() -> ExitCode {
     }
     tracing::info!(version = crate::version::CURRENT, minimized = options.minimized, "starting");
 
+    #[cfg(not(windows))]
     if options.uninstall {
         uninstall();
     }
@@ -587,6 +610,9 @@ fn main() -> ExitCode {
     // photo thumbnails from the last run go while Clear on disconnect is on (#802).
     let startup_settings = settings::saved(&data_dir);
     settings::set_usb_debugging(startup_settings.usb_debugging);
+    // The core drops clips that waited longer than this as it starts, before
+    // Settings are there to say so.
+    clipboard::set_offline_retry(&startup_settings.offline_clipboard_retry);
     // Before the history is read, which drops what's older than that.
     state::set_history_days(startup_settings.notification_history_days);
     settings::set_clear_photo_thumbnails_on_disconnect(startup_settings.clear_photo_thumbnails_on_disconnect);
@@ -751,6 +777,7 @@ fn main() -> ExitCode {
         }
     }
     bridge::report::set_daily_count(settings.daily_count);
+    stored_data::tell_about_settings(settings::take_trouble());
     // A test instance (own data folder) leaves the user's menu and sign-in
     // alone.
     if options.data_dir.is_none() {
@@ -880,6 +907,8 @@ fn main() -> ExitCode {
     }
 
     if let Some(instance) = instance {
+        #[cfg(windows)]
+        instance.watch_quit(bridge::app::request_quit);
         let data_dir = data_dir.clone();
         instance.watch(move || {
             // Left for the start that takes this copy's place.
@@ -893,6 +922,16 @@ fn main() -> ExitCode {
             requests.into_iter().for_each(send_to::handle);
         });
     }
+
+    // A test copy (own data folder) isn't opened again.
+    #[cfg(windows)]
+    platform::setup_asks::watch({
+        let reopen = options.data_dir.is_none();
+        move |asked| match asked {
+            platform::setup_asks::Asked::Update => updater::make_way(reopen),
+            platform::setup_asks::Asked::Quit => bridge::app::request_quit(),
+        }
+    });
 
     if options.ui_check {
         // A page to load besides Home, so its QML is checked too (Settings
@@ -1121,7 +1160,10 @@ mod tests {
     fn parse_options_recognizes_the_elevated_update_flag() {
         let opts = parse_options_from([updater::ELEVATED_ARG, "nightly"].into_iter().map(OsString::from));
         assert_eq!(opts.update_elevated.as_deref(), Some("nightly"));
-        assert!(!opts.update_service);
+        assert!(!opts.update_service && !opts.open_after);
+        let args = [updater::ELEVATED_ARG, "stable", updater::OPEN_AFTER_ARG];
+        let opts = parse_options_from(args.into_iter().map(OsString::from));
+        assert_eq!((opts.update_elevated.as_deref(), opts.open_after), (Some("stable"), true));
         assert!(
             parse_options_from(["--minimized"].into_iter().map(OsString::from)).update_elevated.is_none()
         );

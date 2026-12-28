@@ -185,6 +185,7 @@
     <string name="mirror_sharing_sound">جارٍ مشاركة صوت هاتفك مع %1$s</string>
     <string name="mirror_start_failed">تعذّر بدء مشاركة الشاشة. حاول مرة أخرى.</string>
     <string name="mirror_no_prompt">مشاركة الشاشة الخاصة بهذا الهاتف غير موجودة أو معطّلة، لذا لا يمكن للكمبيوتر عرض شاشته.</string>
+    <string name="no_file_picker">تطبيق «الملفات» الخاص بنظام Android غير موجود أو معطّل على هذا الهاتف، لذا لا يمكن اختيار ملفات أو مجلدات.</string>
     <string name="action_stop">إيقاف</string>
     <plurals name="app_windows_title">
         <item quantity="zero">التطبيقات المفتوحة في نوافذ على الكمبيوتر: %1$d</item>
@@ -230,7 +231,7 @@
     <string name="transfer_preparing">جارٍ التحضير · %1$s من %2$s</string>
     <string name="transfer_paused_progress">متوقف مؤقتًا · %1$s / %2$s</string>
     <string name="transfer_received_from">من %1$s · في %2$s</string>
-    <string name="transfer_folder_unreachable">حُفظ في Download/Nectarlink. لا يمكن استخدام المجلد الذي اخترته الآن.</string>
+    <string name="transfer_folder_unreachable">حُفظ في %1$s. لا يمكن استخدام المجلد الذي اخترته الآن.</string>
     <string name="transfer_unsaved">وصل، لكن تعذّر حفظه في التنزيلات.</string>
     <string name="transfer_unsaved_some">وصل %1$d من %2$d من الملفات، لكن تعذّر حفظها في التنزيلات.</string>
     <string name="transfer_unsaved_no_space">الهاتف ممتلئ جدًا. أفرغ بعض المساحة، ثم حاول مرة أخرى.</string>
@@ -263,7 +264,7 @@
     <string name="clip_image_unsupported">حدّث NectarLink على %1$s لإرسال الصور إليه.</string>
     <string name="clip_nothing_shared">لا يوجد نص لإرساله.</string>
     <string name="clipboard_history_title">سجل الحافظة</string>
-    <string name="clipboard_history_subtitle">آخر 50 عنصرًا تبادلتها مع أجهزة الكمبيوتر، إضافة إلى ما تثبّته، محفوظة بشكل مشفّر على هذا الهاتف.</string>
+    <string name="clipboard_history_subtitle">حتى 50 عنصرًا، تُحفظ لمدة 7 أيام. تبقى العناصر المثبّتة. مشفّرة على هذا الهاتف.</string>
     <string name="clipboard_history_empty">لا شيء بعد. تظهر هنا العناصر التي تمت مشاركتها مع أجهزة الكمبيوتر.</string>
     <string name="clipboard_history_search">البحث في سجل الحافظة</string>
     <string name="clipboard_history_no_match">لا شيء يطابق \"%1$s\".</string>
@@ -554,6 +555,7 @@
     <string name="gamepad_hide_controls">إخفاء عناصر التحكم</string>
     <string name="gamepad_show_controls">إظهار عناصر التحكم</string>
     <string name="gamepad_controller_connected">تم توصيل يد التحكم</string>
+    <string name="gamepad_back_again">اضغط على رجوع مرة أخرى للخروج</string>
     <string name="gamepad_auto_hide">إخفاء تلقائي</string>
     <string name="settings_gamepad_auto_hide">إخفاء عناصر التحكم تلقائياً مع يد التحكم</string>
     <string name="settings_gamepad_auto_hide_hint">إخفاء الأزرار على الشاشة عند استخدام يد تحكم متصلة</string>
@@ -831,7 +833,7 @@
     <string name="data_notifications_title">سجل الإشعارات</string>
     <string name="data_notifications_subtitle">تُعرض مباشرة على أجهزة الكمبيوتر المقترنة · لا تُخزَّن على هذا الهاتف (يحتفظ كل كمبيوتر بالإشعارات التي تم تجاهلها لمدة يوم، أو حتى 30 يومًا إذا اخترت ذلك)</string>
     <string name="data_clipboard_title">سجل الحافظة</string>
-    <string name="data_clipboard_subtitle">مشفّر على الجهاز (باستثناء كلمات المرور ورموز التحقق لمرة واحدة) · يُحتفظ به لمدة 7 أيام، بحد أقصى 50 عنصرًا / 128 ميغابايت</string>
+    <string name="data_clipboard_subtitle">حتى 50 عنصرًا، تُحفظ لمدة 7 أيام. تبقى العناصر المثبّتة. مشفّرة على هذا الهاتف. لا تُحفظ كلمات المرور ورموز التحقق لمرة واحدة.</string>
     <plurals name="data_clipboard_count">
         <item quantity="zero">عناصر الحافظة المخزّنة: %1$d</item>
         <item quantity="one">عنصر واحد مخزّن</item>
@@ -1342,7 +1344,7 @@
     <string name="guide_files_pc_1">اسحب الملفات إلى نافذة NectarLink أو إلى Shelf على الكمبيوتر.</string>
     <string name="guide_files_opt_1">إرسال الملفات / إرسال مجلد: يرسل الملفات التي تختارها، أو مجلدًا بكل ما فيه.</string>
     <string name="guide_files_opt_2">إيقاف مؤقت / استئناف: يتابع من حيث توقف، دون إرسال أي شيء مرتين.</string>
-    <string name="guide_files_privacy">تنتقل الملفات إلى الكمبيوتر مشفّرة، ويُفحص كل منها عند وصوله. تجد الملفات المستلمة في Download/Nectarlink أو في المجلد الذي اخترته.</string>
+    <string name="guide_files_privacy">تنتقل الملفات إلى الكمبيوتر مشفّرة، ويُفحص كل منها عند وصوله. يوضّح «حفظ الملفات المستلمة في» في الإعدادات مكان الملفات المستلمة.</string>
     <string name="guide_files_limits">حتى 5,000 ملف في الدفعة الواحدة.</string>
     <string name="guide_queue_title">في انتظار الإرسال</string>
     <string name="guide_queue_summary">تنتظر الملفات والروابط وعناصر الحافظة والتسجيلات عندما يكون الكمبيوتر غير متصل، وتُرسل عند إعادة اتصاله.</string>
@@ -1360,13 +1362,13 @@
     <string name="guide_share_where">قائمة المشاركة في Android › إرسال عبر NectarLink</string>
     <string name="guide_share_needs">جهاز كمبيوتر مقترن</string>
     <string name="guide_share_ext_1">1. انقر على مشاركة في أي متصفح أو معرض صور أو تطبيق مستندات على هاتفك.</string>
-    <string name="guide_share_ext_2">2. اختر NectarLink (إرسال عبر NectarLink أو فتح على الكمبيوتر).</string>
+    <string name="guide_share_ext_2">2. اختر «إرسال عبر NectarLink».</string>
     <string name="guide_share_need_1">جهاز كمبيوتر مقترن واحد على الأقل.</string>
     <string name="guide_share_phone_1">شارك أي رابط أو ملف من قائمة المشاركة في Android واختر الكمبيوتر الهدف.</string>
     <string name="guide_share_pc_1">تُفتح الروابط في المتصفح الافتراضي على الكمبيوتر، وتُحفظ الملفات في التنزيلات.</string>
-    <string name="guide_share_opt_1">إرسال إلى الكمبيوتر / فتح على الكمبيوتر: يحفظ الملفات، أو يفتح الروابط والمستندات الآمنة فور وصولها.</string>
+    <string name="guide_share_opt_1">إرسال عبر NectarLink: يحفظ الملفات على الكمبيوتر ويفتح الروابط عليه.</string>
     <string name="guide_share_privacy">لا تُفتح الملفات التنفيذية والبرامج النصية تلقائيًا على الكمبيوتر أبدًا.</string>
-    <string name="guide_share_limits">تُفتح أنواع المستندات الآمنة فقط تلقائيًا، وتُحفظ جميع الملفات الأخرى في التنزيلات.</string>
+    <string name="guide_share_limits">تُحفظ الملفات على جهاز الكمبيوتر ولا تُفتح من تلقاء نفسها.</string>
     <string name="guide_storage_title">مساحة تخزين الهاتف على الكمبيوتر</string>
     <string name="guide_storage_summary">تصفّح مساحة التخزين المشتركة لهذا الهاتف، أو المجلدات التي تختارها، من الكمبيوتر.</string>
     <string name="guide_storage_where">الإعدادات › الملفات والصور (والإعدادات › أجهزتك)</string>
@@ -1450,7 +1452,7 @@
     <string name="guide_webcam_phone_1">في الرئيسية، انقر على \"كاميرا ويب\" ضمن \"التحكم\"، واختر الدقة والعدسة، ثم انقر على \"بدء كاميرا الويب\".</string>
     <string name="guide_webcam_pc_1">اختر NectarLink Webcam ككاميرا في مكالمة الفيديو، أو شاهدها في NectarLink على الكمبيوتر.</string>
     <string name="guide_webcam_opt_1">تبديل الكاميرا / المصباح / تكبير / الدقة (720p و1080p و4K): غيّرها أثناء عمل كاميرا الويب.</string>
-    <string name="guide_webcam_privacy">لا تبدأ أبدًا دون علمك؛ وتعرض إشعارًا مستمرًا أثناء البث.</string>
+    <string name="guide_webcam_privacy">يظهر إشعار أثناء بث الكاميرا.</string>
     <string name="guide_webcam_limits">تحتاج 60 إطارًا في الثانية بدقة 1080p و4K إلى هاتف يمكنه تسجيلهما، وإلى Wi-Fi سريع أو USB.</string>
     <string name="guide_continuity_title">التقاط صورة ومسح مستند</string>
     <string name="guide_continuity_summary">التقط صورة أو امسح مستندًا ضوئيًا بهذا الهاتف، مباشرة إلى الكمبيوتر.</string>
@@ -1694,6 +1696,7 @@
     <string name="banking_turn_back_on">إعادة التفعيل</string>
     <string name="banking_assist_offer_title">هل تريد إبقاء Assist متوقفًا إلى أن يحتاجه الكمبيوتر؟</string>
     <string name="banking_assist_offer_text">عند اختيار تشغيل Assist فقط أثناء استخدام الكمبيوتر للهاتف، لا يعمل مساعد إمكانية الوصول في NectarLink إلا أثناء تحكم الكمبيوتر في هذا الهاتف. تحتاج بعض التطبيقات المصرفية إلى إيقافه لتفتح.</string>
+    <string name="banking_assist_offer_keep_off">إبقاؤه متوقفًا</string>
     <string name="action_done">تم</string>
     <string name="device_name_in_profile">%1$s (%2$s)</string>
     <string name="profile_work">العمل</string>
@@ -2132,8 +2135,9 @@
     <string name="settings_assist_always_listed_hint">عندما يكون Assist متوقفًا، يخفيه NectarLink عن Android حتى لا تراه تطبيقات البنوك. فعّل هذا الخيار إذا اختفى من إعدادات سهولة الاستخدام في Android. عندها ستتمكن تطبيقات البنوك من رؤيته أيضًا.</string>
     <string name="settings_save_folder">حفظ الملفات المستلمة في</string>
     <string name="settings_save_folder_hint">المجلد الذي تُحفظ فيه الملفات والمجلدات القادمة من أجهزة الكمبيوتر والأجهزة الأخرى.</string>
-    <string name="settings_save_folder_unreachable">لا يمكن استخدام هذا المجلد الآن. تُحفظ الملفات المستلمة في Download/Nectarlink.</string>
-    <string name="settings_save_folder_default">العودة إلى Download/Nectarlink</string>
+    <string name="settings_save_folder_unreachable">لا يمكن استخدام هذا المجلد الآن. تُحفظ الملفات المستلمة في %1$s.</string>
+    <string name="settings_save_folder_own">مجلد NectarLink الخاص. يحذفه Android مع الملفات التي فيه عند إلغاء تثبيت NectarLink. اختر مجلدًا آخر للاحتفاظ بها.</string>
+    <string name="settings_save_folder_default">العودة إلى %1$s</string>
     <string name="settings_received_folder">عرض الملفات المستلمة في</string>
     <string name="settings_received_folder_downloads">التنزيلات في Android</string>
     <string name="settings_received_folder_hint">التطبيق الذي يفتحه «عرض في المجلد» من إشعار ملف مستلم أو من Timeline.</string>
@@ -2208,6 +2212,7 @@
     <string name="desk_tasks_cleared">تم مسح المهام المنجزة</string>
     <string name="desk_tasks_empty">لا شيء في قائمتك بعد</string>
     <string name="desk_tasks_private">تبقى مهامك على هذا الهاتف. لا تُرسَل أبدًا إلى أي كمبيوتر ولا تُنسخ احتياطيًا.</string>
+    <string name="desk_tasks_not_saved">لم تُحفَظ آخر تغييراتك. قد تكون ذاكرة الهاتف ممتلئة: وفّر بعض المساحة، وإلا فستضيع عندما يغلق Android تطبيق NectarLink.</string>
     <string name="desk_task_hint">إضافة مهمة</string>
     <string name="desk_task_deleted">تم حذف المهمة</string>
     <string name="desk_task_mark_done">وضع علامة \"منجزة\"</string>

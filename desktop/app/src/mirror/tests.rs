@@ -57,6 +57,34 @@ fn a_phone_that_cant_run_assist_is_view_only() {
 }
 
 #[test]
+fn a_phone_that_forgot_the_typing_hears_of_it_again() {
+    use super::must_say_again;
+    use nectarlink_core::{CapabilityMatrix, ConnectionPath, DeviceId, FeatureState, LinkState, NodeEvent};
+    use std::sync::atomic::AtomicBool;
+    let phone = DeviceId([5; 32]);
+    let took = AtomicBool::new(true);
+    let online = |device| NodeEvent::LinkChanged {
+        device,
+        link: LinkState::Online { path: ConnectionPath::Lan, rtt_ms: 4 },
+    };
+    // Its app restarted and connected again, with no "offline" between.
+    assert!(must_say_again(phone, &took, &online(phone), |_| true));
+    // Only another path or round trip, or another phone.
+    assert!(!must_say_again(phone, &took, &online(phone), |_| false));
+    assert!(!must_say_again(phone, &took, &online(DeviceId([6; 32])), |_| true));
+    let takes = |keys: bool| {
+        let control = keys.then_some(("mirroring.control", FeatureState::Available));
+        NodeEvent::Capabilities(CapabilityMatrix { device: phone, features: control.into_iter().collect() })
+    };
+    // Something else about it changed: it has known all along.
+    assert!(!must_say_again(phone, &took, &takes(true), |_| true));
+    // Restarted, it takes keys only once Assist or Elevated is back: once, then.
+    assert!(!must_say_again(phone, &took, &takes(false), |_| true));
+    assert!(must_say_again(phone, &took, &takes(true), |_| true));
+    assert!(!must_say_again(phone, &took, &takes(true), |_| true));
+}
+
+#[test]
 fn a_notification_for_an_open_app_window_opens_in_it() {
     use super::{Phase, Shown, Window, open_app_window};
     use nectarlink_core::DeviceId;
@@ -93,6 +121,18 @@ fn a_notification_for_an_open_app_window_opens_in_it() {
     windows.get_mut(&chat).unwrap().phase = Phase::Ended(None);
     assert_eq!(open_app_window(&mut windows, &device, "com.example.chat", Some("d".into())), None);
     assert_eq!(open_app_window(&mut windows, &DeviceId([6; 32]), "com.example.chat", None), None);
+}
+
+#[test]
+fn a_phone_that_cannot_ask_for_its_screen_says_what_to_do() {
+    use super::screen_problem;
+    use nectarlink_core::Error;
+    // What core makes of the phone's `INTERNAL: the phone couldn't ask`.
+    let said = screen_problem(&Error::Protocol("INTERNAL: the phone couldn't ask".into()), "GT Pro");
+    assert!(said.starts_with("GT Pro couldn't ask") && said.contains("notifications"), "{said}");
+    assert!(!said.contains("INTERNAL"), "{said}");
+    // Anything else has nothing to do with its notifications.
+    assert!(!screen_problem(&Error::Timeout, "GT Pro").contains("notifications"));
 }
 
 #[test]
@@ -352,7 +392,7 @@ fn a_phones_apps_sort_by_name_with_chinese_names_by_pinyin() {
 #[test]
 fn a_phones_full_list_keeps_its_marks_and_borrows_the_usual_icons() {
     let dir = tempfile::tempdir().unwrap();
-    let png = b"\x89PNG\r\n\x1a\nicon";
+    let png = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x08\0\0\0\x08icon";
     let icon = crate::icons::save(dir.path(), "org.example.maps", png).unwrap();
     let app = |pkg: &str, label: &str| nectarlink_core::PhoneApp {
         pkg: pkg.into(),
@@ -404,9 +444,9 @@ fn a_phones_apps_are_kept_for_the_next_run_with_their_icons() {
     let phone = nectarlink_core::DeviceId([0x22; 32]);
     assert!(saved_apps(dir.path(), &phone).is_none(), "nothing saved yet");
 
-    let png = b"\x89PNG\r\n\x1a\nicon";
+    let png = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x08\0\0\0\x08icon";
     let icon = crate::icons::save(dir.path(), "org.example.maps", png).unwrap();
-    let clone_png = b"\x89PNG\r\n\x1a\ntwin";
+    let clone_png = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x08\0\0\0\x08twin";
     let clone_icon = crate::icons::save(dir.path(), "org.example.maps.999", clone_png).unwrap();
     let apps = vec![
         App {

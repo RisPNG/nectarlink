@@ -186,7 +186,7 @@ change things that need a step from you, and its notes say so.
   to put **Notifications**, **Messages**, **Calls**, **Photos**, **Apps**, **Deck** and **Guide**
   in your own order; **Home** stays first and **Settings** stays last. The other buttons slide aside
   and show where it will land. You can also move a focused button with `Alt+Up` and `Alt+Down`
-  (`Option` on a Mac), right-click a button in the rail, or open **Reorder pages** and **Reset
+  (`Option` on a Mac), right-click a button in the rail, or open **Edit pages** and **Reset
   order** in **Settings › Appearance › Sidebar pages**. The order stays across restarts in every
   theme. Thanks to [@jed84](https://github.com/jed84) for the idea
   ([#1062](https://github.com/thtbee/nectarlink/issues/1062)).
@@ -204,7 +204,7 @@ change things that need a step from you, and its notes say so.
   NectarLink in the background (such as OnePlus and ColorOS), the Elevated helper now watches for
   NectarLink closing unexpectedly and starts its connection service again, waiting longer between
   tries (5 seconds, 30 seconds, 2 minutes, then every 10 minutes, up to 10 tries). It stays off
-  when you quit NectarLink, force-stop it in Android Settings, turn off **Run in the background**,
+  when you quit NectarLink, stop it in Android's list of active apps or its Settings, turn off **Run in the background**,
   or use **USB only**. Turn it on or off in **Settings › Power and permissions › Elevated › Bring
   NectarLink back if the phone closes it** (on by default once Elevated is set up). Thanks to
   [@yibanm](https://github.com/yibanm) for the idea
@@ -348,7 +348,8 @@ change things that need a step from you, and its notes say so.
   to a JSON file and brings them back on another PC or after a reinstall. Importing says how many
   settings change and what it leaves out, and asks first; a file it can't read changes nothing.
   Your phones, this PC's folders and devices, passwords and access for other programs stay out of
-  the file. Thanks to [@jed84](https://github.com/jed84) for the idea
+  the file, and an import never turns on password copying, file access or USB debugging: it names
+  what it left for you to change. Thanks to [@jed84](https://github.com/jed84) for the idea
   ([#1607](https://github.com/thtbee/nectarlink/issues/1607)).
 - **Another PC's mouse reaches all of a PC's monitors,** not only the main one. The PC with the
   monitors needs this version. Linux with Wayland keeps to the main one. Thanks to
@@ -425,7 +426,8 @@ change things that need a step from you, and its notes say so.
 - **Fewer questions on the phone.** Android's own prompts for notifications and your local network come
   straight away. The Google Play version says what it shares on the card itself, without a dialog.
 - **Going back to 0.1.7 needs a copy of your data.** This version changes NectarLink's database, and
-  0.1.7 can't open it afterwards.
+  0.1.7 can't open it afterwards. The PC app keeps one from before the update for 30 days: how to use it is in
+  the [guide](docs/guide/troubleshooting.md#going-back-to-an-older-version).
 - **Choose which devices see this PC's folders.** If you use **Your PC in your pocket**, turn on **See
   this PC's folders** for each of your devices in **Settings › Files**: it's off until you do. Your
   devices can look at and download files there, but no longer change them.
@@ -479,10 +481,85 @@ change things that need a step from you, and its notes say so.
 
 ### Fixed
 
+- **A VPN or proxy in TUN mode, such as Clash, no longer interrupts the PC's sound on the phone.** NectarLink waited
+  for its network adapter, up to 3 seconds each time, and sent nothing meanwhile. Sound that waited too long is left
+  out now instead of coming late (#1803).
+- **Files over a USB cable go faster.** NectarLink lost packets when a fast cable brought more than it could hold for a
+  moment, and slowed down. Thanks to [@lxf1992521](https://github.com/lxf1992521), who measured it (#1805).
+- **Dropping a file with Shift held never moves it.** The Shelf and Messages now always take a copy. Before, they told
+  Windows the file had been moved, and Explorer may then delete the original.
+- **A file that's gone before the Shelf sends it says so.** Its address went to the phone's clipboard as text
+  instead.
+- **A home screen shortcut to a PC you unpaired no longer sends to your other PC.** It says that PC isn't paired.
+- **A reply that wasn't sent is no longer lost** when you pick another phone or close the window. It comes back to
+  the box, or waits above the conversations as **Not sent**, with its picture and its SIM.
+- **A text on a SIM that's no longer in the phone says it wasn't sent.** It looked sent, and never went out. Update the
+  phone.
+- **New messages in the open conversation count on the badge while the window is minimized.** They counted as read.
+- **The Connection Doctor no longer gives a phone's advice for another PC.** It told you to open NectarLink on the phone
+  and change its battery settings.
+- **Going back to an older version with `install.sh --version` works on Debian, Ubuntu and openSUSE too.** apt refused
+  it.
+- **A deleted clip stays deleted.** If the PC can't save that, it says so and keeps the clip. Before, it was back
+  after a restart.
+- **Clear everything on the PC clears more:** photos of callers and contacts, and album art. One thing it can't clear
+  doesn't keep the rest any more, and it says that pinned clips and what waits to be sent go too.
+- **Unpairing a device removes everything the PC's settings kept about it:** its name, pinned and hidden apps, its
+  hotspot's Wi-Fi name and its Home layout, also when you unpair from the phone. Folder sync, rules and key
+  mapping profiles stay.
+- **A damaged database no longer keeps NectarLink from starting.** Your devices stay paired if they can still be
+  read, or come back from a copy, and the PC app says what happened. Before, it stopped at an error.
+- **One wrong value no longer resets every setting on the PC.** Only that setting is reset, and sharing and
+  history go off, not on, when their switch can't be read. If the whole file is damaged, NectarLink goes back
+  to its last copy. The file it couldn't read stays beside it, and a pop-up tells you.
+- **Smoother mirroring uses less data over the relay too.** Away from home it asked for as much as **Balanced**, twice
+  what **Smoother** should. **Adaptive** keeps its lower step there as well.
+- **On Windows 10, NectarLink Webcam no longer stays on its last picture when NectarLink crashes** or is ended in Task
+  Manager. The others in the meeting see its idle picture after a few seconds.
+- **A phone stops sharing its screen when the PC can't show its video.** The window said so, but the phone went on
+  sending its picture and sound until you closed it.
+- **A second phone no longer takes over the webcam or microphone.** When one phone is your PC's webcam or microphone
+  and another one starts too, the first stays, and a notification on the PC offers **Switch**.
+- **Type on phone goes on when the phone's sound stops on the PC,** or the phone's app restarts. The PC still said
+  "Sent", but nothing arrived.
+- **Mirror brings the phone's window to the front when it's open already,** from Home, the tray or the command palette.
+  It ended the mirroring, and a recording with it.
+- **Phone sound on this PC plays again after a mirror window was muted.** It showed as playing, but neither the phone
+  nor the PC made a sound.
+- **After a restart, the PC's sound goes back only to the phone it was on.** With several phones it could play on another
+  one. **Allow once** is over after a restart too.
+- **A no on the phone ends the wait on the PC.** After **Cancel**, or two minutes without an answer, the mirror window
+  went on saying "Allow it on your phone". It now offers **Try again**.
+- **Mirroring says what to do when the phone can't show its request,** because NectarLink's notifications are off
+  there. It showed an internal error, also with the phone's screen as webcam.
+- **Phone sound you turn off stays off, also while it's just starting.** Turning a mirror's sound off and on quickly
+  could start it anyway.
+- **A mirror recording ends and tells you when the drive is almost full.** It went on showing as recording for as
+  long as you left it, and the file could end up broken. Now it stops at once and is saved, and the mirror goes on.
+  Until a recording is complete its name says **(unfinished)**, so one cut off by a crash or an unplugged drive is
+  easy to tell.
+- **On Linux and Mac, a mirror recording is no longer lost when the drive has little room.** Finishing it took as
+  much free space again as the recording itself, and without it the video was deleted. It's now written straight
+  into its file, which plays even if NectarLink or the PC stops in the middle. On a Mac without ffmpeg, the sound
+  is saved beside the video instead of being left out.
 - **Chinese one-time codes work without a space after the label.** NectarLink now recognises digits
   directly after labels such as 验证码 and 验证码为 in messages and notifications. Thanks to
   [@h897105167](https://github.com/h897105167) for finding and fixing it
   ([#1787](https://github.com/thtbee/nectarlink/issues/1787), [#1788](https://github.com/thtbee/nectarlink/pull/1788)).
+- **One PC that hangs no longer holds up your other PCs.** While it took nothing, notifications, calls and texts
+  could stop for all of them. The phone now closes that connection after a while, and it comes back by itself.
+- **What you copied last stays on your other devices' clipboard.** On a slow connection a large picture could
+  arrive after the text you copied next, and replace it. The picture now ends, or goes only in clipboard history.
+- **A password or code from your phone is never sent on when another app puts it back on the clipboard,** as tools that
+  paste text for you do. On Linux, what you copy after one is sent again.
+- **A copied password stays for its full minute when you copy it again.** The first copy's minute could end the
+  second one early on the other device.
+- **What couldn't be sent says why in your language.** A copied text or link that waited for a device could show an
+  English error in the list of what's waiting.
+- **Clearing clipboard history also covers clips on their way.** A picture still being sent came back into history
+  and the Timeline once it arrived.
+- **The code a phone shows to pair another device always works.** After five minutes, or when you came back to the
+  app, it went on showing the one from before, and scanning it said the codes didn't match.
 - **A copied picture is sent to each device once.** One picture could go round between a PC, a Mac and a phone,
   again and again, when another app put it back on the clipboard as a copy of its own. NectarLink now knows a
   picture by what it shows, also as a bitmap, a JPEG or smaller. Thanks to
@@ -495,7 +572,12 @@ change things that need a step from you, and its notes say so.
 - **Show in folder and Open folder use the File Explorer window that already shows the folder.** Each click
   opened another one. Thanks to [@UnnamedPeople-Chin](https://github.com/UnnamedPeople-Chin)
   ([#1759](https://github.com/thtbee/nectarlink/pull/1759), [#1758](https://github.com/thtbee/nectarlink/issues/1758)).
+- **A photo or file with an impossible date no longer interrupts photo backup, folder sync or a download** on
+  Windows. One dated tens of thousands of years ahead stopped them. The file is kept, with the date it came.
 - **A rare crash of the PC app while it draws its icons** ([#1755](https://github.com/thtbee/nectarlink/issues/1755)).
+- **A PC short of memory no longer stops a transfer or the phone's screen.** When Windows couldn't start another
+  thread, checking a large file failed, and a phone's screen or a video drawn without the graphics card stopped.
+  NectarLink now goes on with the threads it has ([#1222](https://github.com/thtbee/nectarlink/issues/1222)).
 - **The PC app no longer keeps a CPU core busy on some Windows PCs,** seen on Windows 11 26H2 with AdGuard's network
   filter on. Windows' answer about a network connection was dropped and asked for again without end, and the PC
   didn't hear devices looking for it on the network. Thanks to [@15759928829](https://github.com/15759928829) for
@@ -549,6 +631,8 @@ change things that need a step from you, and its notes say so.
   ([#1715](https://github.com/thtbee/nectarlink/issues/1715)).
 - **Mirroring no longer crashes on a phone without Android's own screen sharing prompt.** NectarLink says
   that it's missing or turned off ([#1711](https://github.com/thtbee/nectarlink/issues/1711)).
+- **Send files no longer closes the phone app on a phone without Android's own Files app.** Picking files or
+  a folder says that it's missing or turned off.
 - **Assistive apps that press a switch change the setting too.** In the PC app, the switch showed on and nothing
   was saved. Toggling it, as most screen readers do, already worked.
 - **Persian texts put names and numbers where they belong.** A PC's name in a file transfer's notification could
@@ -679,6 +763,8 @@ change things that need a step from you, and its notes say so.
   [@Iaotle](https://github.com/Iaotle) ([#1666](https://github.com/thtbee/nectarlink/pull/1666)).
 - **On Linux and macOS, NectarLink keeps running when the terminal it was started from closes**
   ([#1652](https://github.com/thtbee/nectarlink/issues/1652)).
+- **The PC lets go of the mouse button when the phone's view of its screen ends in the middle of a drag**
+  (Linux with X11).
 - **Accented letters typed in a phone's window stay in order,** Vietnamese Telex included. Thanks to
   [@henryuseai-svg](https://github.com/henryuseai-svg)
   ([#1645](https://github.com/thtbee/nectarlink/pull/1645)).
@@ -715,10 +801,27 @@ change things that need a step from you, and its notes say so.
   until it restarted ([#1675](https://github.com/thtbee/nectarlink/issues/1675)).
 - **Folder sync never overwrites or deletes a file it couldn't check,** and keeps both versions when
   both sides changed.
+- **Folder sync deletes nothing after it was cut short.** With **Also remove deleted files** on, files it was
+  bringing back to an emptied folder could be deleted on the other side if the phone went away halfway or one
+  couldn't be copied. The first sync after this update deletes nothing: what's missing on one side comes back
+  once.
+- **A file you change while it waits to be sent goes as it is now.** Before, it stopped the whole send, and
+  **Retry** failed each time.
+- **LocalSend requests no longer pile up.** A notification goes once its request ended, and a device that was
+  declined several times has to wait before it can ask again.
+- **Folder sync no longer fills your PC's drive** with files that don't fit. It leaves those out, copies the
+  smaller ones, and the folder's row says how many wait for room.
 - **Synced folders that would mix are refused or paused,** and each row says what needs you.
 - **A reinstalled phone keeps its synced folders and photo backup.** Photo backup no longer skips new
   photos, and copies edited ones again.
 - **Files stay on the PC when there's no Recycle Bin for them.**
+- **Taking out an SD card during a sync no longer leaves an "SD card" folder** with the rest of the files in the
+  phone's own storage.
+- **Android 8 and 9 say where received files really are:** in NectarLink's own folder, which goes when you
+  uninstall the app. **Save received files in** picks another. With the storage permission, new files go to
+  `Download/Nectarlink`.
+- **Clearing the received-file history keeps files that still wait to be saved.** On a phone that was too full
+  for them, **Clear** and **Clear everything** deleted them, and **Try again** did nothing.
 - **Dragging a photo out gives the full photo** without freezing the window.
 - **Sound and the call microphone carry on** when you plug headphones or speakers in or out.
 - **Find my PC is heard on a muted PC.**
@@ -730,9 +833,14 @@ change things that need a step from you, and its notes say so.
   [@Iaotle](https://github.com/Iaotle) ([#1669](https://github.com/thtbee/nectarlink/pull/1669)).
 - **The volume buttons change the phone's loudness while it's the PC's speaker**
   ([#1641](https://github.com/thtbee/nectarlink/issues/1641)).
-- **Copying the same text again sends it again.**
+- **Copying the same text again sends it again,** also on Linux and the Mac, and also when your phone wasn't there
+  the first time.
 - **A game controller drives the phone only while its window is in front.**
 - **With a phone beside the PC, keys follow the keyboard layout in use.**
+- **A Mac's display wakes up when your PC's mouse comes over.** A locked Mac shows its lock screen. Thanks to
+  [@ManuZhu0728](https://github.com/ManuZhu0728) for the idea
+  ([#432](https://github.com/thtbee/nectarlink/discussions/432)).
+- **With two PCs, one that disconnects no longer takes the other's mouse off your phone.**
 - **The keyboard works on another PC beside this one after NectarLink restarts,** not only the mouse
   ([#1450](https://github.com/thtbee/nectarlink/issues/1450)).
 - **Accents reach the device beside your PC.** One typed before its letter, like the Greek tone or the
@@ -754,10 +862,40 @@ change things that need a step from you, and its notes say so.
 - **Files saved in a phone's folder in File Explorer always reach the phone,** also when you save twice
   in a row or while it's away. A file edited on the phone shows its new version, and when both sides
   changed, both are kept.
+- **A file you put in a phone's folder in File Explorer never replaces one it didn't show.** If the phone has
+  another file of that name by the time yours gets there, both are kept, also for files that waited since
+  0.1.7.
+- **A file sent from Files never replaces one on the phone,** also when that one got there after the list was
+  shown, or has the same accents written another way, as Macs often do. It gets a number, like any name that's
+  taken. Folder sync no longer writes over a file you changed on the phone while the PC's was on its way.
 - **Deleting in Files needs a second press of its own.** Holding Delete or double-clicking it no longer
   deletes at once.
 - **The phone's folder keeps answering during big copies on Linux,** and on a Mac an ejected one comes
   back.
+- **A script that writes to a phone's folder on Linux no longer sends the whole file for every command in it.**
+- **The Linux installer opens the firewall for the port NectarLink really uses.** It opened 7718, which the app
+  didn't use, so with ufw or firewalld on a phone often couldn't reach the PC. An update puts that right where the
+  firewall was opened before, Connection Doctor no longer says all is fine with **Connect over mobile data** on,
+  and uninstalling closes every port that was opened.
+- **Connection Doctor reads the firewall of the network you're on, on Linux.** On Fedora Workstation it said that
+  NectarLink wasn't allowed although phones could connect, and after a change of the network's zone it went on
+  reading the old one.
+- **The phone's gamepad and pen work on Linux without the installer script too.** The .deb and .rpm set up the access
+  to `/dev/uinput` they need, also for the touchpad and keyboard. Before, only the one-command install did.
+- **Connection Doctor says when a Mac isn't on a network.** It said that it was connected, also without Wi-Fi or a
+  cable, and the pairing screen said nothing.
+- **Connection Doctor on Linux no longer says something works because a program for it is installed.** Control from
+  the phone, showing the screen and the webcam are checked the way the features check, the gamepad and pen have a
+  row, and a firewall it can't read is no longer called off.
+- **Copying to a full phone on Linux no longer fills your PC.** Each file that didn't fit was put in your folder
+  for received files as well, with a notification of its own. Now that ends after the first 1 GB of a copy.
+- **A phone that stops halfway through a file no longer hangs its folder** on Linux and Mac. After 30 seconds the
+  program gets an error, and on Linux the other files open meanwhile.
+- **On Linux, a file that didn't reach the phone is kept when NectarLink ends,** also when you quit or sign out
+  during a slow copy, or after a crash. It's put in your folder for received files under its own name, at the
+  latest when NectarLink starts again, and a notification says so.
+- **Two programs can write to one phone file on Linux** without the last one to close undoing what the other
+  wrote.
 - **Elevated starts more reliably** and no longer stays on "Starting". Each step has a time limit.
 - **Touches and keys from your PC keep working** while the phone installs, removes or switches
   something, and a very large copy from the PC no longer interrupts Elevated.
@@ -802,7 +940,8 @@ change things that need a step from you, and its notes say so.
 - **Files can be attached in a chat with a connected PC.**
 - **NectarLink connects right away on Linux PCs without Bluetooth.**
 - **On Wayland, Settings shows your desktop's own shortcut keys** and opens where to change them.
-- **Replies go to the right chat** when two chats share a name.
+- **Replies go to the right chat** when two chats share a name. A pop-up also goes away once its notification
+  shows another chat, instead of sending your reply there.
 - **Big transfers resume without starting over.**
 - **Copying a large picture no longer freezes the window.**
 - **QR code links stay open while files are still coming,** up to an hour.
@@ -815,9 +954,18 @@ change things that need a step from you, and its notes say so.
 - **Start with Windows shows as off** when Task Manager has it off.
 - **A phone app's desktop shortcut no longer replaces the PC's own.**
 - **Unmuting a phone brings back its own volume.**
+- **Update no longer installs a release that was taken back.** If a release is withdrawn after your PC
+  found it, **Update** looks again first, says there's nothing to install, and stops offering it.
 - **Setup says so when a file was in use.** An update that couldn't replace all of NectarLink's files
   on Windows still reported success. It now tries again for a moment, then asks you to restart the
   PC, and NectarLink offers the update again.
+- **An update on Windows that can't finish leaves the version you had.** With a full drive or a file in
+  use, NectarLink could end up half updated and not start any more. Setup now checks for space first and
+  only swaps the files once all the new ones are there. One cut off by a shutdown finishes at the next
+  start.
+- **An update no longer cuts off NectarLink in another account on the same PC.** Automatic updates wait
+  while someone else signed in has it running. When you update by hand, it quits there properly and opens
+  again by itself.
 - **Files show as pictures only when they are.** A file or message part that's a picture by name only
   shows as a file, instead of an empty picture.
 - **Apps opens at the top again.** Opening Apps showed the page already scrolled down to All
@@ -899,6 +1047,8 @@ change things that need a step from you, and its notes say so.
   platform plugin could be initialized" because `xcb-util-cursor` and a few other X11 libraries
   were missing. `install.sh` now installs them
   ([#1595](https://github.com/thtbee/nectarlink/issues/1595)).
+- **The AppImage opens on X11 desktops without `libxcb-cursor`.** It now brings that library and the ones
+  that go with it ([#1595](https://github.com/thtbee/nectarlink/issues/1595)).
 - **App windows now match your PC's display scaling and window pixels.** With Flex mode on, phone
   apps opened in their own PC windows render at the window's real pixels and a density matched to
   your monitor's scaling, so text and controls look the same size as normal PC apps at 100% zoom
@@ -956,6 +1106,10 @@ change things that need a step from you, and its notes say so.
 - **The phone app no longer stops responding when mobile signal changes on some phones.** It
   asked the phone for its network type on every signal change, which can stall on some phones;
   it now uses the type Android already sends with each change (#1528).
+- **The phone app is less likely to stop responding while a PC is connected.** At every change of the
+  volume, brightness, battery or theme, and each time a PC connected, it asked Android for many settings
+  in a row and couldn't take a tap until all had answered. It now asks in the background
+  ([#1764](https://github.com/thtbee/nectarlink/issues/1764)).
 - **Problem-report logs keep useful activity instead of repeating network warnings.** Routine NAT
   address-discovery warnings (`iroh::net_report`) are no longer written to the activity log, and
   repeated identical log lines within a 10-minute window collapse into one line with a repeat count
@@ -1168,6 +1322,96 @@ change things that need a step from you, and its notes say so.
   dbus-broker, one unusual D-Bus message was enough, and media keys, portals, Bluetooth and sleep notices could stop
   until a restart. This was a bug in the zbus library
   ([RUSTSEC-2026-0724](https://rustsec.org/advisories/RUSTSEC-2026-0724)), which is updated.
+- **Stop in Android's list of active apps keeps NectarLink off.** Android, or Elevated, started it again a
+  few seconds later. Now it stays off until you open it, share something to it, or tap one of its tiles or
+  widgets.
+- **Open this PC's folders in setup lets the phone see them.** It turned on the phone's own files on the PC
+  instead. Now it turns on what the phone needs: **See this PC's folders** for it, and **Your PC in your
+  pocket**. What you turned on before stays as it is.
+- **Pair a new phone in the command palette shows the code.** It only opened Home.
+- **A Mac no longer offers what it can't do yet:** **See this PC's screen** in setup, and **Wake from your
+  phone** in Settings and the guide.
+- **Uninstalling a phone app through an AI agent, the API or the command line leaves its clone and work copy
+  alone.** They were removed too, with their data. It now needs Elevated's own helper: a phone that only has
+  the add-on for custom ROMs no longer offers it.
+- **An automatic update your phone refuses tells you, and isn't tried again every hour.** With no space for it,
+  say, the phone app copied the whole update again at each check and said nothing. Now a notification says the
+  update is there, and you start it.
+- **Mirroring, the webcam and the microphone keep the phone awake for as long as you use them.** After 4 hours
+  without a change the phone could go to sleep in the middle, and the picture turned black or stopped.
+- **NectarLink in a work profile or for a second user leaves the main user's clipboard and app alone.** With
+  Elevated it read and wrote the personal clipboard, and could start the main user's NectarLink instead of its
+  own. Copies there now go by hand, as without Elevated.
+- **The NectarLink and USB only tiles ask to unlock the phone first.** On the lock screen, one tap by anyone
+  could cut the phone off from your PC. Turning NectarLink on still works there.
+- **The NectarLink tile says Off when NectarLink isn't running.** With **Run in the background** off or **USB
+  only** on, it said On after the app had stopped, and a tap quit an app that wasn't there. A tap starts it now.
+- **A notification from your PC that's gone right away no longer stays on the phone.** It could be taken away
+  before it was shown, and then stay until you swiped it.
+- **NectarLink restored on a new phone runs its first setup again.** Android's backup brought over that setup
+  was done, so it skipped pairing and permissions, kept the old phone's name, and stayed off if it was quit there.
+- **A drive that fills up while files are saved says so on both devices,** also when a storage quota is what ran out.
+  Before, the sending device only said it couldn't send.
+- **The PC app stays quick after you send or receive thousands of files at once.** Its window looked for each of
+  them on the disk again whenever you opened the chat or copied something, and could stop answering, longest with
+  received files in a network folder. It now looks in the background.
+- **A text goes only to who you picked for it.** While your first text to someone was still going out, starting one
+  to someone else could end with the second text in the first person's conversation, or bring the first person back
+  as who it's to. Nothing that comes late changes that any more, and a text that didn't go out, or that you left
+  for another, waits above the conversations with its own recipient. Two people whose numbers end alike are no
+  longer taken for one.
+- **A phone call that ends no longer ends your WhatsApp call on the PC.** When a normal call rang during a call in an
+  app and was declined or missed, the app's call lost its card and its **End** button on the PC, its sound went back
+  to the phone, and paused music started again. Now only the call that ended goes. Update the phone too.
+- **A "When phone rings" rule runs once per call.** It ran again when the phone learned the number or its ringer was
+  silenced, so a rule could switch something on and straight off again.
+- **The PC shows what came while the phone was away.** After a reconnect, an open conversation and the open call list
+  stayed as they were until you clicked again.
+- **Missed calls keep their badge while the window is minimized** on the **Calls** page. They counted as seen.
+- **New picture messages and group texts count as unread on the PC,** in the list and in the badges, and **Sync read
+  state with the phone** marks them read there too. Update the phone.
+- **A text your phone did send no longer stays "Not sent" on the PC.** When the phone went away before it answered, the
+  text showed twice, and you could send it again by mistake. It now says to check on the phone, until the phone's own
+  messages show it.
+- **Notifications from your PC go away on the phone once you clear them on the PC,** also after the phone app was
+  updated or restarted.
+- **A reply says when it may have gone out.** When the phone didn't answer in time, a reply from a notification read as
+  failed, and an agent was told to send it again.
+- **What you answer an agent counts, also after it stopped waiting.** After 45 seconds, a no wasn't counted, **Always
+  allow** and **Always from this folder** weren't saved, and allowing did nothing without a word. Now they count, and
+  NectarLink says that it happens once the agent asks again.
+- **A problem report made on the PC keeps the log your phone shared** when you leave a part out, or go back and fix a
+  word. It was lost, or the phone asked again.
+- **Clicking a chat's notification opens that chat.** A click on a group without a name, or on one of two chats with the
+  same name, could open another person's.
+- **A message with a wrong date no longer freezes its chat.** One dated in the future kept the chat on top with its old
+  text, and deleting the chat hid what that person wrote next.
+- **An old code no longer comes back to the clipboard** when an app posts its notification again. **Copy one-time codes**
+  also works with a phone whose clock is off by some minutes.
+- **All contacts, calls and texts are listed.** The PC stopped at the first page the phone had to shorten, and at 5,000
+  contacts.
+- **Unpairing a phone no longer brings back badges from another one.** The PC forgot what you had read on every phone.
+  Pictures from conversations and photos of callers now also go from the PC's disk after 90 days, as the guide said.
+- **A rule runs at most once in 5 seconds for a phone.** The app says when one was held back. Rules that lock the PC
+  always run.
+- **An AI agent asks for each Deck tile, and before it replaces a file on your phone.** **Always allow** used to
+  cover every tile of the Deck; now it's for the one you saw, and a tile that types text asks every time. The
+  window says what a tile opens, presses or runs.
+- **The local API says when it isn't running.** Settings showed "Listening" also when something else had its port. It
+  now also says that tools can text and call through it. When something else had its port,
+  tools get a new token from `api-token.json`; a phone's name has to fit one phone only; and a Deck tile that restarts the PC
+  isn't pressed through it.
+- **An AI agent's request to delete or copy photos shows them.** The window said only how many there were. It also
+  says they go to the phone's trash.
+- **The PC no longer says a phone has no contacts or calls when it only couldn't read them.** It says so, and keeps the
+  contacts it had.
+- **Setup on the PC shows the code when a phone starts pairing.** After **Install over USB** the phone showed a code to
+  compare and the PC none, so pairing ran out of time. It also shows when you skip setup at that moment.
+- **Setup on the phone shows the code also after its pairing step.** If you paired later, with the PC's code scanned at
+  the last page, the phone showed nothing to compare and **Done** cancelled the pairing.
+- **Setup on the phone stops searching for PCs when the screen goes off.** Left open at its pairing step, it kept asking
+  the network and used battery.
+- **On a Mac, setup, the features guide and the phone's files name the Mac's keys:** ⌘K, not Ctrl+K.
 
 ## 0.1.7 (2026-12-14)
 

@@ -28,7 +28,9 @@ import app.nectarlink.android.R
 import app.nectarlink.android.core.CoreStatus
 import app.nectarlink.android.core.Device
 import app.nectarlink.android.elevated.Elevated
+import app.nectarlink.android.files.ANY_FILE
 import app.nectarlink.android.files.OutgoingFiles
+import app.nectarlink.android.files.pick
 import app.nectarlink.android.ui.Preferences
 import app.nectarlink.android.ui.finishOverlay
 import app.nectarlink.android.ui.theme.NectarlinkTheme
@@ -68,6 +70,10 @@ class SendActivity : ComponentActivity() {
         }
     }
 
+    private fun pickFiles() {
+        if (!pickFilesLauncher.pick(this, ANY_FILE)) closeActivity()
+    }
+
     internal enum class CoreReadyOutcome {
         Ready,
         Failed,
@@ -100,16 +106,14 @@ class SendActivity : ComponentActivity() {
                 return
             }
             (application as NectarlinkApplication).core.start()
-            if (savedInstanceState == null) {
-                pickFilesLauncher.launch(arrayOf("*/*"))
-            }
+            if (savedInstanceState == null) pickFiles()
             return
         }
         val payload = parseSharePayload(intent)
         if (payload == null && isEmptySendToPc(intent)) {
             // A PC tapped in the app icon's menu: nothing to share yet, so pick files for it.
             (application as NectarlinkApplication).core.start()
-            if (savedInstanceState == null) pickFilesLauncher.launch(arrayOf("*/*"))
+            if (savedInstanceState == null) pickFiles()
             return
         }
         if (payload == null) {
@@ -347,12 +351,14 @@ class SendActivity : ComponentActivity() {
     private fun sendFiles(uris: List<Uri>, fromApp: Boolean) {
         sent = true
         val core = (application as NectarlinkApplication).core
-        val chosen = targetPcId()?.let { core.state.value.device(it) }
-        if (chosen != null) {
-            sendFilesTo(chosen, uris, fromApp)
+        val allPcs = core.state.value.devices
+        val named = targetPcId()
+        if (named != null) {
+            val chosen = allPcs.find { it.id == named }
+            // A shortcut on the home screen outlives its PC: never send to another one instead.
+            if (chosen == null) finishWith(getString(R.string.error_not_paired)) else sendFilesTo(chosen, uris, fromApp)
             return
         }
-        val allPcs = core.state.value.devices
         val pcs = allPcs.filter { it.online }.ifEmpty { allPcs }
         when (pcs.size) {
             0 -> finishWith(getString(R.string.clip_no_pc))

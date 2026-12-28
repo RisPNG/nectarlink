@@ -28,6 +28,48 @@ fn open(s: &mut State, window: Window, phase: Phase) {
 }
 
 #[test]
+fn only_a_window_that_waits_for_a_yes_gives_up() {
+    let shown =
+        |phase, restarting| Shown { phase, app: None, pkg: None, restarting, pending_notification: None };
+    assert!(waits_for_a_yes(&shown(Phase::Asking, false)));
+    // Starting over at another quality, it's about to ask again.
+    assert!(!waits_for_a_yes(&shown(Phase::Asking, true)));
+    assert!(!waits_for_a_yes(&shown(Phase::Showing, false)));
+    assert!(!waits_for_a_yes(&shown(Phase::Ended(None), false)));
+}
+
+#[test]
+fn only_a_screen_still_waited_for_was_refused() {
+    let phone = DeviceId([7; 32]);
+    let screen = Window::screen(phone);
+    assert!(never_shared(&screen, Some(&Phase::Asking)));
+    assert!(!never_shared(&screen, Some(&Phase::Showing)), "it stopped sharing");
+    assert!(!never_shared(&screen, None));
+    // An app that never opened says so in its own words.
+    assert!(!never_shared(&Window { device: phone, session: 4 }, Some(&Phase::Asking)));
+}
+
+#[test]
+fn mirror_clicked_again_brings_the_open_window_to_the_front() {
+    let phone = DeviceId([7; 32]);
+    let window = Window::screen(phone);
+    let mut s = empty();
+    assert!(!s.bring_to_front(window), "none yet: the phone is asked");
+    open(&mut s, window, Phase::Showing);
+    assert!(s.bring_to_front(window));
+    assert_eq!(s.focus_requested.take(), Some(window));
+    // Waiting for a yes, or starting over at another quality: asked again.
+    for phase in [Phase::Asking, Phase::Ended(None)] {
+        open(&mut s, window, phase);
+        assert!(!s.bring_to_front(window));
+        assert_eq!(s.focus_requested, None);
+    }
+    // An app window of the phone isn't its screen.
+    open(&mut s, Window { device: phone, session: 4 }, Phase::Showing);
+    assert!(!s.bring_to_front(window));
+}
+
+#[test]
 fn a_screen_lit_on_the_phone_stays_lit_for_the_rest_of_the_mirroring() {
     let phone = DeviceId([7; 32]);
     let mut s = empty();

@@ -504,6 +504,16 @@
         <source>Send once</source>
         <translation>Отправить один раз</translation>
     </message>
+    <message>
+        <location filename="../qml/components/AgentConfirmSheet.qml" line="84"/>
+        <source>Getting the pictures from the phone…</source>
+        <translation>Получение изображений с телефона…</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/AgentConfirmSheet.qml" line="135"/>
+        <source>Without a picture to show: %1. Deny it if you aren&apos;t sure which they are.</source>
+        <translation>Без изображения для показа: %1. Откажите, если не уверены, какие это.</translation>
+    </message>
 </context>
 <context>
     <name>AgentLimits</name>
@@ -706,6 +716,21 @@
         <source>Shuts it down</source>
         <translation>Выключает его</translation>
     </message>
+    <message>
+        <location filename="../qml/components/AgentWords.qml" line="55"/>
+        <source>Replaces</source>
+        <translation>Заменяет</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/AgentWords.qml" line="85"/>
+        <source>The file with that name, for good</source>
+        <translation>Файл с этим именем, безвозвратно</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/AgentWords.qml" line="96"/>
+        <source>Moves them to the phone&apos;s trash</source>
+        <translation>Перемещает их в корзину телефона</translation>
+    </message>
 </context>
 <context>
     <name>Agents</name>
@@ -793,6 +818,30 @@
     <message>
         <source>Your user folders couldn&apos;t be found.</source>
         <translation type="vanished">Не удалось найти папки пользователя.</translation>
+    </message>
+    <message>
+        <source>%1 isn&apos;t waiting any more, so nothing was done. Ask it to try again.</source>
+        <translation type="vanished">%1 больше не ждёт, поэтому ничего не сделано. Попросите повторить попытку.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="61"/>
+        <source>Types text</source>
+        <translation>Вводит текст</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="47"/>
+        <source>Allowed. It happens if %1 asks again soon.</source>
+        <translation>Разрешено. Это произойдёт, если %1 скоро попросит снова.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="52"/>
+        <source>Presses %1</source>
+        <translation>Нажимает %1</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="51"/>
+        <source>Opens %1</source>
+        <translation>Открывает %1</translation>
     </message>
 </context>
 <context>
@@ -1251,6 +1300,15 @@
         <source>Nothing yet.</source>
         <translation>Пока ничего.</translation>
     </message>
+    <message>
+        <source>allowed too late</source>
+        <translation type="vanished">разрешено слишком поздно</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/AgentsSection.qml" line="106"/>
+        <source>allowed later</source>
+        <translation>разрешено позже</translation>
+    </message>
 </context>
 <context>
     <name>App</name>
@@ -1557,6 +1615,31 @@
         <location filename="rust_strings.h" line="74"/>
         <source>It can use the mouse and keyboard too.</source>
         <translation>С него также можно использовать мышь и клавиатуру.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="64"/>
+        <source>%1 wants to be the microphone</source>
+        <translation>%1 хочет стать микрофоном</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="113"/>
+        <source>Switch</source>
+        <translation>Переключить</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="70"/>
+        <source>Another phone is the webcam now. It stays the webcam until you switch.</source>
+        <translation>Сейчас веб-камерой служит другой телефон, и так будет, пока вы не переключите.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="69"/>
+        <source>Another phone is the microphone now. It stays the microphone until you switch.</source>
+        <translation>Сейчас микрофоном служит другой телефон, и так будет, пока вы не переключите.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="65"/>
+        <source>%1 wants to be the webcam</source>
+        <translation>%1 хочет стать веб-камерой</translation>
     </message>
 </context>
 <context>
@@ -2317,6 +2400,11 @@
     <message>
         <source>Triggered by %1</source>
         <translation type="vanished">Сработало от %1</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="156"/>
+        <source>The rule &quot;%1&quot; ran a moment ago, so it didn&apos;t run again.</source>
+        <translation>Правило «%1» сработало только что, поэтому не запустилось снова.</translation>
     </message>
 </context>
 <context>
@@ -3943,6 +4031,11 @@
         <source>What you copied is marked private by its app, so it wasn&apos;t sent.</source>
         <translation>Скопированное помечено приложением как личное, поэтому оно не отправлено.</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="220"/>
+        <source>That clip couldn&apos;t be deleted. Try again.</source>
+        <translation>Не удалось удалить этот элемент. Попробуйте снова.</translation>
+    </message>
 </context>
 <context>
     <name>ClipboardExcludedAppsRow</name>
@@ -4423,14 +4516,12 @@
         <translation>Открыть последнее фото или скриншот с %1</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="308"/>
         <source>Open voice recordings folder for %1</source>
-        <translation>Открыть папку с голосовыми записями для %1</translation>
+        <translation type="vanished">Открыть папку с голосовыми записями для %1</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="309"/>
         <source>Opened Recordings folder. Start a voice note in NectarLink on %1 to send it here.</source>
-        <translation>Открыта папка «Записи». Начните голосовую заметку в NectarLink на %1, чтобы отправить её сюда.</translation>
+        <translation type="vanished">Открыта папка «Записи». Начните голосовую заметку в NectarLink на %1, чтобы отправить её сюда.</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="311"/>
@@ -4478,9 +4569,8 @@
         <translation>Переподключить связанные телефоны и обновить уведомления и медиа</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="324"/>
         <source>Record voice</source>
-        <translation>Записать голос</translation>
+        <translation type="vanished">Записать голос</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="326"/>
@@ -4933,9 +5023,8 @@
         <translation>Новое</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="293"/>
         <source>Now Playing controls and audio output switcher</source>
-        <translation>Управление воспроизведением и выбор аудиовыхода</translation>
+        <translation type="vanished">Управление воспроизведением и выбор аудиовыхода</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="294"/>
@@ -5075,6 +5164,21 @@
         <location filename="rust_strings.h" line="334"/>
         <source>Run one adb command on the phone, or a saved one</source>
         <translation>Выполнить на телефоне одну команду adb или сохранённую</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="398"/>
+        <source>Your tiles</source>
+        <translation>Ваши плитки</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="318"/>
+        <source>Open voice recordings</source>
+        <translation>Открыть голосовые записи</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="382"/>
+        <source>To record, start a voice note in NectarLink on %1.</source>
+        <translation>Чтобы записать, начните голосовую заметку в NectarLink на %1.</translation>
     </message>
 </context>
 <context>
@@ -5923,10 +6027,8 @@
         <translation>Выключить ПК</translation>
     </message>
     <message>
-        <location filename="../qml/components/DeckEditorSheet.qml" line="416"/>
-        <location filename="../qml/components/DeckEditorSheet.qml" line="644"/>
         <source>Settings › Control › Run Deck shell commands</source>
-        <translation>Настройки › Управление › Выполнять команды Deck</translation>
+        <translation type="vanished">Настройки › Управление › Выполнять команды Deck</translation>
     </message>
     <message>
         <location filename="../qml/components/DeckEditorSheet.qml" line="429"/>
@@ -6528,6 +6630,12 @@
         <source>Edit %1</source>
         <translation>Изменить: %1</translation>
     </message>
+    <message>
+        <location filename="../qml/components/DeckEditorSheet.qml" line="416"/>
+        <location filename="../qml/components/DeckEditorSheet.qml" line="644"/>
+        <source>Phones can run this only if Run Deck shell commands is on in Settings › Control.</source>
+        <translation>Телефоны могут запускать это, только если в разделе «Настройки › Управление» включено «Выполнять команды Deck».</translation>
+    </message>
 </context>
 <context>
     <name>DesktopShortcutRows</name>
@@ -6900,9 +7008,8 @@
         <translation>Установите их в разделе «Настройки › Установить на телефон». Включите отладку по USB на телефоне.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="529"/>
         <source>Install v4l2loopback-dkms, then restart, so apps can use your phone as a camera.</source>
-        <translation>Установите v4l2loopback-dkms и перезагрузите ПК, чтобы приложения могли использовать телефон как камеру.</translation>
+        <translation type="vanished">Установите v4l2loopback-dkms и перезагрузите ПК, чтобы приложения могли использовать телефон как камеру.</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="530"/>
@@ -7320,6 +7427,26 @@
         <location filename="rust_strings.h" line="581"/>
         <source>This PC has connected to %1 on this network before, so the phone has most likely put NectarLink to sleep. Open NectarLink on the phone. If that brings it back, allow NectarLink to run in the background in the phone&apos;s battery settings.</source>
         <translation>Этот ПК уже подключался к %1 в этой сети, поэтому, скорее всего, телефон усыпил NectarLink. Откройте NectarLink на телефоне. Если связь вернётся, разрешите NectarLink работать в фоне в настройках батареи телефона.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="590"/>
+        <source>They need access to /dev/uinput, which the .deb, the .rpm and the one-command install set up. Restart your PC after installing one.</source>
+        <translation>Им нужен доступ к /dev/uinput, который настраивают .deb, .rpm и установка одной командой. После установки перезагрузите ПК.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="539"/>
+        <source>Install v4l2loopback-dkms, then set up the virtual camera add-on in Settings › Camera.</source>
+        <translation>Установите v4l2loopback-dkms, затем настройте дополнение «Виртуальная камера» в разделе Настройки › Камера.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="612"/>
+        <source>Your phone&apos;s gamepad and pen don&apos;t work here yet</source>
+        <translation>Геймпад и перо телефона здесь пока не работают</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="613"/>
+        <source>Your phone&apos;s gamepad and pen work here</source>
+        <translation>Геймпад и перо телефона здесь работают</translation>
     </message>
 </context>
 <context>
@@ -8797,6 +8924,11 @@
         <location filename="rust_strings.h" line="646"/>
         <source>Waiting for Wi-Fi. Sync on Wi-Fi only is on, and the phone is away.</source>
         <translation>Ожидание Wi-Fi. Включена синхронизация только по Wi-Fi, а телефон не дома.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="657"/>
+        <source>There isn&apos;t enough room on this PC for files from the phone: %1. They come over once there is.</source>
+        <translation>На этом ПК не хватает места для файлов с телефона: %1. Они появятся, когда место освободится.</translation>
     </message>
 </context>
 <context>
@@ -14711,6 +14843,11 @@ What it needs
         <source>To text a group, update NectarLink on the phone.</source>
         <translation>Чтобы написать группе, обновите NectarLink на телефоне.</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="854"/>
+        <source>The phone didn&apos;t answer. Check there if your text went out before you send it again.</source>
+        <translation>Телефон не ответил. Прежде чем отправлять снова, проверьте на нём, ушло ли сообщение.</translation>
+    </message>
 </context>
 <context>
     <name>MessagesPage</name>
@@ -15444,6 +15581,36 @@ What it needs
             <numerusform>%n непрочитанных</numerusform>
         </translation>
     </message>
+    <message>
+        <location filename="../qml/components/MessagesKeptRow.qml" line="61"/>
+        <source>Check on the phone: %1</source>
+        <translation>Проверьте на телефоне: %1</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MessagesKeptRow.qml" line="73"/>
+        <source>Attachment</source>
+        <translation>Вложение</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MessagesKeptRow.qml" line="63"/>
+        <source>Draft</source>
+        <translation>Черновик</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MessagesKeptRow.qml" line="62"/>
+        <source>Draft: %1</source>
+        <translation>Черновик: %1</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MessagesBubble.qml" line="321"/>
+        <source>May not have gone out. Check on the phone.</source>
+        <translation>Возможно, не отправлено. Проверьте на телефоне.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MessagesKeptRow.qml" line="60"/>
+        <source>Not sent: %1</source>
+        <translation>Не отправлено: %1</translation>
+    </message>
 </context>
 <context>
     <name>Mirror</name>
@@ -15765,6 +15932,36 @@ What it needs
         <location filename="rust_strings.h" line="894"/>
         <source>The connection to %1 was lost.</source>
         <translation>Соединение с %1 потеряно.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="920"/>
+        <source>The sound couldn&apos;t be put in the recording. It&apos;s in %1.</source>
+        <translation>Не удалось добавить звук в запись. Он находится в %1.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="862"/>
+        <source>%1 couldn&apos;t ask to share its screen. Check that NectarLink can show notifications on the phone, or open NectarLink there, then try again.</source>
+        <translation>%1 не смог запросить показ экрана. Проверьте, что NectarLink может показывать уведомления на телефоне, или откройте NectarLink там и попробуйте ещё раз.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="916"/>
+        <source>The recording couldn&apos;t be saved.</source>
+        <translation>Не удалось сохранить запись.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="917"/>
+        <source>The recording stopped, because its file can&apos;t be written.</source>
+        <translation>Запись остановлена, так как в её файл нельзя записать.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="915"/>
+        <source>The recording couldn&apos;t be finished and may not play. What was recorded is in %1.</source>
+        <translation>Не удалось завершить запись, она может не воспроизводиться. Записанное находится в %1.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="911"/>
+        <source>The drive is almost full, so the recording stopped.</source>
+        <translation>Диск почти заполнен, поэтому запись остановлена.</translation>
     </message>
 </context>
 <context>
@@ -25307,9 +25504,8 @@ What it needs
         <translation type="vanished">Очистить всю локальную историю и кэш?</translation>
     </message>
     <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="2970"/>
         <source>Deletes clipboard history, Timeline, notification history, cached messages, photo thumbnails and transfer history on this PC. Paired devices, settings and downloaded files are kept.</source>
-        <translation>Удаляет историю буфера обмена, Timeline, историю уведомлений, кэш сообщений, миниатюры фото и историю передач на этом ПК. Связанные устройства, настройки и загруженные файлы сохраняются.</translation>
+        <translation type="vanished">Удаляет историю буфера обмена, Timeline, историю уведомлений, кэш сообщений, миниатюры фото и историю передач на этом ПК. Связанные устройства, настройки и загруженные файлы сохраняются.</translation>
     </message>
     <message>
         <location filename="../qml/pages/SettingsPage.qml" line="2979"/>
@@ -26199,9 +26395,8 @@ What it needs
         <translation>Пытаться отправлять устройствам не в сети в течение</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsClipboardSection.qml" line="62"/>
         <source>How long copied items wait for an offline device before they are dropped.</source>
-        <translation>Как долго скопированные элементы ждут устройство не в сети, прежде чем будут удалены.</translation>
+        <translation type="vanished">Как долго скопированные элементы ждут устройство не в сети, прежде чем будут удалены.</translation>
     </message>
     <message>
         <location filename="../qml/components/SettingsClipboardSection.qml" line="66"/>
@@ -26698,9 +26893,8 @@ What it needs
         <translation>Bluetooth на этом ПК выключен</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsConnectionSection.qml" line="119"/>
         <source>No phone is paired with this PC yet. Select Pair over Bluetooth and add your phone. On the phone, keep Bluetooth settings open so the PC can find it.</source>
-        <translation>С этим ПК ещё не связан ни один телефон. Выберите «Связать по Bluetooth» и добавьте телефон. На телефоне держите настройки Bluetooth открытыми, чтобы ПК смог его найти.</translation>
+        <translation type="vanished">С этим ПК ещё не связан ни один телефон. Выберите «Связать по Bluetooth» и добавьте телефон. На телефоне держите настройки Bluetooth открытыми, чтобы ПК смог его найти.</translation>
     </message>
     <message>
         <location filename="../qml/components/SettingsConnectionSection.qml" line="120"/>
@@ -27894,6 +28088,46 @@ What it needs
         <source>Unlock this PC using your phone&apos;s fingerprint sensor. Off by default. Setup requires administrator approval once.</source>
         <translation>Разблокируйте этот компьютер сканером отпечатков пальцев на телефоне. По умолчанию отключено. При настройке потребуется однократное разрешение администратора.</translation>
     </message>
+    <message>
+        <location filename="../qml/components/SettingsClipboardSection.qml" line="62"/>
+        <source>How long what you send with Send clipboard waits for an offline device. What you only copy doesn&apos;t wait.</source>
+        <translation>Как долго отправленное через «Отправить буфер обмена» ждёт устройство не в сети. То, что вы только копируете, не ждёт.</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/SettingsPage.qml" line="993"/>
+        <source>Left out, change yourself if you want: %1</source>
+        <translation>Пропущено, при желании измените сами: %1</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/SettingsPage.qml" line="2992"/>
+        <source>Deletes clipboard history with pinned clips, Timeline, chat notes, notification history, cached messages, photo thumbnails and transfer history on this PC, and copied items and links waiting to be sent. Paired devices, settings and downloaded files are kept.</source>
+        <translation>Удаляет историю буфера обмена с закреплёнными элементами, Timeline, заметки из чатов, историю уведомлений, кэш сообщений, миниатюры фото и историю передач на этом ПК, а также скопированные элементы и ссылки, ожидающие отправки. Связанные устройства, настройки и загруженные файлы сохраняются.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsConnectionSection.qml" line="205"/>
+        <source>Tools that use it can send texts, place calls, send files and press Deck tiles without asking you.</source>
+        <translation>Программы, которые его используют, могут без вопросов отправлять SMS, звонить, отправлять файлы и нажимать плитки Deck.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsConnectionSection.qml" line="212"/>
+        <source>It couldn&apos;t start. Turn it off and on to try again.</source>
+        <translation>Не удалось запустить. Выключите и включите, чтобы попробовать снова.</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/SettingsPage.qml" line="973"/>
+        <source>Nothing else in this file changes a setting.</source>
+        <translation>Больше ничего в этом файле не меняет настройки.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsConnectionSection.qml" line="210"/>
+        <source>It isn&apos;t running: something else on this PC uses port %1. Choose another one.</source>
+        <translation>Не работает: порт %1 на этом ПК занят другой программой. Выберите другой.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsConnectionSection.qml" line="119"/>
+        <source>No phone is paired over Bluetooth yet. Open Bluetooth settings on the phone, then select Pair over Bluetooth.</source>
+        <translation>По Bluetooth ещё не связан ни один телефон. Откройте настройки Bluetooth на телефоне, затем выберите «Связать по Bluetooth».</translation>
+    </message>
 </context>
 <context>
     <name>Setup</name>
@@ -28908,6 +29142,64 @@ What it needs
         <source>On the phone, turn on Browse this phone&apos;s storage for this PC in NectarLink.</source>
         <translation>На телефоне включите в NectarLink «Просматривать память этого телефона» для этого компьютера.</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="1219"/>
+        <source>Unsaved file</source>
+        <translation>Несохранённый файл</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1215"/>
+        <source>Some files weren&apos;t copied. Make room on the phone, then copy them again.</source>
+        <translation>Некоторые файлы не скопированы. Освободите место на телефоне и скопируйте их снова.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1218"/>
+        <source>There&apos;s no room left on %1</source>
+        <translation>На %1 не осталось места</translation>
+    </message>
+</context>
+<context>
+    <name>StoredData</name>
+    <message>
+        <location filename="rust_strings.h" line="1224"/>
+        <source>NectarLink&apos;s database was damaged</source>
+        <translation>База данных NectarLink была повреждена</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1222"/>
+        <source>Check your settings</source>
+        <translation>Проверьте настройки</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1223"/>
+        <source>NectarLink went back to its copy from the last update. Check your devices in Settings.</source>
+        <translation>NectarLink вернулся к копии с последнего обновления. Проверьте свои устройства в настройках.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1227"/>
+        <source>The file was damaged, so NectarLink went back to its last copy.</source>
+        <translation>Файл был повреждён, поэтому NectarLink вернулся к последней копии.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1228"/>
+        <source>The file was damaged, so they were reset, with clipboard sharing off.</source>
+        <translation>Файл был повреждён, поэтому настройки сброшены, а обмен буфером обмена выключен.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1229"/>
+        <source>Your devices are still paired, but some history may be gone.</source>
+        <translation>Ваши устройства по-прежнему связаны, но часть истории могла пропасть.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1226"/>
+        <source>Some of them couldn&apos;t be read and were reset.</source>
+        <translation>Некоторые не удалось прочитать, и они сброшены.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1225"/>
+        <source>Please pair your devices again.</source>
+        <translation>Свяжите свои устройства заново.</translation>
+    </message>
 </context>
 <context>
     <name>TextsBackup</name>
@@ -29863,6 +30155,21 @@ What it needs
         <source>These files are already on their way. Cancel stops them all.</source>
         <translation>Эти файлы уже отправляются. Отмена остановит их все.</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="1324"/>
+        <source>NectarLink was closed before this was sent. Send it again.</source>
+        <translation>NectarLink закрыли до отправки. Отправьте снова.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1340"/>
+        <source>There&apos;s no space on this PC to keep a copy for later. Send it again.</source>
+        <translation>На этом ПК нет места, чтобы сохранить копию на потом. Отправьте снова.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1339"/>
+        <source>The transfer didn&apos;t go through.</source>
+        <translation>Передача не удалась.</translation>
+    </message>
 </context>
 <context>
     <name>TrayActionSheet</name>
@@ -30150,6 +30457,16 @@ What it needs
         <location filename="rust_strings.h" line="1330"/>
         <source>There&apos;s no update to install.</source>
         <translation>Нет обновлений для установки.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1363"/>
+        <source>There isn&apos;t enough free space on your drive. Free some up, then try again from Settings.</source>
+        <translation>На диске недостаточно свободного места. Освободите его и попробуйте снова из настроек.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1348"/>
+        <source>Another program was using NectarLink&apos;s files. Restart your PC, then try again from Settings.</source>
+        <translation>Файлы NectarLink использовала другая программа. Перезагрузите ПК и попробуйте снова из настроек.</translation>
     </message>
 </context>
 <context>
@@ -30592,9 +30909,8 @@ What it needs
         <translation>Чем вы делитесь</translation>
     </message>
     <message>
-        <location filename="../qml/pages/WalkthroughPage.qml" line="67"/>
         <source>No accounts and no cloud servers. Only a daily count, which you can turn off.</source>
-        <translation>Без учётных записей и облачных серверов. Только ежедневный подсчёт, который можно отключить.</translation>
+        <translation type="vanished">Без учётных записей и облачных серверов. Только ежедневный подсчёт, который можно отключить.</translation>
     </message>
     <message>
         <source>Checking the local network...</source>
@@ -30897,6 +31213,11 @@ What it needs
     <message>
         <source>Next step</source>
         <translation type="vanished">Следующий шаг</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/WalkthroughPage.qml" line="67"/>
+        <source>No account and no cloud. NectarLink sends a daily count, which you can turn off.</source>
+        <translation>Без учётной записи и облака. NectarLink отправляет ежедневный подсчёт, который можно отключить.</translation>
     </message>
 </context>
 <context>

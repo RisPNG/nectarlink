@@ -188,6 +188,7 @@
     <string name="mirror_sharing_sound">正在与 %1$s 共享手机声音</string>
     <string name="mirror_start_failed">无法开始屏幕共享。请重试。</string>
     <string name="mirror_no_prompt">这部手机没有系统自带的屏幕共享功能，或该功能已停用，因此电脑无法显示它的屏幕。</string>
+    <string name="no_file_picker">这部手机没有系统自带的“文件”应用，或该应用已停用，因此无法选择文件和文件夹。</string>
     <string name="action_stop">停止</string>
     <plurals name="app_windows_title">
         <item quantity="one">有 %1$d 个应用在电脑上的窗口中打开</item>
@@ -230,7 +231,7 @@
     <string name="transfer_preparing">正在准备 · %1$s / %2$s</string>
     <string name="transfer_paused_progress">已暂停 · %1$s / %2$s</string>
     <string name="transfer_received_from">来自 %1$s · 位于%2$s</string>
-    <string name="transfer_folder_unreachable">已保存到 Download/Nectarlink。你选择的文件夹目前无法使用。</string>
+    <string name="transfer_folder_unreachable">已保存到 %1$s。你选择的文件夹目前无法使用。</string>
     <string name="transfer_unsaved">已收到，但无法保存到“下载”。</string>
     <string name="transfer_unsaved_some">%2$d 个文件中有 %1$d 个已收到，但无法保存到“下载”。</string>
     <string name="transfer_unsaved_no_space">手机空间不足。请腾出一些空间，然后重试。</string>
@@ -263,7 +264,7 @@
     <string name="clip_image_unsupported">请更新 %1$s 上的NectarLink以发送图片。</string>
     <string name="clip_nothing_shared">没有可发送的文本。</string>
     <string name="clipboard_history_title">剪贴板历史记录</string>
-    <string name="clipboard_history_subtitle">与电脑共享的最近50条剪贴内容及你固定的内容，加密保存在本手机上。</string>
+    <string name="clipboard_history_subtitle">最多 50 条，保留 7 天。已固定的会一直保留。在本手机上加密。</string>
     <string name="clipboard_history_empty">暂无内容。与电脑共享的剪贴内容会显示在这里。</string>
     <string name="clipboard_history_search">搜索剪贴板历史记录</string>
     <string name="clipboard_history_no_match">没有与“%1$s”匹配的内容。</string>
@@ -542,6 +543,7 @@
     <string name="gamepad_hide_controls">隐藏控制按钮</string>
     <string name="gamepad_show_controls">显示控制按钮</string>
     <string name="gamepad_controller_connected">已连接手柄</string>
+    <string name="gamepad_back_again">再按一次返回即可退出</string>
     <string name="gamepad_auto_hide">自动隐藏</string>
     <string name="settings_gamepad_auto_hide">使用手柄时自动隐藏控制按钮</string>
     <string name="settings_gamepad_auto_hide_hint">使用已连接的游戏手柄时隐藏屏幕上的按钮</string>
@@ -753,7 +755,7 @@
     <string name="storage_add_folder">添加文件夹</string>
     <string name="storage_remove_folder">移除</string>
     <string name="storage_pc_toggle">浏览此手机的存储</string>
-    <string name="storage_pc_toggle_hint">默认关闭。允许本机列出、打开、上传、重命名和删除你共享的文件。</string>
+    <string name="storage_pc_toggle_hint">默认关闭。允许这台电脑列出、打开、上传、重命名和删除你共享的文件。</string>
     <string name="storage_request_title">%1$s 想要浏览此手机的存储</string>
     <string name="storage_request_text">允许 %1$s 浏览你的共享存储（或你选择的文件夹）吗？</string>
     <string name="action_not_now">暂不</string>
@@ -815,7 +817,7 @@
     <string name="data_notifications_title">通知历史记录</string>
     <string name="data_notifications_subtitle">实时镜像到已配对的电脑 · 不存储在此手机上（每台电脑会保留已清除的通知一天，也可设为最多 30 天）</string>
     <string name="data_clipboard_title">剪贴板历史记录</string>
-    <string name="data_clipboard_subtitle">在设备上加密（不含密码和一次性验证码）· 保留 7 天，最多 50 条 / 128 MB</string>
+    <string name="data_clipboard_subtitle">最多 50 条，保留 7 天。已固定的会一直保留。在本手机上加密。不保存密码和一次性验证码。</string>
     <plurals name="data_clipboard_count">
         <item quantity="one">已存储 %1$d 条剪贴板内容</item>
         <item quantity="other">已存储 %1$d 条剪贴板内容</item>
@@ -1317,7 +1319,7 @@
     <string name="guide_files_pc_1">将文件拖到电脑上的 NectarLink 窗口或它的 Shelf。</string>
     <string name="guide_files_opt_1">发送文件 / 发送文件夹：发送你选择的文件，或某个文件夹及其中的全部内容。</string>
     <string name="guide_files_opt_2">暂停 / 继续：从停止的位置继续，不会重复发送。</string>
-    <string name="guide_files_privacy">文件会加密发送到电脑，每个文件送达时都会检查。收到的文件位于 Download/Nectarlink 或你选择的文件夹。</string>
+    <string name="guide_files_privacy">文件会加密发送到电脑，每个文件送达时都会检查。设置中的“收到的文件保存到”会显示收到的文件在哪里。</string>
     <string name="guide_files_limits">每批最多 5,000 个文件。</string>
     <string name="guide_queue_title">等待发送</string>
     <string name="guide_queue_summary">电脑离线时，文件、链接、剪贴内容和录音会等待，并在它重新连接后发送。</string>
@@ -1335,13 +1337,13 @@
     <string name="guide_share_where">Android 分享面板 › 用 NectarLink 发送</string>
     <string name="guide_share_needs">已配对电脑</string>
     <string name="guide_share_ext_1">1. 在手机上的任意浏览器、相册或文档应用中点按分享。</string>
-    <string name="guide_share_ext_2">2. 选择 NectarLink（用 NectarLink 发送或电脑上打开）。</string>
+    <string name="guide_share_ext_2">2. 选择“用 NectarLink 发送”。</string>
     <string name="guide_share_need_1">至少一台已配对电脑。</string>
     <string name="guide_share_phone_1">从 Android 分享中分享任意链接或文件，并选择目标电脑。</string>
     <string name="guide_share_pc_1">链接在电脑的默认浏览器中打开；文件保存到下载文件夹。</string>
-    <string name="guide_share_opt_1">发送到电脑 / 电脑上打开：送达后保存文件，或打开链接和安全文档。</string>
+    <string name="guide_share_opt_1">用 NectarLink 发送：将文件保存到电脑，并在电脑上打开链接。</string>
     <string name="guide_share_privacy">可执行文件和脚本绝不会在电脑上自动打开。</string>
-    <string name="guide_share_limits">仅安全文档类型会自动打开；其他所有文件都保存到下载文件夹。</string>
+    <string name="guide_share_limits">文件会保存到你的电脑，不会自动打开。</string>
     <string name="guide_storage_title">在电脑上使用手机存储</string>
     <string name="guide_storage_summary">从电脑浏览此手机的共享存储或你选择的文件夹。</string>
     <string name="guide_storage_where">设置 › 文件与照片（以及设置 › 你的设备）</string>
@@ -1425,7 +1427,7 @@
     <string name="guide_webcam_phone_1">在首页的“控制”下点按“摄像头”，选择分辨率和镜头，然后点按“启动摄像头”。</string>
     <string name="guide_webcam_pc_1">在视频通话中选择 NectarLink Webcam 作为摄像头，或在电脑上的 NectarLink 中查看。</string>
     <string name="guide_webcam_opt_1">切换摄像头 / 手电筒 / 缩放 / 分辨率（720p、1080p、4K）：在摄像头运行时更改这些选项。</string>
-    <string name="guide_webcam_privacy">绝不会静默启动；串流期间会显示常驻通知。</string>
+    <string name="guide_webcam_privacy">摄像头串流期间会显示通知。</string>
     <string name="guide_webcam_limits">1080p 和 4K 的 60 fps 需要手机支持录制，并需要高速 Wi-Fi 或 USB。</string>
     <string name="guide_continuity_title">拍照和扫描文档</string>
     <string name="guide_continuity_summary">用此手机拍照或扫描文档，直接发送到电脑。</string>
@@ -1685,6 +1687,7 @@
     <string name="desk_tasks_cleared">已清除完成的待办</string>
     <string name="desk_tasks_empty">清单中还没有内容</string>
     <string name="desk_tasks_private">你的待办仅保存在此手机上，绝不会发送到电脑，也不会备份。</string>
+    <string name="desk_tasks_not_saved">最近的更改尚未保存。手机存储空间可能已满：请腾出一些空间，否则 Android 关闭 NectarLink 后这些更改会丢失。</string>
     <string name="desk_task_hint">添加待办</string>
     <string name="desk_task_deleted">已删除待办</string>
     <string name="desk_task_mark_done">标记为已完成</string>
@@ -1748,6 +1751,7 @@
     <string name="banking_turn_back_on">重新开启</string>
     <string name="banking_assist_offer_title">在电脑需要使用前保持 Assist 关闭？</string>
     <string name="banking_assist_offer_text">开启“仅在电脑使用手机时开启 Assist”后，NectarLink 的无障碍服务只会在电脑控制这台手机时开启。部分银行应用需要关闭无障碍服务才能打开。</string>
+    <string name="banking_assist_offer_keep_off">保持关闭</string>
     <string name="action_done">完成</string>
     <string name="device_name_in_profile">%1$s（%2$s）</string>
     <string name="profile_work">工作</string>
@@ -2028,8 +2032,9 @@
     <string name="settings_open_shared_files_hint">电脑转过来的照片或文档一到就会打开。关闭时，点按通知即可打开。</string>
     <string name="settings_save_folder">收到的文件保存到</string>
     <string name="settings_save_folder_hint">用于保存来自电脑和其他设备的文件和文件夹。</string>
-    <string name="settings_save_folder_unreachable">此文件夹目前无法使用。收到的文件会保存到 Download/Nectarlink。</string>
-    <string name="settings_save_folder_default">恢复为 Download/Nectarlink</string>
+    <string name="settings_save_folder_unreachable">此文件夹目前无法使用。收到的文件会保存到 %1$s。</string>
+    <string name="settings_save_folder_own">这是 NectarLink 自己的文件夹。卸载 NectarLink 时，Android 会将它连同其中的文件一起删除。要保留文件，请选择其他文件夹。</string>
+    <string name="settings_save_folder_default">恢复为 %1$s</string>
     <string name="settings_received_folder">用此应用显示收到的文件</string>
     <string name="settings_received_folder_downloads">Android 的“下载”</string>
     <string name="settings_received_folder_hint">在收到文件的通知或 Timeline 中点按“在文件夹中显示”时打开的应用。</string>

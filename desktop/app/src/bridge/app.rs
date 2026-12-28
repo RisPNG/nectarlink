@@ -493,6 +493,9 @@ pub mod qobject {
         /// Show Share by QR code (#1229).
         #[qsignal]
         fn web_share_requested(self: Pin<&mut AppController>);
+        /// Show the code that pairs another device ("Pair a new phone" in the command palette).
+        #[qsignal]
+        fn open_pairing_requested(self: Pin<&mut AppController>);
         /// Open the Send files picker on the Home page.
         #[qsignal]
         fn file_picker_requested(self: Pin<&mut AppController>);
@@ -993,7 +996,11 @@ impl qobject::AppController {
                 self.as_mut().activate_requested();
                 self.customize_home_requested();
             }
-            PaletteUiAction::OpenPairing | PaletteUiAction::OpenWalkthrough => {
+            PaletteUiAction::OpenPairing => {
+                self.as_mut().activate_requested();
+                self.open_pairing_requested();
+            }
+            PaletteUiAction::OpenWalkthrough => {
                 self.as_mut().set_current_page(QString::from("home"));
                 self.activate_requested();
             }
@@ -1040,12 +1047,9 @@ impl qobject::AppController {
     pub fn unpair(self: Pin<&mut Self>, device: &QString) {
         let (Some(id), Some(node)) = (super::parse_device(device), core_host::node()) else { return };
         core_host::spawn(async move {
-            match node.unpair(id).await {
-                Ok(()) => {
-                    super::home_discovery::forget_home_layout(&id.to_string());
-                    super::clipboard_overlays::forget_shelf_device(&id.to_string());
-                }
-                Err(e) => show_message(describe(&e)),
+            // What's kept about it goes when the core says it's gone (`device_gone`).
+            if let Err(e) = node.unpair(id).await {
+                show_message(describe(&e));
             }
         });
     }
@@ -1442,6 +1446,7 @@ impl qobject::AppController {
         crate::photos::release_idle_resources();
         crate::messages::release_idle_resources();
         crate::calls::release_idle_resources();
+        crate::messages::prune_files();
         super::native::ffi::trim_memory_caches();
     }
 

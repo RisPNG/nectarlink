@@ -166,14 +166,26 @@ impl Jitter {
     }
 }
 
+/// The players tried in order: PulseAudio's `pacat`, PipeWire's `pw-play`,
+/// then ALSA's `aplay`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Backend {
+pub(super) enum Backend {
     PulseAudio,
     PipeWire,
     Alsa,
 }
 
-const BACKENDS: [Backend; 3] = [Backend::PulseAudio, Backend::PipeWire, Backend::Alsa];
+impl Backend {
+    pub(super) fn program(self) -> &'static str {
+        match self {
+            Backend::PulseAudio => "pacat",
+            Backend::PipeWire => "pw-play",
+            Backend::Alsa => "aplay",
+        }
+    }
+}
+
+pub(super) const BACKENDS: [Backend; 3] = [Backend::PulseAudio, Backend::PipeWire, Backend::Alsa];
 const PULSE_PREFIX: &str = "pulse:";
 const PIPEWIRE_PREFIX: &str = "pipewire:";
 const QUICK_EXIT: Duration = Duration::from_secs(2);
@@ -245,7 +257,7 @@ fn pcm_sink_command(target: &PlaybackTarget, rate: u32, channels: u16) -> Comman
     let ch_s = channels.to_string();
     let mut cmd = match target.backend {
         Backend::PulseAudio => {
-            let mut cmd = Command::new("pacat");
+            let mut cmd = Command::new(target.backend.program());
             let device = target.name.as_deref().unwrap_or("@DEFAULT_SINK@");
             cmd.args([
                 "--playback",
@@ -260,7 +272,7 @@ fn pcm_sink_command(target: &PlaybackTarget, rate: u32, channels: u16) -> Comman
         }
         Backend::PipeWire => {
             static RAW_OPTION: OnceLock<bool> = OnceLock::new();
-            let mut cmd = Command::new("pw-play");
+            let mut cmd = Command::new(target.backend.program());
             // PipeWire 1.0 treats "-" as raw PCM. Newer releases require --raw.
             if *RAW_OPTION.get_or_init(|| {
                 super::run_cmd_timeout("pw-play", &["--help"], Duration::from_secs(1))
@@ -280,7 +292,7 @@ fn pcm_sink_command(target: &PlaybackTarget, rate: u32, channels: u16) -> Comman
             cmd
         }
         Backend::Alsa => {
-            let mut cmd = Command::new("aplay");
+            let mut cmd = Command::new(target.backend.program());
             cmd.args([
                 "-q",
                 "-t",

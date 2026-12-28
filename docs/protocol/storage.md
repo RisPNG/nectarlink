@@ -57,6 +57,8 @@ phone's shared storage root:
   folder in internal storage has that name). Paths under it are on that
   volume, with the same rules; the folder itself can't be renamed or deleted,
   and a rename between volumes is refused (`INTERNAL`), so the PC copies instead.
+  Once the card is out, paths under it are `NOT_FOUND`, also for `storage.write`
+  and `storage.mkdir`: no folder of that name is made in internal storage.
 
 ## 3. Control-stream messages
 
@@ -173,10 +175,14 @@ reader always compares what arrived with `length`.
 
 ```
 PC -> phone:  t = "stream"              b = { svc: "storage", op: "write", v: 1 }
-PC -> phone:  t = "storage.write" id=1  b = { id: text, path: text, size: uint, modified?: int }
+PC -> phone:  t = "storage.write" id=1  b = { id: text, path: text, size: uint, modified?: int, replaces?: [ StorageVersion, ... ] }
 phone -> PC:  t = "storage.write.accept" re=1  b = { have: uint }
 PC -> phone:  <size - have raw bytes starting at offset have, then FIN>
 phone -> PC:  t = "storage.write.done"         b = { size: uint, modified: int, actual?: bool }
+```
+
+```
+StorageVersion = { size: uint, modified: int }   // as in storage.read.meta
 ```
 
 Uploads a file of `size` bytes to `path`. Like `files` ([files](files.md) §3),
@@ -188,6 +194,14 @@ sends `storage.write.done`. Its `modified` is the date the file has now, the one
 the one asked for: a folder picked through Android's file picker can't take a
 date, and some phones refuse to set one. Phones before 0.1.6 leave `actual` out
 and answer with the date asked for, whatever the file kept.
+
+`replaces` (at most 8) names the versions of the file at `path` this upload may
+replace, so a file the PC has never seen isn't lost under it. With an empty list
+nothing may be there. The phone looks before it accepts, and again right before
+it puts the file in its place, and answers `CHANGED` when another version is
+there. Without `replaces`, the upload replaces whatever is at `path`. Phones
+before 0.1.8 ignore it and always replace, so a PC asks for the version there
+first (`storage.read` with `length` 0) and doesn't rely on `replaces` alone.
 
 ## 5. Security and privacy
 

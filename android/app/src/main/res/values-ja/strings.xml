@@ -194,6 +194,7 @@
     <string name="mirror_sharing_sound">スマートフォンの音声を%1$sと共有する</string>
     <string name="mirror_start_failed">画面共有を開始できませんでした。もう一度お試しください。</string>
     <string name="mirror_no_prompt">このスマートフォンの画面共有機能がないか無効になっているため、PC に画面を表示できません。</string>
+    <string name="no_file_picker">Android 標準の「ファイル」アプリがこのスマートフォンにないか無効になっているため、ファイルやフォルダを選択できません。</string>
     <string name="action_stop">停止</string>
     <plurals name="app_windows_title">
         <item quantity="other">%1$d 個のアプリが PC のウィンドウで開いています</item>
@@ -235,7 +236,7 @@
     <string name="transfer_preparing">準備中 · %1$s / %2$s</string>
     <string name="transfer_paused_progress">一時停止中 · %1$s / %2$s</string>
     <string name="transfer_received_from">%1$s から · %2$s 内</string>
-    <string name="transfer_folder_unreachable">Download/Nectarlink に保存しました。選んだフォルダーは現在使えません。</string>
+    <string name="transfer_folder_unreachable">%1$s に保存しました。選んだフォルダーは現在使えません。</string>
     <string name="transfer_unsaved">届きましたが、ダウンロードに保存できませんでした。</string>
     <string name="transfer_unsaved_some">%2$d 個中 %1$d 個のファイルは届きましたが、ダウンロードに保存できませんでした。</string>
     <string name="transfer_unsaved_no_space">スマートフォンの空き容量が足りません。空きを作ってから、もう一度お試しください。</string>
@@ -268,7 +269,7 @@
     <string name="clip_image_unsupported">画像を送信するには、%1$s で NectarLink を更新してください。</string>
     <string name="clip_nothing_shared">送信するテキストはありません。</string>
     <string name="clipboard_history_title">クリップボード履歴</string>
-    <string name="clipboard_history_subtitle">PCとの直近50件のクリップと、ピン留めしたクリップ。このスマートフォン上で暗号化して保存されています。</string>
+    <string name="clipboard_history_subtitle">最大50件のクリップを7日間保存します。ピン留めしたものは残ります。このスマートフォン上で暗号化されます。</string>
     <string name="clipboard_history_empty">まだありません。PCと共有したクリップがここに表示されます。</string>
     <string name="clipboard_history_search">クリップボード履歴を検索</string>
     <string name="clipboard_history_no_match">「%1$s」に一致するものはありません。</string>
@@ -551,6 +552,7 @@
     <string name="gamepad_hide_controls">コントロールを隠す</string>
     <string name="gamepad_show_controls">コントロールを表示</string>
     <string name="gamepad_controller_connected">コントローラー接続済み</string>
+    <string name="gamepad_back_again">もう一度「戻る」を押すと終了します</string>
     <string name="gamepad_auto_hide">自動で隠す</string>
     <string name="settings_gamepad_auto_hide">コントローラー使用時にコントロールを自動で隠す</string>
     <string name="settings_gamepad_auto_hide_hint">接続したコントローラーを使用するときに画面上のボタンを隠します</string>
@@ -836,7 +838,7 @@
     <string name="data_notifications_title">通知履歴</string>
     <string name="data_notifications_subtitle">ペアリング済みのPCにライブミラーリング · この端末には保存されません（各PCは消去した通知を1日間、設定すれば最大30日間保持します）</string>
     <string name="data_clipboard_title">クリップボード履歴</string>
-    <string name="data_clipboard_subtitle">デバイス上で暗号化（パスワードとOTPを除く） · 7日間保存、最大50クリップ / 128 MB</string>
+    <string name="data_clipboard_subtitle">最大50件のクリップを7日間保存します。ピン留めしたものは残ります。このスマートフォン上で暗号化されます。パスワードとワンタイムコードは保存されません。</string>
     <plurals name="data_clipboard_count">
         <item quantity="other">%1$d 件のクリップを保存済み</item>
     </plurals>
@@ -1405,7 +1407,7 @@
     <string name="guide_files_pc_1">PCの NectarLink のウィンドウまたは Shelf にファイルをドラッグします。</string>
     <string name="guide_files_opt_1">ファイルを送信 / フォルダーを送信：選んだファイル、またはフォルダーとその中身すべてを送信します。</string>
     <string name="guide_files_opt_2">一時停止 / 再開：同じものを二重に送ることなく、止まったところから続けます。</string>
-    <string name="guide_files_privacy">ファイルは暗号化されてPCに送られ、届いたときに一つずつ確認されます。受信したファイルは Download/Nectarlink か、選んだフォルダーにあります。</string>
+    <string name="guide_files_privacy">ファイルは暗号化されてPCに送られ、届いたときに一つずつ確認されます。受信したファイルの場所は、設定の「受信したファイルの保存先」で確認できます。</string>
     <string name="guide_files_limits">1回あたり最大5,000ファイル。</string>
 
     <!-- 8. Send queue -->
@@ -1427,13 +1429,13 @@
     <string name="guide_share_where">Android 共有シート › NectarLink で送信</string>
     <string name="guide_share_needs">ペアリング済みのPC</string>
     <string name="guide_share_ext_1">1. スマートフォンの任意のブラウザ、ギャラリー、またはドキュメントアプリで「共有」をタップします。</string>
-    <string name="guide_share_ext_2">2. NectarLink（NectarLink で送信またはPCで開く）を選択します。</string>
+    <string name="guide_share_ext_2">2. 「NectarLink で送信」を選択します。</string>
     <string name="guide_share_need_1">ペアリング済みのPCが1台以上。</string>
     <string name="guide_share_phone_1">Androidの「共有」から任意のリンクやファイルを共有し、対象のPCを選択してください。</string>
     <string name="guide_share_pc_1">リンクはPCの既定のブラウザで開き、ファイルは「ダウンロード」に保存されます。</string>
-    <string name="guide_share_opt_1">PCに送信 / PCで開く：ファイルの保存や、リンク・安全なドキュメントの開封を、受信時に行います。</string>
+    <string name="guide_share_opt_1">NectarLink で送信：ファイルをPCに保存し、リンクをPCで開きます。</string>
     <string name="guide_share_privacy">実行ファイルやスクリプトがPC上で自動的に開かれることはありません。</string>
-    <string name="guide_share_limits">安全なドキュメント形式のみ自動的に開き、それ以外のファイルはすべて「ダウンロード」に保存されます。</string>
+    <string name="guide_share_limits">ファイルは PC に保存され、自動では開きません。</string>
 
     <!-- 10. Storage in File Explorer -->
     <string name="guide_storage_title">PCでスマートフォンのストレージ</string>
@@ -1533,7 +1535,7 @@
     <string name="guide_webcam_phone_1">ホーム画面で「操作」の「ウェブカメラ」をタップし、解像度とレンズを選択して、「ウェブカメラを起動」をタップします。</string>
     <string name="guide_webcam_pc_1">ビデオ通話のカメラに NectarLink Webcam を選ぶか、PCの NectarLink で映像を見られます。</string>
     <string name="guide_webcam_opt_1">カメラを切り替え / ライト / ズーム / 解像度（720p、1080p、4K）：ウェブカメラの動作中に変更できます。</string>
-    <string name="guide_webcam_privacy">ユーザーに知らせずひそかに起動することはなく、ストリーミング中は通知が表示され続けます。</string>
+    <string name="guide_webcam_privacy">カメラの配信中は通知が表示されます。</string>
     <string name="guide_webcam_limits">1080p と 4K の 60 fps には、その設定で録画できるスマートフォンと、高速な Wi-Fi または USB が必要です。</string>
 
     <!-- 18. Continuity camera -->
@@ -1815,6 +1817,7 @@
     <string name="desk_tasks_cleared">完了したタスクを消去しました</string>
     <string name="desk_tasks_empty">リストにはまだ何もありません</string>
     <string name="desk_tasks_private">タスクはこのスマートフォンにのみ保存されます。PC に送信されたりバックアップされたりすることはありません。</string>
+    <string name="desk_tasks_not_saved">最新の変更が保存されていません。スマートフォンの空き容量が不足している可能性があります。空きを作らないと、Android が NectarLink を閉じたときに失われます。</string>
     <string name="desk_task_hint">タスクを追加</string>
     <string name="desk_task_deleted">タスクを削除しました</string>
     <string name="desk_task_mark_done">完了にする</string>
@@ -1879,6 +1882,7 @@
     <string name="banking_turn_back_on">再度オンにする</string>
     <string name="banking_assist_offer_title">PCが必要とするまで Assist をオフのままにしますか？</string>
     <string name="banking_assist_offer_text">「PCでスマートフォンを操作中のみ Assist を有効にする」をオンにすると、PCがこのスマートフォンを操作している間だけ NectarLink のユーザー補助サービスが有効になります。一部の銀行アプリでは、起動するためにオフにする必要があります。</string>
+    <string name="banking_assist_offer_keep_off">オフのままにする</string>
     <string name="action_done">完了</string>
     <!-- The phone's name as PCs see it when NectarLink runs in another Android profile: "Pixel 9a (Work)". -->
     <string name="device_name_in_profile">%1$s (%2$s)</string>
@@ -2159,8 +2163,9 @@
     <string name="settings_open_shared_files_hint">PCから引き継いだ写真やドキュメントを、届いたらすぐに開きます。オフのときは通知をタップして開きます。</string>
     <string name="settings_save_folder">受信したファイルの保存先</string>
     <string name="settings_save_folder_hint">PCやほかのデバイスから届いたファイルとフォルダーを保存するフォルダーです。</string>
-    <string name="settings_save_folder_unreachable">このフォルダーは現在使えません。受信したファイルは Download/Nectarlink に保存されます。</string>
-    <string name="settings_save_folder_default">Download/Nectarlink に戻す</string>
+    <string name="settings_save_folder_unreachable">このフォルダーは現在使えません。受信したファイルは %1$s に保存されます。</string>
+    <string name="settings_save_folder_own">NectarLink専用のフォルダーです。NectarLinkをアンインストールすると、中のファイルごとAndroidが削除します。残すには別のフォルダーを選んでください。</string>
+    <string name="settings_save_folder_default">%1$s に戻す</string>
     <string name="settings_received_folder">受信したファイルを表示するアプリ</string>
     <string name="settings_received_folder_downloads">Android のダウンロード</string>
     <string name="settings_received_folder_hint">受信したファイルの通知や Timeline で「フォルダーで表示」を押したときに開くアプリです。</string>

@@ -504,6 +504,16 @@
         <source>Send once</source>
         <translation>Gửi một lần</translation>
     </message>
+    <message>
+        <location filename="../qml/components/AgentConfirmSheet.qml" line="135"/>
+        <source>Without a picture to show: %1. Deny it if you aren&apos;t sure which they are.</source>
+        <translation>Không có ảnh để hiển thị: %1. Hãy từ chối nếu bạn không chắc đó là những ảnh nào.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/AgentConfirmSheet.qml" line="84"/>
+        <source>Getting the pictures from the phone…</source>
+        <translation>Đang lấy ảnh từ điện thoại…</translation>
+    </message>
 </context>
 <context>
     <name>AgentLimits</name>
@@ -706,6 +716,21 @@
         <source>Shuts it down</source>
         <translation>Tắt PC</translation>
     </message>
+    <message>
+        <location filename="../qml/components/AgentWords.qml" line="96"/>
+        <source>Moves them to the phone&apos;s trash</source>
+        <translation>Chuyển chúng vào thùng rác của điện thoại</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/AgentWords.qml" line="55"/>
+        <source>Replaces</source>
+        <translation>Thay thế</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/AgentWords.qml" line="85"/>
+        <source>The file with that name, for good</source>
+        <translation>Tệp có tên đó, vĩnh viễn</translation>
+    </message>
 </context>
 <context>
     <name>Agents</name>
@@ -793,6 +818,30 @@
     <message>
         <source>Your user folders couldn&apos;t be found.</source>
         <translation type="vanished">Không tìm thấy các thư mục người dùng.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="47"/>
+        <source>Allowed. It happens if %1 asks again soon.</source>
+        <translation>Đã cho phép. Việc này sẽ diễn ra nếu %1 sớm hỏi lại.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="52"/>
+        <source>Presses %1</source>
+        <translation>Nhấn %1</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="61"/>
+        <source>Types text</source>
+        <translation>Gõ văn bản</translation>
+    </message>
+    <message>
+        <source>%1 isn&apos;t waiting any more, so nothing was done. Ask it to try again.</source>
+        <translation type="vanished">%1 không còn chờ nữa nên chưa có gì được thực hiện. Hãy yêu cầu thử lại.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="51"/>
+        <source>Opens %1</source>
+        <translation>Mở %1</translation>
     </message>
 </context>
 <context>
@@ -1251,6 +1300,15 @@
         <source>Nothing yet.</source>
         <translation>Chưa có gì.</translation>
     </message>
+    <message>
+        <source>allowed too late</source>
+        <translation type="vanished">cho phép quá muộn</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/AgentsSection.qml" line="106"/>
+        <source>allowed later</source>
+        <translation>được cho phép sau</translation>
+    </message>
 </context>
 <context>
     <name>App</name>
@@ -1557,6 +1615,31 @@
         <location filename="rust_strings.h" line="74"/>
         <source>It can use the mouse and keyboard too.</source>
         <translation>PC đó cũng có thể dùng chuột và bàn phím.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="70"/>
+        <source>Another phone is the webcam now. It stays the webcam until you switch.</source>
+        <translation>Điện thoại khác đang là webcam và sẽ giữ nguyên cho đến khi bạn chuyển.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="65"/>
+        <source>%1 wants to be the webcam</source>
+        <translation>%1 muốn làm webcam</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="113"/>
+        <source>Switch</source>
+        <translation>Chuyển</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="69"/>
+        <source>Another phone is the microphone now. It stays the microphone until you switch.</source>
+        <translation>Điện thoại khác đang là micrô và sẽ giữ nguyên cho đến khi bạn chuyển.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="64"/>
+        <source>%1 wants to be the microphone</source>
+        <translation>%1 muốn làm micrô</translation>
     </message>
 </context>
 <context>
@@ -2317,6 +2400,11 @@
     <message>
         <source>Triggered by %1</source>
         <translation type="vanished">Kích hoạt bởi %1</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="156"/>
+        <source>The rule &quot;%1&quot; ran a moment ago, so it didn&apos;t run again.</source>
+        <translation>Quy tắc &quot;%1&quot; vừa chạy nên không chạy lại.</translation>
     </message>
 </context>
 <context>
@@ -3941,6 +4029,11 @@
         <source>What you copied is marked private by its app, so it wasn&apos;t sent.</source>
         <translation>Nội dung bạn sao chép được ứng dụng đánh dấu riêng tư nên không được gửi.</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="220"/>
+        <source>That clip couldn&apos;t be deleted. Try again.</source>
+        <translation>Không xóa được mục đó. Hãy thử lại.</translation>
+    </message>
 </context>
 <context>
     <name>ClipboardExcludedAppsRow</name>
@@ -4417,14 +4510,12 @@
         <translation>Mở ảnh hoặc ảnh chụp màn hình mới nhất từ %1</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="308"/>
         <source>Open voice recordings folder for %1</source>
-        <translation>Mở thư mục bản ghi âm cho %1</translation>
+        <translation type="vanished">Mở thư mục bản ghi âm cho %1</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="309"/>
         <source>Opened Recordings folder. Start a voice note in NectarLink on %1 to send it here.</source>
-        <translation>Đã mở thư mục Recordings. Bắt đầu ghi âm trong NectarLink trên %1 để gửi tới đây.</translation>
+        <translation type="vanished">Đã mở thư mục Recordings. Bắt đầu ghi âm trong NectarLink trên %1 để gửi tới đây.</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="311"/>
@@ -4472,9 +4563,8 @@
         <translation>Kết nối lại các điện thoại đã ghép nối và làm mới thông báo cùng media</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="324"/>
         <source>Record voice</source>
-        <translation>Ghi âm giọng nói</translation>
+        <translation type="vanished">Ghi âm giọng nói</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="326"/>
@@ -4927,9 +5017,8 @@
         <translation>Mới</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="293"/>
         <source>Now Playing controls and audio output switcher</source>
-        <translation>Điều khiển Đang phát và chuyển đầu ra âm thanh</translation>
+        <translation type="vanished">Điều khiển Đang phát và chuyển đầu ra âm thanh</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="294"/>
@@ -5069,6 +5158,21 @@
         <location filename="rust_strings.h" line="273"/>
         <source>Go to adb commands</source>
         <translation>Đi tới lệnh adb</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="382"/>
+        <source>To record, start a voice note in NectarLink on %1.</source>
+        <translation>Để ghi âm, hãy bắt đầu ghi chú thoại trong NectarLink trên %1.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="398"/>
+        <source>Your tiles</source>
+        <translation>Các ô của bạn</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="318"/>
+        <source>Open voice recordings</source>
+        <translation>Mở bản ghi âm thoại</translation>
     </message>
 </context>
 <context>
@@ -5917,10 +6021,8 @@
         <translation>Tắt PC</translation>
     </message>
     <message>
-        <location filename="../qml/components/DeckEditorSheet.qml" line="416"/>
-        <location filename="../qml/components/DeckEditorSheet.qml" line="644"/>
         <source>Settings › Control › Run Deck shell commands</source>
-        <translation>Cài đặt › Điều khiển › Chạy lệnh shell của Deck</translation>
+        <translation type="vanished">Cài đặt › Điều khiển › Chạy lệnh shell của Deck</translation>
     </message>
     <message>
         <location filename="../qml/components/DeckEditorSheet.qml" line="429"/>
@@ -6520,6 +6622,12 @@
         <source>Edit %1</source>
         <translation>Sửa %1</translation>
     </message>
+    <message>
+        <location filename="../qml/components/DeckEditorSheet.qml" line="416"/>
+        <location filename="../qml/components/DeckEditorSheet.qml" line="644"/>
+        <source>Phones can run this only if Run Deck shell commands is on in Settings › Control.</source>
+        <translation>Điện thoại chỉ chạy được lệnh này nếu Chạy lệnh shell của Deck đang bật trong Cài đặt › Điều khiển.</translation>
+    </message>
 </context>
 <context>
     <name>DesktopShortcutRows</name>
@@ -6886,9 +6994,8 @@
         <translation>Cài đặt công cụ trong Cài đặt › Cài lên điện thoại. Bật gỡ lỗi USB trên điện thoại.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="529"/>
         <source>Install v4l2loopback-dkms, then restart, so apps can use your phone as a camera.</source>
-        <translation>Cài đặt v4l2loopback-dkms, sau đó khởi động lại, để các ứng dụng có thể dùng điện thoại của bạn làm máy ảnh.</translation>
+        <translation type="vanished">Cài đặt v4l2loopback-dkms, sau đó khởi động lại, để các ứng dụng có thể dùng điện thoại của bạn làm máy ảnh.</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="530"/>
@@ -7306,6 +7413,26 @@
         <location filename="rust_strings.h" line="581"/>
         <source>This PC has connected to %1 on this network before, so the phone has most likely put NectarLink to sleep. Open NectarLink on the phone. If that brings it back, allow NectarLink to run in the background in the phone&apos;s battery settings.</source>
         <translation>PC này từng kết nối với %1 trên mạng này, nên rất có thể điện thoại đã cho NectarLink ngủ. Hãy mở NectarLink trên điện thoại. Nếu kết nối trở lại, hãy cho phép NectarLink chạy trong nền trong cài đặt pin của điện thoại.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="590"/>
+        <source>They need access to /dev/uinput, which the .deb, the .rpm and the one-command install set up. Restart your PC after installing one.</source>
+        <translation>Chúng cần quyền truy cập /dev/uinput, do gói .deb, gói .rpm và cách cài bằng một lệnh thiết lập. Hãy khởi động lại PC sau khi cài.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="612"/>
+        <source>Your phone&apos;s gamepad and pen don&apos;t work here yet</source>
+        <translation>Tay cầm chơi game và bút của điện thoại chưa dùng được ở đây</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="613"/>
+        <source>Your phone&apos;s gamepad and pen work here</source>
+        <translation>Tay cầm chơi game và bút của điện thoại dùng được ở đây</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="539"/>
+        <source>Install v4l2loopback-dkms, then set up the virtual camera add-on in Settings › Camera.</source>
+        <translation>Cài đặt v4l2loopback-dkms, sau đó thiết lập tiện ích camera ảo trong Cài đặt › Máy ảnh.</translation>
     </message>
 </context>
 <context>
@@ -8781,6 +8908,11 @@
         <location filename="rust_strings.h" line="646"/>
         <source>Waiting for Wi-Fi. Sync on Wi-Fi only is on, and the phone is away.</source>
         <translation>Đang chờ Wi-Fi. Tính năng chỉ đồng bộ qua Wi-Fi đang bật và điện thoại không ở gần.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="657"/>
+        <source>There isn&apos;t enough room on this PC for files from the phone: %1. They come over once there is.</source>
+        <translation>PC này không đủ chỗ cho các tệp từ điện thoại: %1. Các tệp sẽ được chuyển khi có chỗ.</translation>
     </message>
 </context>
 <context>
@@ -14659,6 +14791,11 @@ Nó cần gì
         <source>To text a group, update NectarLink on the phone.</source>
         <translation>Để nhắn tin cho nhóm, hãy cập nhật NectarLink trên điện thoại.</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="854"/>
+        <source>The phone didn&apos;t answer. Check there if your text went out before you send it again.</source>
+        <translation>Điện thoại không trả lời. Hãy xem trên điện thoại tin nhắn đã được gửi chưa trước khi gửi lại.</translation>
+    </message>
 </context>
 <context>
     <name>MessagesPage</name>
@@ -15354,6 +15491,36 @@ Nó cần gì
             <numerusform>%n chưa đọc</numerusform>
         </translation>
     </message>
+    <message>
+        <location filename="../qml/components/MessagesKeptRow.qml" line="60"/>
+        <source>Not sent: %1</source>
+        <translation>Chưa gửi: %1</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MessagesBubble.qml" line="321"/>
+        <source>May not have gone out. Check on the phone.</source>
+        <translation>Có thể chưa gửi được. Hãy xem trên điện thoại.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MessagesKeptRow.qml" line="63"/>
+        <source>Draft</source>
+        <translation>Bản nháp</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MessagesKeptRow.qml" line="62"/>
+        <source>Draft: %1</source>
+        <translation>Bản nháp: %1</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MessagesKeptRow.qml" line="73"/>
+        <source>Attachment</source>
+        <translation>Tệp đính kèm</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MessagesKeptRow.qml" line="61"/>
+        <source>Check on the phone: %1</source>
+        <translation>Xem trên điện thoại: %1</translation>
+    </message>
 </context>
 <context>
     <name>Mirror</name>
@@ -15675,6 +15842,36 @@ Nó cần gì
         <location filename="rust_strings.h" line="894"/>
         <source>The connection to %1 was lost.</source>
         <translation>Đã mất kết nối với %1.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="915"/>
+        <source>The recording couldn&apos;t be finished and may not play. What was recorded is in %1.</source>
+        <translation>Không hoàn tất được bản ghi và có thể không phát được. Phần đã ghi nằm trong %1.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="862"/>
+        <source>%1 couldn&apos;t ask to share its screen. Check that NectarLink can show notifications on the phone, or open NectarLink there, then try again.</source>
+        <translation>%1 không thể yêu cầu chia sẻ màn hình. Hãy kiểm tra NectarLink có thể hiển thị thông báo trên điện thoại, hoặc mở NectarLink ở đó, rồi thử lại.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="916"/>
+        <source>The recording couldn&apos;t be saved.</source>
+        <translation>Không lưu được bản ghi.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="917"/>
+        <source>The recording stopped, because its file can&apos;t be written.</source>
+        <translation>Việc ghi đã dừng vì không ghi được vào tệp.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="920"/>
+        <source>The sound couldn&apos;t be put in the recording. It&apos;s in %1.</source>
+        <translation>Không đưa được âm thanh vào bản ghi. Âm thanh nằm trong %1.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="911"/>
+        <source>The drive is almost full, so the recording stopped.</source>
+        <translation>Ổ đĩa gần đầy nên việc ghi đã dừng.</translation>
     </message>
 </context>
 <context>
@@ -25137,9 +25334,8 @@ Nó cần gì
         <translation type="vanished">Xóa toàn bộ lịch sử và bộ nhớ đệm cục bộ?</translation>
     </message>
     <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="2970"/>
         <source>Deletes clipboard history, Timeline, notification history, cached messages, photo thumbnails and transfer history on this PC. Paired devices, settings and downloaded files are kept.</source>
-        <translation>Xóa lịch sử bảng nhớ tạm, Timeline, lịch sử thông báo, tin nhắn đã đệm, hình thu nhỏ ảnh và lịch sử chuyển trên PC này. Thiết bị đã ghép nối, cài đặt và các tệp đã tải xuống được giữ lại.</translation>
+        <translation type="vanished">Xóa lịch sử bảng nhớ tạm, Timeline, lịch sử thông báo, tin nhắn đã đệm, hình thu nhỏ ảnh và lịch sử chuyển trên PC này. Thiết bị đã ghép nối, cài đặt và các tệp đã tải xuống được giữ lại.</translation>
     </message>
     <message>
         <location filename="../qml/pages/SettingsPage.qml" line="2979"/>
@@ -26027,9 +26223,8 @@ Nó cần gì
         <translation>Tiếp tục thử gửi tới thiết bị ngoại tuyến trong</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsClipboardSection.qml" line="62"/>
         <source>How long copied items wait for an offline device before they are dropped.</source>
-        <translation>Thời gian các mục đã sao chép chờ thiết bị ngoại tuyến trước khi bị bỏ qua.</translation>
+        <translation type="vanished">Thời gian các mục đã sao chép chờ thiết bị ngoại tuyến trước khi bị bỏ qua.</translation>
     </message>
     <message>
         <location filename="../qml/components/SettingsClipboardSection.qml" line="66"/>
@@ -26522,9 +26717,8 @@ Nó cần gì
         <translation>Bluetooth đang tắt trên PC này</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsConnectionSection.qml" line="119"/>
         <source>No phone is paired with this PC yet. Select Pair over Bluetooth and add your phone. On the phone, keep Bluetooth settings open so the PC can find it.</source>
-        <translation>Chưa có điện thoại nào được ghép nối với PC này. Chọn Ghép nối qua Bluetooth và thêm điện thoại của bạn. Trên điện thoại, hãy để mở cài đặt Bluetooth để PC có thể tìm thấy.</translation>
+        <translation type="vanished">Chưa có điện thoại nào được ghép nối với PC này. Chọn Ghép nối qua Bluetooth và thêm điện thoại của bạn. Trên điện thoại, hãy để mở cài đặt Bluetooth để PC có thể tìm thấy.</translation>
     </message>
     <message>
         <location filename="../qml/components/SettingsConnectionSection.qml" line="120"/>
@@ -27718,6 +27912,46 @@ Nó cần gì
         <source>Adds a page to the sidebar that runs adb commands on the selected phone, over a cable or Wireless debugging. They run only from this PC.</source>
         <translation>Thêm vào thanh bên một trang để chạy lệnh adb trên điện thoại đã chọn, qua cáp hoặc Gỡ lỗi không dây. Lệnh chỉ chạy từ PC này.</translation>
     </message>
+    <message>
+        <location filename="../qml/pages/SettingsPage.qml" line="2992"/>
+        <source>Deletes clipboard history with pinned clips, Timeline, chat notes, notification history, cached messages, photo thumbnails and transfer history on this PC, and copied items and links waiting to be sent. Paired devices, settings and downloaded files are kept.</source>
+        <translation>Xóa lịch sử bảng nhớ tạm cùng các mục đã ghim, Timeline, ghi chú trò chuyện, lịch sử thông báo, tin nhắn đã đệm, hình thu nhỏ ảnh và lịch sử chuyển trên PC này, cùng các mục đã sao chép và liên kết đang chờ gửi. Thiết bị đã ghép nối, cài đặt và các tệp đã tải xuống được giữ lại.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsConnectionSection.qml" line="210"/>
+        <source>It isn&apos;t running: something else on this PC uses port %1. Choose another one.</source>
+        <translation>API không chạy: thứ khác trên PC này đang dùng cổng %1. Hãy chọn cổng khác.</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/SettingsPage.qml" line="993"/>
+        <source>Left out, change yourself if you want: %1</source>
+        <translation>Đã bỏ qua, hãy tự thay đổi nếu muốn: %1</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsClipboardSection.qml" line="62"/>
+        <source>How long what you send with Send clipboard waits for an offline device. What you only copy doesn&apos;t wait.</source>
+        <translation>Thời gian nội dung bạn gửi bằng Gửi bảng nhớ tạm chờ thiết bị ngoại tuyến. Nội dung bạn chỉ sao chép thì không chờ.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsConnectionSection.qml" line="212"/>
+        <source>It couldn&apos;t start. Turn it off and on to try again.</source>
+        <translation>Không khởi động được. Hãy tắt rồi bật lại để thử lại.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsConnectionSection.qml" line="205"/>
+        <source>Tools that use it can send texts, place calls, send files and press Deck tiles without asking you.</source>
+        <translation>Các công cụ dùng API này có thể gửi tin nhắn, gọi điện, gửi tệp và nhấn ô trên Deck mà không hỏi bạn.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsConnectionSection.qml" line="119"/>
+        <source>No phone is paired over Bluetooth yet. Open Bluetooth settings on the phone, then select Pair over Bluetooth.</source>
+        <translation>Chưa có điện thoại nào được ghép nối qua Bluetooth. Mở cài đặt Bluetooth trên điện thoại, rồi chọn Ghép nối qua Bluetooth.</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/SettingsPage.qml" line="973"/>
+        <source>Nothing else in this file changes a setting.</source>
+        <translation>Không còn gì khác trong tệp này thay đổi cài đặt.</translation>
+    </message>
 </context>
 <context>
     <name>Setup</name>
@@ -28726,6 +28960,64 @@ Nó cần gì
         <source>On the phone, turn on Browse this phone&apos;s storage for this PC in NectarLink.</source>
         <translation>Trên điện thoại, hãy bật Duyệt bộ nhớ của điện thoại này cho PC này trong NectarLink.</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="1218"/>
+        <source>There&apos;s no room left on %1</source>
+        <translation>%1 không còn chỗ trống</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1219"/>
+        <source>Unsaved file</source>
+        <translation>Tệp chưa lưu</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1215"/>
+        <source>Some files weren&apos;t copied. Make room on the phone, then copy them again.</source>
+        <translation>Một số tệp chưa được sao chép. Hãy giải phóng chỗ trên điện thoại rồi sao chép lại.</translation>
+    </message>
+</context>
+<context>
+    <name>StoredData</name>
+    <message>
+        <location filename="rust_strings.h" line="1223"/>
+        <source>NectarLink went back to its copy from the last update. Check your devices in Settings.</source>
+        <translation>NectarLink đã quay về bản sao từ lần cập nhật gần nhất. Hãy kiểm tra thiết bị của bạn trong Cài đặt.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1229"/>
+        <source>Your devices are still paired, but some history may be gone.</source>
+        <translation>Các thiết bị của bạn vẫn được ghép nối, nhưng một phần lịch sử có thể đã mất.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1224"/>
+        <source>NectarLink&apos;s database was damaged</source>
+        <translation>Cơ sở dữ liệu của NectarLink bị hỏng</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1227"/>
+        <source>The file was damaged, so NectarLink went back to its last copy.</source>
+        <translation>Tệp bị hỏng nên NectarLink đã quay về bản sao gần nhất.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1222"/>
+        <source>Check your settings</source>
+        <translation>Hãy kiểm tra cài đặt của bạn</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1225"/>
+        <source>Please pair your devices again.</source>
+        <translation>Hãy ghép nối lại các thiết bị của bạn.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1226"/>
+        <source>Some of them couldn&apos;t be read and were reset.</source>
+        <translation>Một số cài đặt không đọc được và đã được đặt lại.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1228"/>
+        <source>The file was damaged, so they were reset, with clipboard sharing off.</source>
+        <translation>Tệp bị hỏng nên cài đặt đã được đặt lại, với chia sẻ bảng nhớ tạm đang tắt.</translation>
+    </message>
 </context>
 <context>
     <name>TextsBackup</name>
@@ -29681,6 +29973,21 @@ Nó cần gì
         <source>These files are already on their way. Cancel stops them all.</source>
         <translation>Các tệp này đã đang được gửi. Hủy sẽ dừng tất cả.</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="1324"/>
+        <source>NectarLink was closed before this was sent. Send it again.</source>
+        <translation>NectarLink đã bị đóng trước khi gửi mục này. Hãy gửi lại.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1339"/>
+        <source>The transfer didn&apos;t go through.</source>
+        <translation>Không chuyển được.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1340"/>
+        <source>There&apos;s no space on this PC to keep a copy for later. Send it again.</source>
+        <translation>PC này không còn chỗ để giữ bản sao gửi sau. Hãy gửi lại.</translation>
+    </message>
 </context>
 <context>
     <name>TrayActionSheet</name>
@@ -29968,6 +30275,16 @@ Nó cần gì
         <location filename="rust_strings.h" line="1330"/>
         <source>There&apos;s no update to install.</source>
         <translation>Không có bản cập nhật nào để cài đặt.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1348"/>
+        <source>Another program was using NectarLink&apos;s files. Restart your PC, then try again from Settings.</source>
+        <translation>Một chương trình khác đang dùng các tệp của NectarLink. Hãy khởi động lại PC rồi thử lại từ Cài đặt.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1363"/>
+        <source>There isn&apos;t enough free space on your drive. Free some up, then try again from Settings.</source>
+        <translation>Ổ đĩa không đủ dung lượng trống. Hãy giải phóng bớt rồi thử lại từ Cài đặt.</translation>
     </message>
 </context>
 <context>
@@ -30410,9 +30727,8 @@ Nó cần gì
         <translation>Những gì được chia sẻ</translation>
     </message>
     <message>
-        <location filename="../qml/pages/WalkthroughPage.qml" line="67"/>
         <source>No accounts and no cloud servers. Only a daily count, which you can turn off.</source>
-        <translation>Không tài khoản, không máy chủ đám mây. Chỉ có một lượt đếm mỗi ngày mà bạn có thể tắt.</translation>
+        <translation type="vanished">Không tài khoản, không máy chủ đám mây. Chỉ có một lượt đếm mỗi ngày mà bạn có thể tắt.</translation>
     </message>
     <message>
         <source>Checking the local network...</source>
@@ -30713,6 +31029,11 @@ Nó cần gì
     <message>
         <source>Next step</source>
         <translation type="vanished">Bước tiếp theo</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/WalkthroughPage.qml" line="67"/>
+        <source>No account and no cloud. NectarLink sends a daily count, which you can turn off.</source>
+        <translation>Không tài khoản, không đám mây. NectarLink gửi một lượt đếm mỗi ngày, bạn có thể tắt.</translation>
     </message>
 </context>
 <context>

@@ -220,7 +220,10 @@ Item {
             page.videoFullscreen = false
             verify(findChild(page, "stageVideo").item !== null)
             verify(page.videoStarted)
+            // That window takes the keys until it's really gone.
+            wait(50)
             tryCompare(root.Window.window, "active", true)
+            tryCompare(findChild(page, "stageVideo").item, "activeFocus", true)
             keyClick(Qt.Key_Right)
             compare(VideoPlayer.position, 5000, "the keys work here again")
             // Closed while in full screen: that window goes too.

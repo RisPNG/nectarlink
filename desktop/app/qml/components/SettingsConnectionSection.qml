@@ -116,7 +116,7 @@ SettingsSection {
                 description: qsTranslate("SettingsPage", "A phone paired with this PC in Bluetooth settings stays connected without Wi-Fi or data, for notifications, texts, calls and the clipboard. Turn it on in the phone's Settings too.")
                 reason: status === "no_adapter" ? qsTranslate("SettingsPage", "This PC has no Bluetooth")
                     : status === "bt_off" ? qsTranslate("SettingsPage", "Bluetooth is off on this PC")
-                    : status === "not_paired" ? qsTranslate("SettingsPage", "No phone is paired with this PC yet. Select Pair over Bluetooth and add your phone. On the phone, keep Bluetooth settings open so the PC can find it.")
+                    : status === "not_paired" ? qsTranslate("SettingsPage", "No phone is paired over Bluetooth yet. Open Bluetooth settings on the phone, then select Pair over Bluetooth.")
                     : status === "ready" ? qsTranslate("SettingsPage", "Ready for when there's no network")
                     : status === "waiting" ? qsTranslate("SettingsPage", "Waiting for the phone")
                     : status === "connected" ? qsTranslate("SettingsPage", "Connected over Bluetooth")
@@ -195,12 +195,23 @@ SettingsSection {
             }
             Divider { width: parent.width }
             ListRow {
+                objectName: "localApiRow"
                 width: parent.width
                 iconPath: StrokeIcons.terminal
                 title: qsTranslate("SettingsPage", "Local automation API")
-                description: Preferences.localApiEnabled
+                description: (Preferences.localApiEnabled && Preferences.localApiState === "listening"
                     ? qsTranslate("SettingsPage", "Listening on 127.0.0.1:%1 · Token in %2").arg(Preferences.localApiPort).arg(Preferences.localApiTokenPath)
-                    : qsTranslate("SettingsPage", "Local HTTP server (127.0.0.1:%1) for scripts and tools.").arg(Preferences.localApiPort)
+                    : qsTranslate("SettingsPage", "Local HTTP server (127.0.0.1:%1) for scripts and tools.").arg(Preferences.localApiPort))
+                    + "\n" + qsTranslate("SettingsPage", "Tools that use it can send texts, place calls, send files and press Deck tiles without asking you.")
+                reason: {
+                    if (!Preferences.localApiEnabled)
+                        return ""
+                    if (Preferences.localApiState === "taken")
+                        return qsTranslate("SettingsPage", "It isn't running: something else on this PC uses port %1. Choose another one.").arg(Preferences.localApiPort)
+                    if (Preferences.localApiState === "failed")
+                        return qsTranslate("SettingsPage", "It couldn't start. Turn it off and on to try again.")
+                    return ""
+                }
                 Row {
                     spacing: 10
                     Rectangle {

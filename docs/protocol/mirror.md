@@ -245,7 +245,8 @@ u64 time      // capture time in microseconds, big-endian (only differences mean
 - **keyframe**: an access unit that starts fresh (an IDR/IRAP picture), with
   the codec's parameter sets before it (SPS/PPS for H.264; VPS/SPS/PPS for H.265).
 
-Packets are at most 8 MiB. Video is BT.709, limited range.
+Packets are at most 8 MiB, and on a stream of sound (mirroring, the microphone, a
+call) at most 64 KiB. Video is BT.709, limited range.
 
 The PC can also send its screen to the phone using the same packet format.
 It uses H.265 when the phone advertises `mirror.decode.hevc` and the PC's
@@ -664,7 +665,9 @@ Android shipped.
 
 A PC offers **Uninstall** (`mirror.apps.uninstall`) only for apps that
 didn't come with the phone: for a preinstalled app Android would only take
-its updates away. Those get `remove` instead.
+its updates away. Those get `remove` instead. The phone removes the app for its
+main user only: a clone or a work copy stays, with its data. It refuses a
+preinstalled app.
 
 On Android, the Elevated helper runs each request on a connection of its own
 as one fixed command for user 0, never as a general shell command, and checks

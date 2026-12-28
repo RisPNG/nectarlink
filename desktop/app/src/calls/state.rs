@@ -134,7 +134,11 @@ pub fn on_event(event: &NodeEvent) {
             load_call_log(None);
         }
         NodeEvent::LinkChanged { device, link: LinkState::Online { .. } } if Some(*device) == page_device => {
-            if page_state(|s| !matches!(s.log_status, Status::Ready | Status::Loading)) {
+            // The phone doesn't say which calls came while it was away; on another path for
+            // the same connection nothing was missed.
+            if core_host::link_is_news(device)
+                || page_state(|s| !matches!(s.log_status, Status::Ready | Status::Loading))
+            {
                 load_call_log(None);
             }
             if page_state(|s| !matches!(s.contacts_status, Status::Ready | Status::Loading)) {
@@ -143,7 +147,7 @@ pub fn on_event(event: &NodeEvent) {
         }
         // A phone that's gone can't be answered (or hung up) from here.
         NodeEvent::LinkChanged { device, link: LinkState::Offline { .. } } => {
-            stop_ringing(*device, None);
+            stop_ringing(*device);
             // A picked voice chat can't go on without the phone either.
             crate::call_audio::gone(*device, crate::call_audio::Departure::Disconnected);
             finish(*device);
@@ -165,7 +169,7 @@ pub fn on_event(event: &NodeEvent) {
             }
         }
         NodeEvent::DeviceRemoved(device) => {
-            stop_ringing(*device, None);
+            stop_ringing(*device);
             crate::call_audio::gone(*device, crate::call_audio::Departure::Finished);
             finish(*device);
             note_call_ended(*device);
@@ -203,8 +207,10 @@ pub fn on_event(event: &NodeEvent) {
 }
 
 pub(super) fn changed(device: DeviceId, call: &CallState) {
-    if matches!(call.state.as_str(), "ringing" | "active") {
-        note_call_ongoing(device, call);
+    match call.state.as_str() {
+        "ringing" | "active" => note_call_ongoing(device, call),
+        "ended" => crate::call_audio::call_over(device, &call.id),
+        _ => {}
     }
     if call.state == "active" {
         let mut call = call.clone();
@@ -240,7 +246,9 @@ pub(super) fn changed(device: DeviceId, call: &CallState) {
             crate::call_audio::start(device, true);
         }
         core_host::host().hub.changed(Changes::CALLS);
-    } else if in_progress(|c| c.get(&device).is_some_and(|c| c.id == call.id)) {
+    } else if in_progress(|c| is_call(c, device, &call.id)) {
+        // Over, or ringing again. Another call of the phone's, in an app or its own, goes on.
+        crate::call_audio::call_over(device, &call.id);
         finish(device);
     }
     match call.state.as_str() {
@@ -259,22 +267,26 @@ pub(super) fn changed(device: DeviceId, call: &CallState) {
             }
             core_host::host().hub.changed(Changes::CALLS);
         }
-        "ended" => {
-            stop_ringing(device, Some(&call.id));
-            if call.missed {
-                if !dnd_keeps_quiet(device, call) {
-                    show_missed(device, call);
-                }
-                crate::badges::missed_call(device);
+        "ended" if call.missed => {
+            stop_ringing_call(device, &call.id);
+            if !dnd_keeps_quiet(device, call) {
+                show_missed(device, call);
             }
-            if !in_progress(|c| c.contains_key(&device)) && !ringing(|r| r.contains_key(&device)) {
-                note_call_ended(device);
-            }
+            crate::badges::missed_call(device);
         }
-        // Answered here or on the phone.
-        "active" => stop_ringing(device, Some(&call.id)),
-        _ => {}
+        // Answered (here or on the phone) or over.
+        _ => stop_ringing_call(device, &call.id),
     }
+    // PC media stays as the calls had it until the last one of this phone is over.
+    let others = ringing(|r| r.contains_key(&device)) || in_progress(|c| c.contains_key(&device));
+    if call.state == "ended" && !others {
+        note_call_ended(device);
+    }
+}
+
+/// Whether the call noted for `device` is `id`.
+pub(super) fn is_call(noted: &HashMap<DeviceId, CallState>, device: DeviceId, id: &str) -> bool {
+    noted.get(&device).is_some_and(|c| c.id == id)
 }
 
 /// Whether a call's pop-up stays off this PC because the phone's Do Not
@@ -316,7 +328,6 @@ fn now_ms() -> i64 {
 
 /// The call in progress is over (or out of reach).
 pub(super) fn finish(device: DeviceId) {
-    crate::call_audio::call_over(device);
     notified(|n| n.remove(&device));
     if let Some(call) = in_progress(|c| c.remove(&device)) {
         toast::remove(TOAST_GROUP, &format!("{ACTIVE}{}", key(device, &call.id)));
@@ -365,14 +376,15 @@ pub fn silence(device: DeviceId, id: Option<&str>) {
     });
 }
 
-fn stop_ringing(device: DeviceId, id: Option<&str>) {
-    let removed = ringing(|r| {
-        if id.is_some_and(|id| r.get(&device).is_none_or(|call| call.id != id)) {
-            return None;
-        }
-        r.remove(&device)
-    });
-    if let Some(call) = removed {
+/// Takes away the ringing call `id`: another one that rings goes on ringing.
+fn stop_ringing_call(device: DeviceId, id: &str) {
+    if ringing(|r| is_call(r, device, id)) {
+        stop_ringing(device);
+    }
+}
+
+fn stop_ringing(device: DeviceId) {
+    if let Some(call) = ringing(|r| r.remove(&device)) {
         toast::remove(TOAST_GROUP, &key(device, &call.id));
         core_host::host().hub.changed(Changes::CALLS);
     }

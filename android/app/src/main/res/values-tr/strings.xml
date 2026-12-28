@@ -194,6 +194,7 @@
     <string name="mirror_sharing_sound">Telefonunuzun sesi %1$s ile paylaşılıyor</string>
     <string name="mirror_start_failed">Ekran paylaşımı başlatılamadı. Tekrar deneyin.</string>
     <string name="mirror_no_prompt">Bu telefonun kendi ekran paylaşımı yok ya da kapalı, bu yüzden bir bilgisayar ekranını gösteremez.</string>
+    <string name="no_file_picker">Android\'in kendi Dosyalar uygulaması bu telefonda yok ya da kapalı, bu yüzden dosya ve klasör seçilemiyor.</string>
     <string name="action_stop">Durdur</string>
     <plurals name="app_windows_title">
         <item quantity="one">%1$d uygulama bir bilgisayarda pencerede açık</item>
@@ -236,7 +237,7 @@
     <string name="transfer_preparing">Hazırlanıyor · %1$s / %2$s</string>
     <string name="transfer_paused_progress">Duraklatıldı · %1$s / %2$s</string>
     <string name="transfer_received_from">Kaynak: %1$s · %2$s klasöründe</string>
-    <string name="transfer_folder_unreachable">Download/Nectarlink klasörüne kaydedildi. Seçtiğiniz klasör şu anda kullanılamıyor.</string>
+    <string name="transfer_folder_unreachable">%1$s klasörüne kaydedildi. Seçtiğiniz klasör şu anda kullanılamıyor.</string>
     <string name="transfer_unsaved">Ulaştı, ancak İndirilenler\'e kaydedilemedi.</string>
     <string name="transfer_unsaved_some">%2$d dosyadan %1$d tanesi ulaştı, ancak İndirilenler\'e kaydedilemedi.</string>
     <string name="transfer_unsaved_no_space">Telefon çok dolu. Biraz yer açıp tekrar deneyin.</string>
@@ -269,7 +270,7 @@
     <string name="clip_image_unsupported">Görüntü göndermek için %1$s cihazındaki NectarLink\'i güncelleyin.</string>
     <string name="clip_nothing_shared">Gönderilecek metin yok.</string>
     <string name="clipboard_history_title">Pano geçmişi</string>
-    <string name="clipboard_history_subtitle">Bilgisayarlarınızla paylaşılan son 50 öğe ve sabitledikleriniz, bu telefonda şifreli olarak saklanır.</string>
+    <string name="clipboard_history_subtitle">En fazla 50 öğe, 7 gün saklanır. Sabitlenenler kalır. Bu telefonda şifrelidir.</string>
     <string name="clipboard_history_empty">Henüz bir şey yok. Bilgisayarlarınızla paylaşılan öğeler burada görünür.</string>
     <string name="clipboard_history_search">Pano geçmişinde ara</string>
     <string name="clipboard_history_no_match">“%1$s” ile eşleşen bir şey yok.</string>
@@ -556,6 +557,7 @@
     <string name="gamepad_hide_controls">Kontrolleri gizle</string>
     <string name="gamepad_show_controls">Kontrolleri göster</string>
     <string name="gamepad_controller_connected">Kumanda bağlandı</string>
+    <string name="gamepad_back_again">Çıkmak için Geri\'ye tekrar basın</string>
     <string name="gamepad_auto_hide">Otomatik gizle</string>
     <string name="settings_gamepad_auto_hide">Kumanda ile kontrolleri otomatik gizle</string>
     <string name="settings_gamepad_auto_hide_hint">Bağlı bir oyun kumandası kullandığınızda ekrandaki düğmeleri gizler</string>
@@ -842,7 +844,7 @@
     <string name="data_notifications_title">Bildirim geçmişi</string>
     <string name="data_notifications_subtitle">Eşleştirilmiş bilgisayarlara canlı yansıtılır · bu telefonda saklanmaz (her bilgisayar kapatılan bildirimleri bir gün, isterseniz 30 güne kadar saklar)</string>
     <string name="data_clipboard_title">Pano geçmişi</string>
-    <string name="data_clipboard_subtitle">Cihazda şifreli (parolalar ve tek kullanımlık kodlar hariç) · 7 gün, en fazla 50 öğe / 128 MB saklanır</string>
+    <string name="data_clipboard_subtitle">En fazla 50 öğe, 7 gün saklanır. Sabitlenenler kalır. Bu telefonda şifrelidir. Parolalar ve tek kullanımlık kodlar kaydedilmez.</string>
     <plurals name="data_clipboard_count">
         <item quantity="one">%1$d pano öğesi kayıtlı</item>
         <item quantity="other">%1$d pano öğesi kayıtlı</item>
@@ -1413,7 +1415,7 @@
     <string name="guide_files_pc_1">Dosyaları bilgisayardaki NectarLink penceresine veya Shelf\'ine sürükleyin.</string>
     <string name="guide_files_opt_1">Dosya gönder / Klasör gönder: Seçtiğiniz dosyaları veya bir klasörü içindeki her şeyle birlikte gönderir.</string>
     <string name="guide_files_opt_2">Duraklat / Sürdür: Hiçbir şeyi iki kez göndermeden kaldığı yerden devam eder.</string>
-    <string name="guide_files_privacy">Dosyalar bilgisayara şifreli gider ve her biri ulaştığında denetlenir. Alınan dosyalar Download/Nectarlink içinde veya seçtiğiniz klasördedir.</string>
+    <string name="guide_files_privacy">Dosyalar bilgisayara şifreli gider ve her biri ulaştığında denetlenir. Alınan dosyaların yerini Ayarlar\'daki “Alınan dosyaları şuraya kaydet” gösterir.</string>
     <string name="guide_files_limits">Tek seferde en fazla 5.000 dosya.</string>
 
     <!-- 8. Send queue -->
@@ -1435,13 +1437,13 @@
     <string name="guide_share_where">Android Paylaş menüsü › NectarLink ile gönder</string>
     <string name="guide_share_needs">Eşleştirilmiş bilgisayar</string>
     <string name="guide_share_ext_1">1. Telefonunuzdaki herhangi bir tarayıcı, galeri veya belge uygulamasında Paylaş\'a dokunun.</string>
-    <string name="guide_share_ext_2">2. NectarLink\'i seçin (NectarLink ile gönder veya Bilgisayarda aç).</string>
+    <string name="guide_share_ext_2">2. NectarLink ile gönder\'i seçin.</string>
     <string name="guide_share_need_1">En az bir eşleştirilmiş bilgisayar.</string>
     <string name="guide_share_phone_1">Android Paylaş menüsünden herhangi bir bağlantı veya dosyayı paylaşın ve hedef bilgisayarınızı seçin.</string>
     <string name="guide_share_pc_1">Bağlantılar bilgisayarınızın varsayılan tarayıcısında açılır; dosyalar İndirilenler\'e kaydedilir.</string>
-    <string name="guide_share_opt_1">Bilgisayara gönder / Bilgisayarda aç: Dosyaları kaydeder veya bağlantıları ve güvenli belgeleri gelir gelmez açar.</string>
+    <string name="guide_share_opt_1">NectarLink ile gönder: Dosyaları bilgisayarınıza kaydeder, bağlantıları orada açar.</string>
     <string name="guide_share_privacy">Çalıştırılabilir dosyalar ve betikler bilgisayarınızda asla otomatik açılmaz.</string>
-    <string name="guide_share_limits">Yalnızca güvenli belge türleri otomatik açılır; diğer tüm dosyalar İndirilenler\'e kaydedilir.</string>
+    <string name="guide_share_limits">Dosyalar PC\'ne kaydedilir ve kendiliğinden açılmaz.</string>
 
     <!-- 10. Storage in File Explorer -->
     <string name="guide_storage_title">Bilgisayarda telefon depolama alanı</string>
@@ -1541,7 +1543,7 @@
     <string name="guide_webcam_phone_1">Ana Sayfa\'da Kontrol altındaki Web kamerası seçeneğine dokunun, çözünürlüğü ve lensi seçin, ardından Web kamerasını başlat düğmesine dokunun.</string>
     <string name="guide_webcam_pc_1">Görüntülü aramanızda kamera olarak NectarLink Webcam\'i seçin veya bilgisayardaki NectarLink\'te izleyin.</string>
     <string name="guide_webcam_opt_1">Kamerayı çevir / El feneri / Yakınlaştır / Çözünürlük (720p, 1080p, 4K): Web kamerası çalışırken bunları değiştirin.</string>
-    <string name="guide_webcam_privacy">Asla sessizce başlamaz; aktarım sırasında sürekli bir bildirim gösterir.</string>
+    <string name="guide_webcam_privacy">Kamera aktarım yaparken bir bildirim gösterilir.</string>
     <string name="guide_webcam_limits">1080p ve 4K\'da 60 fps için bunu kaydedebilen bir telefon ile hızlı Wi-Fi veya USB gerekir.</string>
 
     <!-- 18. Continuity camera -->
@@ -1825,6 +1827,7 @@
     <string name="desk_tasks_cleared">Tamamlanan görevler temizlendi</string>
     <string name="desk_tasks_empty">Listenizde henüz bir şey yok</string>
     <string name="desk_tasks_private">Görevleriniz bu telefonda kalır. Hiçbir zaman bir bilgisayara gönderilmez veya yedeklenmez.</string>
+    <string name="desk_tasks_not_saved">Son değişiklikleriniz kaydedilmedi. Telefon dolu olabilir: biraz yer açın, yoksa Android NectarLink uygulamasını kapattığında kaybolurlar.</string>
     <string name="desk_task_hint">Görev ekle</string>
     <string name="desk_task_deleted">Görev silindi</string>
     <string name="desk_task_mark_done">Tamamlandı olarak işaretle</string>
@@ -1890,6 +1893,7 @@
     <string name="banking_turn_back_on">Yeniden aç</string>
     <string name="banking_assist_offer_title">Bir bilgisayar ihtiyaç duyana kadar Assist kapalı kalsın mı?</string>
     <string name="banking_assist_offer_text">“Assist yalnızca bir bilgisayar telefonu kullanırken” açık olduğunda, NectarLink\'in erişilebilirlik hizmeti yalnızca bilgisayarınız bu telefonu kontrol ederken açık olur. Bazı bankacılık uygulamalarının açılması için bunun kapalı olması gerekir.</string>
+    <string name="banking_assist_offer_keep_off">Kapalı kalsın</string>
     <string name="action_done">Bitti</string>
     <!-- The phone's name as PCs see it when NectarLink runs in another Android profile: "Pixel 9a (Work)". -->
     <string name="device_name_in_profile">%1$s (%2$s)</string>
@@ -2171,8 +2175,9 @@
     <string name="settings_open_shared_files_hint">Bilgisayarın aktardığı fotoğraf veya belge gelir gelmez açılır. Kapalıyken açmak için bildirimine dokunun.</string>
     <string name="settings_save_folder">Alınan dosyaları şuraya kaydet</string>
     <string name="settings_save_folder_hint">Bilgisayarlarınızdan ve diğer cihazlarınızdan gelen dosya ve klasörlerin klasörü.</string>
-    <string name="settings_save_folder_unreachable">Bu klasör şu anda kullanılamıyor. Alınan dosyalar Download/Nectarlink klasörüne gider.</string>
-    <string name="settings_save_folder_default">Download/Nectarlink klasörüne dön</string>
+    <string name="settings_save_folder_unreachable">Bu klasör şu anda kullanılamıyor. Alınan dosyalar %1$s klasörüne gider.</string>
+    <string name="settings_save_folder_own">NectarLink\'in kendi klasörü. NectarLink\'i kaldırdığınızda Android bu klasörü içindeki dosyalarla birlikte siler. Dosyaları saklamak için başka bir klasör seçin.</string>
+    <string name="settings_save_folder_default">%1$s klasörüne dön</string>
     <string name="settings_received_folder">Alınan dosyaları şurada göster</string>
     <string name="settings_received_folder_downloads">Android İndirilenler</string>
     <string name="settings_received_folder_hint">Alınan bir dosyanın bildiriminde veya Timeline\'da Klasörde göster dediğinizde açılan uygulama.</string>

@@ -222,6 +222,11 @@ impl Node {
             self.shared.end_one_time_view(&peer);
         }
         if (toggle == crate::mirror::TOGGLE || screen_toggle) && !enabled && !only_looks {
+            // On a PC this switch is about the phone's screen here, not about
+            // what the PC sends.
+            if self.shared.is_phone() {
+                self.shared.end_mirror_sends(&peer);
+            }
             let mut sessions_to_stop = self.shared.stop_showing_all(&peer);
             for s in self.shared.take_outgoing_mirror_sessions(&peer) {
                 if !sessions_to_stop.contains(&s) {
@@ -255,6 +260,7 @@ impl Node {
         // Calls or their sound turned off: a call sounding on the other device comes back.
         if (toggle == crate::call_audio::TOGGLE || toggle == crate::calls::TOGGLE) && !enabled {
             self.shared.stop_call_audio(&peer);
+            self.shared.sound_not_carried(&peer);
             self.shared.stop_call_audio_test(&peer);
             let platform = self.shared.platform.clone();
             drop(self.shared.runtime.spawn_blocking(move || platform.call_audio_stop_requested(&peer)));

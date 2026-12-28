@@ -189,6 +189,7 @@
     <string name="mirror_sharing_sound">صدای گوشی‌تان با %1$s به اشتراک گذاشته شده</string>
     <string name="mirror_start_failed">اشتراک صفحه شروع نشد. دوباره امتحان کنید.</string>
     <string name="mirror_no_prompt">اشتراک صفحهٔ خود این گوشی وجود ندارد یا خاموش است، برای همین کامپیوتر نمی‌تواند صفحه‌اش را نشان دهد.</string>
+    <string name="no_file_picker">برنامهٔ «فایل‌ها»ی خود Android در این گوشی وجود ندارد یا خاموش است، برای همین نمی‌توان فایل یا پوشه‌ای انتخاب کرد.</string>
     <string name="action_stop">توقف</string>
     <plurals name="app_windows_title">
         <item quantity="one">%1$d برنامه در پنجره‌ای روی کامپیوتر باز است</item>
@@ -235,7 +236,7 @@
     <string name="transfer_preparing">در حال آماده‌سازی · %1$s از %2$s</string>
     <string name="transfer_paused_progress">مکث شده · %1$s از %2$s</string>
     <string name="transfer_received_from">از %1$s · در %2$s</string>
-    <string name="transfer_folder_unreachable">در Download/Nectarlink ذخیره شد. پوشه‌ای که انتخاب کرده‌اید الان در دسترس نیست.</string>
+    <string name="transfer_folder_unreachable">در %1$s ذخیره شد. پوشه‌ای که انتخاب کرده‌اید الان در دسترس نیست.</string>
     <string name="transfer_unsaved">رسید، ولی در «دانلودها» ذخیره نشد.</string>
     <string name="transfer_unsaved_some">%1$d فایل از %2$d فایل رسید، ولی در «دانلودها» ذخیره نشد.</string>
     <string name="transfer_unsaved_no_space">گوشی پر است. کمی جا باز کنید و دوباره امتحان کنید.</string>
@@ -268,7 +269,7 @@
     <string name="clip_image_unsupported">برای ارسال تصویر، NectarLink را روی %1$s به‌روز کنید.</string>
     <string name="clip_nothing_shared">متنی برای ارسال نیست.</string>
     <string name="clipboard_history_title">تاریخچه کلیپ‌بورد</string>
-    <string name="clipboard_history_subtitle">۵۰ مورد آخری که بین گوشی و کامپیوترهایتان کپی شده، به‌علاوه هرچه سنجاق کنید، رمزنگاری‌شده روی این گوشی می‌ماند.</string>
+    <string name="clipboard_history_subtitle">تا ۵۰ مورد، به مدت ۷ روز. سنجاق‌شده‌ها می‌مانند. رمزنگاری‌شده روی این گوشی.</string>
     <string name="clipboard_history_empty">هنوز چیزی نیست. چیزهایی که بین گوشی و کامپیوترهایتان کپی می‌شود اینجا می‌آید.</string>
     <string name="clipboard_history_search">جستجو در تاریخچه کلیپ‌بورد</string>
     <string name="clipboard_history_no_match">چیزی با «%1$s» پیدا نشد.</string>
@@ -546,6 +547,7 @@
     <string name="gamepad_hide_controls">پنهان کردن کنترل‌ها</string>
     <string name="gamepad_show_controls">نمایش کنترل‌ها</string>
     <string name="gamepad_controller_connected">دسته وصل شد</string>
+    <string name="gamepad_back_again">برای خروج دوباره دکمه برگشت را بزنید</string>
     <string name="gamepad_auto_hide">پنهان شدن خودکار</string>
     <string name="settings_gamepad_auto_hide">پنهان شدن خودکار کنترل‌ها با دسته</string>
     <string name="settings_gamepad_auto_hide_hint">وقتی از دسته بازی وصل‌شده استفاده می‌کنید، دکمه‌های روی صفحه را پنهان می‌کند</string>
@@ -819,7 +821,7 @@
     <string name="data_notifications_title">تاریخچه اعلان‌ها</string>
     <string name="data_notifications_subtitle">هم‌زمان به کامپیوترهای جفت‌شده می‌رود · روی این گوشی ذخیره نمی‌شود (هر کامپیوتر اعلان‌های بسته‌شده را یک روز، یا اگر بخواهید تا ۳۰ روز نگه می‌دارد)</string>
     <string name="data_clipboard_title">تاریخچه کلیپ‌بورد</string>
-    <string name="data_clipboard_subtitle">رمزنگاری‌شده روی دستگاه (بدون رمزها و کدهای یک‌بارمصرف) · نگهداری ۷ روز، تا ۵۰ مورد / ۱۲۸ مگابایت</string>
+    <string name="data_clipboard_subtitle">تا ۵۰ مورد، به مدت ۷ روز. سنجاق‌شده‌ها می‌مانند. رمزنگاری‌شده روی این گوشی. رمزها و کدهای یک‌بارمصرف ذخیره نمی‌شوند.</string>
     <plurals name="data_clipboard_count">
         <item quantity="one">%1$d مورد کپی‌شده ذخیره است</item>
         <item quantity="other">%1$d مورد کپی‌شده ذخیره است</item>
@@ -1322,7 +1324,7 @@
     <string name="guide_files_pc_1">روی کامپیوتر، فایل‌ها را روی پنجره NectarLink یا Shelf آن بکشید.</string>
     <string name="guide_files_opt_1">ارسال فایل / ارسال پوشه: فایل‌هایی را که انتخاب می‌کنید یا یک پوشه را با همه محتوایش می‌فرستد.</string>
     <string name="guide_files_opt_2">مکث / ادامه: از همان‌جا که مانده ادامه می‌دهد و چیزی را دوباره نمی‌فرستد.</string>
-    <string name="guide_files_privacy">فایل‌ها رمزنگاری‌شده به کامپیوترتان می‌روند و هرکدام موقع رسیدن بررسی می‌شود. فایل‌های دریافتی در Download/Nectarlink یا پوشه‌ای که انتخاب کرده‌اید هستند.</string>
+    <string name="guide_files_privacy">فایل‌ها رمزنگاری‌شده به کامپیوترتان می‌روند و هرکدام موقع رسیدن بررسی می‌شود. «ذخیرهٔ فایل‌های دریافتی در» در تنظیمات می‌گوید فایل‌های دریافتی کجا هستند.</string>
     <string name="guide_files_limits">در هر دسته تا ۵٬۰۰۰ فایل.</string>
     <string name="guide_queue_title">صف ارسال</string>
     <string name="guide_queue_summary">فایل‌ها، لینک‌ها، کپی‌ها و ضبط‌ها وقتی کامپیوترتان آفلاین است منتظر می‌مانند و وقتی وصل شد می‌روند.</string>
@@ -1340,13 +1342,13 @@
     <string name="guide_share_where">منوی اشتراک‌گذاری اندروید › ارسال با NectarLink</string>
     <string name="guide_share_needs">کامپیوتر جفت‌شده</string>
     <string name="guide_share_ext_1">۱. در مرورگر، گالری یا هر برنامه سند روی گوشی، «اشتراک‌گذاری» را بزنید.</string>
-    <string name="guide_share_ext_2">‏۲. NectarLink را انتخاب کنید («ارسال با NectarLink» یا «باز کردن روی کامپیوتر»).</string>
+    <string name="guide_share_ext_2">‏۲. «ارسال با NectarLink» را انتخاب کنید.</string>
     <string name="guide_share_need_1">دست‌کم یک کامپیوتر جفت‌شده.</string>
     <string name="guide_share_phone_1">هر لینک یا فایلی را از منوی اشتراک‌گذاری اندروید بفرستید و کامپیوتر مقصد را انتخاب کنید.</string>
     <string name="guide_share_pc_1">لینک‌ها در مرورگر پیش‌فرض کامپیوتر باز می‌شوند؛ فایل‌ها در «دانلودها» ذخیره می‌شوند.</string>
-    <string name="guide_share_opt_1">ارسال به کامپیوتر / باز کردن روی کامپیوتر: فایل‌ها را ذخیره می‌کند، یا لینک‌ها و اسناد امن را همین که برسند باز می‌کند.</string>
+    <string name="guide_share_opt_1">ارسال با NectarLink: فایل‌ها را روی کامپیوتر ذخیره می‌کند و لینک‌ها را همان‌جا باز می‌کند.</string>
     <string name="guide_share_privacy">فایل‌های اجرایی و اسکریپت‌ها هیچ‌وقت خودکار روی کامپیوتر باز نمی‌شوند.</string>
-    <string name="guide_share_limits">فقط نوع‌های امن سند خودکار باز می‌شوند؛ بقیه فایل‌ها در «دانلودها» ذخیره می‌شوند.</string>
+    <string name="guide_share_limits">فایل‌ها در کامپیوتر ذخیره می‌شوند و خودبه‌خود باز نمی‌شوند.</string>
     <string name="guide_storage_title">حافظه گوشی روی کامپیوتر</string>
     <string name="guide_storage_summary">حافظه مشترک این گوشی یا پوشه‌هایی را که انتخاب می‌کنید از کامپیوتر مرور کنید.</string>
     <string name="guide_storage_where">تنظیمات › فایل‌ها و عکس‌ها (و تنظیمات › دستگاه‌های شما)</string>
@@ -1430,7 +1432,7 @@
     <string name="guide_webcam_phone_1">در خانه، زیر «کنترل» روی «وب‌کم» بزنید، وضوح و لنز را انتخاب کنید و «شروع وب‌کم» را بزنید.</string>
     <string name="guide_webcam_pc_1">در تماس تصویری، NectarLink Webcam را به‌عنوان دوربین انتخاب کنید یا آن را در NectarLink کامپیوتر ببینید.</string>
     <string name="guide_webcam_opt_1">عوض کردن دوربین / چراغ‌قوه / بزرگ‌نمایی / وضوح (720p، 1080p، 4K): این‌ها را وسط کار وب‌کم هم می‌توانید عوض کنید.</string>
-    <string name="guide_webcam_privacy">هیچ‌وقت بی‌خبر شروع نمی‌شود؛ تا وقتی پخش می‌کند یک اعلان ثابت نشان می‌دهد.</string>
+    <string name="guide_webcam_privacy">تا وقتی دوربین پخش می‌کند، یک اعلان نشان داده می‌شود.</string>
     <string name="guide_webcam_limits">۶۰ فریم با 1080p و 4K به گوشی‌ای نیاز دارد که بتواند با آن ضبط کند، و وای‌فای سریع یا USB.</string>
     <string name="guide_continuity_title">گرفتن عکس و اسکن سند</string>
     <string name="guide_continuity_summary">با این گوشی عکس بگیرید یا سند اسکن کنید، مستقیم به کامپیوتر.</string>
@@ -1688,6 +1690,7 @@
     <string name="desk_tasks_cleared">کارهای انجام‌شده پاک شدند</string>
     <string name="desk_tasks_empty">هنوز چیزی در فهرستتان نیست</string>
     <string name="desk_tasks_private">کارهایتان روی همین گوشی می‌ماند. هیچ‌وقت به کامپیوتری فرستاده نمی‌شود و پشتیبان هم گرفته نمی‌شود.</string>
+    <string name="desk_tasks_not_saved">آخرین تغییراتتان ذخیره نشده است. شاید حافظهٔ گوشی پر باشد: کمی جا باز کنید، وگرنه وقتی Android برنامهٔ NectarLink را ببندد از بین می‌روند.</string>
     <string name="desk_task_hint">کار جدید</string>
     <string name="desk_task_deleted">کار حذف شد</string>
     <string name="desk_task_mark_done">علامت زدن به‌عنوان انجام‌شده</string>
@@ -1750,6 +1753,7 @@
     <string name="banking_turn_back_on">دوباره روشن کردن</string>
     <string name="banking_assist_offer_title">‏Assist تا وقتی کامپیوتری لازمش ندارد خاموش بماند؟</string>
     <string name="banking_assist_offer_text">با «Assist فقط وقتی کامپیوتر از گوشی استفاده می‌کند»، سرویس دسترس‌پذیری NectarLink فقط وقتی کامپیوترتان این گوشی را کنترل می‌کند روشن است. بعضی برنامه‌های بانکی برای باز شدن می‌خواهند خاموش باشد.</string>
+    <string name="banking_assist_offer_keep_off">خاموش بماند</string>
     <string name="action_done">تمام</string>
     <string name="device_name_in_profile">%1$s (%2$s)</string>
     <string name="profile_work">کاری</string>
@@ -2025,8 +2029,9 @@
     <string name="settings_open_shared_files_hint">عکس یا سندی که کامپیوتر به گوشی می‌سپارد همین که برسد باز می‌شود. اگر خاموش باشد، برای باز کردن روی اعلانش بزنید.</string>
     <string name="settings_save_folder">ذخیرهٔ فایل‌های دریافتی در</string>
     <string name="settings_save_folder_hint">پوشهٔ فایل‌ها و پوشه‌هایی که از کامپیوترها و دستگاه‌های دیگرتان می‌رسند.</string>
-    <string name="settings_save_folder_unreachable">این پوشه الان در دسترس نیست. فایل‌های دریافتی به Download/Nectarlink می‌روند.</string>
-    <string name="settings_save_folder_default">بازگشت به Download/Nectarlink</string>
+    <string name="settings_save_folder_unreachable">این پوشه الان در دسترس نیست. فایل‌های دریافتی به %1$s می‌روند.</string>
+    <string name="settings_save_folder_own">پوشهٔ خود NectarLink. وقتی NectarLink را حذف کنید، Android این پوشه و فایل‌های داخلش را پاک می‌کند. برای نگه داشتنشان پوشهٔ دیگری انتخاب کنید.</string>
+    <string name="settings_save_folder_default">بازگشت به %1$s</string>
     <string name="settings_received_folder">نمایش فایل‌های دریافتی در</string>
     <string name="settings_received_folder_downloads">«دانلودها»ی اندروید</string>
     <string name="settings_received_folder_hint">برنامه‌ای که «نمایش در پوشه» از اعلان فایل دریافتی یا Timeline باز می‌کند.</string>

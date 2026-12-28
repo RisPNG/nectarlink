@@ -488,7 +488,7 @@ async fn run_save(
             if written == total {
                 drop(first.take());
                 writer.flush_and_close().await.map_err(|e| {
-                    TransferState::Failed(if e.kind() == std::io::ErrorKind::StorageFull {
+                    TransferState::Failed(if crate::transfer::is_full(&e) {
                         TransferFailure::NoSpace
                     } else {
                         TransferFailure::Other(format!("can't flush: {}", e.kind()))
@@ -570,7 +570,7 @@ async fn run_save(
                         };
                         if let Err(e) = writer.write_all(&chunk).await {
                             let _ = recv.stop(iroh::endpoint::VarInt::from_u32(0));
-                            let failure = if e.kind() == std::io::ErrorKind::StorageFull {
+                            let failure = if crate::transfer::is_full(&e) {
                                 TransferFailure::NoSpace
                             } else {
                                 TransferFailure::Other(format!("can't write: {}", e.kind()))
@@ -683,6 +683,43 @@ pub(crate) async fn download(
     Ok(meta)
 }
 
+/// Compares the file `path` on the other device with the local file `source`,
+/// byte for byte: its version there if they hold the same, `None` if not. It's
+/// read across only when both are the same size.
+pub(crate) async fn same_content(
+    shared: &Arc<Shared>,
+    session: &Arc<Session>,
+    path: String,
+    source: PathBuf,
+) -> Result<Option<StorageVersion>> {
+    let size = tokio::fs::metadata(&source).await?.len();
+    let (meta, mut recv) = open_read_stream(shared, session, path, 0, None).await?;
+    if meta.size != size {
+        return Ok(None);
+    }
+    let mut hasher = blake3::Hasher::new();
+    let mut got = 0u64;
+    loop {
+        let chunk = tokio::time::timeout(STREAM_TIMEOUT, recv.read_chunk(CHUNK_SIZE))
+            .await
+            .map_err(|_| Error::Timeout)?
+            .map_err(|_| Error::Offline)?;
+        let Some(chunk) = chunk else { break };
+        got += chunk.len() as u64;
+        hasher.update(&chunk);
+    }
+    if got != meta.size {
+        return Err(Error::Offline);
+    }
+    let (here_size, here) = tokio::task::spawn_blocking(move || {
+        crate::transfer::hash_whole_file(std::fs::File::open(source)?).map(|(_, size, hash)| (size, hash))
+    })
+    .await
+    .map_err(|e| Error::Internal(e.to_string()))??;
+    let same = here_size == got && hasher.finalize().to_hex().eq_ignore_ascii_case(&here);
+    Ok(same.then_some(StorageVersion { size: meta.size, modified: meta.modified }))
+}
+
 /// Starts copying the file `source` to `path` on a connected phone on a
 /// node-owned background task, as an outgoing [`NodeEvent::Transfer`] that can
 /// be paused, resumed and cancelled like any other.
@@ -691,6 +728,7 @@ pub(crate) async fn start_upload(
     session: &Arc<Session>,
     path: String,
     source: PathBuf,
+    replace: bool,
 ) -> Result<StorageSaveStarted> {
     if !is_valid_storage_path(&path) {
         return Err(Error::Protocol("invalid storage write path".into()));
@@ -734,7 +772,7 @@ pub(crate) async fn start_upload(
     let runtime = shared.runtime.clone();
     runtime.spawn(async move {
         let _guard = guard;
-        let state = run_upload(&shared, peer, path, source, &mut transfer, cancel, pause_rx).await;
+        let state = run_upload(&shared, peer, (path, replace), source, &mut transfer, cancel, pause_rx).await;
         if matches!(state, TransferState::Done { .. }) {
             transfer.done = total;
         }
@@ -748,7 +786,7 @@ pub(crate) async fn start_upload(
 async fn run_upload(
     shared: &Arc<Shared>,
     peer: DeviceId,
-    path: String,
+    (path, replace): (String, bool),
     source: PathBuf,
     transfer: &mut Transfer,
     cancel: CancellationToken,
@@ -783,8 +821,10 @@ async fn run_upload(
             &session,
             upload.clone(),
             path.clone(),
-            FileSource::Path(source.clone()),
+            // Opened again for each try, maybe long after it was agreed to.
+            FileSource::Resolved(source.clone()),
             None,
+            (!replace).then(Vec::new),
             None,
             Some(&progress),
         );
@@ -800,6 +840,13 @@ async fn run_upload(
                     Err(Error::Denied) => TransferState::Failed(TransferFailure::Denied),
                     Err(Error::Offline | Error::Timeout | Error::Network(_)) => {
                         TransferState::Failed(TransferFailure::Unreachable)
+                    }
+                    // Paused after the last byte, it may be this very file that's there.
+                    Err(e) if e.is_another_version() && *progress.borrow() >= transfer.total => {
+                        match same_content(shared, &session, path.clone(), source.clone()).await {
+                            Ok(Some(_)) => TransferState::Done { saved: Vec::new() },
+                            _ => TransferState::Failed(TransferFailure::Other(e.to_string())),
+                        }
                     }
                     Err(e) => TransferState::Failed(TransferFailure::Other(e.to_string())),
                 },
@@ -818,6 +865,7 @@ async fn run_upload(
 /// Uploads `source` to `path` on `session` with resumable upload ID `id`.
 /// If `stop_after` is `Some(limit)`, stops sending after `limit` total bytes
 /// (used by tests to simulate an interrupted upload before resuming).
+/// `replaces`: see [`StorageWriteOffer::replaces`].
 /// `progress` hears how much of the file has been handed to the connection.
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn write_with_id(
@@ -827,6 +875,7 @@ pub(crate) async fn write_with_id(
     path: String,
     source: FileSource,
     modified: Option<i64>,
+    replaces: Option<Vec<StorageVersion>>,
     stop_after: Option<u64>,
     progress: Option<&tokio::sync::watch::Sender<u64>>,
 ) -> Result<StorageWriteDone> {
@@ -845,6 +894,7 @@ pub(crate) async fn write_with_id(
         tokio::task::spawn_blocking(move || -> Result<(std::fs::File, u64, Option<i64>, String)> {
             let f = match source {
                 FileSource::Path(p) => std::fs::File::open(&p)?,
+                FileSource::Resolved(p) => crate::transfer::own_file::open_resolved(&p)?,
                 FileSource::File(f) => f,
                 FileSource::Uri(uri) => platform
                     .open_uri(&uri)
@@ -865,7 +915,8 @@ pub(crate) async fn write_with_id(
         .await
         .map_err(|e| Error::Internal(e.to_string()))??;
 
-    let offer = StorageWriteOffer { id, path, size, modified: modified.or(file_mtime), blake3: Some(digest) };
+    let modified = modified.or(file_mtime);
+    let offer = StorageWriteOffer { id, path, size, modified, blake3: Some(digest), replaces };
     if !offer.is_valid() {
         return Err(Error::Protocol("invalid storage write offer".into()));
     }
@@ -926,6 +977,13 @@ pub(crate) async fn write_with_id(
     end_write(send, recv, size).await
 }
 
+/// Whether an offer the phone turned down is worth making again right away. A
+/// full phone answers BUSY as well, and stays full.
+pub(super) fn clears_soon(refusal: &nectarlink_protocol::ProtocolError) -> bool {
+    use nectarlink_protocol::ProtocolError::Remote;
+    matches!(refusal, Remote { code: ErrorCode::Busy, msg } if msg != crate::error::NO_SPACE)
+}
+
 /// Offers a file to the phone on a stream of its own; returns the stream and
 /// how much of it the phone has.
 async fn offer_write(
@@ -954,9 +1012,7 @@ async fn offer_write(
         let accept_env = Envelope::from_cbor(&accept_bytes)?;
         match accept_env.expect_body::<StorageWriteAccept>(types::STORAGE_WRITE_ACCEPT) {
             Ok(accept) => return Ok((send, recv, accept)),
-            Err(nectarlink_protocol::ProtocolError::Remote { code: ErrorCode::Busy, .. })
-                if tokio::time::Instant::now() < busy_until =>
-            {
+            Err(e) if clears_soon(&e) && tokio::time::Instant::now() < busy_until => {
                 let _ = send.finish();
                 tokio::time::sleep(BUSY_RETRY_EVERY).await;
             }
@@ -990,7 +1046,8 @@ pub(crate) async fn write_pieces(
     size: u64,
     mut pieces: tokio::sync::mpsc::Receiver<Vec<u8>>,
 ) -> Result<StorageWriteDone> {
-    let offer = StorageWriteOffer { id: new_upload_id(), path, size, modified: None, blake3: None };
+    let offer =
+        StorageWriteOffer { id: new_upload_id(), path, size, modified: None, blake3: None, replaces: None };
     if !offer.is_valid() {
         return Err(Error::Protocol("invalid storage write offer".into()));
     }

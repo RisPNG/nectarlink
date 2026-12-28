@@ -23,6 +23,8 @@ use nectarlink_protocol::{
 };
 use tokio_util::sync::CancellationToken;
 
+use own_file::open_resolved;
+
 use crate::{Error, Result, events::NodeEvent, node::Shared, session::Session};
 
 /// The device toggle that allows files for a device.
@@ -286,6 +288,9 @@ pub fn storable_name(name: &str) -> String {
 #[derive(Debug)]
 pub enum FileSource {
     Path(PathBuf),
+    /// A path without links in it, for a file that was checked: refused each time it's opened
+    /// if a link has taken its place ([`own_file::open_resolved`]).
+    Resolved(PathBuf),
     /// An open file (e.g. a descriptor the Android app got for a shared
     /// item). Must be seekable for resuming.
     File(std::fs::File),
@@ -387,16 +392,31 @@ fn free_path_from(dir: &Path, name: &str, from: u32) -> (PathBuf, Option<u32>) {
 pub(crate) fn at_free_name<T>(
     dir: &Path,
     name: &str,
+    take: impl FnMut(&Path) -> std::io::Result<T>,
+) -> std::io::Result<(PathBuf, T)> {
+    at_free_name_from(dir, name, &mut 1, take)
+}
+
+/// [`at_free_name`] from number `next` on (1 is `name` itself), which becomes the one
+/// after what was taken. For many files of one name, which would each look through
+/// all the numbers the ones before them took.
+pub(super) fn at_free_name_from<T>(
+    dir: &Path,
+    name: &str,
+    next: &mut u32,
     mut take: impl FnMut(&Path) -> std::io::Result<T>,
 ) -> std::io::Result<(PathBuf, T)> {
     use std::io::ErrorKind;
-    let mut from = 1;
+    let mut from = *next;
     let mut refused = 0;
     let mut folder_works = false;
     loop {
         let (path, number) = free_path_from(dir, name, from);
         let e = match take(&path) {
-            Ok(taken) => return Ok((path, taken)),
+            Ok(taken) => {
+                *next = number.unwrap_or(LAST_NUMBER) + 1;
+                return Ok((path, taken));
+            }
             Err(e) => e,
         };
         let Some(number) = number else { return Err(e) };
@@ -616,6 +636,7 @@ fn transfer_timeline_detail(entries: &[FileEntry], recording: bool, markers: &[R
 }
 
 mod open;
+pub(crate) mod own_file;
 mod recv;
 mod send;
 mod speed;

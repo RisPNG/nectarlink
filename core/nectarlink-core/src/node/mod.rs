@@ -406,10 +406,11 @@ pub(crate) struct Shared {
     /// each with the generation token of its newest start so an older stream
     /// closing cannot clear a replacement share.
     pub(crate) outgoing_mirror_sessions: Mutex<HashMap<(DeviceId, u32), u64>>,
-    /// How many screen and sound streams are open to each peer now
-    /// (`crate::mirror::open`). Unlike a mirroring that was asked for, one of these
-    /// always ends, so only they keep a link from resting (`session/rest.rs`).
-    pub(crate) mirror_sends: Mutex<HashMap<DeviceId, usize>>,
+    /// The screen and sound streams that are open to each peer now
+    /// (`crate::mirror::open`), so this side can end them itself. Unlike a
+    /// mirroring that was asked for, one of these always ends, so only they
+    /// keep a link from resting (`session/rest.rs`).
+    pub(crate) mirror_sends: Mutex<HashMap<DeviceId, Vec<crate::mirror::OpenSend>>>,
     /// Peers granted one-time reverse-mirror consent for the current session.
     pub(crate) pc_mirror_sessions: Mutex<std::collections::HashSet<DeviceId>>,
     /// PCs allowed to use this PC's mouse and keyboard while they view its
@@ -439,6 +440,9 @@ pub(crate) struct Shared {
     /// On a phone: whether the sound it carries, or carried last, is an app's voice
     /// chat. Losing that says nothing about the phone call in progress.
     pub(crate) call_audio_app: std::sync::atomic::AtomicBool,
+    /// On a phone: the PCs it agreed to carry a call's sound for, with the call (none for an
+    /// app's voice chat).
+    pub(crate) call_audio_carried: Mutex<HashMap<DeviceId, Option<String>>>,
     /// Tests of a call's sound under way (no call), by peer, with their stop signals.
     pub(crate) call_audio_tests: Mutex<HashMap<DeviceId, Arc<tokio::sync::Notify>>>,
     /// Peers whose link test stream this device is answering now: one at a
@@ -462,6 +466,9 @@ pub(crate) struct Shared {
     pub(crate) last_clip_suggestion: Mutex<Option<(DeviceId, crate::ClipSuggestion)>>,
     /// The pictures copied to and from other devices lately, so none goes round.
     pub(crate) exchanged_pictures: Arc<crate::clipboard::Exchanged>,
+    /// Which clip is the newest, on the way to each device and here.
+    pub(crate) outgoing_clips: crate::clipboard::Outgoing,
+    pub(crate) incoming_clips: crate::clipboard::Incoming,
     pub(crate) private_clip_lifetime: std::time::Duration,
     /// LocalSend v2.1 discovery, server, and outgoing transfers.
     pub(crate) localsend: crate::localsend::LocalSendState,
@@ -785,6 +792,8 @@ impl ProtocolHandler for SessionProtocol {
         let hello = session::local_hello(&shared, &peer);
         match session::handshake_listener(&conn, &hello).await {
             Ok((send, recv, remote)) => {
+                // Asked anew, as the greeting took a while; `register_session` refuses it.
+                shared.is_connection_allowed(&conn).await;
                 shared.register_session(conn, peer, (send, recv), remote);
                 Ok(())
             }

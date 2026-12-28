@@ -16,7 +16,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use nectarlink_core::{DataKey, DeviceId, Error, KeyProtector, NodeEvent, Notification};
+use nectarlink_core::{DataKey, DeviceId, Error, KeyProtector, NodeEvent, Notification, NotificationShown};
 
 use crate::{
     core_host, icons,
@@ -91,6 +91,19 @@ static POSTED_EXISTING: Mutex<Option<(DeviceId, String)>> = Mutex::new(None);
 
 fn toasted<T>(f: impl FnOnce(&mut HashMap<DeviceId, HashSet<String>>) -> T) -> T {
     f(TOASTED.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new))
+}
+
+/// What each pop-up of a chat (or with a reply box) shows. The notification under its key can
+/// turn to another chat without the pop-up following, and an answer is for the one it shows.
+/// Kept after the pop-up is taken down, for an answer that was on its way.
+fn popup_chats<T>(f: impl FnOnce(&mut HashMap<(DeviceId, String), NotificationShown>) -> T) -> T {
+    static CHATS: Mutex<Option<HashMap<(DeviceId, String), NotificationShown>>> = Mutex::new(None);
+    f(CHATS.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new))
+}
+
+/// Whether the pop-up for `n`'s key shows another chat than `n` does now.
+fn shows_another_chat(device: DeviceId, n: &Notification) -> bool {
+    popup_chats(|c| c.get(&(device, n.key.clone())).is_some_and(|shown| !shown.is_still(n)))
 }
 
 fn live_toasts<T>(f: impl FnOnce(&mut HashSet<(DeviceId, String)>) -> T) -> T {
@@ -513,9 +526,35 @@ fn save_images(event: &NodeEvent) -> Vec<((DeviceId, String), Option<std::path::
         .collect()
 }
 
-/// Deletes notification pictures older than the configured retention period.
+/// The most the notifications' pictures may take on the disk.
+const MAX_IMAGE_BYTES: u64 = 200 * 1024 * 1024;
+
+/// Deletes notification pictures older than the configured retention period, and the oldest
+/// ones while they take too much room.
 pub fn prune_images() {
     remove_images(&images_dir(), Some(keep_images()));
+    remove_oldest_images(&images_dir(), MAX_IMAGE_BYTES);
+}
+
+/// Deletes the oldest notification pictures in `dir` until the rest take at most `room` bytes.
+fn remove_oldest_images(dir: &Path, room: u64) {
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    let mut pictures: Vec<(std::time::SystemTime, u64, PathBuf)> = entries
+        .flatten()
+        .filter(|e| e.file_name().to_str().is_some_and(is_notification_image_file))
+        .filter_map(|e| {
+            let meta = e.metadata().ok()?;
+            Some((meta.modified().ok()?, meta.len(), e.path()))
+        })
+        .collect();
+    pictures.sort_by_key(|(at, _, _)| std::cmp::Reverse(*at));
+    let mut taken = 0u64;
+    for (_, size, path) in pictures {
+        taken = taken.saturating_add(size);
+        if taken > room {
+            let _ = std::fs::remove_file(path);
+        }
+    }
 }
 
 /// Sealed pictures. The same names with `.jpg` are plain ones from 0.1.7 and
@@ -626,7 +665,10 @@ pub fn apply(event: &NodeEvent) {
     let icons = save_icons(event);
     let images = save_images(event);
     let open_here = open_here(event);
+    let mut replaced = Vec::new();
     core_host::host().hub.update(|s| {
+        let before_pictures: Vec<PathBuf> =
+            images.iter().filter_map(|(key, _)| s.notification_images.get(key).cloned()).collect();
         let before = s.notification_alert_revision;
         if let Some((app, open)) = open_here {
             s.set_open_here(app, open);
@@ -641,6 +683,9 @@ pub fn apply(event: &NodeEvent) {
             changes |= s.set_app_icon(&app, path);
         }
         changes |= s.apply_with_images(event, images);
+        // The last pictures of notifications that have another now, or none: nothing shows them.
+        replaced = before_pictures;
+        replaced.retain(|old| !s.notification_images.values().any(|path| path == old));
         if cfg!(target_os = "macos")
             && s.notification_alert_revision != before
             && let NodeEvent::NotificationPosted { device, notification } = event
@@ -649,6 +694,9 @@ pub fn apply(event: &NodeEvent) {
         }
         changes
     });
+    for picture in replaced {
+        let _ = std::fs::remove_file(picture);
+    }
     if matches!(event, NodeEvent::NotificationPosted { .. }) {
         *POSTED_EXISTING.lock().unwrap_or_else(|e| e.into_inner()) = existed_before;
     }
@@ -665,11 +713,16 @@ pub fn update_toasts(event: &NodeEvent) {
             toasted(|t| t.get_mut(device).map(|keys| keys.remove(key)));
             live_toasts(|l| l.remove(&(*device, key.clone())));
             otp_codes(|c| c.remove(&(*device, key.clone())));
+            popup_chats(|c| c.remove(&(*device, key.clone())));
             toast::remove(&device.to_string(), key);
             drop_popup_pictures(|d, k| d == device && k == key);
         }
         NodeEvent::NotificationsReset { device, items } => {
+            crate::otp::clock_seen(*device, items.iter().map(|n| n.when));
             for n in items {
+                if shows_another_chat(*device, n) {
+                    take_down(*device, &n.key);
+                }
                 let rule = core_host::host().hub.read(|s| s.app_rule(&n.app));
                 if let Some(code) = visible_code(n, rule) {
                     otp_codes(|c| c.insert((*device, n.key.clone()), code));
@@ -686,6 +739,7 @@ pub fn update_toasts(event: &NodeEvent) {
             });
             live_toasts(|l| l.retain(|(d, k)| d != device || keep.contains(k.as_str())));
             otp_codes(|c| c.retain(|(d, k), _| d != device || keep.contains(k.as_str())));
+            popup_chats(|c| c.retain(|(d, k), _| d != device || keep.contains(k.as_str())));
             for key in gone {
                 toast::remove(&device.to_string(), &key);
             }
@@ -705,6 +759,7 @@ pub fn update_toasts(event: &NodeEvent) {
             toasted(|t| t.remove(device));
             live_toasts(|l| l.retain(|(d, _)| d != device));
             otp_codes(|c| c.retain(|(d, _), _| d != device));
+            popup_chats(|c| c.retain(|(d, _), _| d != device));
             toast::remove_device(&device.to_string());
             drop_popup_pictures(|d, _| d == device);
         }
@@ -740,6 +795,10 @@ fn visible_code(n: &Notification, rule: AppRule) -> Option<String> {
 }
 
 fn show(device: DeviceId, n: &Notification) {
+    // Whether or not a new pop-up comes for it: the old one's reply box is for someone else.
+    if shows_another_chat(device, n) {
+        take_down(device, &n.key);
+    }
     // Cleared here already: the same post sent again doesn't pop up again.
     if core_host::host().hub.read(|s| s.is_cleared(device, n)) {
         return;
@@ -758,7 +817,11 @@ fn show(device: DeviceId, n: &Notification) {
     let otp = visible_code(n, rule);
     if let Some(code) = &otp {
         otp_codes(|c| c.insert((device, n.key.clone()), code.clone()));
-        otp_received(code);
+        // Not one from hours ago whose app posts it again: it would take the place of what's
+        // on the clipboard.
+        if crate::otp::just_came(device, &n.key, code, n.when) {
+            otp_received(code);
+        }
     } else {
         otp_codes(|c| c.remove(&(device, n.key.clone())));
     }
@@ -839,6 +902,15 @@ fn show(device: DeviceId, n: &Notification) {
         persistent: false,
     };
     toasted(|t| t.entry(device).or_default().insert(n.key.clone()));
+    // Not a live one's: its title changes as it goes.
+    let answers_someone = progress.is_none() && (n.conversation.is_some() || reply.is_some());
+    popup_chats(|c| {
+        if answers_someone {
+            c.insert(id.clone(), NotificationShown::of(n));
+        } else {
+            c.remove(&id);
+        }
+    });
     if progress.is_some() {
         live_toasts(|l| l.insert(id));
     }
@@ -882,6 +954,13 @@ pub fn on_toast(event: ToastEvent) {
         }
         ToastEvent::Dismissed { device, .. } if device == crate::send_to::TOAST_GROUP => return,
         // A phone views this PC: Stop sharing, or open the app.
+        ToastEvent::Action { device, key, action } if device == crate::second_phone::TOAST_GROUP => {
+            return crate::second_phone::on_toast(key, Some(action.as_str()));
+        }
+        ToastEvent::Opened { device, key } if device == crate::second_phone::TOAST_GROUP => {
+            return crate::second_phone::on_toast(key, None);
+        }
+        ToastEvent::Dismissed { device, .. } if device == crate::second_phone::TOAST_GROUP => return,
         ToastEvent::Action { device, action, .. } if device == crate::sharing_sign::TOAST_GROUP => {
             return crate::sharing_sign::on_toast(Some(action.as_str()));
         }
@@ -1077,8 +1156,8 @@ pub fn on_toast(event: ToastEvent) {
                 }
             }
         }
-        ToastEvent::Action { device, key, action } => run_action(&device, key, action, None),
-        ToastEvent::Reply { device, key, action, text } => run_action(&device, key, action, Some(text)),
+        ToastEvent::Action { device, key, action } => run_popup_action(&device, key, action, None),
+        ToastEvent::Reply { device, key, action, text } => run_popup_action(&device, key, action, Some(text)),
         ToastEvent::Dismissed { device, key } => dismiss(&device, key),
     }
 }
@@ -1088,7 +1167,7 @@ enum InApp {
     /// The Calls page.
     Call,
     /// A text's conversation.
-    Text(crate::messages::TextNotification),
+    Text(Box<crate::messages::TextNotification>),
 }
 
 /// Where `key` opens in the app, when the phone can show it there: a text in
@@ -1099,7 +1178,7 @@ fn in_app_target(device: DeviceId, key: &str) -> Option<InApp> {
     if crate::calls::is_dialer_app(&n.app) {
         return crate::calls::log_available(device).then_some(InApp::Call);
     }
-    crate::messages::shows_notification(device, &n.app).then_some(InApp::Text(n))
+    crate::messages::shows_notification(device, &n.app).then(|| InApp::Text(Box::new(n)))
 }
 
 /// Whether the phone can show `key` in the app, whether or not the phone's app
@@ -1120,7 +1199,7 @@ pub fn open_in_app(device: DeviceId, key: &str) -> bool {
     }
     match in_app_target(device, key) {
         Some(InApp::Call) => crate::calls::open_from_notification(device),
-        Some(InApp::Text(n)) => crate::messages::open_from_notification(device, n),
+        Some(InApp::Text(n)) => crate::messages::open_from_notification(device, *n),
         None => false,
     }
 }
@@ -1134,11 +1213,12 @@ fn text_notification(device: DeviceId, key: &str) -> Option<crate::messages::Tex
             None => &s.history.iter().find(|h| h.device == device && h.notification.key == key)?.notification,
         };
         Some(crate::messages::TextNotification {
+            key: key.to_owned(),
             app: n.app.clone(),
             title: n.title.clone().unwrap_or_default(),
             text: n.text.clone().unwrap_or_default(),
             when: n.when,
-            conversation: n.conversation.as_ref().map(|c| c.title.clone()),
+            conversation: n.conversation.clone(),
         })
     })
 }
@@ -1216,8 +1296,45 @@ pub fn dismiss(device: &str, key: String) {
     });
 }
 
+/// Runs an action of a pop-up on the phone, for the chat the pop-up shows: refused when the
+/// notification shows another one by now.
+fn run_popup_action(device: &str, key: String, action: String, reply: Option<String>) {
+    let Ok(id) = device.parse::<DeviceId>() else { return };
+    let shown = popup_chats(|c| c.get(&(id, key.clone())).cloned());
+    let moved_on = shown.as_ref().is_some_and(|shown| {
+        core_host::host().hub.read(|s| {
+            let now = s.notifications.iter().find(|n| n.device == id && n.notification.key == key);
+            now.is_some_and(|now| !shown.is_still(&now.notification))
+        })
+    });
+    if moved_on {
+        take_down(id, &key);
+        crate::bridge::app::show_message(if reply.is_some() {
+            tr!(
+                "Messages",
+                "Couldn't send that reply. The notification is gone from your phone, or shows another chat now."
+            )
+        } else {
+            tr!("Notifications", "That notification is gone from the phone.")
+        });
+        return;
+    }
+    run_action_as(device, key, action, reply, shown);
+}
+
 /// Runs a notification's action on the phone (`reply` for a reply action).
 pub fn run_action(device: &str, key: String, action: String, reply: Option<String>) {
+    run_action_as(device, key, action, reply, None);
+}
+
+/// [`run_action`], for the chat in `shown` rather than the one the phone last showed.
+fn run_action_as(
+    device: &str,
+    key: String,
+    action: String,
+    reply: Option<String>,
+    shown: Option<NotificationShown>,
+) {
     let (Ok(device), Some(node)) = (device.parse::<DeviceId>(), core_host::node()) else { return };
     // Acted on here: it's been looked at (#1104).
     crate::badges::notification_seen(device, &key);
@@ -1228,12 +1345,22 @@ pub fn run_action(device: &str, key: String, action: String, reply: Option<Strin
         hub.update(|s| s.reply_sending(device, &key, text));
     }
     core_host::spawn(async move {
-        let result = node.run_notification_action(device, key.clone(), action, reply.clone()).await;
+        let result = match &shown {
+            Some(shown) => {
+                node.run_notification_action_as_shown(device, key.clone(), action, reply.clone(), shown).await
+            }
+            None => node.run_notification_action(device, key.clone(), action, reply.clone()).await,
+        };
         if let Some(text) = &reply {
             core_host::host().hub.update(|s| s.reply_done(device, &key, text, result.is_ok()));
         }
-        if let Err(e) = result {
-            report(&e);
+        match result {
+            Ok(()) => {}
+            // It may be out already: not to be written again before a look.
+            Err(Error::Timeout) if reply.is_some() => {
+                crate::bridge::app::show_message(crate::messages::no_answer());
+            }
+            Err(e) => report(&e),
         }
     });
 }
@@ -1283,6 +1410,26 @@ mod tests {
         std::fs::rename(&sealed, images.join("0123456789abcdef.pic")).unwrap();
         clear_cached_images_at(dir.path());
         assert!(!left.exists() && std::fs::read_dir(&images).unwrap().next().is_none());
+    }
+
+    #[test]
+    fn the_oldest_pictures_go_first_when_there_are_too_many() {
+        let dir = tempfile::tempdir().unwrap();
+        let now = std::time::SystemTime::now();
+        for (name, age) in
+            [("0000000000000001.pic", 30), ("0000000000000002.pic", 20), ("0000000000000003.pic", 10)]
+        {
+            let path = dir.path().join(name);
+            std::fs::write(&path, [0; 100]).unwrap();
+            let file = std::fs::File::options().write(true).open(&path).unwrap();
+            file.set_modified(now - std::time::Duration::from_secs(age)).unwrap();
+        }
+        std::fs::write(dir.path().join("sms-seen.json"), [0; 100]).unwrap();
+        remove_oldest_images(dir.path(), 200);
+        let mut left: Vec<_> =
+            std::fs::read_dir(dir.path()).unwrap().flatten().map(|e| e.file_name()).collect();
+        left.sort();
+        assert_eq!(left, ["0000000000000002.pic", "0000000000000003.pic", "sms-seen.json"]);
     }
 
     #[test]
@@ -1345,6 +1492,29 @@ mod tests {
         assert_eq!(notification_text("Mum", "See you at 6"), "Mum\nSee you at 6");
         assert_eq!(notification_text(" Mum ", ""), "Mum");
         assert_eq!(notification_text("  ", "  "), "");
+    }
+
+    #[test]
+    fn a_pop_up_is_for_the_chat_it_shows() {
+        let device = DeviceId([0x87; 32]);
+        let mut sam = make_note(Some("Sam"), Some("hi"));
+        popup_chats(|c| c.insert((device, sam.key.clone()), NotificationShown::of(&sam)));
+        sam.text = Some("are you there?".into());
+        assert!(!shows_another_chat(device, &sam), "another message of the same chat");
+        let ada = make_note(Some("Ada"), Some("hello"));
+        assert!(shows_another_chat(device, &ada), "the app put another chat in it");
+        assert!(!shows_another_chat(DeviceId([0x88; 32]), &ada));
+
+        // Two chats called the same, told apart by the phone.
+        let chat = |id: &str| {
+            let mut n = make_note(Some("Sam"), Some("hi"));
+            n.conversation =
+                Some(serde_json::from_value(serde_json::json!({ "id": id, "title": "Sam" })).unwrap());
+            n
+        };
+        let shown = NotificationShown::of(&chat("a"));
+        assert!(shown.is_still(&chat("a")));
+        assert!(!shown.is_still(&chat("b")));
     }
 
     #[test]

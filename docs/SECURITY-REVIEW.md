@@ -15,7 +15,7 @@ This is a review by the project, not an independent audit. It says what the code
 
 1. **Mutually authenticated sessions.** Each install has a persistent Ed25519 identity. Sessions (`ALPN = "nectarlink/0"`) run over QUIC with TLS 1.3 through `iroh`, which proves each side holds the key for its `DeviceId`. A connection whose `DeviceId` isn't in the local `peers` table is closed with `CLOSE_UNPAIRED` before anything else runs.
 2. **Pairing needs a secret or a person.** Pairing (`ALPN = "nectarlink-pair/0"`) needs either a one-time 128-bit secret from a QR code or link, or a 6-digit code confirmed on both devices.
-3. **Bounded input.** Frames are capped before allocation (`MAX_FRAME_LEN`, 1 MiB). Messages are validated, and every feature is gated by a per-device toggle.
+3. **Bounded input.** Frames are capped before allocation (`MAX_FRAME_LEN`, 1 MiB), and a message that would take over 32 MiB of memory once read is refused before it's built (`weight.rs`). Messages are validated, and every feature is gated by a per-device toggle.
 
 ### What isn't protected
 
@@ -36,7 +36,7 @@ This is a review by the project, not an independent audit. It says what the code
 
 **Controls:**
 
-1. **Short authentication string.** Both sides commit to 128-bit nonces first (`pair.commit` with `SHA-256(nA)`, then `pair.nonce`, then `pair.reveal`). The code is `uint32(HMAC-SHA256(nA || nB, "nectarlink-sas-v0" || idA || idB)[0..4]) mod 1,000,000` (`sas_code`). A man in the middle has a different key from the real device, so it changes `idA` or `idB`, and the commitment stops it choosing a nonce after seeing the other side's. It has a one-in-a-million chance of matching codes for each comparison; pairing mode ends after 5 failed comparisons with one device or 10 in all, and takes no more nearby requests after 3 that stop before the code is shown.
+1. **Short authentication string.** Both sides commit to 128-bit nonces first (`pair.commit` with `SHA-256(nA)`, then `pair.nonce`, then `pair.reveal`). The code is `uint32(HMAC-SHA256(nA || nB, "nectarlink-sas-v0" || idA || idB)[0..4]) mod 1,000,000` (`sas_code`). A man in the middle has a different key from the real device, so it changes `idA` or `idB`, and the commitment stops it choosing a nonce after seeing the other side's. It has a one-in-a-million chance of matching codes for each comparison; after 5 failed comparisons with one device or 10 in all, or 3 nearby requests that stop before the code is shown, a device takes no more nearby requests until it shows a new QR code. The QR code, whose secret has 128 bits, goes on working.
 2. **One-time secret.** The QR secret is 128 random bits. It expires after 5 minutes (`PAIRING_TTL`) and wrong proofs don't end pairing mode. The proof is `HMAC-SHA256(S, "nectarlink-pair-v0" || joining_id || host_id)`, checked in constant time.
 3. **A link from outside the app never pairs by itself.** The phone asks first, then both devices show a code to compare, as in nearby pairing.
 4. **Consent on USB.** An unpaired phone on a USB cable starts the same 6-digit ceremony, confirmed on both devices. Android emulators don't start it on their own (`auto_pairs`). The tunnel only carries QUIC packets, so encryption and authentication don't depend on the cable. A tunnel that stops answering is closed and reopened (`TUNNEL_SILENCE_LIMIT`).

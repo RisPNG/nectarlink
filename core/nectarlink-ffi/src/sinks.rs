@@ -567,6 +567,7 @@ impl core::Platform for PlatformAdapter {
         Ok(self
             .0
             .call_log(before, limit)
+            .map_err(|e| e.to_string())?
             .into_iter()
             .map(|e| core::CallLogEntry {
                 id: e.id,
@@ -601,6 +602,7 @@ impl core::Platform for PlatformAdapter {
         Ok(self
             .0
             .contacts(query.map(str::to_owned), offset, limit)
+            .map_err(|e| e.to_string())?
             .into_iter()
             .map(|c| core::Contact {
                 id: c.id,

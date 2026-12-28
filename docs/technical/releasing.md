@@ -11,14 +11,14 @@ by the `Release` workflow's draft job:
 | File | Built by |
 |---|---|
 | `Nectarlink-<version>-x64-setup.exe` | The `windows` job: `scripts/package.ps1`, then checks that it updates the last release and installs and uninstalls |
-| `Nectarlink-<version>-arm64-setup.exe` | The `windows-arm64` job: cross-compiled and packaged via `scripts/package.ps1 -Arch arm64` |
+| `Nectarlink-<version>-arm64-setup.exe` | The `windows-arm64` job: cross-compiled and packaged via `scripts/package.ps1 -Arch arm64`. `windows-arm64-start` installs it on an ARM machine, opens the window once and quits (`scripts/smoke-start.ps1`) |
 | `Nectarlink-<version>-macos-universal.dmg` | `macos-build` compiles the app for Apple silicon and Intel side by side, `macos-app` joins them (`desktop/packaging/macos/build-dmg.sh`), and `macos` signs and notarizes it when the Apple secrets are set (see Signing), then checks that it launches |
 | `nectarlink_<version>_amd64.deb`, `nectarlink-<version>-1.x86_64.rpm`, `Nectarlink-<version>-x86_64.AppImage`, its `.AppImage.zsync`, `Nectarlink-<version>-linux-x86_64.tar.gz` | The `linux` job's x86_64 build (Ubuntu 24.04), which checks that each package starts and that `install.sh` installs and removes it |
 | `nectarlink_<version>_arm64.deb`, `nectarlink-<version>-1.aarch64.rpm`, `Nectarlink-<version>-aarch64.AppImage`, its `.AppImage.zsync`, `Nectarlink-<version>-linux-aarch64.tar.gz` | The `linux` job's aarch64 build, the same steps and checks on a native Ubuntu 24.04 ARM runner with Qt's `linux_gcc_arm64` (#356) |
 | `Nectarlink-<version>-linux-aarch64-cli.tar.xz` | The `linux-arm64-cli` job runs `desktop/packaging/linux/build-cli-tarball.sh` on Ubuntu 24.04 ARM, checks the extracted binary and the example `node.toml`, and includes its GPL-3.0-or-later license and the headless node's systemd units |
 | `Nectarlink-<version>-linux-x86_64-cli.tar.xz` | The same archive for x86_64, made by the `linux` job's x86_64 build after the packages (the .deb and .rpm also carry `/usr/bin/nectarlink` and the units) |
 | `install.sh` | The one-line Linux install, from `desktop/packaging/linux/install.sh` |
-| `Nectarlink-<version>-android.apk` | The `android` job: a release build for 64-bit and 32-bit ARM. `android-signed` signs it with the release key and checks it with `apksigner verify` |
+| `Nectarlink-<version>-android.apk` | The `android` job: a release build for 64-bit and 32-bit ARM. `android-signed` signs it with the release key and checks that each APK has the certificate installed apps have |
 | `Nectarlink-<version>-android-arm64-v8a.apk`, `Nectarlink-<version>-android-armeabi-v7a.apk` | The same app with one processor's libraries only, about half the size. The app updates itself to the phone's own; apps up to 0.1.7 and the PC take the one above, so its name stays |
 | `SHA256SUMS.txt` | The draft job, over every file above |
 
@@ -61,7 +61,11 @@ Linux install takes its own kind of package.
    reads; the Android build stops if a release's two don't match.
 2. **Changelog.** Give the version's heading in CHANGELOG.md its date, a
    summary paragraph before the first `###`, and a `### Downloads` table
-   like the last release's. What's new in the apps is built in from this file
+   like the last release's. The `Release` workflow stops at once if one is
+   missing or a link is to another version's file; try it with
+   `python .github/scripts/release-notes.py check <version> CHANGELOG.md`.
+   It can't tell whether the summary says what people must do themselves,
+   such as what macOS asks after an update. What's new in the apps is built in from this file
    and, in Simplified Chinese, from docs/CHANGELOG.zh-CN.md, for Nightlies too, so
    there's nothing to do for it here; CI warns of lines without their Chinese.
    The notes on GitHub, which the update feeds link to, are in English.
@@ -71,8 +75,11 @@ Linux install takes its own kind of package.
    while the commit is the newest (`gh workflow run CI --ref main`), which
    counts the same.
 4. **Device tests.** CI compiles the tests in `android/app/src/androidTest`,
-   but they need Android itself. Start an emulator with Android 11 or newer
-   and run them from `android/`:
+   but they need Android itself. `android-emulator.yml` runs them on Android 12
+   on main, after starting, updating and pairing the app: look for a green run
+   of it on the commit to release, or start it by hand. For another Android
+   version, start an emulator with Android 11 or newer and run them from
+   `android/`:
 
    ```
    ./gradlew connectedGithubDebugAndroidTest -Pnectarlink.abis=x86_64
@@ -88,8 +95,8 @@ Linux install takes its own kind of package.
 6. **Review the draft.** The workflow creates a draft release whose notes
    start with a short summary paragraph, then this version's CHANGELOG.md
    section in a part that opens on a click (`release-notes.py`). The summary
-   is the paragraph under the version's heading in CHANGELOG.md, before its
-   first `###`; without one it's written from the section. Edit the notes if
+   is the text under the version's heading in CHANGELOG.md, before its
+   first `###`. Edit the notes if
    anything users must do is missing, check the files are there, then
    **Publish**. Publishing runs `channels.yml`, which
    points the stable feed at the release; installed copies on Stable see it
@@ -134,6 +141,14 @@ the last six nightlies. `<next>` is the version in `Cargo.toml`, or the next
 patch when that's already released; `set-version.sh` sets it for the build.
 Run it by hand from the Actions tab (with **force** to build even if nothing
 changed).
+
+Right after a nightly or a release is out, start `update-check.yml`: a clean
+Windows machine installs the version before it, runs its real update task and
+has to end up as after a fresh install of the new one.
+
+```
+gh workflow run "Update check" -f from=v1.2.3-nightly.8 -f to=1.2.3-nightly.9
+```
 
 Version order: `1.2.3-nightly.N` comes after `1.2.2` and before `1.2.3`, and
 `nightly.10` after `nightly.9`. Android's `versionCode` is
@@ -188,6 +203,9 @@ signed with the same key as the installed app, so:
 - Keep an offline backup of the keystore and its password. If the key is
   lost, no existing install can ever be updated again; everyone would have to
   uninstall and reinstall.
+- `build.yml` has the certificate's SHA-256, taken from 0.1.7's published
+  APK, and stops before anything is published when a signed APK has another
+  one. It's public: `apksigner verify --print-certs <apk>` shows it.
 - Builds signed with the debug key (local `assembleGithubRelease` without
   `NECTARLINK_KEYSTORE`) can't update to or from official releases.
 - To sign locally: set `NECTARLINK_KEYSTORE` to the `.jks` path and

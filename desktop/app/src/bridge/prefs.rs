@@ -305,6 +305,8 @@ pub mod qobject {
         #[qproperty(bool, local_api_private, cxx_name = "localApiPrivate")]
         /// Path to `<data_dir>/api-token.json` containing the bearer token.
         #[qproperty(QString, local_api_token_path)]
+        /// How the API stands: `off`, `starting`, `listening`, `taken` (its port) or `failed`.
+        #[qproperty(QString, local_api_state)]
         /// Copy received files (<= 10) to the Windows clipboard as CF_HDROP.
         #[qproperty(bool, clipboard_auto_copy_received_files)]
         /// Open a single file shared from the phone when it arrives.
@@ -1046,6 +1048,7 @@ pub struct PreferencesRust {
     local_api_port: i32,
     local_api_private: bool,
     local_api_token_path: QString,
+    local_api_state: QString,
     clipboard_auto_copy_received_files: bool,
     open_shared_files: bool,
     screen_edge_drop: bool,
@@ -1168,6 +1171,7 @@ impl cxx_qt::Initialize for qobject::Preferences {
         let started = self.current_settings();
         self.as_mut().rust_mut().saved_base = Some(started);
         super::subscribe(self.qt_thread(), crate::state::Changes::PREFS, Self::refresh_runtime_flags);
+        self.as_mut().refresh_local_api_state();
         #[cfg(windows)]
         {
             *PREFERENCES.lock().unwrap_or_else(|e| e.into_inner()) = Some(self.qt_thread());
@@ -1233,7 +1237,15 @@ impl qobject::Preferences {
         self.preview_beside_zone();
     }
 
+    fn refresh_local_api_state(self: Pin<&mut Self>) {
+        let state = QString::from(crate::local_api::state().as_str());
+        if *self.local_api_state() != state {
+            self.set_local_api_state(state);
+        }
+    }
+
     fn refresh_runtime_flags(mut self: Pin<&mut Self>) {
+        self.as_mut().refresh_local_api_state();
         // The folder for received files may have gone away or come back.
         self.as_mut().show_received_folder();
         self.as_mut().refresh_desktop_shortcuts();
@@ -2343,6 +2355,7 @@ impl qobject::Preferences {
     fn current_settings(&self) -> Settings {
         let p = self.rust();
         let (win_screen, win_x, win_y, win_w, win_h, win_max) = crate::settings::window_geometry();
+        let (pc_audio_on, pc_audio_phone) = crate::settings::saved_pc_audio();
         Settings {
             theme: Theme::parse(&String::from(&p.theme)),
             seed: String::from(&p.seed),
@@ -2586,7 +2599,9 @@ impl qobject::Preferences {
             nectar_island_size: u16::try_from(p.nectar_island_size).unwrap_or(100),
             menu_bar_status: p.menu_bar_status,
             automation_rules: crate::settings::automation_rules(),
-            stream_pc_audio_to_phone: p.stream_pc_audio_to_phone,
+            // Not what plays now: a phone allowed only once isn't saved.
+            stream_pc_audio_to_phone: pc_audio_on,
+            pc_audio_phone,
             pc_audio_phones: crate::settings::pc_audio_phones(),
             share_pc_storage: p.share_pc_storage,
             forward_pc_notifications_to_phone: p.forward_pc_notifications_to_phone,

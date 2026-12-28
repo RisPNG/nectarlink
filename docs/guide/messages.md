@@ -92,6 +92,8 @@ Click a picture in a conversation to see it whole. **Copy image** puts it on the
 
 To text several people, add each one in **To:**: pick them from the suggestions, or type a number and press **Enter** or a comma. Remove one with the button on its chip, or with **Backspace**. Two or more people get one group text (MMS), up to 20, so everyone sees the replies. Replies in a group conversation go to the whole group the same way. Group texts need NectarLink 0.1.7 or later on the phone; with an older one, **To:** takes one person and group conversations can't be answered from the PC.
 
+A text to someone new that couldn't be sent comes back to the box, with who it's to. If you're writing something else by then, it waits above the conversations as **Not sent**. A reply that couldn't be sent does the same once you pick another phone or close the window. If the phone went away before it answered, your text may have gone out: it says **Check on the phone**, and goes away by itself once the phone's messages show it. A new text you leave for another conversation, or for someone else, waits there too, as a **Draft**. Click one to go on with it, or **Delete** it. They stay until you quit NectarLink.
+
 ### Texting from a Link (Linux)
 
 On Linux, NectarLink can be the app that opens text links. Click an `sms:` link on a web page or in another app and **Messages** opens with a new text to that number, or with your conversation with it if you have one. Text the link carries (`sms:+15105550101?body=See%20you`) is in the box; nothing goes out until you send it, and something you'd already typed there stays as it is. A link to several numbers starts a group text. `smsto:` links work the same way.
@@ -121,6 +123,8 @@ The backup needs the same phone permissions as showing your texts and calls on t
 **Save as file** writes the whole backup to one JSON file wherever you choose, with pictures and other attachments in it. Every field Android keeps for a text or call is there, so the file is useful to other tools too. That file isn't encrypted: keep it somewhere safe. The format is in [the backup protocol](../protocol/backup.md#4-saving-as-a-file).
 
 **Delete** removes the backup from this PC for good, after you confirm, and turns **Back up texts and calls** off for that phone so the next backup doesn't copy it all again. The phone keeps its own texts and calls.
+
+Only this PC can open the backup, and on Windows and a Mac only under your account. After a reset, or on a new PC, it can't be read any more, also not from a copy of its file. For one that lasts, use **Save as file** now and then and keep that file elsewhere.
 
 A backup stays on the PC when you unpair its phone. **Settings › Messages › Texts and calls backup** still lists it, under the phone's name, with **Save as file** and **Delete**.
 
@@ -157,7 +161,7 @@ To put contacts back, open a file on the phone with its Contacts app: NectarLink
 - **Where data travels**: SMS threads, MMS attachments, contact records, and Unified Conversation messages are transmitted directly between your phone and PC over your end-to-end encrypted QUIC connection.
 - **Where data stays**:
   - On your **phone**, SMS and MMS messages live in Android's system telephony provider (`content://sms` and `content://mms`). Temporary staging files used when building or receiving MMS attachments are stored in the app's private cache and deleted automatically within 5 minutes.
-  - On your **PC**, Unified Conversations (`MessagingStyle` chat threads) are cached in your local SQLite database (`%LOCALAPPDATA%\Nectarlink\nectarlink.db` in `chat_threads` and `chat_messages`) and MMS image attachments are stored in `%LOCALAPPDATA%\Nectarlink\cache\images\` for up to **90 days** so conversations open without delay. Clicking **Clear** next to **Cached messages** in **Settings › Storage and privacy** removes all locally cached messages and attachments on the PC without deleting any texts on your phone.
+  - On your **PC**, Unified Conversations (`MessagingStyle` chat threads) are cached in your local SQLite database (`%LOCALAPPDATA%\Nectarlink\nectarlink.db` in `chat_threads` and `chat_messages`) and MMS pictures, voice notes and people's photos are stored in `%LOCALAPPDATA%\Nectarlink\cache\images\` so conversations open without delay. They aren't encrypted. After **90 days** they're deleted, the next time NectarLink starts or its window closes, and fetched again if you open that conversation. Clicking **Clear** next to **Cached messages** in **Settings › Storage and privacy** removes all locally cached messages and attachments on the PC without deleting any texts on your phone.
 
 - **Texts and calls backup**: Kept in `texts-backup\<phone id>.db` in the app's data folder (`%LOCALAPPDATA%\Nectarlink` on Windows). Each text, call and attachment is encrypted on its own (AES-256-GCM) with a key that **Windows DPAPI** or the **macOS Keychain** protects for your account. On Linux the key isn't protected yet: only file permissions protect the backup, as with clipboard history. The backup stays when you unpair the phone, until you delete it. A file made with **Save as file** isn't encrypted.
 - **Contacts backup**: Kept as vCard files in `Documents\NectarLink\<phone>`, not encrypted. The newest five stay until you delete them, also after you unpair the phone.

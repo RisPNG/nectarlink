@@ -17,7 +17,7 @@ impl Shared {
         if conn.close_reason().is_some() {
             return None;
         }
-        if !self.is_connection_allowed(&conn) {
+        if !self.is_connection_still_allowed(&conn) {
             tracing::debug!(peer = %peer.short(), "refusing session on non-LAN path while away_mode is off");
             conn.close(VarInt::from_u32(CLOSE_NORMAL), self.path_refusal());
             return None;
@@ -251,6 +251,7 @@ impl Shared {
         self.stop_showing_all(peer);
         self.stop_webcam(peer);
         self.stop_mic(peer);
+        self.end_mirror_sends(peer);
         // It may have been the last phone that looked at this PC's outputs.
         self.deck.outputs.tell(&self.platform);
         // A PC gone while its mouse was here can't send it back.
@@ -423,6 +424,8 @@ impl Shared {
         };
         #[cfg(feature = "test-support")]
         self.holds.pass("dial.greeted").await;
+        // Asked anew, as the greeting took a while; `register_session` refuses it.
+        self.is_connection_allowed(guard.0.as_ref().expect("connection present")).await;
         let conn = guard.0.take().expect("connection present");
         let answered = conn.clone();
         match self.register_session(conn, self.id, (send, recv), remote).or_else(|| self.session(&peer)) {

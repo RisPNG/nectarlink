@@ -194,6 +194,7 @@
     <string name="mirror_sharing_sound">Compartilhando o som do seu celular com %1$s</string>
     <string name="mirror_start_failed">Não foi possível iniciar o compartilhamento de tela. Tente novamente.</string>
     <string name="mirror_no_prompt">O compartilhamento de tela deste celular não existe ou está desativado, por isso um PC não pode mostrar a tela dele.</string>
+    <string name="no_file_picker">O app Arquivos do Android não existe ou está desativado neste celular, por isso não é possível escolher arquivos nem pastas.</string>
     <string name="action_stop">Parar</string>
     <plurals name="app_windows_title">
         <item quantity="one">%1$d app está aberto em uma janela em um PC</item>
@@ -236,7 +237,7 @@
     <string name="transfer_preparing">Preparando · %1$s de %2$s</string>
     <string name="transfer_paused_progress">Pausado · %1$s / %2$s</string>
     <string name="transfer_received_from">De %1$s · em %2$s</string>
-    <string name="transfer_folder_unreachable">Salvo em Download/Nectarlink. A pasta escolhida não pode ser usada agora.</string>
+    <string name="transfer_folder_unreachable">Salvo em %1$s. A pasta escolhida não pode ser usada agora.</string>
     <string name="transfer_unsaved">Chegou, mas não foi possível salvar em Downloads.</string>
     <string name="transfer_unsaved_some">%1$d de %2$d arquivos chegaram, mas não foi possível salvar em Downloads.</string>
     <string name="transfer_unsaved_no_space">O celular está cheio demais. Libere espaço e tente de novo.</string>
@@ -269,7 +270,7 @@
     <string name="clip_image_unsupported">Atualize o NectarLink em %1$s para enviar imagens.</string>
     <string name="clip_nothing_shared">Não há texto para enviar.</string>
     <string name="clipboard_history_title">Histórico da área de transferência</string>
-    <string name="clipboard_history_subtitle">Os últimos 50 itens trocados com seus PCs, mais os que você fixar, guardados com criptografia neste celular.</string>
+    <string name="clipboard_history_subtitle">Até 50 itens, guardados por 7 dias. Os fixados ficam. Criptografados neste celular.</string>
     <string name="clipboard_history_empty">Nada por aqui ainda. O que for compartilhado com seus PCs aparece aqui.</string>
     <string name="clipboard_history_search">Buscar no histórico da área de transferência</string>
     <string name="clipboard_history_no_match">Nada encontrado para “%1$s”.</string>
@@ -557,6 +558,7 @@
     <string name="gamepad_hide_controls">Ocultar controles</string>
     <string name="gamepad_show_controls">Mostrar controles</string>
     <string name="gamepad_controller_connected">Controle conectado</string>
+    <string name="gamepad_back_again">Pressione Voltar de novo para sair</string>
     <string name="gamepad_auto_hide">Ocultar automaticamente</string>
     <string name="settings_gamepad_auto_hide">Ocultar controles automaticamente com controle</string>
     <string name="settings_gamepad_auto_hide_hint">Oculta os botões na tela quando você usa um controle conectado</string>
@@ -843,7 +845,7 @@
     <string name="data_notifications_title">Histórico de notificações</string>
     <string name="data_notifications_subtitle">Espelhadas em tempo real nos PCs pareados · não ficam salvas neste celular (cada PC mantém as notificações dispensadas por um dia, ou até 30 dias se você escolher)</string>
     <string name="data_clipboard_title">Histórico da área de transferência</string>
-    <string name="data_clipboard_subtitle">Criptografado neste celular (senhas e códigos de uso único não são salvos) · mantido por 7 dias, até 50 itens copiados / 128 MB</string>
+    <string name="data_clipboard_subtitle">Até 50 itens, guardados por 7 dias. Os fixados ficam. Criptografados neste celular. Senhas e códigos de uso único não são salvos.</string>
     <plurals name="data_clipboard_count">
         <item quantity="one">%1$d item salvo</item>
         <item quantity="other">%1$d itens salvos</item>
@@ -1415,7 +1417,7 @@
     <string name="guide_files_pc_1">Arraste arquivos para a janela do NectarLink ou para o Shelf dele no PC.</string>
     <string name="guide_files_opt_1">Enviar arquivos / Enviar uma pasta: Envia os arquivos que você escolher ou uma pasta com tudo o que há nela.</string>
     <string name="guide_files_opt_2">Pausar / Retomar: Continua de onde parou, sem enviar nada duas vezes.</string>
-    <string name="guide_files_privacy">Os arquivos vão criptografados para o PC, e cada um é verificado ao chegar. Os arquivos recebidos ficam em Download/Nectarlink ou na pasta escolhida.</string>
+    <string name="guide_files_privacy">Os arquivos vão criptografados para o PC, e cada um é verificado ao chegar. Em Configurações, “Salvar arquivos recebidos em” mostra onde ficam os arquivos recebidos.</string>
     <string name="guide_files_limits">Até 5.000 arquivos por envio.</string>
 
     <!-- 8. Send queue -->
@@ -1437,13 +1439,13 @@
     <string name="guide_share_where">Menu de compartilhamento do Android › Enviar com o NectarLink</string>
     <string name="guide_share_needs">PC pareado</string>
     <string name="guide_share_ext_1">1. Toque em Compartilhar em qualquer navegador, galeria ou app de documentos no celular.</string>
-    <string name="guide_share_ext_2">2. Selecione NectarLink (Enviar com o NectarLink ou Abrir no PC).</string>
+    <string name="guide_share_ext_2">2. Escolha Enviar com o NectarLink.</string>
     <string name="guide_share_need_1">Pelo menos um PC pareado.</string>
     <string name="guide_share_phone_1">Compartilhe qualquer link ou arquivo pelo menu Compartilhar do Android e escolha o PC de destino.</string>
     <string name="guide_share_pc_1">Os links abrem no navegador padrão do PC; os arquivos são salvos em Downloads.</string>
-    <string name="guide_share_opt_1">Enviar para PC / Abrir no PC: salva arquivos ou abre links e documentos seguros assim que chegam.</string>
+    <string name="guide_share_opt_1">Enviar com o NectarLink: salva os arquivos no PC e abre os links nele.</string>
     <string name="guide_share_privacy">Executáveis e scripts nunca são abertos automaticamente no seu PC.</string>
-    <string name="guide_share_limits">Somente tipos seguros de documentos abrem automaticamente; os demais arquivos são salvos em Downloads.</string>
+    <string name="guide_share_limits">Os arquivos são salvos no seu PC e não abrem sozinhos.</string>
 
     <!-- 10. Storage in File Explorer -->
     <string name="guide_storage_title">Armazenamento do celular no PC</string>
@@ -1543,7 +1545,7 @@
     <string name="guide_webcam_phone_1">Na tela Início, toque em Webcam em Controle, escolha a resolução e a câmera e toque em Iniciar webcam.</string>
     <string name="guide_webcam_pc_1">Escolha NectarLink Webcam como câmera na sua videochamada, ou veja a imagem no NectarLink do PC.</string>
     <string name="guide_webcam_opt_1">Trocar câmera / Lanterna / Zoom / Resolução (720p, 1080p, 4K): Mude essas opções enquanto a webcam funciona.</string>
-    <string name="guide_webcam_privacy">A câmera nunca é ativada sem avisar: uma notificação persistente aparece durante a transmissão.</string>
+    <string name="guide_webcam_privacy">Uma notificação aparece enquanto a câmera transmite.</string>
     <string name="guide_webcam_limits">60 fps em 1080p e 4K precisam de um celular que grave assim e de Wi-Fi rápido ou USB.</string>
 
     <!-- 18. Continuity camera -->
@@ -1829,6 +1831,7 @@
     <string name="desk_tasks_cleared">Tarefas concluídas removidas</string>
     <string name="desk_tasks_empty">Ainda não há nada na sua lista</string>
     <string name="desk_tasks_private">Suas tarefas ficam neste celular. Elas nunca são enviadas a um PC nem incluídas em backups.</string>
+    <string name="desk_tasks_not_saved">Suas últimas alterações não foram salvas. O celular pode estar cheio: libere espaço ou elas se perderão quando o Android fechar o NectarLink.</string>
     <string name="desk_task_hint">Adicionar uma tarefa</string>
     <string name="desk_task_deleted">Tarefa excluída</string>
     <string name="desk_task_mark_done">Marcar como concluída</string>
@@ -1894,6 +1897,7 @@
     <string name="banking_turn_back_on">Ativar de novo</string>
     <string name="banking_assist_offer_title">Deixar o Assist desligado até um PC precisar dele?</string>
     <string name="banking_assist_offer_text">Com “Assist só enquanto um PC usa o celular”, o serviço de acessibilidade do NectarLink fica ligado apenas enquanto o PC controla este celular. Alguns apps bancários precisam dele desligado para abrir.</string>
+    <string name="banking_assist_offer_keep_off">Deixar desligado</string>
     <string name="action_done">Concluído</string>
     <!-- The phone's name as PCs see it when NectarLink runs in another Android profile: "Pixel 9a (Work)". -->
     <string name="device_name_in_profile">%1$s (%2$s)</string>
@@ -2175,8 +2179,9 @@
     <string name="settings_open_shared_files_hint">Uma foto ou documento que o PC passa para cá abre assim que chega. Desativado, toque na notificação para abrir.</string>
     <string name="settings_save_folder">Salvar arquivos recebidos em</string>
     <string name="settings_save_folder_hint">A pasta para arquivos e pastas dos seus PCs e outros dispositivos.</string>
-    <string name="settings_save_folder_unreachable">Esta pasta não pode ser usada agora. Os arquivos recebidos vão para Download/Nectarlink.</string>
-    <string name="settings_save_folder_default">Voltar para Download/Nectarlink</string>
+    <string name="settings_save_folder_unreachable">Esta pasta não pode ser usada agora. Os arquivos recebidos vão para %1$s.</string>
+    <string name="settings_save_folder_own">A pasta própria do NectarLink. O Android a apaga, com os arquivos dentro dela, quando você desinstala o NectarLink. Escolha outra pasta para mantê-los.</string>
+    <string name="settings_save_folder_default">Voltar para %1$s</string>
     <string name="settings_received_folder">Mostrar arquivos recebidos em</string>
     <string name="settings_received_folder_downloads">Downloads do Android</string>
     <string name="settings_received_folder_hint">O app que Mostrar na pasta abre, na notificação de um arquivo recebido ou no Timeline.</string>

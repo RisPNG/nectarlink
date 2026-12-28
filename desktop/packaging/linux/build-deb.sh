@@ -68,6 +68,12 @@ fi
 for adapter in "$(dirname "${BIN_PATH}")"/libnectarlink-video-ffmpeg*.so; do
     [[ ! -f "${adapter}" ]] || install -m 0755 "${adapter}" "${PKG_ROOT}/usr/lib/nectarlink/"
 done
+install -m 0755 "${SCRIPT_DIR}/open-firewall.sh" "${PKG_ROOT}/usr/lib/nectarlink/open-firewall.sh"
+# The phone as touchpad, keyboard, gamepad and pen needs /dev/uinput.
+install -Dm 0644 "${SCRIPT_DIR}/70-nectarlink-uinput.rules" "${PKG_ROOT}/usr/lib/udev/rules.d/70-nectarlink-uinput.rules"
+mkdir -p "${PKG_ROOT}/usr/lib/modules-load.d"
+echo uinput > "${PKG_ROOT}/usr/lib/modules-load.d/nectarlink-uinput.conf"
+chmod 0644 "${PKG_ROOT}/usr/lib/modules-load.d/nectarlink-uinput.conf"
 cat > "${PKG_ROOT}/usr/bin/nectarlink-desktop" <<'EOF'
 #!/usr/bin/env sh
 if [ -d /usr/lib/nectarlink/lib ]; then
@@ -167,6 +173,16 @@ EOF
 cat > "${PKG_ROOT}/DEBIAN/postinst" <<'EOF'
 #!/bin/sh
 set -e
+# An update: $2 is the version before.
+if [ "$1" = configure ] && [ -n "$2" ]; then
+    sh /usr/lib/nectarlink/open-firewall.sh || true
+fi
+# The rule for /dev/uinput counts now, not only after a restart.
+if command -v udevadm >/dev/null 2>&1 && [ -d /run/udev ]; then
+    modprobe -q uinput 2>/dev/null || true
+    udevadm control --reload-rules || true
+    udevadm trigger --sysname-match=uinput || true
+fi
 if command -v update-desktop-database >/dev/null 2>&1; then
     update-desktop-database -q /usr/share/applications || true
 fi
@@ -180,6 +196,9 @@ chmod 0755 "${PKG_ROOT}/DEBIAN/postinst"
 cat > "${PKG_ROOT}/DEBIAN/postrm" <<'EOF'
 #!/bin/sh
 set -e
+if [ "$1" = remove ] && command -v udevadm >/dev/null 2>&1 && [ -d /run/udev ]; then
+    udevadm control --reload-rules || true
+fi
 if command -v update-desktop-database >/dev/null 2>&1; then
     update-desktop-database -q /usr/share/applications || true
 fi

@@ -504,6 +504,16 @@
         <source>Send once</source>
         <translation>发送一次</translation>
     </message>
+    <message>
+        <location filename="../qml/components/AgentConfirmSheet.qml" line="135"/>
+        <source>Without a picture to show: %1. Deny it if you aren&apos;t sure which they are.</source>
+        <translation>没有图片可显示：%1。如果不确定是哪些，请拒绝。</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/AgentConfirmSheet.qml" line="84"/>
+        <source>Getting the pictures from the phone…</source>
+        <translation>正在从手机获取图片…</translation>
+    </message>
 </context>
 <context>
     <name>AgentLimits</name>
@@ -706,6 +716,21 @@
         <source>Shuts it down</source>
         <translation>关闭电脑</translation>
     </message>
+    <message>
+        <location filename="../qml/components/AgentWords.qml" line="85"/>
+        <source>The file with that name, for good</source>
+        <translation>同名文件，无法恢复</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/AgentWords.qml" line="55"/>
+        <source>Replaces</source>
+        <translation>替换</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/AgentWords.qml" line="96"/>
+        <source>Moves them to the phone&apos;s trash</source>
+        <translation>移到手机的回收站</translation>
+    </message>
 </context>
 <context>
     <name>Agents</name>
@@ -793,6 +818,30 @@
     <message>
         <source>Your user folders couldn&apos;t be found.</source>
         <translation type="vanished">找不到你的用户文件夹。</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="52"/>
+        <source>Presses %1</source>
+        <translation>按下 %1</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="61"/>
+        <source>Types text</source>
+        <translation>输入文本</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="47"/>
+        <source>Allowed. It happens if %1 asks again soon.</source>
+        <translation>已允许。如果 %1 很快再次请求，就会执行。</translation>
+    </message>
+    <message>
+        <source>%1 isn&apos;t waiting any more, so nothing was done. Ask it to try again.</source>
+        <translation type="vanished">%1 已不再等待，因此没有执行任何操作。请让它重试。</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="51"/>
+        <source>Opens %1</source>
+        <translation>打开 %1</translation>
     </message>
 </context>
 <context>
@@ -1251,6 +1300,15 @@
         <source>Nothing yet.</source>
         <translation>暂无记录。</translation>
     </message>
+    <message>
+        <source>allowed too late</source>
+        <translation type="vanished">批准得太晚</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/AgentsSection.qml" line="106"/>
+        <source>allowed later</source>
+        <translation>稍后已允许</translation>
+    </message>
 </context>
 <context>
     <name>App</name>
@@ -1557,6 +1615,31 @@
         <location filename="rust_strings.h" line="74"/>
         <source>It can use the mouse and keyboard too.</source>
         <translation>它还可以使用鼠标和键盘。</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="65"/>
+        <source>%1 wants to be the webcam</source>
+        <translation>%1 想用作摄像头</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="70"/>
+        <source>Another phone is the webcam now. It stays the webcam until you switch.</source>
+        <translation>另一部手机正在用作摄像头，在你切换之前会一直保持。</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="69"/>
+        <source>Another phone is the microphone now. It stays the microphone until you switch.</source>
+        <translation>另一部手机正在用作麦克风，在你切换之前会一直保持。</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="113"/>
+        <source>Switch</source>
+        <translation>切换</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="64"/>
+        <source>%1 wants to be the microphone</source>
+        <translation>%1 想用作麦克风</translation>
     </message>
 </context>
 <context>
@@ -2317,6 +2400,11 @@
     <message>
         <source>Triggered by %1</source>
         <translation type="vanished">由 %1 触发</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="156"/>
+        <source>The rule &quot;%1&quot; ran a moment ago, so it didn&apos;t run again.</source>
+        <translation>规则“%1”刚刚运行过，因此没有再次运行。</translation>
     </message>
 </context>
 <context>
@@ -3956,6 +4044,11 @@
         <source>What you copied is marked private by its app, so it wasn&apos;t sent.</source>
         <translation>你复制的内容被其应用标记为私密，因此未发送。</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="220"/>
+        <source>That clip couldn&apos;t be deleted. Try again.</source>
+        <translation>无法删除该条目。请重试。</translation>
+    </message>
 </context>
 <context>
     <name>ClipboardExcludedAppsRow</name>
@@ -4432,14 +4525,12 @@
         <translation>打开 %1 最新的照片或截图</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="308"/>
         <source>Open voice recordings folder for %1</source>
-        <translation>打开 %1 的录音文件夹</translation>
+        <translation type="vanished">打开 %1 的录音文件夹</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="309"/>
         <source>Opened Recordings folder. Start a voice note in NectarLink on %1 to send it here.</source>
-        <translation>已打开录音文件夹。在 %1 上的 NectarLink 中开始语音备忘，即可发送到这里。</translation>
+        <translation type="vanished">已打开录音文件夹。在 %1 上的 NectarLink 中开始语音备忘，即可发送到这里。</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="311"/>
@@ -4487,9 +4578,8 @@
         <translation>重新连接已配对的手机并刷新通知和媒体</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="324"/>
         <source>Record voice</source>
-        <translation>录音</translation>
+        <translation type="vanished">录音</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="326"/>
@@ -4942,9 +5032,8 @@
         <translation>新建</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="293"/>
         <source>Now Playing controls and audio output switcher</source>
-        <translation>正在播放控制和音频输出切换</translation>
+        <translation type="vanished">正在播放控制和音频输出切换</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="294"/>
@@ -5084,6 +5173,21 @@
         <location filename="rust_strings.h" line="334"/>
         <source>Run one adb command on the phone, or a saved one</source>
         <translation>在手机上运行一条 adb 命令，或运行已保存的命令</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="382"/>
+        <source>To record, start a voice note in NectarLink on %1.</source>
+        <translation>要录音，请在 %1 上的 NectarLink 中开始语音备忘。</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="318"/>
+        <source>Open voice recordings</source>
+        <translation>打开语音录音</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="398"/>
+        <source>Your tiles</source>
+        <translation>你的磁贴</translation>
     </message>
 </context>
 <context>
@@ -5932,10 +6036,8 @@
         <translation>关闭电脑</translation>
     </message>
     <message>
-        <location filename="../qml/components/DeckEditorSheet.qml" line="416"/>
-        <location filename="../qml/components/DeckEditorSheet.qml" line="644"/>
         <source>Settings › Control › Run Deck shell commands</source>
-        <translation>设置 › 控制 › 运行 Deck shell 命令</translation>
+        <translation type="vanished">设置 › 控制 › 运行 Deck shell 命令</translation>
     </message>
     <message>
         <location filename="../qml/components/DeckEditorSheet.qml" line="429"/>
@@ -6535,6 +6637,12 @@
         <source>Edit %1</source>
         <translation>编辑 %1</translation>
     </message>
+    <message>
+        <location filename="../qml/components/DeckEditorSheet.qml" line="416"/>
+        <location filename="../qml/components/DeckEditorSheet.qml" line="644"/>
+        <source>Phones can run this only if Run Deck shell commands is on in Settings › Control.</source>
+        <translation>只有在设置 › 控制中开启“运行 Deck shell 命令”后，手机才能运行此命令。</translation>
+    </message>
 </context>
 <context>
     <name>DesktopShortcutRows</name>
@@ -6901,9 +7009,8 @@
         <translation>请从“设置 › 安装到手机”安装这些工具，并在手机上开启 USB 调试。</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="529"/>
         <source>Install v4l2loopback-dkms, then restart, so apps can use your phone as a camera.</source>
-        <translation>安装 v4l2loopback-dkms 并重启电脑，应用即可把手机用作摄像头。</translation>
+        <translation type="vanished">安装 v4l2loopback-dkms 并重启电脑，应用即可把手机用作摄像头。</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="530"/>
@@ -7321,6 +7428,26 @@
         <location filename="rust_strings.h" line="581"/>
         <source>This PC has connected to %1 on this network before, so the phone has most likely put NectarLink to sleep. Open NectarLink on the phone. If that brings it back, allow NectarLink to run in the background in the phone&apos;s battery settings.</source>
         <translation>此电脑以前在此网络上连接过 %1，所以很可能是手机让 NectarLink 休眠了。请在手机上打开 NectarLink。如果连接恢复，请在手机的电池设置中允许 NectarLink 在后台运行。</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="590"/>
+        <source>They need access to /dev/uinput, which the .deb, the .rpm and the one-command install set up. Restart your PC after installing one.</source>
+        <translation>它们需要访问 /dev/uinput，.deb、.rpm 和一条命令安装都会设置好。安装后请重启电脑。</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="539"/>
+        <source>Install v4l2loopback-dkms, then set up the virtual camera add-on in Settings › Camera.</source>
+        <translation>安装 v4l2loopback-dkms，然后在“设置 › 摄像头”中设置虚拟摄像头插件。</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="613"/>
+        <source>Your phone&apos;s gamepad and pen work here</source>
+        <translation>手机的游戏手柄和手写笔可以在这里使用</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="612"/>
+        <source>Your phone&apos;s gamepad and pen don&apos;t work here yet</source>
+        <translation>手机的游戏手柄和手写笔还无法在这里使用</translation>
     </message>
 </context>
 <context>
@@ -8796,6 +8923,11 @@
         <location filename="rust_strings.h" line="646"/>
         <source>Waiting for Wi-Fi. Sync on Wi-Fi only is on, and the phone is away.</source>
         <translation>正在等待 Wi-Fi。“仅在 Wi-Fi 下同步”已开启，而手机不在附近。</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="657"/>
+        <source>There isn&apos;t enough room on this PC for files from the phone: %1. They come over once there is.</source>
+        <translation>这台电脑没有足够空间存放手机上的文件：%1。有空间后会自动传来。</translation>
     </message>
 </context>
 <context>
@@ -14690,6 +14822,11 @@ What it needs
         <source>To text a group, update NectarLink on the phone.</source>
         <translation>要给群组发短信，请更新手机上的 NectarLink。</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="854"/>
+        <source>The phone didn&apos;t answer. Check there if your text went out before you send it again.</source>
+        <translation>手机没有回应。再次发送前，请先在手机上查看短信是否已发出。</translation>
+    </message>
 </context>
 <context>
     <name>MessagesPage</name>
@@ -15385,6 +15522,36 @@ What it needs
             <numerusform>%n 条未读</numerusform>
         </translation>
     </message>
+    <message>
+        <location filename="../qml/components/MessagesKeptRow.qml" line="73"/>
+        <source>Attachment</source>
+        <translation>附件</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MessagesKeptRow.qml" line="63"/>
+        <source>Draft</source>
+        <translation>草稿</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MessagesBubble.qml" line="321"/>
+        <source>May not have gone out. Check on the phone.</source>
+        <translation>可能未发出。请在手机上查看。</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MessagesKeptRow.qml" line="61"/>
+        <source>Check on the phone: %1</source>
+        <translation>请在手机上查看：%1</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MessagesKeptRow.qml" line="62"/>
+        <source>Draft: %1</source>
+        <translation>草稿：%1</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MessagesKeptRow.qml" line="60"/>
+        <source>Not sent: %1</source>
+        <translation>未发送：%1</translation>
+    </message>
 </context>
 <context>
     <name>Mirror</name>
@@ -15706,6 +15873,36 @@ What it needs
         <location filename="rust_strings.h" line="894"/>
         <source>The connection to %1 was lost.</source>
         <translation>与 %1 的连接已断开。</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="920"/>
+        <source>The sound couldn&apos;t be put in the recording. It&apos;s in %1.</source>
+        <translation>无法把声音放入录制内容。声音在 %1 中。</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="862"/>
+        <source>%1 couldn&apos;t ask to share its screen. Check that NectarLink can show notifications on the phone, or open NectarLink there, then try again.</source>
+        <translation>%1 无法请求共享屏幕。请检查 NectarLink 是否可以在手机上显示通知，或在手机上打开 NectarLink，然后重试。</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="917"/>
+        <source>The recording stopped, because its file can&apos;t be written.</source>
+        <translation>录制已停止，因为无法写入文件。</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="915"/>
+        <source>The recording couldn&apos;t be finished and may not play. What was recorded is in %1.</source>
+        <translation>录制未能完成，可能无法播放。已录制的内容在 %1 中。</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="916"/>
+        <source>The recording couldn&apos;t be saved.</source>
+        <translation>无法保存录制内容。</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="911"/>
+        <source>The drive is almost full, so the recording stopped.</source>
+        <translation>磁盘快满了，因此录制已停止。</translation>
     </message>
 </context>
 <context>
@@ -25702,9 +25899,8 @@ What it needs
         <translation>向离线设备持续尝试发送的时长</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsClipboardSection.qml" line="62"/>
         <source>How long copied items wait for an offline device before they are dropped.</source>
-        <translation>复制的内容在被丢弃前等待离线设备的时长。</translation>
+        <translation type="vanished">复制的内容在被丢弃前等待离线设备的时长。</translation>
     </message>
     <message>
         <location filename="../qml/components/SettingsClipboardSection.qml" line="66"/>
@@ -26661,9 +26857,8 @@ What it needs
         <translation>此电脑的蓝牙已关闭</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsConnectionSection.qml" line="119"/>
         <source>No phone is paired with this PC yet. Select Pair over Bluetooth and add your phone. On the phone, keep Bluetooth settings open so the PC can find it.</source>
-        <translation>还没有手机与此电脑配对。选择“通过蓝牙配对”并添加你的手机。在手机上保持蓝牙设置打开，以便电脑找到它。</translation>
+        <translation type="vanished">还没有手机与此电脑配对。选择“通过蓝牙配对”并添加你的手机。在手机上保持蓝牙设置打开，以便电脑找到它。</translation>
     </message>
     <message>
         <location filename="../qml/components/SettingsConnectionSection.qml" line="120"/>
@@ -27126,9 +27321,8 @@ What it needs
         <translation type="vanished">清除所有本地历史记录和缓存？</translation>
     </message>
     <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="2970"/>
         <source>Deletes clipboard history, Timeline, notification history, cached messages, photo thumbnails and transfer history on this PC. Paired devices, settings and downloaded files are kept.</source>
-        <translation>删除本机的剪贴板历史记录、Timeline、通知历史记录、缓存的消息、照片缩略图和传输历史记录。已配对设备、设置和已下载的文件会保留。</translation>
+        <translation type="vanished">删除本机的剪贴板历史记录、Timeline、通知历史记录、缓存的消息、照片缩略图和传输历史记录。已配对设备、设置和已下载的文件会保留。</translation>
     </message>
     <message>
         <location filename="../qml/pages/SettingsPage.qml" line="2979"/>
@@ -27764,6 +27958,46 @@ What it needs
         <location filename="../qml/pages/SettingsPage.qml" line="742"/>
         <source>Unlock this PC using your phone&apos;s fingerprint sensor. Off by default. Setup requires administrator approval once.</source>
         <translation>使用手机的指纹传感器解锁此电脑。默认关闭。设置时需要管理员批准一次。</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/SettingsPage.qml" line="993"/>
+        <source>Left out, change yourself if you want: %1</source>
+        <translation>未应用，如有需要请自行更改：%1</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsClipboardSection.qml" line="62"/>
+        <source>How long what you send with Send clipboard waits for an offline device. What you only copy doesn&apos;t wait.</source>
+        <translation>用“发送剪贴板”发送的内容等待离线设备的时长。仅复制的内容不会等待。</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/SettingsPage.qml" line="2992"/>
+        <source>Deletes clipboard history with pinned clips, Timeline, chat notes, notification history, cached messages, photo thumbnails and transfer history on this PC, and copied items and links waiting to be sent. Paired devices, settings and downloaded files are kept.</source>
+        <translation>删除这台电脑上的剪贴板历史记录（包括已固定的条目）、Timeline、聊天备注、通知历史记录、缓存的消息、照片缩略图和传输历史记录，以及等待发送的复制内容和链接。已配对设备、设置和已下载的文件会保留。</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsConnectionSection.qml" line="212"/>
+        <source>It couldn&apos;t start. Turn it off and on to try again.</source>
+        <translation>无法启动。请关闭后重新打开再试。</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/SettingsPage.qml" line="973"/>
+        <source>Nothing else in this file changes a setting.</source>
+        <translation>此文件中没有其他会更改设置的内容。</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsConnectionSection.qml" line="205"/>
+        <source>Tools that use it can send texts, place calls, send files and press Deck tiles without asking you.</source>
+        <translation>使用它的工具可以直接发送短信、拨打电话、发送文件和按下 Deck 磁贴，不会询问你。</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsConnectionSection.qml" line="210"/>
+        <source>It isn&apos;t running: something else on this PC uses port %1. Choose another one.</source>
+        <translation>未在运行：这台电脑上的其他程序正在使用端口 %1。请选择其他端口。</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsConnectionSection.qml" line="119"/>
+        <source>No phone is paired over Bluetooth yet. Open Bluetooth settings on the phone, then select Pair over Bluetooth.</source>
+        <translation>还没有手机通过蓝牙配对。在手机上打开蓝牙设置，然后选择“通过蓝牙配对”。</translation>
     </message>
 </context>
 <context>
@@ -28789,6 +29023,64 @@ What it needs
         <source>On the phone, turn on Browse this phone&apos;s storage for this PC in NectarLink.</source>
         <translation>请在手机的 NectarLink 中为这台电脑打开“浏览此手机的存储”。</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="1218"/>
+        <source>There&apos;s no room left on %1</source>
+        <translation>%1 上没有空间了</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1219"/>
+        <source>Unsaved file</source>
+        <translation>未保存的文件</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1215"/>
+        <source>Some files weren&apos;t copied. Make room on the phone, then copy them again.</source>
+        <translation>部分文件未复制。请在手机上腾出空间，然后重新复制。</translation>
+    </message>
+</context>
+<context>
+    <name>StoredData</name>
+    <message>
+        <location filename="rust_strings.h" line="1224"/>
+        <source>NectarLink&apos;s database was damaged</source>
+        <translation>NectarLink 的数据库已损坏</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1226"/>
+        <source>Some of them couldn&apos;t be read and were reset.</source>
+        <translation>部分设置无法读取，已重置。</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1225"/>
+        <source>Please pair your devices again.</source>
+        <translation>请重新配对你的设备。</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1223"/>
+        <source>NectarLink went back to its copy from the last update. Check your devices in Settings.</source>
+        <translation>NectarLink 已恢复到上次更新时的副本。请在设置中检查你的设备。</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1228"/>
+        <source>The file was damaged, so they were reset, with clipboard sharing off.</source>
+        <translation>文件已损坏，因此设置已重置，剪贴板共享已关闭。</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1227"/>
+        <source>The file was damaged, so NectarLink went back to its last copy.</source>
+        <translation>文件已损坏，因此 NectarLink 恢复到了上一个副本。</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1229"/>
+        <source>Your devices are still paired, but some history may be gone.</source>
+        <translation>你的设备仍然已配对，但部分历史记录可能已丢失。</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1222"/>
+        <source>Check your settings</source>
+        <translation>请检查你的设置</translation>
+    </message>
 </context>
 <context>
     <name>TextsBackup</name>
@@ -29744,6 +30036,21 @@ What it needs
         <source>These files are already on their way. Cancel stops them all.</source>
         <translation>这些文件已在发送中。取消会停止全部文件。</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="1324"/>
+        <source>NectarLink was closed before this was sent. Send it again.</source>
+        <translation>发送之前 NectarLink 已关闭。请重新发送。</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1340"/>
+        <source>There&apos;s no space on this PC to keep a copy for later. Send it again.</source>
+        <translation>这台电脑没有空间保留副本以便稍后发送。请重新发送。</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1339"/>
+        <source>The transfer didn&apos;t go through.</source>
+        <translation>传输未成功。</translation>
+    </message>
 </context>
 <context>
     <name>TrayActionSheet</name>
@@ -30031,6 +30338,16 @@ What it needs
         <location filename="rust_strings.h" line="1330"/>
         <source>There&apos;s no update to install.</source>
         <translation>没有可安装的更新。</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1363"/>
+        <source>There isn&apos;t enough free space on your drive. Free some up, then try again from Settings.</source>
+        <translation>磁盘可用空间不足。请腾出一些空间，然后在设置中重试。</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1348"/>
+        <source>Another program was using NectarLink&apos;s files. Restart your PC, then try again from Settings.</source>
+        <translation>另一个程序正在使用 NectarLink 的文件。请重启电脑，然后在设置中重试。</translation>
     </message>
 </context>
 <context>
@@ -30473,9 +30790,8 @@ What it needs
         <translation>共享内容</translation>
     </message>
     <message>
-        <location filename="../qml/pages/WalkthroughPage.qml" line="67"/>
         <source>No accounts and no cloud servers. Only a daily count, which you can turn off.</source>
-        <translation>没有账户，没有云服务器。只有一个可以关闭的每日计数。</translation>
+        <translation type="vanished">没有账户，没有云服务器。只有一个可以关闭的每日计数。</translation>
     </message>
     <message>
         <source>Checking the local network...</source>
@@ -30776,6 +31092,11 @@ What it needs
     <message>
         <source>Next step</source>
         <translation type="vanished">下一步</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/WalkthroughPage.qml" line="67"/>
+        <source>No account and no cloud. NectarLink sends a daily count, which you can turn off.</source>
+        <translation>没有账户，没有云。NectarLink 会发送每日计数，你可以将其关闭。</translation>
     </message>
 </context>
 <context>

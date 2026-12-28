@@ -222,6 +222,10 @@ pub struct QueuedFileSpec {
     /// `true` if the file was copied into `<data_dir>/queue_staging/<id>/` from an ephemeral FD/URI.
     #[serde(default)]
     pub staged: bool,
+    /// Only the file at `path` itself goes, not one a link there leads to
+    /// ([`crate::FileSource::Resolved`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub resolved: bool,
     /// BLAKE3 digest (hex): of a staged copy, taken while it was made; of a file read
     /// from where it is, once a first try at sending it worked it out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -247,26 +251,42 @@ impl QueuedFileSpec {
         Ok(())
     }
 
+    /// This file as it is now, if it changed since it was queued. `None` when it's the
+    /// same, or a copy NectarLink made, which nobody else changes. An error when it's gone.
+    pub(crate) fn if_changed(
+        &self,
+        platform: &dyn crate::Platform,
+    ) -> std::result::Result<Option<Self>, String> {
+        if self.staged {
+            return self.verify_integrity().map(|()| None);
+        }
+        let gone = || format!("File was deleted before sending: {}", self.name);
+        let meta = match self.uri.as_deref() {
+            Some(uri) => platform
+                .open_uri(uri)
+                .map_err(|_| gone())?
+                .metadata()
+                .map_err(|_| format!("Cannot read source file: {}", self.name))?,
+            // Only the file itself, not what a link there leads to by now.
+            None if self.resolved => crate::transfer::own_file::open_resolved(&self.path)
+                .and_then(|file| file.metadata())
+                .map_err(|e| match e.kind() {
+                    std::io::ErrorKind::NotFound => gone(),
+                    _ => format!("File was modified before sending: {}", self.name),
+                })?,
+            None => std::fs::metadata(&self.path).ok().filter(std::fs::Metadata::is_file).ok_or_else(gone)?,
+        };
+        let (size, mtime_ms) = (meta.len(), file_mtime_ms(&meta));
+        if (size, mtime_ms) == (self.size, self.mtime_ms) {
+            return Ok(None);
+        }
+        Ok(Some(Self { size, mtime_ms, blake3: None, ..self.clone() }))
+    }
+
     /// Whether [`blake3`](Self::blake3) can stand in for reading the file again, once
     /// its size and time were checked. One whose time isn't known could be another.
     pub(crate) fn has_lasting_digest(&self) -> bool {
         self.blake3.is_some() && (self.staged || self.mtime_ms > 0)
-    }
-
-    /// Like [`verify_integrity`](Self::verify_integrity), also supporting
-    /// by-reference platform URIs (`self.uri`) opened through `platform`.
-    pub fn verify_integrity_with(&self, platform: &dyn crate::Platform) -> std::result::Result<(), String> {
-        if let Some(uri) = self.uri.as_deref() {
-            let file = platform
-                .open_uri(uri)
-                .map_err(|_| format!("File was deleted before sending: {}", self.name))?;
-            let meta = file.metadata().map_err(|_| format!("Cannot read source file: {}", self.name))?;
-            if meta.len() != self.size || file_mtime_ms(&meta) != self.mtime_ms {
-                return Err(format!("File was modified before sending: {}", self.name));
-            }
-            return Ok(());
-        }
-        self.verify_integrity()
     }
 }
 
@@ -304,6 +324,9 @@ pub enum QueuePayload {
         skip_history: bool,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         no_history: bool,
+        /// The user sent it, instead of only copying it: a newer clip doesn't take its place.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        asked: bool,
     },
     Link {
         url: String,
@@ -380,7 +403,7 @@ impl QueuePayload {
         }
     }
 
-    fn files_mut(&mut self) -> &mut [QueuedFileSpec] {
+    pub(crate) fn files_mut(&mut self) -> &mut [QueuedFileSpec] {
         match self {
             QueuePayload::Files { files, .. } | QueuePayload::Folder { files, .. } => files,
             QueuePayload::HandoffDocument { file, .. } | QueuePayload::Recording { file, .. } => {
@@ -570,7 +593,7 @@ pub const MAX_CHAT_MESSAGES_PER_THREAD: usize = 200;
 
 /// Thread ID of an app's first conversation called `title`. Another one of the same
 /// name gets a number after it, so an ID says nothing about which chat it is.
-pub fn chat_thread_id(app: &str, title: &str) -> String {
+pub(crate) fn chat_thread_id(app: &str, title: &str) -> String {
     format!("chat:{}:{}", app.trim(), title.trim().to_lowercase())
 }
 

@@ -82,14 +82,15 @@ impl Quality {
 }
 
 /// The whole screen's size and bitrate. The frame rate stays, as recording relies
-/// on it. Over the relay it's always Balanced, which may be the phone's mobile data.
+/// on it. Over the relay it's never more than Balanced: that may be the phone's
+/// mobile data.
 fn screen_options(quality: Quality, on_relay: bool) -> MirrorStart {
-    match (quality, on_relay) {
-        (Quality::Sharper, false) => MirrorStart { max_size: 4096, bitrate: 20_000_000, ..OPTIONS },
-        (Quality::Smoother | Quality::Adaptive(1), false) => {
+    match quality {
+        Quality::Sharper if !on_relay => MirrorStart { max_size: 4096, bitrate: 20_000_000, ..OPTIONS },
+        Quality::Smoother | Quality::Adaptive(1) => {
             MirrorStart { max_size: 1280, bitrate: 4_000_000, ..OPTIONS }
         }
-        (Quality::Adaptive(2..), false) => MirrorStart { max_size: 960, bitrate: 2_000_000, ..OPTIONS },
+        Quality::Adaptive(2..) => MirrorStart { max_size: 960, bitrate: 2_000_000, ..OPTIONS },
         _ => OPTIONS,
     }
 }
@@ -125,6 +126,12 @@ fn on_relay(device: &DeviceId) -> bool {
                 )
         })
     })
+}
+
+/// Whether a screen that ends now was only asked for: its user said no, and the
+/// phone never stopped sharing anything.
+fn never_shared(window: &Window, phase: Option<&Phase>) -> bool {
+    window.session == MIRROR_SCREEN && matches!(phase, Some(Phase::Asking))
 }
 
 /// Whether a stream that ended should be asked for again at Balanced: Sharper or
@@ -398,7 +405,19 @@ pub fn latest_screen_frame(device: DeviceId) -> Option<(u32, u32, Vec<u8>)> {
     latest_bitmap(&Window::screen(device)).map(|b| (b.width, b.height, b.bgra))
 }
 
-/// Asks the phone, or another PC, for its screen.
+/// Mirror was clicked for `device`: its window comes to the front when it shows
+/// already, as asking again would end that mirroring and its recording. While
+/// it only waits, the click does ask again: the phone may have let the request go.
+pub fn show(device: DeviceId) {
+    if state(|s| s.bring_to_front(Window::screen(device))) {
+        core_host::host().hub.changed(Changes::MIRROR);
+    } else {
+        start(device);
+    }
+}
+
+/// Asks the phone, or another PC, for its screen, also when it shows already: a
+/// click on Mirror goes through [`show`].
 pub fn start(device: DeviceId) {
     if crate::pc_viewers::is_pc(&device) {
         pc::start(device);
@@ -644,6 +663,7 @@ fn request(window: Window, mut options: MirrorStart) {
                     )
                 }
                 Error::Offline | Error::NotPaired => tr!("Mirror", "The phone isn't connected."),
+                e if !app => screen_problem(&e, &phone_name(window.device)),
                 e => describe(&e),
             };
             set_phase(window, Phase::Ended(Some(reason)));
@@ -668,8 +688,39 @@ fn request(window: Window, mut options: MirrorStart) {
                 );
                 state(|s| s.window_ended(&window.device));
             }
+            return;
+        }
+        // Its user is asked, and the phone takes the request away after two
+        // minutes: nobody can say yes any more, so the window offers to try again.
+        tokio::time::sleep(ANSWER_TIMEOUT).await;
+        let unanswered = is_latest_attempt(window, attempt)
+            && state(|s| s.windows.get(&window).is_some_and(waits_for_a_yes));
+        if unanswered {
+            set_phase(window, Phase::Ended(Some(describe(&Error::Timeout))));
+            state(|s| s.window_ended(&window.device));
+            crate::webcam::on_mirror_stream_ended(window.device);
         }
     });
+}
+
+/// Why the phone called `name` didn't start sharing its screen, in a window or as
+/// webcam. One whose notifications are off can't ask unless NectarLink is open there.
+pub(crate) fn screen_problem(e: &Error, name: &str) -> String {
+    if !crate::phone_sound::could_not_ask(e) {
+        return describe(e);
+    }
+    tracing::warn!(error = %e, "the phone couldn't ask to share its screen");
+    tr!(
+        "Mirror",
+        "%1 couldn't ask to share its screen. Check that NectarLink can show notifications on the phone, or open NectarLink there, then try again.",
+        name
+    )
+}
+
+/// Whether a screen's window still waits for the phone's user: not one that only
+/// starts over, which asks anew.
+fn waits_for_a_yes(shown: &Shown) -> bool {
+    shown.phase == Phase::Asking && !shown.restarting
 }
 
 #[cfg(test)]
@@ -677,6 +728,10 @@ mod screen_off_tests;
 
 #[cfg(test)]
 mod quality_tests;
+
+/// How long the phone's user has to share the screen: a little longer than the
+/// phone shows the request.
+const ANSWER_TIMEOUT: Duration = Duration::from_secs(130);
 
 /// How long an app window may take to show its first frame.
 const APP_START_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15);
@@ -778,6 +833,7 @@ pub fn on_event(event: &NodeEvent) {
     if pc::on_event(event) {
         return;
     }
+    keyboard_again(event);
     match event {
         NodeEvent::MirrorNotice { device, session, code } => {
             // The phone moved away (#862); its stop, with no reason, follows.
@@ -917,7 +973,9 @@ pub fn on_event(event: &NodeEvent) {
                 request(window, MirrorStart { stay_awake, screen_off, ..with_frame_rate(OPTIONS, relayed) });
                 return;
             }
-            let reason = state(|s| s.end_reasons.remove(&window));
+            let refused = never_shared(&window, phase(&window).as_ref());
+            let reason = state(|s| s.end_reasons.remove(&window))
+                .or_else(|| refused.then(|| describe(&Error::Declined)));
             if phase(&window).is_some() {
                 set_phase(window, Phase::Ended(reason));
             }

@@ -118,7 +118,7 @@
 <string name="input_service_label">NectarLink: điều khiển từ PC của bạn</string>
     <string name="input_service_description">Cho phép chuột và bàn phím của PC nhấn, vuốt và nhập trên điện thoại này khi bạn chia sẻ màn hình với một PC đã ghép nối hoặc nhập trên điện thoại từ PC. Để nhập, ứng dụng đọc trường văn bản bạn đang nhập và tìm nút Gửi. Ứng dụng không thu thập hay chia sẻ nội dung trên màn hình.</string>
 <string name="control_title">Dùng chuột và bàn phím của PC</string>
-<string name="control_off">Chạm, vuốt và gõ từ PC của bạn khi nó hiển thị màn hình này. Bật NectarLink trong Trợ năng.</string>
+<string name="control_off">Chạm, vuốt và gõ từ PC của bạn khi nó hiển thị màn hình này. Bật NectarLink trong Hỗ trợ tiếp cận.</string>
 <string name="control_harmony_blocked">Không dùng được trên HarmonyOS. HarmonyOS không cho ứng dụng Android điều khiển màn hình.</string>
 <string name="elevated_harmony_unavailable">Cần Gỡ lỗi không dây của Android, nhưng HarmonyOS không cung cấp cho ứng dụng Android.</string>
 <string name="dnd_access_title">Không làm phiền và chế độ im lặng</string>
@@ -191,6 +191,7 @@
 <string name="mirror_sharing_sound">Đang chia sẻ âm thanh của điện thoại với %1$s</string>
 <string name="mirror_start_failed">Không thể bắt đầu chia sẻ màn hình. Hãy thử lại.</string>
     <string name="mirror_no_prompt">Tính năng chia sẻ màn hình của điện thoại này không có hoặc đã tắt, nên PC không thể hiển thị màn hình của nó.</string>
+    <string name="no_file_picker">Ứng dụng Tệp của Android không có hoặc đã tắt trên điện thoại này, nên không thể chọn tệp và thư mục.</string>
 <string name="action_stop">Dừng</string>
 <plurals name="app_windows_title">
         <item quantity="one">%1$d ứng dụng đang mở trong một cửa sổ trên PC</item>
@@ -233,7 +234,7 @@
 <string name="transfer_preparing">Đang chuẩn bị · %1$s / %2$s</string>
 <string name="transfer_paused_progress">Đã tạm dừng · %1$s / %2$s</string>
 <string name="transfer_received_from">Từ %1$s · trong %2$s</string>
-    <string name="transfer_folder_unreachable">Đã lưu vào Download/Nectarlink. Hiện không dùng được thư mục bạn đã chọn.</string>
+    <string name="transfer_folder_unreachable">Đã lưu vào %1$s. Hiện không dùng được thư mục bạn đã chọn.</string>
     <string name="transfer_unsaved">Đã nhận nhưng không lưu được vào Tệp đã tải xuống.</string>
     <string name="transfer_unsaved_some">Đã nhận %1$d trên %2$d tệp nhưng không lưu được vào Tệp đã tải xuống.</string>
     <string name="transfer_unsaved_no_space">Điện thoại đã quá đầy. Hãy giải phóng bớt dung lượng rồi thử lại.</string>
@@ -266,7 +267,7 @@
 <string name="clip_image_unsupported">Cập nhật NectarLink trên %1$s để gửi hình ảnh.</string>
 <string name="clip_nothing_shared">Không có văn bản nào để gửi.</string>
 <string name="clipboard_history_title">Lịch sử bảng nhớ tạm</string>
-<string name="clipboard_history_subtitle">50 mục sao chép gần nhất với các PC của bạn, cùng các mục bạn ghim, được giữ ở dạng mã hóa trên điện thoại này.</string>
+<string name="clipboard_history_subtitle">Tối đa 50 mục, giữ trong 7 ngày. Các mục đã ghim được giữ lại. Mã hóa trên điện thoại này.</string>
 <string name="clipboard_history_empty">Chưa có gì. Các mục sao chép với PC của bạn sẽ xuất hiện ở đây.</string>
 <string name="clipboard_history_search">Tìm trong lịch sử bảng nhớ tạm</string>
 <string name="clipboard_history_no_match">Không có gì khớp với “%1$s”.</string>
@@ -507,8 +508,8 @@
 <string name="settings_hide_from_recents_hint">NectarLink không hiện trong màn hình ứng dụng gần đây, nên dọn danh sách sẽ không vô tình đóng nó.</string>
 <string name="settings_assist_on_demand">Chỉ bật Assist khi PC đang dùng điện thoại</string>
 <string name="settings_assist_on_demand_hint">Với Elevated, Assist bật khi PC đang hiển thị hoặc gõ trên điện thoại này và tắt ngay sau đó. Dành cho các ứng dụng không mở khi có dịch vụ trợ năng đang bật.</string>
-<string name="settings_assist_always_listed">Luôn hiện Assist trong Trợ năng của Android</string>
-<string name="settings_assist_always_listed_hint">Khi Assist tắt, NectarLink ẩn nó khỏi Android để ứng dụng ngân hàng không thấy. Bật mục này nếu NectarLink không có trong cài đặt Trợ năng của Android. Khi đó ứng dụng ngân hàng cũng sẽ thấy nó.</string>
+<string name="settings_assist_always_listed">Luôn hiện Assist trong Hỗ trợ tiếp cận của Android</string>
+<string name="settings_assist_always_listed_hint">Khi Assist tắt, NectarLink ẩn nó khỏi Android để ứng dụng ngân hàng không thấy. Bật mục này nếu NectarLink không có trong cài đặt Hỗ trợ tiếp cận của Android. Khi đó ứng dụng ngân hàng cũng sẽ thấy nó.</string>
 <string name="settings_hide_phone_keyboard">Ẩn bàn phím điện thoại khi gõ từ PC</string>
 <string name="settings_hide_phone_keyboard_hint">Ẩn bàn phím trên màn hình khi PC đang gõ trên điện thoại này và hiện lại ngay khi bạn dừng. Cần Assist.</string>
 <string name="settings_touchpad_sensitivity">Tốc độ Touchpad</string>
@@ -550,6 +551,7 @@
     <string name="gamepad_hide_controls">Ẩn điều khiển</string>
     <string name="gamepad_show_controls">Hiện điều khiển</string>
     <string name="gamepad_controller_connected">Đã kết nối tay cầm</string>
+    <string name="gamepad_back_again">Nhấn Quay lại lần nữa để thoát</string>
     <string name="gamepad_auto_hide">Tự động ẩn</string>
     <string name="settings_gamepad_auto_hide">Tự động ẩn điều khiển khi dùng tay cầm</string>
     <string name="settings_gamepad_auto_hide_hint">Ẩn các nút trên màn hình khi bạn dùng tay cầm đã kết nối</string>
@@ -830,7 +832,7 @@
 <string name="data_notifications_title">Lịch sử thông báo</string>
 <string name="data_notifications_subtitle">Đồng bộ trực tiếp tới các PC đã ghép nối · không lưu trên điện thoại này (mỗi PC lưu thông báo đã vuốt bỏ trong một ngày, hoặc tối đa 30 ngày nếu bạn chọn)</string>
 <string name="data_clipboard_title">Lịch sử bảng nhớ tạm</string>
-<string name="data_clipboard_subtitle">Mã hóa trên thiết bị (mật khẩu và OTP bị loại trừ) · lưu trong 7 ngày, tối đa 50 clip / 128 MB</string>
+<string name="data_clipboard_subtitle">Tối đa 50 mục, giữ trong 7 ngày. Các mục đã ghim được giữ lại. Mã hóa trên điện thoại này. Mật khẩu và mã dùng một lần không được lưu.</string>
 <plurals name="data_clipboard_count">
         <item quantity="one">%1$d clip đã lưu</item>
         <item quantity="other">%1$d clip đã lưu</item>
@@ -1056,7 +1058,7 @@
 <string name="mirror_allow_pc_control">Cho phép PC điều khiển chuột</string>
 <string name="action_open_controls">Điều khiển</string>
 <string name="remote_input_requested_title">PC của bạn đã cố điều khiển điện thoại này</string>
-<string name="remote_input_requested_text">Bật “NectarLink: control from your PC” trong Trợ năng để dùng chuột và bàn phím của PC trên điện thoại này.</string>
+<string name="remote_input_requested_text">Bật “NectarLink: điều khiển từ PC của bạn” trong Hỗ trợ tiếp cận để dùng chuột và bàn phím của PC trên điện thoại này.</string>
     <string name="permissions_setup_title">Quyền và thiết lập (còn %1$d)</string>
 <string name="permissions_setup_subtitle">Thông báo, cuộc gọi, tin nhắn, ảnh và truy cập nền</string>
     <string name="permissions_setup_optional_title">Quyền tùy chọn</string>
@@ -1361,7 +1363,7 @@
     <string name="guide_files_pc_1">Kéo tệp vào cửa sổ NectarLink hoặc Shelf của nó trên PC.</string>
     <string name="guide_files_opt_1">Gửi tệp / Gửi một thư mục: Gửi các tệp bạn chọn, hoặc một thư mục cùng mọi thứ bên trong.</string>
     <string name="guide_files_opt_2">Tạm dừng / Tiếp tục: Tiếp tục từ chỗ đã dừng, không gửi lại thứ gì.</string>
-    <string name="guide_files_privacy">Tệp được mã hóa khi gửi đến PC và từng tệp được kiểm tra khi đến nơi. Tệp đã nhận nằm trong Download/Nectarlink hoặc thư mục bạn đã chọn.</string>
+    <string name="guide_files_privacy">Tệp được mã hóa khi gửi đến PC và từng tệp được kiểm tra khi đến nơi. Mục “Lưu tệp đã nhận vào” trong Cài đặt cho biết tệp đã nhận nằm ở đâu.</string>
 <string name="guide_files_limits">Tối đa 5,000 tệp mỗi đợt.</string>
 <!-- 8. Send queue -->
     <string name="guide_queue_title">Đang chờ gửi</string>
@@ -1381,13 +1383,13 @@
 <string name="guide_share_where">Bảng Chia sẻ Android › Gửi bằng NectarLink</string>
 <string name="guide_share_needs">PC đã ghép nối</string>
 <string name="guide_share_ext_1">1. Chạm Chia sẻ trong bất kỳ trình duyệt, thư viện ảnh hoặc ứng dụng tài liệu nào trên điện thoại.</string>
-<string name="guide_share_ext_2">2. Chọn NectarLink (Gửi bằng NectarLink hoặc Mở trên PC).</string>
+<string name="guide_share_ext_2">2. Chọn Gửi bằng NectarLink.</string>
 <string name="guide_share_need_1">Ít nhất một PC đã ghép nối.</string>
 <string name="guide_share_phone_1">Chia sẻ bất kỳ liên kết hoặc tệp nào từ Chia sẻ Android và chọn PC đích.</string>
 <string name="guide_share_pc_1">Liên kết mở trong trình duyệt mặc định của PC; tệp được lưu vào Downloads.</string>
-<string name="guide_share_opt_1">Gửi tới PC / Mở trên PC: Lưu tệp hoặc mở liên kết và tài liệu an toàn khi đến nơi.</string>
+<string name="guide_share_opt_1">Gửi bằng NectarLink: Lưu tệp vào PC và mở liên kết trên đó.</string>
 <string name="guide_share_privacy">Tệp thực thi và script không bao giờ được tự động mở trên PC.</string>
-<string name="guide_share_limits">Chỉ các loại tài liệu an toàn được tự động mở; mọi tệp khác lưu vào Downloads.</string>
+<string name="guide_share_limits">Tệp được lưu trên PC của bạn và không tự mở.</string>
 <!-- 10. Storage in File Explorer -->
     <string name="guide_storage_title">Bộ nhớ điện thoại trên PC</string>
     <string name="guide_storage_summary">Duyệt bộ nhớ dùng chung của điện thoại này, hoặc các thư mục bạn chọn, từ PC.</string>
@@ -1480,7 +1482,7 @@
     <string name="guide_webcam_phone_1">Trên Trang chủ, chạm Webcam trong Điều khiển, chọn độ phân giải và ống kính, rồi chạm Bật webcam.</string>
     <string name="guide_webcam_pc_1">Chọn NectarLink Webcam làm camera trong cuộc gọi video, hoặc xem trong NectarLink trên PC.</string>
     <string name="guide_webcam_opt_1">Đổi máy ảnh / Đèn pin / Thu phóng / Độ phân giải (720p, 1080p, 4K): Thay đổi các mục này khi webcam đang chạy.</string>
-<string name="guide_webcam_privacy">Không bao giờ tự khởi động ngầm; hiển thị thông báo liên tục khi đang truyền.</string>
+<string name="guide_webcam_privacy">Có thông báo hiển thị trong khi camera đang truyền.</string>
     <string name="guide_webcam_limits">60 fps ở 1080p và 4K cần điện thoại quay được mức đó và Wi-Fi nhanh hoặc USB.</string>
 <!-- 18. Continuity camera -->
     <string name="guide_continuity_title">Chụp ảnh và Quét tài liệu</string>
@@ -1521,8 +1523,8 @@
 <string name="guide_assist_title">Assist</string>
     <string name="guide_assist_summary">Cho phép chuột và bàn phím của PC nhấn, vuốt và nhập trên điện thoại này.</string>
     <string name="guide_assist_where">Cài đặt › Mức truy cập và quyền › Assist</string>
-    <string name="guide_assist_needs">Assist, được bật trong cài đặt Trợ năng của Android</string>
-    <string name="guide_assist_need_1">NectarLink được bật trong cài đặt Trợ năng của Android.</string>
+    <string name="guide_assist_needs">Assist, được bật trong cài đặt Hỗ trợ tiếp cận của Android</string>
+    <string name="guide_assist_need_1">NectarLink được bật trong cài đặt Hỗ trợ tiếp cận của Android.</string>
     <string name="guide_assist_phone_1">Mở Cài đặt › Mức truy cập và quyền và chạm Cho phép dưới mục Assist.</string>
 <string name="guide_assist_pc_1">Bấm, kéo, cuộn và gõ bên trong cửa sổ phản chiếu điện thoại trên PC.</string>
     <string name="guide_assist_opt_1">Ngừng gõ: Kết thúc việc nhập từ PC, trên biểu ngữ ở Trang chủ.</string>
@@ -1751,6 +1753,7 @@
     <string name="desk_tasks_cleared">Đã xóa các việc đã xong</string>
     <string name="desk_tasks_empty">Chưa có gì trong danh sách của bạn</string>
     <string name="desk_tasks_private">Các việc của bạn chỉ ở trên điện thoại này. Chúng không bao giờ được gửi đến PC hay sao lưu.</string>
+    <string name="desk_tasks_not_saved">Các thay đổi mới nhất chưa được lưu. Điện thoại có thể đã đầy: hãy giải phóng bớt dung lượng, nếu không chúng sẽ mất khi Android đóng NectarLink.</string>
     <string name="desk_task_hint">Thêm việc</string>
     <string name="desk_task_deleted">Đã xóa việc</string>
     <string name="desk_task_mark_done">Đánh dấu đã xong</string>
@@ -1814,6 +1817,7 @@
 <string name="banking_turn_back_on">Bật lại</string>
 <string name="banking_assist_offer_title">Giữ Assist tắt cho đến khi PC cần dùng?</string>
 <string name="banking_assist_offer_text">Với tùy chọn “Chỉ bật Assist khi PC đang dùng điện thoại”, dịch vụ trợ năng của NectarLink chỉ bật khi PC đang điều khiển điện thoại này. Một số ứng dụng ngân hàng cần tắt dịch vụ này mới mở được.</string>
+<string name="banking_assist_offer_keep_off">Giữ tắt</string>
 <string name="action_done">Xong</string>
 <!-- The phone's name as PCs see it when NectarLink runs in another Android profile: "Pixel 9a (Work)". -->
 <string name="device_name_in_profile">%1$s (%2$s)</string>
@@ -2095,8 +2099,9 @@
     <string name="settings_open_shared_files_hint">Ảnh hoặc tài liệu PC chuyển sang sẽ mở ngay khi đến. Khi tắt, chạm vào thông báo để mở.</string>
     <string name="settings_save_folder">Lưu tệp đã nhận vào</string>
     <string name="settings_save_folder_hint">Thư mục cho tệp và thư mục từ các PC và thiết bị khác của bạn.</string>
-    <string name="settings_save_folder_unreachable">Hiện không dùng được thư mục này. Tệp đã nhận được lưu vào Download/Nectarlink.</string>
-    <string name="settings_save_folder_default">Quay lại Download/Nectarlink</string>
+    <string name="settings_save_folder_unreachable">Hiện không dùng được thư mục này. Tệp đã nhận được lưu vào %1$s.</string>
+    <string name="settings_save_folder_own">Thư mục riêng của NectarLink. Android xóa thư mục này cùng các tệp bên trong khi bạn gỡ cài đặt NectarLink. Hãy chọn thư mục khác để giữ lại các tệp.</string>
+    <string name="settings_save_folder_default">Quay lại %1$s</string>
     <string name="settings_received_folder">Hiển thị tệp đã nhận trong</string>
     <string name="settings_received_folder_downloads">Tải xuống của Android</string>
     <string name="settings_received_folder_hint">Ứng dụng mà Hiển thị trong thư mục mở ra, từ thông báo của tệp đã nhận hoặc từ Timeline.</string>

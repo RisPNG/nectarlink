@@ -111,13 +111,7 @@ pub fn check_now(told: bool) -> Option<String> {
             Some(tr!("Updater", "NectarLink %1 is available.", update.title()))
         }
         Ok(None) => {
-            mark_checked();
-            // Nothing newer on this channel now (it may have just changed):
-            // what was found before isn't for this install anymore.
-            if found().take().is_some() {
-                toast::remove(TOAST_GROUP, AVAILABLE_TOAST_KEY);
-                core_host::host().hub.update(|_| Changes::UPDATE);
-            }
+            nothing_newer();
             told.then(|| {
                 if nectarlink_core::distribution::SINGLE_FEED {
                     tr!("Updater", "No newer package is available for this installation.")
@@ -130,6 +124,16 @@ pub fn check_now(told: bool) -> Option<String> {
             tracing::info!(error = %e, "couldn't check for updates");
             told.then(|| tr!("Updater", "Couldn't check for updates. Check your internet connection."))
         }
+    }
+}
+
+/// Nothing newer on this channel now (it may have just changed, or a release
+/// was withdrawn): what was found before isn't for this install anymore.
+pub(super) fn nothing_newer() {
+    mark_checked();
+    if found().take().is_some() {
+        toast::remove(TOAST_GROUP, AVAILABLE_TOAST_KEY);
+        core_host::host().hub.update(|_| Changes::UPDATE);
     }
 }
 
@@ -182,6 +186,12 @@ pub(super) fn quiet() -> bool {
     let in_use = crate::platform::input::user_active_within_ms(QUIET_FOR.as_millis() as u32)
         .unwrap_or_else(|| !crate::platform::session_locked());
     if in_use {
+        return false;
+    }
+    // The update closes every copy on the PC, and the above speaks for this
+    // account only: another one may be in the middle of something.
+    #[cfg(windows)]
+    if crate::platform::programs::runs_in_another_session(APP_EXE) {
         return false;
     }
     let mirroring = crate::mirror::windows().iter().any(|(_, shown)| {

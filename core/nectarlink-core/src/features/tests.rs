@@ -316,6 +316,54 @@ fn contacts_backup_is_off_until_turned_on_and_needs_the_contacts_too() {
     let older_phone = facts(DeviceKind::Phone, "android", "16", PowerLevel::Basic, BASIC_PHONE);
     assert_ne!(state(&older_phone, &desk, &on), Some(FeatureState::Available));
     assert_ne!(state(&phone, &pc(), &on), Some(FeatureState::Available));
+
+    // That phone says what it allows, and can't name this switch: update it, not "allow it there".
+    let allows = |phone: &DeviceFacts, toggles: &HashMap<String, bool>| {
+        let allows: BTreeSet<String> = ["contacts".to_owned()].into();
+        let inputs = MatrixInputs {
+            local: &desk,
+            peer: phone,
+            paths: &[ConnectionPath::Lan],
+            toggles,
+            peer_allows: Some(&allows),
+        };
+        compute(DeviceId([7; 32]), inputs).state("contacts.backup")
+    };
+    for toggles in [HashMap::new(), HashMap::from([("contacts_backup".to_owned(), true)])] {
+        assert_eq!(
+            allows(&older_phone, &toggles),
+            Some(locked(UpgradeAction::UpdateApp(Role::Phone), Effort::Minutes(2)))
+        );
+        assert_eq!(
+            allows(&phone, &toggles),
+            Some(locked(UpgradeAction::AllowOnPhone("contacts_backup"), Effort::Instant))
+        );
+    }
+}
+
+/// A phone of today without a fingerprint set up doesn't offer unlocking, and has its switch:
+/// "update it" would send its user looking for an update there isn't.
+#[test]
+fn a_phone_that_leaves_something_out_is_not_called_too_old() {
+    let phone = facts(DeviceKind::Phone, "android", "16", PowerLevel::Basic, BASIC_PHONE);
+    let mut pc_caps = PC.to_vec();
+    pc_caps.extend(["unlock.pc", "backup.show"]);
+    let desk = facts(DeviceKind::Laptop, "windows", "10.0.26200", PowerLevel::NotApplicable, &pc_caps);
+    let inputs = MatrixInputs {
+        local: &desk,
+        peer: &phone,
+        paths: &[ConnectionPath::Lan],
+        toggles: &HashMap::new(),
+        peer_allows: Some(&BTreeSet::new()),
+    };
+    let matrix = compute(DeviceId([7; 32]), inputs);
+    for (feature, switch) in [("device.unlock", "unlock"), ("messages.backup", "backup")] {
+        assert_eq!(
+            matrix.state(feature),
+            Some(locked(UpgradeAction::AllowOnPhone(switch), Effort::Instant)),
+            "{feature}"
+        );
+    }
 }
 
 #[test]

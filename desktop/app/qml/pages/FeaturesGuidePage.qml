@@ -525,7 +525,7 @@ Item {
         let out = []
         for (let i = 0; i < allFeatures.length; i++) {
             let item = allFeatures[i]
-            if (Qt.platform.os === "osx" && ["deck", "remote_input", "pc_mirror"].includes(item.id))
+            if (Qt.platform.os === "osx" && ["deck", "remote_input", "pc_mirror", "wol"].includes(item.id))
                 continue
             if (area !== "all" && item.area !== area)
                 continue
@@ -1117,7 +1117,7 @@ Item {
                 Txt {
                     id: docBodyText
                     width: parent.width
-                    text: AppController.guideDocBody
+                    text: Format.withKeys(AppController.guideDocBody)
                     role: "body"
                     muted: true
                     wrapMode: Text.WordWrap

@@ -5,21 +5,31 @@
   The update every user takes: installs the last published release from
   GitHub (checked against its SHA-256 sums), runs it once on a data folder,
   then installs this build over it silently, as the update task does, and
-  checks the new version runs on the same data and quits cleanly. For CI
+  checks the new version runs on the same data and quits cleanly. With
+  -OldCli the old app has a phone paired, a switch changed, a file sent and one
+  waiting for the phone, and the new one has to go on from there. For CI
   (needs admin; changes this PC), not for everyday use.
 #>
 param(
     [string]$Setup,
     # The release to update from; the latest published one when left out.
     [string]$From,
-    [switch]$FolderMatrix
+    [switch]$FolderMatrix,
+    # `nectarlink.exe` of the version updated from: it pairs, and plays the phone.
+    [string]$OldCli
 )
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $case = 'Program Files upgrade'
+$phone = $null
 trap {
     Write-Host "FAIL: $case - $_"
+    if ($OldCli -and (Test-Path function:ShowBothSides)) { ShowBothSides }
+    if ($phone) {
+        Stop-Process -Id $phone.Id -Force -ErrorAction SilentlyContinue
+        Get-Content $phoneLog, "$phoneLog.err" -Tail 120 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "  phone: $_" }
+    }
     exit 1
 }
 
@@ -92,6 +102,133 @@ function RunOnce([string]$what) {
     Check "$what shut down cleanly" ($app.ExitCode -eq 0)
 }
 
+# A phone and what the old app keeps about it. The app pairs only in its window, and
+# nothing else may (agents are refused on purpose). Its command line has the same core,
+# which keeps the pairing in the same files, sealed for the same Windows account: so it
+# pairs in the app's data folder, and the app itself does the rest.
+$phoneFiles = Join-Path $work 'phone-files'
+$phoneLog = Join-Path $work 'phone.log'
+# The phone keeps its port, and doesn't look around the network: the app has to find it at the
+# address it saved. The app itself takes any free port, so the phone can't find it.
+$asPhone = '--data-dir', (Join-Path $work 'phone'), '--name', 'SmokePhone', '--as-phone', '--no-lan', '--port', '47719', '--downloads-dir', $phoneFiles
+$asPc = '--data-dir', $data, '--name', 'SmokePC', '--no-lan', '--port', '47718'
+if ($OldCli) {
+    # For ShowBothSides: the app's log says why it can't reach the phone, with the addresses.
+    $env:RUST_LOG = 'info,nectarlink_core=debug,iroh=warn,noq=warn,swarm_discovery=error'
+    $env:NECTARLINK_LOG_FULL = '1'
+}
+function WaitFor($what, [int]$seconds, [scriptblock]$done) {
+    $deadline = (Get-Date).AddSeconds($seconds)
+    while (-not (& $done)) {
+        if ((Get-Date) -gt $deadline) { throw "FAILED: $what (not within $seconds s)" }
+        Start-Sleep -Milliseconds 500
+    }
+    Write-Host "ok: $what"
+}
+function StartPhone {
+    Remove-Item $phoneLog -ErrorAction SilentlyContinue
+    $script:phone = Start-Process $OldCli -ArgumentList ($asPhone + '--log', 'warn,nectarlink_core=debug', 'run') -PassThru -NoNewWindow `
+        -RedirectStandardOutput $phoneLog -RedirectStandardError "$phoneLog.err"
+    WaitFor 'the phone is on' 30 { Select-String -Path $phoneLog -Pattern '^Online as ' -Quiet }
+}
+function StopPhone {
+    Stop-Process -Id $phone.Id -Force
+    $phone.WaitForExit()
+    $script:phone = $null
+}
+function PhoneHas([string]$file) {
+    $there = Get-ChildItem $phoneFiles -Recurse -File -Filter (Split-Path $file -Leaf) -ErrorAction SilentlyContinue | Select-Object -First 1
+    $there -and (Get-FileHash $there.FullName).Hash -eq (Get-FileHash $file).Hash
+}
+# One value from the app's database, or from the one in another data folder.
+function Stored([string]$query, [string]$folder = $data) {
+    $value = python -c "import sqlite3, sys; print(sqlite3.connect(sys.argv[1], timeout=10).execute(sys.argv[2]).fetchone()[0])" (Join-Path $folder 'nectarlink.db') $query
+    if ($LASTEXITCODE -ne 0) { throw "can't read the database: $query" }
+    $value
+}
+# After a failure: where each side is, where it thinks the other one is, and the app's log.
+function ShowBothSides {
+    $steps = [ordered]@{
+        'addresses of this PC' = { (Get-NetIPAddress -AddressFamily IPv4).IPAddress -join ', ' }
+        'UDP ports' = {
+            foreach ($process in Get-Process nectarlink, nectarlink-desktop -ErrorAction SilentlyContinue) {
+                $ports = Get-NetUDPEndpoint -OwningProcess $process.Id -ErrorAction SilentlyContinue | ForEach-Object { "$($_.LocalAddress):$($_.LocalPort)" }
+                "$($process.Name) $($process.Id): $($ports -join ', ')"
+            }
+        }
+        'the PC knows' = { Stored $knownPeer }
+        'the phone knows' = { Stored $knownPeer (Join-Path $work 'phone') }
+        'app' = { Get-Content (Join-Path $data 'logs\nectarlink.log') -Tail 120 }
+    }
+    $knownPeer = "SELECT name || ', last seen ' || coalesce(last_seen, 'never') || ', at [' || last_addrs || ']' FROM peers"
+    foreach ($step in $steps.GetEnumerator()) {
+        # What can't be read mustn't hide the rest, or the failure itself.
+        try { & $step.Value | ForEach-Object { Write-Host "  $($step.Key): $_" } } catch { Write-Host "  $($step.Key): $_" }
+    }
+}
+function PairInOldFolder {
+    $pairLog = Join-Path $work 'pair.log'
+    $pairing = Start-Process $OldCli -ArgumentList ($asPc + 'pair') -PassThru -NoNewWindow -RedirectStandardOutput $pairLog
+    # Without the handle, ExitCode stays empty after the process exits.
+    $null = $pairing.Handle
+    WaitFor 'a pairing code' 30 { Select-String -Path $pairLog -Pattern 'nectarlink://pair' -Quiet }
+    $link = (Select-String -Path $pairLog -Pattern 'nectarlink://pair[^"\s]+').Matches[0].Value
+    & $OldCli @asPhone join $link | Out-Host
+    Check 'the phone pairs' ($LASTEXITCODE -eq 0)
+    Check 'so does the PC' ($pairing.WaitForExit(30000) -and $pairing.ExitCode -eq 0)
+    & $OldCli @asPc toggle SmokePhone photos off | Out-Host
+    Check 'a switch of the phone is off' ($LASTEXITCODE -eq 0 -and (Stored "SELECT enabled FROM peer_toggles WHERE toggle = 'photos'") -eq '0')
+    $about = & $OldCli @asPhone id
+    $id = $about | Select-String -Pattern '^Device ID: (\S+)' | ForEach-Object { $_.Matches[0].Groups[1].Value }
+    Check 'the phone has an ID' ([bool]$id)
+    $script:phoneId = $id
+    # Pairing saves no address: only a connection after it does, and `join` ends before there's
+    # one. A real phone stays on. So it's on here too, and the PC connects to it once.
+    $addresses = @($about | Select-String -Pattern '^Address:\s+(\S+)' | ForEach-Object { $_.Matches[0].Groups[1].Value })
+    Check "the phone has an address ($($addresses -join ', '))" ($addresses.Count -gt 0)
+    StartPhone
+    & $OldCli @asPc connect SmokePhone @addresses | Out-Host
+    Check 'the PC connects to the phone' ($LASTEXITCODE -eq 0)
+    $saved = Stored 'SELECT last_addrs FROM peers'
+    Check "and saves its address ($saved)" ($saved -match ':47719\b')
+    # Its log starts again with the app, which has to connect by itself.
+    StopPhone
+}
+# As Explorer's Send to does it: handed to the copy that runs.
+function SendTo([string]$file) {
+    Start-Process $exe -ArgumentList '--data-dir', $data, '--send-to', $phoneId, $file -Wait
+}
+function UseOldAppWithPhone {
+    StartPhone
+    $app = Start-Process $exe -ArgumentList '--minimized', '--data-dir', $data -PassThru
+    $null = $app.Handle
+    WaitFor "$oldVersion connects to its phone" 60 { Select-String -Path $phoneLog -Pattern ': online \(' -Quiet }
+    SendTo $sentBefore
+    WaitFor "$oldVersion sends a file" 60 { PhoneHas $sentBefore }
+    WaitFor 'and notes it in its history' 15 { [int](Stored 'SELECT count(*) FROM timeline') -ge 1 }
+    StopPhone
+    SendTo $waiting
+    WaitFor 'the next file waits for the phone' 30 { (Stored 'SELECT count(*) FROM send_queue') -eq '1' }
+    Start-Process $exe -ArgumentList '--quit', '--data-dir', $data -Wait
+    Check "$oldVersion quits with a file waiting" ($app.WaitForExit(15000) -and $app.ExitCode -eq 0)
+    $script:historyBefore = [int](Stored 'SELECT count(*) FROM timeline')
+}
+function UseNewAppWithPhone {
+    Check 'the file still waits after the update' ((Stored 'SELECT count(*) FROM send_queue') -eq '1' -and -not (PhoneHas $waiting))
+    StartPhone
+    $app = Start-Process $exe -ArgumentList '--minimized', '--data-dir', $data -PassThru
+    $null = $app.Handle
+    WaitFor "$newVersion connects to the phone paired before" 60 { Select-String -Path $phoneLog -Pattern ': online \(' -Quiet }
+    WaitFor 'the phone gets the file that waited' 60 { PhoneHas $waiting }
+    WaitFor 'nothing waits any more' 15 { (Stored 'SELECT count(*) FROM send_queue') -eq '0' }
+    Check "the phone's switch is still off" ((Stored "SELECT enabled FROM peer_toggles WHERE toggle = 'photos'") -eq '0')
+    Check 'one phone is listed, by its name' ((Stored "SELECT count(*) || ' ' || max(name) FROM peers") -eq '1 SmokePhone')
+    Check 'the history is still there, with the new file' ([int](Stored 'SELECT count(*) FROM timeline') -gt $historyBefore)
+    StopPhone
+    Start-Process $exe -ArgumentList '--quit', '--data-dir', $data -Wait
+    Check "$newVersion quits after that" ($app.WaitForExit(15000) -and $app.ExitCode -eq 0)
+}
+
 Write-Host "Installing $oldVersion"
 Start-Process $oldSetup -ArgumentList '/S' -Wait
 Check "$oldVersion is installed" ((DisplayVersion) -eq $oldVersion)
@@ -99,7 +236,16 @@ $settings = Join-Path $data 'desktop-settings.json'
 $received = Join-Path $work 'Received'
 New-Item -ItemType Directory -Path $data, $received -Force | Out-Null
 @{ receivedFolder = $received } | ConvertTo-Json | Set-Content $settings -Encoding utf8NoBOM
-RunOnce $oldVersion
+$sentBefore = Join-Path $work 'sent-before.txt'
+$waiting = Join-Path $work 'waiting.txt'
+Set-Content $sentBefore 'sent before the update'
+Set-Content $waiting 'waited through the update'
+if ($OldCli) {
+    PairInOldFolder
+    UseOldAppWithPhone
+} else {
+    RunOnce $oldVersion
+}
 Check 'the old app kept the chosen folder' ((Get-Content $settings -Raw | ConvertFrom-Json).receivedFolder -eq $received)
 $identity = Join-Path $data 'identity.key'
 Check "$oldVersion made its data" (Test-Path $identity)
@@ -107,20 +253,84 @@ $identityHash = (Get-FileHash $identity -Algorithm SHA256).Hash
 
 Write-Host "Updating to $newVersion while a file is in use"
 $heldLog = Join-Path $work 'held.progress'
+# Setup only adds to a file that starts like this, as its window makes it.
+Set-Content $heldLog 'nectarlink progress'
+$oldAppVersion = (Get-Item $exe).VersionInfo.ProductVersion
+$oldAppHash = (Get-FileHash $exe).Hash
+# Every file but the log setup writes to, with its hash.
+function InstalledFiles {
+    @(Get-ChildItem -LiteralPath $dir -Recurse -File -Force | Where-Object Name -notin 'update.log', 'sparse-package.log' |
+        ForEach-Object { "$($_.FullName.Substring($dir.Length + 1)) $((Get-FileHash -LiteralPath $_.FullName).Hash)" } | Sort-Object)
+}
+function UpdateLeftovers {
+    @(Get-ChildItem -LiteralPath $dir -Force | Where-Object { $_.Name -in 'new', 'update.busy', 'finish-update.cmd' -or $_.Name -like '*.old' } |
+        ForEach-Object Name) + @(Get-ScheduledTask -TaskName 'Nectarlink Finish Update' -ErrorAction SilentlyContinue | ForEach-Object TaskName) +
+        @(if ((Get-ItemProperty 'HKLM:\Software\Nectarlink').PSObject.Properties['Updating']) { 'Updating' })
+}
+$before = InstalledFiles
 $held = [IO.File]::Open((Join-Path $dir 'Qt6Core.dll'), 'Open', 'Read', 'Read')
 try { $update = Start-Process $Setup -ArgumentList "/S /PROGRESS=$heldLog" -Wait -PassThru } finally { $held.Dispose() }
 Check "setup says it couldn't" ($update.ExitCode -eq 2 -and (Select-String -Path $heldLog -Pattern '^error Some of' -Quiet) -and
     -not (Select-String -Path $heldLog -Pattern '^done' -Quiet))
 Check "$oldVersion is still the version recorded" ((DisplayVersion) -eq $oldVersion)
+# The app goes by the version it was built with: a new one wouldn't find the update again.
+$appVersion = (Get-Item $exe).VersionInfo.ProductVersion
+Check "the app is still the old one ($appVersion)" ($appVersion -eq $oldAppVersion -and (Get-FileHash $exe).Hash -eq $oldAppHash)
+
+$changed = @(Compare-Object $before (InstalledFiles) | ForEach-Object { "$($_.SideIndicator) $($_.InputObject)" })
+Check "every file of the old version is as it was$(if ($changed) { ": $($changed -join ', ')" })" ($changed.Count -eq 0)
+$left = UpdateLeftovers
+Check "nothing of the update is left$(if ($left) { " ($($left -join ', '))" })" ($left.Count -eq 0)
+Check 'the log says why' ((Get-Content (Join-Path $dir 'update.log') -Tail 1) -eq 'setup stopped: some files were in use')
 
 Write-Host "Updating to $newVersion"
 $update = Start-Process $Setup -ArgumentList '/S' -Wait -PassThru
 Check 'setup finished' ($update.ExitCode -eq 0)
-Check "$newVersion replaced it" ((DisplayVersion) -eq $newVersion)
+Check "$newVersion replaced it" ((DisplayVersion) -eq $newVersion -and (Get-FileHash $exe).Hash -ne $oldAppHash)
 $scheduler = New-Object -ComObject Schedule.Service
 $scheduler.Connect()
 $task = try { $scheduler.GetFolder('\').GetTask('Nectarlink Update') } catch { $null }
 Check "the update task is there after the update" ($null -ne $task -and $task.Definition.Actions.Item(1).Path.Trim('"') -eq $exe)
+Check 'the log says it finished' ((Get-Content (Join-Path $dir 'update.log') -Tail 1) -eq 'setup finished')
+# The camera service may keep a DLL set aside until the next restart.
+$left = @(UpdateLeftovers | Where-Object { $_ -notlike '*.dll.*.old' })
+Check "nothing of the update is left$(if ($left) { " ($($left -join ', '))" })" ($left.Count -eq 0)
+
+# Cut off by a shutdown while the files were swapped: some are in place, one
+# has gone and its new one isn't there yet, one hasn't been touched.
+function CutOff {
+    $new = Join-Path $dir 'new'
+    New-Item -ItemType Directory $new | Out-Null
+    foreach ($name in 'platforms', 'nectarlink-desktop.exe') {
+        Copy-Item -Recurse (Join-Path $dir $name) $new
+        Rename-Item (Join-Path $dir $name) "$name.7.old"
+    }
+    Copy-Item (Join-Path $dir 'Qt6Core.dll') $new
+    Set-Content (Join-Path $dir 'Qt6Core.dll') 'old'
+    Set-ItemProperty 'HKLM:\Software\Nectarlink' -Name Updating -Value 1 -Type DWord
+}
+function CheckWhole($what) {
+    $after = @(InstalledFiles | Where-Object { $_ -notlike '*.dll.*.old *' })
+    $changed = @(Compare-Object $whole $after | ForEach-Object { "$($_.SideIndicator) $($_.InputObject)" })
+    Check "$what$(if ($changed) { ": $($changed -join ', ')" })" ($changed.Count -eq 0)
+    $left = @(UpdateLeftovers | Where-Object { $_ -notlike '*.dll.*.old' })
+    Check "it leaves nothing behind$(if ($left) { " ($($left -join ', '))" })" ($left.Count -eq 0)
+}
+$whole = @(InstalledFiles | Where-Object { $_ -notlike '*.dll.*.old *' })
+CutOff
+# As the task runs it.
+$finish = Join-Path $dir 'finish-update.cmd'
+Copy-Item (Join-Path $PSScriptRoot '..\desktop\installer\finish-update.cmd') $finish
+$busy = [IO.File]::Open((Join-Path $dir 'update.busy'), 'Create', 'Write', 'Read')
+try { Start-Process cmd.exe -ArgumentList "/d /s /c `"`"$finish`" 7 $newVersion`"" -Wait -WindowStyle Hidden } finally { $busy.Dispose() }
+Check 'it leaves an update that still runs alone' (Test-Path (Join-Path $dir 'new\platforms'))
+Start-Process cmd.exe -ArgumentList "/d /s /c `"`"$finish`" 7 $newVersion`"" -Wait -WindowStyle Hidden
+CheckWhole 'an update that was cut off is finished at the next start'
+CutOff
+$update = Start-Process $Setup -ArgumentList '/S' -Wait -PassThru
+Check 'setup runs again after that' ($update.ExitCode -eq 0)
+CheckWhole 'setup finishes it too'
+
 # Windows' camera service can hold the webcam DLL open; the update must still
 # put the new one in place rather than skip it.
 $staged = Join-Path (Split-Path $Setup) 'Nectarlink'
@@ -139,7 +349,28 @@ if (Test-Path $staged) {
     })
     Check "the update left no old plugins$(if ($extra) { " (left: $($extra -join ', '))" })" ($extra.Count -eq 0)
 }
+if ($OldCli) { UseNewAppWithPhone }
 RunOnce $newVersion
+
+# Any other file is left alone, and none is made.
+$other = Join-Path $work 'other.txt'
+Set-Content $other 'mine' -NoNewline
+$missing = Join-Path $work 'missing.progress'
+foreach ($file in $other, $missing) {
+    $update = Start-Process $Setup -ArgumentList "/S /PROGRESS=$file" -Wait -PassThru
+    Check 'setup finished without a progress file' ($update.ExitCode -eq 0)
+}
+Check 'a file setup was pointed at is as it was' ((Get-Content $other -Raw) -eq 'mine' -and -not (Test-Path $missing))
+
+# Setup asks a running copy to make way, as it does those of other accounts: it
+# quits by itself, well before setup would end it.
+$app = Start-Process $exe -ArgumentList '--minimized', '--data-dir', $data -PassThru
+Start-Sleep 8
+Check 'a copy runs' (-not $app.HasExited)
+$update = Start-Process $Setup -ArgumentList '/S' -Wait -PassThru
+Check 'setup finished with a copy running' ($update.ExitCode -eq 0)
+Check 'the copy quit' ($app.WaitForExit(1000))
+Check "it wasn't ended ($($app.ExitCode))" ($app.ExitCode -eq 0)
 Check "the update kept this PC's identity" ((Get-FileHash $identity -Algorithm SHA256).Hash -eq $identityHash)
 Check 'the update kept the chosen folder' ((Get-Content $settings -Raw | ConvertFrom-Json).receivedFolder -eq $received)
 Write-Host "PASS: $case"
@@ -159,6 +390,7 @@ if ($FolderMatrix) {
     Check 'user entries exist' ((Get-ItemProperty $run).Nectarlink -and (Test-Path $sendTo))
     Remove-ItemProperty $reg -Name InstallDir
 }
+Set-Content $progressFile 'nectarlink progress'
 $removing = [Diagnostics.Stopwatch]::StartNew()
 Start-Process (Join-Path $dir 'uninstall.exe') -ArgumentList "/S /PROGRESS=$progressFile" -Wait
 $deadline = (Get-Date).AddSeconds(60)

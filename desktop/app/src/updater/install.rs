@@ -3,7 +3,12 @@
 
 use super::*;
 
-/// A distribution may withdraw or replace an individual package. Only a fresh offer can authorize its installation.
+/// Re-checks the signed update feeds before downloading, so an install always
+/// takes the newest build instead of a remembered older one. `None` when the
+/// feeds have nothing newer now: the remembered build was withdrawn. On a fetch
+/// error (offline), falls back to `remembered` silently. A single distribution
+/// feed may replace a package at any time, so only a fresh offer authorizes one
+/// there and a fetch error is returned.
 pub(super) fn refresh_before_install(
     remembered: Update,
     single_feed: bool,
@@ -11,11 +16,13 @@ pub(super) fn refresh_before_install(
 ) -> Result<Option<(Update, bool)>, String> {
     match fetch() {
         Ok(Some(fresh)) => Ok(Some((fresh, true))),
-        Ok(None) if single_feed => Ok(None),
+        Ok(None) => Ok(None),
         Err(e) if single_feed => Err(e),
-        Ok(None) => Ok(Some((remembered, false))),
         Err(e) => {
-            tracing::info!(error = %e, "couldn't re-check for updates before installing; using the remembered build");
+            tracing::info!(
+                error = %e,
+                "couldn't re-check for updates before installing; using the remembered build"
+            );
             Ok(Some((remembered, false)))
         }
     }
@@ -32,10 +39,10 @@ pub(super) fn prepare_install() -> Result<(u64, Update), String> {
         })?;
     let current = revision();
     let Some((update, refreshed)) = result else {
+        // After a channel switch meanwhile, that answer was the old channel's.
         if *current == started {
-            *found() = None;
-            toast::remove(TOAST_GROUP, AVAILABLE_TOAST_KEY);
-            core_host::host().hub.update(|_| Changes::UPDATE);
+            tracing::info!("the update found before isn't offered anymore");
+            nothing_newer();
         }
         return Err(no_update());
     };
@@ -205,7 +212,7 @@ pub fn announce_update(previous: String, shown: bool) {
     let current = crate::version::CURRENT;
     tracing::info!(from = previous, to = current, "updated");
     toast::remove(TOAST_GROUP, AVAILABLE_TOAST_KEY);
-    std::thread::spawn(clear_used_installer);
+    nectarlink_core::threads::spawn("clear-installer", clear_used_installer);
     after_start(
         shown,
         tr!("Updater", "NectarLink is updated to %1", current),
@@ -213,22 +220,57 @@ pub fn announce_update(previous: String, shown: bool) {
     );
 }
 
+/// Why setup stopped, by what it wrote to `update.log` (`nectarlink.nsi`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Stopped {
+    NoSpace,
+    InUse,
+}
+
+/// From the last line of `update.log`.
+pub(super) fn why_stopped(log: &str) -> Option<Stopped> {
+    let last = log.lines().rfind(|line| !line.trim().is_empty())?;
+    match last.trim().strip_prefix("setup stopped: ")? {
+        "not enough free space" => Some(Stopped::NoSpace),
+        "some files were in use" => Some(Stopped::InUse),
+        _ => None,
+    }
+}
+
 /// The relauncher opened this version again because the update didn't
-/// install (`update.log` says why). Said once for each version.
+/// install. Said once for each version.
 pub fn announce_update_failed(shown: bool) {
     tracing::warn!("the update didn't install");
     if !attempt::should_tell(&core_host::host().data_dir) {
         return;
     }
-    after_start(
-        shown,
-        tr!("Updater", "The update didn't install"),
-        tr!("Updater", "NectarLink is still on the version you had. Try again from Settings."),
-    );
+    after_start(shown, tr!("Updater", "The update didn't install"), stopped_text(why_stopped(&update_log())));
+}
+
+/// What `update.log` says, empty without one.
+pub(super) fn update_log() -> String {
+    let log = std::env::current_exe().ok().and_then(|exe| exe.parent().map(|dir| dir.join("update.log")));
+    let log = log.and_then(|path| std::fs::read(path).ok()).unwrap_or_default();
+    String::from_utf8_lossy(&log).into_owned()
+}
+
+/// Why an update didn't install, for the user.
+pub(super) fn stopped_text(why: Option<Stopped>) -> String {
+    match why {
+        Some(Stopped::NoSpace) => tr!(
+            "Updater",
+            "There isn't enough free space on your drive. Free some up, then try again from Settings."
+        ),
+        Some(Stopped::InUse) => tr!(
+            "Updater",
+            "Another program was using NectarLink's files. Restart your PC, then try again from Settings."
+        ),
+        None => tr!("Updater", "NectarLink is still on the version you had. Try again from Settings."),
+    }
 }
 
 fn after_start(shown: bool, title: String, body: String) {
-    std::thread::spawn(move || {
+    nectarlink_core::threads::spawn("update-said", move || {
         // Once the window exists.
         std::thread::sleep(Duration::from_millis(1500));
         if shown {

@@ -104,6 +104,12 @@ for f in /usr/bin/nectarlink /usr/lib/systemd/user/nectarlink-node.service /usr/
     test -f "${WORK}/deb-content${f}"
     grep -qx "${f}" "${WORK}/rpm-content"
 done
+# The rule that lets the phone type and point, in both, and the same as install.sh writes for the tarball.
+for f in /usr/lib/udev/rules.d/70-nectarlink-uinput.rules /usr/lib/modules-load.d/nectarlink-uinput.conf; do
+    test -s "${WORK}/deb-content${f}"
+    grep -qx "${f}" "${WORK}/rpm-content"
+done
+grep -qF "'$(grep '^KERNEL' "${SCRIPT_DIR}/70-nectarlink-uinput.rules")'" "${SCRIPT_DIR}/install.sh"
 tar -tzf "${DIST}/Nectarlink-9.9.9-linux-$(uname -m).tar.gz" > "${WORK}/tar-content"
 grep -q '^Nectarlink-9.9.9-linux-[^/]*/nectarlink_pt_BR.qm$' "${WORK}/tar-content"
 grep -q '^Nectarlink-9.9.9-linux-[^/]*/THIRD-PARTY-NOTICES.txt$' "${WORK}/tar-content"
@@ -152,6 +158,13 @@ if [ "${1:-}" = "LONG_BIT" ] && [ -n "${FAKE_LONG_BIT:-}" ]; then echo "${FAKE_L
 exec /usr/bin/getconf "$@"
 STANDIN
 chmod +x "${DIST_ARM}/bin/uname" "${DIST_ARM}/bin/getconf"
+# An older release beside this one, to go back to.
+DIST_BOTH="${WORK}/dist-both"
+mkdir -p "${DIST_BOTH}"
+cp "${DIST}"/*.deb "${DIST}"/*.rpm "${SCRIPT_DIR}/install.sh" "${DIST_BOTH}/"
+VERSION=9.9.8 OUT_DIR="${DIST_BOTH}" "${SCRIPT_DIR}/build-deb.sh" >/dev/null
+VERSION=9.9.8 OUT_DIR="${DIST_BOTH}" "${SCRIPT_DIR}/build-rpm.sh" >/dev/null
+(cd "${DIST_BOTH}" && sha256sum ./*.deb ./*.rpm | sed 's| \./| |' > SHA256SUMS.txt)
 chmod -R a+rX "${WORK}"
 
 check() {
@@ -171,18 +184,136 @@ check() {
 ROOT_ROUND_TRIP='
     sh /dist/install.sh
     nectarlink-desktop --version >/dev/null
-    test -f /etc/udev/rules.d/70-nectarlink-uinput.rules
+    test -f /usr/lib/udev/rules.d/70-nectarlink-uinput.rules || test -f /etc/udev/rules.d/70-nectarlink-uinput.rules
     sh /dist/install.sh --uninstall
     hash -r
     if command -v nectarlink-desktop; then
         echo "nectarlink-desktop is still installed" >&2
         exit 1
     fi
-    ! test -e /etc/udev/rules.d/70-nectarlink-uinput.rules'
+    test ! -e /etc/udev/rules.d/70-nectarlink-uinput.rules
+    test ! -e /usr/lib/udev/rules.d/70-nectarlink-uinput.rules'
 
 check deb docker.io/library/ubuntu:24.04 "${ROOT_ROUND_TRIP}"
 check rpm registry.fedoraproject.org/fedora:40 "${ROOT_ROUND_TRIP}"
 check tarball docker.io/library/archlinux:latest "${ROOT_ROUND_TRIP}"
+# --version puts an older release in a newer one's place.
+# shellcheck disable=SC2016
+check older-deb docker.io/library/ubuntu:24.04 '
+    sh /dist/install.sh --no-extras --version 9.9.9
+    test "$(dpkg-query -W -f "\${Version}" nectarlink)" = 9.9.9
+    sh /dist/install.sh --no-extras --version 9.9.8
+    test "$(dpkg-query -W -f "\${Version}" nectarlink)" = 9.9.8' "${DIST_BOTH}"
+# shellcheck disable=SC2016
+OLDER_RPM='
+    sh /dist/install.sh --no-extras --version 9.9.9
+    test "$(rpm -q --queryformat "%{VERSION}" nectarlink)" = 9.9.9
+    sh /dist/install.sh --no-extras --version 9.9.8
+    test "$(rpm -q --queryformat "%{VERSION}" nectarlink)" = 9.9.8'
+check older-rpm registry.fedoraproject.org/fedora:40 "${OLDER_RPM}" "${DIST_BOTH}"
+check older-zypper registry.opensuse.org/opensuse/tumbleweed:latest "${OLDER_RPM}" "${DIST_BOTH}"
+# The firewall: open for the ports the app really has, and closed again after.
+cat > "${DIST}/ufw" <<'STANDIN'
+#!/bin/sh
+# Keeps its rules in a file, as "<port>/<protocol> ALLOW <network>".
+rules=/tmp/ufw-rules
+touch "$rules"
+case "$1" in
+    status) echo "Status: active"; cat "$rules" ;;
+    allow) echo "$7/$9 ALLOW $3" >> "$rules" ;;
+    delete) grep -vxF "$8/${10} ALLOW $4" "$rules" > "$rules.new"; mv "$rules.new" "$rules" ;;
+esac
+STANDIN
+chmod 755 "${DIST}/ufw"
+# shellcheck disable=SC2016
+check firewall docker.io/library/ubuntu:24.04 '
+    cp /dist/ufw /usr/sbin/ufw
+    share=/root/.local/share/Nectarlink
+    mkdir -p "$share"
+    echo "51234 51235" > "$share/port"
+    echo "22/tcp ALLOW Anywhere" > /tmp/ufw-rules
+    sh /dist/install.sh
+    cat /tmp/ufw-rules
+    grep -qxF "51234/udp ALLOW 192.168.0.0/16" /tmp/ufw-rules
+    grep -qxF "51235/udp ALLOW fe80::/10" /tmp/ufw-rules
+    if grep -E "^(7718/|51235/.* 1)" /tmp/ufw-rules; then
+        echo "install.sh opened a port nothing uses" >&2
+        exit 1
+    fi
+    # What Connection Doctor opened at another time.
+    ufw allow from 10.0.0.0/8 to any port 40000 proto udp
+    echo "earlier 40000" >> "$share/firewall_verified"
+    sh /dist/install.sh --uninstall
+    test "$(cat /tmp/ufw-rules)" = "22/tcp ALLOW Anywhere"'
+# With firewalld, in the zone of the network in use, and out of every zone after.
+cat > "${DIST}/firewall-cmd" <<'STANDIN'
+#!/bin/sh
+# Keeps the rules in a file, as "<zone> <rule>": for good and for now are one.
+rules=/tmp/firewalld-rules
+touch "$rules"
+zone=public
+for arg in "$@"; do
+    case "$arg" in
+        --zone=*) zone="${arg#--zone=}" ;;
+        --state) echo running ;;
+        --get-default-zone) echo public ;;
+        --get-zones) echo "home public work" ;;
+        --get-zone-of-interface=eth0) echo home ;;
+        --get-zone-of-interface=*) exit 2 ;;
+        --list-rich-rules) sed -n "s/^${zone} //p" "$rules" ;;
+        --add-rich-rule=*)
+            rule="${zone} ${arg#--add-rich-rule=}"
+            grep -qxF "$rule" "$rules" || echo "$rule" >> "$rules"
+            ;;
+        --remove-rich-rule=*)
+            grep -vxF "${zone} ${arg#--remove-rich-rule=}" "$rules" > "$rules.new"
+            mv "$rules.new" "$rules"
+            ;;
+    esac
+done
+STANDIN
+cat > "${DIST}/ip" <<'STANDIN'
+#!/bin/sh
+echo "default via 192.168.1.1 dev eth0 proto dhcp metric 100"
+STANDIN
+chmod 755 "${DIST}/firewall-cmd" "${DIST}/ip"
+# shellcheck disable=SC2016
+check firewalld docker.io/library/ubuntu:24.04 '
+    mkdir /standins && cp /dist/firewall-cmd /dist/ip /standins/
+    export PATH="/standins:$PATH"
+    theirs="work rule service name=\"ssh\" accept"
+    echo "$theirs" > /tmp/firewalld-rules
+    sh /dist/install.sh
+    cat /tmp/firewalld-rules
+    grep -F "home rule" /tmp/firewalld-rules | grep -F "port=\"7718\" protocol=\"udp\" accept"
+    if grep "^public" /tmp/firewalld-rules; then
+        echo "install.sh opened a zone that is not in use" >&2
+        exit 1
+    fi
+    # From before the network was moved to another zone.
+    firewall-cmd --add-rich-rule="rule family=\"ipv4\" source address=\"10.0.0.0/8\" port port=\"7718\" protocol=\"udp\" accept"
+    sh /dist/install.sh --uninstall
+    test "$(cat /tmp/firewalld-rules)" = "$theirs"'
+# An update opens the port in use where the firewall was opened for another one,
+# and leaves one alone that was closed again.
+# shellcheck disable=SC2016
+check firewall-update docker.io/library/ubuntu:24.04 '
+    apt-get update -qq
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends /dist/*.deb >/dev/null
+    cp /dist/ufw /usr/sbin/ufw
+    useradd -m user
+    share=/home/user/.local/share/Nectarlink
+    su user -c "mkdir -p $share && printf \"7718\n53317\n\" > $share/firewall_verified && echo 51234 > $share/port"
+    echo "7718/udp ALLOW 10.0.0.0/8" > /tmp/ufw-rules
+    export SUDO_UID="$(id -u user)"
+    dpkg -i /dist/*.deb
+    grep -qxF "51234/udp ALLOW 10.0.0.0/8" /tmp/ufw-rules
+    grep -qx 51234 "$share/firewall_verified"
+    grep -qx "earlier 53317" "$share/firewall_verified"
+    : > /tmp/ufw-rules
+    su user -c "echo 51236 > $share/port"
+    dpkg -i /dist/*.deb
+    test ! -s /tmp/ufw-rules'
 # The container's shell expands these.
 # shellcheck disable=SC2016
 check home-folder docker.io/library/ubuntu:24.04 '

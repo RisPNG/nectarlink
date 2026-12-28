@@ -150,6 +150,8 @@ object InputServer {
     private val watchdogTracker = AppWatchdog.Tracker()
     private var watchdogThread: Thread? = null
     private var watchdogGeneration = 0L
+    /** The last use of Android's Stop button the watchdog heeded: an older exit never counts twice. */
+    @Volatile private var heededStop: String? = null
     @Volatile private var displayTurnedOff = false
     /** How the phone's screen went dark, while it is ([ScreenDark]); it comes back on the same way. */
     @Volatile private var darkWay: ScreenDark.Way? = null
@@ -349,13 +351,12 @@ object InputServer {
     // Rotate from the PC (#473): held while mirrored, then put back.
     private const val AUTO_ROTATE_PREFIX = "settings put system accelerometer_rotation "
     private const val ROTATION_PREFIX = "settings put system user_rotation "
-    private const val UNINSTALL_PREFIX = "pm uninstall "
 
     /**
      * Whether the app may run [cmd] through the helper: one of [allowedCommands],
      * a screen brightness, a ring, notification or alarm volume ([volumeCommand]), the screen's
-     * rotation, NectarLink's own notification access off and on ([listenerReconnectCommand]), or
-     * uninstalling another app (a PC asked, D349), never NectarLink itself.
+     * rotation, or NectarLink's own notification access off and on ([listenerReconnectCommand]).
+     * Apps are uninstalled through [manageAnswer] only, which names the user.
      */
     internal fun isAllowedCommand(cmd: String): Boolean {
         if (cmd in allowedCommands) return true
@@ -370,11 +371,6 @@ object InputServer {
         }
         if (cmd.startsWith(ROTATION_PREFIX)) {
             return cmd.removePrefix(ROTATION_PREFIX) in setOf("0", "1", "2", "3")
-        }
-        // The Play build uninstalls through Android's own dialog on the phone, never the shell.
-        if (cmd.startsWith(UNINSTALL_PREFIX) && !app.nectarlink.android.BuildConfig.PLAY) {
-            val pkg = cmd.removePrefix(UNINSTALL_PREFIX)
-            return app.nectarlink.services.client.NectarlinkServiceContract.isAllowedUninstallPackage(pkg)
         }
         return false
     }
@@ -452,14 +448,19 @@ object InputServer {
     }
 
     /**
-     * The commands that mark a conversation's received texts read: allow the
-     * write, make it, put the app-op back to the mode it had (`previousMode`,
+     * The commands that mark a conversation's received texts and picture messages
+     * (every text in a group is one) read: allow the write, make it, put the app-op back to the mode it had (`previousMode`,
      * from [parseAppOpMode]).
      */
     internal fun smsReadCommands(thread: Long, previousMode: String): List<Array<String>> = listOf(
         arrayOf("appops", "set", "com.android.shell", "WRITE_SMS", "allow"),
         arrayOf(
             "content", "update", "--uri", "content://sms/inbox",
+            "--bind", "read:i:1", "--bind", "seen:i:1",
+            "--where", "thread_id=$thread AND read=0",
+        ),
+        arrayOf(
+            "content", "update", "--uri", "content://mms/inbox",
             "--bind", "read:i:1", "--bind", "seen:i:1",
             "--where", "thread_id=$thread AND read=0",
         ),
@@ -1517,13 +1518,22 @@ object InputServer {
             } else {
                 false
             }
+            // Also while a process runs: Android starts one again for the notification listener. With
+            // its service up too, the user has opened it since.
+            val stopExit = if (apkExists && !serviceRunning) {
+                runForResult(AppWatchdog.dumpsysExitInfoCommand(PKG), maxChars = WATCHDOG_DUMP_CHARS)
+                    ?.let { AppWatchdog.stopButtonExit(it.second, PKG) }
+                    ?.takeIf { it != heededStop }
+            } else {
+                null
+            }
             val (decision, nextDelay) = synchronized(watchdogLock) {
                 if (watchdogGeneration != gen) return
                 val decided = watchdogTracker.decide(
                     armed = watchdogArmed,
                     appConnected = controlOut != null,
                     apkExists = apkExists,
-                    forceStopped = forceStopped,
+                    forceStopped = forceStopped || stopExit != null,
                     processRunning = processRunning,
                     serviceRunning = serviceRunning,
                 )
@@ -1533,6 +1543,10 @@ object InputServer {
             when (decision) {
                 AppWatchdog.Decision.STOP -> {
                     if (forceStopped) System.err.println("watchdog: $PKG was force-stopped; leaving it off")
+                    if (stopExit != null) {
+                        heededStop = stopExit
+                        System.err.println("watchdog: $PKG was stopped in Android's active apps; leaving it off")
+                    }
                     return
                 }
                 AppWatchdog.Decision.WAIT_ALIVE -> {

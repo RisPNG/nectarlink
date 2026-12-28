@@ -221,6 +221,14 @@ pub(crate) fn queue_reason(reason: &str) -> String {
         }
         "Cannot read source files" => tr!("Transfers", "Couldn't read the files"),
         "Failed to send" => tr!("Transfers", "Couldn't send"),
+        "Has to be shared again" => {
+            tr!("Transfers", "NectarLink was closed before this was sent. Send it again.")
+        }
+        "Not enough storage space here to send it later" => {
+            tr!("Transfers", "There's no space on this PC to keep a copy for later. Send it again.")
+        }
+        "Transfer failed after 5 attempts" => tr!("Transfers", "The transfer didn't go through."),
+        "a file got shorter while sending" => tr!("Transfers", "Couldn't read the files"),
         // A queued link that went out but got no answer: it may not have opened.
         "Sent, but the device didn't answer" => tr!("Errors", "The device didn't answer in time."),
         "Expired (camera requests expire after 2 minutes)" => {
@@ -228,6 +236,10 @@ pub(crate) fn queue_reason(reason: &str) -> String {
         }
         "Expired (waited more than 24 hours)" => tr!("Transfers", "Expired (waited more than 24 hours)"),
         "Expired (waited more than 7 days)" => tr!("Transfers", "Expired (waited more than 7 days)"),
+        _ if reason.starts_with("can't read a file: ") => tr!("Transfers", "Couldn't read the files"),
+        _ if reason.starts_with("can't read the send queue: ") => {
+            tr!("Transfers", "The transfer didn't go through.")
+        }
         _ => reason.to_owned(),
     }
 }
@@ -585,9 +597,27 @@ fn request_note(device: &str, folder: &str) -> String {
     }
 }
 
+/// LocalSend requests a notification asks about, by the transfer's ID.
+static ASKING: std::sync::Mutex<std::collections::BTreeSet<String>> =
+    std::sync::Mutex::new(std::collections::BTreeSet::new());
+
+/// Notes whether `id` waits for an answer now. `true` if it did and doesn't any
+/// more: its notification has nothing left to ask.
+fn answered(id: &str, waits: bool) -> bool {
+    let mut asking = ASKING.lock().unwrap_or_else(|e| e.into_inner());
+    if waits {
+        asking.insert(id.to_owned());
+        return false;
+    }
+    asking.remove(id)
+}
+
 /// A Windows notification when files from a phone or LocalSend peer are requested or saved.
 pub fn on_event(event: &NodeEvent) {
     let NodeEvent::Transfer(t) = event else { return };
+    if answered(&t.id, t.state == TransferState::Requested) {
+        toast::remove(TOAST_GROUP, &format!("req:{}", t.id));
+    }
     // Photos the user asked to open or copy say nothing about being saved.
     if t.direction != Direction::Incoming || crate::photos::handles(&t.id) || crate::photo_backup::claims(t) {
         return;
@@ -683,6 +713,14 @@ pub fn on_event(event: &NodeEvent) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_request_that_ended_takes_its_notification_away_once() {
+        assert!(!answered("ls_never-asked", false));
+        assert!(!answered("ls_asks", true));
+        assert!(answered("ls_asks", false), "accepted, declined or given up");
+        assert!(!answered("ls_asks", false), "its progress has nothing to take away");
+    }
 
     #[test]
     fn only_a_picker_that_never_opened_is_told() {
@@ -804,5 +842,14 @@ mod tests {
     #[test]
     fn a_link_sent_without_an_answer_reads_as_no_answer() {
         assert_eq!(queue_reason("Sent, but the device didn't answer"), "The device didn't answer in time.");
+        for raw in [
+            "Has to be shared again",
+            "Not enough storage space here to send it later",
+            "Transfer failed after 5 attempts",
+            "a file got shorter while sending",
+            "can't read a file: permission denied",
+        ] {
+            assert_ne!(queue_reason(raw), raw);
+        }
     }
 }

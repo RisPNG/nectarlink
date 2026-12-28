@@ -384,11 +384,21 @@ pub fn for_app_windows(device: DeviceId, open: bool) {
     }
 }
 
+/// Turned on here, the phone's sound has to be heard here. Sound that only comes
+/// along with app windows stays muted.
+fn ends_mute(quiet: bool, muted: bool) -> bool {
+    muted && !quiet
+}
+
 /// Asks `device` for sound, or resumes an explicit request after reconnecting.
 /// `quiet`: for app windows, which work without it, so a phone that can't
 /// share it only says so in the log.
 fn start(device: DeviceId, name: String, quiet: bool, reconnecting: Option<Session>) {
     let Some(node) = core_host::node() else { return };
+    // The mute of a mirror window may be long forgotten, and nothing on Home ends it.
+    if reconnecting.is_none() && ends_mute(quiet, crate::mirror::muted()) {
+        crate::mirror::set_muted(false);
+    }
     let (session, previous, audio_routes) = {
         let mut active = ACTIVE.lock().unwrap_or_else(|e| e.into_inner());
         if reconnecting.is_some() && *active != reconnecting {
@@ -516,9 +526,14 @@ fn start(device: DeviceId, name: String, quiet: bool, reconnecting: Option<Sessi
     });
 }
 
-/// The phone's answer to `mirror.start` when it shares no sound and asks
+/// The phone's answer to `mirror.start` when it shares nothing and asks
 /// nobody for it: core's `mirror.rs` sends this when the phone's app said no.
 const COULD_NOT_ASK: &str = "the phone couldn't ask";
+
+/// Whether the phone said it couldn't ask its user to share its sound or screen.
+pub(crate) fn could_not_ask(e: &Error) -> bool {
+    matches!(e, Error::Protocol(reason) if reason.ends_with(COULD_NOT_ASK))
+}
 
 /// What the person is told when `name` didn't start sharing its sound. Only
 /// the phone's own "couldn't ask" says so: a timeout or a dropped link has
@@ -528,7 +543,7 @@ fn start_problem(e: &Error, name: &str) -> String {
         Error::Denied => tr!("PhoneSound", "Mirroring is turned off for this phone."),
         Error::Unsupported => tr!("PhoneSound", "Update NectarLink on %1 to play its sound here.", name),
         Error::Offline | Error::NotPaired => tr!("PhoneSound", "The phone isn't connected."),
-        Error::Protocol(reason) if reason.ends_with(COULD_NOT_ASK) => {
+        e if could_not_ask(e) => {
             tracing::warn!(error = %e, "the phone couldn't ask to share its sound");
             tr!(
                 "PhoneSound",
@@ -955,6 +970,14 @@ mod tests {
         let asked = Session { for_apps: false, ..quiet };
         assert!(!asked.waiting_quietly());
         assert_eq!(state_for(Some(asked), &SECOND), "asking");
+    }
+
+    #[test]
+    fn turning_the_sound_on_ends_an_old_mute() {
+        assert!(ends_mute(false, true));
+        // Coming along with app windows, it stays as their button says.
+        assert!(!ends_mute(true, true));
+        assert!(!ends_mute(false, false));
     }
 
     #[test]

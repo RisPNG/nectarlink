@@ -263,7 +263,7 @@ class AppUpdater internal constructor(
         val available = (_state.value as? State.Available)?.update ?: return
         // Found for another channel than the one picked now: not this one's to install.
         if (!canAutoInstall(availableFor)) return
-        // Android asked about this build already, and the user hasn't said yes: it's theirs to start.
+        // Android asked about this build already and the user hasn't said yes, or didn't install it: it's theirs to start.
         if (prefs.getString(LEFT_TO_USER, null) == available.version) return
         val downloaded = isDownloaded(available)
         if (!downloaded && system.network() != UpdateNetwork.Unmetered) return notifyAvailable(available)
@@ -602,7 +602,7 @@ class AppUpdater internal constructor(
             _state.value = State.Installing(target)
             withContext(Dispatchers.IO) { runCatching { system.commit(apk) } }.onFailure {
                 Log.w(TAG, "couldn't start the install", it)
-                _state.value = State.Failed(target, Reason.Install)
+                installFailed()
             }
         } finally {
             // However it ended, the next one can run.
@@ -906,9 +906,18 @@ class AppUpdater internal constructor(
         manager.notify(UPDATED_ID, notification)
     }
 
-    /** Android didn't install it. */
+    /**
+     * Android didn't install it. An automatic one would fail the same way at every check, with the
+     * whole APK copied each time: it's the user's to start now, and a notification says it's there.
+     */
     internal fun installFailed() {
-        _state.update { s -> State.Failed((s as? State.Installing)?.update, Reason.Install) }
+        val update = (_state.value as? State.Installing)?.update
+        _state.value = State.Failed(update, Reason.Install)
+        if (update == null || !prefs.getBoolean(LAST_AUTOMATIC, false)) return
+        leaveToUser(update)
+        // Also when it was said before: installing took that notification away.
+        cancelAvailableNotification(clearRemembered = true)
+        notifyAvailable(update)
     }
 
     internal fun installCancelled() {
@@ -955,7 +964,7 @@ class AppUpdater internal constructor(
         private const val LAST_TRY = "lastTry"
         private const val LAST_FOLLOW_UP = "lastFollowUp"
 
-        /** The version Android asked the user about, or that they said no to. */
+        /** The version Android asked the user about, that they said no to, or that Android didn't install by itself. */
         private const val LEFT_TO_USER = "leftToUser"
         private const val AUTO_INSTALL = "autoInstall"
         private const val AUTO_CHECK = "autoCheck"

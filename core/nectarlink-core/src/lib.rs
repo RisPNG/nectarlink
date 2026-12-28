@@ -109,11 +109,11 @@ pub use calls::CallCommand;
 pub use clip_kind::{
     ClipKind, ClipSuggestion, classify_clip, maps_web_url, percent_encode, tracking_search_url,
 };
-pub use clipboard::same_picture;
+pub use clipboard::{Copied, same_picture};
 pub use clipboard_history::{
     ClipboardHistoryEntry, ClipboardItemKind, MAX_CLIPBOARD_AGE_SECS, MAX_CLIPBOARD_HISTORY,
 };
-pub use config::{Congestion, NodeConfig, NoopPlatform, Platform, TransportTuning};
+pub use config::{Congestion, DEFAULT_PORT, NodeConfig, NoopPlatform, Platform, TransportTuning};
 pub use data_key::{DataKey, KEY_STORE_FILES, reseal_file};
 pub use deck::{
     COMMANDS_TOGGLE as DECK_COMMANDS_TOGGLE, DECK_ACTIONS, DeckAction, DeckConfig, DeckLayout, DeckPage,
@@ -172,8 +172,9 @@ pub use nectarlink_protocol::{
         PointerAt, PointerEdge, PointerMove, PointerScreen, PowerLevel, ScreenCorners, ScreenRect,
         ScreenShape, SmsAttachment, SmsMessage, SmsPart, SmsThread, StorageChanged, StorageDelete,
         StorageEntries, StorageEntry, StorageList, StorageMkdir, StorageRead, StorageReadMeta, StorageRename,
-        StorageThumb, StorageThumbData, StorageWriteAccept, StorageWriteDone, StorageWriteOffer, TaskNotify,
-        TouchAction, WatchFile, WebcamConfig, WebcamPicture, WebcamStart, app_key, app_manage,
+        StorageThumb, StorageThumbData, StorageVersion, StorageWriteAccept, StorageWriteDone,
+        StorageWriteOffer, TaskNotify, TouchAction, WatchFile, WebcamConfig, WebcamPicture, WebcamStart,
+        app_key, app_manage,
         calls::{
             AUDIO as CALLS_AUDIO, AUDIO_APP as CALLS_AUDIO_APP, AUDIO_RATE as CALLS_AUDIO_RATE,
             AUDIO_TEST as CALLS_AUDIO_TEST, CONTROL as CALLS_CONTROL, DIAL as CALLS_DIAL,
@@ -253,7 +254,8 @@ pub use nectarlink_protocol::{
 };
 pub use node::{DataRetentionCounts, Node, PeerDiagnostics, PeerPermissions};
 pub use notifications::{
-    CHAT_ID as NOTIFY_CHAT_ID, NotificationError, SAME_PICTURES as NOTIFY_SAME_PICTURES, SHOW as NOTIFY_SHOW,
+    CHAT_ID as NOTIFY_CHAT_ID, NotificationError, NotificationShown, SAME_PICTURES as NOTIFY_SAME_PICTURES,
+    SHOW as NOTIFY_SHOW,
 };
 pub use palette::{
     ACHROMATIC_SEED_RGB, MAX_SAMPLE_SIDE, Palette as ThemePaletteMap, RolePalette, ThemeScheme,
@@ -286,7 +288,7 @@ pub use store::{
     CHAT_RETENTION_SECS, ChatMessageRecord, ChatThreadRecord, MAX_CHAT_MESSAGES_PER_THREAD,
     MAX_CHAT_THREADS_PER_PEER, MAX_QUEUE_ACTIVE_BYTES, MAX_QUEUE_ACTIVE_ITEMS,
     MAX_QUEUE_CLIPBOARD_IMAGE_BYTES, OfflineClipboardExpiry, QueueItem, QueueKind, QueuePayload, QueueStatus,
-    QueuedFileSpec, chat_thread_id, file_mtime_ms,
+    QueuedFileSpec, RestoredStorage, file_mtime_ms,
 };
 pub use timeline::{
     DEFAULT_TIMELINE_MAX_DAYS, DEFAULT_TIMELINE_MAX_ENTRIES, DEFAULT_TIMELINE_PAGE_LIMIT, FileDetail,

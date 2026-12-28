@@ -597,6 +597,7 @@ fn save_cleared(dir: &Path) {
 pub fn start(dir: PathBuf) {
     save_cleared_on_change(dir.clone());
     let copies = dir.clone();
+    crate::messages::prune_files();
     let pruner = std::thread::Builder::new().name("prune-history".into()).spawn(move || {
         loop {
             remove_old_copies(&copies);
@@ -963,7 +964,7 @@ mod tests {
     #[test]
     fn apps_get_the_icons_an_earlier_run_kept() {
         let dir = tempfile::tempdir().unwrap();
-        let png = b"\x89PNG\r\n\x1a\nicon";
+        let png = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x08\0\0\0\x08icon";
         let kept = crate::icons::save(dir.path(), "com.chat", png).unwrap();
         crate::icons::save(dir.path(), "com.removed", png).unwrap();
         let mut state = AppState::default();

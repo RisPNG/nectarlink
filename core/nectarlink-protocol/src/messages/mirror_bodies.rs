@@ -860,7 +860,8 @@ impl MirrorConfig {
     }
 
     pub fn from_cbor(bytes: &[u8]) -> Result<MirrorConfig, crate::ProtocolError> {
-        ciborium::from_reader(bytes).map_err(|e| crate::ProtocolError::BadMessage(e.to_string()))
+        ciborium::from_reader(bytes)
+            .map_err(|e| crate::ProtocolError::BadMessage(crate::error::decoding_error(&e)))
     }
 
     /// A format this version can show: H.264, H.265, or AV1, 1-8192 pixels a side.
@@ -918,7 +919,8 @@ impl MirrorAudioConfig {
     }
 
     pub fn from_cbor(bytes: &[u8]) -> Result<MirrorAudioConfig, crate::ProtocolError> {
-        ciborium::from_reader(bytes).map_err(|e| crate::ProtocolError::BadMessage(e.to_string()))
+        ciborium::from_reader(bytes)
+            .map_err(|e| crate::ProtocolError::BadMessage(crate::error::decoding_error(&e)))
     }
 
     /// A format this version can play: PCM, 8-96 kHz, mono or stereo.

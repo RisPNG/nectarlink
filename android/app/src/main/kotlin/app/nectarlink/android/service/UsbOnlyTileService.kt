@@ -31,7 +31,14 @@ class UsbOnlyTileService : TileService() {
 
     override fun onClick() {
         super.onClick()
-        (application as NectarlinkApplication).core.setUsbOnly(!Preferences.isUsbOnlyEnabled(this))
+        // It cuts the phone off from PCs that aren't on a cable.
+        if (isLocked) unlockAndRun(::switch) else switch()
+    }
+
+    private fun switch() {
+        val app = application as NectarlinkApplication
+        app.resumeAfterAndroidStop()
+        app.core.setUsbOnly(!Preferences.isUsbOnlyEnabled(this))
     }
 
     private fun render(usbOnly: Boolean) {

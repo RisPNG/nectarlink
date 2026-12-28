@@ -640,7 +640,7 @@ pub(crate) async fn receive_audio(
     let mut recv = tokio::io::BufReader::with_capacity(16 * 1024, recv);
     // Inspect the config before taking over this peer's audio stream. A stale
     // request can finish opening after a new request or after playback stopped.
-    let first = tokio::time::timeout(crate::session::REQUEST_TIMEOUT, read_video_packet(&mut recv)).await;
+    let first = tokio::time::timeout(crate::session::REQUEST_TIMEOUT, read_sound_packet(&mut recv)).await;
     let config = match first {
         Ok(Ok(Some(packet))) if packet.kind == PacketKind::Config => {
             MirrorAudioConfig::from_cbor(&packet.data).ok()
@@ -672,7 +672,7 @@ pub(crate) async fn receive_audio(
             let packet = tokio::select! {
                 biased;
                 _ = stopped.notified() => break ShowEnd::Here,
-                packet = read_video_packet(&mut recv) => packet,
+                packet = read_sound_packet(&mut recv) => packet,
             };
             match packet {
                 Ok(Some(p)) if let Some(routes) = &routes => {

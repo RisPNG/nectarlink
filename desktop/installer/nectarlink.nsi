@@ -18,10 +18,10 @@
 ; NSIS wants) and /ADMINONLY=1 when only administrators can change the
 ; folders above it. Updates go to the folder of the last install. The app's
 ; update task runs it as SYSTEM, and installing runs the old copy to close
-; it, so that only happens where nobody else can swap the files: Program
-; Files, or a folder above which only administrators can change anything.
-; Elsewhere updates ask for permission instead. Folders setup creates
-; outside Program Files are locked like Program Files.
+; it, so that only happens where nobody else can swap the files: the default
+; folder, or one above which only administrators can change anything.
+; Elsewhere updates ask for permission instead. Every other folder, also one
+; below Program Files, is locked like Program Files.
 ;
 ; Installing for everyone lets it allow the app through Windows Firewall:
 ; otherwise Windows asks on first use, and people often say no.
@@ -33,7 +33,7 @@
 ; Defines passed in: VERSION (numbers only, e.g. 0.0.1), BUILD (the file
 ; version's fourth number: a nightly's number, 999 for a release), DISPLAY_VERSION
 ; (e.g. 0.0.1-beta.2), ARCH (x64 or arm64), STAGE (the folder with the app
-; and its Qt files), ICON, OUTFILE.
+; and its Qt files), UNPACKED_MB (how much that is), ICON, OUTFILE.
 
 Unicode true
 ManifestDPIAware true
@@ -64,6 +64,14 @@ SetCompressorDictSize 32
 !define TEL_PROGID "NectarLink.Tel"
 !define THUMBPROV_CLSID "{256B36F7-F365-48E4-BF7D-070585F2E415}"
 !define SYNC_ROOT_MANAGER_KEY "SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\SyncRootManager"
+; Unlock with phone's sign-in part, and the camera in both its forms
+; (desktop/credprov/src/wire.rs, desktop/app/src/win/vcam.rs, desktop/vcam/src/directshow.rs).
+!define CREDENTIAL_PROVIDERS_KEY "SOFTWARE\Microsoft\Windows\CurrentVersion\Authentication\Credential Providers"
+!define UNLOCK_CLSID "{BC7B4BCF-B24C-4C5B-9E55-CB09E19A8799}"
+!define CAMERA_SOURCES_KEY "SOFTWARE\Microsoft\Windows Media Foundation\Platform\FrameServer\Sources"
+!define CAMERA_CLSID "{8E6C3B74-5D4A-4B9E-9A12-7C8F1E2D3A40}"
+!define VIDEO_INPUT_CATEGORY "{860BB310-5D01-11D0-BD3B-00A0C911CE86}"
+!define DIRECTSHOW_CLSID "{483A6120-0ACE-461F-934A-7B0B625AD889}"
 !define EVENT_LOG_KEY "SYSTEM\CurrentControlSet\Services\EventLog\Application\NectarLink Unlock"
 
 Name "${DISPLAY}"
@@ -88,8 +96,10 @@ VIAddVersionKey "ProductVersion" "${DISPLAY_VERSION}"
 
 ; 1: show NectarLink's own setup window. 0: install now (/S).
 Var Interactive
-; Where each step is written, for the setup window (/PROGRESS=<file>).
+; Where each step is written, for the setup window (/PROGRESS=<file>): the
+; path, and the open file.
 Var ProgressFile
+Var Progress
 Var AppDir
 ; Where an earlier copy was installed, if there is one.
 Var PreviousDir
@@ -101,18 +111,56 @@ Var AdminOnly
 Var CustomFolder
 ; 1 when the last setup couldn't do that and this one has to.
 Var Renew
+; 1 once nobody else can have put anything in $INSTDIR, a link in place of
+; update.log say.
+Var DirChecked
+; 1 when a running copy was asked to quit (SignalCopies).
+Var HeardAsk
+; update.busy, open while files are swapped (finish-update.cmd).
+Var Busy
+; setup.busy, open so no second setup starts (0: not taken).
+Var SetupLock
 
 !macro Progress line
+  ${If} $Progress != ""
+    FileSeek $Progress 0 END
+    FileWrite $Progress "${line}$\r$\n"
+  ${EndIf}
+!macroend
+
+; Opens /PROGRESS's file, which the setup window made: never a new one, and
+; only one that starts with the window's own line (setup.rs, PROGRESS_MARK).
+; It stays open, so it's the same file to the end.
+!define PROGRESS_MARK "nectarlink progress"
+!macro OpenProgress
+  StrCpy $Progress ""
   ${If} $ProgressFile != ""
-    FileOpen $9 $ProgressFile a
-    FileSeek $9 0 END
-    FileWrite $9 "${line}$\r$\n"
-    FileClose $9
+    StrCpy $3 $ProgressFile
+    ; To read and write, shared with everyone, OPEN_EXISTING, and
+    ; SECURITY_SQOS_PRESENT (anonymous).
+    System::Call 'kernel32::CreateFileW(w r3, i 0xC0000000, i 7, p 0, i 3, i 0x00100000, p 0) p .r9'
+    ${If} $9 != -1
+      FileRead $9 $4 64
+      ${If} $4 == "${PROGRESS_MARK}$\n"
+      ${OrIf} $4 == "${PROGRESS_MARK}$\r$\n"
+        StrCpy $Progress $9
+      ${Else}
+        System::Call 'kernel32::CloseHandle(p r9)'
+      ${EndIf}
+    ${EndIf}
   ${EndIf}
 !macroend
 
 !define INSTALL_FOLDER_ERROR "Setup couldn't make that folder safe for NectarLink. Choose another folder."
 !define FILES_ERROR "Some of NectarLink's files are in use. Restart your PC and try again."
+!define RUNNING_ERROR "Setup is already running. Wait until it's done."
+!define UNPACK_ERROR "Setup couldn't unpack NectarLink's files. Check the drive and try again."
+; What setup needs beside the files themselves, in MB: the last bits of a
+; drive are never all to be had.
+!define SPARE_MB 50
+; With $R2 to $R4 as CheckSpace leaves them.
+!define SPACE_ERROR "NectarLink needs $R2 MB of free space on drive $R3, which has $R4 MB. Free up some space and try again."
+!define FINISH_TASK "Nectarlink Finish Update"
 !define UNINSTALL_FOLDER_ERROR "Couldn't uninstall NectarLink. Check the installation folder and its permissions."
 
 ; Makes $INSTDIR the full path Windows itself opens (GetFullPathNameW), so
@@ -184,6 +232,40 @@ Var Renew
   System::Call 'kernel32::SetEnvironmentVariableW(w "${name}", p 0)'
 !macroend
 
+; $R3: the drive, "C:". $R2: the MB it needs. Leaves what it has in $R4, and
+; sets the error flag when that isn't enough. A drive that doesn't say passes.
+Function CheckDriveSpace
+  ClearErrors
+  ${DriveSpace} "$R3\" "/D=F /S=M" $R4
+  ${If} ${Errors}
+    Return
+  ${EndIf}
+  ${If} $R4 < $R2
+    SetErrors
+  ${EndIf}
+FunctionEnd
+
+; Whether there's room, before anything is closed or changed: for the new
+; files on the drive of $INSTDIR, beside the old ones, and for the same again
+; where setup unpacks itself first ($TEMP). Sets the error flag when there
+; isn't, with $R2 to $R4 as CheckDriveSpace leaves them.
+Function CheckSpace
+  ${GetRoot} "$INSTDIR" $R1
+  ${GetRoot} "$TEMP" $R3
+  IntOp $R2 ${UNPACKED_MB} + ${SPARE_MB}
+  ${If} $R1 == $R3
+    IntOp $R2 $R2 + ${UNPACKED_MB}
+  ${Else}
+    Call CheckDriveSpace
+    ${If} ${Errors}
+      SetErrors
+      Return
+    ${EndIf}
+    StrCpy $R3 $R1
+  ${EndIf}
+  Call CheckDriveSpace
+FunctionEnd
+
 Function .onInit
   !insertmacro ArchCheck
   SetRegView 64
@@ -194,6 +276,7 @@ Function .onInit
   ${If} ${Errors}
     StrCpy $ProgressFile ""
   ${EndIf}
+  !insertmacro OpenProgress
 
   ${If} ${Silent}
     StrCpy $Interactive 0
@@ -201,9 +284,13 @@ Function .onInit
     ; can't say, as it reads the 32-bit registry before SetRegView.
     ${If} $INSTDIR == "$PROGRAMFILES64\${APP}"
       ReadRegStr $0 HKLM "Software\${APP}" "InstallDir"
+      ; An update that was cut off can have left the folder without the app.
+      ReadRegDWORD $1 HKLM "Software\${APP}" "Updating"
       ${If} $0 != ""
-      ${AndIf} ${FileExists} "$0\${EXE}"
-        StrCpy $INSTDIR $0
+        ${If} $1 == 1
+        ${OrIf} ${FileExists} "$0\${EXE}"
+          StrCpy $INSTDIR $0
+        ${EndIf}
       ${EndIf}
     ${EndIf}
     !insertmacro FullInstallPath "${INSTALL_FOLDER_ERROR}"
@@ -220,6 +307,15 @@ Function .onInit
     !insertmacro PlainEnvironment
   ${Else}
     StrCpy $Interactive 1
+    ; This copy and the app it unpacks for its window both go to $TEMP.
+    ${GetRoot} "$TEMP" $R3
+    IntOp $R2 ${UNPACKED_MB} * 2
+    IntOp $R2 $R2 + ${SPARE_MB}
+    Call CheckDriveSpace
+    ${If} ${Errors}
+      MessageBox MB_ICONSTOP "${SPACE_ERROR}"
+      Abort
+    ${EndIf}
     ; No NSIS window: the window is NectarLink's own.
     SetSilent silent
   ${EndIf}
@@ -235,15 +331,11 @@ Function un.onInit
   ${If} ${Errors}
     StrCpy $ProgressFile ""
   ${EndIf}
+  !insertmacro OpenProgress
   ; _?= sets $INSTDIR as it's given.
   !insertmacro FullInstallPath "${UNINSTALL_FOLDER_ERROR}"
   StrCpy $AdminOnly 0
-  StrLen $0 "$PROGRAMFILES64\"
-  StrCpy $1 "$INSTDIR" $0
-  StrLen $0 "$PROGRAMFILES\"
-  StrCpy $2 "$INSTDIR" $0
-  ${If} $1 == "$PROGRAMFILES64\"
-  ${OrIf} $2 == "$PROGRAMFILES\"
+  ${If} $INSTDIR == "$PROGRAMFILES64\${APP}"
     StrCpy $AdminOnly 1
   ${Else}
     StrCpy $CustomFolder 1
@@ -258,31 +350,49 @@ Function un.onInit
   ${EndIf}
 FunctionEnd
 
-; Asks a running copy to quit (it closes its connections cleanly), and waits
-; for it, so its files can be replaced or removed. The setup and uninstall
-; windows run under other names, so they're left alone.
-!macro QuitRunningApp
-  ; Only where nobody else can have replaced it: this runs with
-  ; administrator rights.
-  ${If} $AdminOnly == 1
-  ${AndIf} ${FileExists} "$INSTDIR\${EXE}"
-    ExecWait '"$INSTDIR\${EXE}" --quit'
-  ${EndIf}
+; Asks every running copy, also in other signed-in accounts, to make way: it
+; saves, closes its connections and quits, and for an Update comes back by
+; itself (desktop/app/src/win/setup_asks.rs, which has the same number of
+; events). $HeardAsk: 1 when one was there to hear it.
+!macro SignalCopies KIND
+  StrCpy $HeardAsk 0
+  StrCpy $R1 0
+  ${DoWhile} $R1 < 32
+    ; EVENT_MODIFY_STATE.
+    System::Call 'kernel32::OpenEventW(i 2, i 0, w "Global\NectarLink.${KIND}.$R1") p .R2'
+    ${If} $R2 != 0
+      System::Call 'kernel32::SetEvent(p R2)'
+      System::Call 'kernel32::CloseHandle(p R2)'
+      StrCpy $HeardAsk 1
+    ${EndIf}
+    IntOp $R1 $R1 + 1
+  ${Loop}
+!macroend
+
+; Has the running copies quit, for KIND (Update or Quit), and waits for them,
+; so the files can be replaced or removed. The setup and uninstall windows run
+; under other names, so they're left alone.
+!macro QuitRunningApp KIND
+  !insertmacro SignalCopies "${KIND}"
   !insertmacro WaitForApp
 !macroend
 
 ; Waits for every copy of the app to close, by image name, and ends any
-; still open after five seconds.
+; still open after 5 seconds, or 15 when one was asked: quitting takes up to 10.
 !macro WaitForApp
   StrCpy $R0 0
+  StrCpy $R2 25
+  ${If} $HeardAsk == 1
+    StrCpy $R2 75
+  ${EndIf}
   ${Do}
     nsExec::Exec '"$SYSDIR\cmd.exe" /d /s /c ""$SYSDIR\tasklist.exe" /FI "IMAGENAME eq ${EXE}" /NH | "$SYSDIR\find.exe" /I "${EXE}""'
     Pop $R1
     ${If} $R1 != 0
       ${Break}
     ${EndIf}
-    ${If} $R0 >= 25
-      ; Other users' copies, or one that's stuck.
+    ${If} $R0 >= $R2
+      ; Copies from before 0.1.8, or one that's stuck.
       nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM ${EXE}'
       Sleep 500
       ${Break}
@@ -392,7 +502,7 @@ Function RemoveEmptyInstallDir
   ${EndIf}
 FunctionEnd
 
-; Creates $INSTDIR outside Program Files one folder at a time from the
+; Creates a chosen $INSTDIR one folder at a time from the
 ; first one that exists, each new and locked (CreateLockedFolder) before
 ; going in, so nobody else can put anything on the way. An empty folder
 ; that's already there makes way for a new one. Sets the error flag when it
@@ -472,6 +582,254 @@ Function RenewInstallDir
   ${EndIf}
 FunctionEnd
 
+; Renames $R1 to $R2, waiting up to 20 s in all ($R9 counts the tries) for
+; whatever has it open, such as a virus scanner. Sets the error flag when it
+; can't. A DLL a program has loaded can be renamed, but not a file that's held
+; open, nor a folder with one in it.
+Function RenameWaiting
+  ${Do}
+    ClearErrors
+    Rename "$R1" "$R2"
+    ${IfNot} ${Errors}
+      Return
+    ${EndIf}
+    IntOp $R9 $R9 + 1
+    ${If} $R9 >= 40
+      SetErrors
+      Return
+    ${EndIf}
+    Sleep 500
+  ${Loop}
+FunctionEnd
+
+; Puts $R4 from $INSTDIR\new in its place, and what was there under
+; "$R4.$R7.old". The name goes on the stack, for SwapBack. $R6: 1 when it
+; can't.
+Function SwapOne
+  Push $R4
+  IntOp $R8 $R8 + 1
+  ${If} ${FileExists} "$INSTDIR\$R4"
+    StrCpy $R1 "$INSTDIR\$R4"
+    StrCpy $R2 "$INSTDIR\$R4.$R7.old"
+    Call RenameWaiting
+    ${If} ${Errors}
+      StrCpy $R6 1
+      Return
+    ${EndIf}
+  ${EndIf}
+  StrCpy $R1 "$INSTDIR\new\$R4"
+  StrCpy $R2 "$INSTDIR\$R4"
+  Call RenameWaiting
+  ${If} ${Errors}
+    StrCpy $R6 1
+  ${EndIf}
+FunctionEnd
+
+; Something this version no longer ships goes too: Qt loads every plugin it
+; finds.
+!macro SwapOut NAME
+  ${If} $R6 == 0
+  ${AndIf} ${FileExists} "$INSTDIR\${NAME}"
+  ${AndIfNot} ${FileExists} "$INSTDIR\new\${NAME}"
+    StrCpy $R1 "$INSTDIR\${NAME}"
+    StrCpy $R2 "$INSTDIR\${NAME}.$R7.old"
+    Call RenameWaiting
+    ${If} ${Errors}
+      StrCpy $R6 1
+    ${Else}
+      Push "${NAME}"
+      IntOp $R8 $R8 + 1
+    ${EndIf}
+  ${EndIf}
+!macroend
+
+; A suffix ($R7) no file set aside has yet.
+Function FindSuffix
+  StrCpy $R7 1
+  ${DoWhile} ${FileExists} "$INSTDIR\*.$R7.old"
+    IntOp $R7 $R7 + 1
+  ${Loop}
+FunctionEnd
+
+; Puts everything in $INSTDIR\new in its place, by renaming: no file is ever
+; half written, and until the last one nothing is deleted. The app goes last:
+; it knows its version, so while the old one is there the update is offered
+; again. $R6: 0 when all of it went, else SwapBack undoes it.
+Function SwapIn
+  StrCpy $R6 0
+  StrCpy $R8 0
+  StrCpy $R9 0
+  !insertmacro SwapOut "tls"
+  !insertmacro SwapOut "networkinformation"
+  !insertmacro SwapOut "Qt6Svg.dll"
+  ${DoWhile} $R6 == 0
+    StrCpy $R4 ""
+    ; From the start each time: the folder changes on the way.
+    FindFirst $R3 $R5 "$INSTDIR\new\*.*"
+    ${DoWhile} $R5 != ""
+      ${If} $R5 != "."
+      ${AndIf} $R5 != ".."
+      ${AndIf} $R5 != "${EXE}"
+        StrCpy $R4 $R5
+        ${Break}
+      ${EndIf}
+      FindNext $R3 $R5
+    ${Loop}
+    FindClose $R3
+    ${If} $R4 == ""
+      ${IfNot} ${FileExists} "$INSTDIR\new\${EXE}"
+        ${Break}
+      ${EndIf}
+      StrCpy $R4 "${EXE}"
+    ${EndIf}
+    Call SwapOne
+  ${Loop}
+FunctionEnd
+
+; Undoes SwapIn. $R6: 0 when every old file is back in its place.
+Function SwapBack
+  StrCpy $R6 0
+  StrCpy $R9 0
+  ${DoWhile} $R8 > 0
+    Pop $R4
+    IntOp $R8 $R8 - 1
+    ; In its place already? Then "new" doesn't have it any more.
+    ${If} ${FileExists} "$INSTDIR\$R4"
+    ${AndIfNot} ${FileExists} "$INSTDIR\new\$R4"
+      StrCpy $R1 "$INSTDIR\$R4"
+      StrCpy $R2 "$INSTDIR\new\$R4"
+      Call RenameWaiting
+      ${If} ${Errors}
+        StrCpy $R6 1
+      ${EndIf}
+    ${EndIf}
+    ${If} ${FileExists} "$INSTDIR\$R4.$R7.old"
+      StrCpy $R1 "$INSTDIR\$R4.$R7.old"
+      StrCpy $R2 "$INSTDIR\$R4"
+      Call RenameWaiting
+      ${If} ${Errors}
+        StrCpy $R6 1
+      ${EndIf}
+    ${EndIf}
+  ${Loop}
+FunctionEnd
+
+; Deletes what earlier updates set aside. What's still in use stays, until the
+; next restart when WHEN says so.
+!macro DeleteSetAside WHEN
+  FindFirst $R3 $R4 "$INSTDIR\*.old"
+  ${DoWhile} $R4 != ""
+    ${If} ${FileExists} "$INSTDIR\$R4\*.*"
+      RMDir /r ${WHEN} "$INSTDIR\$R4"
+    ${Else}
+      Delete ${WHEN} "$INSTDIR\$R4"
+    ${EndIf}
+    FindNext $R3 $R4
+  ${Loop}
+  FindClose $R3
+!macroend
+
+; Has the drive of $INSTDIR write what it still only has in memory: after a
+; power cut a file renamed into place could otherwise be there and empty.
+Function FlushDrive
+  ${GetRoot} "$INSTDIR" $R1
+  System::Call 'kernel32::CreateFileW(w "\\.\$R1", i 0x40000000, i 3, p 0, i 3, i 0, p 0) p .r1'
+  ${If} $1 != -1
+    System::Call 'kernel32::FlushFileBuffers(p r1)'
+    System::Call 'kernel32::CloseHandle(p r1)'
+  ${EndIf}
+FunctionEnd
+
+; Should setup be ended while it swaps files (a shutdown, a power cut), the
+; app may not start any more, so it can't ask for the update again, and the
+; update task runs the app. finish-update.cmd needs neither: a task runs it
+; as SYSTEM at the next start or sign-in (starting a PC that was shut down
+; with fast startup isn't a start). Only where nobody else can change the
+; folder; elsewhere running setup again finishes it.
+Function KeepWayBack
+  WriteRegDWORD HKLM "Software\${APP}" "Updating" 1
+  FileOpen $Busy "$INSTDIR\update.busy" w
+  ${If} $AdminOnly != 1
+    Return
+  ${EndIf}
+  File "/oname=$INSTDIR\finish-update.cmd" "finish-update.cmd"
+  InitPluginsDir
+  ${WordReplace} "$INSTDIR" "&" "&amp;" "+" $1
+  FileOpen $0 "$PLUGINSDIR\finish-task.xml" w
+  FileWriteUTF16LE /BOM $0 '<?xml version="1.0" encoding="UTF-16"?>$\r$\n'
+  FileWriteUTF16LE $0 '<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">$\r$\n'
+  FileWriteUTF16LE $0 '  <RegistrationInfo>$\r$\n'
+  FileWriteUTF16LE $0 '    <Description>Finishes an update of NectarLink that was cut off.</Description>$\r$\n'
+  FileWriteUTF16LE $0 '    <SecurityDescriptor>D:(A;;FA;;;SY)(A;;FA;;;BA)</SecurityDescriptor>$\r$\n'
+  FileWriteUTF16LE $0 '  </RegistrationInfo>$\r$\n'
+  FileWriteUTF16LE $0 '  <Triggers><BootTrigger/><LogonTrigger/></Triggers>$\r$\n'
+  FileWriteUTF16LE $0 '  <Principals>$\r$\n'
+  FileWriteUTF16LE $0 '    <Principal id="Author"><UserId>S-1-5-18</UserId><RunLevel>HighestAvailable</RunLevel></Principal>$\r$\n'
+  FileWriteUTF16LE $0 '  </Principals>$\r$\n'
+  FileWriteUTF16LE $0 '  <Settings>$\r$\n'
+  FileWriteUTF16LE $0 '    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>$\r$\n'
+  FileWriteUTF16LE $0 '    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>$\r$\n'
+  FileWriteUTF16LE $0 '    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>$\r$\n'
+  FileWriteUTF16LE $0 '    <Enabled>true</Enabled>$\r$\n'
+  FileWriteUTF16LE $0 '    <ExecutionTimeLimit>PT5M</ExecutionTimeLimit>$\r$\n'
+  FileWriteUTF16LE $0 '  </Settings>$\r$\n'
+  FileWriteUTF16LE $0 '  <Actions Context="Author">$\r$\n'
+  FileWriteUTF16LE $0 '    <Exec><Command>"$SYSDIR\cmd.exe"</Command><Arguments>/d /s /c ""$1\finish-update.cmd" $R7 ${DISPLAY_VERSION}"</Arguments></Exec>$\r$\n'
+  FileWriteUTF16LE $0 '  </Actions>$\r$\n'
+  FileWriteUTF16LE $0 '</Task>$\r$\n'
+  FileClose $0
+  nsExec::Exec '"$SYSDIR\schtasks.exe" /Create /TN "${FINISH_TASK}" /XML "$PLUGINSDIR\finish-task.xml" /F'
+  Pop $0
+FunctionEnd
+
+; Has Windows write the registry to the disk now: after a power cut the note
+; and the task that KeepWayBack made could be missing, with files swapped.
+Function FlushRegistry
+  ; KEY_READ | KEY_WOW64_64KEY.
+  System::Call 'advapi32::RegOpenKeyExW(p 0x80000002, w "Software\${APP}", i 0, i 0x20119, *p .r1) i .r0'
+  ${If} $0 == 0
+    System::Call 'advapi32::RegFlushKey(p r1)'
+    System::Call 'advapi32::RegCloseKey(p r1)'
+  ${EndIf}
+FunctionEnd
+
+; Every file is in its place, old or new.
+Function DropWayBack
+  nsExec::Exec '"$SYSDIR\schtasks.exe" /Delete /TN "${FINISH_TASK}" /F'
+  Pop $0
+  Delete "$INSTDIR\finish-update.cmd"
+  DeleteRegValue HKLM "Software\${APP}" "Updating"
+  FileClose $Busy
+  Delete "$INSTDIR\update.busy"
+FunctionEnd
+
+; Adds LINE to update.log. What waits to open the app again after an update
+; reads it, and the app says why one didn't install (updater/install.rs).
+!macro UpdateLog LINE
+  ${If} $DirChecked == 1
+    FileOpen $9 "$INSTDIR\update.log" a
+    FileSeek $9 0 END
+    FileWrite $9 "${LINE}$\r$\n"
+    FileClose $9
+  ${EndIf}
+!macroend
+
+; Setup stops here, with the old version as it was: says why, and opens it
+; again when it was asked to open the new one.
+!macro StopSetup REASON LOG
+  !insertmacro Progress "error ${REASON}"
+  !insertmacro UpdateLog "setup stopped: ${LOG}"
+  ${GetParameters} $R0
+  ClearErrors
+  ${GetOptions} $R0 "/RUN" $R1
+  ${IfNot} ${Errors}
+  ${AndIf} ${FileExists} "$INSTDIR\${EXE}"
+    Call OpenApp
+  ${EndIf}
+  SetErrorLevel 2
+  Quit
+!macroend
+
 ; Keeps a file in the shared downloads folder that only administrators can
 ; change or delete. Windows turns only an empty folder into a junction, and
 ; users may add files to this one. A new one each time, under a new name,
@@ -523,6 +881,25 @@ FunctionEnd
   ${EndIf}
 !macroend
 
+; For a folder below a Program Files folder: looks at the folders above it and
+; sets $AdminOnly by what they allow. Setups before 0.1.8 took every folder
+; there for admin-only and recorded it so, but another program can have left
+; its own open. Anywhere else $AdminOnly stays as it is.
+!macro CheckBelowProgramFiles
+  StrLen $0 "$PROGRAMFILES64\"
+  StrCpy $1 "$INSTDIR" $0
+  StrLen $0 "$PROGRAMFILES\"
+  StrCpy $2 "$INSTDIR" $0
+  ${If} $1 == "$PROGRAMFILES64\"
+  ${OrIf} $2 == "$PROGRAMFILES\"
+    StrCpy $AdminOnly 1
+    !insertmacro RunFolderCheck "-Parents"
+    ${If} $0 != 0
+      StrCpy $AdminOnly 0
+    ${EndIf}
+  ${EndIf}
+!macroend
+
 !macro CheckCustomFolder mode reason
   !insertmacro RunFolderCheck "${mode}"
   !if "${mode}" == "-Existing"
@@ -533,14 +910,18 @@ FunctionEnd
     ${ElseIf} $0 == 3
     ${OrIf} $0 == 0
       ; Others may have changed what's in it, so nothing in it runs: the app
-      ; is stopped by name and the folder locked like Program Files. Setup
+      ; is asked to quit, or stopped by name, and the folder locked like Program Files. Setup
       ; then deletes everything in it and installs a fresh copy in a new
       ; folder (RenewInstallDir); the uninstaller removes it as it always does. Only ever a folder of our
       ; own (a silent install can be pointed anywhere with /D): anywhere
       ; else nothing is changed or deleted.
       ${GetFileName} "$INSTDIR" $0
       ${If} $0 == "${APP}"
-        nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM ${EXE}'
+        !ifdef __UNINSTALL__
+        !insertmacro SignalCopies "Quit"
+        !else
+        !insertmacro SignalCopies "Update"
+        !endif
         !insertmacro WaitForApp
         nsExec::Exec '"$SYSDIR\icacls.exe" "$INSTDIR" /L /setowner *S-1-5-32-544'
         Pop $0
@@ -551,7 +932,11 @@ FunctionEnd
         nsExec::Exec '"$SYSDIR\icacls.exe" "$INSTDIR" /L /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F *S-1-5-32-545:(OI)(CI)RX *S-1-15-2-1:(OI)(CI)RX'
         Pop $0
       ${EndIf}
-      ; Locked: nobody else can add anything now. Then everything in it.
+      ; Locked: nobody else can add anything now. Then everything in it, once
+      ; there's no link in it: /T could follow one.
+      ${If} $0 == 0
+        !insertmacro RunFolderCheck "-Links"
+      ${EndIf}
       ${If} $0 == 0
         nsExec::Exec '"$SYSDIR\icacls.exe" "$INSTDIR" /L /setowner *S-1-5-32-544 /T'
         Pop $0
@@ -632,19 +1017,25 @@ Section "Install"
     StrCpy $AppDir "$PLUGINSDIR\app"
   ${Else}
     ReadRegStr $PreviousDir HKLM "Software\${APP}" "InstallDir"
+    ReadRegDWORD $R0 HKLM "Software\${APP}" "Updating"
     ${If} $PreviousDir != ""
+    ${AndIf} $R0 != 1
     ${AndIfNot} ${FileExists} "$PreviousDir\${EXE}"
       StrCpy $PreviousDir ""
     ${EndIf}
-    ; Program Files is admin-only. Elsewhere: the setup window's check
-    ; (/ADMINONLY), or, for an update, what the last install found.
+    ${If} $INSTDIR == "$PROGRAMFILES64\${APP}"
+      StrCpy $DirChecked 1
+    ${EndIf}
+    ; Before anything is closed, changed or deleted.
+    Call CheckSpace
+    ${If} ${Errors}
+      !insertmacro StopSetup "${SPACE_ERROR}" "not enough free space"
+    ${EndIf}
+    ; The default folder is admin-only. Elsewhere: the setup window's check
+    ; (/ADMINONLY), or, for an update, what the last install found, but below
+    ; Program Files what the folders above allow now.
     StrCpy $AdminOnly 0
-    StrLen $0 "$PROGRAMFILES64\"
-    StrCpy $1 "$INSTDIR" $0
-    StrLen $0 "$PROGRAMFILES\"
-    StrCpy $2 "$INSTDIR" $0
-    ${If} $1 == "$PROGRAMFILES64\"
-    ${OrIf} $2 == "$PROGRAMFILES\"
+    ${If} $INSTDIR == "$PROGRAMFILES64\${APP}"
       StrCpy $AdminOnly 1
     ${Else}
       StrCpy $CustomFolder 1
@@ -655,6 +1046,7 @@ Section "Install"
         ${If} $INSTDIR == $PreviousDir
           ReadRegDWORD $AdminOnly HKLM "Software\${APP}" "AdminOnlyFolder"
         ${EndIf}
+        !insertmacro CheckBelowProgramFiles
       ${ElseIf} $R1 == 1
         StrCpy $AdminOnly 1
       ${EndIf}
@@ -677,63 +1069,66 @@ Section "Install"
         ${EndIf}
       ${EndIf}
       !insertmacro CheckCustomFolder "-Existing" "${INSTALL_FOLDER_ERROR}"
+      StrCpy $DirChecked 1
+    ${EndIf}
+    ; One setup at a time: a second one would empty "new" while the first fills
+    ; it. Held until the files are in their place, and then gone. Said to its own window only: the
+    ; first one still writes update.log and opens the app.
+    ${If} $CustomFolder != 1
+      ; Below Program Files, where only administrators can add anything.
+      CreateDirectory "$INSTDIR"
+    ${EndIf}
+    ${If} ${FileExists} "$INSTDIR\*.*"
+      ; GENERIC_WRITE, shared with nobody, CREATE_ALWAYS, FILE_FLAG_DELETE_ON_CLOSE.
+      System::Call 'kernel32::CreateFileW(w "$INSTDIR\setup.busy", i 0x40000000, i 0, p 0, i 2, i 0x04000000, p 0) p .r1 ?e'
+      Pop $0
+      StrCpy $SetupLock $1
+      ${If} $1 == -1
+      ${AndIf} $0 == 32 ; ERROR_SHARING_VIOLATION
+        !insertmacro Progress "error ${RUNNING_ERROR}"
+        SetErrorLevel 2
+        Quit
+      ${EndIf}
     ${EndIf}
     !insertmacro Progress "step closing"
-    !insertmacro QuitRunningApp
+    !insertmacro QuitRunningApp "Update"
     !insertmacro Progress "step files"
-    ; A clean copy: nothing left over from an older version.
-    RMDir /r "$INSTDIR\qml"
-    RMDir /r "$INSTDIR\platforms"
-    ; Qt loads every plugin it finds in these, so one a newer version no
-    ; longer ships mustn't stay.
-    RMDir /r "$INSTDIR\imageformats"
-    RMDir /r "$INSTDIR\iconengines"
-    ; Qt files older versions shipped and newer ones don't.
-    Delete "$INSTDIR\Qt6Svg.dll"
-    RMDir /r "$INSTDIR\tls"
-    RMDir /r "$INSTDIR\networkinformation"
-    !insertmacro MoveAsideCameraFiles
-    StrCpy $AppDir "$INSTDIR"
+    ; What an update that was cut off still had to put in its place goes
+    ; first, so this one starts from a whole version, and has it to go back to.
+    ReadRegDWORD $R0 HKLM "Software\${APP}" "Updating"
+    ${If} $R0 == 1
+      ; Held, so the task that finishes it leaves this to setup.
+      FileOpen $Busy "$INSTDIR\update.busy" w
+      ${If} ${FileExists} "$INSTDIR\new\*.*"
+        Call FindSuffix
+        Call SwapIn
+        ${If} $R6 != 0
+          Call SwapBack
+          !insertmacro StopSetup "${FILES_ERROR}" "some files were in use"
+        ${EndIf}
+        ${DoWhile} $R8 > 0
+          Pop $0
+          IntOp $R8 $R8 - 1
+        ${Loop}
+      ${EndIf}
+      ; That one is whole. Its task may not go on while "new" is filled again:
+      ; it would put files in place that are only half there.
+      Call DropWayBack
+    ${EndIf}
+    RMDir /r "$INSTDIR\new"
+    !insertmacro DeleteSetAside ""
+    StrCpy $AppDir "$INSTDIR\new"
   ${EndIf}
 
-  ; One copy of the files, for either use. A silent install skips a file it
-  ; can't write and only sets the error flag, so it tries again in a moment.
-  StrCpy $R5 0
-  ${Do}
-    ClearErrors
-    SetOutPath "$AppDir"
-    File /r "${STAGE}\*.*"
-    ${If} ${Errors}
-      StrCpy $R6 1
-      IntOp $R5 $R5 + 1
-      ${If} $R5 >= 3
-        ${Break}
-      ${EndIf}
-      Sleep 2000
-    ${Else}
-      StrCpy $R6 0
-      ${Break}
-    ${EndIf}
-  ${Loop}
-
-  ${If} $R6 == 1
-  ${AndIf} $Interactive != 1
-    ; Part of the old version is still there: not installed, so the version
-    ; isn't recorded and the app offers the update again.
-    !insertmacro Progress "error ${FILES_ERROR}"
-    ; What waits to open the app again after an update reads this.
-    FileOpen $9 "$INSTDIR\update.log" a
-    FileSeek $9 0 END
-    FileWrite $9 "setup stopped: some files were in use$\r$\n"
-    FileClose $9
-    ${GetParameters} $R0
-    ClearErrors
-    ${GetOptions} $R0 "/RUN" $R1
-    ${IfNot} ${Errors}
-      Call OpenApp
-    ${EndIf}
-    SetErrorLevel 2
-    Quit
+  ; One copy of the files, for either use: an install puts them beside the old
+  ; ones, which stay as they are until all the new ones are there. A silent
+  ; install skips a file it can't write and only sets the error flag.
+  ClearErrors
+  SetOutPath "$AppDir"
+  File /r "${STAGE}\*.*"
+  StrCpy $R6 0
+  ${If} ${Errors}
+    StrCpy $R6 1
   ${EndIf}
 
   ${If} $Interactive == 1
@@ -744,6 +1139,45 @@ Section "Install"
     SetErrorLevel $0
     Return
   ${EndIf}
+
+  ; Out of the folder with the new files, so it can be removed.
+  SetOutPath "$INSTDIR"
+  ${If} $R6 == 1
+  ${OrIfNot} ${FileExists} "$INSTDIR\new\${EXE}"
+    RMDir /r "$INSTDIR\new"
+    !insertmacro StopSetup "${UNPACK_ERROR}" "couldn't unpack the files"
+  ${EndIf}
+  ; Unpacking takes a while: somebody may have opened the app again meanwhile.
+  !insertmacro QuitRunningApp "Update"
+  Call FlushDrive
+  Call FindSuffix
+  Call KeepWayBack
+  Call FlushRegistry
+  Call SwapIn
+  ${If} $R6 != 0
+    Call SwapBack
+    ${If} $R6 == 0
+      Call DropWayBack
+      RMDir /r "$INSTDIR\new"
+    ${EndIf}
+    ; Where even that failed, finish-update.cmd goes on with it.
+    !insertmacro StopSetup "${FILES_ERROR}" "some files were in use"
+  ${EndIf}
+  ${DoWhile} $R8 > 0
+    Pop $0
+    IntOp $R8 $R8 - 1
+  ${Loop}
+  Call FlushDrive
+  RMDir "$INSTDIR\new"
+  Call DropWayBack
+  ; Everything in the folder gets its owner below, and nobody else can open
+  ; this one.
+  ${If} $SetupLock > 0
+    System::Call 'kernel32::CloseHandle(p $SetupLock)'
+  ${EndIf}
+  ; Windows' camera service and LogonUI may still have the old webcam and
+  ; sign-in DLLs loaded.
+  !insertmacro DeleteSetAside "/REBOOTOK"
 
   WriteUninstaller "$INSTDIR\uninstall.exe"
   ${If} $CustomFolder == 1
@@ -863,7 +1297,7 @@ Section "Install"
   System::Call 'kernel32::SetEnvironmentVariableW(w "NECTARLINK_INSTDIR", w "$INSTDIR")'
   nsExec::Exec '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$$env:PSModulePath = \"$$PSHOME\Modules\"; if (-not [Security.Principal.WindowsIdentity]::GetCurrent().IsSystem) { try { Add-AppxPackage -Register \"$$env:NECTARLINK_INSTDIR\AppxManifest.xml\" -ExternalLocation $$env:NECTARLINK_INSTDIR -ErrorAction Stop } catch { $$_ | Out-File -Encoding utf8 -LiteralPath \"$$env:NECTARLINK_INSTDIR\sparse-package.log\" } }"'
   ; Registering adds the package's read access and turns the folder's
-  ; inheritance back on, which outside Program Files can let in what the
+  ; inheritance back on, which in a chosen folder can let in what the
   ; folder above allows. Keep what it added, inherit nothing.
   ${If} $CustomFolder == 1
     nsExec::Exec '"$SYSDIR\icacls.exe" "$INSTDIR" /L /inheritance:r'
@@ -906,6 +1340,14 @@ Section "Install"
     WriteRegStr HKLM "SOFTWARE\Classes\CLSID\${THUMBPROV_CLSID}\InprocServer32" "ThreadingModel" "Both"
   ${Else}
     DeleteRegKey HKLM "SOFTWARE\Classes\CLSID\${THUMBPROV_CLSID}"
+    ; Nor do the lock screen and the camera service load theirs from here. An
+    ; older version could turn them on in any folder below Program Files.
+    DeleteRegKey HKLM "${CREDENTIAL_PROVIDERS_KEY}\${UNLOCK_CLSID}"
+    DeleteRegKey HKLM "SOFTWARE\Classes\CLSID\${UNLOCK_CLSID}"
+    DeleteRegKey HKLM "${CAMERA_SOURCES_KEY}\${CAMERA_CLSID}"
+    DeleteRegKey HKLM "SOFTWARE\Classes\CLSID\${CAMERA_CLSID}"
+    DeleteRegKey HKLM "SOFTWARE\Classes\CLSID\${VIDEO_INPUT_CATEGORY}\Instance\${DIRECTSHOW_CLSID}"
+    DeleteRegKey HKLM "SOFTWARE\Classes\CLSID\${DIRECTSHOW_CLSID}"
   ${EndIf}
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 
@@ -924,6 +1366,7 @@ Section "Install"
   WriteRegDWORD HKLM "${UNINSTALL_KEY}" "EstimatedSize" $0
 
   !insertmacro Progress "done"
+  !insertmacro UpdateLog "setup finished"
 
   ; /RUN (the app's own updater): open the new version when done.
   ${GetParameters} $R0
@@ -941,10 +1384,11 @@ Section "Uninstall"
       SetErrorLevel 2
       Quit
     ${EndIf}
+    !insertmacro CheckBelowProgramFiles
     !insertmacro CheckCustomFolder "-Existing" "${UNINSTALL_FOLDER_ERROR}"
   ${EndIf}
   !insertmacro Progress "step closing"
-  !insertmacro QuitRunningApp
+  !insertmacro QuitRunningApp "Quit"
   ; Final removal only, never an upgrade.
   ; Machine: remove camera and Phone unlock registration and the unlock key,
   ; shared shortcuts, update task, firewall rules and package registrations.
@@ -973,6 +1417,7 @@ Section "Uninstall"
   ; (Nectarlink) and the ones Windows made from its prompt.
   nsExec::Exec '"$SYSDIR\netsh.exe" advfirewall firewall delete rule name=all dir=in program="$INSTDIR\${EXE}"'
   nsExec::Exec '"$SYSDIR\schtasks.exe" /Delete /TN "Nectarlink Update" /F'
+  nsExec::Exec '"$SYSDIR\schtasks.exe" /Delete /TN "${FINISH_TASK}" /F'
   ; Users can write here, so only our own files go, and the folders only
   ; when empty: a recursive delete as administrator could follow a junction.
   ; A link in place of either folder is removed rather than followed.
@@ -1041,8 +1486,8 @@ Section "Uninstall"
   DeleteRegKey HKLM "${UNINSTALL_KEY}"
   DeleteRegKey HKLM "Software\${APP}"
   ; Unlock with phone: the lock screen stops offering it with the app gone.
-  DeleteRegKey HKLM "SOFTWARE\Microsoft\Windows\CurrentVersion\Authentication\Credential Providers\{BC7B4BCF-B24C-4C5B-9E55-CB09E19A8799}"
-  DeleteRegKey HKLM "SOFTWARE\Classes\CLSID\{BC7B4BCF-B24C-4C5B-9E55-CB09E19A8799}"
+  DeleteRegKey HKLM "${CREDENTIAL_PROVIDERS_KEY}\${UNLOCK_CLSID}"
+  DeleteRegKey HKLM "SOFTWARE\Classes\CLSID\${UNLOCK_CLSID}"
   DeleteRegKey HKLM "${EVENT_LOG_KEY}"
   !insertmacro Progress "done"
 SectionEnd

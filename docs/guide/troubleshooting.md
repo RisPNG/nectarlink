@@ -9,8 +9,9 @@ NectarLink checks for what most often keeps devices apart, on Windows, Linux and
 1. On your PC, open **Settings › Connection**.
 2. Next to **Connection Doctor**, click **Check**.
 3. The `Connection Doctor` inspects these things and shows plain-language results with action buttons:
-   - **Windows or Linux Firewall**: Checks whether `nectarlink-desktop` is allowed to receive incoming UDP (QUIC) and mDNS packets (Windows Firewall on Windows, or `ufw` / `firewalld` on Linux). If a firewall rule is missing or blocked, click **Allow** to add the rule (requires Administrator / Polkit approval). On Windows the rule covers private and domain networks, never public ones.
-   - **Network Profile and Local Discovery (`Public` vs. `Private` on Windows, `avahi-daemon` on Linux)**: Windows 11 often marks home Wi-Fi networks as **Public** by default, which blocks local device discovery and incoming connections. If your home Wi-Fi is set to **Public**, switch it to **Private** in **Windows Settings › Network & internet › Wi-Fi › `<Your Network>` properties › Network profile type**. On Linux, Connection Doctor also checks that `avahi-daemon` (mDNS), `fusermount3` (phone storage mount), and PipeWire / PulseAudio are available.
+   - **Windows or Linux Firewall**: Checks whether `nectarlink-desktop` is allowed to receive incoming UDP (QUIC) and mDNS packets (Windows Firewall on Windows, or `ufw` / `firewalld` on Linux). If a firewall rule is missing or blocked, click **Allow** to add the rule (requires Administrator / Polkit approval). On Windows the rule covers private and domain networks, never public ones. On Linux it lets in your local network only, and with `firewalld` it goes in the zone of the network you're on. When the firewall can't be read, as with rules of your own in `iptables`, or on a Mac, there's no row for it: check there yourself that NectarLink is let in.
+   - **Network Profile (`Public` vs. `Private` on Windows)**: Windows 11 often marks home Wi-Fi networks as **Public** by default, which blocks local device discovery and incoming connections. If your home Wi-Fi is set to **Public**, switch it to **Private** in **Windows Settings › Network & internet › Wi-Fi › `<Your Network>` properties › Network profile type**.
+   - **What features need (Linux)**: Whether your phone can control this PC, use its gamepad and pen, and show its screen, whether the virtual camera is set up, and whether `fusermount3` (phone storage) and the programs that play and record sound are installed. Each row says what's missing.
    - **Active VPN Interfaces**: Full-tunnel corporate or privacy VPNs often route local subnet traffic (`192.168.x.x` / `10.x.x.x`) into the VPN tunnel so your PC and phone cannot reach each other directly. Enable **Split tunneling** (or "Allow LAN traffic") in your VPN client's settings, or connect your phone over a USB cable (`On USB`), or turn on **Connect over mobile data** on both devices.
    - **Suspected Wi-Fi AP Isolation (Guest / Campus Wi-Fi)**: If your PC can hear your phone's multicast mDNS broadcasts (seen within the last 2 minutes) but every direct QUIC connection attempt times out, your Wi-Fi router has **AP Isolation** (Client Isolation) turned on. AP Isolation is common on hotel, campus, cafe, and "Guest" Wi-Fi networks. To connect on an isolated Wi-Fi network, either switch both devices to your main home Wi-Fi SSID, plug in a USB cable, or turn on **Connect over mobile data** on both devices.
    - **The phone stopped answering**: If the PC hears the phone on the network but can't connect, and it has been connected to the phone at that address before, the router isn't what's in the way. The Doctor shows **`<phone>` is on this network but stopped answering**: the phone has most likely put NectarLink to sleep. Open NectarLink on the phone, and let it run in the background in the phone's battery settings (the Doctor lists the steps for your phone's maker).
@@ -65,7 +66,7 @@ If your phone closes NectarLink in the background three times in a week although
 
 If your phone still closes NectarLink in the background after the battery settings above (common on ColorOS, OxygenOS, and HyperOS), `Elevated` can bring it back for you. While `Elevated` is set up and running (through Wireless debugging, Shizuku, or root) and **Run in the background** is on, its shell helper watches for NectarLink's connection service closing unexpectedly and starts it again, waiting longer each time (5 seconds, 30 seconds, 2 minutes, then every 10 minutes) and stopping after 10 tries in a row so it never drains your battery.
 
-You can turn this off in **NectarLink › Settings › Power and permissions › Elevated › Bring NectarLink back if the phone closes it** (on by default once `Elevated` is set up). Quitting NectarLink, turning off **Run in the background**, or using **Force stop** in Android Settings leaves NectarLink closed. Without `Elevated`, NectarLink relies on Android's battery settings above.
+You can turn this off in **NectarLink › Settings › Power and permissions › Elevated › Bring NectarLink back if the phone closes it** (on by default once `Elevated` is set up). Quitting NectarLink, turning off **Run in the background**, or using **Force stop** in Android Settings leaves NectarLink closed. So does **Stop** in Android's list of active apps (Android 13 and later), with or without `Elevated`: NectarLink then stays off until you open it, share something to it, or tap one of its tiles or widgets. Restarting the phone or plugging it into a PC doesn't start it. Without `Elevated`, NectarLink relies on Android's battery settings above.
 
 ## 3. Android Sideloading: Play Protect Blocks and Android 13+ "Restricted Settings"
 
@@ -178,7 +179,7 @@ Windows N and KN editions (for example Windows 11 Pro N or Enterprise N LTSC) co
 
 ### Clicking "Start webcam" on the PC Stays on "Starting camera"
 
-- By design, a PC cannot turn on your phone's camera silently. Look at your phone and tap the **`<PC>` wants to use your camera** notification (or open NectarLink on your phone and tap **Webcam › Start webcam**).
+- A PC has to ask before it uses your phone's camera, unless **Start the camera and microphone without asking** is on for that PC. Look at your phone and tap the **`<PC>` wants to use your camera** notification (or open NectarLink on your phone and tap **Webcam › Start webcam**).
 
 ### The Phone's Camera Doesn't Start When an App Opens the Webcam
 
@@ -192,9 +193,33 @@ Windows N and KN editions (for example Windows 11 Pro N or Enterprise N LTSC) co
 Each device has a key of its own, and Windows and macOS keep it locked to your account. When someone else resets your Windows password (with a rescue tool, or from another administrator account), or NectarLink's data folder comes from another computer, the system can't open that key any more, and NectarLink says so instead of starting.
 
 - **Try again** helps if the system was only busy, or if you've just allowed NectarLink to use your Mac's Keychain.
-- **Start with a new key** starts over. Your settings, folders and history stay. Your phones see a new PC, so pair each of them again, and set up unlocking with your phone again if you use it. Copied text and links that were waiting to be sent are dropped.
+- **Start with a new key** starts over. Your settings, folders and history stay, except clipboard history the system can't open either: a new one starts then. Your phones see a new PC, so pair each of them again, and set up unlocking with your phone again if you use it. Copied text and links that were waiting to be sent are dropped.
 
 The old key isn't deleted: it stays in NectarLink's data folder as `identity-<number>.old`.
+
+### NectarLink Says Its Database Was Damaged
+
+The database holds your paired devices, their switches and the Timeline. If a power cut or a failing disk damages it, NectarLink starts with a new one and tells you what it could keep: usually your devices, sometimes only the copy from before the last update, and at worst nothing, so you pair them again. Unlocking the PC with a phone always has to be set up again. The damaged file stays in the data folder for 30 days as `nectarlink.db.damaged-<number>`.
+
+### Going Back to an Older Version
+
+An update can change the database so that older versions can't open it. The PC app keeps a copy from before the last such update for 30 days, without the chats from your phone's apps. It's removed earlier when you unpair a device or use **Clear everything**. To go back:
+
+1. Quit NectarLink from its tray icon.
+2. Open its data folder: `%LOCALAPPDATA%\Nectarlink` on Windows, `~/.local/share/Nectarlink` on Linux, `~/Library/Application Support/Nectarlink` on a Mac.
+3. Move `nectarlink.db`, `nectarlink.db-wal` and `nectarlink.db-shm` somewhere else (the last two may not be there). Going back to 0.1.7, also move `clipboard_history.enc` and the folder `clipboard_images`: 0.1.7 can't open them, and wouldn't keep new copies while they're there.
+4. Rename `nectarlink.db.v12` to `nectarlink.db`. The number is the older version's: 12 is 0.1.7.
+5. Install the older version, and turn off automatic updates there.
+
+Devices you paired after the update have to be paired again.
+
+Back on 0.1.7:
+
+- Clipboard history starts empty, with its limits and incognito mode at their defaults.
+- Photo backup, if it's on, looks at all your photos again and copies them once more. Photos still in its folder under their own names aren't doubled. Ones you deleted, renamed or moved come back.
+- Rules made for one phone run for any phone there. Check them in **Settings › Shortcuts and rules**.
+
+The phone can stay on 0.1.8: it works with a PC on 0.1.7. Android doesn't install an older version over a newer one, and removing the app means pairing again.
 
 ## 9. NectarLink Says It Stopped or Reopened Itself
 

@@ -504,6 +504,16 @@
         <source>Send once</source>
         <translation>今回だけ送信</translation>
     </message>
+    <message>
+        <location filename="../qml/components/AgentConfirmSheet.qml" line="135"/>
+        <source>Without a picture to show: %1. Deny it if you aren&apos;t sure which they are.</source>
+        <translation>表示できる画像なし: %1。どれか確信が持てない場合は拒否してください。</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/AgentConfirmSheet.qml" line="84"/>
+        <source>Getting the pictures from the phone…</source>
+        <translation>スマートフォンから画像を取得しています…</translation>
+    </message>
 </context>
 <context>
     <name>AgentLimits</name>
@@ -706,6 +716,21 @@
         <source>Shuts it down</source>
         <translation>シャットダウンします</translation>
     </message>
+    <message>
+        <location filename="../qml/components/AgentWords.qml" line="85"/>
+        <source>The file with that name, for good</source>
+        <translation>同じ名前のファイル（元に戻せません）</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/AgentWords.qml" line="96"/>
+        <source>Moves them to the phone&apos;s trash</source>
+        <translation>スマートフォンのゴミ箱に移動します</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/AgentWords.qml" line="55"/>
+        <source>Replaces</source>
+        <translation>置き換え</translation>
+    </message>
 </context>
 <context>
     <name>Agents</name>
@@ -793,6 +818,30 @@
     <message>
         <source>Your user folders couldn&apos;t be found.</source>
         <translation type="vanished">ユーザーフォルダーが見つかりませんでした。</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="52"/>
+        <source>Presses %1</source>
+        <translation>%1 を押します</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="61"/>
+        <source>Types text</source>
+        <translation>テキストを入力します</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="51"/>
+        <source>Opens %1</source>
+        <translation>%1 を開きます</translation>
+    </message>
+    <message>
+        <source>%1 isn&apos;t waiting any more, so nothing was done. Ask it to try again.</source>
+        <translation type="vanished">%1 はもう待っていないため、何も行われませんでした。もう一度試すよう伝えてください。</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="47"/>
+        <source>Allowed. It happens if %1 asks again soon.</source>
+        <translation>許可しました。%1 がまもなくもう一度求めると実行されます。</translation>
     </message>
 </context>
 <context>
@@ -1251,6 +1300,15 @@
         <source>Nothing yet.</source>
         <translation>まだありません。</translation>
     </message>
+    <message>
+        <source>allowed too late</source>
+        <translation type="vanished">許可が遅すぎました</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/AgentsSection.qml" line="106"/>
+        <source>allowed later</source>
+        <translation>後から許可</translation>
+    </message>
 </context>
 <context>
     <name>App</name>
@@ -1557,6 +1615,31 @@
         <location filename="rust_strings.h" line="74"/>
         <source>It can use the mouse and keyboard too.</source>
         <translation>マウスとキーボードも使用できます。</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="113"/>
+        <source>Switch</source>
+        <translation>切り替える</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="70"/>
+        <source>Another phone is the webcam now. It stays the webcam until you switch.</source>
+        <translation>今は別のスマートフォンがウェブカメラです。切り替えるまでそのままです。</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="69"/>
+        <source>Another phone is the microphone now. It stays the microphone until you switch.</source>
+        <translation>今は別のスマートフォンがマイクです。切り替えるまでそのままです。</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="65"/>
+        <source>%1 wants to be the webcam</source>
+        <translation>%1 がウェブカメラになろうとしています</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="64"/>
+        <source>%1 wants to be the microphone</source>
+        <translation>%1 がマイクになろうとしています</translation>
     </message>
 </context>
 <context>
@@ -2317,6 +2400,11 @@
     <message>
         <source>Triggered by %1</source>
         <translation type="vanished">%1 をトリガーとして</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="156"/>
+        <source>The rule &quot;%1&quot; ran a moment ago, so it didn&apos;t run again.</source>
+        <translation>ルール「%1」は少し前に実行されたため、もう一度は実行されませんでした。</translation>
     </message>
 </context>
 <context>
@@ -3941,6 +4029,11 @@
         <source>What you copied is marked private by its app, so it wasn&apos;t sent.</source>
         <translation>コピーしたものはアプリ側で非公開に設定されているため、送信されませんでした。</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="220"/>
+        <source>That clip couldn&apos;t be deleted. Try again.</source>
+        <translation>この項目を削除できませんでした。もう一度お試しください。</translation>
+    </message>
 </context>
 <context>
     <name>ClipboardExcludedAppsRow</name>
@@ -4417,14 +4510,12 @@
         <translation>%1 から最新の写真またはスクリーンショットを開く</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="308"/>
         <source>Open voice recordings folder for %1</source>
-        <translation>%1 の音声録音フォルダーを開く</translation>
+        <translation type="vanished">%1 の音声録音フォルダーを開く</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="309"/>
         <source>Opened Recordings folder. Start a voice note in NectarLink on %1 to send it here.</source>
-        <translation>録音フォルダーを開きました。%1 の NectarLink でボイスメモを開始して、ここに送信します。</translation>
+        <translation type="vanished">録音フォルダーを開きました。%1 の NectarLink でボイスメモを開始して、ここに送信します。</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="311"/>
@@ -4472,9 +4563,8 @@
         <translation>ペアリング済みのスマートフォンを再接続し、通知とメディアを更新する</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="324"/>
         <source>Record voice</source>
-        <translation>音声を録音</translation>
+        <translation type="vanished">音声を録音</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="326"/>
@@ -4927,9 +5017,8 @@
         <translation>新規</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="293"/>
         <source>Now Playing controls and audio output switcher</source>
-        <translation>再生中のコントロールと音声出力の切り替え</translation>
+        <translation type="vanished">再生中のコントロールと音声出力の切り替え</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="294"/>
@@ -5069,6 +5158,21 @@
         <location filename="rust_strings.h" line="273"/>
         <source>Go to adb commands</source>
         <translation>adb コマンドへ移動</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="318"/>
+        <source>Open voice recordings</source>
+        <translation>音声録音を開く</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="398"/>
+        <source>Your tiles</source>
+        <translation>あなたのタイル</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="382"/>
+        <source>To record, start a voice note in NectarLink on %1.</source>
+        <translation>録音するには、%1 の NectarLink でボイスメモを開始してください。</translation>
     </message>
 </context>
 <context>
@@ -5917,10 +6021,8 @@
         <translation>PC をシャットダウン</translation>
     </message>
     <message>
-        <location filename="../qml/components/DeckEditorSheet.qml" line="416"/>
-        <location filename="../qml/components/DeckEditorSheet.qml" line="644"/>
         <source>Settings › Control › Run Deck shell commands</source>
-        <translation>設定 › 操作 › Deck のシェルコマンドを実行</translation>
+        <translation type="vanished">設定 › 操作 › Deck のシェルコマンドを実行</translation>
     </message>
     <message>
         <location filename="../qml/components/DeckEditorSheet.qml" line="429"/>
@@ -6520,6 +6622,12 @@
         <source>Edit %1</source>
         <translation>%1 を編集</translation>
     </message>
+    <message>
+        <location filename="../qml/components/DeckEditorSheet.qml" line="416"/>
+        <location filename="../qml/components/DeckEditorSheet.qml" line="644"/>
+        <source>Phones can run this only if Run Deck shell commands is on in Settings › Control.</source>
+        <translation>スマートフォンから実行できるのは、設定 › 操作 の「Deck のシェルコマンドを実行」がオンのときだけです。</translation>
+    </message>
 </context>
 <context>
     <name>DesktopShortcutRows</name>
@@ -6886,9 +6994,8 @@
         <translation>「設定 › スマートフォンにインストール」からインストールしてください。スマートフォンで USB デバッグをオンにしてください。</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="529"/>
         <source>Install v4l2loopback-dkms, then restart, so apps can use your phone as a camera.</source>
-        <translation>v4l2loopback-dkmsをインストールして再起動すると、アプリでスマートフォンをカメラとして利用できるようになります。</translation>
+        <translation type="vanished">v4l2loopback-dkmsをインストールして再起動すると、アプリでスマートフォンをカメラとして利用できるようになります。</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="530"/>
@@ -7305,6 +7412,26 @@
         <location filename="rust_strings.h" line="581"/>
         <source>This PC has connected to %1 on this network before, so the phone has most likely put NectarLink to sleep. Open NectarLink on the phone. If that brings it back, allow NectarLink to run in the background in the phone&apos;s battery settings.</source>
         <translation>このPCは以前このネットワークで%1に接続したことがあるため、スマートフォンがNectarLinkをスリープさせた可能性が高いです。スマートフォンでNectarLinkを開いてください。それで接続が戻る場合は、スマートフォンのバッテリー設定でNectarLinkのバックグラウンド実行を許可してください。</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="613"/>
+        <source>Your phone&apos;s gamepad and pen work here</source>
+        <translation>スマートフォンのゲームパッドとペンをここで使えます</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="590"/>
+        <source>They need access to /dev/uinput, which the .deb, the .rpm and the one-command install set up. Restart your PC after installing one.</source>
+        <translation>/dev/uinput へのアクセスが必要です。.deb、.rpm、または1コマンドのインストールで設定されます。インストール後にPCを再起動してください。</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="539"/>
+        <source>Install v4l2loopback-dkms, then set up the virtual camera add-on in Settings › Camera.</source>
+        <translation>v4l2loopback-dkmsをインストールしてから、設定 › カメラで仮想カメラアドオンを設定してください。</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="612"/>
+        <source>Your phone&apos;s gamepad and pen don&apos;t work here yet</source>
+        <translation>スマートフォンのゲームパッドとペンはここではまだ使えません</translation>
     </message>
 </context>
 <context>
@@ -8780,6 +8907,11 @@
         <location filename="rust_strings.h" line="646"/>
         <source>Waiting for Wi-Fi. Sync on Wi-Fi only is on, and the phone is away.</source>
         <translation>Wi-Fiを待機中。Wi-Fi接続時のみ同期がオンで、スマートフォンが離れています。</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="657"/>
+        <source>There isn&apos;t enough room on this PC for files from the phone: %1. They come over once there is.</source>
+        <translation>このPCにはスマートフォンからのファイルを保存する空きがありません: %1。空きができると届きます。</translation>
     </message>
 </context>
 <context>
@@ -14654,6 +14786,11 @@ Windows のあらゆるアプリからスマートフォンのカメラを起動
         <source>To text a group, update NectarLink on the phone.</source>
         <translation>グループにメッセージを送るには、スマートフォンの NectarLink をアップデートしてください。</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="854"/>
+        <source>The phone didn&apos;t answer. Check there if your text went out before you send it again.</source>
+        <translation>スマートフォンから応答がありませんでした。もう一度送る前に、メッセージが送信されたかスマートフォンで確認してください。</translation>
+    </message>
 </context>
 <context>
     <name>MessagesPage</name>
@@ -15349,6 +15486,36 @@ Windows のあらゆるアプリからスマートフォンのカメラを起動
             <numerusform>未読 %n 件</numerusform>
         </translation>
     </message>
+    <message>
+        <location filename="../qml/components/MessagesKeptRow.qml" line="61"/>
+        <source>Check on the phone: %1</source>
+        <translation>スマートフォンで確認: %1</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MessagesBubble.qml" line="321"/>
+        <source>May not have gone out. Check on the phone.</source>
+        <translation>送信されていない可能性があります。スマートフォンで確認してください。</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MessagesKeptRow.qml" line="63"/>
+        <source>Draft</source>
+        <translation>下書き</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MessagesKeptRow.qml" line="62"/>
+        <source>Draft: %1</source>
+        <translation>下書き: %1</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MessagesKeptRow.qml" line="60"/>
+        <source>Not sent: %1</source>
+        <translation>未送信: %1</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MessagesKeptRow.qml" line="73"/>
+        <source>Attachment</source>
+        <translation>添付ファイル</translation>
+    </message>
 </context>
 <context>
     <name>Mirror</name>
@@ -15670,6 +15837,36 @@ Windows のあらゆるアプリからスマートフォンのカメラを起動
         <location filename="rust_strings.h" line="894"/>
         <source>The connection to %1 was lost.</source>
         <translation>%1 との接続が切れました。</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="915"/>
+        <source>The recording couldn&apos;t be finished and may not play. What was recorded is in %1.</source>
+        <translation>録画を完了できなかったため、再生できない可能性があります。録画された分は %1 にあります。</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="916"/>
+        <source>The recording couldn&apos;t be saved.</source>
+        <translation>録画を保存できませんでした。</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="920"/>
+        <source>The sound couldn&apos;t be put in the recording. It&apos;s in %1.</source>
+        <translation>音声を録画に入れられませんでした。音声は %1 にあります。</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="862"/>
+        <source>%1 couldn&apos;t ask to share its screen. Check that NectarLink can show notifications on the phone, or open NectarLink there, then try again.</source>
+        <translation>%1 は画面の共有をリクエストできませんでした。スマートフォンで NectarLink が通知を表示できるか確認するか、そこで NectarLink を開いてから、もう一度お試しください。</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="917"/>
+        <source>The recording stopped, because its file can&apos;t be written.</source>
+        <translation>ファイルに書き込めないため、録画を停止しました。</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="911"/>
+        <source>The drive is almost full, so the recording stopped.</source>
+        <translation>ドライブの空きがほとんどないため、録画を停止しました。</translation>
     </message>
 </context>
 <context>
@@ -25120,9 +25317,8 @@ Windows のあらゆるアプリからスマートフォンのカメラを起動
         <translation type="vanished">ローカルの履歴とキャッシュをすべて消去しますか？</translation>
     </message>
     <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="2970"/>
         <source>Deletes clipboard history, Timeline, notification history, cached messages, photo thumbnails and transfer history on this PC. Paired devices, settings and downloaded files are kept.</source>
-        <translation>このPC上のクリップボード履歴、Timeline、通知履歴、キャッシュ済みメッセージ、写真のサムネイル、および転送履歴を削除します。ペアリング済みデバイス、設定、ダウンロード済みファイルは保持されます。</translation>
+        <translation type="vanished">このPC上のクリップボード履歴、Timeline、通知履歴、キャッシュ済みメッセージ、写真のサムネイル、および転送履歴を削除します。ペアリング済みデバイス、設定、ダウンロード済みファイルは保持されます。</translation>
     </message>
     <message>
         <location filename="../qml/pages/SettingsPage.qml" line="2979"/>
@@ -26010,9 +26206,8 @@ Windows のあらゆるアプリからスマートフォンのカメラを起動
         <translation>オフラインのデバイスへの送信を再試行する期間</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsClipboardSection.qml" line="62"/>
         <source>How long copied items wait for an offline device before they are dropped.</source>
-        <translation>コピーした項目がオフラインのデバイス向けに待機し、破棄されるまでの時間です。</translation>
+        <translation type="vanished">コピーした項目がオフラインのデバイス向けに待機し、破棄されるまでの時間です。</translation>
     </message>
     <message>
         <location filename="../qml/components/SettingsClipboardSection.qml" line="66"/>
@@ -26505,9 +26700,8 @@ Windows のあらゆるアプリからスマートフォンのカメラを起動
         <translation>この PC の Bluetooth はオフです</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsConnectionSection.qml" line="119"/>
         <source>No phone is paired with this PC yet. Select Pair over Bluetooth and add your phone. On the phone, keep Bluetooth settings open so the PC can find it.</source>
-        <translation>この PC とペアリングされたスマートフォンはまだありません。「Bluetooth でペアリング」を選んで、スマートフォンを追加してください。PC が見つけられるよう、スマートフォンでは Bluetooth 設定を開いたままにしてください。</translation>
+        <translation type="vanished">この PC とペアリングされたスマートフォンはまだありません。「Bluetooth でペアリング」を選んで、スマートフォンを追加してください。PC が見つけられるよう、スマートフォンでは Bluetooth 設定を開いたままにしてください。</translation>
     </message>
     <message>
         <location filename="../qml/components/SettingsConnectionSection.qml" line="120"/>
@@ -27701,6 +27895,46 @@ Windows のあらゆるアプリからスマートフォンのカメラを起動
         <source>adb commands are off in Connection, so this rule does nothing.</source>
         <translation>「接続」で adb コマンドがオフのため、このルールは何もしません。</translation>
     </message>
+    <message>
+        <location filename="../qml/pages/SettingsPage.qml" line="973"/>
+        <source>Nothing else in this file changes a setting.</source>
+        <translation>このファイルには、ほかに設定を変えるものはありません。</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsConnectionSection.qml" line="210"/>
+        <source>It isn&apos;t running: something else on this PC uses port %1. Choose another one.</source>
+        <translation>動作していません: このPCの別のプログラムがポート %1 を使用しています。別のポートを選んでください。</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsClipboardSection.qml" line="62"/>
+        <source>How long what you send with Send clipboard waits for an offline device. What you only copy doesn&apos;t wait.</source>
+        <translation>「クリップボードを送信」で送ったものがオフラインのデバイスを待つ時間です。コピーしただけのものは待機しません。</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/SettingsPage.qml" line="2992"/>
+        <source>Deletes clipboard history with pinned clips, Timeline, chat notes, notification history, cached messages, photo thumbnails and transfer history on this PC, and copied items and links waiting to be sent. Paired devices, settings and downloaded files are kept.</source>
+        <translation>このPC上のクリップボード履歴（ピン留めした項目を含む）、Timeline、チャットのメモ、通知履歴、キャッシュ済みメッセージ、写真のサムネイル、転送履歴と、送信待ちのコピー項目やリンクを削除します。ペアリング済みデバイス、設定、ダウンロード済みファイルは保持されます。</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsConnectionSection.qml" line="205"/>
+        <source>Tools that use it can send texts, place calls, send files and press Deck tiles without asking you.</source>
+        <translation>これを使うツールは、確認なしでメッセージの送信、電話の発信、ファイルの送信、Deck のタイルの操作ができます。</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/SettingsPage.qml" line="993"/>
+        <source>Left out, change yourself if you want: %1</source>
+        <translation>適用していません。必要ならご自分で変更してください: %1</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsConnectionSection.qml" line="119"/>
+        <source>No phone is paired over Bluetooth yet. Open Bluetooth settings on the phone, then select Pair over Bluetooth.</source>
+        <translation>Bluetooth でペアリングされたスマートフォンはまだありません。スマートフォンで Bluetooth 設定を開いてから、「Bluetooth でペアリング」を選んでください。</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsConnectionSection.qml" line="212"/>
+        <source>It couldn&apos;t start. Turn it off and on to try again.</source>
+        <translation>開始できませんでした。オフにしてからもう一度オンにしてください。</translation>
+    </message>
 </context>
 <context>
     <name>Setup</name>
@@ -28709,6 +28943,64 @@ Windows のあらゆるアプリからスマートフォンのカメラを起動
         <source>On the phone, turn on Browse this phone&apos;s storage for this PC in NectarLink.</source>
         <translation>スマートフォン側で、NectarLinkのこのPCの「このスマートフォンのストレージを参照する」をオンにします。</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="1215"/>
+        <source>Some files weren&apos;t copied. Make room on the phone, then copy them again.</source>
+        <translation>一部のファイルはコピーされませんでした。スマートフォンの空きを増やしてから、もう一度コピーしてください。</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1218"/>
+        <source>There&apos;s no room left on %1</source>
+        <translation>%1 に空きがありません</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1219"/>
+        <source>Unsaved file</source>
+        <translation>保存されていないファイル</translation>
+    </message>
+</context>
+<context>
+    <name>StoredData</name>
+    <message>
+        <location filename="rust_strings.h" line="1223"/>
+        <source>NectarLink went back to its copy from the last update. Check your devices in Settings.</source>
+        <translation>NectarLinkは前回のアップデート時のコピーに戻りました。設定でデバイスを確認してください。</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1226"/>
+        <source>Some of them couldn&apos;t be read and were reset.</source>
+        <translation>一部を読み取れなかったため、リセットしました。</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1222"/>
+        <source>Check your settings</source>
+        <translation>設定を確認してください</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1229"/>
+        <source>Your devices are still paired, but some history may be gone.</source>
+        <translation>デバイスはペアリングされたままですが、履歴の一部が失われた可能性があります。</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1228"/>
+        <source>The file was damaged, so they were reset, with clipboard sharing off.</source>
+        <translation>ファイルが破損していたため、設定をリセットしました。クリップボードの共有はオフです。</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1224"/>
+        <source>NectarLink&apos;s database was damaged</source>
+        <translation>NectarLinkのデータベースが破損していました</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1225"/>
+        <source>Please pair your devices again.</source>
+        <translation>デバイスをもう一度ペアリングしてください。</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1227"/>
+        <source>The file was damaged, so NectarLink went back to its last copy.</source>
+        <translation>ファイルが破損していたため、NectarLinkは最後のコピーに戻りました。</translation>
+    </message>
 </context>
 <context>
     <name>TextsBackup</name>
@@ -29664,6 +29956,21 @@ Windows のあらゆるアプリからスマートフォンのカメラを起動
         <source>These files are already on their way. Cancel stops them all.</source>
         <translation>これらのファイルはすでに送信中です。キャンセルするとすべて止まります。</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="1324"/>
+        <source>NectarLink was closed before this was sent. Send it again.</source>
+        <translation>送信される前にNectarLinkが閉じられました。もう一度送信してください。</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1340"/>
+        <source>There&apos;s no space on this PC to keep a copy for later. Send it again.</source>
+        <translation>後で送るためのコピーを保存する空きがこのPCにありません。もう一度送信してください。</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1339"/>
+        <source>The transfer didn&apos;t go through.</source>
+        <translation>転送できませんでした。</translation>
+    </message>
 </context>
 <context>
     <name>TrayActionSheet</name>
@@ -29951,6 +30258,16 @@ Windows のあらゆるアプリからスマートフォンのカメラを起動
         <location filename="rust_strings.h" line="1330"/>
         <source>There&apos;s no update to install.</source>
         <translation>インストールするアップデートはありません。</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1363"/>
+        <source>There isn&apos;t enough free space on your drive. Free some up, then try again from Settings.</source>
+        <translation>ドライブの空き容量が足りません。空きを増やしてから、設定からもう一度お試しください。</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1348"/>
+        <source>Another program was using NectarLink&apos;s files. Restart your PC, then try again from Settings.</source>
+        <translation>別のプログラムがNectarLinkのファイルを使用していました。PCを再起動してから、設定からもう一度お試しください。</translation>
     </message>
 </context>
 <context>
@@ -30393,9 +30710,8 @@ Windows のあらゆるアプリからスマートフォンのカメラを起動
         <translation>共有する内容</translation>
     </message>
     <message>
-        <location filename="../qml/pages/WalkthroughPage.qml" line="67"/>
         <source>No accounts and no cloud servers. Only a daily count, which you can turn off.</source>
-        <translation>アカウントもクラウドサーバーもありません。オフにできる1日1回のカウントだけです。</translation>
+        <translation type="vanished">アカウントもクラウドサーバーもありません。オフにできる1日1回のカウントだけです。</translation>
     </message>
     <message>
         <source>Checking the local network...</source>
@@ -30696,6 +31012,11 @@ Windows のあらゆるアプリからスマートフォンのカメラを起動
     <message>
         <source>Next step</source>
         <translation type="vanished">次のステップ</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/WalkthroughPage.qml" line="67"/>
+        <source>No account and no cloud. NectarLink sends a daily count, which you can turn off.</source>
+        <translation>アカウントもクラウドも不要です。NectarLink は1日1回のカウントを送信しますが、オフにできます。</translation>
     </message>
 </context>
 <context>

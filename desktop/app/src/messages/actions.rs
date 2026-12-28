@@ -300,8 +300,11 @@ pub fn delete_threads(device: DeviceId, ids: Vec<String>, on_phone: bool) {
     if !is_shown(device) {
         return;
     }
+    // Never up to a date still to come (a clock that ran ahead): it would hide what they write
+    // until then.
+    let now = now_ms();
     let dates: Vec<(String, i64)> =
-        state(|s| ids.iter().filter_map(|id| Some((id.clone(), thread_date(s, id)?))).collect());
+        state(|s| ids.iter().filter_map(|id| Some((id.clone(), thread_date(s, id)?.min(now)))).collect());
     if let Some(node) = core_host::node() {
         for (id, _) in dates.iter().filter(|(id, _)| id.starts_with("chat:")) {
             node.delete_chat_thread(device, id);
@@ -474,12 +477,7 @@ pub fn delete_messages(device: DeviceId, thread: String, ids: Vec<String>, on_ph
 impl State {
     pub(super) fn select_phone(&mut self, device: DeviceId) {
         if self.device != Some(device) {
-            *self = State {
-                device: Some(device),
-                generation: self.generation + 1,
-                seen: load_seen(device),
-                ..State::default()
-            };
+            *self = State { device: Some(device), seen: load_seen(device), ..self.emptied() };
         }
     }
 }
@@ -494,7 +492,8 @@ fn send_problem(error: &Error, group: bool) -> String {
             "Messages",
             "The phone doesn't send texts for this PC. Allow it in the NectarLink app on the phone."
         ),
-        Error::Offline | Error::NotPaired | Error::Timeout => tr!("Messages", "The phone isn't connected."),
+        Error::Timeout => no_answer(),
+        Error::Offline | Error::NotPaired => tr!("Messages", "The phone isn't connected."),
         Error::TooLarge => {
             tr!("Messages", "That attachment or message is too large (MMS supports up to 900 KB).")
         }
@@ -502,10 +501,16 @@ fn send_problem(error: &Error, group: bool) -> String {
     }
 }
 
+/// The phone got a text, and the link went or it took too long: it may have sent it.
+pub(crate) fn no_answer() -> String {
+    tr!("Messages", "The phone didn't answer. Check there if your text went out before you send it again.")
+}
+
 fn chat_reply_problem(error: &Error) -> String {
     match error {
         Error::Denied => tr!("Messages", "Notifications are turned off for this phone."),
-        Error::Offline | Error::NotPaired | Error::Timeout => tr!("Messages", "The phone isn't connected."),
+        Error::Timeout => no_answer(),
+        Error::Offline | Error::NotPaired => tr!("Messages", "The phone isn't connected."),
         _ => tr!(
             "Messages",
             "Couldn't send that reply. The notification is gone from your phone, or shows another chat now."
@@ -513,61 +518,66 @@ fn chat_reply_problem(error: &Error) -> String {
     }
 }
 
-/// Sends a text or inline chat reply in the open conversation.
-pub fn send(body: String) {
-    let open = state(|s| s.thread.clone());
-    if let Some(thread) = open.as_deref()
-        && thread.starts_with("chat:")
-    {
-        send_chat_reply(thread.to_owned(), body);
-        return;
+/// Sends a text or inline chat reply in `thread` of `device`, the conversation the page shows.
+/// False when it isn't on its way, so the text stays in the box: another conversation may have
+/// opened (a clicked notification's, say) that the page doesn't show yet.
+pub fn send(device: DeviceId, thread: String, body: String) -> bool {
+    if thread.starts_with("chat:") {
+        return send_chat_reply(device, thread, body);
     }
-    let to = state(|s| {
-        let thread = s.thread.as_ref()?;
-        s.threads.iter().find(|t| &t.id == thread).map(|t| t.addresses.clone())
-    });
-    let can_group = state(|s| s.device)
-        .zip(core_host::node())
-        .is_some_and(|(device, node)| node.peer_sends_group_sms(device));
+    let to = state(|s| s.addresses_of_open(device, &thread));
+    let can_group = core_host::node().is_some_and(|node| node.peer_sends_group_sms(device));
     match to {
-        Some(to) if to.len() == 1 || can_group => send_to(to, body),
-        Some(_) => crate::bridge::app::show_message(tr!(
-            "Messages",
-            "To reply to a group, update NectarLink on the phone."
-        )),
-        // The box is already cleared: say so rather than lose it quietly.
-        None => crate::bridge::app::show_message(tr!(
-            "Messages",
-            "The text wasn't sent: this conversation isn't loaded yet. Try again in a moment."
-        )),
+        Some(to) if to.len() == 1 || can_group => send_text(device, Some(thread), to, String::new(), body),
+        Some(_) => {
+            crate::bridge::app::show_message(tr!(
+                "Messages",
+                "To reply to a group, update NectarLink on the phone."
+            ));
+            false
+        }
+        None => not_loaded(),
     }
 }
 
-fn send_chat_reply(thread_id: String, body: String) {
+/// What the page shows isn't what's open here (any more): nothing is sent.
+fn not_loaded() -> bool {
+    crate::bridge::app::show_message(tr!(
+        "Messages",
+        "The text wasn't sent: this conversation isn't loaded yet. Try again in a moment."
+    ));
+    false
+}
+
+fn send_chat_reply(device: DeviceId, thread_id: String, body: String) -> bool {
     let text = body.trim().to_owned();
     if text.is_empty() {
-        return;
+        return false;
     }
     let Some(node) = core_host::node() else { return not_ready() };
     let now = now_ms();
     let local_id = -now.max(1);
-    let Some(device) = state(|s| {
-        let peer = s.device?;
-        s.sending = true;
-        s.chat_messages.push(ChatMessageRecord {
-            id: local_id,
-            peer,
-            thread_id: thread_id.clone(),
-            sender: None,
-            text: text.clone(),
-            time_ms: now,
-            self_sent: true,
-            avatar: None,
-        });
-        Some(peer)
-    }) else {
-        return;
+    let reply = ChatMessageRecord {
+        id: local_id,
+        peer: device,
+        thread_id: thread_id.clone(),
+        sender: None,
+        text: text.clone(),
+        time_ms: now,
+        self_sent: true,
+        avatar: None,
     };
+    let open = state(|s| {
+        let open = s.shows(device, Some(&thread_id));
+        if open {
+            s.sending = true;
+            s.chat_messages.push(reply.clone());
+        }
+        open
+    });
+    if !open {
+        return not_loaded();
+    }
     changed();
     core_host::spawn(async move {
         let result = node.reply_chat_thread(device, &thread_id, text).await;
@@ -579,10 +589,16 @@ fn send_chat_reply(thread_id: String, body: String) {
             // marked "Not sent", rather than vanish or say "Sending…" forever.
             if s.device == Some(device) {
                 s.chat_threads = refreshed_threads;
-                if result.is_err()
-                    && let Some(reply) = s.chat_messages.iter().find(|m| m.id == local_id)
-                {
-                    s.failed_replies.push(reply.clone());
+                if result.is_err() {
+                    let open = s.thread.as_deref() == Some(&thread_id);
+                    if open && !s.chat_messages.iter().any(|m| m.id == local_id) {
+                        s.chat_messages.push(reply.clone());
+                    }
+                    // The chat's own messages say, once they come.
+                    if matches!(result, Err(Error::Timeout)) {
+                        s.unsure_replies.insert(local_id);
+                    }
+                    s.failed_replies.push(reply);
                 }
                 if result.is_ok() && s.thread.as_deref() == Some(&thread_id) {
                     set_chat_messages(s, &thread_id, refreshed_messages);
@@ -594,23 +610,37 @@ fn send_chat_reply(thread_id: String, body: String) {
             crate::bridge::app::show_message(chat_reply_problem(&e));
         }
     });
+    true
 }
 
 /// The app is still starting: nothing can be sent, and nothing is waiting to be.
-fn not_ready() {
+fn not_ready() -> bool {
     crate::bridge::app::show_message(crate::bridge::app::describe(&nectarlink_core::Error::Offline));
+    false
 }
 
-/// Sends a text (and optional staged MMS image attachment) to a number, then
-/// opens it. To several numbers, one group text (#720).
-pub fn send_to(to: Vec<String>, body: String) {
+/// Sends the page's new message (and optional staged MMS image attachment) from `device` to a
+/// number, `name`d if it's a contact's, then has its conversation opened. To several numbers,
+/// one group text (#720). False when it isn't on its way, as [`send`].
+pub fn send_to(device: DeviceId, to: Vec<String>, name: String, body: String) -> bool {
+    send_text(device, None, to, name, body)
+}
+
+/// Sends a text in `thread`, the conversation open on `device`, or a new one (`None`).
+fn send_text(device: DeviceId, thread: Option<String>, to: Vec<String>, name: String, body: String) -> bool {
     static NEXT_LOCAL: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
     let Some(node) = core_host::node() else { return not_ready() };
     let now = now_ms();
     let seq = NEXT_LOCAL.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let local_id = format!("local:{now}:{seq}");
-    let Some((device, attachments, unsent, sim)) = state(|s| {
-        let device = s.device?;
+    if state(|s| !s.shows(device, thread.as_deref())) {
+        return not_loaded();
+    }
+    let Some((attachments, mut unsent, sim, started)) = state(|s| {
+        // Again, under the lock that sends it.
+        if !s.shows(device, thread.as_deref()) {
+            return None;
+        }
         if s.staged_attachment.as_ref().is_some_and(|a| a.pending.is_some()) {
             return None;
         }
@@ -619,16 +649,31 @@ pub fn send_to(to: Vec<String>, body: String) {
         if body.trim().is_empty() && valid_att.is_none() {
             return None;
         }
-        // A new conversation has no message to mark "Not sent": if it fails,
-        // the recipient, text and picture come back to the composer instead.
-        let unsent = s.thread.is_none().then(|| Unsent {
-            generation: s.generation,
+        // If it fails, the recipient, text and picture are kept together, and come back to the
+        // box when it's free: a new conversation has no message to mark "Not sent", and one
+        // left for another phone or a closed window no longer does.
+        if s.thread.is_none() {
+            // Who it's to now counts, not who the message was started with.
+            s.moved();
+        }
+        let name = match s.threads.iter().find(|t| Some(&t.id) == s.thread.as_ref()) {
+            Some(t) if t.names.len() == 1 => t.names[0].clone(),
+            _ => name.clone(),
+        };
+        let unsent = Kept {
+            id: 0,
+            device,
             to: to.join(", "),
-            name: s.compose_name.clone(),
+            name,
             body: body.clone(),
             attachment: s.staged_attachment.clone(),
-        });
-        let sim = s.sim();
+            sim: s.sim(),
+            kind: KeptKind::Failed,
+        };
+        let sim = unsent.sim.clone();
+        if s.thread.is_none() {
+            s.end_kept_sim();
+        }
         s.staged_attachment = None;
         s.sending = true;
         s.compose_to = None;
@@ -662,90 +707,256 @@ pub fn send_to(to: Vec<String>, body: String) {
                 },
             );
         }
-        Some((device, attachments, unsent, sim))
+        Some((attachments, unsent, sim, (s.generation, s.visit)))
     }) else {
-        return;
+        return false;
     };
     changed();
+    let is_new = thread.is_none();
     core_host::spawn(async move {
         let group = to.len() > 1;
+        let on_sim = sim.is_some();
         let result = if group {
             node.send_group_sms(device, to.clone(), body, attachments, sim).await
         } else {
             node.send_sms_on(device, to.clone(), body, attachments, sim).await
         };
-        state(|s| {
+        // The phone may have sent it: its own list says, once it can be read.
+        let unsure = matches!(result, Err(Error::Timeout));
+        if unsure {
+            unsent.kind = KeptKind::Unsure { sent: now };
+        }
+        let unshown = state(|s| {
             s.sending = false;
-            if result.is_err() {
-                // Not sent: say so on it.
-                if let Some(m) = s.messages.iter_mut().find(|m| m.id == local_id) {
-                    m.status = Some("failed".into());
-                }
-                if let Some(unsent) = unsent.filter(|u| u.generation == s.generation && s.thread.is_none()) {
-                    save_draft(format!("{device}|to:{}", unsent.to), unsent.body);
-                    if s.staged_attachment.is_none() {
-                        s.staged_attachment = unsent.attachment;
-                    }
-                    s.compose_name = unsent.name;
-                    s.compose_to = Some(unsent.to);
-                }
+            let shown = s.set_status(
+                &local_id,
+                match &result {
+                    Ok(()) => "sent",
+                    Err(_) if unsure => "unsure",
+                    Err(_) => "failed",
+                },
+            );
+            if result.is_ok() {
+                return None;
             }
+            if on_sim {
+                // It may be the SIM that's gone: the next text needs one that's there.
+                s.sims_loaded = false;
+            }
+            if shown {
+                s.unsent.push((local_id, unsent));
+                return None;
+            }
+            // Gone from a conversation still here, it's the phone's own copy that shows, or it
+            // was deleted.
+            (is_new || s.generation != started.0).then_some(unsent)
         });
+        if let Some(unsent) = unshown {
+            // Never into the box from here: it may have someone else's text by now. The page
+            // takes it when nothing is being written, and lists it as not sent until then.
+            keep(unsent);
+        }
         changed();
         match result {
             Ok(()) => {
-                state(|s| {
-                    if let Some(m) = s.messages.iter_mut().find(|m| m.id == local_id) {
-                        m.status = Some("sent".into());
-                    }
-                });
-                changed();
                 // The phone also says so when it has stored it; this is sooner.
                 tokio::time::sleep(std::time::Duration::from_millis(600)).await;
-                reload_after_send(&to);
+                if is_new {
+                    state(|s| s.await_sent(started.0, started.1, &to));
+                }
+                reload();
             }
-            Err(e) => crate::bridge::app::show_message(send_problem(&e, group)),
+            Err(e) => {
+                crate::bridge::app::show_message(send_problem(&e, group));
+                // Still connected: its list says now. Else it's read when it's back.
+                if (unsure || on_sim) && node.session_epoch(&device).is_some() {
+                    reload();
+                }
+            }
         }
     });
+    true
+}
+
+impl State {
+    /// Whether `device`'s conversation `thread` is the open one, or none is for `None`: what
+    /// the page showed when the user pressed Send.
+    pub(super) fn shows(&self, device: DeviceId, thread: Option<&str>) -> bool {
+        self.device == Some(device) && self.thread.as_deref() == thread
+    }
+
+    /// Who `thread` is with, while it's the one open on `device`.
+    pub(super) fn addresses_of_open(&self, device: DeviceId, thread: &str) -> Option<Vec<String>> {
+        if !self.shows(device, Some(thread)) {
+            return None;
+        }
+        self.threads.iter().find(|t| t.id == thread).map(|t| t.addresses.clone())
+    }
+
+    /// Notes what became of a text sent from here, also when its conversation was left since.
+    /// False when it isn't in any conversation here.
+    pub(super) fn set_status(&mut self, local_id: &str, status: &str) -> bool {
+        let left = self.recent.iter_mut().flat_map(|(_, messages)| messages.iter_mut());
+        let found = self.messages.iter_mut().chain(left).find(|m| m.id == local_id);
+        found.map(|m| m.status = Some(status.into())).is_some()
+    }
 }
 
 /// How far apart a text sent from here and the phone's stored copy may be dated.
 pub(super) const SENT_MATCH_MS: i64 = 10 * 60 * 1000;
 
 /// The texts sent from here (`local:` ones) that `page`, the phone's latest
-/// list, doesn't have: failed ones always, and sent or pending ones until an
-/// outgoing text with the same body shows up near the same time.
+/// list, doesn't have: failed ones always, and the others (sent, pending, or
+/// not known) until an outgoing text with the same body shows up near the same time.
 pub(super) fn unlisted_local(messages: &[SmsMessage], page: &[SmsMessage]) -> Vec<SmsMessage> {
     messages
         .iter()
         .filter(|m| m.id.starts_with("local:"))
         .filter(|m| {
-            m.status.as_deref() == Some("failed")
-                || !page.iter().any(|p| {
-                    p.outgoing && p.body.trim() == m.body.trim() && (p.date - m.date).abs() <= SENT_MATCH_MS
-                })
+            m.status.as_deref() == Some("failed") || !page.iter().any(|p| is_copy(p, &m.body, m.date))
         })
         .cloned()
         .collect()
 }
 
-/// A new conversation's first message while it's being sent.
-struct Unsent {
-    pub(super) generation: u64,
-    pub(super) to: String,
-    pub(super) name: Option<String>,
-    pub(super) body: String,
-    pub(super) attachment: Option<StagedAttachment>,
+/// Whether `listed` is the phone's copy of the text `body` sent from here at `date`.
+pub(super) fn is_copy(listed: &SmsMessage, body: &str, date: i64) -> bool {
+    listed.outgoing && listed.body.trim() == body.trim() && (listed.date - date).abs() <= SENT_MATCH_MS
 }
 
-fn reload_after_send(to: &[String]) {
-    let open = state(|s| s.thread.clone());
-    if open.is_none() {
-        // A new conversation: open it once the phone lists it.
-        PENDING_OPEN.lock().unwrap_or_else(|e| e.into_inner()).replace(digit_set(to));
+// ---- Texts that wait here ----
+
+/// A text with no conversation open for it: it didn't go out, or was left unfinished.
+/// Always with who it's for, so it never ends up in front of someone else.
+#[derive(Debug, Clone)]
+pub(super) struct Kept {
+    /// Given by [`keep`].
+    pub(super) id: i32,
+    pub(super) device: DeviceId,
+    /// Who it's to, as [`send_to`] takes them, joined with commas.
+    pub(super) to: String,
+    pub(super) name: String,
+    pub(super) body: String,
+    pub(super) attachment: Option<StagedAttachment>,
+    /// The SIM it was to go out on, or `None` with only one: taken back, it's picked again.
+    pub(super) sim: Option<String>,
+    pub(super) kind: KeptKind,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum KeptKind {
+    /// Not sent by the user yet.
+    Draft,
+    /// Sent, and it didn't go out.
+    Failed,
+    /// Sent (ms) to a phone that never answered: it may have gone out.
+    Unsure { sent: i64 },
+}
+
+/// Kept while the app runs, as drafts are. Locked on its own, never while [`state`] is asked for.
+static KEPT: Mutex<Vec<Kept>> = Mutex::new(Vec::new());
+
+pub(super) fn kept<T>(f: impl FnOnce(&mut Vec<Kept>) -> T) -> T {
+    f(&mut KEPT.lock().unwrap_or_else(|e| e.into_inner()))
+}
+
+/// Numbered as it's kept, so the page sees one that failed now as newer than a draft set
+/// aside while it was on its way.
+pub(super) fn keep(text: Kept) {
+    kept(|all| all.push(Kept { id: next_id(), ..text }));
+}
+
+pub(super) fn forget_kept(device: DeviceId) {
+    kept(|all| all.retain(|k| k.device != device));
+}
+
+/// The texts kept for `device`, newest first, for the page.
+pub(super) fn kept_json(device: Option<DeviceId>) -> Value {
+    kept(|all| {
+        all.iter()
+            .rev()
+            .filter(|k| Some(k.device) == device)
+            .map(|k| {
+                json!({
+                    "id": k.id,
+                    "to": k.to,
+                    "name": k.name,
+                    "body": k.body,
+                    "attachment": k.attachment.is_some(),
+                    "state": match k.kind {
+                        KeptKind::Draft => "draft",
+                        KeptKind::Failed => "failed",
+                        KeptKind::Unsure { .. } => "unsure",
+                    },
+                })
+            })
+            .collect()
+    })
+}
+
+/// Drops the kept texts to `device` that may have gone out and are in its conversations: they did.
+pub(super) async fn drop_sent(node: &nectarlink_core::Node, device: DeviceId) {
+    let unsure: Vec<(i32, Vec<String>, String, i64)> = kept(|all| {
+        all.iter()
+            .filter(|k| k.device == device)
+            .filter_map(|k| {
+                let KeptKind::Unsure { sent } = k.kind else { return None };
+                Some((k.id, k.to.split(", ").map(Into::into).collect(), k.body.clone(), sent))
+            })
+            .collect()
+    });
+    for (id, to, body, sent) in unsure {
+        let thread =
+            state(|s| (s.device == Some(device)).then(|| conversation_with(&s.threads, &to)).flatten());
+        let Some(thread) = thread else { continue };
+        let Ok(page) = node.sms_messages(device, thread, None, PAGE).await else { continue };
+        if page.iter().any(|m| is_copy(m, &body, sent)) {
+            drop_kept(id);
+        }
     }
-    load_threads();
-    if open.is_some() {
-        load_messages(None);
+}
+
+/// Sets a new message aside, unsent, as a draft to who it's for: the box is needed for
+/// someone else. The picture staged for it goes along.
+pub fn keep_draft(device: DeviceId, to: String, name: String, body: String) {
+    let (attachment, sim) = state(|s| {
+        if !s.shows(device, None) {
+            return (None, None);
+        }
+        let sim = s.sim();
+        s.end_kept_sim();
+        (s.staged_attachment.take().filter(|a| a.pending.is_none() && a.error.is_empty()), sim)
+    });
+    if body.trim().is_empty() && attachment.is_none() {
+        return;
     }
+    keep(Kept { id: 0, device, to, name, body, attachment, sim, kind: KeptKind::Draft });
+    changed();
+}
+
+/// Hands a kept text back to the page's new message, its picture with it: who it's to, their
+/// name and the text. `None`, and it stays, while a conversation is open on `device`.
+pub fn take_kept(device: DeviceId, id: i32) -> Option<(String, String, String)> {
+    if !state(|s| s.shows(device, None)) {
+        return None;
+    }
+    let text = kept(|all| {
+        let at = all.iter().position(|k| k.id == id && k.device == device)?;
+        Some(all.remove(at))
+    })?;
+    state(|s| {
+        if s.shows(device, None) {
+            s.moved();
+            s.staged_attachment = text.attachment;
+            s.resume_sim(text.sim);
+        }
+    });
+    changed();
+    Some((text.to, text.name, text.body))
+}
+
+/// The user doesn't want a kept text any more.
+pub fn drop_kept(id: i32) {
+    kept(|all| all.retain(|k| k.id != id));
+    changed();
 }

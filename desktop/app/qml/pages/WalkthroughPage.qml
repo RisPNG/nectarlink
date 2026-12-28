@@ -47,7 +47,7 @@ FocusScope {
         messages: true,
         calls: true,
         media: true,
-        storage: false,
+        pc_folders: false,
         remote_input: false,
         pc_mirror: false
     })
@@ -64,7 +64,7 @@ FocusScope {
 
     readonly property var stepSubtitles: [
         qsTr("Your Android phone and your PC, working together on your local network."),
-        qsTr("No accounts and no cloud servers. Only a daily count, which you can turn off."),
+        qsTr("No account and no cloud. NectarLink sends a daily count, which you can turn off."),
         qsTr("Download it on the phone, or install it from this PC with a cable."),
         qsTr("Scan the QR code from the NectarLink Android app, or pick your phone from nearby devices."),
         qsTr("Switch off anything you don't want. You can change it later in Settings."),
@@ -113,7 +113,7 @@ FocusScope {
             messages: true,
             calls: true,
             media: true,
-            storage: false,
+            pc_folders: false,
             remote_input: false,
             pc_mirror: false
         }
@@ -210,6 +210,18 @@ FocusScope {
     Component.onCompleted: {
         refreshDeviceToggles()
         Appearance.refreshToastsEnabled()
+        showPairingCode()
+    }
+
+    // A pairing can start at any step (a phone on a cable pairs by itself): the
+    // code to compare is on the pairing step.
+    function showPairingCode() {
+        if (Pairing.state === "comparing")
+            step = 3
+    }
+    Connections {
+        target: Pairing
+        function onStateChanged() { walkthrough.showPairingCode() }
     }
 
     Connections {

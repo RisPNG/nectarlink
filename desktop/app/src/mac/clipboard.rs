@@ -10,11 +10,12 @@ use std::{
         Mutex, OnceLock,
         atomic::{AtomicBool, Ordering},
     },
+    time::Instant,
 };
 
 use nectarlink_core::CLIP_MAX_IMAGE_BYTES;
 
-use crate::qt_image::MAX_PIXELS;
+use crate::{qt_image::MAX_PIXELS, same_copy::Reported};
 
 /// The most that's read of a copied picture, in bytes. A larger one reads as
 /// [`Clip::Empty`].
@@ -77,7 +78,8 @@ pub enum Clip {
 
 type OnCopy = Box<dyn Fn(Clip, bool) + Send + Sync>;
 static ON_COPY: OnceLock<OnCopy> = OnceLock::new();
-static LAST_TEXT: Mutex<Option<String>> = Mutex::new(None);
+/// The last text sent from here or written here.
+static LAST_TEXT: Mutex<Option<Reported<String>>> = Mutex::new(None);
 static LAST_COUNT: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(-1);
 /// Whether anything takes what's copied now. Until it says yes a copy isn't
 /// read: macOS may ask the user each time (15.4 and later).
@@ -129,9 +131,17 @@ pub fn start(on_copy: impl Fn(Clip, bool) + Send + Sync + 'static) {
                     // picture isn't read for that.
                     let clip = if wanted { read_with_picture(Limits::WATCHED) } else { read() };
                     match &clip {
+                        // Put back by another app: [`clear_private`] still has to end it.
+                        Clip::Text { text, .. } if crate::last_private::is(text) => {
+                            *last_text = Some(Reported::written(text.clone(), Instant::now()));
+                            LAST_TEXT_PRIVATE.store(true, Ordering::Relaxed);
+                        }
                         Clip::Text { text, .. } => {
-                            if last_text.as_deref() != Some(text) {
-                                *last_text = Some(text.clone());
+                            if let Some(copy) =
+                                Reported::copied(text.clone(), true, last_text.as_ref(), Instant::now())
+                            {
+                                // Sent to nobody, the same text is a new copy the next time.
+                                *last_text = wanted.then_some(copy);
                                 LAST_TEXT_PRIVATE.store(false, Ordering::Relaxed);
                                 drop(last_text);
                                 if let Some(cb) = ON_COPY.get() {
@@ -161,9 +171,14 @@ pub fn start(on_copy: impl Fn(Clip, bool) + Send + Sync + 'static) {
         .ok();
 }
 
+/// Whether `last` is `text`.
+fn is_text(last: Option<&Reported<String>>, text: &str) -> bool {
+    last.is_some_and(|last| last.what == text)
+}
+
 /// Empties the clipboard if nothing has been copied since NectarLink wrote `text`.
 pub fn clear_private(text: &str) {
-    let ours = LAST_TEXT.lock().unwrap_or_else(|e| e.into_inner()).as_deref() == Some(text);
+    let ours = is_text(LAST_TEXT.lock().unwrap_or_else(|e| e.into_inner()).as_ref(), text);
     let unchanged =
         LAST_COUNT.load(Ordering::Relaxed) == crate::bridge::native::ffi::mac_clipboard_change_count();
     if ours
@@ -225,7 +240,7 @@ pub fn restore_if_unchanged(previous: &crate::paste::RestorableClip, mark: u64) 
     ) {
         return false;
     }
-    *last_text = Some(previous.text.clone());
+    *last_text = Some(Reported::written(previous.text.clone(), Instant::now()));
     LAST_COUNT.store(crate::bridge::native::ffi::mac_clipboard_change_count(), Ordering::Relaxed);
     true
 }
@@ -234,7 +249,7 @@ pub fn restore_if_unchanged(previous: &crate::paste::RestorableClip, mark: u64) 
 /// ([`write_secret`]) stands for: nothing was copied since, by anyone, not
 /// even the same text again.
 pub fn clear_secret(text: &str, mark: u64) {
-    let ours = LAST_TEXT.lock().unwrap_or_else(|e| e.into_inner()).as_deref() == Some(text);
+    let ours = is_text(LAST_TEXT.lock().unwrap_or_else(|e| e.into_inner()).as_ref(), text);
     if ours
         && u64::try_from(crate::bridge::native::ffi::mac_clipboard_change_count()) == Ok(mark)
         && let Err(reason) = write_private("")
@@ -425,8 +440,11 @@ pub fn write(text: &str) -> Result<(), String> {
 fn write_text(text: &str, private: bool) -> Result<i64, String> {
     let mut last_text = LAST_TEXT.lock().unwrap_or_else(|e| e.into_inner());
     if crate::bridge::native::ffi::mac_clipboard_write_text(text, private) {
-        *last_text = Some(text.to_string());
+        *last_text = Some(Reported::written(text.to_string(), Instant::now()));
         LAST_TEXT_PRIVATE.store(private && !text.is_empty(), Ordering::Relaxed);
+        if private {
+            crate::last_private::note(text);
+        }
         let count = crate::bridge::native::ffi::mac_clipboard_change_count();
         LAST_COUNT.store(count, Ordering::Relaxed);
         Ok(count)

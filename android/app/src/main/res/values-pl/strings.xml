@@ -194,6 +194,7 @@
     <string name="mirror_sharing_sound">Udostępnianie dźwięku z telefonu urządzeniu %1$s</string>
     <string name="mirror_start_failed">Nie udało się rozpocząć udostępniania ekranu. Spróbuj ponownie.</string>
     <string name="mirror_no_prompt">Ten telefon nie ma własnej funkcji udostępniania ekranu lub jest ona wyłączona, więc komputer nie może pokazać jego ekranu.</string>
+    <string name="no_file_picker">Na tym telefonie nie ma systemowej aplikacji Pliki lub jest ona wyłączona, więc nie można wybierać plików ani folderów.</string>
     <string name="action_stop">Zatrzymaj</string>
     <plurals name="app_windows_title">
         <item quantity="one">%1$d aplikacja jest otwarta w oknie na komputerze</item>
@@ -238,7 +239,7 @@
     <string name="transfer_preparing">Przygotowywanie · %1$s z %2$s</string>
     <string name="transfer_paused_progress">Wstrzymano · %1$s / %2$s</string>
     <string name="transfer_received_from">Z %1$s · w folderze %2$s</string>
-    <string name="transfer_folder_unreachable">Zapisano w Download/Nectarlink. Wybranego folderu nie można teraz użyć.</string>
+    <string name="transfer_folder_unreachable">Zapisano w %1$s. Wybranego folderu nie można teraz użyć.</string>
     <string name="transfer_unsaved">Plik dotarł, ale nie udało się go zapisać w Pobranych.</string>
     <string name="transfer_unsaved_some">Dotarło %1$d z %2$d plików, ale nie udało się ich zapisać w Pobranych.</string>
     <string name="transfer_unsaved_no_space">Telefon jest zbyt pełny. Zwolnij trochę miejsca i spróbuj ponownie.</string>
@@ -271,7 +272,7 @@
     <string name="clip_image_unsupported">Zaktualizuj NectarLink na urządzeniu %1$s, aby wysyłać do niego obrazy.</string>
     <string name="clip_nothing_shared">Brak tekstu do wysłania.</string>
     <string name="clipboard_history_title">Historia schowka</string>
-    <string name="clipboard_history_subtitle">Ostatnie 50 elementów schowka wymienionych z komputerami oraz przypięte, przechowywane w postaci zaszyfrowanej na tym telefonie.</string>
+    <string name="clipboard_history_subtitle">Do 50 elementów, przechowywanych przez 7 dni. Przypięte zostają. Zaszyfrowane na tym telefonie.</string>
     <string name="clipboard_history_empty">Jeszcze nic tu nie ma. Tutaj pojawią się elementy schowka udostępnione między telefonem a komputerami.</string>
     <string name="clipboard_history_search">Przeszukaj historię schowka</string>
     <string name="clipboard_history_no_match">Brak wyników dla „%1$s”.</string>
@@ -566,6 +567,7 @@
     <string name="gamepad_hide_controls">Ukryj sterowanie</string>
     <string name="gamepad_show_controls">Pokaż sterowanie</string>
     <string name="gamepad_controller_connected">Kontroler podłączony</string>
+    <string name="gamepad_back_again">Naciśnij Wróć jeszcze raz, aby wyjść</string>
     <string name="gamepad_auto_hide">Ukrywaj automatycznie</string>
     <string name="settings_gamepad_auto_hide">Ukrywaj sterowanie z kontrolerem</string>
     <string name="settings_gamepad_auto_hide_hint">Ukrywa przyciski na ekranie podczas korzystania z podłączonego kontrolera</string>
@@ -854,7 +856,7 @@
     <string name="data_notifications_title">Historia powiadomień</string>
     <string name="data_notifications_subtitle">Przesyłane na bieżąco do sparowanych komputerów · nie są zapisywane na tym telefonie (każdy komputer przechowuje usunięte powiadomienia przez dzień, a jeśli wybierzesz, do 30 dni)</string>
     <string name="data_clipboard_title">Historia schowka</string>
-    <string name="data_clipboard_subtitle">Szyfrowana na urządzeniu (bez haseł i kodów jednorazowych) · przechowywana przez 7 dni, do 50 elementów / 128 MB</string>
+    <string name="data_clipboard_subtitle">Do 50 elementów, przechowywanych przez 7 dni. Przypięte zostają. Zaszyfrowane na tym telefonie. Hasła i kody jednorazowe są pomijane.</string>
     <plurals name="data_clipboard_count">
         <item quantity="one">Zapisano %1$d element schowka</item>
         <item quantity="few">Zapisano %1$d elementy schowka</item>
@@ -1429,7 +1431,7 @@
     <string name="guide_files_pc_1">Przeciągnij pliki na okno NectarLink lub jego Shelf na komputerze.</string>
     <string name="guide_files_opt_1">Wyślij pliki / Wyślij folder: Wysyła wybrane pliki albo folder z całą zawartością.</string>
     <string name="guide_files_opt_2">Wstrzymaj / Wznów: Kontynuuje od miejsca zatrzymania, bez wysyłania czegokolwiek dwa razy.</string>
-    <string name="guide_files_privacy">Pliki trafiają na komputer zaszyfrowane, a każdy jest sprawdzany po dotarciu. Odebrane pliki są w Download/Nectarlink albo w wybranym folderze.</string>
+    <string name="guide_files_privacy">Pliki trafiają na komputer zaszyfrowane, a każdy jest sprawdzany po dotarciu. Gdzie są odebrane pliki, pokazuje „Zapisuj odebrane pliki w” w Ustawieniach.</string>
     <string name="guide_files_limits">Do 5000 plików w jednej partii.</string>
 
     <!-- 8. Send queue -->
@@ -1451,13 +1453,13 @@
     <string name="guide_share_where">Panel udostępniania systemu Android › Wyślij przez NectarLink</string>
     <string name="guide_share_needs">Sparowany komputer</string>
     <string name="guide_share_ext_1">1. Dotknij Udostępnij w dowolnej przeglądarce, galerii lub aplikacji do dokumentów na telefonie.</string>
-    <string name="guide_share_ext_2">2. Wybierz NectarLink (Wyślij przez NectarLink lub Otwórz na komputerze).</string>
+    <string name="guide_share_ext_2">2. Wybierz Wyślij przez NectarLink.</string>
     <string name="guide_share_need_1">Co najmniej jeden sparowany komputer.</string>
     <string name="guide_share_phone_1">Udostępnij dowolny link lub plik przez panel udostępniania systemu Android i wybierz komputer docelowy.</string>
     <string name="guide_share_pc_1">Linki otwierają się w domyślnej przeglądarce na komputerze, a pliki zapisują się w folderze Pobieranie.</string>
-    <string name="guide_share_opt_1">Wyślij na komputer / Otwórz na komputerze: zapisuje pliki lub otwiera linki i bezpieczne dokumenty po ich odebraniu.</string>
+    <string name="guide_share_opt_1">Wyślij przez NectarLink: zapisuje pliki na komputerze i otwiera tam linki.</string>
     <string name="guide_share_privacy">Pliki wykonywalne i skrypty nigdy nie są automatycznie otwierane na komputerze.</string>
-    <string name="guide_share_limits">Automatycznie otwierane są tylko bezpieczne typy dokumentów; wszystkie pozostałe pliki są zapisywane w folderze Pobieranie.</string>
+    <string name="guide_share_limits">Pliki są zapisywane na komputerze i nie otwierają się same.</string>
 
     <!-- 10. Storage in File Explorer -->
     <string name="guide_storage_title">Pamięć telefonu na komputerze</string>
@@ -1557,7 +1559,7 @@
     <string name="guide_webcam_phone_1">Na ekranie głównym dotknij Kamera telefonu w sekcji Sterowanie, wybierz rozdzielczość i obiektyw, a następnie dotknij Uruchom kamerę telefonu.</string>
     <string name="guide_webcam_pc_1">Wybierz NectarLink Webcam jako kamerę w rozmowie wideo albo oglądaj obraz w NectarLink na komputerze.</string>
     <string name="guide_webcam_opt_1">Przełącz kamerę / Latarka / Powiększenie / Rozdzielczość (720p, 1080p, 4K): Zmieniaj je podczas działania kamery.</string>
-    <string name="guide_webcam_privacy">Nigdy nie uruchamia się bez wiedzy użytkownika; podczas przesyłania obrazu wyświetla stałe powiadomienie.</string>
+    <string name="guide_webcam_privacy">Gdy kamera przesyła obraz, widać powiadomienie.</string>
     <string name="guide_webcam_limits">60 kl./s w 1080p i 4K wymaga telefonu, który potrafi tak nagrywać, oraz szybkiego Wi-Fi lub USB.</string>
 
     <!-- 18. Continuity camera -->
@@ -1845,6 +1847,7 @@
     <string name="desk_tasks_cleared">Usunięto wykonane zadania</string>
     <string name="desk_tasks_empty">Na liście nic jeszcze nie ma</string>
     <string name="desk_tasks_private">Twoje zadania pozostają na tym telefonie. Nigdy nie są wysyłane na komputer ani umieszczane w kopii zapasowej.</string>
+    <string name="desk_tasks_not_saved">Ostatnie zmiany nie są zapisane. Telefon może być pełny: zwolnij trochę miejsca, bo inaczej przepadną, gdy Android zamknie NectarLink.</string>
     <string name="desk_task_hint">Dodaj zadanie</string>
     <string name="desk_task_deleted">Usunięto zadanie</string>
     <string name="desk_task_mark_done">Oznacz jako wykonane</string>
@@ -1912,6 +1915,7 @@
     <string name="banking_turn_back_on">Włącz ponownie</string>
     <string name="banking_assist_offer_title">Zostawić Assist wyłączone, dopóki komputer go nie potrzebuje?</string>
     <string name="banking_assist_offer_text">Gdy opcja „Włączaj Assist tylko wtedy, gdy komputer korzysta z telefonu” jest włączona, usługa ułatwień dostępu NectarLink działa tylko wtedy, gdy komputer steruje tym telefonem. Niektóre aplikacje bankowe wymagają jej wyłączenia, aby się uruchomić.</string>
+    <string name="banking_assist_offer_keep_off">Zostaw wyłączone</string>
     <string name="action_done">Gotowe</string>
     <!-- The phone's name as PCs see it when NectarLink runs in another Android profile: "Pixel 9a (Work)". -->
     <string name="device_name_in_profile">%1$s (%2$s)</string>
@@ -2192,8 +2196,9 @@
     <string name="settings_open_shared_files_hint">Zdjęcie lub dokument przekazany z komputera otwiera się zaraz po odebraniu. Gdy wyłączone, dotknij powiadomienia, aby go otworzyć.</string>
     <string name="settings_save_folder">Zapisuj odebrane pliki w</string>
     <string name="settings_save_folder_hint">Folder na pliki i foldery z komputerów i innych urządzeń.</string>
-    <string name="settings_save_folder_unreachable">Tego folderu nie można teraz użyć. Odebrane pliki trafiają do Download/Nectarlink.</string>
-    <string name="settings_save_folder_default">Wróć do Download/Nectarlink</string>
+    <string name="settings_save_folder_unreachable">Tego folderu nie można teraz użyć. Odebrane pliki trafiają do %1$s.</string>
+    <string name="settings_save_folder_own">Własny folder NectarLink. Android usuwa go razem z plikami, gdy odinstalujesz NectarLink. Wybierz inny folder, aby je zachować.</string>
+    <string name="settings_save_folder_default">Wróć do %1$s</string>
     <string name="settings_received_folder">Pokazuj odebrane pliki w</string>
     <string name="settings_received_folder_downloads">Pobieranie Androida</string>
     <string name="settings_received_folder_hint">Aplikacja, którą otwiera Pokaż w folderze, z powiadomienia o odebranym pliku lub z Timeline.</string>

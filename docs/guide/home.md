@@ -28,7 +28,7 @@ The battery ring and the text on the screen stay readable on any picture, and a 
 
 The first time you change a phone's Home, that phone keeps its own layout. A phone you haven't changed uses the default. With two or more phones paired, **Use for all phones** (in the bar you see while customizing) gives every phone the layout you're looking at.
 
-Layouts stay on this PC. They aren't synced to the phone or to other PCs, and unpairing a phone removes its layout.
+Layouts stay on this PC. They aren't synced to the phone or to other PCs, and unpairing a phone removes its layout, from either side.
 
 ## Changing a card from its menu
 
@@ -65,7 +65,7 @@ Phone controls shows small toggles, all the same size, in the order you chose: t
 
 - A phone setting the phone doesn't allow shows a lock. Click it to see why.
 - **Video** stays dimmed until a video plays on this PC. Hover over it to see why.
-- **Mic** starts and stops the phone's microphone, the same as **Phone as microphone** in **Settings › Sound and media**. Tap **Start** on the phone when it asks. One phone at a time: starting it here stops another phone's. When this phone can't, **Mic** is dimmed, with why under the toggles. If you had already arranged Home, add it with **Choose what it shows…**.
+- **Mic** starts and stops the phone's microphone, the same as **Phone as microphone** in **Settings › Sound and media**. Tap **Start** on the phone when it asks. One phone at a time: starting it here stops another phone's. When another phone starts its microphone by itself, the one in use stays, and a notification offers **Switch**. When this phone can't, **Mic** is dimmed, with why under the toggles. If you had already arranged Home, add it with **Choose what it shows…**.
 - Hover over **Speaker**, **Video**, **Phone sound** or **Mic** while it's on to see what it's doing, such as "Watching on Pixel". When the phone needs you to tap a notification or allow something, it says so under the toggles.
 - **Phone sound** shows while the phone can send its sound. While it plays, a **Phone sound volume** slider shows under the toggles.
 - **Small** shows only the toggles, all of them. **Medium** adds the **Phone sound volume** slider. **Large** adds **Ring**, **Vibrate** and **Silent**, the volumes (media, ring, notification and alarm), **Brightness** and **Automatic brightness**. What the phone can't change is greyed, with why under it.

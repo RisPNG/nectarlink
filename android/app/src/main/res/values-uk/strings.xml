@@ -194,6 +194,7 @@
     <string name="mirror_sharing_sound">Звук телефона передається на %1$s</string>
     <string name="mirror_start_failed">Не вдалося почати показ екрана. Спробуйте ще раз.</string>
     <string name="mirror_no_prompt">На цьому телефоні немає системного показу екрана або його вимкнено, тому ПК не може показати його екран.</string>
+    <string name="no_file_picker">На цьому телефоні немає системного застосунку «Файли» або його вимкнено, тому вибрати файли й папки не можна.</string>
     <string name="action_stop">Зупинити</string>
     <plurals name="app_windows_title">
         <item quantity="one">%1$d застосунок відкрито у вікні на ПК</item>
@@ -238,7 +239,7 @@
     <string name="transfer_preparing">Підготовка · %1$s з %2$s</string>
     <string name="transfer_paused_progress">Призупинено · %1$s / %2$s</string>
     <string name="transfer_received_from">Від %1$s · у %2$s</string>
-    <string name="transfer_folder_unreachable">Збережено в Download/Nectarlink. Вибрана папка зараз недоступна.</string>
+    <string name="transfer_folder_unreachable">Збережено в %1$s. Вибрана папка зараз недоступна.</string>
     <string name="transfer_unsaved">Файл отримано, але зберегти його в «Завантаження» не вдалося.</string>
     <string name="transfer_unsaved_some">Отримано файлів: %1$d із %2$d, але зберегти їх у «Завантаження» не вдалося.</string>
     <string name="transfer_unsaved_no_space">На телефоні замало місця. Звільніть місце та спробуйте ще раз.</string>
@@ -271,7 +272,7 @@
     <string name="clip_image_unsupported">Оновіть NectarLink на %1$s, щоб надсилати туди зображення.</string>
     <string name="clip_nothing_shared">Немає тексту для надсилання.</string>
     <string name="clipboard_history_title">Історія буфера обміну</string>
-    <string name="clipboard_history_subtitle">Останні 50 фрагментів з вашими ПК і закріплені, зашифровані на цьому телефоні.</string>
+    <string name="clipboard_history_subtitle">До 50 фрагментів, зберігаються 7 днів. Закріплені залишаються. Зашифровані на цьому телефоні.</string>
     <string name="clipboard_history_empty">Поки нічого. Тут з\'являються фрагменти, якими ви обмінювалися з ПК.</string>
     <string name="clipboard_history_search">Пошук в історії буфера обміну</string>
     <string name="clipboard_history_no_match">Нічого не знайдено за запитом «%1$s».</string>
@@ -566,6 +567,7 @@
     <string name="gamepad_hide_controls">Сховати елементи керування</string>
     <string name="gamepad_show_controls">Показати елементи керування</string>
     <string name="gamepad_controller_connected">Контролер підключено</string>
+    <string name="gamepad_back_again">Натисніть «Назад» ще раз, щоб вийти</string>
     <string name="gamepad_auto_hide">Автоприховування</string>
     <string name="settings_gamepad_auto_hide">Ховати кнопки з підключеним контролером</string>
     <string name="settings_gamepad_auto_hide_hint">Ховати екранні кнопки, коли ви користуєтеся підключеним геймпадом</string>
@@ -854,7 +856,7 @@
     <string name="data_notifications_title">Історія сповіщень</string>
     <string name="data_notifications_subtitle">Дублюється наживо на спарені ПК · не зберігається на цьому телефоні (кожен ПК зберігає закриті сповіщення один день або, якщо ви оберете, до 30 днів)</string>
     <string name="data_clipboard_title">Історія буфера обміну</string>
-    <string name="data_clipboard_subtitle">Зашифровано на пристрої (без паролів і одноразових кодів) · зберігається 7 днів, до 50 фрагментів / 128 МБ</string>
+    <string name="data_clipboard_subtitle">До 50 фрагментів, зберігаються 7 днів. Закріплені залишаються. Зашифровані на цьому телефоні. Паролі й одноразові коди не зберігаються.</string>
     <plurals name="data_clipboard_count">
         <item quantity="one">Збережено %1$d фрагмент</item>
         <item quantity="few">Збережено %1$d фрагменти</item>
@@ -1429,7 +1431,7 @@
     <string name="guide_files_pc_1">Перетягніть файли на вікно NectarLink або його Shelf на ПК.</string>
     <string name="guide_files_opt_1">Надіслати файли / Надіслати папку: Надсилає вибрані файли або папку з усім вмістом.</string>
     <string name="guide_files_opt_2">Пауза / Продовжити: Продовжує з місця зупинки, нічого не надсилаючи двічі.</string>
-    <string name="guide_files_privacy">Файли передаються на ПК у зашифрованому вигляді, і кожен перевіряється після надходження. Отримані файли містяться в Download/Nectarlink або у вибраній папці.</string>
+    <string name="guide_files_privacy">Файли передаються на ПК у зашифрованому вигляді, і кожен перевіряється після надходження. Де містяться отримані файли, вказано в налаштуваннях: «Зберігати отримані файли в».</string>
     <string name="guide_files_limits">До 5 000 файлів за раз.</string>
 
     <!-- 8. Send queue -->
@@ -1451,13 +1453,13 @@
     <string name="guide_share_where">Меню «Поділитися» Android › Надіслати через NectarLink</string>
     <string name="guide_share_needs">Спарений ПК</string>
     <string name="guide_share_ext_1">1. Натисніть «Поділитися» в будь-якому браузері, галереї чи застосунку для документів на телефоні.</string>
-    <string name="guide_share_ext_2">2. Виберіть NectarLink («Надіслати через NectarLink» або «Відкрити на ПК»).</string>
+    <string name="guide_share_ext_2">2. Виберіть «Надіслати через NectarLink».</string>
     <string name="guide_share_need_1">Принаймні один спарений ПК.</string>
     <string name="guide_share_phone_1">Поділіться будь-яким посиланням чи файлом через меню Android і виберіть потрібний ПК.</string>
     <string name="guide_share_pc_1">Посилання відкриваються в типовому браузері ПК; файли зберігаються в «Завантаження».</string>
-    <string name="guide_share_opt_1">Надіслати на ПК / Відкрити на ПК: зберігає файли або відкриває посилання й безпечні документи після надходження.</string>
+    <string name="guide_share_opt_1">Надіслати через NectarLink: зберігає файли на ПК і відкриває там посилання.</string>
     <string name="guide_share_privacy">Виконувані файли й скрипти ніколи не відкриваються на ПК автоматично.</string>
-    <string name="guide_share_limits">Автоматично відкриваються лише безпечні типи документів; усі інші файли зберігаються в «Завантаження».</string>
+    <string name="guide_share_limits">Файли зберігаються на комп\'ютері й самі не відкриваються.</string>
 
     <!-- 10. Storage in File Explorer -->
     <string name="guide_storage_title">Пам\'ять телефона на ПК</string>
@@ -1557,7 +1559,7 @@
     <string name="guide_webcam_phone_1">На головній натисніть «Вебкамера» у розділі «Керування», виберіть роздільність і об\'єктив і натисніть «Запустити вебкамеру».</string>
     <string name="guide_webcam_pc_1">Виберіть NectarLink Webcam як камеру у відеодзвінку або дивіться зображення в NectarLink на ПК.</string>
     <string name="guide_webcam_opt_1">Перемкнути камеру / Ліхтарик / Масштаб / Роздільність (720p, 1080p, 4K): Змінюйте їх під час роботи вебкамери.</string>
-    <string name="guide_webcam_privacy">Ніколи не вмикається непомітно; під час трансляції показує постійне сповіщення.</string>
+    <string name="guide_webcam_privacy">Поки камера веде трансляцію, показується сповіщення.</string>
     <string name="guide_webcam_limits">Для 60 кадр/с у 1080p і 4K потрібні телефон, який може так знімати, і швидкий Wi-Fi або USB.</string>
 
     <!-- 18. Continuity camera -->
@@ -1834,6 +1836,7 @@
     <string name="desk_tasks_cleared">Виконані завдання прибрано</string>
     <string name="desk_tasks_empty">У списку ще нічого немає</string>
     <string name="desk_tasks_private">Ваші завдання лишаються на цьому телефоні. Вони ніколи не надсилаються на ПК і не потрапляють у резервні копії.</string>
+    <string name="desk_tasks_not_saved">Останні зміни не збережено. Можливо, на телефоні немає місця: звільніть його, інакше вони зникнуть, коли Android закриє NectarLink.</string>
     <string name="desk_task_hint">Додати завдання</string>
     <string name="desk_task_deleted">Завдання видалено</string>
     <string name="desk_task_mark_done">Позначити як виконане</string>
@@ -1901,6 +1904,7 @@
     <string name="banking_turn_back_on">Увімкнути знову</string>
     <string name="banking_assist_offer_title">Тримати Assist вимкненим, доки він не потрібен ПК?</string>
     <string name="banking_assist_offer_text">З параметром «Assist лише тоді, коли ПК використовує телефон» служба спеціальних можливостей NectarLink працює лише тоді, коли ПК керує цим телефоном. Деяким банківським застосункам потрібно, щоб вона була вимкнена для відкриття.</string>
+    <string name="banking_assist_offer_keep_off">Не вмикати</string>
     <string name="action_done">Готово</string>
     <!-- The phone's name as PCs see it when NectarLink runs in another Android profile: "Pixel 9a (Work)". -->
     <string name="device_name_in_profile">%1$s (%2$s)</string>
@@ -2193,8 +2197,9 @@
     <string name="settings_open_shared_files_hint">Фото чи документ, передані з ПК, відкриваються, щойно надійдуть. Коли вимкнено, торкніться сповіщення, щоб відкрити.</string>
     <string name="settings_save_folder">Зберігати отримані файли в</string>
     <string name="settings_save_folder_hint">Папка для файлів і папок із ваших ПК та інших пристроїв.</string>
-    <string name="settings_save_folder_unreachable">Ця папка зараз недоступна. Отримані файли зберігаються в Download/Nectarlink.</string>
-    <string name="settings_save_folder_default">Повернутися до Download/Nectarlink</string>
+    <string name="settings_save_folder_unreachable">Ця папка зараз недоступна. Отримані файли зберігаються в %1$s.</string>
+    <string name="settings_save_folder_own">Власна папка NectarLink. Коли ви видаляєте NectarLink, Android видаляє її разом із файлами. Щоб зберегти їх, виберіть іншу папку.</string>
+    <string name="settings_save_folder_default">Повернутися до %1$s</string>
     <string name="settings_received_folder">Показувати отримані файли в</string>
     <string name="settings_received_folder_downloads">Завантаження Android</string>
     <string name="settings_received_folder_hint">Застосунок, який відкриває «Показати в папці» в сповіщенні про отриманий файл або в Timeline.</string>

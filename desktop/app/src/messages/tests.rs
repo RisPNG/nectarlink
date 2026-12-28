@@ -53,6 +53,17 @@ fn a_text_sent_from_here_stays_until_the_phone_lists_it() {
     assert_eq!(super::unlisted_local(&shown, &page).len(), 2);
 }
 
+/// The link went before the phone answered: its list decides, so it isn't there twice.
+#[test]
+fn a_text_that_may_have_gone_out_goes_by_the_phones_list() {
+    let shown = [text("local:1000:1", "on my way", 1_000, true, Some("unsure"))];
+    assert_eq!(super::unlisted_local(&shown, &[]).len(), 1);
+    let page = [text("8", "on my way", 4_000, true, Some("sent"))];
+    assert!(super::unlisted_local(&shown, &page).is_empty());
+    assert!(super::is_copy(&page[0], "on my way ", 1_000));
+    assert!(!super::is_copy(&page[0], "on my way", 1_000 + 2 * super::SENT_MATCH_MS));
+}
+
 fn sms_thread(id: &str, name: &str, number: &str, snippet: &str, date: i64) -> super::SmsThread {
     super::SmsThread {
         id: id.into(),
@@ -161,6 +172,19 @@ fn a_text_goes_out_on_the_sim_picked_then_the_conversations_then_the_default() {
     s.thread = None;
     s.messages.clear();
     assert_eq!(s.sim().as_deref(), Some("2"), "a new conversation has its own");
+
+    // A kept text goes on with its own SIM, and the new message after it doesn't.
+    s.resume_sim(Some("1".into()));
+    assert_eq!(s.sim().as_deref(), Some("1"));
+    s.end_kept_sim();
+    assert_eq!(s.sim().as_deref(), Some("2"));
+    s.resume_sim(Some("1".into()));
+    s.resume_sim(None);
+    assert_eq!(s.sim().as_deref(), Some("2"), "another kept text without one");
+    // One picked by hand stays, as before.
+    s.chosen_sims.insert(String::new(), "1".into());
+    s.end_kept_sim();
+    assert_eq!(s.sim().as_deref(), Some("1"));
 }
 
 #[test]
@@ -235,6 +259,48 @@ fn the_badge_counts_the_new_texts_and_the_rest_are_only_unread() {
     assert_eq!(thread_json(&t, None)["fresh"], 3);
 }
 
+/// Pictures and photos go after a while, what was read doesn't; and unpairing a phone forgets
+/// only what was read on that one.
+#[test]
+fn old_pictures_go_and_what_was_read_stays() {
+    let dir = tempfile::tempdir().unwrap();
+    let (gone, other) = (DeviceId([31; 32]), DeviceId([32; 32]));
+    let seen = |d: DeviceId| format!("sms-seen-{d}.json");
+    let put = |name: &str, days: u64| {
+        let path = dir.path().join(name);
+        std::fs::write(&path, b"x").unwrap();
+        let at = std::time::SystemTime::now() - std::time::Duration::from_secs(days * 24 * 3600);
+        std::fs::File::options().write(true).open(path).unwrap().set_modified(at).unwrap();
+    };
+    for name in ["sms-part-1.jpg", "call-1.jpg", "contact-1.jpg", "0123456789abcdef.pic"] {
+        put(name, 100);
+    }
+    put("chat-avatar-1.png", 10);
+    put(&seen(gone), 100);
+    put(&seen(other), 100);
+    let left = || {
+        let mut names: Vec<String> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        names
+    };
+    let sorted = |names: &[String]| {
+        let mut names = names.to_vec();
+        names.sort();
+        names
+    };
+    prune_files_in(dir.path(), std::time::Duration::from_secs(90 * 24 * 3600));
+    let kept = ["0123456789abcdef.pic".to_owned(), "chat-avatar-1.png".to_owned(), seen(gone), seen(other)];
+    assert_eq!(left(), sorted(&kept));
+    clear_files(dir.path(), Some(gone));
+    assert_eq!(left(), sorted(&["0123456789abcdef.pic".to_owned(), seen(other)]));
+    clear_files(dir.path(), None);
+    assert_eq!(left(), ["0123456789abcdef.pic"]);
+}
+
 #[test]
 fn drafts_outlive_the_page_and_go_when_emptied() {
     save_draft("dev|t1".into(), "half a reply".into());
@@ -259,10 +325,18 @@ fn a_reply_that_didnt_go_out_stays_when_the_conversation_is_read_again() {
     let mut s = State { failed_replies: vec![record(-5, "unsent")], ..State::default() };
     set_chat_messages(&mut s, "chat:a", vec![record(1, "from the phone")]);
     assert_eq!(s.chat_messages.len(), 2);
-    assert_eq!(chat_message_json(&s.chat_messages[1], true)["status"], "failed");
-    assert_eq!(chat_message_json(&record(-6, "x"), false)["status"], "pending");
+    assert_eq!(chat_message_json(&s.chat_messages[1], Some("failed"))["status"], "failed");
+    assert_eq!(chat_message_json(&record(-6, "x"), None)["status"], "pending");
     set_chat_messages(&mut s, "chat:b", Vec::new());
     assert!(s.chat_messages.is_empty(), "only in its own conversation");
+
+    // One the phone may have sent goes once the chat has it, and not before.
+    s.unsure_replies.insert(-5);
+    set_chat_messages(&mut s, "chat:a", vec![record(1, "something else")]);
+    assert_eq!(s.chat_messages.len(), 2);
+    set_chat_messages(&mut s, "chat:a", vec![record(2, "unsent")]);
+    assert_eq!(s.chat_messages.len(), 1);
+    assert!(s.failed_replies.is_empty());
 }
 
 #[test]
@@ -333,10 +407,280 @@ fn a_named_recipient_replaces_the_previous_chat_without_losing_read_dates() {
     let phone = DeviceId([5; 32]);
     let mut s = State { device: Some(phone), thread: Some("old".into()), ..State::default() };
     s.seen.insert("old".into(), 99);
-    assert_eq!(select_chat(&mut s, phone, "BANK-ALERT".into(), String::new(), ""), None);
+    assert_eq!(select_chat(&mut s, phone, "BANK-ALERT".into(), String::new()), None);
     assert_eq!(s.thread, None);
     assert_eq!(s.compose_to.as_deref(), Some("BANK-ALERT"));
     assert_eq!(s.seen["old"], 99);
+}
+
+fn sam_and_ada(phone: DeviceId) -> State {
+    State {
+        device: Some(phone),
+        threads: vec![
+            sms_thread("sam", "Sam", "+1 212 555 0100", "hi", 100),
+            sms_thread("ada", "Ada", "+1 312 555 0100", "hello", 200),
+        ],
+        ..State::default()
+    }
+}
+
+fn people(numbers: &[&str]) -> Vec<String> {
+    numbers.iter().map(|n| (*n).to_owned()).collect()
+}
+
+/// A first text's answer comes while someone else is being written to: their conversation
+/// isn't opened, whatever the list says later.
+#[test]
+fn a_sent_text_opens_its_conversation_only_if_nobody_else_was_picked() {
+    let phone = DeviceId([21; 32]);
+    let sam = people(&["+12125550100"]);
+    let mut s = sam_and_ada(phone);
+
+    let (generation, visit) = (s.generation, s.visit);
+    s.moved(); // New message, for Ada.
+    assert!(!s.await_sent(generation, visit, &sam));
+    assert_eq!(s.settle_awaited(), Settled::Nothing);
+
+    // Nobody else: offered, and only the page opens it.
+    let visit = s.visit;
+    assert!(s.await_sent(generation, visit, &sam));
+    assert_eq!(s.settle_awaited(), Settled::Offered);
+    assert_eq!(s.thread, None);
+    let id = s.arrived.as_ref().unwrap().id;
+    assert_eq!(s.arrived.as_ref().unwrap().thread, "sam");
+    assert_eq!(s.settle_awaited(), Settled::Nothing, "asked once");
+
+    // New message between the list and the page's answer: too late.
+    let mut late = sam_and_ada(phone);
+    late.await_sent(0, 0, &sam);
+    late.settle_awaited();
+    let late_id = late.arrived.as_ref().unwrap().id;
+    late.moved();
+    assert_eq!(late.accept_arrived(phone, late_id), None);
+
+    // Nor for another phone, whose conversations have the same IDs, nor over a picture.
+    assert_eq!(s.accept_arrived(DeviceId([22; 32]), id), None);
+    s.staged_attachment = Some(StagedAttachment::default());
+    assert_eq!(s.accept_arrived(phone, id), None);
+    assert!(s.wanted.is_none() && s.arrived.is_none());
+}
+
+/// What was sent goes by the phone and conversation the page showed, not by what opened since.
+#[test]
+fn a_text_goes_only_to_the_conversation_the_page_shows() {
+    let phone = DeviceId([23; 32]);
+    let mut s = sam_and_ada(phone);
+    s.thread = Some("ada".into());
+    assert_eq!(s.addresses_of_open(phone, "ada"), Some(people(&["+1 312 555 0100"])));
+    assert_eq!(s.addresses_of_open(phone, "sam"), None, "the page still shows Sam");
+    assert_eq!(s.addresses_of_open(DeviceId([24; 32]), "ada"), None);
+    assert!(!s.shows(phone, None), "a new message, and a conversation opened under it");
+}
+
+#[test]
+fn a_text_that_failed_says_so_in_the_conversation_it_was_for() {
+    let mut s = sam_and_ada(DeviceId([25; 32]));
+    s.thread = Some("sam".into());
+    s.messages = vec![text("local:1:1", "for Sam", 1, true, Some("pending"))];
+    s.leave_thread();
+    s.thread = Some("ada".into());
+    assert!(s.set_status("local:1:1", "failed"));
+    assert!(!s.set_status("local:2:2", "failed"), "in no conversation here");
+    assert!(s.messages.is_empty());
+    assert_eq!(s.recent[0].0, "sam");
+    assert_eq!(s.recent[0].1[0].status.as_deref(), Some("failed"));
+}
+
+/// Minimized, the open conversation isn't being read: what comes counts on the badge, and what
+/// was read before doesn't.
+#[test]
+fn an_open_conversation_counts_again_while_the_window_is_minimized() {
+    let _turn = PAGE_STATE.lock().unwrap_or_else(|e| e.into_inner());
+    let phone = DeviceId([34; 32]);
+    state(|s| *s = State { thread: Some("sam".into()), ..sam_and_ada(phone) });
+    let came = |date| state(|s| s.threads[0].date = date);
+    let seen = || state(|s| s.seen.get("sam").copied());
+
+    set_on_screen(true);
+    assert_eq!(open_thread_of(phone).as_deref(), Some("sam"));
+    assert_eq!(seen(), Some(100));
+    came(300);
+    set_on_screen(false);
+    assert_eq!(open_thread_of(phone), None);
+    assert_eq!(seen(), Some(300), "read before the window was minimized");
+    // Then closed to the tray without being looked at.
+    came(400);
+    set_on_screen(false);
+    assert_eq!(seen(), Some(300));
+    set_on_screen(true);
+    assert_eq!(seen(), Some(400));
+
+    set_on_screen(false);
+    state(|s| *s = State::default());
+}
+
+/// Another phone was picked, or the window closed: what says "Not sent" in a conversation waits
+/// above the list, with its picture, and what was deleted or went out after all doesn't.
+#[test]
+fn a_reply_that_failed_outlives_the_conversation_shown() {
+    let _turn = PAGE_STATE.lock().unwrap_or_else(|e| e.into_inner());
+    let phone = DeviceId([33; 32]);
+    let unsent = |body: &str| Kept {
+        id: 0,
+        device: phone,
+        to: "+1 212 555 0100".into(),
+        name: "Sam".into(),
+        body: body.into(),
+        attachment: Some(StagedAttachment::default()),
+        sim: Some("2".into()),
+        kind: KeptKind::Failed,
+    };
+    let mut s = sam_and_ada(phone);
+    s.thread = Some("sam".into());
+    s.messages = vec![
+        text("local:4:4", "open", 4, true, Some("failed")),
+        text("local:3:3", "deleted", 3, true, Some("failed")),
+    ];
+    s.recent = vec![("ada".into(), vec![text("local:2:2", "left", 2, true, Some("failed"))])];
+    s.unsent = vec![
+        ("local:1:1".into(), unsent("on the phone's list since")),
+        ("local:2:2".into(), unsent("left")),
+        ("local:3:3".into(), unsent("deleted")),
+        ("local:4:4".into(), unsent("open")),
+    ];
+    messages_local::update(phone, |l| l.delete_messages("1", [("local:3:3", 3)], None));
+    let generation = s.generation;
+    state(|shown| *shown = s);
+    state(|s| *s = s.emptied());
+    assert_eq!(state(|s| (s.messages.len(), s.unsent.len(), s.left.len())), (0, 0, 0));
+    assert_ne!(state(|s| s.generation), generation, "an answer still to come knows");
+    let waiting = kept_json(Some(phone));
+    let said: Vec<_> =
+        waiting.as_array().unwrap().iter().map(|k| (k["body"].as_str(), k["state"].as_str())).collect();
+    assert_eq!(said, [(Some("open"), Some("failed")), (Some("left"), Some("failed"))]);
+    assert_eq!(waiting[0]["name"], "Sam");
+    assert_eq!(waiting[0]["attachment"], true);
+
+    forget_kept(phone);
+    messages_local::forget(phone);
+    state(|s| *s = State::default());
+}
+
+/// A conversation with a text that didn't go out isn't the one forgotten for newer ones.
+#[test]
+fn a_recent_conversation_with_an_unsent_text_stays() {
+    let mut s = State::default();
+    remember_recent(&mut s, "unsent".into(), vec![text("local:1:1", "hi", 1, true, Some("failed"))]);
+    for i in 0..RECENT_CONVERSATIONS + 3 {
+        remember_recent(&mut s, i.to_string(), vec![text("1", "hi", 1, false, None)]);
+    }
+    assert_eq!(s.recent.len(), RECENT_CONVERSATIONS);
+    assert_eq!(s.recent[0].0, "unsent");
+}
+
+/// Who a message starts with is handed over once: later it would replace whoever was picked.
+#[test]
+fn a_recipient_is_handed_to_the_page_once() {
+    let phone = DeviceId([26; 32]);
+    let mut s = State { device: Some(phone), ..State::default() };
+    select_chat(&mut s, phone, "+12125550100".into(), "Sam".into());
+    assert_eq!(s.take_compose(DeviceId([27; 32])), None);
+    assert_eq!(s.take_compose(phone), Some(("+12125550100".into(), "Sam".into())));
+    assert_eq!(s.take_compose(phone), None);
+}
+
+/// A picture for the conversation left doesn't go along to someone new.
+#[test]
+fn a_new_message_starts_without_the_last_ones_picture() {
+    let phone = DeviceId([28; 32]);
+    let mut s = sam_and_ada(phone);
+    s.thread = Some("sam".into());
+    s.staged_attachment = Some(StagedAttachment::default());
+    assert_eq!(select_chat(&mut s, phone, "+447700900123".into(), String::new()), None);
+    assert_eq!(s.staged_attachment, None);
+}
+
+/// A link's text waits for its own conversation and goes nowhere else.
+#[test]
+fn a_links_text_goes_only_where_the_link_does() {
+    let phone = DeviceId([29; 32]);
+    let link = |s: &mut State| {
+        s.moved();
+        s.wanted = Some(people(&["+12125550100"]));
+        s.link_body = Some("See you at 6".into());
+    };
+    let mut s = sam_and_ada(phone);
+    link(&mut s);
+    s.settle_awaited();
+    assert!(!s.release_link_body(), "it goes with the conversation offered");
+    let id = s.arrived.as_ref().unwrap().id;
+    assert_eq!(s.accept_arrived(phone, id), Some(("sam".into(), Some("See you at 6".into()))));
+
+    // Another conversation was opened first.
+    link(&mut s);
+    s.moved();
+    assert!(!s.release_link_body());
+    assert_eq!(s.compose_body, None);
+
+    // Not listed: it's for the new message.
+    link(&mut s);
+    s.threads.clear();
+    s.settle_awaited();
+    assert!(s.release_link_body());
+    assert_eq!(s.compose_body.as_deref(), Some("See you at 6"));
+}
+
+/// A list older than the notification doesn't pick one of two people called the same.
+#[test]
+fn a_clicked_notification_waits_for_the_list_when_unsure() {
+    let threads = vec![
+        sms_thread("1", "Alex", "+12125550100", "see you", 100),
+        sms_thread("2", "Alex", "+13125550100", "on my way", 300),
+        sms_thread("3", "Lin", "+13125550199", "ok", 300),
+    ];
+    assert_eq!(sure_thread_for_notification(&threads, "Alex", "new one"), None);
+    assert_eq!(sure_thread_for_notification(&threads, "Alex", "see you").as_deref(), Some("1"));
+    assert_eq!(sure_thread_for_notification(&threads, "Lin", "new one").as_deref(), Some("3"));
+}
+
+/// Two people whose numbers end alike are two people.
+#[test]
+fn a_conversation_is_found_only_by_its_own_numbers() {
+    for (a, b) in [
+        ("+1 (212) 555-0100", "2125550100"),
+        ("+33 6 12 34 56 78", "06 12 34 56 78"),
+        ("0033612345678", "+33612345678"),
+        ("+44 20 7946 0958", "020 7946 0958"),
+        ("8 912 345 67 89", "+7 912 345-67-89"),
+        ("+52 1 55 1234 5678", "+52 55 1234 5678"),
+        ("AMAZON", "Amazon"),
+    ] {
+        assert!(same_number(a, b), "{a} is {b}");
+    }
+    for (a, b) in [
+        ("+12125550100", "+13125550100"),
+        ("2125550100", "3125550100"),
+        ("+447911123456", "+17911123456"),
+        ("BANK", "AMAZON"),
+        ("sam1@example.com", "ada1@example.com"),
+        ("BANK 24", "24"),
+    ] {
+        assert!(!same_number(a, b), "{a} isn't {b}");
+    }
+    let phone = DeviceId([30; 32]);
+    let s = sam_and_ada(phone);
+    assert_eq!(conversation_with(&s.threads, &people(&["3125550100"])).as_deref(), Some("ada"));
+    // A number without its country that fits two: none, unless written as one of them.
+    let threads = vec![
+        sms_thread("fr", "", "+33612345678", "", 1),
+        sms_thread("es", "", "+34612345678", "", 2),
+        sms_thread("local", "", "0612345678", "", 3),
+    ];
+    assert_eq!(conversation_with(&threads[..2], &people(&["0612345678"])), None);
+    assert_eq!(conversation_with(&threads, &people(&["0612345678"])).as_deref(), Some("local"));
+    // A group, in any order.
+    assert!(same_people(&people(&["+12125550100", "+13125550100"]), &people(&["3125550100", "2125550100"])));
+    assert!(!same_people(&people(&["+12125550100"]), &people(&["2125550100", "3125550100"])));
 }
 
 #[test]

@@ -307,6 +307,7 @@ async fn deliver_queued_rpc(
     blob: Option<Vec<u8>>,
 ) {
     let peer = item.peer;
+    let (turn, began) = (shared.outgoing_clips.turn(peer), shared.clipboard_history.began());
     // Gone or no longer waiting (cleared, say): it must not go out now.
     if !matches!(shared.store.mark_queue_sending(&item.id), Ok(true)) {
         return;
@@ -316,6 +317,26 @@ async fn deliver_queued_rpc(
     let (outcome, do_not_retry): (Result<()>, bool) = match payload {
         crate::QueuePayload::Clipboard { no_history: true, .. }
         | crate::QueuePayload::ClipboardImage { no_history: true, .. } => (Err(Error::Denied), false),
+        // Something newer went there meanwhile without waiting (a password, say): this one
+        // would replace it.
+        crate::QueuePayload::Clipboard { text, skip_history, .. }
+            if shared.outgoing_clips.passed(&peer, item.created_at) =>
+        {
+            // It's still something that was copied here, unless it was cleared meanwhile.
+            if !*skip_history && shared.store.has_queue_item(&item.id) {
+                crate::clipboard::record_text(shared, peer, text.clone(), false, began).await;
+            }
+            (Ok(()), false)
+        }
+        crate::QueuePayload::ClipboardImage { mime, skip_history, asked: false, .. }
+            if shared.outgoing_clips.passed(&peer, item.created_at) =>
+        {
+            if let Some(bytes) = blob.filter(|_| !*skip_history && shared.store.has_queue_item(&item.id)) {
+                crate::clipboard::record_image(shared, peer, mime.clone(), Arc::new(bytes), false, began)
+                    .await;
+            }
+            (Ok(()), false)
+        }
         crate::QueuePayload::Clipboard { text, html, rtf, skip_history, no_history } => {
             let res = if !shared.toggle_on(&peer, crate::clipboard::TOGGLE) {
                 Err(Error::Denied)
@@ -335,7 +356,8 @@ async fn deliver_queued_rpc(
                             Ok(()) => {
                                 // Cleared while it was on its way: don't bring it back.
                                 if !*skip_history && !*no_history && shared.store.has_queue_item(&item.id) {
-                                    crate::clipboard::record_text(shared, peer, text.clone(), false).await;
+                                    crate::clipboard::record_text(shared, peer, text.clone(), false, began)
+                                        .await;
                                 }
                                 Ok(())
                             }
@@ -348,11 +370,19 @@ async fn deliver_queued_rpc(
             };
             (res, false)
         }
-        crate::QueuePayload::ClipboardImage { mime, skip_history, no_history, .. } => (
+        crate::QueuePayload::ClipboardImage { mime, skip_history, no_history, asked, .. } => (
             match blob {
                 Some(bytes) if !bytes.is_empty() => {
-                    crate::clipboard::send_image(shared, session, mime, &bytes, *skip_history, *no_history)
-                        .await
+                    let image = crate::clipboard::OutgoingImage {
+                        mime,
+                        bytes: &bytes,
+                        skip_history: *skip_history,
+                        no_history: *no_history,
+                        began,
+                        // A newer clip takes a copied one's place while it waits, too.
+                        replaceable: (!*asked).then_some(turn),
+                    };
+                    crate::clipboard::send_image(shared, session, image).await.map(|_| ())
                 }
                 _ => Err(Error::Internal("Queued clipboard image payload is missing".into())),
             },
@@ -380,9 +410,9 @@ async fn deliver_queued_rpc(
 
     match (outcome, do_not_retry) {
         (Err(e), _) if !crate::actions::is_transient_send_error(&e) => {
-            let reason = e.to_string();
+            let reason = failure_reason(&e);
             if persist_queue_state(&shared.cancel, &item.id, "mark_failed", || {
-                shared.store.mark_queue_failed(&item.id, &reason)
+                shared.store.mark_queue_failed(&item.id, reason)
             })
             .await
             .is_ok()
@@ -407,11 +437,11 @@ async fn deliver_queued_rpc(
             .await
         }
         (Err(e), false) => {
-            let reason = e.to_string();
+            let reason = failure_reason(&e);
             let peer_disconnected = !session.is_alive() || shared.session(&peer).is_none();
             if peer_disconnected {
                 if persist_queue_state(&shared.cancel, &item.id, "mark_retry_disconnected", || {
-                    shared.store.mark_queue_retry_or_wait(&item.id, 0, 0, Some(&reason))
+                    shared.store.mark_queue_retry_or_wait(&item.id, 0, 0, Some(reason))
                 })
                 .await
                 .is_ok()
@@ -435,7 +465,7 @@ async fn deliver_queued_rpc(
                 let attempts = item.attempts.saturating_add(1);
                 if (attempts as usize) > RETRY_BACKOFF_MS.len() {
                     if persist_queue_state(&shared.cancel, &item.id, "mark_failed_exhausted", || {
-                        shared.store.mark_queue_failed(&item.id, &reason)
+                        shared.store.mark_queue_failed(&item.id, reason)
                     })
                     .await
                     .is_ok()
@@ -446,7 +476,7 @@ async fn deliver_queued_rpc(
                     let delay_ms = RETRY_BACKOFF_MS[(attempts as usize) - 1];
                     let next_retry = crate::now_unix_ms().saturating_add(delay_ms);
                     if persist_queue_state(&shared.cancel, &item.id, "mark_retry", || {
-                        shared.store.mark_queue_retry_or_wait(&item.id, attempts, next_retry, Some(&reason))
+                        shared.store.mark_queue_retry_or_wait(&item.id, attempts, next_retry, Some(reason))
                     })
                     .await
                     .is_ok()
@@ -456,6 +486,19 @@ async fn deliver_queued_rpc(
                 }
             }
         }
+    }
+}
+
+/// Why an item wasn't sent, in the words the apps have in every language. Never the other
+/// device's own words, which it could make anything.
+fn failure_reason(error: &Error) -> &'static str {
+    match error {
+        Error::Denied | Error::Declined | Error::NotPaired | Error::PhoneAway => {
+            "Refused by receiving device"
+        }
+        Error::Offline | Error::Timeout | Error::Network(_) => "Device unreachable",
+        Error::NoSpace => "Not enough storage space on receiving device",
+        _ => "Failed to send",
     }
 }
 
@@ -557,6 +600,23 @@ pub(super) async fn persist_queue_state_with_delays<T>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_failure_is_told_in_words_the_apps_know_and_never_the_other_devices() {
+        let of = |code, msg: &str| {
+            let error = Envelope::error(code, msg).expect(types::OK).unwrap_err();
+            failure_reason(&error.into())
+        };
+        assert_eq!(of(ErrorCode::Denied, "off"), "Refused by receiving device");
+        assert_eq!(of(ErrorCode::Internal, "can't write the clipboard"), "Failed to send");
+        assert_eq!(of(ErrorCode::Other("CALL_US".into()), "on 555 0100"), "Failed to send");
+        assert_eq!(of(ErrorCode::Unsupported, ""), "Failed to send");
+        assert_eq!(
+            of(ErrorCode::Busy, crate::error::NO_SPACE),
+            "Not enough storage space on receiving device"
+        );
+        assert_eq!(failure_reason(&Error::Timeout), "Device unreachable");
+    }
 
     #[test]
     fn a_lane_whose_first_item_never_changes_waits_longer_each_time() {

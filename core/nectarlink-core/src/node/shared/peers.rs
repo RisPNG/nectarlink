@@ -47,8 +47,12 @@ impl Shared {
     /// show what's stored, never the message itself: what kind of device it is
     /// was settled when it was paired.
     pub(crate) fn peer_described_itself(&self, peer: &DeviceId, info: &DeviceInfo) -> crate::Result<()> {
+        let before = self.store.get_peer(peer)?.map(|p| p.info);
         self.update_peer_info(peer, info)?;
-        if let Some(stored) = self.store.get_peer(peer)?.map(|p| p.info) {
+        let now = self.store.get_peer(peer)?.map(|p| p.info);
+        if now != before
+            && let Some(stored) = now
+        {
             self.emit(NodeEvent::PeerInfoChanged { device: *peer, info: stored });
         }
         Ok(())
@@ -406,6 +410,10 @@ impl Shared {
             session.close(CLOSE_NORMAL, b"unpaired");
         }
         if existed {
+            // They'd still have it, and would bring it back.
+            if let Err(e) = self.store.drop_copies() {
+                tracing::warn!(error = %e, "can't remove the copies of the database yet");
+            }
             self.renew_beacon_key().await;
         }
         if existed {
@@ -441,6 +449,7 @@ impl Shared {
         lock(&self.storage).forget_saves(peer);
         self.deck.forget_peer(peer);
         self.shown_calls.forget(peer);
+        self.sound_not_carried(peer);
         let peer_id = *peer;
         self.stop_local_ring_if(move |ring| ring.peer == peer_id).await;
         self.notifications.clear_peer(peer);

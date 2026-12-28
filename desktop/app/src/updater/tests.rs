@@ -90,6 +90,25 @@ fn the_relauncher_really_runs_its_script() {
     assert!(marker.exists(), "PowerShell exited without running the script");
 }
 
+/// The app only quits for an update once something runs that opens it again.
+#[cfg(windows)]
+#[test]
+fn the_relauncher_counts_only_once_its_script_runs() {
+    let limit = Duration::from_secs(60);
+    let runs = "'ready'\nStart-Sleep -Seconds 30";
+    says_ready(&mut hidden_powershell(runs), limit).unwrap().cancel();
+    assert!(says_ready(&mut hidden_powershell("exit 1"), limit).is_err(), "it ended without a word");
+    let started = Instant::now();
+    assert!(
+        says_ready(&mut hidden_powershell("Start-Sleep -Seconds 60"), Duration::from_millis(200)).is_err()
+    );
+    assert!(started.elapsed() < Duration::from_secs(30), "it isn't waited for");
+    // The script itself says it first of all.
+    let script = relauncher_script("app.exe", "0.2.0", "");
+    let (ready, waits) = (script.find("'ready'").unwrap(), script.find("while (").unwrap());
+    assert!(ready < waits);
+}
+
 #[test]
 fn the_relauncher_waits_for_another_version_then_opens_the_app() {
     let script = relauncher_script(
@@ -99,12 +118,24 @@ fn the_relauncher_waits_for_another_version_then_opens_the_app() {
     );
     // Any other version counts: the task installs the latest, not the one asked for.
     assert!(script.contains("$installed -and $installed -ne '0.2.0'"));
+    // Setup's last word counts whatever else still runs, such as its window.
+    assert!(script.contains("$last -match '^setup (finished|stopped)'"));
     assert!(script.contains("Nectarlink-*-setup"));
     assert!(script.contains(
         r"Start-Process -FilePath 'C:\Program Files\Nectarlink\nectarlink-desktop.exe' -ArgumentList '--minimized --updated'"
     ));
     let shown = relauncher_script(r"C:\Program Files\Nectarlink\nectarlink-desktop.exe", "0.2.0", "");
     assert!(!shown.contains("-ArgumentList"));
+}
+
+#[test]
+fn the_reason_an_update_stopped_is_setups_last_word() {
+    let log = "[1] installing 0.2.0\nsetup stopped: not enough free space\r\n";
+    assert_eq!(why_stopped(log), Some(Stopped::NoSpace));
+    assert_eq!(why_stopped("setup stopped: some files were in use\r\n\n"), Some(Stopped::InUse));
+    assert_eq!(why_stopped("setup stopped: some files were in use\n[2] installing 0.2.0\n"), None);
+    assert_eq!(why_stopped("setup stopped: couldn't unpack the files\n"), None);
+    assert_eq!(why_stopped(""), None);
 }
 
 #[test]
@@ -126,6 +157,10 @@ fn notices_a_newer_version_once() {
 
 #[test]
 fn the_relauncher_refuses_paths_and_versions_that_could_break_its_quotes() {
+    #[cfg(windows)]
+    let spawn_relauncher = |exe: &Path, version: &str, shown| {
+        super::spawn_relauncher(exe, version, shown, Duration::from_secs(1)).map(drop)
+    };
     let odd = Path::new(r"C:\Program Files\it's\nectarlink-desktop.exe");
     assert!(spawn_relauncher(odd, "0.2.0", false).is_err());
     let fine = Path::new(r"C:\Program Files\Nectarlink\nectarlink-desktop.exe");
@@ -672,11 +707,9 @@ fn a_channel_switch_retires_in_flight_checks_and_downloads() {
     let stable = service_update("0.1.7");
     assert!(!eligible(1, 2, Channel::Stable, &stable));
     assert!(!eligible(1, 3, Channel::Nightly, &nightly));
-    for result in [Ok(None), Err("offline".into())] {
-        let (fallback, _) = refresh_before_install(nightly.clone(), false, || result).unwrap().unwrap();
-        assert!(!eligible(1, 1, Channel::Stable, &fallback));
-        assert!(eligible(1, 1, Channel::Nightly, &fallback));
-    }
+    let (fallback, _) = refresh_before_install(nightly, false, || Err("offline".into())).unwrap().unwrap();
+    assert!(!eligible(1, 1, Channel::Stable, &fallback));
+    assert!(eligible(1, 1, Channel::Nightly, &fallback));
     assert!(eligible(1, 1, Channel::Nightly, &stable));
 }
 
@@ -693,10 +726,11 @@ fn install_recheck_takes_newer_build_and_falls_back_on_error() {
         refresh_before_install(old.clone(), false, || Err("offline".into())).unwrap().unwrap();
     assert_eq!(kept, old);
     assert!(!refreshed);
+}
 
-    let (kept_none, refreshed) = refresh_before_install(old.clone(), false, || Ok(None)).unwrap().unwrap();
-    assert_eq!(kept_none, old);
-    assert!(!refreshed);
+#[test]
+fn a_withdrawn_release_is_not_installed() {
+    assert_eq!(refresh_before_install(service_update("0.1.8"), false, || Ok(None)), Ok(None));
 }
 
 #[test]

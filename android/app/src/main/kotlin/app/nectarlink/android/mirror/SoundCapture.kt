@@ -42,6 +42,8 @@ class SoundCapture(
     private val pcPlaysOpus: Boolean = false,
     /** Called right when the PC stream closes, before the Elevated submix releases the speaker. */
     private val onStreamLost: () -> Unit = {},
+    /** Called for each packet that went to the PC, on the capture's thread. */
+    private val onSent: () -> Unit = {},
     private val audioRoutes: MirrorAudioRoutes? = null,
     /** Leave local playback running where the phone can. */
     private val keepSoundOnPhone: Boolean = false,
@@ -145,6 +147,7 @@ class SoundCapture(
                     val time = ((SystemClock.elapsedRealtimeNanos() - started) / 1000).toULong()
                     if (stream.send(VideoPacketKind.FRAME, time, packet.copyOf()) == MirrorSendResult.CLOSED) return
                 }
+                onSent()
             }
         } catch (e: Exception) {
             if (running) Log.w(TAG, "app sound capture stopped", e)
@@ -256,6 +259,7 @@ class SoundCapture(
                 onStreamLost()
                 return false
             }
+            onSent()
         }
         return false
     }

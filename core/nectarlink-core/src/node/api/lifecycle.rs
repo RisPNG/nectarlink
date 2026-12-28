@@ -37,7 +37,12 @@ impl Node {
         std::fs::create_dir_all(&config.data_dir)?;
         crate::store::keep_private(&config.data_dir);
         let protector = config.key_protector.clone().unwrap_or_else(identity::default_protector);
+        let new_key = !identity::has_device_key(&config.data_dir);
         let secret = identity::load_or_create(&config.data_dir, protector.as_ref())?;
+        if new_key {
+            // Before anything that can fail: the next start has a key already.
+            crate::clipboard_history::set_aside_unreadable(&config.data_dir, protector.clone());
+        }
         let store = Store::open(&config.data_dir)?;
         let relay_settings = store.relay_settings().unwrap_or_else(|err| {
             tracing::warn!(%err, "can't load relay settings; using defaults");
@@ -87,62 +92,60 @@ impl Node {
         #[cfg(feature = "test-support")]
         let localsend = if config.localsend_multicast { localsend } else { localsend.without_multicast() };
 
+        // Read once here, off the runtime's threads: later callers are given the last
+        // reading while the next is under way.
+        let local_nets = Arc::<crate::usb_net::LocalNetworks>::default();
+        local_nets.settled().await;
         // A stable port lets paired devices reconnect to the addresses they
         // remember even where local discovery is blocked (guest Wi-Fi, some
         // routers and VPNs). Reuse the last one; take any free port if it's
         // gone, and remember that instead.
         let saved = if config.port == 0 { Ports::load(&config.data_dir) } else { None };
-        let wanted =
-            if config.port != 0 { Some(Ports { v4: config.port, v6: Some(config.port) }) } else { saved };
+        let first = if config.port == 0 && saved.is_none() {
+            config.first_port.map(|port| Ports { v4: port, v6: Some(port) })
+        } else {
+            None
+        };
+        let wanted = if config.port != 0 {
+            Some(Ports { v4: config.port, v6: Some(config.port) })
+        } else {
+            saved.or(first)
+        };
         #[cfg(feature = "test-support")]
         let pin_first_path =
             config.pin_first_path.then(|| Arc::new(std::sync::atomic::AtomicBool::new(true)));
         let path_choice = crate::path_choice::PathChoice::new(config.usb_only);
-        // Right after a restart the previous process may still be letting go
-        // of the ports, so try them for a moment before taking others.
-        let mut bound = bind_endpoint(
-            &config,
-            secret.clone(),
-            wanted,
-            relay_map.clone(),
-            proxy,
-            &path_choice,
-            #[cfg(feature = "test-support")]
-            pin_first_path.clone(),
-        )
-        .await;
-        for _ in 0..PORT_RETRIES {
-            if bound.is_ok() || wanted.is_none() {
-                break;
-            }
-            tokio::time::sleep(PORT_RETRY_DELAY).await;
-            bound = bind_endpoint(
+        let bind = |ports| {
+            bind_endpoint(
                 &config,
                 secret.clone(),
-                wanted,
+                ports,
                 relay_map.clone(),
                 proxy,
                 &path_choice,
                 #[cfg(feature = "test-support")]
                 pin_first_path.clone(),
             )
-            .await;
+        };
+        // Right after a restart the previous process may still be letting go
+        // of the ports, so try them for a moment before taking others.
+        let mut bound = bind(wanted).await;
+        for _ in 0..PORT_RETRIES {
+            if bound.is_ok() || wanted.is_none() || first.is_some() {
+                break;
+            }
+            tokio::time::sleep(PORT_RETRY_DELAY).await;
+            bound = bind(wanted).await;
+        }
+        if let (Err(_), Some(first)) = (&bound, first) {
+            // Without IPv6 here, the port can still be had for the rest.
+            bound = bind(Some(Ports { v6: None, ..first })).await;
         }
         let endpoint = match bound {
             Ok(endpoint) => endpoint,
             Err(e) if config.port == 0 && wanted.is_some() => {
-                tracing::info!(error = %e, "saved ports unavailable; using others");
-                bind_endpoint(
-                    &config,
-                    secret.clone(),
-                    None,
-                    relay_map.clone(),
-                    proxy,
-                    &path_choice,
-                    #[cfg(feature = "test-support")]
-                    pin_first_path.clone(),
-                )
-                .await?
+                tracing::info!(error = %e, "wanted ports unavailable; using others");
+                bind(None).await?
             }
             Err(e) => return Err(e),
         };
@@ -213,7 +216,7 @@ impl Node {
             usb_only: path_choice.usb_only,
             local_network: std::sync::atomic::AtomicBool::new(true),
             mdns_addresses: Arc::default(),
-            local_nets: Default::default(),
+            local_nets,
             router_peers: Mutex::new(HashMap::new()),
             relay_settings: Mutex::new(relay_settings),
             relay_map,
@@ -249,6 +252,7 @@ impl Node {
             call_audio_stops: Mutex::new(HashMap::new()),
             call_audio_lost: Mutex::new(None),
             call_audio_app: Default::default(),
+            call_audio_carried: Mutex::new(HashMap::new()),
             call_audio_tests: Mutex::new(HashMap::new()),
             link_tests: Mutex::new(std::collections::HashSet::new()),
             remote: Mutex::new(Default::default()),
@@ -260,6 +264,8 @@ impl Node {
             clipboard_history,
             last_clip_suggestion: Mutex::new(None),
             exchanged_pictures: Default::default(),
+            outgoing_clips: Default::default(),
+            incoming_clips: Default::default(),
             private_clip_lifetime: config.private_clip_lifetime,
             localsend,
             usb_listener_port: std::sync::atomic::AtomicU16::new(0),
@@ -609,12 +615,7 @@ impl Node {
             }
         }
         if !enabled {
-            for session in self.shared.live_sessions() {
-                if !self.shared.is_connection_allowed(&session.conn) {
-                    tracing::info!(peer = %session.peer.short(), "closing non-LAN session after disabling away_mode");
-                    session.close(CLOSE_NORMAL, b"away mode disabled");
-                }
-            }
+            self.shared.close_disallowed(b"away mode disabled", "away mode was turned off");
             // Only what's dialled changes (remember_addrs keeps LAN addresses
             // now); the stored list keeps the others for turning it back on.
             if let Ok(peers) = self.shared.store.list_peers() {
@@ -648,12 +649,7 @@ impl Node {
             return;
         }
         if enabled {
-            for session in self.shared.live_sessions() {
-                if !self.shared.is_connection_allowed(&session.conn) {
-                    tracing::info!(peer = %session.peer.short(), "closing session after turning on USB only");
-                    session.close(CLOSE_NORMAL, USB_ONLY);
-                }
-            }
+            self.shared.close_disallowed(USB_ONLY, "USB only was turned on");
             // A LAN-only server and announcer, which the cable doesn't need.
             self.shared.localsend.stop(&self.shared);
         } else if self.shared.localsend.enabled() {

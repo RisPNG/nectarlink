@@ -870,6 +870,7 @@ async fn run(data_dir: PathBuf, platform: Arc<dyn Platform>) {
         #[cfg(target_os = "linux")]
         {
             config.network_interface = Some(settings.network_interface.clone());
+            config.first_port = Some(nectarlink_core::DEFAULT_PORT);
         }
         // This PC's own players, for phones (crate::win::media_sessions).
         config.capabilities = compute_capabilities(None);
@@ -912,6 +913,7 @@ async fn run(data_dir: PathBuf, platform: Arc<dyn Platform>) {
     };
     let dir = data_dir.clone();
     host.runtime.spawn_blocking(move || crate::notification_store::key_store_opens(&dir));
+    crate::stored_data::tell_about_database(node.clone());
     let post_start_caps = compute_capabilities(Some(&node));
     #[cfg(windows)]
     let post_start_has_hevc = post_start_caps.iter().any(|c| c == nectarlink_core::WEBCAM_HEVC);
@@ -1231,7 +1233,12 @@ fn dispatch(host: &CoreHost, links: &mut LinkTracker, event: &nectarlink_core::N
             // and saves that on the UI thread: no file work on this one.
             let id = device.to_string();
             let unpinned = crate::settings::unpin_rail_device(&id);
-            if crate::settings::forget_pc_audio_phone(&id) || unpinned {
+            // This PC's sound stops waiting for it, and goes to no other phone.
+            let was_speaker = crate::pc_audio_stream::speaker_phone() == Some(*device);
+            if was_speaker {
+                crate::settings::set_stream_pc_audio_to_phone(false);
+            }
+            if crate::settings::forget_pc_audio_phone(&id) || unpinned || was_speaker {
                 host.hub.changed(crate::state::Changes::PREFS);
             }
             None
@@ -1530,7 +1537,8 @@ mod account_tests {
 /// Re-reads physical network adapters and their Wake-on-LAN settings, updates
 /// the UI state, and sends updated `pc.wake_info` to connected phones if changed.
 pub async fn refresh_wake() {
-    let wake = crate::platform::wol::query_wake_status();
+    // Asks the system about each adapter: not on a thread the connections need (#1803).
+    let Ok(wake) = tokio::task::spawn_blocking(crate::platform::wol::query_wake_status).await else { return };
     let info = wake.info.clone();
     // With no adapter up (Wi-Fi dropping as the PC goes to sleep, a network
     // change in progress) there's nothing to read, not a PC that can't be

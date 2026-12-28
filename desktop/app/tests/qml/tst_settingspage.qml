@@ -325,7 +325,8 @@ Item {
             ]
             for (let i = 0; i < cases.length; i++) {
                 const row = page.findRow(cases[i][0], cases[i][1])
-                if ((Qt.platform.os === "osx" && (cases[i][0] === "shortcuts" || cases[i][1] === "passwords"))
+                if ((Qt.platform.os === "osx" && (cases[i][0] === "shortcuts" || cases[i][1] === "passwords"
+                                                   || cases[i][1] === "wol"))
                         || (Qt.platform.os === "linux" && cases[i][1] === "calls")) {
                     compare(row, null)
                     continue
@@ -1499,10 +1500,21 @@ Item {
             verify(!findChild(sheet, "settingsImportSkipped").visible)
             sheet.close()
 
+            // What opens something sensitive is named as its row is, once, and left to the user.
+            Preferences.settingsFileReport = JSON.stringify({ ok: true, error: "", applied: 2, changed: 1, skipped: [], excluded: 0,
+                byHand: ["clipboardExcludedApps", "clipboardHistoryExcludedApps", "syncPasswords"] })
+            page.askToImport("file:///C:/Users/me/open.json")
+            const byHand = findChild(sheet, "settingsImportByHand")
+            verify(byHand.visible)
+            compare(byHand.text, "Left out, change yourself if you want: Apps kept out of clipboard history, Sync copied passwords")
+            verify(findChild(sheet, "settingsImportConfirm").visible)
+            sheet.close()
+
             // Nothing to change: nothing to import.
             Preferences.settingsFileReport = JSON.stringify({ ok: true, error: "", applied: 5, changed: 0, skipped: [], excluded: 0 })
             page.askToImport("file:///C:/Users/me/same.json")
             compare(findChild(sheet, "settingsImportDetail").text, "Your settings already match this file.")
+            verify(!byHand.visible)
             verify(!findChild(sheet, "settingsImportConfirm").visible)
             sheet.close()
             compare(Preferences.settingsImports.length, 1)
@@ -1793,6 +1805,23 @@ Item {
             const portEdit = findChild(page, "localApiPortEdit")
             verify(portEdit !== null)
             compare(portEdit.Accessible.name, "Local automation API port")
+        }
+
+        function test_local_api_says_whether_it_runs() {
+            const page = make()
+            page.showSection("connection")
+            tryVerify(() => page.sectionItem("connection").loaded)
+            const row = findChild(page, "localApiRow")
+            verify(row !== null)
+            verify(row.description.indexOf("place calls") > 0)
+            Preferences.localApiEnabled = true
+            for (const state of ["starting", "taken", "failed", "listening"]) {
+                Preferences.localApiState = state
+                compare(row.description.indexOf("Listening") >= 0, state === "listening", state)
+                compare(row.reason.length > 0, state === "taken" || state === "failed", state)
+            }
+            Preferences.localApiState = "off"
+            Preferences.localApiEnabled = false
         }
 
         function test_beside_crossing_zone_settings_persist_per_device_and_preview() {

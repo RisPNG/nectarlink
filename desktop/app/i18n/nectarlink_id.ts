@@ -504,6 +504,16 @@
         <source>Send once</source>
         <translation>Kirim sekali</translation>
     </message>
+    <message>
+        <location filename="../qml/components/AgentConfirmSheet.qml" line="84"/>
+        <source>Getting the pictures from the phone…</source>
+        <translation>Mengambil gambar dari ponsel…</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/AgentConfirmSheet.qml" line="135"/>
+        <source>Without a picture to show: %1. Deny it if you aren&apos;t sure which they are.</source>
+        <translation>Tanpa gambar untuk ditampilkan: %1. Tolak jika Anda tidak yakin yang mana.</translation>
+    </message>
 </context>
 <context>
     <name>AgentLimits</name>
@@ -706,6 +716,21 @@
         <source>Shuts it down</source>
         <translation>Mematikannya</translation>
     </message>
+    <message>
+        <location filename="../qml/components/AgentWords.qml" line="96"/>
+        <source>Moves them to the phone&apos;s trash</source>
+        <translation>Memindahkannya ke sampah ponsel</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/AgentWords.qml" line="55"/>
+        <source>Replaces</source>
+        <translation>Mengganti</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/AgentWords.qml" line="85"/>
+        <source>The file with that name, for good</source>
+        <translation>Berkas dengan nama itu, untuk selamanya</translation>
+    </message>
 </context>
 <context>
     <name>Agents</name>
@@ -773,6 +798,30 @@
         <location filename="rust_strings.h" line="56"/>
         <source>Tile</source>
         <translation>Ubin</translation>
+    </message>
+    <message>
+        <source>%1 isn&apos;t waiting any more, so nothing was done. Ask it to try again.</source>
+        <translation type="vanished">%1 sudah tidak menunggu, jadi tidak ada yang dilakukan. Minta untuk mencoba lagi.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="52"/>
+        <source>Presses %1</source>
+        <translation>Menekan %1</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="51"/>
+        <source>Opens %1</source>
+        <translation>Membuka %1</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="47"/>
+        <source>Allowed. It happens if %1 asks again soon.</source>
+        <translation>Diizinkan. Ini terjadi jika %1 segera meminta lagi.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="61"/>
+        <source>Types text</source>
+        <translation>Mengetik teks</translation>
     </message>
 </context>
 <context>
@@ -1183,6 +1232,15 @@
         <source>Nothing yet.</source>
         <translation>Belum ada.</translation>
     </message>
+    <message>
+        <source>allowed too late</source>
+        <translation type="vanished">diizinkan terlambat</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/AgentsSection.qml" line="106"/>
+        <source>allowed later</source>
+        <translation>diizinkan kemudian</translation>
+    </message>
 </context>
 <context>
     <name>App</name>
@@ -1489,6 +1547,31 @@
         <location filename="rust_strings.h" line="74"/>
         <source>It can use the mouse and keyboard too.</source>
         <translation>PC itu juga dapat memakai mouse dan keyboard.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="69"/>
+        <source>Another phone is the microphone now. It stays the microphone until you switch.</source>
+        <translation>Ponsel lain sedang menjadi mikrofon, dan tetap begitu sampai Anda beralih.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="70"/>
+        <source>Another phone is the webcam now. It stays the webcam until you switch.</source>
+        <translation>Ponsel lain sedang menjadi webcam, dan tetap begitu sampai Anda beralih.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="64"/>
+        <source>%1 wants to be the microphone</source>
+        <translation>%1 ingin menjadi mikrofon</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="113"/>
+        <source>Switch</source>
+        <translation>Beralih</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="65"/>
+        <source>%1 wants to be the webcam</source>
+        <translation>%1 ingin menjadi webcam</translation>
     </message>
 </context>
 <context>
@@ -2249,6 +2332,11 @@
     <message>
         <source>Triggered by %1</source>
         <translation type="vanished">Dipicu oleh %1</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="156"/>
+        <source>The rule &quot;%1&quot; ran a moment ago, so it didn&apos;t run again.</source>
+        <translation>Aturan &quot;%1&quot; baru saja berjalan, jadi tidak dijalankan lagi.</translation>
     </message>
 </context>
 <context>
@@ -3873,6 +3961,11 @@
         <source>What you copied is marked private by its app, so it wasn&apos;t sent.</source>
         <translation>Yang Anda salin ditandai pribadi oleh aplikasinya, jadi tidak dikirim.</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="220"/>
+        <source>That clip couldn&apos;t be deleted. Try again.</source>
+        <translation>Item itu tidak dapat dihapus. Coba lagi.</translation>
+    </message>
 </context>
 <context>
     <name>ClipboardExcludedAppsRow</name>
@@ -4349,14 +4442,12 @@
         <translation>Buka foto atau tangkapan layar terbaru dari %1</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="308"/>
         <source>Open voice recordings folder for %1</source>
-        <translation>Buka folder rekaman suara untuk %1</translation>
+        <translation type="vanished">Buka folder rekaman suara untuk %1</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="309"/>
         <source>Opened Recordings folder. Start a voice note in NectarLink on %1 to send it here.</source>
-        <translation>Folder Rekaman dibuka. Mulai catatan suara di NectarLink pada %1 untuk mengirimnya ke sini.</translation>
+        <translation type="vanished">Folder Rekaman dibuka. Mulai catatan suara di NectarLink pada %1 untuk mengirimnya ke sini.</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="311"/>
@@ -4404,9 +4495,8 @@
         <translation>Sambungkan kembali ponsel yang dipasangkan serta segarkan notifikasi dan media</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="324"/>
         <source>Record voice</source>
-        <translation>Rekam suara</translation>
+        <translation type="vanished">Rekam suara</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="326"/>
@@ -4859,9 +4949,8 @@
         <translation>Baru</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="293"/>
         <source>Now Playing controls and audio output switcher</source>
-        <translation>Kontrol Sedang diputar dan pengalih output audio</translation>
+        <translation type="vanished">Kontrol Sedang diputar dan pengalih output audio</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="294"/>
@@ -5001,6 +5090,21 @@
         <location filename="rust_strings.h" line="334"/>
         <source>Run one adb command on the phone, or a saved one</source>
         <translation>Jalankan satu perintah adb di ponsel, atau yang tersimpan</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="382"/>
+        <source>To record, start a voice note in NectarLink on %1.</source>
+        <translation>Untuk merekam, mulai catatan suara di NectarLink pada %1.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="398"/>
+        <source>Your tiles</source>
+        <translation>Ubin Anda</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="318"/>
+        <source>Open voice recordings</source>
+        <translation>Buka rekaman suara</translation>
     </message>
 </context>
 <context>
@@ -5849,10 +5953,8 @@
         <translation>Matikan PC</translation>
     </message>
     <message>
-        <location filename="../qml/components/DeckEditorSheet.qml" line="416"/>
-        <location filename="../qml/components/DeckEditorSheet.qml" line="644"/>
         <source>Settings › Control › Run Deck shell commands</source>
-        <translation>Pengaturan › Kontrol › Jalankan perintah shell Deck</translation>
+        <translation type="vanished">Pengaturan › Kontrol › Jalankan perintah shell Deck</translation>
     </message>
     <message>
         <location filename="../qml/components/DeckEditorSheet.qml" line="429"/>
@@ -6452,6 +6554,12 @@
         <source>Edit %1</source>
         <translation>Edit %1</translation>
     </message>
+    <message>
+        <location filename="../qml/components/DeckEditorSheet.qml" line="416"/>
+        <location filename="../qml/components/DeckEditorSheet.qml" line="644"/>
+        <source>Phones can run this only if Run Deck shell commands is on in Settings › Control.</source>
+        <translation>Ponsel hanya dapat menjalankan ini jika Jalankan perintah shell Deck aktif di Pengaturan › Kontrol.</translation>
+    </message>
 </context>
 <context>
     <name>DesktopShortcutRows</name>
@@ -6818,9 +6926,8 @@
         <translation>Instal melalui Pengaturan › Instal di ponsel. Aktifkan USB debugging di ponsel.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="529"/>
         <source>Install v4l2loopback-dkms, then restart, so apps can use your phone as a camera.</source>
-        <translation>Instal v4l2loopback-dkms, lalu mulai ulang, agar aplikasi dapat memakai ponsel Anda sebagai kamera.</translation>
+        <translation type="vanished">Instal v4l2loopback-dkms, lalu mulai ulang, agar aplikasi dapat memakai ponsel Anda sebagai kamera.</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="530"/>
@@ -7237,6 +7344,26 @@
         <location filename="rust_strings.h" line="581"/>
         <source>This PC has connected to %1 on this network before, so the phone has most likely put NectarLink to sleep. Open NectarLink on the phone. If that brings it back, allow NectarLink to run in the background in the phone&apos;s battery settings.</source>
         <translation>PC ini pernah terhubung ke %1 di jaringan ini, jadi kemungkinan besar ponsel menidurkan NectarLink. Buka NectarLink di ponsel. Jika koneksinya kembali, izinkan NectarLink berjalan di latar belakang di pengaturan baterai ponsel.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="613"/>
+        <source>Your phone&apos;s gamepad and pen work here</source>
+        <translation>Gamepad dan pena ponsel Anda berfungsi di sini</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="612"/>
+        <source>Your phone&apos;s gamepad and pen don&apos;t work here yet</source>
+        <translation>Gamepad dan pena ponsel Anda belum berfungsi di sini</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="539"/>
+        <source>Install v4l2loopback-dkms, then set up the virtual camera add-on in Settings › Camera.</source>
+        <translation>Instal v4l2loopback-dkms, lalu siapkan pengaya kamera virtual di Pengaturan › Kamera.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="590"/>
+        <source>They need access to /dev/uinput, which the .deb, the .rpm and the one-command install set up. Restart your PC after installing one.</source>
+        <translation>Keduanya perlu akses ke /dev/uinput, yang disiapkan oleh .deb, .rpm, dan instalasi satu perintah. Mulai ulang PC setelah menginstal.</translation>
     </message>
 </context>
 <context>
@@ -8712,6 +8839,11 @@
         <location filename="rust_strings.h" line="646"/>
         <source>Waiting for Wi-Fi. Sync on Wi-Fi only is on, and the phone is away.</source>
         <translation>Menunggu Wi-Fi. Sinkronisasi hanya lewat Wi-Fi aktif, dan ponsel sedang jauh.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="657"/>
+        <source>There isn&apos;t enough room on this PC for files from the phone: %1. They come over once there is.</source>
+        <translation>Ruang di PC ini tidak cukup untuk berkas dari ponsel: %1. Berkas akan masuk setelah ada ruang.</translation>
     </message>
 </context>
 <context>
@@ -14586,6 +14718,11 @@ Kebutuhannya
         <source>To text a group, update NectarLink on the phone.</source>
         <translation>Untuk mengirim pesan ke grup, perbarui NectarLink di ponsel.</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="854"/>
+        <source>The phone didn&apos;t answer. Check there if your text went out before you send it again.</source>
+        <translation>Ponsel tidak menjawab. Periksa di sana apakah SMS Anda sudah terkirim sebelum mengirimnya lagi.</translation>
+    </message>
 </context>
 <context>
     <name>MessagesPage</name>
@@ -15281,6 +15418,36 @@ Kebutuhannya
             <numerusform>%n belum dibaca</numerusform>
         </translation>
     </message>
+    <message>
+        <location filename="../qml/components/MessagesKeptRow.qml" line="73"/>
+        <source>Attachment</source>
+        <translation>Lampiran</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MessagesKeptRow.qml" line="60"/>
+        <source>Not sent: %1</source>
+        <translation>Tidak terkirim: %1</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MessagesKeptRow.qml" line="61"/>
+        <source>Check on the phone: %1</source>
+        <translation>Periksa di ponsel: %1</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MessagesBubble.qml" line="321"/>
+        <source>May not have gone out. Check on the phone.</source>
+        <translation>Mungkin belum terkirim. Periksa di ponsel.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MessagesKeptRow.qml" line="63"/>
+        <source>Draft</source>
+        <translation>Draf</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MessagesKeptRow.qml" line="62"/>
+        <source>Draft: %1</source>
+        <translation>Draf: %1</translation>
+    </message>
 </context>
 <context>
     <name>Mirror</name>
@@ -15602,6 +15769,36 @@ Kebutuhannya
         <location filename="rust_strings.h" line="894"/>
         <source>The connection to %1 was lost.</source>
         <translation>Koneksi ke %1 terputus.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="916"/>
+        <source>The recording couldn&apos;t be saved.</source>
+        <translation>Rekaman tidak dapat disimpan.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="911"/>
+        <source>The drive is almost full, so the recording stopped.</source>
+        <translation>Drive hampir penuh, jadi perekaman dihentikan.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="920"/>
+        <source>The sound couldn&apos;t be put in the recording. It&apos;s in %1.</source>
+        <translation>Suara tidak dapat dimasukkan ke rekaman. Suaranya ada di %1.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="917"/>
+        <source>The recording stopped, because its file can&apos;t be written.</source>
+        <translation>Perekaman dihentikan karena berkasnya tidak dapat ditulis.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="915"/>
+        <source>The recording couldn&apos;t be finished and may not play. What was recorded is in %1.</source>
+        <translation>Rekaman tidak dapat diselesaikan dan mungkin tidak bisa diputar. Yang sudah direkam ada di %1.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="862"/>
+        <source>%1 couldn&apos;t ask to share its screen. Check that NectarLink can show notifications on the phone, or open NectarLink there, then try again.</source>
+        <translation>%1 tidak dapat meminta untuk membagikan layarnya. Periksa bahwa NectarLink dapat menampilkan notifikasi di ponsel, atau buka NectarLink di sana, lalu coba lagi.</translation>
     </message>
 </context>
 <context>
@@ -24828,9 +25025,8 @@ Kebutuhannya
         <translation>Terus coba kirim ke perangkat offline selama</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsClipboardSection.qml" line="62"/>
         <source>How long copied items wait for an offline device before they are dropped.</source>
-        <translation>Berapa lama item yang disalin menunggu perangkat offline sebelum dihapus.</translation>
+        <translation type="vanished">Berapa lama item yang disalin menunggu perangkat offline sebelum dihapus.</translation>
     </message>
     <message>
         <location filename="../qml/components/SettingsClipboardSection.qml" line="66"/>
@@ -26688,9 +26884,8 @@ Kebutuhannya
         <translation>Bluetooth mati di PC ini</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsConnectionSection.qml" line="119"/>
         <source>No phone is paired with this PC yet. Select Pair over Bluetooth and add your phone. On the phone, keep Bluetooth settings open so the PC can find it.</source>
-        <translation>Belum ada ponsel yang dipasangkan dengan PC ini. Pilih Pasangkan lewat Bluetooth dan tambahkan ponsel Anda. Di ponsel, biarkan pengaturan Bluetooth tetap terbuka agar PC dapat menemukannya.</translation>
+        <translation type="vanished">Belum ada ponsel yang dipasangkan dengan PC ini. Pilih Pasangkan lewat Bluetooth dan tambahkan ponsel Anda. Di ponsel, biarkan pengaturan Bluetooth tetap terbuka agar PC dapat menemukannya.</translation>
     </message>
     <message>
         <location filename="../qml/components/SettingsConnectionSection.qml" line="120"/>
@@ -26958,9 +27153,8 @@ Kebutuhannya
         <translation type="vanished">Bersihkan semua riwayat lokal &amp; tembolok?</translation>
     </message>
     <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="2970"/>
         <source>Deletes clipboard history, Timeline, notification history, cached messages, photo thumbnails and transfer history on this PC. Paired devices, settings and downloaded files are kept.</source>
-        <translation>Menghapus riwayat papan klip, Timeline, riwayat notifikasi, pesan tembolok, gambar mini foto, dan riwayat transfer di PC ini. Perangkat yang dipasangkan, pengaturan, dan berkas unduhan tetap disimpan.</translation>
+        <translation type="vanished">Menghapus riwayat papan klip, Timeline, riwayat notifikasi, pesan tembolok, gambar mini foto, dan riwayat transfer di PC ini. Perangkat yang dipasangkan, pengaturan, dan berkas unduhan tetap disimpan.</translation>
     </message>
     <message>
         <location filename="../qml/pages/SettingsPage.qml" line="2979"/>
@@ -27612,6 +27806,46 @@ Kebutuhannya
         <location filename="../qml/components/SettingsConnectionSection.qml" line="78"/>
         <source>Adds a page to the sidebar that runs adb commands on the selected phone, over a cable or Wireless debugging. They run only from this PC.</source>
         <translation>Menambahkan halaman ke bilah sisi untuk menjalankan perintah adb di ponsel yang dipilih, lewat kabel atau Wireless debugging. Perintah hanya berjalan dari PC ini.</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/SettingsPage.qml" line="2992"/>
+        <source>Deletes clipboard history with pinned clips, Timeline, chat notes, notification history, cached messages, photo thumbnails and transfer history on this PC, and copied items and links waiting to be sent. Paired devices, settings and downloaded files are kept.</source>
+        <translation>Menghapus riwayat papan klip beserta item yang disematkan, Timeline, catatan obrolan, riwayat notifikasi, pesan tembolok, gambar mini foto, dan riwayat transfer di PC ini, serta item yang disalin dan tautan yang menunggu dikirim. Perangkat yang dipasangkan, pengaturan, dan berkas unduhan tetap disimpan.</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/SettingsPage.qml" line="993"/>
+        <source>Left out, change yourself if you want: %1</source>
+        <translation>Dilewati, ubah sendiri jika mau: %1</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsConnectionSection.qml" line="205"/>
+        <source>Tools that use it can send texts, place calls, send files and press Deck tiles without asking you.</source>
+        <translation>Alat yang memakainya dapat mengirim SMS, menelepon, mengirim berkas, dan menekan ubin Deck tanpa bertanya kepada Anda.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsClipboardSection.qml" line="62"/>
+        <source>How long what you send with Send clipboard waits for an offline device. What you only copy doesn&apos;t wait.</source>
+        <translation>Berapa lama yang Anda kirim dengan Kirim papan klip menunggu perangkat offline. Yang hanya Anda salin tidak menunggu.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsConnectionSection.qml" line="212"/>
+        <source>It couldn&apos;t start. Turn it off and on to try again.</source>
+        <translation>Tidak dapat dimulai. Matikan lalu nyalakan untuk mencoba lagi.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsConnectionSection.qml" line="210"/>
+        <source>It isn&apos;t running: something else on this PC uses port %1. Choose another one.</source>
+        <translation>Tidak berjalan: hal lain di PC ini memakai port %1. Pilih yang lain.</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/SettingsPage.qml" line="973"/>
+        <source>Nothing else in this file changes a setting.</source>
+        <translation>Tidak ada lagi di berkas ini yang mengubah pengaturan.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsConnectionSection.qml" line="119"/>
+        <source>No phone is paired over Bluetooth yet. Open Bluetooth settings on the phone, then select Pair over Bluetooth.</source>
+        <translation>Belum ada ponsel yang dipasangkan lewat Bluetooth. Buka pengaturan Bluetooth di ponsel, lalu pilih Pasangkan lewat Bluetooth.</translation>
     </message>
 </context>
 <context>
@@ -28621,6 +28855,64 @@ Kebutuhannya
         <source>On the phone, turn on Browse this phone&apos;s storage for this PC in NectarLink.</source>
         <translation>Di ponsel, aktifkan Telusuri penyimpanan ponsel ini untuk PC ini pada NectarLink.</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="1219"/>
+        <source>Unsaved file</source>
+        <translation>Berkas belum disimpan</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1218"/>
+        <source>There&apos;s no room left on %1</source>
+        <translation>Tidak ada ruang lagi di %1</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1215"/>
+        <source>Some files weren&apos;t copied. Make room on the phone, then copy them again.</source>
+        <translation>Beberapa berkas tidak disalin. Kosongkan ruang di ponsel, lalu salin lagi.</translation>
+    </message>
+</context>
+<context>
+    <name>StoredData</name>
+    <message>
+        <location filename="rust_strings.h" line="1225"/>
+        <source>Please pair your devices again.</source>
+        <translation>Pasangkan lagi perangkat Anda.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1224"/>
+        <source>NectarLink&apos;s database was damaged</source>
+        <translation>Basis data NectarLink rusak</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1223"/>
+        <source>NectarLink went back to its copy from the last update. Check your devices in Settings.</source>
+        <translation>NectarLink kembali ke salinannya dari pembaruan terakhir. Periksa perangkat Anda di Pengaturan.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1226"/>
+        <source>Some of them couldn&apos;t be read and were reset.</source>
+        <translation>Sebagian tidak dapat dibaca dan diatur ulang.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1227"/>
+        <source>The file was damaged, so NectarLink went back to its last copy.</source>
+        <translation>Berkasnya rusak, jadi NectarLink kembali ke salinan terakhirnya.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1229"/>
+        <source>Your devices are still paired, but some history may be gone.</source>
+        <translation>Perangkat Anda masih dipasangkan, tetapi sebagian riwayat mungkin hilang.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1222"/>
+        <source>Check your settings</source>
+        <translation>Periksa pengaturan Anda</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1228"/>
+        <source>The file was damaged, so they were reset, with clipboard sharing off.</source>
+        <translation>Berkasnya rusak, jadi pengaturan diatur ulang, dengan berbagi papan klip dimatikan.</translation>
+    </message>
 </context>
 <context>
     <name>TextsBackup</name>
@@ -29576,6 +29868,21 @@ Kebutuhannya
         <source>These files are already on their way. Cancel stops them all.</source>
         <translation>File ini sudah dalam perjalanan. Batal menghentikan semuanya.</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="1324"/>
+        <source>NectarLink was closed before this was sent. Send it again.</source>
+        <translation>NectarLink ditutup sebelum ini terkirim. Kirim lagi.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1340"/>
+        <source>There&apos;s no space on this PC to keep a copy for later. Send it again.</source>
+        <translation>Tidak ada ruang di PC ini untuk menyimpan salinan untuk nanti. Kirim lagi.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1339"/>
+        <source>The transfer didn&apos;t go through.</source>
+        <translation>Transfer tidak berhasil.</translation>
+    </message>
 </context>
 <context>
     <name>TrayActionSheet</name>
@@ -29863,6 +30170,16 @@ Kebutuhannya
         <location filename="rust_strings.h" line="1330"/>
         <source>There&apos;s no update to install.</source>
         <translation>Tidak ada pembaruan untuk diinstal.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1363"/>
+        <source>There isn&apos;t enough free space on your drive. Free some up, then try again from Settings.</source>
+        <translation>Ruang kosong di drive tidak cukup. Kosongkan sebagian, lalu coba lagi dari Pengaturan.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1348"/>
+        <source>Another program was using NectarLink&apos;s files. Restart your PC, then try again from Settings.</source>
+        <translation>Program lain sedang memakai berkas NectarLink. Mulai ulang PC, lalu coba lagi dari Pengaturan.</translation>
     </message>
 </context>
 <context>
@@ -30305,9 +30622,8 @@ Kebutuhannya
         <translation>Yang dibagikan</translation>
     </message>
     <message>
-        <location filename="../qml/pages/WalkthroughPage.qml" line="67"/>
         <source>No accounts and no cloud servers. Only a daily count, which you can turn off.</source>
-        <translation>Tanpa akun dan tanpa server cloud. Hanya hitungan harian, yang dapat Anda matikan.</translation>
+        <translation type="vanished">Tanpa akun dan tanpa server cloud. Hanya hitungan harian, yang dapat Anda matikan.</translation>
     </message>
     <message>
         <source>Checking the local network...</source>
@@ -30608,6 +30924,11 @@ Kebutuhannya
     <message>
         <source>Next step</source>
         <translation type="vanished">Langkah berikutnya</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/WalkthroughPage.qml" line="67"/>
+        <source>No account and no cloud. NectarLink sends a daily count, which you can turn off.</source>
+        <translation>Tanpa akun dan tanpa cloud. NectarLink mengirim hitungan harian, yang dapat Anda matikan.</translation>
     </message>
 </context>
 <context>

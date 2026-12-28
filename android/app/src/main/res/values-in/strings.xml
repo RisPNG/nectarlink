@@ -69,6 +69,7 @@
     <string name="gamepad_hide_controls">Sembunyikan kontrol</string>
     <string name="gamepad_show_controls">Tampilkan kontrol</string>
     <string name="gamepad_controller_connected">Kontroler terhubung</string>
+    <string name="gamepad_back_again">Tekan Kembali sekali lagi untuk keluar</string>
     <string name="gamepad_auto_hide">Sembunyikan otomatis</string>
     <string name="settings_gamepad_auto_hide">Sembunyikan kontrol otomatis dengan kontroler</string>
     <string name="settings_gamepad_auto_hide_hint">Sembunyikan tombol di layar saat menggunakan kontroler yang terhubung</string>
@@ -463,8 +464,9 @@
     <string name="settings_open_shared_files_hint">Foto atau dokumen yang dikirim PC terbuka begitu tiba. Jika nonaktif, ketuk notifikasinya untuk membukanya.</string>
     <string name="settings_save_folder">Simpan berkas yang diterima di</string>
     <string name="settings_save_folder_hint">Folder untuk berkas dan folder dari PC dan perangkat Anda yang lain.</string>
-    <string name="settings_save_folder_unreachable">Folder ini tidak bisa dipakai saat ini. Berkas yang diterima masuk ke Download/Nectarlink.</string>
-    <string name="settings_save_folder_default">Kembali ke Download/Nectarlink</string>
+    <string name="settings_save_folder_unreachable">Folder ini tidak bisa dipakai saat ini. Berkas yang diterima masuk ke %1$s.</string>
+    <string name="settings_save_folder_own">Folder milik NectarLink sendiri. Android menghapusnya beserta isinya saat Anda mencopot NectarLink. Pilih folder lain untuk menyimpannya.</string>
+    <string name="settings_save_folder_default">Kembali ke %1$s</string>
     <string name="settings_received_folder">Tampilkan berkas yang diterima di</string>
     <string name="settings_received_folder_downloads">Unduhan Android</string>
     <string name="settings_received_folder_hint">Aplikasi yang dibuka oleh Tampilkan di folder, dari notifikasi berkas yang diterima atau dari Timeline.</string>
@@ -534,7 +536,7 @@
     <string name="guide_webcam_phone_1">Di Beranda, ketuk Webcam di bawah Kontrol, pilih resolusi dan lensa, lalu ketuk Mulai webcam.</string>
     <string name="guide_webcam_pc_1">Pilih NectarLink Webcam sebagai kamera di panggilan video Anda, atau tonton di NectarLink pada PC Anda.</string>
     <string name="guide_webcam_opt_1">Balik kamera / Senter / Perbesar / Resolusi (720p, 1080p, 4K): Ubah semua ini selama webcam berjalan.</string>
-    <string name="guide_webcam_privacy">Tidak pernah mulai diam-diam; menampilkan notifikasi berkelanjutan selama menyiarkan.</string>
+    <string name="guide_webcam_privacy">Notifikasi ditampilkan selama kamera menyiarkan.</string>
     <string name="guide_webcam_limits">60 fps pada 1080p dan 4K memerlukan ponsel yang dapat merekamnya, serta Wi-Fi cepat atau USB.</string>
     <string name="guide_continuity_title">Ambil foto dan Pindai dokumen</string>
     <string name="guide_continuity_summary">Ambil foto atau pindai dokumen dengan ponsel ini, langsung ke PC Anda.</string>
@@ -821,7 +823,7 @@
     <string name="remote_key_paste">Tempel</string>
     <string name="remote_key_undo">Urungkan</string>
     <string name="remote_input_requested_title">PC Anda mencoba mengendalikan ponsel ini</string>
-    <string name="remote_input_requested_text">Aktifkan “NectarLink: kendali dari PC Anda” di Aksesibilitas untuk memakai mouse dan papan ketik PC Anda di ponsel ini.</string>
+    <string name="remote_input_requested_text">Aktifkan “NectarLink: kontrol dari PC Anda” di Aksesibilitas untuk memakai mouse dan papan ketik PC Anda di ponsel ini.</string>
 
     <!-- Screen mirror -->
     <string name="pc_mirror_connecting">Menghubungkan ke %1$s…</string>
@@ -1075,6 +1077,7 @@
     <string name="desk_tasks_cleared">Tugas selesai dibersihkan</string>
     <string name="desk_tasks_empty">Belum ada apa pun di daftar Anda</string>
     <string name="desk_tasks_private">Tugas Anda tetap di ponsel ini, tidak pernah dikirim ke PC atau dicadangkan.</string>
+    <string name="desk_tasks_not_saved">Perubahan terakhir Anda belum tersimpan. Ponsel mungkin penuh: kosongkan sedikit ruang, atau perubahan itu hilang saat Android menutup NectarLink.</string>
     <string name="desk_task_hint">Tambah tugas</string>
     <string name="desk_task_deleted">Tugas dihapus</string>
     <string name="desk_task_mark_done">Tandai selesai</string>
@@ -1101,7 +1104,7 @@
     <string name="data_notifications_title">Riwayat notifikasi</string>
     <string name="data_notifications_subtitle">Dicerminkan langsung ke PC yang dipasangkan · tidak disimpan di ponsel ini (setiap PC menyimpan notifikasi yang ditutup selama sehari, atau hingga 30 hari jika Anda memilihnya)</string>
     <string name="data_clipboard_title">Riwayat papan klip</string>
-    <string name="data_clipboard_subtitle">Dienkripsi di perangkat (kata sandi dan OTP dikecualikan) · disimpan 7 hari, hingga 50 klip / 128 MB</string>
+    <string name="data_clipboard_subtitle">Hingga 50 klip, disimpan selama 7 hari. Yang disematkan tetap ada. Dienkripsi di ponsel ini. Kata sandi dan kode sekali pakai tidak disimpan.</string>
     <plurals name="data_clipboard_count">
         <item quantity="other">%1$d klip tersimpan</item>
     </plurals>
@@ -1413,7 +1416,7 @@
     <string name="guide_files_pc_1">Seret file ke jendela NectarLink atau Shelf-nya di PC Anda.</string>
     <string name="guide_files_opt_1">Kirim file / Kirim folder: Mengirim file yang Anda pilih, atau folder beserta seluruh isinya.</string>
     <string name="guide_files_opt_2">Jeda / Lanjutkan: Berlanjut dari tempat berhenti, tanpa mengirim apa pun dua kali.</string>
-    <string name="guide_files_privacy">File dikirim ke PC Anda secara terenkripsi, dan masing-masing diperiksa saat tiba. File yang diterima ada di Download/Nectarlink atau di folder yang Anda pilih.</string>
+    <string name="guide_files_privacy">File dikirim ke PC Anda secara terenkripsi, dan masing-masing diperiksa saat tiba. “Simpan berkas yang diterima di” di Setelan menunjukkan letak file yang diterima.</string>
     <string name="guide_files_limits">Hingga 5.000 file per kelompok.</string>
     <string name="guide_queue_title">Menunggu dikirim</string>
     <string name="guide_queue_summary">File, tautan, klip, dan rekaman menunggu selama PC Anda offline dan terkirim saat PC terhubung kembali.</string>
@@ -1431,13 +1434,13 @@
     <string name="guide_share_where">Lembar Bagikan Android › Kirim dengan NectarLink</string>
     <string name="guide_share_needs">PC yang dipasangkan</string>
     <string name="guide_share_ext_1">1. Ketuk Bagikan di browser, galeri, atau aplikasi dokumen mana pun di ponsel Anda.</string>
-    <string name="guide_share_ext_2">2. Pilih NectarLink (Kirim dengan NectarLink atau Buka di PC).</string>
+    <string name="guide_share_ext_2">2. Pilih Kirim dengan NectarLink.</string>
     <string name="guide_share_need_1">Setidaknya satu PC yang dipasangkan.</string>
     <string name="guide_share_phone_1">Bagikan tautan atau file apa pun dari Bagikan Android dan pilih PC tujuan.</string>
     <string name="guide_share_pc_1">Tautan terbuka di browser bawaan PC; file disimpan ke Unduhan.</string>
-    <string name="guide_share_opt_1">Kirim ke PC / Buka di PC: Menyimpan file atau membuka tautan dan dokumen aman saat tiba.</string>
+    <string name="guide_share_opt_1">Kirim dengan NectarLink: Menyimpan file di PC Anda dan membuka tautan di sana.</string>
     <string name="guide_share_privacy">File yang dapat dieksekusi dan skrip tidak pernah dibuka otomatis di PC Anda.</string>
-    <string name="guide_share_limits">Hanya jenis dokumen aman yang terbuka otomatis; semua file lain disimpan ke Unduhan.</string>
+    <string name="guide_share_limits">File disimpan di PC Anda dan tidak terbuka sendiri.</string>
     <string name="guide_storage_title">Penyimpanan ponsel di PC Anda</string>
     <string name="guide_storage_summary">Telusuri penyimpanan bersama ponsel ini, atau folder yang Anda pilih, dari PC Anda.</string>
     <string name="guide_storage_where">Pengaturan › File dan foto (dan Pengaturan › Perangkat Anda)</string>
@@ -1651,6 +1654,7 @@
     <string name="mirror_sharing_sound">Berbagi suara ponsel dengan %1$s</string>
     <string name="mirror_start_failed">Tidak dapat memulai berbagi layar. Coba lagi.</string>
     <string name="mirror_no_prompt">Fitur berbagi layar ponsel ini tidak ada atau dinonaktifkan, jadi PC tidak dapat menampilkan layarnya.</string>
+    <string name="no_file_picker">Aplikasi File bawaan Android tidak ada atau dinonaktifkan di ponsel ini, jadi file dan folder tidak dapat dipilih.</string>
     <string name="action_stop">Hentikan</string>
     <plurals name="app_windows_title">
         <item quantity="other">%1$d aplikasi terbuka di jendela pada PC</item>
@@ -1692,7 +1696,7 @@
     <string name="transfer_preparing">Menyiapkan · %1$s dari %2$s</string>
     <string name="transfer_paused_progress">Dijeda · %1$s / %2$s</string>
     <string name="transfer_received_from">Dari %1$s · di %2$s</string>
-    <string name="transfer_folder_unreachable">Disimpan di Download/Nectarlink. Folder yang Anda pilih tidak bisa dipakai saat ini.</string>
+    <string name="transfer_folder_unreachable">Disimpan di %1$s. Folder yang Anda pilih tidak bisa dipakai saat ini.</string>
     <string name="transfer_unsaved">Sudah tiba, tetapi tidak bisa disimpan ke Download.</string>
     <string name="transfer_unsaved_some">%1$d dari %2$d file sudah tiba, tetapi tidak bisa disimpan ke Download.</string>
     <string name="transfer_unsaved_no_space">Ponsel terlalu penuh. Kosongkan sedikit ruang, lalu coba lagi.</string>
@@ -1725,7 +1729,7 @@
     <string name="clip_image_unsupported">Perbarui NectarLink di %1$s untuk mengirim gambar ke sana.</string>
     <string name="clip_nothing_shared">Tidak ada teks untuk dikirim.</string>
     <string name="clipboard_history_title">Riwayat papan klip</string>
-    <string name="clipboard_history_subtitle">50 klip terakhir dengan PC Anda, ditambah yang Anda sematkan, disimpan terenkripsi di ponsel ini.</string>
+    <string name="clipboard_history_subtitle">Hingga 50 klip, disimpan selama 7 hari. Yang disematkan tetap ada. Dienkripsi di ponsel ini.</string>
     <string name="clipboard_history_empty">Belum ada. Klip yang dibagikan dengan PC Anda muncul di sini.</string>
     <string name="clipboard_history_search">Cari riwayat papan klip</string>
     <string name="clipboard_history_no_match">Tidak ada yang cocok dengan “%1$s”.</string>
@@ -2027,6 +2031,7 @@
     <string name="banking_turn_back_on">Nyalakan kembali</string>
     <string name="banking_assist_offer_title">Biarkan Assist mati sampai PC membutuhkannya?</string>
     <string name="banking_assist_offer_text">Dengan Assist hanya saat PC memakai ponsel, layanan aksesibilitas NectarLink hanya aktif saat PC Anda mengontrol ponsel ini. Beberapa aplikasi perbankan membutuhkannya mati agar bisa dibuka.</string>
+    <string name="banking_assist_offer_keep_off">Biarkan mati</string>
 
     <!-- Chat -->
     <string name="chat_you">Anda</string>

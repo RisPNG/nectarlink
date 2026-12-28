@@ -504,6 +504,16 @@
         <source>Send once</source>
         <translation>이번만 보내기</translation>
     </message>
+    <message>
+        <location filename="../qml/components/AgentConfirmSheet.qml" line="135"/>
+        <source>Without a picture to show: %1. Deny it if you aren&apos;t sure which they are.</source>
+        <translation>표시할 사진 없음: %1. 어떤 사진인지 확실하지 않으면 거부하세요.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/AgentConfirmSheet.qml" line="84"/>
+        <source>Getting the pictures from the phone…</source>
+        <translation>휴대폰에서 사진을 가져오는 중…</translation>
+    </message>
 </context>
 <context>
     <name>AgentLimits</name>
@@ -706,6 +716,21 @@
         <source>Shuts it down</source>
         <translation>시스템 종료</translation>
     </message>
+    <message>
+        <location filename="../qml/components/AgentWords.qml" line="96"/>
+        <source>Moves them to the phone&apos;s trash</source>
+        <translation>휴대폰의 휴지통으로 옮깁니다</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/AgentWords.qml" line="85"/>
+        <source>The file with that name, for good</source>
+        <translation>같은 이름의 파일, 되돌릴 수 없음</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/AgentWords.qml" line="55"/>
+        <source>Replaces</source>
+        <translation>바꿈</translation>
+    </message>
 </context>
 <context>
     <name>Agents</name>
@@ -773,6 +798,30 @@
         <location filename="rust_strings.h" line="56"/>
         <source>Tile</source>
         <translation>타일</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="47"/>
+        <source>Allowed. It happens if %1 asks again soon.</source>
+        <translation>허용했습니다. %1이(가) 곧 다시 요청하면 실행됩니다.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="61"/>
+        <source>Types text</source>
+        <translation>텍스트를 입력합니다</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="51"/>
+        <source>Opens %1</source>
+        <translation>%1을(를) 엽니다</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="52"/>
+        <source>Presses %1</source>
+        <translation>%1을(를) 누릅니다</translation>
+    </message>
+    <message>
+        <source>%1 isn&apos;t waiting any more, so nothing was done. Ask it to try again.</source>
+        <translation type="vanished">%1이(가) 더 이상 기다리지 않아 아무 작업도 하지 않았습니다. 다시 시도하도록 요청하세요.</translation>
     </message>
 </context>
 <context>
@@ -1183,6 +1232,15 @@
         <source>Nothing yet.</source>
         <translation>아직 없습니다.</translation>
     </message>
+    <message>
+        <location filename="../qml/components/AgentsSection.qml" line="106"/>
+        <source>allowed later</source>
+        <translation>나중에 허용됨</translation>
+    </message>
+    <message>
+        <source>allowed too late</source>
+        <translation type="vanished">너무 늦게 허용됨</translation>
+    </message>
 </context>
 <context>
     <name>App</name>
@@ -1489,6 +1547,31 @@
         <location filename="rust_strings.h" line="74"/>
         <source>It can use the mouse and keyboard too.</source>
         <translation>마우스와 키보드도 사용할 수 있습니다.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="113"/>
+        <source>Switch</source>
+        <translation>전환</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="65"/>
+        <source>%1 wants to be the webcam</source>
+        <translation>%1이(가) 웹캠이 되려고 합니다</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="64"/>
+        <source>%1 wants to be the microphone</source>
+        <translation>%1이(가) 마이크가 되려고 합니다</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="69"/>
+        <source>Another phone is the microphone now. It stays the microphone until you switch.</source>
+        <translation>지금은 다른 휴대폰이 마이크이며, 전환할 때까지 그대로 유지됩니다.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="70"/>
+        <source>Another phone is the webcam now. It stays the webcam until you switch.</source>
+        <translation>지금은 다른 휴대폰이 웹캠이며, 전환할 때까지 그대로 유지됩니다.</translation>
     </message>
 </context>
 <context>
@@ -2242,6 +2325,14 @@
         <location filename="../qml/components/AutomationRulePhone.qml" line="30"/>
         <source>Any phone</source>
         <translation>모든 휴대폰</translation>
+    </message>
+</context>
+<context>
+    <name>Automations</name>
+    <message>
+        <location filename="rust_strings.h" line="156"/>
+        <source>The rule &quot;%1&quot; ran a moment ago, so it didn&apos;t run again.</source>
+        <translation>규칙 &quot;%1&quot;이(가) 방금 실행되어 다시 실행하지 않았습니다.</translation>
     </message>
 </context>
 <context>
@@ -3866,6 +3957,11 @@
         <source>What you copied is marked private by its app, so it wasn&apos;t sent.</source>
         <translation>복사한 내용을 해당 앱이 비공개로 지정하여 보내지 않았습니다.</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="220"/>
+        <source>That clip couldn&apos;t be deleted. Try again.</source>
+        <translation>이 항목을 삭제할 수 없습니다. 다시 시도하세요.</translation>
+    </message>
 </context>
 <context>
     <name>ClipboardExcludedAppsRow</name>
@@ -4342,14 +4438,12 @@
         <translation>%1의 최신 사진 또는 스크린샷 열기</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="308"/>
         <source>Open voice recordings folder for %1</source>
-        <translation>%1의 음성 녹음 폴더 열기</translation>
+        <translation type="vanished">%1의 음성 녹음 폴더 열기</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="309"/>
         <source>Opened Recordings folder. Start a voice note in NectarLink on %1 to send it here.</source>
-        <translation>녹음 폴더를 열었습니다. %1의 NectarLink에서 음성 메모를 시작하면 여기로 전송됩니다.</translation>
+        <translation type="vanished">녹음 폴더를 열었습니다. %1의 NectarLink에서 음성 메모를 시작하면 여기로 전송됩니다.</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="311"/>
@@ -4397,9 +4491,8 @@
         <translation>페어링된 휴대폰을 다시 연결하고 알림과 미디어 새로고침</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="324"/>
         <source>Record voice</source>
-        <translation>음성 녹음</translation>
+        <translation type="vanished">음성 녹음</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="326"/>
@@ -4852,9 +4945,8 @@
         <translation>새로 만들기</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="293"/>
         <source>Now Playing controls and audio output switcher</source>
-        <translation>지금 재생 중 컨트롤 및 오디오 출력 전환</translation>
+        <translation type="vanished">지금 재생 중 컨트롤 및 오디오 출력 전환</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="294"/>
@@ -4994,6 +5086,21 @@
         <location filename="rust_strings.h" line="273"/>
         <source>Go to adb commands</source>
         <translation>adb 명령으로 이동</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="382"/>
+        <source>To record, start a voice note in NectarLink on %1.</source>
+        <translation>녹음하려면 %1의 NectarLink에서 음성 메모를 시작하세요.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="318"/>
+        <source>Open voice recordings</source>
+        <translation>음성 녹음 열기</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="398"/>
+        <source>Your tiles</source>
+        <translation>내 타일</translation>
     </message>
 </context>
 <context>
@@ -5842,10 +5949,8 @@
         <translation>PC 시스템 종료</translation>
     </message>
     <message>
-        <location filename="../qml/components/DeckEditorSheet.qml" line="416"/>
-        <location filename="../qml/components/DeckEditorSheet.qml" line="644"/>
         <source>Settings › Control › Run Deck shell commands</source>
-        <translation>설정 › 제어 › Deck 셸 명령 실행</translation>
+        <translation type="vanished">설정 › 제어 › Deck 셸 명령 실행</translation>
     </message>
     <message>
         <location filename="../qml/components/DeckEditorSheet.qml" line="429"/>
@@ -6445,6 +6550,12 @@
         <source>Edit %1</source>
         <translation>%1 편집</translation>
     </message>
+    <message>
+        <location filename="../qml/components/DeckEditorSheet.qml" line="416"/>
+        <location filename="../qml/components/DeckEditorSheet.qml" line="644"/>
+        <source>Phones can run this only if Run Deck shell commands is on in Settings › Control.</source>
+        <translation>설정 › 제어에서 Deck 셸 명령 실행이 켜져 있어야만 휴대폰에서 실행할 수 있습니다.</translation>
+    </message>
 </context>
 <context>
     <name>DesktopShortcutRows</name>
@@ -6801,9 +6912,8 @@
         <translation>설정 › 휴대폰에 설치에서 설치하세요. 휴대폰에서 USB 디버깅을 켜세요.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="529"/>
         <source>Install v4l2loopback-dkms, then restart, so apps can use your phone as a camera.</source>
-        <translation>앱에서 휴대폰을 카메라로 사용하려면 v4l2loopback-dkms를 설치한 다음 다시 시작하세요.</translation>
+        <translation type="vanished">앱에서 휴대폰을 카메라로 사용하려면 v4l2loopback-dkms를 설치한 다음 다시 시작하세요.</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="530"/>
@@ -7220,6 +7330,26 @@
         <location filename="rust_strings.h" line="581"/>
         <source>This PC has connected to %1 on this network before, so the phone has most likely put NectarLink to sleep. Open NectarLink on the phone. If that brings it back, allow NectarLink to run in the background in the phone&apos;s battery settings.</source>
         <translation>이 PC는 전에 이 네트워크에서 %1에 연결한 적이 있으므로 휴대폰이 NectarLink를 절전 상태로 만들었을 가능성이 큽니다. 휴대폰에서 NectarLink를 여세요. 그러면 다시 연결되는 경우 휴대폰의 배터리 설정에서 NectarLink의 백그라운드 실행을 허용하세요.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="612"/>
+        <source>Your phone&apos;s gamepad and pen don&apos;t work here yet</source>
+        <translation>휴대폰의 게임패드와 펜을 아직 여기서 사용할 수 없습니다</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="590"/>
+        <source>They need access to /dev/uinput, which the .deb, the .rpm and the one-command install set up. Restart your PC after installing one.</source>
+        <translation>/dev/uinput에 접근할 수 있어야 하며, .deb, .rpm 또는 한 줄 명령 설치가 이를 설정합니다. 설치한 후 PC를 다시 시작하세요.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="613"/>
+        <source>Your phone&apos;s gamepad and pen work here</source>
+        <translation>휴대폰의 게임패드와 펜을 여기서 사용할 수 있습니다</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="539"/>
+        <source>Install v4l2loopback-dkms, then set up the virtual camera add-on in Settings › Camera.</source>
+        <translation>v4l2loopback-dkms를 설치한 다음 설정 › 카메라에서 가상 카메라 애드온을 설정하세요.</translation>
     </message>
 </context>
 <context>
@@ -8691,6 +8821,11 @@
         <location filename="rust_strings.h" line="646"/>
         <source>Waiting for Wi-Fi. Sync on Wi-Fi only is on, and the phone is away.</source>
         <translation>Wi-Fi를 기다리는 중입니다. Wi-Fi에서만 동기화가 켜져 있고 휴대폰이 외부에 있습니다.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="657"/>
+        <source>There isn&apos;t enough room on this PC for files from the phone: %1. They come over once there is.</source>
+        <translation>이 PC에 휴대폰 파일을 저장할 공간이 부족합니다: %1. 공간이 생기면 가져옵니다.</translation>
     </message>
 </context>
 <context>
@@ -14397,6 +14532,11 @@ What it needs
         <source>To text a group, update NectarLink on the phone.</source>
         <translation>그룹에 문자를 보내려면 휴대폰에서 NectarLink를 업데이트하세요.</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="854"/>
+        <source>The phone didn&apos;t answer. Check there if your text went out before you send it again.</source>
+        <translation>휴대폰이 응답하지 않았습니다. 다시 보내기 전에 문자가 전송되었는지 휴대폰에서 확인하세요.</translation>
+    </message>
 </context>
 <context>
     <name>MessagesPage</name>
@@ -15080,6 +15220,36 @@ What it needs
             <numerusform>읽지 않음 %n개</numerusform>
         </translation>
     </message>
+    <message>
+        <location filename="../qml/components/MessagesKeptRow.qml" line="60"/>
+        <source>Not sent: %1</source>
+        <translation>전송 안 됨: %1</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MessagesKeptRow.qml" line="63"/>
+        <source>Draft</source>
+        <translation>임시 저장</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MessagesKeptRow.qml" line="62"/>
+        <source>Draft: %1</source>
+        <translation>임시 저장: %1</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MessagesKeptRow.qml" line="73"/>
+        <source>Attachment</source>
+        <translation>첨부파일</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MessagesBubble.qml" line="321"/>
+        <source>May not have gone out. Check on the phone.</source>
+        <translation>전송되지 않았을 수 있습니다. 휴대폰에서 확인하세요.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MessagesKeptRow.qml" line="61"/>
+        <source>Check on the phone: %1</source>
+        <translation>휴대폰에서 확인: %1</translation>
+    </message>
 </context>
 <context>
     <name>Mirror</name>
@@ -15401,6 +15571,36 @@ What it needs
         <location filename="rust_strings.h" line="894"/>
         <source>The connection to %1 was lost.</source>
         <translation>%1과(와)의 연결이 끊어졌습니다.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="920"/>
+        <source>The sound couldn&apos;t be put in the recording. It&apos;s in %1.</source>
+        <translation>소리를 녹화에 넣을 수 없습니다. 소리는 %1에 있습니다.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="917"/>
+        <source>The recording stopped, because its file can&apos;t be written.</source>
+        <translation>파일에 쓸 수 없어 녹화가 중지되었습니다.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="862"/>
+        <source>%1 couldn&apos;t ask to share its screen. Check that NectarLink can show notifications on the phone, or open NectarLink there, then try again.</source>
+        <translation>%1에서 화면 공유를 요청하지 못했습니다. 휴대폰에서 NectarLink가 알림을 표시할 수 있는지 확인하거나 휴대폰에서 NectarLink를 연 다음 다시 시도하세요.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="916"/>
+        <source>The recording couldn&apos;t be saved.</source>
+        <translation>녹화를 저장할 수 없습니다.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="915"/>
+        <source>The recording couldn&apos;t be finished and may not play. What was recorded is in %1.</source>
+        <translation>녹화를 완료하지 못해 재생되지 않을 수 있습니다. 녹화된 부분은 %1에 있습니다.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="911"/>
+        <source>The drive is almost full, so the recording stopped.</source>
+        <translation>드라이브가 거의 가득 차서 녹화가 중지되었습니다.</translation>
     </message>
 </context>
 <context>
@@ -24458,9 +24658,8 @@ What it needs
         <translation>오프라인 기기로 전송을 계속 시도할 기간</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsClipboardSection.qml" line="62"/>
         <source>How long copied items wait for an offline device before they are dropped.</source>
-        <translation>복사한 항목이 오프라인 기기를 기다리다 삭제되기까지의 시간입니다.</translation>
+        <translation type="vanished">복사한 항목이 오프라인 기기를 기다리다 삭제되기까지의 시간입니다.</translation>
     </message>
     <message>
         <location filename="../qml/components/SettingsClipboardSection.qml" line="66"/>
@@ -26326,9 +26525,8 @@ What it needs
         <translation>이 PC의 Bluetooth가 꺼져 있습니다</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsConnectionSection.qml" line="119"/>
         <source>No phone is paired with this PC yet. Select Pair over Bluetooth and add your phone. On the phone, keep Bluetooth settings open so the PC can find it.</source>
-        <translation>이 PC와 페어링된 휴대폰이 아직 없습니다. Bluetooth로 페어링을 선택하고 휴대폰을 추가하세요. PC가 찾을 수 있도록 휴대폰에서 Bluetooth 설정을 열어 두세요.</translation>
+        <translation type="vanished">이 PC와 페어링된 휴대폰이 아직 없습니다. Bluetooth로 페어링을 선택하고 휴대폰을 추가하세요. PC가 찾을 수 있도록 휴대폰에서 Bluetooth 설정을 열어 두세요.</translation>
     </message>
     <message>
         <location filename="../qml/components/SettingsConnectionSection.qml" line="120"/>
@@ -26596,9 +26794,8 @@ What it needs
         <translation type="vanished">로컬 기록 및 캐시를 모두 지울까요?</translation>
     </message>
     <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="2970"/>
         <source>Deletes clipboard history, Timeline, notification history, cached messages, photo thumbnails and transfer history on this PC. Paired devices, settings and downloaded files are kept.</source>
-        <translation>이 PC의 클립보드 기록, Timeline, 알림 기록, 캐시된 메시지, 사진 썸네일, 전송 기록을 삭제합니다. 페어링된 기기, 설정, 다운로드한 파일은 유지됩니다.</translation>
+        <translation type="vanished">이 PC의 클립보드 기록, Timeline, 알림 기록, 캐시된 메시지, 사진 썸네일, 전송 기록을 삭제합니다. 페어링된 기기, 설정, 다운로드한 파일은 유지됩니다.</translation>
     </message>
     <message>
         <location filename="../qml/pages/SettingsPage.qml" line="2979"/>
@@ -27198,6 +27395,46 @@ What it needs
         <location filename="../qml/components/SettingsConnectionSection.qml" line="78"/>
         <source>Adds a page to the sidebar that runs adb commands on the selected phone, over a cable or Wireless debugging. They run only from this PC.</source>
         <translation>선택한 휴대폰에서 케이블이나 무선 디버깅으로 adb 명령을 실행하는 페이지를 사이드바에 추가합니다. 이 PC에서만 실행할 수 있습니다.</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/SettingsPage.qml" line="993"/>
+        <source>Left out, change yourself if you want: %1</source>
+        <translation>적용하지 않음, 원하면 직접 변경하세요: %1</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsConnectionSection.qml" line="119"/>
+        <source>No phone is paired over Bluetooth yet. Open Bluetooth settings on the phone, then select Pair over Bluetooth.</source>
+        <translation>아직 Bluetooth로 페어링된 휴대폰이 없습니다. 휴대폰에서 Bluetooth 설정을 연 다음 Bluetooth로 페어링을 선택하세요.</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/SettingsPage.qml" line="2992"/>
+        <source>Deletes clipboard history with pinned clips, Timeline, chat notes, notification history, cached messages, photo thumbnails and transfer history on this PC, and copied items and links waiting to be sent. Paired devices, settings and downloaded files are kept.</source>
+        <translation>이 PC의 고정된 항목을 포함한 클립보드 기록, Timeline, 채팅 메모, 알림 기록, 캐시된 메시지, 사진 썸네일, 전송 기록과 전송 대기 중인 복사 항목 및 링크를 삭제합니다. 페어링된 기기, 설정, 다운로드한 파일은 유지됩니다.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsConnectionSection.qml" line="212"/>
+        <source>It couldn&apos;t start. Turn it off and on to try again.</source>
+        <translation>시작할 수 없습니다. 껐다가 켜서 다시 시도하세요.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsConnectionSection.qml" line="205"/>
+        <source>Tools that use it can send texts, place calls, send files and press Deck tiles without asking you.</source>
+        <translation>이 API를 사용하는 도구는 묻지 않고 문자를 보내고, 전화를 걸고, 파일을 보내고, Deck 타일을 누를 수 있습니다.</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/SettingsPage.qml" line="973"/>
+        <source>Nothing else in this file changes a setting.</source>
+        <translation>이 파일에는 설정을 바꾸는 내용이 더 없습니다.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsConnectionSection.qml" line="210"/>
+        <source>It isn&apos;t running: something else on this PC uses port %1. Choose another one.</source>
+        <translation>실행되고 있지 않습니다. 이 PC의 다른 프로그램이 포트 %1을(를) 사용합니다. 다른 포트를 선택하세요.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsClipboardSection.qml" line="62"/>
+        <source>How long what you send with Send clipboard waits for an offline device. What you only copy doesn&apos;t wait.</source>
+        <translation>클립보드 보내기로 보낸 내용이 오프라인 기기를 기다리는 시간입니다. 복사만 한 내용은 기다리지 않습니다.</translation>
     </message>
 </context>
 <context>
@@ -28207,6 +28444,64 @@ What it needs
         <source>On the phone, turn on Browse this phone&apos;s storage for this PC in NectarLink.</source>
         <translation>휴대폰의 NectarLink에서 이 PC의 &apos;이 휴대폰 저장공간 보기&apos;를 켜세요.</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="1215"/>
+        <source>Some files weren&apos;t copied. Make room on the phone, then copy them again.</source>
+        <translation>일부 파일이 복사되지 않았습니다. 휴대폰에 공간을 확보한 다음 다시 복사하세요.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1218"/>
+        <source>There&apos;s no room left on %1</source>
+        <translation>%1에 남은 공간이 없습니다</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1219"/>
+        <source>Unsaved file</source>
+        <translation>저장되지 않은 파일</translation>
+    </message>
+</context>
+<context>
+    <name>StoredData</name>
+    <message>
+        <location filename="rust_strings.h" line="1227"/>
+        <source>The file was damaged, so NectarLink went back to its last copy.</source>
+        <translation>파일이 손상되어 NectarLink가 마지막 사본으로 돌아갔습니다.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1229"/>
+        <source>Your devices are still paired, but some history may be gone.</source>
+        <translation>기기는 여전히 페어링되어 있지만 기록 일부가 사라졌을 수 있습니다.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1224"/>
+        <source>NectarLink&apos;s database was damaged</source>
+        <translation>NectarLink의 데이터베이스가 손상되었습니다</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1222"/>
+        <source>Check your settings</source>
+        <translation>설정을 확인하세요</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1228"/>
+        <source>The file was damaged, so they were reset, with clipboard sharing off.</source>
+        <translation>파일이 손상되어 설정을 초기화했으며, 클립보드 공유는 꺼져 있습니다.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1223"/>
+        <source>NectarLink went back to its copy from the last update. Check your devices in Settings.</source>
+        <translation>NectarLink가 마지막 업데이트 때의 사본으로 돌아갔습니다. 설정에서 기기를 확인하세요.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1226"/>
+        <source>Some of them couldn&apos;t be read and were reset.</source>
+        <translation>일부를 읽을 수 없어 초기화했습니다.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1225"/>
+        <source>Please pair your devices again.</source>
+        <translation>기기를 다시 페어링하세요.</translation>
+    </message>
 </context>
 <context>
     <name>TextsBackup</name>
@@ -29150,6 +29445,21 @@ What it needs
         <source>These files are already on their way. Cancel stops them all.</source>
         <translation>이 파일들은 이미 전송 중입니다. 취소하면 모두 중단됩니다.</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="1339"/>
+        <source>The transfer didn&apos;t go through.</source>
+        <translation>전송되지 않았습니다.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1324"/>
+        <source>NectarLink was closed before this was sent. Send it again.</source>
+        <translation>이 항목을 보내기 전에 NectarLink가 종료되었습니다. 다시 보내세요.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1340"/>
+        <source>There&apos;s no space on this PC to keep a copy for later. Send it again.</source>
+        <translation>나중에 보낼 사본을 보관할 공간이 이 PC에 없습니다. 다시 보내세요.</translation>
+    </message>
 </context>
 <context>
     <name>TrayActionSheet</name>
@@ -29437,6 +29747,16 @@ What it needs
         <location filename="rust_strings.h" line="1330"/>
         <source>There&apos;s no update to install.</source>
         <translation>설치할 업데이트가 없습니다.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1348"/>
+        <source>Another program was using NectarLink&apos;s files. Restart your PC, then try again from Settings.</source>
+        <translation>다른 프로그램이 NectarLink의 파일을 사용하고 있었습니다. PC를 다시 시작한 다음 설정에서 다시 시도하세요.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1363"/>
+        <source>There isn&apos;t enough free space on your drive. Free some up, then try again from Settings.</source>
+        <translation>드라이브의 여유 공간이 부족합니다. 공간을 확보한 다음 설정에서 다시 시도하세요.</translation>
     </message>
 </context>
 <context>
@@ -29879,9 +30199,8 @@ What it needs
         <translation>공유되는 항목</translation>
     </message>
     <message>
-        <location filename="../qml/pages/WalkthroughPage.qml" line="67"/>
         <source>No accounts and no cloud servers. Only a daily count, which you can turn off.</source>
-        <translation>계정도 클라우드 서버도 필요 없습니다. 끌 수 있는 일일 집계만 전송됩니다.</translation>
+        <translation type="vanished">계정도 클라우드 서버도 필요 없습니다. 끌 수 있는 일일 집계만 전송됩니다.</translation>
     </message>
     <message>
         <source>Checking the local network...</source>
@@ -30182,6 +30501,11 @@ What it needs
     <message>
         <source>Next step</source>
         <translation type="vanished">다음 단계</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/WalkthroughPage.qml" line="67"/>
+        <source>No account and no cloud. NectarLink sends a daily count, which you can turn off.</source>
+        <translation>계정도 클라우드도 없습니다. NectarLink는 일일 집계를 보내며, 끌 수 있습니다.</translation>
     </message>
 </context>
 <context>

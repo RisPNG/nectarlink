@@ -106,6 +106,18 @@ fn a_synced_copy_keeps_the_phones_date() {
 }
 
 #[test]
+fn a_date_no_pc_has_leaves_the_synced_copy_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("a.jpg");
+    std::fs::write(&path, b"x").unwrap();
+    // Microseconds where milliseconds belong, and the largest number there is.
+    for date in [1_700_000_000_000_000, i64::MAX] {
+        keep_phone_date(&path, date);
+        assert_eq!(std::fs::read(&path).unwrap(), b"x");
+    }
+}
+
+#[test]
 fn both_ways_a_deletion_on_either_side_goes_across() {
     let phone = vec![entry("keep.txt", 1, 1_000), entry("gone_from_pc.txt", 2, 2_000)];
     let pc = vec![entry("keep.txt", 1, 1_000), entry("gone_from_phone.txt", 3, 3_000)];
@@ -1126,13 +1138,16 @@ fn what_was_synced_before_carries_over() {
     // Kept by path, with one date for both sides, before 0.1.6.
     let saved: RuleBaselineMap =
         serde_json::from_str(r#"{"rule":{"Rock/Song.mp3":[5,1000]}}"#).map(keyed).unwrap();
-    assert_eq!(saved["rule"].get("rock/song.mp3"), Some(&same(5, 1_000)));
+    assert_eq!(saved["rule"].files.get("rock/song.mp3"), Some(&same(5, 1_000)));
     // Two files kept apart then share a key now: neither record stands for both.
     let saved: RuleBaselineMap =
         serde_json::from_str(r#"{"rule":{"Song.mp3":[5,1000],"song.mp3":[6,2000],"a.mp3":[1,1]}}"#)
             .map(keyed)
             .unwrap();
-    assert_eq!(saved["rule"].keys().collect::<Vec<_>>(), vec!["a.mp3"]);
+    assert_eq!(saved["rule"].files.keys().collect::<Vec<_>>(), vec!["a.mp3"]);
+
+    // Nothing vouches for these: what's missing comes back once.
+    assert!(!saved["rule"].vouched_for("p", None));
 
     let now = Synced::new(5, 2_000, 1_000);
     let text = serde_json::to_string(&HashMap::from([("rock/song.mp3", now)])).unwrap();
@@ -1146,6 +1161,48 @@ fn what_was_synced_before_carries_over() {
     assert_eq!(text, r#"{"rock/song.mp3":[5,2000,1000,true]}"#);
     let back: Baseline = serde_json::from_str(&text).unwrap();
     assert_eq!(back.get("rock/song.mp3"), Some(&marked));
+}
+
+#[test]
+fn records_say_which_version_wrote_them_and_what_they_are_about() {
+    let files = baseline([("a.txt", 5, 1_000)]);
+    let records = RuleRecords::new(files.clone(), "phone", Some(7));
+    let map = RuleBaselineMap::from([("new".into(), records.clone())]);
+    let mut text = serde_json::to_string(&map).unwrap();
+    // One rule's records can still be an older version's: its phone was away.
+    text.insert_str(1, r#""old":{"by":[5,1000],"files":[6,2000]},"#);
+    let back: RuleBaselineMap = serde_json::from_str(&text).unwrap();
+    assert_eq!(back["new"], records);
+    assert_eq!((&back["old"].by, back["old"].files.len()), (&None, 2));
+    let again: RuleBaselineMap = serde_json::from_str(&serde_json::to_string(&back).unwrap()).unwrap();
+    assert_eq!(again, back, "and stay so until its pass");
+
+    assert!(records.vouched_for("phone", Some(7)));
+    assert!(!records.vouched_for("phone", Some(8)), "another folder in its place");
+    assert!(!records.vouched_for("paired anew", Some(7)));
+    assert!(records.vouched_for("phone", None), "this file system doesn't say");
+    assert!(RuleRecords::new(files, "phone", None).vouched_for("phone", Some(7)));
+
+    let dir = tempfile::tempdir().unwrap();
+    assert_eq!(folder_made(dir.path()), folder_made(dir.path()));
+    assert_eq!(folder_made(&dir.path().join("missing")), None);
+}
+
+#[test]
+fn what_doesnt_fit_waits_for_room_and_not_for_time() {
+    let mut backoff = Backoff::default();
+    let start = Instant::now();
+    let states = (Some((1, 1_000)), None);
+    backoff.no_room("r", "a.mp4", states, start);
+    assert!(backoff.had_no_room("r", "a.mp4", states) && !backoff.waiting("r", "a.mp4", states, start));
+    assert!(!backoff.had_no_room("r", "a.mp4", (Some((2, 1_000)), None)), "another version");
+    // The drive filled up halfway: it isn't brought over again at once.
+    backoff.failed("r", "a.mp4", states, start);
+    assert!(!backoff.had_no_room("r", "a.mp4", states));
+    backoff.no_room("r", "a.mp4", states, start);
+    assert!(backoff.had_no_room("r", "a.mp4", states) && backoff.waiting("r", "a.mp4", states, start));
+    backoff.succeeded("r", "a.mp4");
+    assert!(!backoff.had_no_room("r", "a.mp4", states));
 }
 
 #[test]
@@ -1542,6 +1599,9 @@ impl nectarlink_core::Platform for TestStoragePlatform {
         &self,
         path: &str,
     ) -> Result<nectarlink_core::StorageReadFile, nectarlink_core::StorageError> {
+        if self.locked.lock().unwrap().contains(path) {
+            return Err(nectarlink_core::StorageError::Failed("busy".into()));
+        }
         self.storage.as_ref().ok_or(nectarlink_core::StorageError::Unsupported)?.open_read(path)
     }
     fn storage_write(
@@ -1550,6 +1610,9 @@ impl nectarlink_core::Platform for TestStoragePlatform {
         staged: &Path,
         modified: Option<i64>,
     ) -> Result<nectarlink_core::StorageWriteDone, nectarlink_core::StorageError> {
+        if self.locked.lock().unwrap().contains(path) {
+            return Err(nectarlink_core::StorageError::Failed("busy".into()));
+        }
         self.storage.as_ref().ok_or(nectarlink_core::StorageError::Unsupported)?.write(path, staged, modified)
     }
     fn storage_mkdir(&self, path: &str) -> Result<(), nectarlink_core::StorageError> {
@@ -1583,7 +1646,9 @@ fn pass<'a>(node: &'a Node, rule: &'a FolderSyncRule, phone_folder: &'a str, pc_
         pc_hostname: "TESTPC",
         retry_failed: true,
         first_pass: false,
-        pc_files: PcFiles { read_dir, remove: remove_file },
+        doubtful: false,
+        phone_away: false,
+        pc_files: PcFiles { read_dir, remove: remove_file, free_space: |_| None },
     }
 }
 
@@ -1610,7 +1675,7 @@ struct Two {
     pc_sync: tempfile::TempDir,
     /// The phone's shared storage.
     phone_root: tempfile::TempDir,
-    /// Folders the phone can't list right now.
+    /// Folders the phone can't list right now, and files it can't read or write.
     locked: std::sync::Arc<Mutex<HashSet<String>>>,
     _state: [tempfile::TempDir; 2],
 }
@@ -1728,6 +1793,7 @@ async fn two_device_folder_sync_skips_ignored_files_and_never_deletes_newly_igno
     let (report, baseline, _) = sync_rule_pass(
         &pass(pc, &rule, "Rime", pc_sync.path()),
         Baseline::new(),
+        |_| async { true },
         |_| GoOn::Yes,
         |_, _, _| {},
     )
@@ -1761,8 +1827,14 @@ async fn two_device_folder_sync_skips_ignored_files_and_never_deletes_newly_igno
     std::fs::remove_file(pc_sync.path().join("will_ignore_untouched.tmp")).unwrap();
     std::fs::write(phone_rime.join("will_ignore_edited.tmp"), b"edited on phone after ignore").unwrap();
 
-    let (report2, baseline2, _) =
-        sync_rule_pass(&pass(pc, &rule, "Rime", pc_sync.path()), baseline, |_| GoOn::Yes, |_, _, _| {}).await;
+    let (report2, baseline2, _) = sync_rule_pass(
+        &pass(pc, &rule, "Rime", pc_sync.path()),
+        baseline,
+        |_| async { true },
+        |_| GoOn::Yes,
+        |_, _, _| {},
+    )
+    .await;
     let baseline2 = baseline2.expect("pass 2 completes");
     assert_eq!(report2.copied, 0);
     assert_eq!(report2.removed, 0);
@@ -1783,9 +1855,14 @@ async fn two_device_folder_sync_skips_ignored_files_and_never_deletes_newly_igno
 
     // Pass 3: turning `include_dotfiles` on syncs remaining dotfiles both ways.
     rule.include_dotfiles = true;
-    let (report3, _, _) =
-        sync_rule_pass(&pass(pc, &rule, "Rime", pc_sync.path()), baseline2, |_| GoOn::Yes, |_, _, _| {})
-            .await;
+    let (report3, _, _) = sync_rule_pass(
+        &pass(pc, &rule, "Rime", pc_sync.path()),
+        baseline2,
+        |_| async { true },
+        |_| GoOn::Yes,
+        |_, _, _| {},
+    )
+    .await;
     assert_eq!(report3.failed, 0);
     assert_eq!(std::fs::read(phone_rime.join(".secret")).unwrap(), b"pc secret");
     assert_eq!(std::fs::read(pc_sync.path().join(".phone_hidden")).unwrap(), b"phone dot");

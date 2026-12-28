@@ -180,6 +180,26 @@ jobs:
           # A renamed test would match nothing and pass quietly.
           grep -q "test result: ok. 8 passed" "$RUNNER_TEMP/network.log" ||
             { echo "::error::expected all 8 network tests to run"; exit 1; }
+      # The released 0.1.7's command line as the other device (tests/two_devices/released.rs):
+      # most pairs are one new and one old app for weeks after a release.
+      - name: Tests against 0.1.7
+        if: matrix.os == 'ubuntu-latest' && needs.changes.outputs.core == 'true'
+        timeout-minutes: 8
+        env:
+          NECTARLINK_LOOPBACK_ONLY: "0"
+          ARCHIVE: https://github.com/thtbee/nectarlink/releases/download/v0.1.7/Nectarlink-0.1.7-linux-x86_64-cli.tar.xz
+          SHA256: 3789c5e95715d74416f23033d7dbad883ea63f9e89742df0e9c2be3c823ac843
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/0.1.7"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/0.1.7.tar.xz" "$ARCHIVE"
+          echo "$SHA256  $RUNNER_TEMP/0.1.7.tar.xz" | sha256sum --check
+          tar -xJf "$RUNNER_TEMP/0.1.7.tar.xz" -C "$RUNNER_TEMP/0.1.7"
+          NECTARLINK_0_1_7="$RUNNER_TEMP/0.1.7/nectarlink" \
+            cargo test --locked -p nectarlink-core --test two_devices -- --ignored released:: 2>&1 |
+            tee "$RUNNER_TEMP/released.log"
+          grep -q "test result: ok. 3 passed" "$RUNNER_TEMP/released.log" ||
+            { echo "::error::expected all 3 tests against 0.1.7 to run"; exit 1; }
       # The Android app's Kotlin bindings change only when the ffi surface
       # does, on purpose (core/nectarlink-ffi/kotlin-bindings.sha256).
       - name: The ffi's Kotlin bindings are the recorded ones
@@ -379,6 +399,7 @@ jobs:
         shell: pwsh
         run: ./scripts/smoke-installer.ps1
       - name: Check the upgrade from v0.1.7
+        timeout-minutes: 12
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -389,6 +410,37 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: ./scripts/smoke-upgrade.ps1 -From v0.1.6 -FolderMatrix
+      # There's none for Windows in the release. It never changes: built once, then cached.
+      - name: Find the command line of 0.1.7
+        id: old-cli
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ${{ runner.temp }}/cli-0.1.7
+          key: nectarlink-cli-v0.1.7-windows-x64
+      - name: Build the command line of 0.1.7
+        if: steps.old-cli.outputs.cache-hit != 'true'
+        shell: pwsh
+        env:
+          # Its own folder, so main's cache of this build doesn't grow.
+          CARGO_TARGET_DIR: ${{ runner.temp }}/target-0.1.7
+          CARGO_PROFILE_RELEASE_LTO: "off"
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          git fetch --no-tags --depth 1 origin refs/tags/v0.1.7:refs/tags/v0.1.7
+          git worktree add --detach "$env:RUNNER_TEMP/v0.1.7" v0.1.7
+          Push-Location "$env:RUNNER_TEMP/v0.1.7"
+          cargo build --locked --release -p nectarlink-cli
+          Pop-Location
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/cli-0.1.7" | Out-Null
+          Copy-Item "$env:CARGO_TARGET_DIR/release/nectarlink.exe" "$env:RUNNER_TEMP/cli-0.1.7"
+      - name: Check the upgrade from v0.1.7, with a phone paired
+        timeout-minutes: 12
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./scripts/smoke-upgrade.ps1 -From v0.1.7 -OldCli "$env:RUNNER_TEMP/cli-0.1.7/nectarlink.exe"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: nectarlink-windows-x64
@@ -447,6 +499,25 @@ jobs:
           name: nectarlink-windows-arm64
           path: target/package/*-setup.exe
           retention-days: 14
+
+  # Built on x64, where it can't run: opened once on a real ARM machine.
+  desktop-arm64-start:
+    name: Windows app (ARM64) starts
+    needs: desktop-arm64
+    runs-on: windows-11-arm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: nectarlink-windows-arm64
+          path: target/package
+      - name: Install it, open its window and quit
+        shell: pwsh
+        run: ./scripts/smoke-start.ps1
 
   desktop-macos:
     name: macOS app
@@ -791,6 +862,12 @@ jobs:
             test -s /tarball/Nectarlink-*/THIRD-PARTY-NOTICES.txt
             grep -q "^Third-party code inside Qt$" /tarball/Nectarlink-*/THIRD-PARTY-NOTICES.txt
             grep -q "^LayerShellQt$" /tarball/Nectarlink-*/THIRD-PARTY-NOTICES.txt'
+      # Not in the container above: the .deb's dependencies hide what's missing (#1595, #1741).
+      - name: Check the portable download opens with only what install.sh installs
+        timeout-minutes: 10
+        run: |
+          command -v Xvfb >/dev/null || sudo apt-get install -y --no-install-recommends xvfb
+          bash desktop/packaging/linux/check-portable.sh dist
 
   linux-install:
     name: Linux packages and install.sh
