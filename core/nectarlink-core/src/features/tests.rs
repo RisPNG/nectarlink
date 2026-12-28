@@ -1436,6 +1436,7 @@ fn pinned_capabilities_the_registry_asks_of_each_side() {
             "device.pc_screen_off: desktop=pc.power.screen-off",
             "device.links_to_pc: desktop=link.open",
             "device.links_to_phone: phone=link.open",
+            "device.wifi_share: phone=wifi.join desktop=wifi.join",
             "toggles.dnd: phone=toggles.dnd desktop=toggles.show",
             "toggles.ringer: phone=toggles.ringer phone=toggles.dnd desktop=toggles.show | toggles.limit.silent: phone=toggles.ringer desktop=toggles.show",
             "toggles.flashlight: phone=toggles.flashlight desktop=toggles.show",
@@ -1490,6 +1491,7 @@ fn pinned_capabilities_the_registry_asks_of_each_side() {
             "input.remote: desktop=input.inject",
             "input.gamepad: desktop=input.gamepad",
             "input.gestures: desktop=input.gestures",
+            "input.hold: desktop=input.hold",
             "input.magnifier: desktop=input.magnifier",
             "input.deck: desktop=deck.actions",
             "input.pen: desktop=mirror.pen",
@@ -1697,8 +1699,8 @@ fn pinned_states_for_a_peer_that_announced_nothing() {
         "locked GrantPermission(WriteSettings): toggles.brightness toggles.auto_brightness",
         "locked RaisePower(Assist): mirroring.control",
         "locked RaisePower(Elevated): toggles.wifi toggles.bluetooth toggles.location notifications.sensitive calls.audio_app clipboard.auto_phone_to_pc mirroring.app_windows mirroring.audio mirroring.app_uninstall mirroring.app_manage mirroring.app_list_all",
-        "locked UpdateApp(Desktop): device.pc_actions device.pc_hibernate device.pc_shutdown device.pc_restart device.pc_screen_off mirror.windows mirror.camera media.pc_control media.play_on_phone media.pc_audio input.remote input.gamepad input.gestures input.magnifier input.deck input.pen",
-        "locked UpdateApp(Phone): device.find_phone device.battery device.links_to_phone toggles.volume toggles.volumes calls.audio_test clipboard.pc_to_phone files.send files.recordings mirroring.view mirroring.key_mapping mirroring.sound_from_phone mirroring.sound camera.webcam_screen media.phone_mic",
+        "locked UpdateApp(Desktop): device.pc_actions device.pc_hibernate device.pc_shutdown device.pc_restart device.pc_screen_off mirror.windows mirror.camera media.pc_control media.play_on_phone media.pc_audio input.remote input.gamepad input.gestures input.hold input.magnifier input.deck input.pen",
+        "locked UpdateApp(Phone): device.find_phone device.battery device.links_to_phone device.wifi_share toggles.volume toggles.volumes calls.audio_test clipboard.pc_to_phone files.send files.recordings mirroring.view mirroring.key_mapping mirroring.sound_from_phone mirroring.sound camera.webcam_screen media.phone_mic",
         "unsupported NotOnThisDevice: toggles.flashlight",
     ];
     let silent_phone = facts(DeviceKind::Phone, "android", "", PowerLevel::Basic, &[]);
@@ -1736,8 +1738,8 @@ fn pinned_states_for_a_peer_that_announced_nothing() {
         "locked GrantPermission(WriteSettings): toggles.brightness toggles.auto_brightness",
         "locked RaisePower(Assist): mirroring.control",
         "locked RaisePower(Elevated): toggles.wifi toggles.bluetooth toggles.location notifications.sensitive calls.audio_app clipboard.auto_phone_to_pc mirroring.app_windows mirroring.audio mirroring.app_uninstall mirroring.app_manage mirroring.app_list_all",
-        "locked UpdateApp(Desktop): device.pc_actions device.pc_hibernate device.pc_shutdown device.pc_restart device.pc_screen_off device.links_to_pc files.send files.recordings mirror.windows mirror.camera media.pc_control media.play_on_phone media.pc_audio input.remote input.gamepad input.gestures input.magnifier input.deck input.pen",
-        "locked UpdateApp(Phone): toggles.volume toggles.volumes calls.audio_test clipboard.pc_to_phone mirroring.view mirroring.key_mapping mirroring.sound_from_phone mirroring.sound camera.webcam_screen media.phone_mic",
+        "locked UpdateApp(Desktop): device.pc_actions device.pc_hibernate device.pc_shutdown device.pc_restart device.pc_screen_off device.links_to_pc files.send files.recordings mirror.windows mirror.camera media.pc_control media.play_on_phone media.pc_audio input.remote input.gamepad input.gestures input.hold input.magnifier input.deck input.pen",
+        "locked UpdateApp(Phone): device.wifi_share toggles.volume toggles.volumes calls.audio_test clipboard.pc_to_phone mirroring.view mirroring.key_mapping mirroring.sound_from_phone mirroring.sound camera.webcam_screen media.phone_mic",
         "unsupported NotOnThisDevice: toggles.flashlight",
     ];
     for os in ["windows", "macos", "linux"] {

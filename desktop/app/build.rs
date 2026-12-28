@@ -215,6 +215,8 @@ const QML: &[&str] = &[
     "qml/components/MainContinuityPasteSheet.qml",
     "qml/components/MainPcAudioPromptSheet.qml",
     "qml/components/MainPcMirrorPromptSheet.qml",
+    "qml/components/WifiOfferSheet.qml",
+    "qml/components/WifiShareSheet.qml",
     "qml/components/MainRemotePromptSheet.qml",
     "qml/components/MainRingingSheet.qml",
     "qml/components/MainTopBar.qml",
@@ -951,6 +953,7 @@ fn main() {
             "src/bridge/web_share.rs",
             "src/bridge/video_player.rs",
             "src/bridge/webcam.rs",
+            "src/bridge/wifi_share.rs",
         ])
         .build();
 

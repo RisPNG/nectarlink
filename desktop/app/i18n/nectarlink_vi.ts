@@ -193,6 +193,31 @@
         <source>The adb running on this PC is too old for this page. Update Android&apos;s platform-tools, then restart this PC.</source>
         <translation>adb đang chạy trên PC này quá cũ đối với trang này. Hãy cập nhật platform-tools của Android rồi khởi động lại PC này.</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="41"/>
+        <source>adb %1 ended with exit code %2</source>
+        <translation>adb %1 kết thúc với mã thoát %2</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="43"/>
+        <source>adb %1 is done</source>
+        <translation>adb %1 đã xong</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="42"/>
+        <source>adb %1 ended without an exit code</source>
+        <translation>adb %1 kết thúc mà không có mã thoát</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="40"/>
+        <source>adb %1 didn&apos;t run</source>
+        <translation>adb %1 không chạy</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="26"/>
+        <source>Not all of the output could be saved.</source>
+        <translation>Không lưu được toàn bộ đầu ra.</translation>
+    </message>
 </context>
 <context>
     <name>AdbPage</name>
@@ -320,6 +345,91 @@
         <location filename="../qml/pages/AdbPage.qml" line="346"/>
         <source>Cancel</source>
         <translation>Hủy</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="530"/>
+        <source>Show all lines</source>
+        <translation>Hiện tất cả các dòng</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="243"/>
+        <source>Save output as</source>
+        <translation>Lưu đầu ra thành</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="523"/>
+        <source>Pause output</source>
+        <translation>Tạm dừng đầu ra</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="79"/>
+        <source>Copying to the phone…</source>
+        <translation>Đang sao chép vào điện thoại…</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="114"/>
+        <source>The output is paused.</source>
+        <translation>Đầu ra đang tạm dừng.</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="245"/>
+        <source>Text files (*.txt)</source>
+        <translation>Tệp văn bản (*.txt)</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="118"/>
+        <source>No line has “%1”.</source>
+        <translation>Không có dòng nào chứa “%1”.</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="530"/>
+        <source>Filter lines</source>
+        <translation>Lọc dòng</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="538"/>
+        <source>Stop saving</source>
+        <translation>Dừng lưu</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="114"/>
+        <source>The output is paused. The command goes on.</source>
+        <translation>Đầu ra đang tạm dừng. Lệnh vẫn tiếp tục.</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="116"/>
+        <source>Saving everything it prints to %1</source>
+        <translation>Mọi nội dung lệnh in ra được lưu vào %1</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="538"/>
+        <source>Save output to a file…</source>
+        <translation>Lưu đầu ra vào tệp…</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="523"/>
+        <source>Show new output</source>
+        <translation>Hiện đầu ra mới</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="606"/>
+        <source>Show lines with…</source>
+        <translation>Hiện các dòng có…</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="80"/>
+        <source>Copying to this PC…</source>
+        <translation>Đang sao chép vào PC này…</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="81"/>
+        <source>Installing…</source>
+        <translation>Đang cài đặt…</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="112"/>
+        <source>Still running, nothing printed yet.</source>
+        <translation>Vẫn đang chạy, chưa in ra gì.</translation>
     </message>
 </context>
 <context>
@@ -4234,9 +4344,8 @@
 <context>
     <name>CommandPalette</name>
     <message>
-        <location filename="../qml/components/CommandPalette.qml" line="171"/>
         <source>Type a command, contact, or app…</source>
-        <translation>Nhập lệnh, liên hệ hoặc ứng dụng…</translation>
+        <translation type="vanished">Nhập lệnh, liên hệ hoặc ứng dụng…</translation>
     </message>
     <message>
         <location filename="../qml/components/CommandPalette.qml" line="172"/>
@@ -5173,6 +5282,31 @@
         <location filename="rust_strings.h" line="318"/>
         <source>Open voice recordings</source>
         <translation>Mở bản ghi âm thoại</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="282"/>
+        <source>Go to Chat</source>
+        <translation>Đi tới Trò chuyện</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="279"/>
+        <source>Give %1 a network this PC knows</source>
+        <translation>Đưa cho %1 một mạng mà PC này biết</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="311"/>
+        <source>Notes and files between your devices</source>
+        <translation>Ghi chú và tệp giữa các thiết bị của bạn</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/CommandPalette.qml" line="171"/>
+        <source>Type a command, setting, contact or app…</source>
+        <translation>Nhập lệnh, cài đặt, liên hệ hoặc ứng dụng…</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="366"/>
+        <source>Share a Wi-Fi network</source>
+        <translation>Chia sẻ một mạng Wi-Fi</translation>
     </message>
 </context>
 <context>
@@ -10191,27 +10325,6 @@ Nó cần gì
 - Thêm và bật một hoặc nhiều quy tắc tại đó.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="705"/>
-        <source>What it does
-Searches actions, contacts, conversations, phone apps, phone controls, clipboard history and pages from the keyboard.
-
-Where to find it
-- Ctrl+K.
-- Commands in the top bar.
-
-What it needs
-- Nothing. It works at any time.</source>
-        <translation>Nó làm gì
-Tìm bằng bàn phím: thao tác, danh bạ, cuộc trò chuyện, ứng dụng điện thoại, điều khiển điện thoại, lịch sử bảng nhớ tạm và các trang.
-
-Tìm nó ở đâu
-- Ctrl+K.
-- Các lệnh trên thanh trên cùng.
-
-Nó cần gì
-- Không cần gì. Dùng được bất cứ lúc nào.</translation>
-    </message>
-    <message>
         <location filename="rust_strings.h" line="706"/>
         <source>What it does
 Sends files, folders, links, and text between your phone and PC at local network speed. If your phone is offline when you send, the item waits and goes by itself as soon as your phone reconnects.
@@ -10371,6 +10484,27 @@ Tìm nó ở đâu
 
 Nó cần gì
 - Quyền Máy ảnh trên điện thoại của bạn.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="728"/>
+        <source>What it does
+Searches actions, settings, contacts, conversations, phone apps, phone controls, clipboard history and pages from the keyboard.
+
+Where to find it
+- Ctrl+K.
+- Commands in the top bar.
+
+What it needs
+- Nothing. It works at any time.</source>
+        <translation>Nó làm gì
+Tìm bằng bàn phím: thao tác, cài đặt, danh bạ, cuộc trò chuyện, ứng dụng điện thoại, điều khiển điện thoại, lịch sử bảng nhớ tạm và các trang.
+
+Tìm nó ở đâu
+- Ctrl+K.
+- Các lệnh trên thanh trên cùng.
+
+Nó cần gì
+- Không cần gì. Dùng được bất cứ lúc nào.</translation>
     </message>
 </context>
 <context>
@@ -15873,6 +16007,11 @@ Nó cần gì
         <source>The drive is almost full, so the recording stopped.</source>
         <translation>Ổ đĩa gần đầy nên việc ghi đã dừng.</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="880"/>
+        <source>Enter can&apos;t press Send while Assist is off. On your phone, open NectarLink › Settings › Power and permissions and tap Allow under Assist.</source>
+        <translation>Enter không thể nhấn Gửi khi Assist đang tắt. Trên điện thoại, mở NectarLink › Cài đặt › Mức truy cập và quyền và chạm Cho phép dưới mục Assist.</translation>
+    </message>
 </context>
 <context>
     <name>MirrorDrag</name>
@@ -16478,6 +16617,11 @@ Nó cần gì
         <location filename="../qml/components/NavItem.qml" line="54"/>
         <source>Alt+Up or Alt+Down moves it.</source>
         <translation>Alt+Mũi tên lên hoặc Alt+Mũi tên xuống để di chuyển.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/NavItem.qml" line="53"/>
+        <source>%1, running</source>
+        <translation>%1, đang chạy</translation>
     </message>
 </context>
 <context>
@@ -20864,6 +21008,11 @@ Nó cần gì
         <source>An update is downloading.</source>
         <translation>Đang tải bản cập nhật xuống.</translation>
     </message>
+    <message>
+        <location filename="../qml/components/QuitFlow.qml" line="59"/>
+        <source>An adb command is still running on %1.</source>
+        <translation>Một lệnh adb vẫn đang chạy trên %1.</translation>
+    </message>
 </context>
 <context>
     <name>QuitRow</name>
@@ -21393,9 +21542,8 @@ Nó cần gì
 <context>
     <name>Remote</name>
     <message>
-        <location filename="rust_strings.h" line="1103"/>
         <source>Allow NectarLink in Accessibility</source>
-        <translation>Cho phép NectarLink trong Trợ năng</translation>
+        <translation type="vanished">Cho phép NectarLink trong Trợ năng</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="1104"/>
@@ -21406,6 +21554,21 @@ Nó cần gì
         <location filename="rust_strings.h" line="1105"/>
         <source>Open System Settings</source>
         <translation>Mở Cài đặt hệ thống</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1135"/>
+        <source>Let NectarLink use this Mac&apos;s mouse and keyboard</source>
+        <translation>Cho phép NectarLink dùng chuột và bàn phím của máy Mac này</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1134"/>
+        <source>Another device tried to use this Mac&apos;s mouse or keyboard. Turn on NectarLink in System Settings › Privacy &amp; Security › Device Control and Data Access.</source>
+        <translation>Một thiết bị khác đã thử dùng chuột hoặc bàn phím của máy Mac này. Hãy bật NectarLink trong Cài đặt hệ thống › Quyền riêng tư &amp; Bảo mật › Device Control and Data Access.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1132"/>
+        <source>Another device tried to use this Mac&apos;s mouse or keyboard. In System Settings › Privacy &amp; Security › System &amp; App Protection Override, add NectarLink with + and choose Override System Protections.</source>
+        <translation>Một thiết bị khác đã thử dùng chuột hoặc bàn phím của máy Mac này. Trong Cài đặt hệ thống › Quyền riêng tư &amp; Bảo mật › Ghi đè bảo vệ hệ thống &amp; ứng dụng, hãy thêm NectarLink bằng + rồi chọn Bỏ qua bảo vệ hệ thống.</translation>
     </message>
 </context>
 <context>
@@ -27058,9 +27221,8 @@ Nó cần gì
         <translation>Phím tắt Chụp ảnh và Quét tài liệu nằm trong</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsControlSection.qml" line="59"/>
         <source>Accessibility</source>
-        <translation>Trợ năng</translation>
+        <translation type="vanished">Trợ năng</translation>
     </message>
     <message>
         <location filename="../qml/components/SettingsControlSection.qml" line="61"/>
@@ -27951,6 +28113,380 @@ Nó cần gì
         <location filename="../qml/pages/SettingsPage.qml" line="973"/>
         <source>Nothing else in this file changes a setting.</source>
         <translation>Không còn gì khác trong tệp này thay đổi cài đặt.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsDevicesSection.qml" line="225"/>
+        <source>Share a network</source>
+        <translation>Chia sẻ một mạng</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsDevicesSection.qml" line="232"/>
+        <source>Wi-Fi sharing with %1</source>
+        <translation>Chia sẻ Wi-Fi với %1</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsStorageSection.qml" line="448"/>
+        <source>Clear this PC&apos;s history each time NectarLink starts.</source>
+        <translation>Xóa lịch sử của PC này mỗi khi NectarLink khởi động.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsStorageSection.qml" line="32"/>
+        <source>Start empty each time?</source>
+        <translation>Khởi động trống mỗi lần?</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsStorageSection.qml" line="474"/>
+        <source>Chats</source>
+        <translation>Cuộc trò chuyện</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsStorageSection.qml" line="33"/>
+        <source>From the next start on, NectarLink deletes this PC&apos;s clipboard history, transfer history, chats, notification history and Timeline whenever it starts, also after a restart or a crash. This can&apos;t be undone. Pinned clips, files and what hasn&apos;t been sent yet stay, and your other devices keep their copies.</source>
+        <translation>Từ lần khởi động tới, NectarLink xóa lịch sử bảng nhớ tạm, lịch sử chuyển, cuộc trò chuyện, lịch sử thông báo và Timeline của PC này mỗi khi khởi động, kể cả sau khi khởi động lại máy hoặc gặp sự cố. Không thể hoàn tác. Clip đã ghim, tệp và những gì chưa gửi vẫn được giữ, và các thiết bị khác của bạn vẫn giữ bản sao của chúng.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsStorageSection.qml" line="476"/>
+        <source>Timeline</source>
+        <translation>Timeline</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsStorageSection.qml" line="465"/>
+        <source>What to clear</source>
+        <translation>Nội dung cần xóa</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsDevicesSection.qml" line="226"/>
+        <source>Share a Wi-Fi network with %1</source>
+        <translation>Chia sẻ một mạng Wi-Fi với %1</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsControlSection.qml" line="65"/>
+        <source>Needed so another PC or phone can move this Mac&apos;s pointer and type here. In System Settings › Privacy &amp; Security › System &amp; App Protection Override, add NectarLink with + and choose Override System Protections.</source>
+        <translation>Cần để PC hoặc điện thoại khác có thể di chuyển con trỏ của máy Mac này và gõ ở đây. Trong Cài đặt hệ thống › Quyền riêng tư &amp; Bảo mật › Ghi đè bảo vệ hệ thống &amp; ứng dụng, hãy thêm NectarLink bằng + rồi chọn Bỏ qua bảo vệ hệ thống.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsDevicesSection.qml" line="216"/>
+        <source>One network at a time, either way. You&apos;re asked each time.</source>
+        <translation>Mỗi lần một mạng, theo cả hai chiều. Lần nào bạn cũng được hỏi.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsStorageSection.qml" line="35"/>
+        <source>Turn on</source>
+        <translation>Bật</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsControlSection.qml" line="61"/>
+        <source>Mouse and keyboard permission</source>
+        <translation>Quyền dùng chuột và bàn phím</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsStorageSection.qml" line="466"/>
+        <source>Pinned clips, files and what hasn&apos;t been sent yet stay.</source>
+        <translation>Clip đã ghim, tệp và những gì chưa gửi vẫn được giữ.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsStorageSection.qml" line="446"/>
+        <location filename="../qml/components/SettingsStorageSection.qml" line="451"/>
+        <source>Start empty</source>
+        <translation>Khởi động trống</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsDevicesSection.qml" line="213"/>
+        <source>Share Wi-Fi</source>
+        <translation>Chia sẻ Wi-Fi</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsControlSection.qml" line="67"/>
+        <source>Needed so another PC or phone can move this Mac&apos;s pointer and type here. Turn on NectarLink in System Settings › Privacy &amp; Security › Device Control and Data Access.</source>
+        <translation>Cần để PC hoặc điện thoại khác có thể di chuyển con trỏ của máy Mac này và gõ ở đây. Hãy bật NectarLink trong Cài đặt hệ thống › Quyền riêng tư &amp; Bảo mật › Device Control and Data Access.</translation>
+    </message>
+</context>
+<context>
+    <name>SettingsSearch</name>
+    <message>
+        <location filename="rust_strings.h" line="1200"/>
+        <source>dark mode, light mode, dark theme, night mode</source>
+        <translation>Chế độ tối, chế độ sáng, giao diện tối, chế độ ban đêm</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1193"/>
+        <source>camera upload, sync photos</source>
+        <translation>Tải ảnh lên, đồng bộ ảnh, lưu ảnh</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1201"/>
+        <source>disk space, data, delete</source>
+        <translation>Dung lượng, ổ đĩa, dữ liệu, xóa</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1210"/>
+        <source>hotkeys, keyboard shortcuts, key bindings, automation</source>
+        <translation>Phím nóng, tổ hợp phím, tự động hóa</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1196"/>
+        <source>charging, low battery, full battery</source>
+        <translation>Sạc, pin yếu, pin đầy</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1181"/>
+        <source>Wake-on-LAN, WoL, turn on PC</source>
+        <translation>Wake-on-LAN, WoL, bật máy tính, mở máy</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1182"/>
+        <source>Wi-Fi, internet, firewall, can&apos;t connect</source>
+        <translation>Wifi, internet, mạng, tường lửa, không kết nối được</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1187"/>
+        <source>audio delay, latency, stutter</source>
+        <translation>Trễ tiếng, độ trễ, giật, tiếng bị ngắt</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1213"/>
+        <source>minimize to tray, run in background</source>
+        <translation>Thu nhỏ xuống khay, chạy nền, khay hệ thống</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1217"/>
+        <source>mute, silent, ringtone</source>
+        <translation>Tắt tiếng, im lặng, nhạc chuông</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1220"/>
+        <source>pop-ups, banners, alerts</source>
+        <translation>Cửa sổ bật lên, biểu ngữ, cảnh báo</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1183"/>
+        <source>accent color, wallpaper color</source>
+        <translation>Màu nhấn, màu hình nền, đổi màu</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1197"/>
+        <source>clear cache, delete everything, reset</source>
+        <translation>Xóa cache, xóa tất cả, đặt lại</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1226"/>
+        <source>share mouse, second screen, Universal Control</source>
+        <translation>Dùng chung chuột, màn hình thứ hai, Universal Control</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1216"/>
+        <source>mouse, keyboard, remote control, touchpad</source>
+        <translation>Chuột, bàn phím, điều khiển từ xa, bàn di chuột</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1204"/>
+        <source>drive, browse phone storage</source>
+        <translation>Ổ đĩa, bộ nhớ điện thoại, tệp trong điện thoại</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1225"/>
+        <source>ringtone, find phone</source>
+        <translation>Tìm điện thoại, nhạc chuông</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1214"/>
+        <source>mirroring, cast, screen share</source>
+        <translation>Phản chiếu, chiếu màn hình, chia sẻ màn hình</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1235"/>
+        <source>webcam, video calls, Zoom, Teams</source>
+        <translation>Webcam, gọi video, Zoom, Teams</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1228"/>
+        <source>telemetry, analytics, tracking, usage data</source>
+        <translation>Dữ liệu sử dụng, thống kê, theo dõi, phân tích</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1205"/>
+        <source>export, import, backup, restore, move to another PC</source>
+        <translation>Xuất, nhập, sao lưu, khôi phục, chuyển sang máy khác</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1198"/>
+        <source>clear cache, free up space</source>
+        <translation>Xóa cache, giải phóng dung lượng</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1232"/>
+        <source>translation, change language</source>
+        <translation>Dịch, đổi ngôn ngữ, tiếng Việt</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1215"/>
+        <source>mobile data, save data</source>
+        <translation>Dữ liệu di động, tiết kiệm dữ liệu, 4G</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1195"/>
+        <source>changelog, release notes</source>
+        <translation>Nhật ký thay đổi, ghi chú phát hành, tính năng mới</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1203"/>
+        <source>download folder, save location</source>
+        <translation>Thư mục tải về, nơi lưu, tải xuống</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1221"/>
+        <source>remote, internet, LTE, 5G</source>
+        <translation>Từ xa, internet, 4G, 5G</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1207"/>
+        <source>fingerprint, sign in, sleep, Wake-on-LAN</source>
+        <translation>Vân tay, đăng nhập, ngủ, Wake-on-LAN</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1189"/>
+        <source>automation, routines, when phone leaves</source>
+        <translation>Tự động hóa, thói quen, tự động</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1185"/>
+        <source>address book, phone book</source>
+        <translation>Sổ địa chỉ, số điện thoại, liên hệ</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1222"/>
+        <source>rename computer, device name</source>
+        <translation>Đổi tên máy tính, tên thiết bị</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1206"/>
+        <source>fingerprint, sign in, password</source>
+        <translation>Vân tay, đăng nhập, mật khẩu</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1202"/>
+        <source>donate, sponsor</source>
+        <translation>Quyên góp, tài trợ, donate</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1199"/>
+        <source>copy and paste</source>
+        <translation>Sao chép và dán, copy, paste</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1223"/>
+        <source>resolution, bitrate, blurry</source>
+        <translation>Độ phân giải, tốc độ bit, mờ</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1190"/>
+        <source>autostart, startup, boot</source>
+        <translation>Tự khởi động, khởi động cùng máy, mở máy</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1212"/>
+        <source>mark as read, unread</source>
+        <translation>Đánh dấu đã đọc, chưa đọc</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1219"/>
+        <source>pictures, gallery, camera roll</source>
+        <translation>Hình ảnh, thư viện ảnh, bộ sưu tập</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1192"/>
+        <source>call audio, headset, speakerphone</source>
+        <translation>Âm thanh cuộc gọi, tai nghe, loa ngoài</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1209"/>
+        <source>hide page, reorder pages, menu</source>
+        <translation>Ẩn trang, sắp xếp trang, menu</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1231"/>
+        <source>transfers, share files, downloads</source>
+        <translation>Truyền tệp, chia sẻ file, tải xuống</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1184"/>
+        <source>add phone, connect phone, QR code, new device</source>
+        <translation>Thêm điện thoại, kết nối điện thoại, mã QR, liên kết điện thoại</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1211"/>
+        <source>louder, volume</source>
+        <translation>To hơn, âm lượng, tăng âm lượng</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1186"/>
+        <source>animations, effects</source>
+        <translation>Hoạt ảnh, hiệu ứng, hoạt hình</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1234"/>
+        <source>unpair, remove phone, forget device, disconnect</source>
+        <translation>Hủy ghép nối, xóa điện thoại, quên thiết bị, ngắt kết nối</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1208"/>
+        <source>font size, bigger text, larger</source>
+        <translation>Kích thước phông chữ, chữ to, phóng to chữ</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1191"/>
+        <source>bug, feedback, not working</source>
+        <translation>Lỗi, góp ý, không hoạt động, hỏng</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1227"/>
+        <source>skin, style, look</source>
+        <translation>Giao diện, kiểu, theme</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1230"/>
+        <source>touchpad, remote control</source>
+        <translation>Bàn di chuột, touchpad, điều khiển từ xa</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1224"/>
+        <source>right-click menu, context menu</source>
+        <translation>Chuột phải, menu ngữ cảnh</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1236"/>
+        <source>zoom, scale, bigger, DPI</source>
+        <translation>Thu phóng, tỷ lệ, to hơn, DPI</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1194"/>
+        <source>cast, scrcpy, phone screen</source>
+        <translation>Màn hình điện thoại, chiếu màn hình, truyền màn hình, scrcpy</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1233"/>
+        <source>troubleshoot, firewall, can&apos;t connect, VPN</source>
+        <translation>Khắc phục sự cố, tường lửa, không kết nối được, VPN</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1229"/>
+        <source>tethering, mobile hotspot, share internet</source>
+        <translation>Phát wifi, chia sẻ mạng, chia sẻ internet</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1188"/>
+        <source>audio, music, speakers, volume</source>
+        <translation>Nhạc, loa, âm lượng, tiếng</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1218"/>
+        <source>phone as speaker, headphones</source>
+        <translation>Dùng điện thoại làm loa, tai nghe</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1180"/>
+        <source>DND, silent, focus</source>
+        <translation>Im lặng, tập trung, tắt thông báo, DND</translation>
     </message>
 </context>
 <context>
@@ -29017,6 +29553,16 @@ Nó cần gì
         <location filename="rust_strings.h" line="1228"/>
         <source>The file was damaged, so they were reset, with clipboard sharing off.</source>
         <translation>Tệp bị hỏng nên cài đặt đã được đặt lại, với chia sẻ bảng nhớ tạm đang tắt.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1299"/>
+        <source>You can clear it in Settings, under Storage and privacy.</source>
+        <translation>Bạn có thể xóa trong Cài đặt, mục Lưu trữ và quyền riêng tư.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1295"/>
+        <source>Some history couldn&apos;t be cleared</source>
+        <translation>Không xóa được một phần lịch sử</translation>
     </message>
 </context>
 <context>
@@ -31782,6 +32328,356 @@ Nó cần gì
         <location filename="../qml/components/WhatsNewPanel.qml" line="254"/>
         <source>Release notes on GitHub</source>
         <translation>Ghi chú phát hành trên GitHub</translation>
+    </message>
+</context>
+<context>
+    <name>WifiOfferSheet</name>
+    <message>
+        <location filename="../qml/components/WifiOfferSheet.qml" line="115"/>
+        <source>Not now</source>
+        <translation>Để sau</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiOfferSheet.qml" line="42"/>
+        <source>This Mac can&apos;t save it</source>
+        <translation>Máy Mac này không lưu được</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiOfferSheet.qml" line="65"/>
+        <source>Copy the password, then pick the network in Wi-Fi settings.</source>
+        <translation>Sao chép mật khẩu, rồi chọn mạng trong cài đặt Wi-Fi.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiOfferSheet.qml" line="79"/>
+        <source>It&apos;s hidden, so this PC looks for it by name everywhere.</source>
+        <translation>Mạng này bị ẩn nên PC này tìm tên mạng ở mọi nơi.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiOfferSheet.qml" line="94"/>
+        <source>Save and join</source>
+        <translation>Lưu và vào mạng</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiOfferSheet.qml" line="43"/>
+        <source>Save this Wi-Fi network?</source>
+        <translation>Lưu mạng Wi-Fi này?</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiOfferSheet.qml" line="68"/>
+        <source>From %1. Save it only if you know it: this PC then joins it by itself.</source>
+        <translation>Từ %1. Chỉ lưu nếu bạn biết mạng này: PC này sau đó sẽ tự vào mạng.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiOfferSheet.qml" line="67"/>
+        <source>From %1. It has no password, so others nearby may see what you do. This PC won&apos;t join it by itself.</source>
+        <translation>Từ %1. Mạng không có mật khẩu nên người ở gần có thể thấy việc bạn làm. PC này sẽ không tự vào mạng.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiOfferSheet.qml" line="102"/>
+        <source>Only save</source>
+        <translation>Chỉ lưu</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiOfferSheet.qml" line="42"/>
+        <source>This PC can&apos;t save it</source>
+        <translation>PC này không lưu được</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiOfferSheet.qml" line="108"/>
+        <source>Copy and open Wi-Fi settings</source>
+        <translation>Sao chép và mở cài đặt Wi-Fi</translation>
+    </message>
+</context>
+<context>
+    <name>WifiShare</name>
+    <message>
+        <location filename="rust_strings.h" line="1541"/>
+        <source>The password wasn&apos;t sent.</source>
+        <translation>Mật khẩu chưa được gửi.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1511"/>
+        <source>%1 already has %2</source>
+        <translation>%1 đã có sẵn %2</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1523"/>
+        <source>Can&apos;t be shared. Add it by hand.</source>
+        <translation>Không thể chia sẻ. Hãy thêm thủ công.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1533"/>
+        <source>No answer from %1</source>
+        <translation>%1 không trả lời</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1546"/>
+        <source>Turned off on %1.</source>
+        <translation>Đã tắt trên %1.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1535"/>
+        <source>Nothing was changed.</source>
+        <translation>Không có gì thay đổi.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1532"/>
+        <source>Joined %1.</source>
+        <translation>Đã vào %1.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1520"/>
+        <source>%1 isn&apos;t connected any more</source>
+        <translation>%1 không còn kết nối</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1543"/>
+        <source>This PC can&apos;t use WPA3, which %1 needs.</source>
+        <translation>PC này không dùng được WPA3 mà %1 cần.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1547"/>
+        <source>Turned off on this PC.</source>
+        <translation>Đã tắt trên PC này.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1516"/>
+        <source>%1 has %2 now</source>
+        <translation>%1 đã nhận %2</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1544"/>
+        <source>This PC kept its own %1, which has other security. If the new one is right, remove the old one first.</source>
+        <translation>PC này giữ mạng %1 của mình, có kiểu bảo mật khác. Nếu mạng mới đúng, hãy xóa mạng cũ trước.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1522"/>
+        <source>A work or school network can&apos;t be shared.</source>
+        <translation>Không thể chia sẻ mạng của cơ quan hoặc trường học.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1518"/>
+        <source>%1 is saved.</source>
+        <translation>Đã lưu %1.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1538"/>
+        <source>Saved %1, but couldn&apos;t join it: it&apos;s out of reach, or the password is wrong.</source>
+        <translation>Đã lưu %1 nhưng không vào được: ngoài vùng phủ sóng hoặc sai mật khẩu.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1542"/>
+        <source>This PC can&apos;t save it. Pick %1 in its Wi-Fi list.</source>
+        <translation>PC này không lưu được. Hãy chọn %1 trong danh sách Wi-Fi của PC.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1548"/>
+        <source>Update NectarLink on %1.</source>
+        <translation>Cập nhật NectarLink trên %1.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1539"/>
+        <source>Sent to %1</source>
+        <translation>Đã gửi tới %1</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1534"/>
+        <source>No password</source>
+        <translation>Không có mật khẩu</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1526"/>
+        <source>Couldn&apos;t reach %1. Try again.</source>
+        <translation>Không kết nối được với %1. Hãy thử lại.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1519"/>
+        <source>%1 is sharing a Wi-Fi network</source>
+        <translation>%1 đang chia sẻ một mạng Wi-Fi</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1515"/>
+        <source>%1 had already got the password.</source>
+        <translation>%1 đã nhận mật khẩu trước đó.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1537"/>
+        <source>Password copied. It leaves the clipboard in a minute.</source>
+        <translation>Đã sao chép mật khẩu. Mật khẩu sẽ rời bảng nhớ tạm sau một phút.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1524"/>
+        <source>Connected</source>
+        <translation>Đã kết nối</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1531"/>
+        <source>It stays there until someone removes it.</source>
+        <translation>Mạng ở lại đó cho đến khi có người xóa.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1540"/>
+        <source>That didn&apos;t work. Share it again from %1.</source>
+        <translation>Không được. Hãy chia sẻ lại từ %1.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1512"/>
+        <source>%1 can&apos;t take a network now. Try again later.</source>
+        <translation>%1 hiện không nhận được mạng. Hãy thử lại sau.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1513"/>
+        <source>%1 couldn&apos;t save it</source>
+        <translation>%1 không lưu được</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1527"/>
+        <source>Couldn&apos;t read the password. Type it instead.</source>
+        <translation>Không đọc được mật khẩu. Hãy nhập mật khẩu.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1545"/>
+        <source>To share %1 with %2</source>
+        <translation>Để chia sẻ %1 với %2</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1521"/>
+        <source>%1 isn&apos;t connected.</source>
+        <translation>%1 chưa kết nối.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1536"/>
+        <source>Open NectarLink to answer.</source>
+        <translation>Mở NectarLink để trả lời.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1528"/>
+        <source>Enter the name, and a password of 8 to 63 letters, digits or signs.</source>
+        <translation>Nhập tên và mật khẩu gồm 8 đến 63 chữ cái không dấu, chữ số hoặc ký hiệu.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1517"/>
+        <source>%1 is on this PC already.</source>
+        <translation>%1 đã có trên PC này.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1514"/>
+        <source>%1 didn&apos;t save it</source>
+        <translation>%1 đã không lưu</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1529"/>
+        <source>It got the password, but says it didn&apos;t save it.</source>
+        <translation>Thiết bị đã nhận mật khẩu nhưng báo là không lưu.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1530"/>
+        <source>It hasn&apos;t said whether it saved it.</source>
+        <translation>Chưa rõ mạng đã được lưu hay chưa.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1525"/>
+        <source>Couldn&apos;t copy the password.</source>
+        <translation>Không sao chép được mật khẩu.</translation>
+    </message>
+</context>
+<context>
+    <name>WifiShareSheet</name>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="197"/>
+        <source>Cancel</source>
+        <translation>Hủy</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="122"/>
+        <source>Network name</source>
+        <translation>Tên mạng</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="156"/>
+        <source>Show</source>
+        <translation>Hiện</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="157"/>
+        <source>Show the password</source>
+        <translation>Hiện mật khẩu</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="56"/>
+        <source>Share which network?</source>
+        <translation>Chia sẻ mạng nào?</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="101"/>
+        <source>Share %1</source>
+        <translation>Chia sẻ %1</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="57"/>
+        <source>Type the network</source>
+        <translation>Nhập mạng</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="100"/>
+        <location filename="../qml/components/WifiShareSheet.qml" line="184"/>
+        <source>Share</source>
+        <translation>Chia sẻ</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="197"/>
+        <source>Done</source>
+        <translation>Xong</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="74"/>
+        <source>The password is sent once someone says yes there.</source>
+        <translation>Mật khẩu được gửi khi có người đồng ý ở đó.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="73"/>
+        <source>Windows asks you first. NectarLink reads only this password.</source>
+        <translation>Windows sẽ hỏi bạn trước. NectarLink chỉ đọc mật khẩu này.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="19"/>
+        <source>%1 gets its name and password, and keeps them even if you unpair it.</source>
+        <translation>%1 nhận tên và mật khẩu, và vẫn giữ chúng dù bạn hủy ghép nối.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="70"/>
+        <source>%1 doesn&apos;t see this list.</source>
+        <translation>%1 không thấy danh sách này.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="156"/>
+        <source>Hide</source>
+        <translation>Ẩn</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="59"/>
+        <source>Answer on %1</source>
+        <translation>Trả lời trên %1</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="157"/>
+        <source>Hide the password</source>
+        <translation>Ẩn mật khẩu</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="58"/>
+        <source>Share %1 with %2?</source>
+        <translation>Chia sẻ %1 với %2?</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="191"/>
+        <source>Another network</source>
+        <translation>Mạng khác</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="145"/>
+        <source>Password</source>
+        <translation>Mật khẩu</translation>
     </message>
 </context>
 <context>

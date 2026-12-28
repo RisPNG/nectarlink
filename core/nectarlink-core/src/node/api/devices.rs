@@ -108,8 +108,9 @@ impl Node {
     /// be read, the PC answered already), `usb.verified` (a connection proved
     /// who a USB tunnel's peer is, and the tunnel doesn't count as up yet),
     /// `register.usb_read` (a new session's connection was read as over the
-    /// cable or not, and is about to be settled against the session there is)
-    /// and `shutdown.sessions_closed`
+    /// cable or not, and is about to be settled against the session there is),
+    /// `fetch.read` (a part of a file from another device is here, [`Node::storage_fetch`]
+    /// and [`Node::storage_save`]), and `shutdown.sessions_closed`
     /// ([`Node::shutdown`] closed the sessions and is about to stop accepting
     /// connections).
     #[cfg(feature = "test-support")]
@@ -145,8 +146,9 @@ impl Node {
     }
 
     /// Tells the core the network may have changed (Wi-Fi switched, resumed
-    /// from sleep). Paths are re-checked and offline devices are dialed right
-    /// away instead of after their backoff. Harmless when nothing changed.
+    /// from sleep, the screen came on). Paths are re-checked and offline devices
+    /// are dialed right away instead of after their backoff. Harmless when
+    /// nothing changed: a connected device then has as long to answer as ever.
     pub async fn network_changed(&self) {
         self.shared.forget_own_networks();
         // Can take seconds on Windows; everything else goes on meanwhile (#1803).
@@ -156,8 +158,8 @@ impl Node {
         // every working path as it was. Pinging each session with a 2 s
         // deadline then only risked closing healthy links, such as the phone
         // whose Wi-Fi the PC is on when the PC's own hotspot comes up (#1418).
-        let check_sessions = !only_added(seen.as_deref(), &networks);
-        if !check_sessions {
+        let change = network_change(seen.as_deref(), &networks);
+        if change == NetworkChange::Added {
             tracing::info!(
                 "the network change only added addresses; sessions kept without a reachability check"
             );
@@ -195,7 +197,7 @@ impl Node {
         for session in self.shared.live_sessions() {
             let shared = self.shared.clone();
             tokio::spawn(async move {
-                crate::session::probe_after_network_change(&shared, &session, check_sessions).await;
+                crate::session::probe_after_network_change(&shared, &session, change).await;
             });
         }
         self.shared.nudge_reconnect();
@@ -298,7 +300,6 @@ impl Node {
                 session.look_at_rest();
             }
             if interactive {
-                self.shared.screen_on.notify_waiters();
                 // Dials were spaced further apart with the screen off: look again now.
                 self.shared.nudge_reconnect();
             }

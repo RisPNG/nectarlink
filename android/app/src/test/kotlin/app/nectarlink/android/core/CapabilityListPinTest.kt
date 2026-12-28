@@ -180,6 +180,7 @@ class CapabilityListPinTest {
                 "mirror.capture",
                 "mirror.view",
                 "perm.ask",
+                "wifi.join",
                 "media.watch",
                 "notify.show",
                 "wallpaper.send",
@@ -228,6 +229,7 @@ class CapabilityListPinTest {
                 "mirror.capture",
                 "mirror.view",
                 "perm.ask",
+                "wifi.join",
                 "media.watch",
                 "notify.show",
                 "wallpaper.send",
@@ -290,6 +292,7 @@ class CapabilityListPinTest {
             ) + onlyPlay("mirror.apps.uninstall.ask") + notPlay("mirror.apps.manage", "mirror.apps.all") + listOf(
                 "mirror.touch.multi",
                 "mirror.pointer",
+                "mirror.pointer.motion",
                 "mirror.pointer.edges",
             ) + notPlay("mirror.screen.pickup") + listOf(
                 "mirror.audio.playback",
@@ -371,14 +374,14 @@ class CapabilityListPinTest {
         // S-CAP-AND the same IDs, in the same order, come from CapabilityIds.
         assertEquals(
             listOf(
-                "media.watch", "notify.show", "mic.stream", "notify.sensitive", "photos.trash",
+                "wifi.join", "media.watch", "notify.show", "mic.stream", "notify.sensitive", "photos.trash",
                 "photos.delete.ask", "call.state", "call.control", "call.incall", "call.audio",
                 "call.audio.app", "call.audio.test", "call.log", "call.dial", "call.sims", "contacts.read",
                 "sms.read", "sms.send", "sms.sims", "sms.group", "sms.mark_read",
                 "sms.mark_unread", "sms.delete", "backup.contacts", "unlock.key", "unlock.linux.key", "camera.stream",
                 "camera.capture", "mirror.input", "mirror.lock", "input.inject", "clip.read.auto", "mirror.virtual_display",
                 "mirror.resize.dpi", "mirror.app_profiles", "mirror.notification_link", "mirror.apps.uninstall", "mirror.apps.uninstall.ask",
-                "mirror.apps.uninstall", "mirror.apps.manage", "mirror.apps.all", "mirror.touch.multi", "mirror.pointer", "mirror.pointer.edges",
+                "mirror.apps.uninstall", "mirror.apps.manage", "mirror.apps.all", "mirror.touch.multi", "mirror.pointer", "mirror.pointer.motion", "mirror.pointer.edges",
                 "mirror.screen.pickup", "mirror.audio.playback", "mirror.sound", "mirror.volume", "mirroring.sound.routes", "mirror.decode.hevc",
             ),
             builderIds("app/nectarlink/android/core/Core.kt", "private fun capabilities(notificationAccess: Boolean)"),

@@ -111,6 +111,8 @@ pub(super) struct RecordingPlatform {
     /// Game controller updates: the state (`None` = unplug) and whether the
     /// sender waits for it (a reliable request).
     pub(super) remote_pads: Mutex<Vec<(Option<nectarlink_core::PadState>, bool)>>,
+    /// What a phone held, each time it said so.
+    pub(super) remote_holds: Mutex<Vec<nectarlink_core::RemoteHold>>,
     /// Answers controller updates as if the PC's driver were missing.
     pub(super) pad_driver_missing: std::sync::atomic::AtomicBool,
     /// Answers magnifier steps as if this PC couldn't zoom right now.
@@ -1031,6 +1033,14 @@ impl Platform for RecordingPlatform {
         self.remote_pads.lock().unwrap().push((pad, wait));
         Ok(())
     }
+    fn remote_hold(
+        &self,
+        _peer: &nectarlink_core::DeviceId,
+        hold: nectarlink_core::RemoteHold,
+    ) -> Result<(), String> {
+        self.remote_holds.lock().unwrap().push(hold);
+        Ok(())
+    }
     fn set_phone_toggle(&self, id: &str, value: &nectarlink_core::PhoneToggleValue) -> Result<(), String> {
         self.phone_toggles.lock().unwrap().push((id.to_owned(), value.clone()));
         Ok(())
@@ -1435,6 +1445,16 @@ pub(super) fn init_logging() {
 }
 
 pub(super) async fn start_in(dir: TempDir, name: &'static str, kind: DeviceKind) -> TestDevice {
+    start_in_emptied(dir, name, kind, nectarlink_core::StartEmpty::default()).await
+}
+
+/// [`start_in`] for an app that deletes `start_empty` first.
+pub(super) async fn start_in_emptied(
+    dir: TempDir,
+    name: &'static str,
+    kind: DeviceKind,
+    start_empty: nectarlink_core::StartEmpty,
+) -> TestDevice {
     init_logging();
     let mut config = NodeConfig::new(dir.path(), info(name, kind), "0.0.1-test");
     config.private_clip_lifetime = Duration::from_millis(300);
@@ -1442,6 +1462,7 @@ pub(super) async fn start_in(dir: TempDir, name: &'static str, kind: DeviceKind)
     config.away_mode = false;
     config.key_protector = Some(Arc::new(PlainKeyProtector));
     config.capabilities = vec!["media.control".into()];
+    config.start_empty = start_empty;
     let platform = Arc::new(RecordingPlatform::default());
     let node = Node::start(config, platform.clone()).await.expect("node starts");
     let events = node.events();

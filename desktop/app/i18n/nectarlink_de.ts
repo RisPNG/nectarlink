@@ -193,6 +193,31 @@
         <source>The adb running on this PC is too old for this page. Update Android&apos;s platform-tools, then restart this PC.</source>
         <translation>Das adb, das auf diesem PC läuft, ist zu alt für diese Seite. Aktualisiere die platform-tools von Android und starte dann diesen PC neu.</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="40"/>
+        <source>adb %1 didn&apos;t run</source>
+        <translation>adb %1 wurde nicht ausgeführt</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="26"/>
+        <source>Not all of the output could be saved.</source>
+        <translation>Nicht die ganze Ausgabe konnte gespeichert werden.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="42"/>
+        <source>adb %1 ended without an exit code</source>
+        <translation>adb %1 ohne Exitcode beendet</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="41"/>
+        <source>adb %1 ended with exit code %2</source>
+        <translation>adb %1 mit Exitcode %2 beendet</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="43"/>
+        <source>adb %1 is done</source>
+        <translation>adb %1 ist fertig</translation>
+    </message>
 </context>
 <context>
     <name>AdbPage</name>
@@ -320,6 +345,91 @@
         <location filename="../qml/pages/AdbPage.qml" line="67"/>
         <source>Ended without an exit code</source>
         <translation>Ohne Exitcode beendet</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="523"/>
+        <source>Show new output</source>
+        <translation>Neue Ausgabe anzeigen</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="80"/>
+        <source>Copying to this PC…</source>
+        <translation>Wird auf diesen PC kopiert…</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="116"/>
+        <source>Saving everything it prints to %1</source>
+        <translation>Alles, was er ausgibt, wird in %1 gespeichert</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="114"/>
+        <source>The output is paused.</source>
+        <translation>Die Ausgabe ist angehalten.</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="112"/>
+        <source>Still running, nothing printed yet.</source>
+        <translation>Läuft noch, bisher keine Ausgabe.</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="523"/>
+        <source>Pause output</source>
+        <translation>Ausgabe anhalten</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="81"/>
+        <source>Installing…</source>
+        <translation>Wird installiert…</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="243"/>
+        <source>Save output as</source>
+        <translation>Ausgabe speichern unter</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="538"/>
+        <source>Stop saving</source>
+        <translation>Speichern beenden</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="538"/>
+        <source>Save output to a file…</source>
+        <translation>Ausgabe in einer Datei speichern…</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="530"/>
+        <source>Filter lines</source>
+        <translation>Zeilen filtern</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="245"/>
+        <source>Text files (*.txt)</source>
+        <translation>Textdateien (*.txt)</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="79"/>
+        <source>Copying to the phone…</source>
+        <translation>Wird auf das Telefon kopiert…</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="606"/>
+        <source>Show lines with…</source>
+        <translation>Zeilen anzeigen mit…</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="114"/>
+        <source>The output is paused. The command goes on.</source>
+        <translation>Die Ausgabe ist angehalten. Der Befehl läuft weiter.</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="118"/>
+        <source>No line has “%1”.</source>
+        <translation>Keine Zeile enthält „%1“.</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="530"/>
+        <source>Show all lines</source>
+        <translation>Alle Zeilen anzeigen</translation>
     </message>
 </context>
 <context>
@@ -4252,9 +4362,8 @@
 <context>
     <name>CommandPalette</name>
     <message>
-        <location filename="../qml/components/CommandPalette.qml" line="171"/>
         <source>Type a command, contact, or app…</source>
-        <translation>Befehl, Kontakt oder App eingeben…</translation>
+        <translation type="vanished">Befehl, Kontakt oder App eingeben…</translation>
     </message>
     <message>
         <location filename="../qml/components/CommandPalette.qml" line="172"/>
@@ -5191,6 +5300,31 @@
         <location filename="rust_strings.h" line="382"/>
         <source>To record, start a voice note in NectarLink on %1.</source>
         <translation>Starte zum Aufnehmen eine Sprachnotiz in NectarLink auf %1.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="282"/>
+        <source>Go to Chat</source>
+        <translation>Zum Chat</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="311"/>
+        <source>Notes and files between your devices</source>
+        <translation>Notizen und Dateien zwischen deinen Geräten</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="366"/>
+        <source>Share a Wi-Fi network</source>
+        <translation>WLAN-Netzwerk teilen</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/CommandPalette.qml" line="171"/>
+        <source>Type a command, setting, contact or app…</source>
+        <translation>Befehl, Einstellung, Kontakt oder App eingeben…</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="279"/>
+        <source>Give %1 a network this PC knows</source>
+        <translation>%1 ein Netzwerk geben, das dieser PC kennt</translation>
     </message>
 </context>
 <context>
@@ -10214,27 +10348,6 @@ Voraussetzungen
 - Füge dort eine oder mehrere Regeln hinzu und aktiviere sie.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="705"/>
-        <source>What it does
-Searches actions, contacts, conversations, phone apps, phone controls, clipboard history and pages from the keyboard.
-
-Where to find it
-- Ctrl+K.
-- Commands in the top bar.
-
-What it needs
-- Nothing. It works at any time.</source>
-        <translation>Funktion
-Durchsucht Aktionen, Kontakte, Unterhaltungen, Telefon-Apps, die Telefonsteuerung, den Zwischenablageverlauf und Seiten über die Tastatur.
-
-Wo zu finden
-- Ctrl+K.
-- „Befehle“ in der oberen Leiste.
-
-Voraussetzungen
-- Nichts. Es funktioniert jederzeit.</translation>
-    </message>
-    <message>
         <location filename="rust_strings.h" line="706"/>
         <source>What it does
 Sends files, folders, links, and text between your phone and PC at local network speed. If your phone is offline when you send, the item waits and goes by itself as soon as your phone reconnects.
@@ -10394,6 +10507,27 @@ Wo zu finden
 
 Voraussetzungen
 - Kameraberechtigung auf deinem Gerät.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="728"/>
+        <source>What it does
+Searches actions, settings, contacts, conversations, phone apps, phone controls, clipboard history and pages from the keyboard.
+
+Where to find it
+- Ctrl+K.
+- Commands in the top bar.
+
+What it needs
+- Nothing. It works at any time.</source>
+        <translation>Funktion
+Durchsucht Aktionen, Einstellungen, Kontakte, Unterhaltungen, Telefon-Apps, die Telefonsteuerung, den Zwischenablageverlauf und Seiten über die Tastatur.
+
+Wo zu finden
+- Ctrl+K.
+- „Befehle“ in der oberen Leiste.
+
+Voraussetzungen
+- Nichts. Es funktioniert jederzeit.</translation>
     </message>
 </context>
 <context>
@@ -15949,6 +16083,11 @@ Voraussetzungen
         <source>The recording stopped, because its file can&apos;t be written.</source>
         <translation>Die Aufnahme wurde beendet, weil ihre Datei nicht geschrieben werden kann.</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="880"/>
+        <source>Enter can&apos;t press Send while Assist is off. On your phone, open NectarLink › Settings › Power and permissions and tap Allow under Assist.</source>
+        <translation>Die Eingabetaste kann nicht auf „Senden“ drücken, solange Assist aus ist. Öffne auf deinem Telefon NectarLink › Einstellungen › Funktionsstufe und Berechtigungen und tippe unter „Assist“ auf „Erlauben“.</translation>
+    </message>
 </context>
 <context>
     <name>MirrorDrag</name>
@@ -16559,6 +16698,11 @@ Voraussetzungen
         <location filename="../qml/components/NavItem.qml" line="54"/>
         <source>Alt+Up or Alt+Down moves it.</source>
         <translation>Alt+Pfeil nach oben oder Alt+Pfeil nach unten verschiebt es.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/NavItem.qml" line="53"/>
+        <source>%1, running</source>
+        <translation>%1, läuft</translation>
     </message>
 </context>
 <context>
@@ -20970,6 +21114,11 @@ Voraussetzungen
         <source>An update is downloading.</source>
         <translation>Ein Update wird heruntergeladen.</translation>
     </message>
+    <message>
+        <location filename="../qml/components/QuitFlow.qml" line="59"/>
+        <source>An adb command is still running on %1.</source>
+        <translation>Auf %1 läuft noch ein adb-Befehl.</translation>
+    </message>
 </context>
 <context>
     <name>QuitRow</name>
@@ -21500,9 +21649,8 @@ Voraussetzungen
 <context>
     <name>Remote</name>
     <message>
-        <location filename="rust_strings.h" line="1103"/>
         <source>Allow NectarLink in Accessibility</source>
-        <translation>NectarLink in Bedienungshilfen erlauben</translation>
+        <translation type="vanished">NectarLink in Bedienungshilfen erlauben</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="1104"/>
@@ -21513,6 +21661,21 @@ Voraussetzungen
         <location filename="rust_strings.h" line="1105"/>
         <source>Open System Settings</source>
         <translation>Systemeinstellungen öffnen</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1134"/>
+        <source>Another device tried to use this Mac&apos;s mouse or keyboard. Turn on NectarLink in System Settings › Privacy &amp; Security › Device Control and Data Access.</source>
+        <translation>Ein anderes Gerät wollte Maus oder Tastatur dieses Mac benutzen. Schalte NectarLink unter Systemeinstellungen › Datenschutz &amp; Sicherheit › Device Control and Data Access ein.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1132"/>
+        <source>Another device tried to use this Mac&apos;s mouse or keyboard. In System Settings › Privacy &amp; Security › System &amp; App Protection Override, add NectarLink with + and choose Override System Protections.</source>
+        <translation>Ein anderes Gerät wollte Maus oder Tastatur dieses Mac benutzen. Füge NectarLink unter Systemeinstellungen › Datenschutz &amp; Sicherheit › Schutzfunktionen für System und Apps umgehen mit + hinzu und wähle Systemschutz umgehen.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1135"/>
+        <source>Let NectarLink use this Mac&apos;s mouse and keyboard</source>
+        <translation>NectarLink Maus und Tastatur dieses Mac benutzen lassen</translation>
     </message>
 </context>
 <context>
@@ -26626,9 +26789,8 @@ Voraussetzungen
         <translation>Live von %1, Wiedergabe über %2. Andere Apps können es als Mikrofon wählen, sobald ein virtuelles Audiokabel wie VB-CABLE installiert ist.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsControlSection.qml" line="59"/>
         <source>Accessibility</source>
-        <translation>Bedienungshilfen</translation>
+        <translation type="vanished">Bedienungshilfen</translation>
     </message>
     <message>
         <location filename="../qml/components/SettingsControlSection.qml" line="61"/>
@@ -28087,6 +28249,380 @@ Voraussetzungen
         <source>Left out, change yourself if you want: %1</source>
         <translation>Ausgelassen, bei Bedarf selbst ändern: %1</translation>
     </message>
+    <message>
+        <location filename="../qml/components/SettingsDevicesSection.qml" line="216"/>
+        <source>One network at a time, either way. You&apos;re asked each time.</source>
+        <translation>Immer nur ein Netzwerk, in beide Richtungen. Du wirst jedes Mal gefragt.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsStorageSection.qml" line="466"/>
+        <source>Pinned clips, files and what hasn&apos;t been sent yet stay.</source>
+        <translation>Angeheftete Clips, Dateien und noch nicht Gesendetes bleiben.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsControlSection.qml" line="65"/>
+        <source>Needed so another PC or phone can move this Mac&apos;s pointer and type here. In System Settings › Privacy &amp; Security › System &amp; App Protection Override, add NectarLink with + and choose Override System Protections.</source>
+        <translation>Nötig, damit ein anderer PC oder ein Telefon den Zeiger dieses Mac bewegen und hier tippen kann. Füge NectarLink unter Systemeinstellungen › Datenschutz &amp; Sicherheit › Schutzfunktionen für System und Apps umgehen mit + hinzu und wähle Systemschutz umgehen.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsStorageSection.qml" line="476"/>
+        <source>Timeline</source>
+        <translation>Timeline</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsStorageSection.qml" line="474"/>
+        <source>Chats</source>
+        <translation>Chats</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsControlSection.qml" line="61"/>
+        <source>Mouse and keyboard permission</source>
+        <translation>Berechtigung für Maus und Tastatur</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsStorageSection.qml" line="448"/>
+        <source>Clear this PC&apos;s history each time NectarLink starts.</source>
+        <translation>Löscht den Verlauf dieses PCs bei jedem Start von NectarLink.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsStorageSection.qml" line="35"/>
+        <source>Turn on</source>
+        <translation>Aktivieren</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsStorageSection.qml" line="33"/>
+        <source>From the next start on, NectarLink deletes this PC&apos;s clipboard history, transfer history, chats, notification history and Timeline whenever it starts, also after a restart or a crash. This can&apos;t be undone. Pinned clips, files and what hasn&apos;t been sent yet stay, and your other devices keep their copies.</source>
+        <translation>Ab dem nächsten Start löscht NectarLink bei jedem Start den Zwischenablageverlauf, den Übertragungsverlauf, die Chats, den Benachrichtigungsverlauf und die Timeline dieses PCs, auch nach einem Neustart oder Absturz. Das lässt sich nicht rückgängig machen. Angeheftete Clips, Dateien und noch nicht Gesendetes bleiben, und deine anderen Geräte behalten ihre Kopien.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsDevicesSection.qml" line="225"/>
+        <source>Share a network</source>
+        <translation>Netzwerk teilen</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsDevicesSection.qml" line="213"/>
+        <source>Share Wi-Fi</source>
+        <translation>WLAN teilen</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsDevicesSection.qml" line="232"/>
+        <source>Wi-Fi sharing with %1</source>
+        <translation>WLAN teilen mit %1</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsStorageSection.qml" line="446"/>
+        <location filename="../qml/components/SettingsStorageSection.qml" line="451"/>
+        <source>Start empty</source>
+        <translation>Leer starten</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsStorageSection.qml" line="32"/>
+        <source>Start empty each time?</source>
+        <translation>Jedes Mal leer starten?</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsControlSection.qml" line="67"/>
+        <source>Needed so another PC or phone can move this Mac&apos;s pointer and type here. Turn on NectarLink in System Settings › Privacy &amp; Security › Device Control and Data Access.</source>
+        <translation>Nötig, damit ein anderer PC oder ein Telefon den Zeiger dieses Mac bewegen und hier tippen kann. Schalte NectarLink unter Systemeinstellungen › Datenschutz &amp; Sicherheit › Device Control and Data Access ein.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsDevicesSection.qml" line="226"/>
+        <source>Share a Wi-Fi network with %1</source>
+        <translation>Ein WLAN-Netzwerk mit %1 teilen</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsStorageSection.qml" line="465"/>
+        <source>What to clear</source>
+        <translation>Was gelöscht wird</translation>
+    </message>
+</context>
+<context>
+    <name>SettingsSearch</name>
+    <message>
+        <location filename="rust_strings.h" line="1199"/>
+        <source>copy and paste</source>
+        <translation>Kopieren und Einfügen, Copy and Paste</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1213"/>
+        <source>minimize to tray, run in background</source>
+        <translation>In den Infobereich minimieren, im Hintergrund laufen lassen, Tray</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1218"/>
+        <source>phone as speaker, headphones</source>
+        <translation>Handy als Lautsprecher, Kopfhörer</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1193"/>
+        <source>camera upload, sync photos</source>
+        <translation>Fotos hochladen, Fotos synchronisieren, Kamera-Upload</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1197"/>
+        <source>clear cache, delete everything, reset</source>
+        <translation>Cache leeren, alles löschen, zurücksetzen</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1207"/>
+        <source>fingerprint, sign in, sleep, Wake-on-LAN</source>
+        <translation>Fingerabdruck, anmelden, Energie sparen, Wake-on-LAN</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1228"/>
+        <source>telemetry, analytics, tracking, usage data</source>
+        <translation>Telemetrie, Analyse, Tracking, Nutzungsdaten</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1230"/>
+        <source>touchpad, remote control</source>
+        <translation>Touchpad, Fernbedienung, Fernsteuerung</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1190"/>
+        <source>autostart, startup, boot</source>
+        <translation>Autostart, Systemstart, Hochfahren, automatisch starten</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1210"/>
+        <source>hotkeys, keyboard shortcuts, key bindings, automation</source>
+        <translation>Tastenkombinationen, Hotkeys, Shortcuts, Automatisierung</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1183"/>
+        <source>accent color, wallpaper color</source>
+        <translation>Akzentfarbe, Farbschema, Hintergrundfarbe</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1196"/>
+        <source>charging, low battery, full battery</source>
+        <translation>Aufladen, Akkustand, Akku leer, Akku voll</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1188"/>
+        <source>audio, music, speakers, volume</source>
+        <translation>Audio, Musik, Lautsprecher, Lautstärke</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1231"/>
+        <source>transfers, share files, downloads</source>
+        <translation>Übertragungen, Dateien teilen, Downloads</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1217"/>
+        <source>mute, silent, ringtone</source>
+        <translation>Stumm, lautlos, Klingelton</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1227"/>
+        <source>skin, style, look</source>
+        <translation>Skin, Stil, Aussehen, Theme</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1208"/>
+        <source>font size, bigger text, larger</source>
+        <translation>Schriftgröße, große Schrift, größerer Text</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1215"/>
+        <source>mobile data, save data</source>
+        <translation>Mobile Daten, Datenvolumen sparen</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1187"/>
+        <source>audio delay, latency, stutter</source>
+        <translation>Verzögerung, Latenz, Ruckeln, Tonaussetzer</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1212"/>
+        <source>mark as read, unread</source>
+        <translation>Als gelesen markieren, ungelesen</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1236"/>
+        <source>zoom, scale, bigger, DPI</source>
+        <translation>Zoom, Skalierung, vergrößern, DPI</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1201"/>
+        <source>disk space, data, delete</source>
+        <translation>Speicherplatz, Daten, löschen</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1191"/>
+        <source>bug, feedback, not working</source>
+        <translation>Fehler, Bug, Feedback, funktioniert nicht</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1205"/>
+        <source>export, import, backup, restore, move to another PC</source>
+        <translation>Exportieren, importieren, sichern, wiederherstellen, auf anderen PC übertragen</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1211"/>
+        <source>louder, volume</source>
+        <translation>Lauter, Lautstärke</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1204"/>
+        <source>drive, browse phone storage</source>
+        <translation>Laufwerk, Handyspeicher, Handydateien</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1209"/>
+        <source>hide page, reorder pages, menu</source>
+        <translation>Seite ausblenden, Seiten sortieren, Menü</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1223"/>
+        <source>resolution, bitrate, blurry</source>
+        <translation>Auflösung, Bitrate, unscharf, verpixelt</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1181"/>
+        <source>Wake-on-LAN, WoL, turn on PC</source>
+        <translation>Wake-on-LAN, WoL, PC einschalten, PC hochfahren</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1224"/>
+        <source>right-click menu, context menu</source>
+        <translation>Rechtsklick, Kontextmenü</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1184"/>
+        <source>add phone, connect phone, QR code, new device</source>
+        <translation>Handy hinzufügen, Handy verbinden, QR-Code, Smartphone koppeln</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1225"/>
+        <source>ringtone, find phone</source>
+        <translation>Handy finden, Handy suchen, Handy klingeln lassen</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1220"/>
+        <source>pop-ups, banners, alerts</source>
+        <translation>Popups, Banner, Hinweise</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1222"/>
+        <source>rename computer, device name</source>
+        <translation>Computer umbenennen, Gerätename, Computername</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1232"/>
+        <source>translation, change language</source>
+        <translation>Übersetzung, Sprache ändern, Deutsch</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1221"/>
+        <source>remote, internet, LTE, 5G</source>
+        <translation>Unterwegs, Internet, LTE, 5G</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1185"/>
+        <source>address book, phone book</source>
+        <translation>Adressbuch, Telefonbuch</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1235"/>
+        <source>webcam, video calls, Zoom, Teams</source>
+        <translation>Webcam, Videoanruf, Zoom, Teams</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1192"/>
+        <source>call audio, headset, speakerphone</source>
+        <translation>Telefonieren, Headset, Freisprechen, Anrufton</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1203"/>
+        <source>download folder, save location</source>
+        <translation>Downloadordner, Speicherort, Downloads</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1182"/>
+        <source>Wi-Fi, internet, firewall, can&apos;t connect</source>
+        <translation>WLAN, Internet, Netzwerk, Firewall, keine Verbindung</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1200"/>
+        <source>dark mode, light mode, dark theme, night mode</source>
+        <translation>Dunkelmodus, dunkler Modus, Nachtmodus, heller Modus, dunkles Design</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1206"/>
+        <source>fingerprint, sign in, password</source>
+        <translation>Fingerabdruck, anmelden, Passwort</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1180"/>
+        <source>DND, silent, focus</source>
+        <translation>Nicht stören, lautlos, stumm, Fokus</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1195"/>
+        <source>changelog, release notes</source>
+        <translation>Änderungen, Versionshinweise, Changelog</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1226"/>
+        <source>share mouse, second screen, Universal Control</source>
+        <translation>Maus teilen, zweiter Bildschirm, Universal Control</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1186"/>
+        <source>animations, effects</source>
+        <translation>Animationen, Effekte, Übergänge</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1219"/>
+        <source>pictures, gallery, camera roll</source>
+        <translation>Bilder, Galerie, Aufnahmen</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1194"/>
+        <source>cast, scrcpy, phone screen</source>
+        <translation>Handybildschirm, Bildschirm übertragen, scrcpy</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1234"/>
+        <source>unpair, remove phone, forget device, disconnect</source>
+        <translation>Entkoppeln, Handy entfernen, Gerät entfernen, trennen</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1189"/>
+        <source>automation, routines, when phone leaves</source>
+        <translation>Automatisierung, Routinen, Automatik</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1198"/>
+        <source>clear cache, free up space</source>
+        <translation>Cache leeren, Speicherplatz freigeben</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1216"/>
+        <source>mouse, keyboard, remote control, touchpad</source>
+        <translation>Maus, Tastatur, Fernbedienung, Touchpad</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1202"/>
+        <source>donate, sponsor</source>
+        <translation>Spenden, Sponsor</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1214"/>
+        <source>mirroring, cast, screen share</source>
+        <translation>Spiegeln, Bildschirm übertragen, Bildschirm teilen</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1233"/>
+        <source>troubleshoot, firewall, can&apos;t connect, VPN</source>
+        <translation>Fehlerbehebung, Firewall, keine Verbindung, VPN</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1229"/>
+        <source>tethering, mobile hotspot, share internet</source>
+        <translation>Tethering, mobiler Hotspot, Internet teilen</translation>
+    </message>
 </context>
 <context>
     <name>Setup</name>
@@ -29171,6 +29707,16 @@ Voraussetzungen
         <location filename="rust_strings.h" line="1227"/>
         <source>The file was damaged, so NectarLink went back to its last copy.</source>
         <translation>Die Datei war beschädigt, deshalb nutzt NectarLink wieder die letzte Kopie.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1299"/>
+        <source>You can clear it in Settings, under Storage and privacy.</source>
+        <translation>Du kannst ihn in den Einstellungen unter „Speicher und Datenschutz“ löschen.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1295"/>
+        <source>Some history couldn&apos;t be cleared</source>
+        <translation>Ein Teil des Verlaufs konnte nicht gelöscht werden</translation>
     </message>
 </context>
 <context>
@@ -31955,6 +32501,356 @@ Voraussetzungen
     <message>
         <source>Not available</source>
         <translation type="vanished">Nicht verfügbar</translation>
+    </message>
+</context>
+<context>
+    <name>WifiOfferSheet</name>
+    <message>
+        <location filename="../qml/components/WifiOfferSheet.qml" line="94"/>
+        <source>Save and join</source>
+        <translation>Speichern und verbinden</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiOfferSheet.qml" line="65"/>
+        <source>Copy the password, then pick the network in Wi-Fi settings.</source>
+        <translation>Kopiere das Passwort und wähle das Netzwerk dann in den WLAN-Einstellungen aus.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiOfferSheet.qml" line="43"/>
+        <source>Save this Wi-Fi network?</source>
+        <translation>Dieses WLAN-Netzwerk speichern?</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiOfferSheet.qml" line="42"/>
+        <source>This PC can&apos;t save it</source>
+        <translation>Dieser PC kann es nicht speichern</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiOfferSheet.qml" line="102"/>
+        <source>Only save</source>
+        <translation>Nur speichern</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiOfferSheet.qml" line="79"/>
+        <source>It&apos;s hidden, so this PC looks for it by name everywhere.</source>
+        <translation>Es ist versteckt, deshalb sucht dieser PC überall nach seinem Namen.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiOfferSheet.qml" line="115"/>
+        <source>Not now</source>
+        <translation>Jetzt nicht</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiOfferSheet.qml" line="108"/>
+        <source>Copy and open Wi-Fi settings</source>
+        <translation>Kopieren und WLAN-Einstellungen öffnen</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiOfferSheet.qml" line="42"/>
+        <source>This Mac can&apos;t save it</source>
+        <translation>Dieser Mac kann es nicht speichern</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiOfferSheet.qml" line="68"/>
+        <source>From %1. Save it only if you know it: this PC then joins it by itself.</source>
+        <translation>Von %1. Speichere es nur, wenn du es kennst: Dieser PC verbindet sich dann von selbst damit.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiOfferSheet.qml" line="67"/>
+        <source>From %1. It has no password, so others nearby may see what you do. This PC won&apos;t join it by itself.</source>
+        <translation>Von %1. Es hat kein Passwort, andere in der Nähe können also vielleicht sehen, was du tust. Dieser PC verbindet sich nicht von selbst damit.</translation>
+    </message>
+</context>
+<context>
+    <name>WifiShare</name>
+    <message>
+        <location filename="rust_strings.h" line="1542"/>
+        <source>This PC can&apos;t save it. Pick %1 in its Wi-Fi list.</source>
+        <translation>Dieser PC kann es nicht speichern. Wähle %1 in seiner WLAN-Liste aus.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1543"/>
+        <source>This PC can&apos;t use WPA3, which %1 needs.</source>
+        <translation>Dieser PC kann kein WPA3, das %1 braucht.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1517"/>
+        <source>%1 is on this PC already.</source>
+        <translation>%1 ist schon auf diesem PC.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1531"/>
+        <source>It stays there until someone removes it.</source>
+        <translation>Es bleibt dort, bis es jemand entfernt.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1547"/>
+        <source>Turned off on this PC.</source>
+        <translation>Auf diesem PC ausgeschaltet.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1523"/>
+        <source>Can&apos;t be shared. Add it by hand.</source>
+        <translation>Kann nicht geteilt werden. Füge es von Hand hinzu.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1540"/>
+        <source>That didn&apos;t work. Share it again from %1.</source>
+        <translation>Das hat nicht geklappt. Teile es noch einmal von %1 aus.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1520"/>
+        <source>%1 isn&apos;t connected any more</source>
+        <translation>%1 ist nicht mehr verbunden</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1524"/>
+        <source>Connected</source>
+        <translation>Verbunden</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1525"/>
+        <source>Couldn&apos;t copy the password.</source>
+        <translation>Das Passwort konnte nicht kopiert werden.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1515"/>
+        <source>%1 had already got the password.</source>
+        <translation>%1 hatte das Passwort schon bekommen.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1530"/>
+        <source>It hasn&apos;t said whether it saved it.</source>
+        <translation>Es ist nicht bekannt, ob es dort gespeichert wurde.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1529"/>
+        <source>It got the password, but says it didn&apos;t save it.</source>
+        <translation>Es hat das Passwort bekommen, sagt aber, dass es nichts gespeichert hat.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1535"/>
+        <source>Nothing was changed.</source>
+        <translation>Es wurde nichts geändert.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1522"/>
+        <source>A work or school network can&apos;t be shared.</source>
+        <translation>Ein Firmen- oder Schulnetzwerk kann nicht geteilt werden.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1539"/>
+        <source>Sent to %1</source>
+        <translation>An %1 gesendet</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1548"/>
+        <source>Update NectarLink on %1.</source>
+        <translation>Aktualisiere NectarLink auf %1.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1546"/>
+        <source>Turned off on %1.</source>
+        <translation>Auf %1 ausgeschaltet.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1534"/>
+        <source>No password</source>
+        <translation>Kein Passwort</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1532"/>
+        <source>Joined %1.</source>
+        <translation>Mit %1 verbunden.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1514"/>
+        <source>%1 didn&apos;t save it</source>
+        <translation>%1 hat es nicht gespeichert</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1533"/>
+        <source>No answer from %1</source>
+        <translation>Keine Antwort von %1</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1536"/>
+        <source>Open NectarLink to answer.</source>
+        <translation>Öffne NectarLink, um zu antworten.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1537"/>
+        <source>Password copied. It leaves the clipboard in a minute.</source>
+        <translation>Passwort kopiert. Es verschwindet in einer Minute aus der Zwischenablage.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1518"/>
+        <source>%1 is saved.</source>
+        <translation>%1 ist gespeichert.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1519"/>
+        <source>%1 is sharing a Wi-Fi network</source>
+        <translation>%1 teilt ein WLAN-Netzwerk</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1528"/>
+        <source>Enter the name, and a password of 8 to 63 letters, digits or signs.</source>
+        <translation>Gib den Namen ein und ein Passwort aus 8 bis 63 Buchstaben (ohne Umlaute), Ziffern oder Zeichen.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1541"/>
+        <source>The password wasn&apos;t sent.</source>
+        <translation>Das Passwort wurde nicht gesendet.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1513"/>
+        <source>%1 couldn&apos;t save it</source>
+        <translation>%1 konnte es nicht speichern</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1545"/>
+        <source>To share %1 with %2</source>
+        <translation>Um %1 mit %2 zu teilen</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1544"/>
+        <source>This PC kept its own %1, which has other security. If the new one is right, remove the old one first.</source>
+        <translation>Dieser PC hat sein eigenes %1 behalten, das anders gesichert ist. Wenn das neue stimmt, entferne zuerst das alte.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1526"/>
+        <source>Couldn&apos;t reach %1. Try again.</source>
+        <translation>%1 konnte nicht erreicht werden. Versuche es noch einmal.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1538"/>
+        <source>Saved %1, but couldn&apos;t join it: it&apos;s out of reach, or the password is wrong.</source>
+        <translation>%1 ist gespeichert, aber die Verbindung klappt nicht: Es ist außer Reichweite, oder das Passwort ist falsch.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1512"/>
+        <source>%1 can&apos;t take a network now. Try again later.</source>
+        <translation>%1 kann gerade kein Netzwerk annehmen. Versuche es später noch einmal.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1521"/>
+        <source>%1 isn&apos;t connected.</source>
+        <translation>%1 ist nicht verbunden.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1511"/>
+        <source>%1 already has %2</source>
+        <translation>%1 hat %2 schon</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1516"/>
+        <source>%1 has %2 now</source>
+        <translation>%1 hat jetzt %2</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1527"/>
+        <source>Couldn&apos;t read the password. Type it instead.</source>
+        <translation>Das Passwort konnte nicht gelesen werden. Gib es stattdessen ein.</translation>
+    </message>
+</context>
+<context>
+    <name>WifiShareSheet</name>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="122"/>
+        <source>Network name</source>
+        <translation>Netzwerkname</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="156"/>
+        <source>Show</source>
+        <translation>Anzeigen</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="100"/>
+        <location filename="../qml/components/WifiShareSheet.qml" line="184"/>
+        <source>Share</source>
+        <translation>Teilen</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="197"/>
+        <source>Cancel</source>
+        <translation>Abbrechen</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="191"/>
+        <source>Another network</source>
+        <translation>Anderes Netzwerk</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="19"/>
+        <source>%1 gets its name and password, and keeps them even if you unpair it.</source>
+        <translation>%1 bekommt Name und Passwort und behält sie, auch wenn du es entkoppelst.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="58"/>
+        <source>Share %1 with %2?</source>
+        <translation>%1 mit %2 teilen?</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="145"/>
+        <source>Password</source>
+        <translation>Passwort</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="74"/>
+        <source>The password is sent once someone says yes there.</source>
+        <translation>Das Passwort wird gesendet, sobald dort jemand zustimmt.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="56"/>
+        <source>Share which network?</source>
+        <translation>Welches Netzwerk teilen?</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="101"/>
+        <source>Share %1</source>
+        <translation>%1 teilen</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="59"/>
+        <source>Answer on %1</source>
+        <translation>Antworte auf %1</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="157"/>
+        <source>Show the password</source>
+        <translation>Passwort anzeigen</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="197"/>
+        <source>Done</source>
+        <translation>Fertig</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="57"/>
+        <source>Type the network</source>
+        <translation>Netzwerk eingeben</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="156"/>
+        <source>Hide</source>
+        <translation>Ausblenden</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="157"/>
+        <source>Hide the password</source>
+        <translation>Passwort ausblenden</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="73"/>
+        <source>Windows asks you first. NectarLink reads only this password.</source>
+        <translation>Windows fragt dich zuerst. NectarLink liest nur dieses Passwort.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="70"/>
+        <source>%1 doesn&apos;t see this list.</source>
+        <translation>%1 sieht diese Liste nicht.</translation>
     </message>
 </context>
 <context>

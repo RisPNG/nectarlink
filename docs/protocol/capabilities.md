@@ -39,12 +39,14 @@ rest on a server.
 | `notify.hide` | Keeps the notifications of apps a PC hides, after `notify.hide` ([notifications](notifications.md)) | app update |
 | `chat.messages` | Takes notes in the chat between two devices ([chat](chat.md)) | app update |
 | `diag.report` | Answers `diag.ask` with its part of a problem report; shares its log only when its user taps Share ([problem reports](diag.md)) | app update |
+| `wifi.join` | Shows its user a Wi-Fi network the other device sends, and adds it when they agree ([Wi-Fi](wifi.md)) | app update (0.1.8) |
 | `link.rest` | Lets an idle link rest while a phone's screen is off ([protocol §7.1.1](v0.md#711-a-link-that-rests)) | app update (0.1.8) |
 | `diag.link` | Answers link test streams (`sink` and `source`, [problem reports](diag.md) §4) | app update (0.1.7) |
 | `notify.posted.same_pictures` | Takes `notify.posted.same_pictures`: keeps a notification's picture and avatars across its updates, so they needn't be sent again ([notifications](notifications.md)) | app update (0.1.7) |
 | `mirror.volume` | Keeps the phone's sound on the PC at its own volume and shares it both ways: the PC's slider, and the phone's volume keys while its sound plays on the PC (`mirror.volume`, [mirroring](mirror.md)) | phone: Android 10+ or Elevated · desktop: app update |
 | `mirror.pointer` | Phone: takes the PC's mouse over the edge of the PC's screen, with a pointer of its own. PC: takes another PC's mouse the same way (`pointer.*`, [mirroring](mirror.md)) | phone: Elevated · desktop: app update (Windows, Linux) |
 | `mirror.pointer.edges` | Takes the PC's mouse at its top and bottom edge too, for a PC that has it above or below ([mirroring](mirror.md) §4.1) | app update; offered with `mirror.pointer` |
+| `mirror.pointer.motion` | Takes the moves of the PC's mouse as totals, in datagrams, so a lost packet holds up nothing ([mirroring](mirror.md) §4.1.1) | app update; offered with `mirror.pointer` |
 | `proximity` | Sends (phone) or follows (PC) whether the phone is near the PC ([proximity](proximity.md)) | app update |
 | `mirror.app_profiles` | Distinguishes apps in the phone's secondary Android profiles (`user_id`, `profile_kind`, and `app_user`, [mirroring](mirror.md)) | app update (phone also needs Elevated `mirror.virtual_display`) |
 | `camera.screen` | Offered by PCs: feeds a phone's screen mirroring stream into the PC's virtual webcam ([webcam](webcam.md) §4). Phones don't offer it | PC app update (the phone needs only `mirror.capture`) |
@@ -178,6 +180,7 @@ rest on a server.
 | `input.inject` | Accepts pointer, keyboard and presentation input ([remote input](remote.md)). A phone or tablet offers it with Elevated, for another phone's touchpad and keyboard (pointer, buttons, wheel, keys and text, no presentation or controller) | app update |
 | `input.gamepad` | Plugs in a game controller for a phone's Gamepad ([remote input](remote.md) §3.1) | app update |
 | `input.gestures` | Does touchpad gestures from the phone: pinch, three and four fingers ([remote input](remote.md) §3.2) | app update |
+| `input.hold` | Keeps keys and mouse buttons down for a phone, and takes Insert, Print Screen, the volume and media keys and signs ([remote input](remote.md) §3.5) | app update; Windows, Linux where key codes can be sent; offered with `input.inject` |
 | `input.magnifier` | Zooms its screen with its magnifier from the phone ([remote input](remote.md) §3.3) | app update |
 | `input.positions` | Types a key by where it is on the keyboard, so another PC's typing follows this one's own keyboard language ([remote input](remote.md) §3.4) | app update; Windows, Linux; offered with `input.inject` |
 | `mirror.pen` | Takes the stylus of a phone viewing its screen as its pen tablet ([mirroring](mirror.md) §4.2); Windows, Linux | app update; offered with `input.inject` (and uinput on Linux) |

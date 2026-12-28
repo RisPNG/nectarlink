@@ -171,6 +171,8 @@ pub(super) async fn datagrams(session: &Arc<Session>, shared: &Weak<Shared>) {
                     }
                 } else if bytes.first() == Some(&nectarlink_protocol::pen::DATAGRAM_TAG) {
                     crate::pen::handle_datagram(&shared, session, &bytes);
+                } else if bytes.first() == Some(&nectarlink_protocol::pointer::DATAGRAM_TAG) {
+                    crate::pointer::handle_datagram(session, &bytes);
                 } else {
                     crate::remote::handle_datagram(&shared, session.peer, &bytes);
                 }
@@ -188,13 +190,14 @@ pub(super) async fn datagrams(session: &Arc<Session>, shared: &Weak<Shared>) {
 const REACHABLE_WITHIN: Duration = Duration::from_millis(2000);
 
 /// After a network change: closes `session` if this network no longer allows
-/// it, and with `check_reachable`, if it doesn't answer a ping within
-/// [`REACHABLE_WITHIN`] and has gone quiet. A change that only added addresses
-/// passes `false` (#1418).
+/// it, or if it's gone. Once an address went away, it has [`REACHABLE_WITHIN`]
+/// to answer. With the same ones as before there's no reason to think it's
+/// gone, and right after a wake its first answer can take longer: then it has
+/// as long as at any heartbeat. One that only added addresses isn't asked (#1418).
 pub(crate) async fn probe_after_network_change(
     shared: &Arc<Shared>,
     session: &Arc<Session>,
-    check_reachable: bool,
+    change: NetworkChange,
 ) {
     if !session.is_alive() {
         return;
@@ -213,7 +216,11 @@ pub(crate) async fn probe_after_network_change(
     // and the answer can be queued behind a larger message. The probe closed
     // a working link each time either device saw a network event, so the
     // heartbeat, which allows for a slow link, watches it instead (#1220).
-    if !check_reachable || session.on_bluetooth() {
+    if change == NetworkChange::Added || session.on_bluetooth() {
+        return;
+    }
+    if change == NetworkChange::Same {
+        probe(session, &Arc::downgrade(shared), Instant::now()).await;
         return;
     }
     let probe_start = Instant::now();

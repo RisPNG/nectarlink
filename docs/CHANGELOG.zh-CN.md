@@ -15,6 +15,20 @@ missing.
 
 ### New
 
+- Hold keys down on your PC from the phone
+  在手机上按住电脑的按键
+- See how far an adb command is
+  可以查看 adb 命令的进度
+- Your phone's battery and what's playing in your own desktop panel
+  在你自己的桌面面板中显示手机电量和正在播放的内容
+- Elevated can stay on when the Wi-Fi drops
+  Wi-Fi 断开时，Elevated 可以保持开启
+- Start with an empty history
+  每次启动时清空历史记录
+- Make Control PC your own
+  自定义“控制电脑”
+- Share a Wi-Fi network between your phone and PC
+  在手机和电脑之间共享 Wi-Fi 网络
 - Encrypt this PC's key with your keyring on Linux
   在 Linux 上，可用你的密钥环加密这台电脑的密钥
 - See another PC's screen on this one
@@ -180,6 +194,16 @@ missing.
 
 ### Changed
 
+- nectarlink storage put no longer replaces a file on the phone
+  nectarlink storage put 默认不再替换手机上的文件
+- The phone's keyboard no longer flashes when you click a text field with the PC's mouse
+  用电脑鼠标点击手机上的文本框时，手机键盘不再闪现
+- Search in Settings finds what you mean
+  设置中的搜索更懂你的意思
+- The Command palette (Ctrl+K) finds settings and Chat
+  命令面板 (Ctrl+K) 可以查找设置和聊天
+- The phone's gamepad is redesigned
+  手机手柄界面全新设计
 - Setting up unlock with the phone on Windows says which password it needs
   设置手机解锁 Windows 时，会说明需要哪个密码
 - The apps no longer name the folders of the machine that built them
@@ -267,10 +291,38 @@ missing.
 
 ### Fixed
 
+- A file changed on the phone isn't lost when you save it on Linux or a Mac
+  在 Linux 或 Mac 上保存文件时，不再覆盖手机上的改动
+- Synced files and downloads go on after a dropped connection
+  连接中断后，同步的文件和下载会从中断处继续
+- Turning the phone's screen on no longer drops a connection that only needs a moment to wake up
+  点亮手机屏幕时，不再断开只需片刻唤醒的连接
+- With its screen off, your phone finds its PC again sooner
+  手机熄屏时，能更快重新连上短暂出现过的电脑
+- When a file can't be read while it's sent, the app says so in your language
+  发送中的文件无法读取时，会以你的语言提示
+- The mouse moves more smoothly on a Mac beside your PC
+  鼠标在电脑旁边的 Mac 上移动更流畅
+- Elevated no longer restarts when Wireless debugging goes off while USB debugging is on
+  USB 调试开启时，关闭无线调试不再导致 Elevated 重启
+- On macOS 27, NectarLink leads you to the right permission
+  在 macOS 27 上，会引导你前往正确的鼠标和键盘权限
 - A VPN or proxy in TUN mode, such as Clash, no longer interrupts the PC's sound on the phone
   开启 Clash 等软件的 TUN 模式时，电脑声音在手机上播放不再中断
+- Tecno, Infinix and itel phones stay connected with the screen off
+  Tecno、Infinix 和 itel 手机熄屏后也能保持连接
+- Typing from the PC works on vivo and iQOO phones
+  在 vivo 和 iQOO 手机上，可以正常从电脑输入文字
+- The PC no longer shows the wrong wallpaper for a phone
+  电脑不再为手机显示错误的壁纸
+- The PC says why Enter doesn't send
+  按 Enter 无法发送时，电脑会说明原因
+- Appearance's icon in Settings looks like the others
+  设置中的“外观”图标与其他图标一致
 - Files over a USB cable go faster
   通过 USB 线传输文件更快，减少了丢包
+- The phone says all of what a PC may do with its files
+  电脑请求访问手机文件时，会说明它还可以上传、重命名和删除文件
 - Dropping a file with Shift held never moves it
   按住 Shift 拖入文件时始终为复制，不会移走原文件
 - A file that's gone before the Shelf sends it says so
@@ -933,3 +985,13 @@ missing.
   手机设置向导停在配对步骤时，熄屏后不再继续搜索电脑，更省电
 - On a Mac, setup, the features guide and the phone's files name the Mac's keys
   在 Mac 上，设置向导、功能指南和手机文件页会显示 Mac 的按键（⌘K，而不是 Ctrl+K）
+- The phone's gamepad presses the right X and Y in games on Linux
+  修复手机手柄在 Linux 游戏中 X 与 Y 颠倒的问题
+- The phone's gamepad does what your thumbs mean
+  手机手柄更准确地识别拇指操作，减少误触
+- The phone's gamepad says why it doesn't play
+  手机手柄无法使用时会说明原因
+- A controller attached to the phone lets go of its sticks
+  切到其他窗口时，手机所接手柄的摇杆会自动松开
+- Several phones as gamepads don't disturb each other
+  多部手机同时用作手柄时不再互相干扰

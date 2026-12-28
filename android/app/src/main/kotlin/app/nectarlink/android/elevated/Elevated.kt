@@ -19,6 +19,7 @@ import app.nectarlink.android.BuildConfig
 import app.nectarlink.android.banking.AssistOnDemand
 import app.nectarlink.android.banking.BankingPause
 import app.nectarlink.android.calls.CallCompanion
+import app.nectarlink.android.core.BackgroundAccess
 import app.nectarlink.android.core.PhoneDisplay
 import app.nectarlink.android.core.ReconnectPolicy
 import app.nectarlink.android.notifications.NotificationListener
@@ -132,6 +133,8 @@ object Elevated {
     private const val GAVE = "gave"
     /** How long the helper may take over one command that turning Elevated off gives back. */
     private const val GIVE_BACK_MS = 5_000L
+    /** And for USB debugging off, which may end the helper before it answers. */
+    private const val USB_DEBUGGING_OFF_MS = 2_000L
     /** How long after the helper starts the compile waits, so Android has recorded which code starting up uses. */
     private const val COMPILE_AFTER_MS = 2 * 60_000L
 
@@ -428,7 +431,9 @@ object Elevated {
     //
     // Wireless debugging turns itself off when Wi-Fi drops or changes, and
     // comes back (NectarLink turns it on, or the user does) a moment after
-    // the new network is up. A single attempt on the network change is
+    // the new network is up. The helper runs on through that with USB debugging
+    // on; without it Android stops adbd, and everything adbd started. Then
+    // it has to start again. A single attempt on the network change is
     // usually too early, so Elevated retries with a backoff while the phone
     // is on Wi-Fi, and starts right away when wireless debugging turns on.
 
@@ -846,6 +851,9 @@ object Elevated {
             val expectedMethod = expectedKeptMethod()
             if (keptHelper() != null && keptMethod() != expectedMethod) dropKeptHelperLocked()
             _state.value = State.Starting
+            // One that still runs comes before any start, also with a cable in: a helper the PC
+            // starts ends with the cable, and away from Wi-Fi nothing could follow it (#1791).
+            if (expectedMethod != null && reconnectToKeptHelperLocked(expectedMethod)) return@withLock true
             // A cable to a PC comes before Wireless debugging, and for a while after a
             // helper the PC started ended, Wireless debugging isn't tried at all (#1272).
             val paths = ElevatedPaths.order(
@@ -886,7 +894,6 @@ object Elevated {
      * why; null when Wireless debugging isn't reachable.
      */
     private suspend fun startOverWirelessDebuggingLocked(): Boolean? {
-        if (reconnectToKeptHelperLocked(METHOD_WIRELESS)) return true
         turnOnWirelessDebugging()
         // A connection from before is stale once the helper stopped
         // (wireless debugging went off with the old network): start fresh.
@@ -1072,7 +1079,7 @@ object Elevated {
             return false
         }
         return runCatching {
-            connectSocketLocked(kept.port, kept.token, if (expectedMethod == METHOD_ROOT) Backend.Root else Backend.Shizuku)
+            connectSocketLocked(kept.port, kept.token, if (expectedMethod == METHOD_ROOT) Backend.Root else Backend.Shizuku, kept = true)
             Log.i(TAG, "back on the helper kept running ($expectedMethod)")
             true
         }.getOrElse {
@@ -1195,6 +1202,21 @@ object Elevated {
     }
 
     /**
+     * Turns USB debugging on or off, as the user asked: with it on, Android keeps adbd, and the
+     * helper it started, when the Wi-Fi drops (#1791). Turning Elevated off turns it off again
+     * when it was turned on here ([giveBack]). False when NectarLink may not write it.
+     */
+    fun setUsbDebugging(on: Boolean): Boolean {
+        val written = runCatching {
+            Settings.Global.putInt(context.contentResolver, Settings.Global.ADB_ENABLED, if (on) 1 else 0)
+        }.onFailure { Log.i(TAG, "can't change USB debugging", it) }.getOrDefault(false)
+        if (written) {
+            if (on) noteGiven(listOf(GiveBack.Shared.UsbDebugging)) else forgetGiven(GiveBack.Shared.UsbDebugging)
+        }
+        return written
+    }
+
+    /**
      * Whether the Elevated helper brings NectarLink back if the phone closes it
      * in the background (#1165). On by default once Elevated is set up: it does
      * nothing while the app runs normally, backs off up to a cap, and never
@@ -1219,17 +1241,29 @@ object Elevated {
         syncWatchdog()
     }
 
-    /** Tells the running helper whether to watch and restart the app if its connection drops (#1165). */
+    /**
+     * Tells the running helper whether to watch and restart the app if its connection drops
+     * (#1165), and whether to keep it unfrozen (#1784).
+     */
     fun syncWatchdog() {
         val writer = input ?: return
         if (!::context.isInitialized) return
         send(writer, "${InputServer.WATCHDOG} ${if (watchdogArmedForHelper()) 1 else 0}")
+        syncUnfrozen(writer)
     }
 
-    /** Immediately tells the running helper not to restart the app (called at the start of Quit). */
+    /** Asks the helper to keep this process unfrozen, on phones that need it ([KeepUnfrozen]). */
+    private fun syncUnfrozen(writer: Writer) {
+        if (!KeepUnfrozen.phoneNeedsIt(BackgroundAccess.detectOem(), Build.VERSION.SDK_INT)) return
+        val wanted = mainUser && staysConnected(settingEnabled = true)
+        send(writer, InputServer.stayAwakeLine(if (wanted) android.os.Process.myPid() else 0))
+    }
+
+    /** Immediately tells the running helper not to restart the app, nor keep it unfrozen (called at the start of Quit). */
     fun disarmWatchdog() {
         val writer = input ?: return
         send(writer, "${InputServer.WATCHDOG} 0")
+        send(writer, InputServer.stayAwakeLine(0))
     }
 
     /**
@@ -1238,8 +1272,11 @@ object Elevated {
      */
     private val mainUser: Boolean get() = android.os.Process.myUid() / PER_USER_RANGE == 0
 
-    private fun watchdogArmedForHelper(): Boolean = !usbHelper && mainUser && AppWatchdog.shouldArm(
-        settingEnabled = watchdogEnabled(),
+    private fun watchdogArmedForHelper(): Boolean = !usbHelper && mainUser && staysConnected(watchdogEnabled())
+
+    /** Whether NectarLink is meant to stay connected in the background, and [settingEnabled]. */
+    private fun staysConnected(settingEnabled: Boolean): Boolean = AppWatchdog.shouldArm(
+        settingEnabled = settingEnabled,
         backgroundServiceEnabled = app.nectarlink.android.ui.Preferences.isBackgroundServiceEnabled(context),
         usbOnly = app.nectarlink.android.ui.Preferences.isUsbOnlyEnabled(context),
         appQuit = app.nectarlink.android.ui.Preferences.isAppQuit(context),
@@ -1383,6 +1420,12 @@ object Elevated {
         prefs().edit { putStringSet(GAVE, noted + given.map { it.key }) }
     }
 
+    /** [given] is no longer Elevated's to give back. */
+    private fun forgetGiven(given: GiveBack.Shared) {
+        val noted = prefs().getStringSet(GAVE, null).orEmpty()
+        if (given.key in noted) prefs().edit { putStringSet(GAVE, noted - given.key) }
+    }
+
     /**
      * Gives back, through the running helper, what Elevated granted NectarLink
      * ([GiveBack.commands]): the user turned Elevated off. Each command waits for the
@@ -1398,7 +1441,12 @@ object Elevated {
                 if (!ackedWriteTo(writer, GIVE_BACK_MS) { seq -> "CW $seq $cmd" }) Log.i(TAG, "giving back didn't work: $cmd")
             }
             // The helper went away on the way: what's noted stays noted.
-            input === writer
+            val gaveBack = input === writer
+            // After everything else: Android may end the helper with it, before it answers.
+            if (gaveBack && GiveBack.Shared.UsbDebugging.key in given) {
+                ackedWriteTo(writer, USB_DEBUGGING_OFF_MS) { seq -> "CW $seq ${GiveBack.USB_DEBUGGING_OFF}" }
+            }
+            gaveBack
         }
     }
 
@@ -1421,24 +1469,31 @@ object Elevated {
         check(first.startsWith("ready ") && port != null) { "the helper said ${first.ifEmpty { "nothing" }}" }
         connectSocketLocked(port, token, Backend.WirelessDebugging)
         keepHelper(ShizukuShellRules.KeptHelper(ShizukuShellRules.serviceVersion(context), port, token), METHOD_WIRELESS)
-        // Watches the helper: when its shell ends, Elevated stops.
+        // This connection to adbd ends when Wireless debugging goes off, which Android does each
+        // time the Wi-Fi drops or changes. That isn't the helper ending (#1791): it goes on while
+        // USB debugging keeps adbd running, and otherwise Android ends both. Its own connection
+        // says which ([connectSocketLocked]).
         Thread {
             runCatching { output.lineSequence().forEach { line -> Log.d(TAG, "helper: $line") } }
-            if (shell === stream) {
-                input = null
-                helper = null
-                runCatching { socket?.close() }
-                helperEnded()
-                if (_state.value is State.Running) _state.value = idleState()
-                notifyChange()
-                scheduleRetry()
+            scope.launch {
+                val ended = lock.withLock {
+                    (shell === stream).also { if (it) { shell = null; discardConnection() } }
+                }
+                if (ended) {
+                    Log.i(TAG, "the connection to Wireless debugging ended")
+                    checkHelper()
+                }
             }
         }.start()
     }
 
-    /** Connects to the helper listening on [port], started the way [backend] says (over USB: by a PC). */
-    private fun connectSocketLocked(port: Int, token: String, backend: Backend) {
-        val local = HelperProof.open(port, token, "H", PROOF_MS)
+    /**
+     * Connects to the helper listening on [port], started the way [backend] says (over USB: by a PC);
+     * [kept] when it ran before and may be the only one to be had ([HelperProof.reach]).
+     */
+    private fun connectSocketLocked(port: Int, token: String, backend: Backend, kept: Boolean = false) {
+        val open = { HelperProof.open(port, token, "H", PROOF_MS) }
+        val local = if (kept) HelperProof.reach(open = open) else open()
         usbHelper = backend == Backend.UsbDebugging
         rootActive = backend == Backend.Root
         shizukuActive = backend == Backend.Shizuku
@@ -1455,6 +1510,7 @@ object Elevated {
         if (screenOffRequested) send(writer, "P 0")
         send(writer, "W ${if (clipboardWatchWanted) 1 else 0}")
         send(writer, "${InputServer.WATCHDOG} ${if (watchdogArmedForHelper()) 1 else 0}")
+        syncUnfrozen(writer)
         giveBackSecureSettingsIfUnneeded()
         compileIfUpdated()
         checkCallAudio()
@@ -1749,6 +1805,10 @@ object Elevated {
         cancelRetry()
         val gaveBack = giveBack()
         stop()
+        // Without the helper NectarLink still has the permission to do this one itself.
+        if (!gaveBack && GiveBack.Shared.UsbDebugging.key in prefs().getStringSet(GAVE, null).orEmpty()) {
+            setUsbDebugging(false)
+        }
         prefs().edit {
             putBoolean(PAIRED, false)
             putBoolean(ROOT, false)

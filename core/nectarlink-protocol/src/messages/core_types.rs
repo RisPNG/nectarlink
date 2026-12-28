@@ -153,6 +153,10 @@ pub mod types {
     pub const MIRROR_MOUSE: &str = "mirror.mouse";
     pub const POINTER_ENTER: &str = "pointer.enter";
     pub const POINTER_MOVE: &str = "pointer.move";
+    /// The mouse's moves as totals (`crate::pointer`): a `PointerMotion`, where a
+    /// datagram won't do, and a `PointerAct` for a button or the wheel.
+    pub const POINTER_MOTION: &str = "pointer.motion";
+    pub const POINTER_ACT: &str = "pointer.act";
     pub const POINTER_WHERE: &str = "pointer.where";
     pub const POINTER_LEAVE: &str = "pointer.leave";
     pub const REMOTE_CHECK: &str = "remote.check";
@@ -207,6 +211,16 @@ pub mod types {
     pub const FILES_CANCEL: &str = "files.cancel";
     pub const FILES_PAUSED: &str = "files.paused";
     pub const WAKE_RELAY: &str = "wake.relay";
+    /// One Wi-Fi network for the other device, without its password (docs/protocol/wifi.md).
+    /// Sent only to a device offering `wifi.join`.
+    pub const WIFI_OFFER: &str = "wifi.offer";
+    /// The password of a network offered to this device, once its user agreed; answered with
+    /// the same type.
+    pub const WIFI_KEY: &str = "wifi.key";
+    /// What became of an offered network; not answered.
+    pub const WIFI_RESULT: &str = "wifi.result";
+    /// The offer is taken back; not answered.
+    pub const WIFI_CANCEL: &str = "wifi.cancel";
     pub const AUDIO_PCM: &str = "audio.pcm";
     /// Asks a phone to send its home-screen wallpaper now and again whenever
     /// it changes, or to stop (`docs/protocol/wallpaper.md`). Sent only to a

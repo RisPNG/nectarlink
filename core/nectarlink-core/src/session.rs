@@ -24,7 +24,7 @@ use crate::{
     Error, Result,
     error::Side,
     events::{ConnectionPath, LinkState, NodeEvent},
-    node::Shared,
+    node::{NetworkChange, Shared},
 };
 
 #[path = "wake.rs"]
@@ -169,11 +169,16 @@ pub(crate) struct Session {
     /// Phone side: this phone holds its notifications for this PC while it's
     /// away from it (`crate::proximity`), apart from the PC's own hold.
     proximity_held: std::sync::atomic::AtomicBool,
+    /// This PC's mouse on that device, and that PC's on this one.
+    pub(crate) pointer_out: crate::pointer::Outgoing,
+    pub(crate) pointer_in: Mutex<Option<Arc<crate::pointer::Incoming>>>,
     /// What the control stream carried, by message type ([`crate::traffic`]).
     pub(crate) traffic: crate::traffic::Traffic,
     /// Lets the session's task run ([`Session::start`]).
     registered: tokio::sync::Notify,
     pub(crate) cancel: CancellationToken,
+    /// What this device said it holds on the peer ([`crate::remote::hold`]).
+    pub(crate) hold: crate::remote::HoldSent,
     /// This side closed it because the connection had gone ([`Session::was_cut`]).
     lost: AtomicBool,
     /// Tests only (`test-support`): the first code and reason this side closed
@@ -295,9 +300,12 @@ impl Session {
             sent_art: Default::default(),
             notifications_held: Default::default(),
             proximity_held: Default::default(),
+            pointer_out: Default::default(),
+            pointer_in: Default::default(),
             traffic: Default::default(),
             registered: tokio::sync::Notify::new(),
             cancel: shared.cancel.child_token(),
+            hold: Default::default(),
             lost: AtomicBool::new(false),
             #[cfg(feature = "test-support")]
             closed_with: Mutex::new(None),
@@ -702,6 +710,46 @@ impl Session {
         }
         let sent = pending.finish();
         (result, sent)
+    }
+
+    /// Queues a request without waiting for room, and gives what waits for its answer.
+    /// Requests asked like this go out in the order of the calls, each without waiting
+    /// for the one before to be answered. A full outbox is [`Error::Timeout`].
+    pub(crate) fn ask(
+        self: &Arc<Self>,
+        env: Envelope,
+        timeout: Duration,
+    ) -> Result<impl Future<Output = Result<Envelope>> + Send + 'static> {
+        if self.on_bluetooth() && !crate::bluetooth::allows(&env.t) {
+            return Err(Error::Unsupported);
+        }
+        let asked_at = Instant::now();
+        let id = self.next_id.fetch_add(1, Ordering::Relaxed);
+        let (tx, rx) = oneshot::channel();
+        self.pending
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(id, Waiter { reply: tx, taken: Default::default() });
+        if let Err(error) = self.outbox.try_send(env.with_id(id)) {
+            self.pending.lock().unwrap_or_else(|e| e.into_inner()).remove(&id);
+            return Err(match error {
+                mpsc::error::TrySendError::Full(_) => Error::Timeout,
+                mpsc::error::TrySendError::Closed(_) => Error::Offline,
+            });
+        }
+        let session = self.clone();
+        Ok(async move {
+            match tokio::time::timeout(timeout, rx).await {
+                Ok(answer) => answer.map_err(|_| Error::Offline),
+                Err(_) => {
+                    session.pending.lock().unwrap_or_else(|e| e.into_inner()).remove(&id);
+                    if !session.rx_since(asked_at) {
+                        session.unanswered.fetch_add(1, Ordering::Relaxed);
+                    }
+                    Err(Error::Timeout)
+                }
+            }
+        })
     }
 
     /// The writer is about to write request `id`: marks it as gone out, or

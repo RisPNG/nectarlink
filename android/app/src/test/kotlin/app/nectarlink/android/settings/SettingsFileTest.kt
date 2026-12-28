@@ -9,6 +9,12 @@ import app.nectarlink.android.core.CoreState
 import app.nectarlink.android.core.Device
 import app.nectarlink.android.ui.home.HomeDeviceKind
 import app.nectarlink.android.ui.home.HomeLayoutRules
+import app.nectarlink.android.ui.remote.pages.Act
+import app.nectarlink.android.ui.remote.pages.ButtonRow
+import app.nectarlink.android.ui.remote.pages.PageButton
+import app.nectarlink.android.ui.remote.pages.PageKinds
+import app.nectarlink.android.ui.remote.pages.PagesJson
+import app.nectarlink.android.ui.remote.pages.PagesStore
 import app.nectarlink.android.ui.settings.SettingRow
 import app.nectarlink.core.DeviceKind
 import app.nectarlink.core.Link
@@ -83,7 +89,7 @@ class SettingsFileTest {
         }
         // What a new PC may do is only ever narrowed.
         val newPc = CopiedSettings.all.filter { it.key.startsWith("newPc.") }
-        assertEquals(14, newPc.size)
+        assertEquals(15, newPc.size)
         for (setting in newPc) {
             val open = setting.never as Boolean
             assertEquals("the app's own start is the open side", open, setting.default)
@@ -163,6 +169,7 @@ class SettingsFileTest {
             SettingRow.DEV_MIC to "newPc.mic",
             SettingRow.DEV_LINKS to "newPc.links",
             SettingRow.DEV_CLIP_ACCEPT to "newPc.clipboard_receive",
+            SettingRow.DEV_WIFI to "newPc.wifi_share",
             SettingRow.DEV_CLIP_SHARE to "newPc.clipboard_share",
             SettingRow.DEV_MIRROR_ASK to "newPc.ask_for_screen",
         )
@@ -175,7 +182,7 @@ class SettingsFileTest {
             ),
             "Elevated and Assist: set up on each phone, and they control it" to listOf(
                 SettingRow.POWER_LEVEL, SettingRow.POWER_ASSIST, SettingRow.POWER_ELEVATED, SettingRow.KEEP_LISTED, SettingRow.ON_DEMAND,
-                SettingRow.AUTO_WIRELESS, SettingRow.WATCHDOG, SettingRow.CLIP_BACKGROUND, SettingRow.CLIP_STARTUP,
+                SettingRow.AUTO_WIRELESS, SettingRow.STAY_WITHOUT_WIFI, SettingRow.WATCHDOG, SettingRow.CLIP_BACKGROUND, SettingRow.CLIP_STARTUP,
             ),
             "the apps on that phone" to listOf(SettingRow.BANKING, SettingRow.BANKING_CHOOSE, SettingRow.BANKING_SERVICES, SettingRow.RECEIVED_FOLDER),
             "files and folders of that phone" to listOf(SettingRow.FOLDERS, SettingRow.SAVE_FOLDER, SettingRow.RING_SOUND),
@@ -189,12 +196,12 @@ class SettingsFileTest {
             ),
             "histories, caches and tasks" to listOf(
                 SettingRow.NOTIFICATION_HISTORY, SettingRow.DESK_TASKS, SettingRow.MESSAGE_CACHE, SettingRow.PHOTO_CACHE,
-                SettingRow.RECEIVED_HISTORY, SettingRow.CLEAR_EVERYTHING,
+                SettingRow.RECEIVED_HISTORY, SettingRow.START_EMPTY, SettingRow.CLEAR_EVERYTHING,
             ),
             "a button, page or link, not a setting" to listOf(
                 SettingRow.STYLUS, SettingRow.RESET_HOME, SettingRow.EXPORT_SETTINGS, SettingRow.IMPORT_SETTINGS, SettingRow.PRIVACY_POLICY,
                 SettingRow.REPORT, SettingRow.YOUR_REPORTS, SettingRow.GUIDE, SettingRow.WALKTHROUGH, SettingRow.UPDATE_CHECK,
-                SettingRow.LICENSES,
+                SettingRow.LICENSES, SettingRow.DEV_WIFI_SHARE,
                 SettingRow.DISCORD, SettingRow.X, SettingRow.GITHUB, SettingRow.SUPPORT, SettingRow.QUIT,
             ),
         ).flatMap { it.second }
@@ -280,6 +287,37 @@ class SettingsFileTest {
         // As the phone already is: nothing to say about it.
         assertTrue(found(file("look.language" to "", "screen.frameRate" to 30), old).notHere.isEmpty())
         assertEquals(mapOf(setting("screen.frameRate") to 60), found(file("screen.frameRate" to 60), old).changes)
+    }
+
+    @Test
+    fun `the Gamepad's options come over, but not a size it doesn't have`() {
+        assertEquals(
+            mapOf(
+                setting("screen.gamepadSize") to 110,
+                setting("screen.gamepadVibration") to false,
+                setting("screen.gamepadTriggersPartway") to true,
+            ),
+            found(file("screen.gamepadSize" to 110, "screen.gamepadVibration" to false, "screen.gamepadTriggersPartway" to true)).changes,
+        )
+        assertTrue(found(file("screen.gamepadSize" to 300, "screen.gamepadVibration" to "no")).changes.isEmpty())
+    }
+
+    @Test
+    fun `Control PC's pages come over with their texts turned off and named`() {
+        val button = PageButton("b1", Act.Typed("Best regards"), name = "Sign")
+        val mine = PageKinds.standard().let { all ->
+            all.copy(pages = all.pages.map { if (it.id == "slides") it.copy(rows = it.rows + ButtonRow(listOf(button))) else it })
+        }
+        val settings = found(file("screen.controlPages" to JSONObject(PagesJson.write(mine))))
+        assertEquals(listOf("Sign"), settings.turnedOff.map { it.name })
+        val pages = checkNotNull(PagesJson.read(settings.changes.getValue(setting("screen.controlPages")) as String))
+        assertEquals(Act.Typed("Best regards", off = true), pages.page("slides")?.rows?.last()?.buttons?.single()?.act)
+        assertEquals(1, found(file("screen.controlPages" to JSONObject().put("format", 2))).unknown)
+        assertTrue(changes("screen.controlPages" to JSONObject(PagesJson.write(PageKinds.standard()))).isEmpty())
+        // From this phone itself, with the text still on here: nothing to change.
+        PagesStore(context).save(mine)
+        val state = CoreState()
+        assertEquals(SettingsFound.Settings(emptyMap()), found(JSONObject(SettingsFile.export(context, state)), now = SettingsNow(context, state)::value))
     }
 
     @Test

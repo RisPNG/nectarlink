@@ -193,6 +193,31 @@
         <source>The adb running on this PC is too old for this page. Update Android&apos;s platform-tools, then restart this PC.</source>
         <translation>adb, работающий на этом ПК, слишком старый для этой страницы. Обновите platform-tools Android и перезагрузите этот ПК.</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="41"/>
+        <source>adb %1 ended with exit code %2</source>
+        <translation>adb %1: завершено с кодом %2</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="40"/>
+        <source>adb %1 didn&apos;t run</source>
+        <translation>adb %1: не выполнено</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="43"/>
+        <source>adb %1 is done</source>
+        <translation>adb %1: готово</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="42"/>
+        <source>adb %1 ended without an exit code</source>
+        <translation>adb %1: завершено без кода выхода</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="26"/>
+        <source>Not all of the output could be saved.</source>
+        <translation>Не удалось сохранить весь вывод.</translation>
+    </message>
 </context>
 <context>
     <name>AdbPage</name>
@@ -320,6 +345,91 @@
         <location filename="../qml/pages/AdbPage.qml" line="65"/>
         <source>Running…</source>
         <translation>Выполняется…</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="118"/>
+        <source>No line has “%1”.</source>
+        <translation>Нет строк с «%1».</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="243"/>
+        <source>Save output as</source>
+        <translation>Сохранить вывод как</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="80"/>
+        <source>Copying to this PC…</source>
+        <translation>Копирование на этот ПК…</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="523"/>
+        <source>Pause output</source>
+        <translation>Приостановить вывод</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="245"/>
+        <source>Text files (*.txt)</source>
+        <translation>Текстовые файлы (*.txt)</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="538"/>
+        <source>Save output to a file…</source>
+        <translation>Сохранить вывод в файл…</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="114"/>
+        <source>The output is paused. The command goes on.</source>
+        <translation>Вывод приостановлен. Команда выполняется дальше.</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="530"/>
+        <source>Show all lines</source>
+        <translation>Показать все строки</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="523"/>
+        <source>Show new output</source>
+        <translation>Показать новый вывод</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="114"/>
+        <source>The output is paused.</source>
+        <translation>Вывод приостановлен.</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="606"/>
+        <source>Show lines with…</source>
+        <translation>Показать строки с…</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="530"/>
+        <source>Filter lines</source>
+        <translation>Фильтровать строки</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="116"/>
+        <source>Saving everything it prints to %1</source>
+        <translation>Весь вывод сохраняется в %1</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="538"/>
+        <source>Stop saving</source>
+        <translation>Прекратить сохранение</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="81"/>
+        <source>Installing…</source>
+        <translation>Установка…</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="79"/>
+        <source>Copying to the phone…</source>
+        <translation>Копирование на телефон…</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="112"/>
+        <source>Still running, nothing printed yet.</source>
+        <translation>Ещё выполняется, пока ничего не выведено.</translation>
     </message>
 </context>
 <context>
@@ -4240,9 +4350,8 @@
 <context>
     <name>CommandPalette</name>
     <message>
-        <location filename="../qml/components/CommandPalette.qml" line="171"/>
         <source>Type a command, contact, or app…</source>
-        <translation>Введите команду, контакт или приложение…</translation>
+        <translation type="vanished">Введите команду, контакт или приложение…</translation>
     </message>
     <message>
         <location filename="../qml/components/CommandPalette.qml" line="172"/>
@@ -5179,6 +5288,31 @@
         <location filename="rust_strings.h" line="382"/>
         <source>To record, start a voice note in NectarLink on %1.</source>
         <translation>Чтобы записать, начните голосовую заметку в NectarLink на %1.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/CommandPalette.qml" line="171"/>
+        <source>Type a command, setting, contact or app…</source>
+        <translation>Введите команду, настройку, контакт или приложение…</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="311"/>
+        <source>Notes and files between your devices</source>
+        <translation>Заметки и файлы между вашими устройствами</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="282"/>
+        <source>Go to Chat</source>
+        <translation>Перейти к чату</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="279"/>
+        <source>Give %1 a network this PC knows</source>
+        <translation>Передать на %1 сеть, которую знает этот ПК</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="366"/>
+        <source>Share a Wi-Fi network</source>
+        <translation>Поделиться сетью Wi-Fi</translation>
     </message>
 </context>
 <context>
@@ -10207,27 +10341,6 @@ What it needs
 - Добавьте там и включите одно или несколько правил.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="705"/>
-        <source>What it does
-Searches actions, contacts, conversations, phone apps, phone controls, clipboard history and pages from the keyboard.
-
-Where to find it
-- Ctrl+K.
-- Commands in the top bar.
-
-What it needs
-- Nothing. It works at any time.</source>
-        <translation>Что делает
-Ищет с клавиатуры действия, контакты, беседы, приложения телефона, элементы управления телефоном, историю буфера обмена и страницы.
-
-Где найти
-- Ctrl+K.
-- «Команды» на верхней панели.
-
-Что нужно
-- Ничего. Работает в любое время.</translation>
-    </message>
-    <message>
         <location filename="rust_strings.h" line="706"/>
         <source>What it does
 Sends files, folders, links, and text between your phone and PC at local network speed. If your phone is offline when you send, the item waits and goes by itself as soon as your phone reconnects.
@@ -10387,6 +10500,27 @@ What it needs
 
 Что нужно
 - Разрешение на камеру на телефоне.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="728"/>
+        <source>What it does
+Searches actions, settings, contacts, conversations, phone apps, phone controls, clipboard history and pages from the keyboard.
+
+Where to find it
+- Ctrl+K.
+- Commands in the top bar.
+
+What it needs
+- Nothing. It works at any time.</source>
+        <translation>Что делает
+Ищет с клавиатуры действия, настройки, контакты, беседы, приложения телефона, элементы управления телефоном, историю буфера обмена и страницы.
+
+Где найти
+- Ctrl+K.
+- «Команды» на верхней панели.
+
+Что нужно
+- Ничего. Работает в любое время.</translation>
     </message>
 </context>
 <context>
@@ -15963,6 +16097,11 @@ What it needs
         <source>The drive is almost full, so the recording stopped.</source>
         <translation>Диск почти заполнен, поэтому запись остановлена.</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="880"/>
+        <source>Enter can&apos;t press Send while Assist is off. On your phone, open NectarLink › Settings › Power and permissions and tap Allow under Assist.</source>
+        <translation>Пока Assist выключен, Enter не может нажать «Отправить». На телефоне откройте NectarLink › Настройки › Доступ и разрешения и нажмите «Разрешить» в пункте «Assist».</translation>
+    </message>
 </context>
 <context>
     <name>MirrorDrag</name>
@@ -16570,6 +16709,11 @@ What it needs
         <location filename="../qml/components/NavItem.qml" line="54"/>
         <source>Alt+Up or Alt+Down moves it.</source>
         <translation>Alt+Стрелка вверх или Alt+Стрелка вниз перемещает кнопку.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/NavItem.qml" line="53"/>
+        <source>%1, running</source>
+        <translation>%1, выполняется</translation>
     </message>
 </context>
 <context>
@@ -21006,6 +21150,11 @@ What it needs
         <source>An update is downloading.</source>
         <translation>Загружается обновление.</translation>
     </message>
+    <message>
+        <location filename="../qml/components/QuitFlow.qml" line="59"/>
+        <source>An adb command is still running on %1.</source>
+        <translation>На %1 ещё выполняется команда adb.</translation>
+    </message>
 </context>
 <context>
     <name>QuitRow</name>
@@ -21537,9 +21686,8 @@ What it needs
 <context>
     <name>Remote</name>
     <message>
-        <location filename="rust_strings.h" line="1103"/>
         <source>Allow NectarLink in Accessibility</source>
-        <translation>Разрешите NectarLink в Универсальном доступе</translation>
+        <translation type="vanished">Разрешите NectarLink в Универсальном доступе</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="1104"/>
@@ -21550,6 +21698,21 @@ What it needs
         <location filename="rust_strings.h" line="1105"/>
         <source>Open System Settings</source>
         <translation>Открыть Системные настройки</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1135"/>
+        <source>Let NectarLink use this Mac&apos;s mouse and keyboard</source>
+        <translation>Разрешите NectarLink использовать мышь и клавиатуру этого Mac</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1134"/>
+        <source>Another device tried to use this Mac&apos;s mouse or keyboard. Turn on NectarLink in System Settings › Privacy &amp; Security › Device Control and Data Access.</source>
+        <translation>Другое устройство пыталось использовать мышь или клавиатуру этого Mac. Включите NectarLink в Системных настройках › Конфиденциальность и безопасность › Device Control and Data Access.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1132"/>
+        <source>Another device tried to use this Mac&apos;s mouse or keyboard. In System Settings › Privacy &amp; Security › System &amp; App Protection Override, add NectarLink with + and choose Override System Protections.</source>
+        <translation>Другое устройство пыталось использовать мышь или клавиатуру этого Mac. В Системных настройках › Конфиденциальность и безопасность › Обход защиты системы и приложений добавьте NectarLink кнопкой + и выберите «Обойти системную защиту».</translation>
     </message>
 </context>
 <context>
@@ -27234,9 +27397,8 @@ What it needs
         <translation>Ярлыки «Сделать фото» и «Сканировать документ» находятся в разделе</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsControlSection.qml" line="59"/>
         <source>Accessibility</source>
-        <translation>Универсальный доступ</translation>
+        <translation type="vanished">Универсальный доступ</translation>
     </message>
     <message>
         <location filename="../qml/components/SettingsControlSection.qml" line="61"/>
@@ -28127,6 +28289,380 @@ What it needs
         <location filename="../qml/components/SettingsConnectionSection.qml" line="119"/>
         <source>No phone is paired over Bluetooth yet. Open Bluetooth settings on the phone, then select Pair over Bluetooth.</source>
         <translation>По Bluetooth ещё не связан ни один телефон. Откройте настройки Bluetooth на телефоне, затем выберите «Связать по Bluetooth».</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsStorageSection.qml" line="33"/>
+        <source>From the next start on, NectarLink deletes this PC&apos;s clipboard history, transfer history, chats, notification history and Timeline whenever it starts, also after a restart or a crash. This can&apos;t be undone. Pinned clips, files and what hasn&apos;t been sent yet stay, and your other devices keep their copies.</source>
+        <translation>Со следующего запуска NectarLink при каждом запуске удаляет историю буфера обмена, историю передач, чаты, историю уведомлений и Timeline этого ПК, в том числе после перезагрузки или сбоя. Это нельзя отменить. Закреплённые клипы, файлы и то, что ещё не отправлено, остаются, а другие ваши устройства сохраняют свои копии.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsStorageSection.qml" line="448"/>
+        <source>Clear this PC&apos;s history each time NectarLink starts.</source>
+        <translation>Очищает историю этого ПК при каждом запуске NectarLink.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsDevicesSection.qml" line="213"/>
+        <source>Share Wi-Fi</source>
+        <translation>Поделиться Wi-Fi</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsStorageSection.qml" line="32"/>
+        <source>Start empty each time?</source>
+        <translation>Начинать каждый раз с пустой историей?</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsStorageSection.qml" line="466"/>
+        <source>Pinned clips, files and what hasn&apos;t been sent yet stay.</source>
+        <translation>Закреплённые клипы, файлы и то, что ещё не отправлено, остаются.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsDevicesSection.qml" line="216"/>
+        <source>One network at a time, either way. You&apos;re asked each time.</source>
+        <translation>По одной сети за раз, в обе стороны. Вас спросят каждый раз.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsStorageSection.qml" line="465"/>
+        <source>What to clear</source>
+        <translation>Что очищать</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsDevicesSection.qml" line="225"/>
+        <source>Share a network</source>
+        <translation>Поделиться сетью</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsDevicesSection.qml" line="232"/>
+        <source>Wi-Fi sharing with %1</source>
+        <translation>Обмен Wi-Fi с %1</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsControlSection.qml" line="65"/>
+        <source>Needed so another PC or phone can move this Mac&apos;s pointer and type here. In System Settings › Privacy &amp; Security › System &amp; App Protection Override, add NectarLink with + and choose Override System Protections.</source>
+        <translation>Нужно, чтобы другой ПК или телефон мог двигать указатель этого Mac и печатать здесь. В Системных настройках › Конфиденциальность и безопасность › Обход защиты системы и приложений добавьте NectarLink кнопкой + и выберите «Обойти системную защиту».</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsStorageSection.qml" line="476"/>
+        <source>Timeline</source>
+        <translation>Timeline</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsControlSection.qml" line="67"/>
+        <source>Needed so another PC or phone can move this Mac&apos;s pointer and type here. Turn on NectarLink in System Settings › Privacy &amp; Security › Device Control and Data Access.</source>
+        <translation>Нужно, чтобы другой ПК или телефон мог двигать указатель этого Mac и печатать здесь. Включите NectarLink в Системных настройках › Конфиденциальность и безопасность › Device Control and Data Access.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsStorageSection.qml" line="35"/>
+        <source>Turn on</source>
+        <translation>Включить</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsControlSection.qml" line="61"/>
+        <source>Mouse and keyboard permission</source>
+        <translation>Разрешение на мышь и клавиатуру</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsDevicesSection.qml" line="226"/>
+        <source>Share a Wi-Fi network with %1</source>
+        <translation>Поделиться сетью Wi-Fi с %1</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsStorageSection.qml" line="474"/>
+        <source>Chats</source>
+        <translation>Чаты</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsStorageSection.qml" line="446"/>
+        <location filename="../qml/components/SettingsStorageSection.qml" line="451"/>
+        <source>Start empty</source>
+        <translation>Начинать с пустой историей</translation>
+    </message>
+</context>
+<context>
+    <name>SettingsSearch</name>
+    <message>
+        <location filename="rust_strings.h" line="1223"/>
+        <source>resolution, bitrate, blurry</source>
+        <translation>Разрешение, битрейт, размыто, мутно</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1188"/>
+        <source>audio, music, speakers, volume</source>
+        <translation>Аудио, музыка, динамики, громкость</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1201"/>
+        <source>disk space, data, delete</source>
+        <translation>Место на диске, данные, удалить</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1195"/>
+        <source>changelog, release notes</source>
+        <translation>Список изменений, обновления, новости версии</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1211"/>
+        <source>louder, volume</source>
+        <translation>Громче, громкость</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1216"/>
+        <source>mouse, keyboard, remote control, touchpad</source>
+        <translation>Мышь, клавиатура, пульт, тачпад, удалённое управление</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1208"/>
+        <source>font size, bigger text, larger</source>
+        <translation>Размер шрифта, крупный шрифт, увеличить текст</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1219"/>
+        <source>pictures, gallery, camera roll</source>
+        <translation>Фотографии, картинки, галерея, снимки</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1200"/>
+        <source>dark mode, light mode, dark theme, night mode</source>
+        <translation>Тёмная тема, тёмный режим, ночной режим, светлая тема</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1220"/>
+        <source>pop-ups, banners, alerts</source>
+        <translation>Всплывающие окна, баннеры, оповещения</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1212"/>
+        <source>mark as read, unread</source>
+        <translation>Отметить прочитанным, непрочитанные</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1199"/>
+        <source>copy and paste</source>
+        <translation>Копировать и вставить, копирование, вставка</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1209"/>
+        <source>hide page, reorder pages, menu</source>
+        <translation>Скрыть страницу, порядок страниц, меню</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1215"/>
+        <source>mobile data, save data</source>
+        <translation>Мобильный интернет, экономия трафика</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1222"/>
+        <source>rename computer, device name</source>
+        <translation>Переименовать компьютер, имя устройства</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1190"/>
+        <source>autostart, startup, boot</source>
+        <translation>Автозапуск, автозагрузка, включение</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1231"/>
+        <source>transfers, share files, downloads</source>
+        <translation>Передача файлов, поделиться файлами, загрузки</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1214"/>
+        <source>mirroring, cast, screen share</source>
+        <translation>Дублирование экрана, трансляция, демонстрация экрана</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1180"/>
+        <source>DND, silent, focus</source>
+        <translation>Не беспокоить, без звука, беззвучный режим, фокусировка</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1184"/>
+        <source>add phone, connect phone, QR code, new device</source>
+        <translation>Добавить телефон, подключить телефон, QR-код, сопряжение</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1185"/>
+        <source>address book, phone book</source>
+        <translation>Адресная книга, телефонная книга</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1182"/>
+        <source>Wi-Fi, internet, firewall, can&apos;t connect</source>
+        <translation>Вайфай, интернет, сеть, брандмауэр, не подключается</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1197"/>
+        <source>clear cache, delete everything, reset</source>
+        <translation>Очистить кеш, удалить всё, сброс</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1198"/>
+        <source>clear cache, free up space</source>
+        <translation>Очистить кеш, освободить место</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1229"/>
+        <source>tethering, mobile hotspot, share internet</source>
+        <translation>Раздача интернета, мобильный хот-спот, режим модема</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1191"/>
+        <source>bug, feedback, not working</source>
+        <translation>Ошибка, баг, отзыв, не работает</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1181"/>
+        <source>Wake-on-LAN, WoL, turn on PC</source>
+        <translation>Wake-on-LAN, WoL, включить компьютер, разбудить</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1206"/>
+        <source>fingerprint, sign in, password</source>
+        <translation>Отпечаток пальца, вход, пароль</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1210"/>
+        <source>hotkeys, keyboard shortcuts, key bindings, automation</source>
+        <translation>Горячие клавиши, сочетания клавиш, автоматизация</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1189"/>
+        <source>automation, routines, when phone leaves</source>
+        <translation>Автоматизация, сценарии, автоматические действия</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1221"/>
+        <source>remote, internet, LTE, 5G</source>
+        <translation>Удалённо, вне дома, интернет, LTE, 5G</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1194"/>
+        <source>cast, scrcpy, phone screen</source>
+        <translation>Дублирование экрана, трансляция экрана, scrcpy</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1204"/>
+        <source>drive, browse phone storage</source>
+        <translation>Диск, память телефона, файлы телефона</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1230"/>
+        <source>touchpad, remote control</source>
+        <translation>Тачпад, пульт, удалённое управление</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1233"/>
+        <source>troubleshoot, firewall, can&apos;t connect, VPN</source>
+        <translation>Устранение неполадок, брандмауэр, не подключается, VPN</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1227"/>
+        <source>skin, style, look</source>
+        <translation>Стиль, оформление, внешний вид</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1234"/>
+        <source>unpair, remove phone, forget device, disconnect</source>
+        <translation>Отвязать, удалить телефон, забыть устройство, отключить</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1213"/>
+        <source>minimize to tray, run in background</source>
+        <translation>Свернуть в трей, работа в фоне, системный трей</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1226"/>
+        <source>share mouse, second screen, Universal Control</source>
+        <translation>Общая мышь, второй экран, Universal Control</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1205"/>
+        <source>export, import, backup, restore, move to another PC</source>
+        <translation>Экспорт, импорт, резервная копия, восстановить, перенести на другой компьютер</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1183"/>
+        <source>accent color, wallpaper color</source>
+        <translation>Акцентный цвет, цвет обоев, цветовая схема</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1224"/>
+        <source>right-click menu, context menu</source>
+        <translation>Правая кнопка мыши, контекстное меню</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1232"/>
+        <source>translation, change language</source>
+        <translation>Перевод, сменить язык, русский</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1193"/>
+        <source>camera upload, sync photos</source>
+        <translation>Загрузка фото, синхронизация фото, копия камеры</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1196"/>
+        <source>charging, low battery, full battery</source>
+        <translation>Зарядка, низкий заряд, полный заряд, аккумулятор</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1202"/>
+        <source>donate, sponsor</source>
+        <translation>Пожертвовать, донат, спонсор</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1217"/>
+        <source>mute, silent, ringtone</source>
+        <translation>Без звука, отключить звук, рингтон</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1228"/>
+        <source>telemetry, analytics, tracking, usage data</source>
+        <translation>Телеметрия, статистика, слежка, данные об использовании</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1207"/>
+        <source>fingerprint, sign in, sleep, Wake-on-LAN</source>
+        <translation>Отпечаток пальца, вход, сон, спящий режим, Wake-on-LAN</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1186"/>
+        <source>animations, effects</source>
+        <translation>Анимация, эффекты, плавность</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1203"/>
+        <source>download folder, save location</source>
+        <translation>Папка загрузок, загрузки, куда сохранять</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1236"/>
+        <source>zoom, scale, bigger, DPI</source>
+        <translation>Масштаб, увеличить, крупнее, DPI</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1218"/>
+        <source>phone as speaker, headphones</source>
+        <translation>Телефон как колонка, наушники</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1192"/>
+        <source>call audio, headset, speakerphone</source>
+        <translation>Звук звонка, гарнитура, громкая связь</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1235"/>
+        <source>webcam, video calls, Zoom, Teams</source>
+        <translation>Веб-камера, видеозвонки, Zoom, Teams</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1187"/>
+        <source>audio delay, latency, stutter</source>
+        <translation>Задержка звука, заикание, отставание</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1225"/>
+        <source>ringtone, find phone</source>
+        <translation>Найти телефон, рингтон, мелодия</translation>
     </message>
 </context>
 <context>
@@ -29199,6 +29735,16 @@ What it needs
         <location filename="rust_strings.h" line="1225"/>
         <source>Please pair your devices again.</source>
         <translation>Свяжите свои устройства заново.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1299"/>
+        <source>You can clear it in Settings, under Storage and privacy.</source>
+        <translation>Её можно очистить в настройках, в разделе «Хранение и конфиденциальность».</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1295"/>
+        <source>Some history couldn&apos;t be cleared</source>
+        <translation>Не удалось очистить часть истории</translation>
     </message>
 </context>
 <context>
@@ -31972,6 +32518,356 @@ What it needs
         <location filename="../qml/components/WhatsNewPanel.qml" line="254"/>
         <source>Release notes on GitHub</source>
         <translation>Заметки о выпуске на GitHub</translation>
+    </message>
+</context>
+<context>
+    <name>WifiOfferSheet</name>
+    <message>
+        <location filename="../qml/components/WifiOfferSheet.qml" line="115"/>
+        <source>Not now</source>
+        <translation>Не сейчас</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiOfferSheet.qml" line="79"/>
+        <source>It&apos;s hidden, so this PC looks for it by name everywhere.</source>
+        <translation>Сеть скрытая, поэтому этот ПК везде ищет её по имени.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiOfferSheet.qml" line="42"/>
+        <source>This PC can&apos;t save it</source>
+        <translation>Этот ПК не может её сохранить</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiOfferSheet.qml" line="67"/>
+        <source>From %1. It has no password, so others nearby may see what you do. This PC won&apos;t join it by itself.</source>
+        <translation>От %1. У неё нет пароля, поэтому люди рядом могут видеть, что вы делаете. Этот ПК не будет подключаться к ней сам.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiOfferSheet.qml" line="102"/>
+        <source>Only save</source>
+        <translation>Только сохранить</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiOfferSheet.qml" line="108"/>
+        <source>Copy and open Wi-Fi settings</source>
+        <translation>Копировать и открыть настройки Wi-Fi</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiOfferSheet.qml" line="43"/>
+        <source>Save this Wi-Fi network?</source>
+        <translation>Сохранить эту сеть Wi-Fi?</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiOfferSheet.qml" line="68"/>
+        <source>From %1. Save it only if you know it: this PC then joins it by itself.</source>
+        <translation>От %1. Сохраняйте, только если знаете её: этот ПК будет подключаться к ней сам.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiOfferSheet.qml" line="65"/>
+        <source>Copy the password, then pick the network in Wi-Fi settings.</source>
+        <translation>Скопируйте пароль, затем выберите сеть в настройках Wi-Fi.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiOfferSheet.qml" line="94"/>
+        <source>Save and join</source>
+        <translation>Сохранить и подключиться</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiOfferSheet.qml" line="42"/>
+        <source>This Mac can&apos;t save it</source>
+        <translation>Этот Mac не может её сохранить</translation>
+    </message>
+</context>
+<context>
+    <name>WifiShare</name>
+    <message>
+        <location filename="rust_strings.h" line="1517"/>
+        <source>%1 is on this PC already.</source>
+        <translation>Сеть %1 уже есть на этом ПК.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1542"/>
+        <source>This PC can&apos;t save it. Pick %1 in its Wi-Fi list.</source>
+        <translation>Этот ПК не может её сохранить. Выберите %1 в его списке Wi-Fi.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1514"/>
+        <source>%1 didn&apos;t save it</source>
+        <translation>На %1 сеть не сохранили</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1512"/>
+        <source>%1 can&apos;t take a network now. Try again later.</source>
+        <translation>%1 сейчас не может принять сеть. Попробуйте позже.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1535"/>
+        <source>Nothing was changed.</source>
+        <translation>Ничего не изменилось.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1548"/>
+        <source>Update NectarLink on %1.</source>
+        <translation>Обновите NectarLink на %1.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1513"/>
+        <source>%1 couldn&apos;t save it</source>
+        <translation>На %1 не удалось сохранить сеть</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1545"/>
+        <source>To share %1 with %2</source>
+        <translation>Чтобы поделиться %1 с %2</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1544"/>
+        <source>This PC kept its own %1, which has other security. If the new one is right, remove the old one first.</source>
+        <translation>Этот ПК оставил свою сеть %1 с другой защитой. Если верна новая, сначала удалите старую.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1546"/>
+        <source>Turned off on %1.</source>
+        <translation>Выключено на %1.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1511"/>
+        <source>%1 already has %2</source>
+        <translation>На %1 уже есть %2</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1543"/>
+        <source>This PC can&apos;t use WPA3, which %1 needs.</source>
+        <translation>Этот ПК не поддерживает WPA3, а он нужен для %1.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1516"/>
+        <source>%1 has %2 now</source>
+        <translation>На %1 теперь есть %2</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1541"/>
+        <source>The password wasn&apos;t sent.</source>
+        <translation>Пароль не отправлен.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1528"/>
+        <source>Enter the name, and a password of 8 to 63 letters, digits or signs.</source>
+        <translation>Введите имя и пароль: от 8 до 63 латинских букв, цифр или знаков.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1519"/>
+        <source>%1 is sharing a Wi-Fi network</source>
+        <translation>%1 делится сетью Wi-Fi</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1534"/>
+        <source>No password</source>
+        <translation>Без пароля</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1531"/>
+        <source>It stays there until someone removes it.</source>
+        <translation>Она останется там, пока её не удалят.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1525"/>
+        <source>Couldn&apos;t copy the password.</source>
+        <translation>Не удалось скопировать пароль.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1530"/>
+        <source>It hasn&apos;t said whether it saved it.</source>
+        <translation>Неизвестно, сохранена ли сеть.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1526"/>
+        <source>Couldn&apos;t reach %1. Try again.</source>
+        <translation>Не удалось связаться с %1. Попробуйте ещё раз.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1521"/>
+        <source>%1 isn&apos;t connected.</source>
+        <translation>%1 не подключён.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1515"/>
+        <source>%1 had already got the password.</source>
+        <translation>%1 уже получил пароль.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1533"/>
+        <source>No answer from %1</source>
+        <translation>%1 не отвечает</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1529"/>
+        <source>It got the password, but says it didn&apos;t save it.</source>
+        <translation>Устройство получило пароль, но сообщает, что не сохранило его.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1522"/>
+        <source>A work or school network can&apos;t be shared.</source>
+        <translation>Рабочей или учебной сетью нельзя поделиться.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1540"/>
+        <source>That didn&apos;t work. Share it again from %1.</source>
+        <translation>Не получилось. Поделитесь ещё раз с %1.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1520"/>
+        <source>%1 isn&apos;t connected any more</source>
+        <translation>%1 больше не подключён</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1537"/>
+        <source>Password copied. It leaves the clipboard in a minute.</source>
+        <translation>Пароль скопирован. Через минуту он исчезнет из буфера обмена.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1532"/>
+        <source>Joined %1.</source>
+        <translation>Подключено к %1.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1523"/>
+        <source>Can&apos;t be shared. Add it by hand.</source>
+        <translation>Поделиться нельзя. Добавьте вручную.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1538"/>
+        <source>Saved %1, but couldn&apos;t join it: it&apos;s out of reach, or the password is wrong.</source>
+        <translation>Сеть %1 сохранена, но подключиться не удалось: она вне зоны действия или пароль неверный.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1539"/>
+        <source>Sent to %1</source>
+        <translation>Отправлено на %1</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1547"/>
+        <source>Turned off on this PC.</source>
+        <translation>Выключено на этом ПК.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1518"/>
+        <source>%1 is saved.</source>
+        <translation>Сеть %1 сохранена.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1524"/>
+        <source>Connected</source>
+        <translation>Подключено</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1527"/>
+        <source>Couldn&apos;t read the password. Type it instead.</source>
+        <translation>Не удалось прочитать пароль. Введите его.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1536"/>
+        <source>Open NectarLink to answer.</source>
+        <translation>Откройте NectarLink, чтобы ответить.</translation>
+    </message>
+</context>
+<context>
+    <name>WifiShareSheet</name>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="145"/>
+        <source>Password</source>
+        <translation>Пароль</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="156"/>
+        <source>Hide</source>
+        <translation>Скрыть</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="157"/>
+        <source>Show the password</source>
+        <translation>Показать пароль</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="56"/>
+        <source>Share which network?</source>
+        <translation>Какой сетью поделиться?</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="197"/>
+        <source>Done</source>
+        <translation>Готово</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="101"/>
+        <source>Share %1</source>
+        <translation>Поделиться %1</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="122"/>
+        <source>Network name</source>
+        <translation>Имя сети</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="156"/>
+        <source>Show</source>
+        <translation>Показать</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="197"/>
+        <source>Cancel</source>
+        <translation>Отмена</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="157"/>
+        <source>Hide the password</source>
+        <translation>Скрыть пароль</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="100"/>
+        <location filename="../qml/components/WifiShareSheet.qml" line="184"/>
+        <source>Share</source>
+        <translation>Поделиться</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="70"/>
+        <source>%1 doesn&apos;t see this list.</source>
+        <translation>%1 не видит этот список.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="59"/>
+        <source>Answer on %1</source>
+        <translation>Ответьте на %1</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="58"/>
+        <source>Share %1 with %2?</source>
+        <translation>Поделиться %1 с %2?</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="19"/>
+        <source>%1 gets its name and password, and keeps them even if you unpair it.</source>
+        <translation>%1 получит имя и пароль сети и сохранит их, даже если вы его отвяжете.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="191"/>
+        <source>Another network</source>
+        <translation>Другая сеть</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="57"/>
+        <source>Type the network</source>
+        <translation>Введите сеть</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="74"/>
+        <source>The password is sent once someone says yes there.</source>
+        <translation>Пароль отправится, когда там кто-нибудь согласится.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="73"/>
+        <source>Windows asks you first. NectarLink reads only this password.</source>
+        <translation>Сначала Windows спросит вас. NectarLink прочитает только этот пароль.</translation>
     </message>
 </context>
 <context>

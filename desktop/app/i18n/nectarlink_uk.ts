@@ -193,6 +193,31 @@
         <source>The adb running on this PC is too old for this page. Update Android&apos;s platform-tools, then restart this PC.</source>
         <translation>adb, що працює на цьому ПК, застарий для цієї сторінки. Оновіть platform-tools Android і перезавантажте цей ПК.</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="26"/>
+        <source>Not all of the output could be saved.</source>
+        <translation>Не вдалося зберегти весь вивід.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="40"/>
+        <source>adb %1 didn&apos;t run</source>
+        <translation>adb %1: не виконано</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="42"/>
+        <source>adb %1 ended without an exit code</source>
+        <translation>adb %1: завершено без коду виходу</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="43"/>
+        <source>adb %1 is done</source>
+        <translation>adb %1: готово</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="41"/>
+        <source>adb %1 ended with exit code %2</source>
+        <translation>adb %1: завершено з кодом %2</translation>
+    </message>
 </context>
 <context>
     <name>AdbPage</name>
@@ -320,6 +345,91 @@
         <location filename="../qml/pages/AdbPage.qml" line="67"/>
         <source>Ended without an exit code</source>
         <translation>Завершено без коду виходу</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="530"/>
+        <source>Show all lines</source>
+        <translation>Показати всі рядки</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="243"/>
+        <source>Save output as</source>
+        <translation>Зберегти вивід як</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="116"/>
+        <source>Saving everything it prints to %1</source>
+        <translation>Увесь вивід зберігається в %1</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="538"/>
+        <source>Save output to a file…</source>
+        <translation>Зберегти вивід у файл…</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="523"/>
+        <source>Pause output</source>
+        <translation>Призупинити вивід</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="81"/>
+        <source>Installing…</source>
+        <translation>Встановлення…</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="538"/>
+        <source>Stop saving</source>
+        <translation>Припинити збереження</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="79"/>
+        <source>Copying to the phone…</source>
+        <translation>Копіювання на телефон…</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="118"/>
+        <source>No line has “%1”.</source>
+        <translation>Немає рядків із «%1».</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="606"/>
+        <source>Show lines with…</source>
+        <translation>Показати рядки з…</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="114"/>
+        <source>The output is paused.</source>
+        <translation>Вивід призупинено.</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="523"/>
+        <source>Show new output</source>
+        <translation>Показати новий вивід</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="80"/>
+        <source>Copying to this PC…</source>
+        <translation>Копіювання на цей ПК…</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="245"/>
+        <source>Text files (*.txt)</source>
+        <translation>Текстові файли (*.txt)</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="114"/>
+        <source>The output is paused. The command goes on.</source>
+        <translation>Вивід призупинено. Команда виконується далі.</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="530"/>
+        <source>Filter lines</source>
+        <translation>Фільтрувати рядки</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/AdbPage.qml" line="112"/>
+        <source>Still running, nothing printed yet.</source>
+        <translation>Ще виконується, поки нічого не виведено.</translation>
     </message>
 </context>
 <context>
@@ -4172,9 +4282,8 @@
 <context>
     <name>CommandPalette</name>
     <message>
-        <location filename="../qml/components/CommandPalette.qml" line="171"/>
         <source>Type a command, contact, or app…</source>
-        <translation>Введіть команду, контакт чи застосунок…</translation>
+        <translation type="vanished">Введіть команду, контакт чи застосунок…</translation>
     </message>
     <message>
         <location filename="../qml/components/CommandPalette.qml" line="172"/>
@@ -5111,6 +5220,31 @@
         <location filename="rust_strings.h" line="318"/>
         <source>Open voice recordings</source>
         <translation>Відкрити голосові записи</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="282"/>
+        <source>Go to Chat</source>
+        <translation>Перейти до чату</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="279"/>
+        <source>Give %1 a network this PC knows</source>
+        <translation>Передати на %1 мережу, яку знає цей ПК</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="311"/>
+        <source>Notes and files between your devices</source>
+        <translation>Нотатки й файли між вашими пристроями</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/CommandPalette.qml" line="171"/>
+        <source>Type a command, setting, contact or app…</source>
+        <translation>Введіть команду, налаштування, контакт чи застосунок…</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="366"/>
+        <source>Share a Wi-Fi network</source>
+        <translation>Поділитися мережею Wi-Fi</translation>
     </message>
 </context>
 <context>
@@ -10138,27 +10272,6 @@ What it needs
 - Додайте там і ввімкніть одне чи кілька правил.</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="705"/>
-        <source>What it does
-Searches actions, contacts, conversations, phone apps, phone controls, clipboard history and pages from the keyboard.
-
-Where to find it
-- Ctrl+K.
-- Commands in the top bar.
-
-What it needs
-- Nothing. It works at any time.</source>
-        <translation>Що робить
-Шукає з клавіатури дії, контакти, розмови, застосунки телефона, елементи керування телефоном, історію буфера обміну та сторінки.
-
-Де знайти
-- Ctrl+K.
-- «Команди» на верхній панелі.
-
-Що потрібно
-- Нічого. Працює будь-коли.</translation>
-    </message>
-    <message>
         <location filename="rust_strings.h" line="706"/>
         <source>What it does
 Sends files, folders, links, and text between your phone and PC at local network speed. If your phone is offline when you send, the item waits and goes by itself as soon as your phone reconnects.
@@ -10318,6 +10431,27 @@ What it needs
 
 Що потрібно
 - Дозвіл на камеру на телефоні.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="728"/>
+        <source>What it does
+Searches actions, settings, contacts, conversations, phone apps, phone controls, clipboard history and pages from the keyboard.
+
+Where to find it
+- Ctrl+K.
+- Commands in the top bar.
+
+What it needs
+- Nothing. It works at any time.</source>
+        <translation>Що робить
+Шукає з клавіатури дії, налаштування, контакти, розмови, застосунки телефона, елементи керування телефоном, історію буфера обміну та сторінки.
+
+Де знайти
+- Ctrl+K.
+- «Команди» на верхній панелі.
+
+Що потрібно
+- Нічого. Працює будь-коли.</translation>
     </message>
 </context>
 <context>
@@ -15890,6 +16024,11 @@ What it needs
         <source>The drive is almost full, so the recording stopped.</source>
         <translation>Диск майже заповнений, тому запис зупинено.</translation>
     </message>
+    <message>
+        <location filename="rust_strings.h" line="880"/>
+        <source>Enter can&apos;t press Send while Assist is off. On your phone, open NectarLink › Settings › Power and permissions and tap Allow under Assist.</source>
+        <translation>Поки Assist вимкнено, Enter не може натиснути «Надіслати». На телефоні відкрийте NectarLink › Налаштування › Можливості й дозволи й натисніть «Дозволити» під «Assist».</translation>
+    </message>
 </context>
 <context>
     <name>MirrorDrag</name>
@@ -16497,6 +16636,11 @@ What it needs
         <location filename="../qml/components/NavItem.qml" line="54"/>
         <source>Alt+Up or Alt+Down moves it.</source>
         <translation>Alt+Стрілка вгору або Alt+Стрілка вниз переміщує кнопку.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/NavItem.qml" line="53"/>
+        <source>%1, running</source>
+        <translation>%1, виконується</translation>
     </message>
 </context>
 <context>
@@ -20925,6 +21069,11 @@ What it needs
         <source>An update is downloading.</source>
         <translation>Завантажується оновлення.</translation>
     </message>
+    <message>
+        <location filename="../qml/components/QuitFlow.qml" line="59"/>
+        <source>An adb command is still running on %1.</source>
+        <translation>На %1 ще виконується команда adb.</translation>
+    </message>
 </context>
 <context>
     <name>QuitRow</name>
@@ -21456,9 +21605,8 @@ What it needs
 <context>
     <name>Remote</name>
     <message>
-        <location filename="rust_strings.h" line="1103"/>
         <source>Allow NectarLink in Accessibility</source>
-        <translation>Дозвольте NectarLink у Доступності</translation>
+        <translation type="vanished">Дозвольте NectarLink у Доступності</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="1104"/>
@@ -21469,6 +21617,21 @@ What it needs
         <location filename="rust_strings.h" line="1105"/>
         <source>Open System Settings</source>
         <translation>Відкрити Системні параметри</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1135"/>
+        <source>Let NectarLink use this Mac&apos;s mouse and keyboard</source>
+        <translation>Дозвольте NectarLink використовувати мишу й клавіатуру цього Mac</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1134"/>
+        <source>Another device tried to use this Mac&apos;s mouse or keyboard. Turn on NectarLink in System Settings › Privacy &amp; Security › Device Control and Data Access.</source>
+        <translation>Інший пристрій намагався використати мишу або клавіатуру цього Mac. Увімкніть NectarLink у Системних параметрах › Приватність і безпека › Device Control and Data Access.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1132"/>
+        <source>Another device tried to use this Mac&apos;s mouse or keyboard. In System Settings › Privacy &amp; Security › System &amp; App Protection Override, add NectarLink with + and choose Override System Protections.</source>
+        <translation>Інший пристрій намагався використати мишу або клавіатуру цього Mac. У Системних параметрах › Приватність і безпека › Обхід захисту системи та програм додайте NectarLink кнопкою + і виберіть «Обійти засоби безпеки системи».</translation>
     </message>
 </context>
 <context>
@@ -25649,9 +25812,8 @@ What it needs
         <translation>Наживо з %1, грає в %2. Інші застосунки зможуть вибрати його як мікрофон після встановлення віртуального аудіокабелю, наприклад VB-CABLE.</translation>
     </message>
     <message>
-        <location filename="../qml/components/SettingsControlSection.qml" line="59"/>
         <source>Accessibility</source>
-        <translation>Доступність</translation>
+        <translation type="vanished">Доступність</translation>
     </message>
     <message>
         <location filename="../qml/components/SettingsControlSection.qml" line="61"/>
@@ -28023,6 +28185,380 @@ What it needs
         <source>Deletes clipboard history with pinned clips, Timeline, chat notes, notification history, cached messages, photo thumbnails and transfer history on this PC, and copied items and links waiting to be sent. Paired devices, settings and downloaded files are kept.</source>
         <translation>Видаляє на цьому ПК історію буфера обміну із закріпленими елементами, Timeline, нотатки з чатів, історію сповіщень, кешовані повідомлення, мініатюри фото й історію передач, а також скопійовані елементи й посилання, що чекають на надсилання. Спарені пристрої, налаштування й завантажені файли лишаються.</translation>
     </message>
+    <message>
+        <location filename="../qml/components/SettingsStorageSection.qml" line="33"/>
+        <source>From the next start on, NectarLink deletes this PC&apos;s clipboard history, transfer history, chats, notification history and Timeline whenever it starts, also after a restart or a crash. This can&apos;t be undone. Pinned clips, files and what hasn&apos;t been sent yet stay, and your other devices keep their copies.</source>
+        <translation>Від наступного запуску NectarLink щоразу під час запуску видаляє історію буфера обміну, історію передач, чати, історію сповіщень і Timeline цього ПК, також після перезавантаження чи збою. Це не можна скасувати. Закріплені кліпи, файли й те, що ще не надіслано, залишаються, а інші ваші пристрої зберігають свої копії.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsStorageSection.qml" line="446"/>
+        <location filename="../qml/components/SettingsStorageSection.qml" line="451"/>
+        <source>Start empty</source>
+        <translation>Починати з порожньою історією</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsDevicesSection.qml" line="226"/>
+        <source>Share a Wi-Fi network with %1</source>
+        <translation>Поділитися мережею Wi-Fi з %1</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsControlSection.qml" line="67"/>
+        <source>Needed so another PC or phone can move this Mac&apos;s pointer and type here. Turn on NectarLink in System Settings › Privacy &amp; Security › Device Control and Data Access.</source>
+        <translation>Потрібно, щоб інший ПК або телефон міг рухати вказівник цього Mac і друкувати тут. Увімкніть NectarLink у Системних параметрах › Приватність і безпека › Device Control and Data Access.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsStorageSection.qml" line="465"/>
+        <source>What to clear</source>
+        <translation>Що очищати</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsStorageSection.qml" line="35"/>
+        <source>Turn on</source>
+        <translation>Увімкнути</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsDevicesSection.qml" line="225"/>
+        <source>Share a network</source>
+        <translation>Поділитися мережею</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsDevicesSection.qml" line="216"/>
+        <source>One network at a time, either way. You&apos;re asked each time.</source>
+        <translation>По одній мережі за раз, в обидва боки. Вас запитають щоразу.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsDevicesSection.qml" line="232"/>
+        <source>Wi-Fi sharing with %1</source>
+        <translation>Обмін Wi-Fi з %1</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsStorageSection.qml" line="476"/>
+        <source>Timeline</source>
+        <translation>Timeline</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsControlSection.qml" line="65"/>
+        <source>Needed so another PC or phone can move this Mac&apos;s pointer and type here. In System Settings › Privacy &amp; Security › System &amp; App Protection Override, add NectarLink with + and choose Override System Protections.</source>
+        <translation>Потрібно, щоб інший ПК або телефон міг рухати вказівник цього Mac і друкувати тут. У Системних параметрах › Приватність і безпека › Обхід захисту системи та програм додайте NectarLink кнопкою + і виберіть «Обійти засоби безпеки системи».</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsControlSection.qml" line="61"/>
+        <source>Mouse and keyboard permission</source>
+        <translation>Дозвіл на мишу й клавіатуру</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsStorageSection.qml" line="474"/>
+        <source>Chats</source>
+        <translation>Чати</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsDevicesSection.qml" line="213"/>
+        <source>Share Wi-Fi</source>
+        <translation>Поділитися Wi-Fi</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsStorageSection.qml" line="466"/>
+        <source>Pinned clips, files and what hasn&apos;t been sent yet stay.</source>
+        <translation>Закріплені кліпи, файли й те, що ще не надіслано, залишаються.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsStorageSection.qml" line="32"/>
+        <source>Start empty each time?</source>
+        <translation>Починати щоразу з порожньою історією?</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/SettingsStorageSection.qml" line="448"/>
+        <source>Clear this PC&apos;s history each time NectarLink starts.</source>
+        <translation>Очищає історію цього ПК під час кожного запуску NectarLink.</translation>
+    </message>
+</context>
+<context>
+    <name>SettingsSearch</name>
+    <message>
+        <location filename="rust_strings.h" line="1181"/>
+        <source>Wake-on-LAN, WoL, turn on PC</source>
+        <translation>Wake-on-LAN, WoL, увімкнути комп&apos;ютер, розбудити</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1197"/>
+        <source>clear cache, delete everything, reset</source>
+        <translation>Очистити кеш, видалити все, скинути</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1225"/>
+        <source>ringtone, find phone</source>
+        <translation>Знайти телефон, рингтон, мелодія</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1189"/>
+        <source>automation, routines, when phone leaves</source>
+        <translation>Автоматизація, сценарії, автоматичні дії</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1213"/>
+        <source>minimize to tray, run in background</source>
+        <translation>Згорнути в трей, робота у фоні, системний трей</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1221"/>
+        <source>remote, internet, LTE, 5G</source>
+        <translation>Віддалено, поза домом, інтернет, LTE, 5G</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1193"/>
+        <source>camera upload, sync photos</source>
+        <translation>Завантаження фото, синхронізація фото, копія камери</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1235"/>
+        <source>webcam, video calls, Zoom, Teams</source>
+        <translation>Вебкамера, відеодзвінки, Zoom, Teams</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1210"/>
+        <source>hotkeys, keyboard shortcuts, key bindings, automation</source>
+        <translation>Гарячі клавіші, сполучення клавіш, автоматизація</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1196"/>
+        <source>charging, low battery, full battery</source>
+        <translation>Заряджання, низький заряд, повний заряд, батарея, акумулятор</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1212"/>
+        <source>mark as read, unread</source>
+        <translation>Позначити прочитаним, непрочитані</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1218"/>
+        <source>phone as speaker, headphones</source>
+        <translation>Телефон як колонка, навушники</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1192"/>
+        <source>call audio, headset, speakerphone</source>
+        <translation>Звук дзвінка, гарнітура, гучний зв&apos;язок</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1234"/>
+        <source>unpair, remove phone, forget device, disconnect</source>
+        <translation>Від&apos;єднати, видалити телефон, забути пристрій, відключити</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1184"/>
+        <source>add phone, connect phone, QR code, new device</source>
+        <translation>Додати телефон, підключити телефон, QR-код, сполучення</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1222"/>
+        <source>rename computer, device name</source>
+        <translation>Перейменувати комп&apos;ютер, ім&apos;я пристрою</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1223"/>
+        <source>resolution, bitrate, blurry</source>
+        <translation>Роздільна здатність, бітрейт, розмито</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1205"/>
+        <source>export, import, backup, restore, move to another PC</source>
+        <translation>Експорт, імпорт, резервна копія, відновити, перенести на інший комп&apos;ютер</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1194"/>
+        <source>cast, scrcpy, phone screen</source>
+        <translation>Екран телефона, трансляція екрана, scrcpy</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1208"/>
+        <source>font size, bigger text, larger</source>
+        <translation>Розмір шрифту, великий шрифт, збільшити текст</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1190"/>
+        <source>autostart, startup, boot</source>
+        <translation>Автозапуск, автозавантаження, увімкнення</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1204"/>
+        <source>drive, browse phone storage</source>
+        <translation>Диск, пам&apos;ять телефона, файли телефона</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1211"/>
+        <source>louder, volume</source>
+        <translation>Гучніше, гучність</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1224"/>
+        <source>right-click menu, context menu</source>
+        <translation>Права кнопка миші, контекстне меню</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1228"/>
+        <source>telemetry, analytics, tracking, usage data</source>
+        <translation>Телеметрія, статистика, стеження, дані про використання</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1214"/>
+        <source>mirroring, cast, screen share</source>
+        <translation>Дублювання екрана, трансляція, показ екрана</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1187"/>
+        <source>audio delay, latency, stutter</source>
+        <translation>Затримка звуку, заїкання, відставання</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1199"/>
+        <source>copy and paste</source>
+        <translation>Копіювати та вставити, копіювання, вставлення</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1186"/>
+        <source>animations, effects</source>
+        <translation>Анімація, ефекти, плавність</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1220"/>
+        <source>pop-ups, banners, alerts</source>
+        <translation>Спливаючі вікна, банери, оповіщення</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1226"/>
+        <source>share mouse, second screen, Universal Control</source>
+        <translation>Спільна миша, другий екран, Universal Control</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1229"/>
+        <source>tethering, mobile hotspot, share internet</source>
+        <translation>Роздача інтернету, мобільний хотспот, режим модема</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1188"/>
+        <source>audio, music, speakers, volume</source>
+        <translation>Аудіо, музика, динаміки, гучність</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1207"/>
+        <source>fingerprint, sign in, sleep, Wake-on-LAN</source>
+        <translation>Відбиток пальця, вхід, сон, режим сну, Wake-on-LAN</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1183"/>
+        <source>accent color, wallpaper color</source>
+        <translation>Акцентний колір, колір шпалер, кольорова схема</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1206"/>
+        <source>fingerprint, sign in, password</source>
+        <translation>Відбиток пальця, вхід, пароль</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1216"/>
+        <source>mouse, keyboard, remote control, touchpad</source>
+        <translation>Миша, клавіатура, пульт, тачпад, віддалене керування</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1219"/>
+        <source>pictures, gallery, camera roll</source>
+        <translation>Фотографії, зображення, галерея, знімки</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1198"/>
+        <source>clear cache, free up space</source>
+        <translation>Очистити кеш, звільнити місце</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1195"/>
+        <source>changelog, release notes</source>
+        <translation>Список змін, примітки до випуску, новини версії</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1209"/>
+        <source>hide page, reorder pages, menu</source>
+        <translation>Приховати сторінку, порядок сторінок, меню</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1182"/>
+        <source>Wi-Fi, internet, firewall, can&apos;t connect</source>
+        <translation>Вайфай, інтернет, мережа, брандмауер, не підключається</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1200"/>
+        <source>dark mode, light mode, dark theme, night mode</source>
+        <translation>Темна тема, темний режим, нічний режим, світла тема</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1191"/>
+        <source>bug, feedback, not working</source>
+        <translation>Помилка, баг, відгук, не працює</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1227"/>
+        <source>skin, style, look</source>
+        <translation>Стиль, оформлення, вигляд</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1202"/>
+        <source>donate, sponsor</source>
+        <translation>Пожертвувати, донат, спонсор</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1217"/>
+        <source>mute, silent, ringtone</source>
+        <translation>Без звуку, вимкнути звук, рингтон</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1232"/>
+        <source>translation, change language</source>
+        <translation>Переклад, змінити мову, українська</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1180"/>
+        <source>DND, silent, focus</source>
+        <translation>Не турбувати, без звуку, беззвучний режим, фокусування</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1233"/>
+        <source>troubleshoot, firewall, can&apos;t connect, VPN</source>
+        <translation>Усунення несправностей, брандмауер, не підключається, VPN</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1201"/>
+        <source>disk space, data, delete</source>
+        <translation>Місце на диску, дані, видалити</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1230"/>
+        <source>touchpad, remote control</source>
+        <translation>Тачпад, пульт, віддалене керування</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1215"/>
+        <source>mobile data, save data</source>
+        <translation>Мобільний інтернет, економія трафіку</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1236"/>
+        <source>zoom, scale, bigger, DPI</source>
+        <translation>Масштаб, збільшити, більший, DPI</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1185"/>
+        <source>address book, phone book</source>
+        <translation>Адресна книга, телефонна книга</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1203"/>
+        <source>download folder, save location</source>
+        <translation>Папка завантажень, завантаження, куди зберігати</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1231"/>
+        <source>transfers, share files, downloads</source>
+        <translation>Передавання файлів, поділитися файлами, завантаження</translation>
+    </message>
 </context>
 <context>
     <name>Setup</name>
@@ -29094,6 +29630,16 @@ What it needs
         <location filename="rust_strings.h" line="1223"/>
         <source>NectarLink went back to its copy from the last update. Check your devices in Settings.</source>
         <translation>NectarLink повернувся до копії з останнього оновлення. Перевірте свої пристрої в налаштуваннях.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1299"/>
+        <source>You can clear it in Settings, under Storage and privacy.</source>
+        <translation>Її можна очистити в налаштуваннях, у розділі «Зберігання й приватність».</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1295"/>
+        <source>Some history couldn&apos;t be cleared</source>
+        <translation>Не вдалося очистити частину історії</translation>
     </message>
 </context>
 <context>
@@ -31867,6 +32413,356 @@ What it needs
         <location filename="../qml/components/WhatsNewPanel.qml" line="254"/>
         <source>Release notes on GitHub</source>
         <translation>Нотатки до релізу на GitHub</translation>
+    </message>
+</context>
+<context>
+    <name>WifiOfferSheet</name>
+    <message>
+        <location filename="../qml/components/WifiOfferSheet.qml" line="68"/>
+        <source>From %1. Save it only if you know it: this PC then joins it by itself.</source>
+        <translation>Від %1. Зберігайте, лише якщо знаєте її: цей ПК підключатиметься до неї сам.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiOfferSheet.qml" line="102"/>
+        <source>Only save</source>
+        <translation>Лише зберегти</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiOfferSheet.qml" line="94"/>
+        <source>Save and join</source>
+        <translation>Зберегти й підключитися</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiOfferSheet.qml" line="43"/>
+        <source>Save this Wi-Fi network?</source>
+        <translation>Зберегти цю мережу Wi-Fi?</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiOfferSheet.qml" line="67"/>
+        <source>From %1. It has no password, so others nearby may see what you do. This PC won&apos;t join it by itself.</source>
+        <translation>Від %1. Вона без пароля, тож люди поруч можуть бачити, що ви робите. Цей ПК не підключатиметься до неї сам.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiOfferSheet.qml" line="108"/>
+        <source>Copy and open Wi-Fi settings</source>
+        <translation>Копіювати й відкрити налаштування Wi-Fi</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiOfferSheet.qml" line="42"/>
+        <source>This Mac can&apos;t save it</source>
+        <translation>Цей Mac не може її зберегти</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiOfferSheet.qml" line="65"/>
+        <source>Copy the password, then pick the network in Wi-Fi settings.</source>
+        <translation>Скопіюйте пароль, а потім виберіть мережу в налаштуваннях Wi-Fi.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiOfferSheet.qml" line="42"/>
+        <source>This PC can&apos;t save it</source>
+        <translation>Цей ПК не може її зберегти</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiOfferSheet.qml" line="79"/>
+        <source>It&apos;s hidden, so this PC looks for it by name everywhere.</source>
+        <translation>Мережа прихована, тож цей ПК усюди шукає її за назвою.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiOfferSheet.qml" line="115"/>
+        <source>Not now</source>
+        <translation>Не зараз</translation>
+    </message>
+</context>
+<context>
+    <name>WifiShare</name>
+    <message>
+        <location filename="rust_strings.h" line="1538"/>
+        <source>Saved %1, but couldn&apos;t join it: it&apos;s out of reach, or the password is wrong.</source>
+        <translation>Мережу %1 збережено, але підключитися не вдалося: вона поза зоною дії або пароль неправильний.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1512"/>
+        <source>%1 can&apos;t take a network now. Try again later.</source>
+        <translation>%1 зараз не може прийняти мережу. Спробуйте пізніше.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1536"/>
+        <source>Open NectarLink to answer.</source>
+        <translation>Відкрийте NectarLink, щоб відповісти.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1523"/>
+        <source>Can&apos;t be shared. Add it by hand.</source>
+        <translation>Поділитися не можна. Додайте вручну.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1530"/>
+        <source>It hasn&apos;t said whether it saved it.</source>
+        <translation>Невідомо, чи збережено мережу.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1532"/>
+        <source>Joined %1.</source>
+        <translation>Підключено до %1.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1547"/>
+        <source>Turned off on this PC.</source>
+        <translation>Вимкнено на цьому ПК.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1519"/>
+        <source>%1 is sharing a Wi-Fi network</source>
+        <translation>%1 ділиться мережею Wi-Fi</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1513"/>
+        <source>%1 couldn&apos;t save it</source>
+        <translation>На %1 не вдалося зберегти мережу</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1522"/>
+        <source>A work or school network can&apos;t be shared.</source>
+        <translation>Робочою чи навчальною мережею не можна поділитися.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1514"/>
+        <source>%1 didn&apos;t save it</source>
+        <translation>На %1 мережу не зберегли</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1531"/>
+        <source>It stays there until someone removes it.</source>
+        <translation>Вона залишиться там, доки її не видалять.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1511"/>
+        <source>%1 already has %2</source>
+        <translation>На %1 вже є %2</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1535"/>
+        <source>Nothing was changed.</source>
+        <translation>Нічого не змінено.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1546"/>
+        <source>Turned off on %1.</source>
+        <translation>Вимкнено на %1.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1528"/>
+        <source>Enter the name, and a password of 8 to 63 letters, digits or signs.</source>
+        <translation>Введіть назву й пароль: від 8 до 63 латинських літер, цифр або знаків.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1527"/>
+        <source>Couldn&apos;t read the password. Type it instead.</source>
+        <translation>Не вдалося прочитати пароль. Введіть його.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1515"/>
+        <source>%1 had already got the password.</source>
+        <translation>%1 уже отримав пароль.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1516"/>
+        <source>%1 has %2 now</source>
+        <translation>На %1 тепер є %2</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1520"/>
+        <source>%1 isn&apos;t connected any more</source>
+        <translation>%1 більше не підключено</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1533"/>
+        <source>No answer from %1</source>
+        <translation>%1 не відповідає</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1541"/>
+        <source>The password wasn&apos;t sent.</source>
+        <translation>Пароль не надіслано.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1529"/>
+        <source>It got the password, but says it didn&apos;t save it.</source>
+        <translation>Пристрій отримав пароль, але повідомляє, що не зберіг його.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1543"/>
+        <source>This PC can&apos;t use WPA3, which %1 needs.</source>
+        <translation>Цей ПК не підтримує WPA3, а він потрібен для %1.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1521"/>
+        <source>%1 isn&apos;t connected.</source>
+        <translation>%1 не підключено.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1548"/>
+        <source>Update NectarLink on %1.</source>
+        <translation>Оновіть NectarLink на %1.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1525"/>
+        <source>Couldn&apos;t copy the password.</source>
+        <translation>Не вдалося скопіювати пароль.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1545"/>
+        <source>To share %1 with %2</source>
+        <translation>Щоб поділитися %1 з %2</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1524"/>
+        <source>Connected</source>
+        <translation>Підключено</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1534"/>
+        <source>No password</source>
+        <translation>Без пароля</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1537"/>
+        <source>Password copied. It leaves the clipboard in a minute.</source>
+        <translation>Пароль скопійовано. За хвилину він зникне з буфера обміну.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1539"/>
+        <source>Sent to %1</source>
+        <translation>Надіслано на %1</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1540"/>
+        <source>That didn&apos;t work. Share it again from %1.</source>
+        <translation>Не вийшло. Поділіться ще раз із %1.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1526"/>
+        <source>Couldn&apos;t reach %1. Try again.</source>
+        <translation>Не вдалося зв&apos;язатися з %1. Спробуйте ще раз.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1544"/>
+        <source>This PC kept its own %1, which has other security. If the new one is right, remove the old one first.</source>
+        <translation>Цей ПК залишив свою мережу %1 з іншим захистом. Якщо правильна нова, спершу видаліть стару.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1518"/>
+        <source>%1 is saved.</source>
+        <translation>Мережу %1 збережено.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1517"/>
+        <source>%1 is on this PC already.</source>
+        <translation>Мережа %1 вже є на цьому ПК.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1542"/>
+        <source>This PC can&apos;t save it. Pick %1 in its Wi-Fi list.</source>
+        <translation>Цей ПК не може її зберегти. Виберіть %1 у його списку Wi-Fi.</translation>
+    </message>
+</context>
+<context>
+    <name>WifiShareSheet</name>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="59"/>
+        <source>Answer on %1</source>
+        <translation>Дайте відповідь на %1</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="73"/>
+        <source>Windows asks you first. NectarLink reads only this password.</source>
+        <translation>Спершу Windows запитає вас. NectarLink прочитає лише цей пароль.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="56"/>
+        <source>Share which network?</source>
+        <translation>Якою мережею поділитися?</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="101"/>
+        <source>Share %1</source>
+        <translation>Поділитися %1</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="156"/>
+        <source>Hide</source>
+        <translation>Приховати</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="197"/>
+        <source>Done</source>
+        <translation>Готово</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="156"/>
+        <source>Show</source>
+        <translation>Показати</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="100"/>
+        <location filename="../qml/components/WifiShareSheet.qml" line="184"/>
+        <source>Share</source>
+        <translation>Поділитися</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="122"/>
+        <source>Network name</source>
+        <translation>Назва мережі</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="74"/>
+        <source>The password is sent once someone says yes there.</source>
+        <translation>Пароль буде надіслано, коли там хтось погодиться.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="145"/>
+        <source>Password</source>
+        <translation>Пароль</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="57"/>
+        <source>Type the network</source>
+        <translation>Введіть мережу</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="58"/>
+        <source>Share %1 with %2?</source>
+        <translation>Поділитися %1 з %2?</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="157"/>
+        <source>Hide the password</source>
+        <translation>Приховати пароль</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="157"/>
+        <source>Show the password</source>
+        <translation>Показати пароль</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="70"/>
+        <source>%1 doesn&apos;t see this list.</source>
+        <translation>%1 не бачить цього списку.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="197"/>
+        <source>Cancel</source>
+        <translation>Скасувати</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="19"/>
+        <source>%1 gets its name and password, and keeps them even if you unpair it.</source>
+        <translation>%1 отримає назву й пароль мережі та збереже їх, навіть якщо ви розірвете спарювання.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/WifiShareSheet.qml" line="191"/>
+        <source>Another network</source>
+        <translation>Інша мережа</translation>
     </message>
 </context>
 <context>

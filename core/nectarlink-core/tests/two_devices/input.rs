@@ -49,6 +49,106 @@ async fn a_pcs_mouse_goes_over_to_another_pc_with_remote_input_on() {
     assert_eq!(asks, ["pointer in Left 0.25", "pointer 7,3 b1 w0", "pointer out"]);
 }
 
+/// To a device that offers it the moves go as datagrams (#432): however many
+/// are lost or late, it's all there before a click, a key and the answer to
+/// where the pointer is, and once the mouse stands still.
+#[tokio::test(flavor = "multi_thread")]
+async fn moves_as_datagrams_keep_their_place_among_clicks_and_keys() {
+    use nectarlink_core::{MIRROR_POINTER, MIRROR_POINTER_MOTION, MIRROR_VIEW, PointerEdge, PointerMove};
+    let mut left = device_with("Windows", DeviceKind::Desktop, &[MIRROR_VIEW]).await;
+    let mut right = device_with(
+        "Mac",
+        DeviceKind::Laptop,
+        &[MIRROR_VIEW, MIRROR_POINTER, MIRROR_POINTER_MOTION, nectarlink_core::INPUT_INJECT],
+    )
+    .await;
+    pair_qr(&mut left, &mut right).await;
+    let (left_id, right_id) = (left.node.device_id(), right.node.device_id());
+    right.node.set_device_toggle(left_id, "remote_input", true).unwrap();
+
+    // What was done there since the last call: how far it moved between clicks.
+    let done = |right: &TestDevice| -> Vec<String> {
+        let asks = std::mem::take(&mut *right.platform.mirror_asks.lock().unwrap());
+        let mut out: Vec<String> = Vec::new();
+        let (mut x, mut y) = (0, 0);
+        for ask in asks {
+            let plain =
+                ask.strip_prefix("pointer ").and_then(|a| a.split_once(' ')).and_then(|(to, rest)| {
+                    let (dx, dy) = to.split_once(',')?;
+                    Some((dx.parse::<i32>().ok()?, dy.parse::<i32>().ok()?, rest.to_owned()))
+                });
+            match plain {
+                Some((dx, dy, _)) if (dx, dy) != (0, 0) => (x, y) = (x + dx, y + dy),
+                _ => {
+                    if (x, y) != (0, 0) {
+                        out.push(format!("to {x},{y}"));
+                        (x, y) = (0, 0);
+                    }
+                    out.push(ask);
+                }
+            }
+        }
+        if (x, y) != (0, 0) {
+            out.push(format!("to {x},{y}"));
+        }
+        out
+    };
+    let go = |dx, dy, buttons, wheel| PointerMove { dx, dy, buttons, wheel };
+
+    left.node.pointer_enter(right_id, PointerEdge::Left, 0.25).await.unwrap();
+    for _ in 0..40 {
+        left.node.pointer_move(right_id, go(3, 1, 0, 0)).await.unwrap();
+    }
+    left.node.pointer_move(right_id, go(0, 0, 1, 0)).await.unwrap();
+    for _ in 0..40 {
+        left.node.pointer_move(right_id, go(0, 2, 1, 0)).await.unwrap();
+    }
+    left.node.pointer_move(right_id, go(0, 0, 0, 0)).await.unwrap();
+    left.node.pointer_move(right_id, go(-5, 0, 0, 0)).await.unwrap();
+    left.node.pointer_move(right_id, go(0, 0, 0, -1)).await.unwrap();
+    left.node.pointer_move(right_id, go(7, 0, 0, 0)).await.unwrap();
+    left.node.pointer_where(right_id).await.unwrap();
+    assert_eq!(
+        done(&right),
+        [
+            "pointer in Left 0.25",
+            "to 120,40",
+            "pointer 0,0 b1 w0",
+            "to 0,80",
+            "pointer 0,0 b0 w0",
+            "to -5,0",
+            "pointer 0,0 b0 w-1",
+            "to 7,0"
+        ]
+    );
+
+    // A key: the moves before it are done once it's answered.
+    left.node.pointer_move(right_id, go(11, 0, 0, 0)).await.unwrap();
+    let key =
+        nectarlink_core::RemoteInput::Key { key: nectarlink_core::remote_keys::ENTER.into(), mods: vec![] };
+    left.node.remote_input(right_id, key).await.unwrap();
+    assert_eq!(done(&right), ["to 11,0"]);
+
+    // The next visit counts from nothing again.
+    left.node.pointer_move(right_id, go(1, 1, 0, 0)).await.unwrap();
+    left.node.pointer_leave(right_id).await.unwrap();
+    left.node.pointer_enter(right_id, PointerEdge::Left, 0.5).await.unwrap();
+    done(&right);
+    left.node.pointer_move(right_id, go(2, 0, 0, 0)).await.unwrap();
+    left.node.pointer_where(right_id).await.unwrap();
+    assert_eq!(done(&right), ["to 2,0"]);
+
+    // Turned off meanwhile: those moves are gone, and don't come later.
+    right.node.set_device_toggle(left_id, "remote_input", false).unwrap();
+    left.node.pointer_move(right_id, go(500, 0, 0, 0)).await.unwrap();
+    // Longer than it takes to be sent once more.
+    tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+    right.node.set_device_toggle(left_id, "remote_input", true).unwrap();
+    left.node.pointer_move(right_id, go(4, 0, 0, 0)).await.unwrap();
+    left.node.pointer_where(right_id).await.unwrap();
+    assert_eq!(done(&right), ["to 4,0"]);
+}
+
 /// A Mac (or PC before `remote_input` is enabled for any device) advertises
 /// `mirror.pointer` without `input.inject`: it still refuses `pointer.enter`
 /// with `Denied` and prompts once, and once allowed, refuses with a clear
@@ -739,4 +839,83 @@ async fn a_key_goes_by_its_position_only_to_a_pc_that_offers_it() {
             assert!(other.platform.remote_inputs.lock().unwrap().is_empty());
         }
     }
+}
+
+/// What a phone holds (`input.hold`) reaches a PC that offers it, whole, numbered
+/// and in order, and the keys that came with it go nowhere else.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_a_phone_holds_goes_only_to_a_pc_that_offers_it() {
+    use nectarlink_core::{INPUT_HOLD, INPUT_INJECT, MouseButton, RemoteInput};
+    let keys = |names: &[&str]| names.iter().map(|k| (*k).to_owned()).collect::<Vec<_>>();
+    let insert = RemoteInput::Key { key: "insert".into(), mods: vec![] };
+    let letter = RemoteInput::Key { key: "j".into(), mods: vec![] };
+    for offers in [false, true] {
+        let caps: &[&str] = if offers { &[INPUT_INJECT, INPUT_HOLD] } else { &[INPUT_INJECT] };
+        let mut pc = device_with("Desktop", DeviceKind::Desktop, caps).await;
+        let mut phone = device("Pixel", DeviceKind::Phone).await;
+        pair_qr(&mut pc, &mut phone).await;
+        let pc_id = pc.node.device_id();
+        pc.node.set_device_toggle(phone.node.device_id(), "remote_input", true).unwrap();
+        // What the phone's screens go by.
+        let state = phone.node.capabilities(pc_id).ok().and_then(|m| m.state("input.hold"));
+        assert_eq!(state == Some(FeatureState::Available), offers, "{state:?}");
+        let held = || pc.platform.remote_holds.lock().unwrap().clone();
+        if !offers {
+            assert!(matches!(
+                phone.node.remote_hold(pc_id, keys(&["w"]), vec![]).await,
+                Err(Error::Unsupported)
+            ));
+            assert!(matches!(phone.node.remote_input(pc_id, insert.clone()).await, Err(Error::Unsupported)));
+            assert!(matches!(phone.node.remote_input(pc_id, letter.clone()).await, Err(Error::Unsupported)));
+            // Neither left the phone: an older PC calls such a message broken.
+            let sent = phone.node.link_traffic(&pc_id);
+            assert!(!sent.iter().any(|kind| kind.kind == "remote.input"), "{sent:?}");
+            // What it took before, it still takes.
+            let enter = RemoteInput::Key { key: "enter".into(), mods: vec![] };
+            with_timeout("enter", phone.node.remote_input(pc_id, enter)).await.unwrap();
+            assert!(held().is_empty());
+            continue;
+        }
+        // A name this PC doesn't know is left out, the rest counts.
+        phone.node.remote_hold(pc_id, keys(&["shift", "hyper", "w"]), vec![MouseButton::Left]).await.unwrap();
+        phone.node.remote_hold(pc_id, vec![], vec![]).await.unwrap();
+        eventually("both holds", || held().len() == 2).await;
+        let holds = held();
+        assert_eq!(holds[0].keys, ["shift", "w"]);
+        assert_eq!(holds[0].buttons, [MouseButton::Left]);
+        assert!(holds[1].keys.is_empty() && holds[1].buttons.is_empty());
+        assert_eq!((holds[0].n, holds[1].n), (1, 2));
+        assert_eq!(holds[0].session, holds[1].session);
+        // More than eight never leaves the phone.
+        assert!(phone.node.remote_hold(pc_id, vec!["w".to_owned(); 9], vec![]).await.is_err());
+        // The keys that came with it.
+        with_timeout("insert", phone.node.remote_input(pc_id, insert.clone())).await.unwrap();
+        with_timeout("a letter", phone.node.remote_input(pc_id, letter.clone())).await.unwrap();
+        assert_eq!(*pc.platform.remote_inputs.lock().unwrap(), [insert.clone(), letter.clone()]);
+        assert_eq!(held().len(), 2, "nothing else was held");
+    }
+}
+
+/// With remote input off, nothing is held, and the phone hears so from the
+/// answer to an earlier call.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_hold_is_refused_while_remote_input_is_off() {
+    use nectarlink_core::{INPUT_HOLD, INPUT_INJECT};
+    let mut pc = device_with("Desktop", DeviceKind::Desktop, &[INPUT_INJECT, INPUT_HOLD]).await;
+    let mut phone = device("Pixel", DeviceKind::Phone).await;
+    pair_qr(&mut pc, &mut phone).await;
+    let pc_id = pc.node.device_id();
+    let mut refused = false;
+    for _ in 0..100 {
+        match phone.node.remote_hold(pc_id, vec!["w".to_owned()], vec![]).await {
+            Ok(()) => tokio::time::sleep(std::time::Duration::from_millis(50)).await,
+            Err(Error::Denied) => {
+                refused = true;
+                break;
+            }
+            Err(other) => panic!("{other}"),
+        }
+    }
+    assert!(refused, "the phone never heard of it");
+    assert!(pc.platform.remote_holds.lock().unwrap().is_empty());
 }

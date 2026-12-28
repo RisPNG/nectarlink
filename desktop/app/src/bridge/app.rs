@@ -252,6 +252,10 @@ pub mod qobject {
         /// as typed, or in its `names`, Chinese ones also by pinyin (search.rs).
         #[qinvokable]
         fn text_matches(self: &AppController, query: &QString, plain: &QString, names: &QString) -> bool;
+        /// Which of the Settings page's rows `query` finds, best first, as a
+        /// JSON list of their places in `rows` (JSON; settings_index).
+        #[qinvokable]
+        fn find_settings(self: &AppController, rows: &QString, query: &QString) -> QString;
         /// `[{ name, on }]`: what the user allows this device to do.
         #[qinvokable]
         fn device_toggles(self: &AppController, device: &QString) -> QList_QVariant;
@@ -277,8 +281,13 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "accessibilityGranted"]
         fn accessibility_granted(self: &AppController) -> bool;
-        /// Prompts macOS for Accessibility trust and opens System Settings ›
-        /// Privacy & Security › Accessibility (no-op on other platforms).
+        /// Where this macOS has that permission: "accessibility",
+        /// "device_control" (27.0) or "protection_override" (27.3). Empty elsewhere.
+        #[qinvokable]
+        #[cxx_name = "macInputPane"]
+        fn mac_input_pane(self: &AppController) -> QString;
+        /// Asks macOS for that permission and opens System Settings there
+        /// (no-op on other platforms).
         #[qinvokable]
         #[cxx_name = "openAccessibilitySettings"]
         fn open_accessibility_settings(self: &AppController);
@@ -1000,6 +1009,10 @@ impl qobject::AppController {
                 self.as_mut().activate_requested();
                 self.open_pairing_requested();
             }
+            PaletteUiAction::OpenSetting { link } => {
+                self.as_mut().trigger_highlight(&QString::from(&link));
+                self.activate_requested();
+            }
             PaletteUiAction::OpenWalkthrough => {
                 self.as_mut().set_current_page(QString::from("home"));
                 self.activate_requested();
@@ -1063,6 +1076,11 @@ impl qobject::AppController {
 
     pub fn text_matches(&self, query: &QString, plain: &QString, names: &QString) -> bool {
         crate::search::matches(&String::from(query), &String::from(plain), &String::from(names))
+    }
+
+    pub fn find_settings(&self, rows: &QString, query: &QString) -> QString {
+        let found = crate::settings_index::find(&String::from(rows), &String::from(query));
+        QString::from(&serde_json::to_string(&found).unwrap_or_else(|_| "[]".into()))
     }
 
     pub fn feature_state(&self, device: &QString, feature: &QString) -> QMap<QMapPair_QString_QVariant> {
@@ -1241,6 +1259,14 @@ impl qobject::AppController {
 
     pub fn accessibility_granted(&self) -> bool {
         crate::remote::input_permission_ready()
+    }
+
+    pub fn mac_input_pane(&self) -> QString {
+        #[cfg(target_os = "macos")]
+        let pane = crate::platform::input_pane().key();
+        #[cfg(not(target_os = "macos"))]
+        let pane = "";
+        QString::from(pane)
     }
 
     pub fn open_accessibility_settings(&self) {

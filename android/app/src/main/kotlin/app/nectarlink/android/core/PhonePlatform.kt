@@ -130,7 +130,10 @@ internal class PhonePlatform(
     private val onClipboardImageReceived: (fileName: String, mime: String) -> Unit = { _, _ -> },
     /** Tells a PC that Elevated's input was already refused for an app window (#1509). */
     private val onAppWindowInputBlocked: (String, UInt) -> Unit = { _, _ -> },
+    /** Tells a PC that its Send was only an Enter, as Assist is off. */
+    private val onSendNeedsAssist: (String, UInt) -> Unit = { _, _ -> },
 ) : Platform {
+    private val sendNeedsAssist = app.nectarlink.android.mirror.SendNeedsAssist()
     private val context = context.applicationContext
     private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
 
@@ -398,13 +401,16 @@ internal class PhonePlatform(
         // Its keys type on the phone now: with Assist on demand, Assist comes
         // on for them, to hide the phone's keyboard as they type (#892, #921).
         app.nectarlink.android.banking.AssistOnDemand.pointer(context, pcId, true)
+        // Before its first click: one into a text field would show the keyboard for a moment (#1796).
+        app.nectarlink.android.mirror.SoftKeyboardHider.onPointerEntered(pcId)
         return PointerEntry.Entered(PointerScreen(info.width.toUInt(), info.height.toUInt(), info.scale))
     }
 
     override fun pointerMove(pcId: String, dx: Int, dy: Int, buttons: UByte, wheel: Byte) {
         // The screen isn't shared with that PC any more, and it has to ask.
         if (!PcInput.mayControl(context, pcId)) return PcInput.sharingEnded(context, pcId)
-        Elevated.pointerMove(dx, dy, PcInput.buttons(context, pcId, buttons.toInt()), wheel.toInt())
+        val arrived = Elevated.pointerMove(dx, dy, PcInput.buttons(context, pcId, buttons.toInt()), wheel.toInt())
+        app.nectarlink.android.mirror.SoftKeyboardHider.onPointerMoved(pcId, arrived)
     }
 
     override fun pointerWhere(pcId: String): PointerPosition? =
@@ -458,6 +464,9 @@ internal class PhonePlatform(
                 }
                 if (queued) return
             }
+            val assistComes = app.nectarlink.android.banking.AssistOnDemand.isEnabled(context)
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (sendNeedsAssist.tell(pcId, session, InputService.running, assistComes, now)) onSendNeedsAssist(pcId, session)
             input = enter
         }
         if (session != SCREEN) {

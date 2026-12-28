@@ -119,7 +119,7 @@ mod tests {
 
     #[test]
     fn pointer_messages_round_trip_and_are_checked() {
-        let enter = PointerEnter { edge: PointerEdge::Right, y: 0.25 };
+        let enter = PointerEnter { edge: PointerEdge::Right, y: 0.25, motion: None };
         assert!(enter.is_valid());
         let env = Envelope::new(types::POINTER_ENTER, &enter).unwrap();
         assert_eq!(env.body::<PointerEnter>().unwrap(), enter);
@@ -243,6 +243,88 @@ mod tests {
     }
 
     #[test]
+    fn what_is_held_goes_whole_with_its_number() {
+        let text = |s: &str| ciborium::Value::Text(s.into());
+        let hold = RemoteInput::Hold {
+            n: 7,
+            keys: vec!["shift".into(), "w".into()],
+            buttons: vec![MouseButton::Left],
+        };
+        let env = Envelope::new(types::REMOTE_INPUT, &hold).unwrap();
+        assert_eq!(
+            env.body_value().unwrap().unwrap(),
+            ciborium::Value::Map(vec![
+                (text("type"), text("hold")),
+                (text("n"), ciborium::Value::Integer(7.into())),
+                (text("keys"), ciborium::Value::Array(vec![text("shift"), text("w")])),
+                (text("buttons"), ciborium::Value::Array(vec![text("left")])),
+            ])
+        );
+        assert_eq!(env.body::<RemoteInput>().unwrap(), hold);
+        // On the control stream only, and never with its keys in the log (v0 §11).
+        assert!(hold.is_valid() && hold.is_control_allowed() && !hold.is_datagram_allowed());
+        assert!(RemoteInput::from_datagram(&hold.to_datagram()).is_err());
+        assert_eq!(format!("{hold:?}"), "Hold(2 keys, 1 buttons)");
+    }
+
+    #[test]
+    fn a_hold_has_a_limit_and_outlives_names_from_a_newer_app() {
+        let keys = |n: usize| RemoteInput::Hold { n: 1, keys: vec!["a".into(); n], buttons: vec![] };
+        assert!(keys(0).is_valid() && keys(8).is_valid());
+        assert!(!keys(9).is_valid());
+        assert!(!RemoteInput::Hold { n: 1, keys: vec![], buttons: vec![MouseButton::Left; 4] }.is_valid());
+
+        let text = |s: &str| ciborium::Value::Text(s.into());
+        let newer = ciborium::Value::Map(vec![
+            (text("type"), text("hold")),
+            (text("n"), ciborium::Value::Integer(1.into())),
+            (text("keys"), ciborium::Value::Array(vec![text("hyper"), text("w")])),
+            (text("buttons"), ciborium::Value::Array(vec![text("back"), text("right")])),
+        ]);
+        let read: RemoteInput = newer.deserialized().unwrap();
+        assert!(read.is_valid());
+        let RemoteInput::Hold { keys, buttons, .. } = read else { panic!("a hold") };
+        assert_eq!(keys.iter().filter_map(|k| held_keys::known(k)).collect::<Vec<_>>(), ["w"]);
+        assert_eq!(buttons, [MouseButton::Right]);
+    }
+
+    #[test]
+    fn the_keys_that_can_be_held() {
+        for key in remote_keys::NAMED.iter().chain(remote_keys::NAMED_WITH_HOLD).chain(remote_keys::SIGNS) {
+            assert_eq!(held_keys::known(key), Some(*key));
+        }
+        for key in ["a", "z", "0", "9", "ctrl", "alt", "shift"] {
+            assert_eq!(held_keys::known(key), Some(key));
+        }
+        // A shortcut's name isn't a key, and names are exact.
+        for key in ["copy", "lock", "A", "", "+", "f13", "meta"] {
+            assert_eq!(held_keys::known(key), None, "{key}");
+        }
+        for key in ["ctrl", "alt", "shift", "win"] {
+            assert!(held_keys::is_modifier(key));
+        }
+        assert!(!held_keys::is_modifier("w"));
+    }
+
+    #[test]
+    fn the_keys_that_came_with_hold_are_known_apart() {
+        for key in remote_keys::NAMED_WITH_HOLD.iter().chain(remote_keys::SIGNS) {
+            assert!(remote_keys::needs_hold(key, &[]) && remote_keys::needs_hold(key, &[KeyMod::Ctrl]));
+            assert!(RemoteInput::Key { key: (*key).into(), mods: vec![KeyMod::Ctrl] }.is_valid(), "{key}");
+        }
+        for key in remote_keys::NAMED.iter().chain(remote_keys::SHORTCUTS) {
+            assert!(!remote_keys::needs_hold(key, &[]), "{key}");
+        }
+        // A letter on its own is new, a shortcut with it isn't.
+        for key in ["j", "7"] {
+            assert!(
+                remote_keys::needs_hold(key, &[]) && !remote_keys::needs_hold(key, &[KeyMod::Ctrl]),
+                "{key}"
+            );
+        }
+    }
+
+    #[test]
     fn a_magnifier_step_is_a_plain_control_input() {
         for (action, name) in
             [(MagnifyAction::In, "in"), (MagnifyAction::Out, "out"), (MagnifyAction::Off, "off")]
@@ -347,10 +429,8 @@ mod tests {
         }
         assert!(RemoteInput::Key { key: "c".into(), mods: vec![KeyMod::Ctrl] }.is_valid());
         assert!(RemoteInput::Key { key: "z".into(), mods: vec![KeyMod::Ctrl, KeyMod::Shift] }.is_valid());
-        assert!(
-            !RemoteInput::Key { key: "c".into(), mods: vec![] }.is_valid(),
-            "unmodified letter uses Text"
-        );
+        assert!(RemoteInput::Key { key: "c".into(), mods: vec![] }.is_valid());
+        assert!(!RemoteInput::Key { key: "C".into(), mods: vec![] }.is_valid());
         assert!(!RemoteInput::Key { key: "c".into(), mods: vec![KeyMod::Ctrl, KeyMod::Ctrl] }.is_valid());
         assert!(!RemoteInput::Key { key: "f13".into(), mods: vec![] }.is_valid());
         assert!(!RemoteInput::Key { key: "power".into(), mods: vec![] }.is_valid());

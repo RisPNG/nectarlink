@@ -8,6 +8,40 @@ change things that need a step from you, and its notes say so.
 
 ### New
 
+- **Hold keys down on your PC from the phone.** In **Control PC**, a button set to **While held** or **Stays on**
+  really keeps its key or mouse button down on a Windows or Linux PC, for games and drawing. The PC lets go by
+  itself when the phone goes quiet. Both apps need this version.
+- **See how far an adb command is.** The adb page shows how long a command has been running. An install, a push or a
+  pull has a bar with how much is copied and how fast, and an install says when the phone goes on to install it. The
+  command goes on when you leave the page: **adb** in the sidebar has a dot meanwhile, and a notification says when
+  it's done if you're in another window. You can also pause the output, show only the lines with a text in them, and
+  save all of it to a file. Thanks to [@s-shahriar](https://github.com/s-shahriar) for the idea
+  ([#1804](https://github.com/thtbee/nectarlink/issues/1804)).
+- **Your phone's battery and what's playing in your own desktop panel.** With **Local automation API** on,
+  `nectarlink-agent widget --follow` prints them as they change, for Waybar and other panels that show a command's
+  output, and it can ring the phone, send the clipboard, and play or pause. It's also what a KDE Plasma widget can
+  build on. Thanks to [@Jan-Jaap-blip](https://github.com/Jan-Jaap-blip) for the idea
+  ([#1540](https://github.com/thtbee/nectarlink/issues/1540)).
+- **Elevated can stay on when the Wi-Fi drops,** so what you copy on the phone still reaches your PC. Turn on **Keep
+  Elevated on without Wi-Fi** in **Settings › Power and permissions**. It turns on USB debugging, without which
+  Android stops Elevated along with Wireless debugging. After a phone restart, Elevated needs Wi-Fi to start
+  ([#1791](https://github.com/thtbee/nectarlink/issues/1791)).
+- **Start with an empty history.** Turn on **Settings › Storage and privacy › Start empty** and NectarLink deletes
+  the clipboard history, transfer history, chats and Timeline each time it starts, and on the PC the notification
+  history too, also after a restart or a crash. Choose which of them go. Pinned clips, files and what hasn't been
+  sent yet stay. Each device has its own switch, off by default. Thanks to
+  [@s-shahriar](https://github.com/s-shahriar) for the idea
+  ([#1810](https://github.com/thtbee/nectarlink/issues/1810)).
+- **Make Control PC your own.** Tap the pencil to add a button such as F5, move, change or remove one, and set
+  gestures, the scroll strip and the phone's volume buttons. Add pages for video, a TV, drawing or a game. The PC's
+  screen has its own bar and full-screen sides to change. Arrows, Backspace and the volume repeat while you hold
+  them.
+- **Share a Wi-Fi network between your phone and PC,** so you don't type its password again. On the PC, pick a
+  network it knows (Windows asks you first) or type one. On the phone, scan the network's QR code or type it. One
+  network at a time, never a sync: the other device asks before it saves it, and NectarLink doesn't keep the
+  password. Android 11 or later, Windows and Linux with NetworkManager save it for you; elsewhere you copy the
+  password. Both apps need this version. Thanks to [@jerrywoo96](https://github.com/jerrywoo96) for the idea
+  ([#1781](https://github.com/thtbee/nectarlink/issues/1781)).
 - **Encrypt this PC's key with your keyring on Linux:** GNOME Keyring, KWallet or KeePassXC, and through it
   the clipboard and notification history. Off by default, in **Settings › Storage and privacy › This PC's
   key**. The keyring then has to be unlocked at each start, also if you sign in without a password, and
@@ -384,6 +418,22 @@ change things that need a step from you, and its notes say so.
 
 ### Changed
 
+- **`nectarlink storage put` no longer replaces a file on the phone.** Add `--force` to replace it. Scripts that
+  send a file again under the same name need it now.
+- **The phone's keyboard no longer flashes when you click a text field with the PC's mouse.** With the mouse over on
+  the phone (**Beside this PC**), the on-screen keyboard is hidden from the start, so the page stays where it was.
+  It comes back when the mouse leaves, the connection drops, or the mouse hasn't been used for 2 minutes. Needs
+  `Assist` on the phone. Thanks to [@Marigo001](https://github.com/Marigo001)
+  ([#1796](https://github.com/thtbee/nectarlink/issues/1796)).
+- **Search in Settings finds what you mean.** The best match comes first, and other words work too: *dark mode*
+  finds **Mode**, *download folder* finds **Save received files in**. It also looks at the choices a setting has,
+  forgives small typing mistakes, and finds words written without spaces, as in Chinese and Japanese.
+- **The Command palette (Ctrl+K) finds settings and Chat.** Pick a setting and it opens on its row, which is
+  outlined for a moment.
+- **The phone's gamepad is redesigned.** Its buttons have shapes of their own, lie where your thumbs are on small
+  phones and tablets, and show every press. Slide your thumb between two of **A B X Y** to hold both, to run and jump.
+  Tap the PC's name at the top for its size, vibration and triggers that press partway. When the PC is gone the pad
+  turns to outlines, and goes on by itself when it's back.
 - **Setting up unlock with the phone on Windows says which password it needs:** your account password, not your
   PIN. If you type the PIN by mistake, it tells you. Thanks to [@w-rakeeb](https://github.com/w-rakeeb)
   ([#1749](https://github.com/thtbee/nectarlink/pull/1749)).
@@ -481,11 +531,44 @@ change things that need a step from you, and its notes say so.
 
 ### Fixed
 
+- **A file changed on the phone isn't lost when you save it on Linux or a Mac.** If it changed there while you had
+  it open on the PC, both versions are kept, as in File Explorer, and a notification says so.
+- **Synced files and downloads go on after a dropped connection.** A large file from the phone in a synced folder,
+  or one you get on the phone from **Browse PC files**, goes on where it was instead of starting again or ending.
+- **Turning the phone's screen on no longer drops a connection that only needs a moment to wake up.** The same goes
+  for waking the PC and for Refresh.
+- **With its screen off, your phone finds its PC again sooner** when the PC was there only for a short while.
+- **When a file can't be read while it's sent, the app says so in your language.** It was in English.
+- **The mouse moves more smoothly on a Mac beside your PC.** A Mac's Wi-Fi can pause for a moment about twice a
+  second, and the pointer then stood still and jumped. It now catches up smoothly, and a lost packet no longer holds
+  up the moves behind it. The same goes for a phone or another PC beside this one. Both need this version. Thanks to
+  [@ManuZhu0728](https://github.com/ManuZhu0728), who measured it ([Discussion
+  #432](https://github.com/thtbee/nectarlink/discussions/432)).
+- **Elevated no longer restarts when Wireless debugging goes off while USB debugging is on.** Each time the Wi-Fi
+  changed, real touch and sending copies stopped for a few seconds, and a screen turned off from the PC lit up
+  ([#1791](https://github.com/thtbee/nectarlink/issues/1791)).
+- **On macOS 27, NectarLink leads you to the right permission** for the mouse and keyboard. Apple renamed it in
+  27.0 and moved it in 27.3, so our button and texts pointed to a list where NectarLink can't be allowed. If you
+  allowed it before, you don't have to do anything.
 - **A VPN or proxy in TUN mode, such as Clash, no longer interrupts the PC's sound on the phone.** NectarLink waited
   for its network adapter, up to 3 seconds each time, and sent nothing meanwhile. Sound that waited too long is left
   out now instead of coming late (#1803).
+- **Tecno, Infinix and itel phones stay connected with the screen off,** on Android 14 or later with Elevated running.
+  Some of them froze NectarLink seconds after the screen went off, also with a widget and unrestricted battery use. Thanks to
+  [@fiksofficial](https://github.com/fiksofficial), who tested it (#1784).
+- **Typing from the PC works on vivo and iQOO phones.** Only the first letter arrived, because these phones hold the
+  rest back while their keyboard is hidden. It now stays, unless you turn on **Hide the phone's keyboard while
+  typing from your PC**. Thanks to [@Nisarg62](https://github.com/Nisarg62), who found out why (#1813).
+- **The PC no longer shows the wrong wallpaper for a phone.** With a style such as **Blur** on it, some phones give
+  NectarLink their first wallpaper instead of yours. The PC then shows the lock screen's, if it's the same picture,
+  or keeps the theme's look. Thanks to Del on Discord.
+- **The PC says why Enter doesn't send.** With **Enter sends messages** on and Assist off on the phone, Enter only made
+  a new line, and nothing said why. Thanks to Del on Discord.
+- **Appearance's icon in Settings looks like the others.** It was greyer. Thanks to Del on Discord.
 - **Files over a USB cable go faster.** NectarLink lost packets when a fast cable brought more than it could hold for a
   moment, and slowed down. Thanks to [@lxf1992521](https://github.com/lxf1992521), who measured it (#1805).
+- **The phone says all of what a PC may do with its files.** The question on Home only said "browse", but **Allow** also
+  lets the PC upload, rename and delete files, as Settings says.
 - **Dropping a file with Shift held never moves it.** The Shelf and Messages now always take a copy. Before, they told
   Windows the file had been moved, and Explorer may then delete the original.
 - **A file that's gone before the Shelf sends it says so.** Its address went to the phone's clipboard as text
@@ -1412,6 +1495,17 @@ change things that need a step from you, and its notes say so.
 - **Setup on the phone stops searching for PCs when the screen goes off.** Left open at its pairing step, it kept asking
   the network and used battery.
 - **On a Mac, setup, the features guide and the phone's files name the Mac's keys:** ⌘K, not Ctrl+K.
+- **The phone's gamepad presses the right X and Y in games on Linux.** They were swapped.
+- **The phone's gamepad does what your thumbs mean.** A finger that misses a button no longer lets go of the stick or
+  moves one, quick swipes no longer press L3 or R3, a finger that lands while the controls hide doesn't stay pressed,
+  and a swipe from the side doesn't close it: **Back** asks for a second press while you play. It keeps clear of the
+  camera and respects the rotation lock.
+- **The phone's gamepad says why it doesn't play:** when the PC turned off control in the middle of a game, and when
+  the phone is connected over Bluetooth only.
+- **A controller attached to the phone lets go of its sticks** when you pull down the notifications or leave the app.
+  The game went on moving.
+- **Several phones as gamepads don't disturb each other.** One that joined could make the PC let go of the others'
+  buttons for a moment, and one that left could leave a controller behind for a minute.
 
 ## 0.1.7 (2026-12-14)
 

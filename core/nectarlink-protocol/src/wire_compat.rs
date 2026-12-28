@@ -203,9 +203,10 @@ impl Rng {
         }
     }
 
-    /// Half of all byte strings are 32 bytes long: device IDs and nonces need it.
+    /// Half of all byte strings are 32 bytes long: device IDs and nonces need it. 16 is an
+    /// offer's ID.
     fn bytes(&mut self) -> Vec<u8> {
-        let len = if self.one_in(2) { 32 } else { self.pick(&[0usize, 1, 3, 6, 23, 24, 255, 256]) };
+        let len = if self.one_in(2) { 32 } else { self.pick(&[0usize, 1, 3, 6, 16, 23, 24, 255, 256]) };
         (0..len).map(|_| self.byte()).collect()
     }
 }
@@ -587,8 +588,11 @@ fn remote_inputs(rng: &mut Rng) -> Result<Vec<RemoteInput>, String> {
         out.push(RemoteInput::PadOff);
         out.push(RemoteInput::Gesture { gesture: arb::<TouchGesture>(rng)? });
         out.push(RemoteInput::Magnify { action: arb::<MagnifyAction>(rng)? });
+        let keys = (0..rng.below(4)).map(|_| rng.text()).collect();
+        let buttons = (0..rng.below(4)).map(|_| arb::<MouseButton>(rng)).collect::<Result<Vec<_>, _>>()?;
+        out.push(RemoteInput::Hold { n: rng.below(1 << 16) as u32, keys, buttons });
     }
-    let mut seen = [false; 12];
+    let mut seen = [false; 13];
     for input in &out {
         seen[match input {
             RemoteInput::Move { .. } => 0,
@@ -603,6 +607,7 @@ fn remote_inputs(rng: &mut Rng) -> Result<Vec<RemoteInput>, String> {
             RemoteInput::Gesture { .. } => 9,
             RemoteInput::Magnify { .. } => 10,
             RemoteInput::Press { .. } => 11,
+            RemoteInput::Hold { .. } => 12,
         }] = true;
     }
     if seen.contains(&false) {
@@ -697,6 +702,7 @@ fn registry() -> Vec<(&'static str, Check, Typed)> {
         DeviceId,
         messages::*,
         pen::{PenContact, PenReport, PenSample, PenTool},
+        pointer::{PointerAct, PointerMotion},
     };
 
     message_types![
@@ -714,7 +720,8 @@ fn registry() -> Vec<(&'static str, Check, Typed)> {
         AppUninstall, AppManage, AppsQuery, PhoneApps,
         MirrorInput => mirror_inputs,
         MirrorMouse,
-        TouchAction, PointerEdge, PointerEnter, PointerScreen, PointerMove, PointerAt, PenContact, PenTool,
+        TouchAction, PointerEdge, PointerEnter, PointerScreen, PointerMove, PointerMotion, PointerAct,
+        PointerAt, PenContact, PenTool,
         PenSample, PenReport, MirrorConfig,
         MirrorAudioConfig, MirrorAudioRouteConfig, MirrorAudioRoutes, ElevatedUsbStart, ElevatedUsbReady, AdbProve, WebcamStart, WebcamConfig, WebcamPicture, CameraCaptureMode,
         CameraCaptureRequest, CameraCaptureOk, CameraCaptureCancel, CameraCaptureResultMeta, SmsThread, SmsPart,
@@ -744,7 +751,7 @@ fn registry() -> Vec<(&'static str, Check, Typed)> {
         DiagPart, DiagLog, UnlockEnroll, UnlockWrapped, UnlockRequest, UnlockRelease, UnlockForget,
         LinuxUnlockEnroll, LinuxUnlockEnrolled, LinuxUnlockChallenge, LinuxUnlockSigned, LinuxUnlockForget,
         ProximityGates, ProximityState, ProximityWatch, PcBeaconState, LinkTestAsk, LinkTestDone, LinkRest,
-        WallpaperWatch, Wallpaper,
+        WallpaperWatch, Wallpaper, WifiOffer, WifiOfferId, WifiKey, WifiResult,
     ]
 }
 

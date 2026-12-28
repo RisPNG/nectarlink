@@ -278,6 +278,12 @@
       "needed_by": ["input.gestures: desktop"]
     },
     {
+      "id": "input.hold",
+      "doc": "With `input.inject`: keeps keys and mouse buttons down for a phone (`hold`), and takes Insert, Print Screen, the volume and media keys and signs as `key`",
+      "sent_by": ["pc/windows", "pc/linux"],
+      "needed_by": ["input.hold: desktop"]
+    },
+    {
       "id": "input.inject",
       "doc": "Accepts pointer, keyboard and presentation input. A phone or tablet offers it with Elevated, for another phone's touchpad and keyboard (pointer, buttons, wheel, keys and text, no presentation or controller)",
       "sent_by": ["phone/android", "pc/windows", "pc/linux", "pc/macos"],
@@ -467,6 +473,11 @@
     {
       "id": "mirror.pointer.edges",
       "doc": "With `mirror.pointer`: takes the PC's mouse at its top or bottom edge too, for a PC that has it above or below",
+      "sent_by": ["phone/android", "pc/windows", "pc/linux", "pc/macos"]
+    },
+    {
+      "id": "mirror.pointer.motion",
+      "doc": "With `mirror.pointer`: takes the moves of the PC's mouse as totals, in datagrams, so a lost packet holds up nothing, and evens out what a pause of the network held back",
       "sent_by": ["phone/android", "pc/windows", "pc/linux", "pc/macos"]
     },
     {
@@ -875,6 +886,12 @@
       "id": "wallpaper.send",
       "doc": "Sends its home-screen wallpaper to a PC that shows it on Home, or why it can't",
       "sent_by": ["phone/android"]
+    },
+    {
+      "id": "wifi.join",
+      "doc": "Shows its user a Wi-Fi network another device sends, and adds it when they agree",
+      "sent_by": ["phone/android", "pc/windows", "pc/linux", "pc/macos"],
+      "needed_by": ["device.wifi_share: phone", "device.wifi_share: desktop"]
     }
   ]
 }

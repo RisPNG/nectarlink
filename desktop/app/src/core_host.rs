@@ -243,7 +243,9 @@ const _: () =
 fn append_macos_input_capabilities(caps: &mut Vec<String>, remote_input_enabled: bool) {
     caps.push(cap::MIRROR_POINTER.into());
     caps.push(cap::MIRROR_POINTER_EDGES.into());
+    caps.push(cap::MIRROR_POINTER_MOTION.into());
     if remote_input_enabled {
+        // Not `input.hold` yet: macOS doesn't let go of a held Command, Shift, Option or Control.
         caps.push(cap::INPUT_INJECT.into());
     }
 }
@@ -266,6 +268,8 @@ pub fn compute_capabilities(node: Option<&Node>) -> Vec<String> {
         cap::BACKUP_SHOW.into(),
         // And a file of its contacts, with a switch of its own (#1591).
         cap::BACKUP_CONTACTS_SHOW.into(),
+        // Asks here about a Wi-Fi network a phone shares (#1781).
+        cap::WIFI_JOIN.into(),
         cap::TOGGLES_SHOW.into(),
         cap::MIRROR_VIEW.into(),
         cap::MIRROR_APP_PROFILES.into(),
@@ -310,6 +314,7 @@ pub fn compute_capabilities(node: Option<&Node>) -> Vec<String> {
         // Another PC's mouse, over the edge of its screen (D432).
         caps.push(cap::MIRROR_POINTER.into());
         caps.push(cap::MIRROR_POINTER_EDGES.into());
+        caps.push(cap::MIRROR_POINTER_MOTION.into());
         caps.push(cap::PC_POWER_SHUTDOWN.into());
         // Restarts the way it shuts down: `shutdown /r`, or `systemctl reboot`.
         caps.push(cap::PC_POWER_RESTART.into());
@@ -524,6 +529,8 @@ fn push_switch_capabilities(
         caps.push(cap::INPUT_GESTURES.into());
         if checks.positions_available() {
             caps.push(cap::INPUT_POSITIONS.into());
+            // A key code can go down and up on its own too, which `wtype` can't do.
+            caps.push(cap::INPUT_HOLD.into());
         }
         if checks.magnifier_available() {
             caps.push(cap::INPUT_MAGNIFIER.into());
@@ -855,6 +862,8 @@ async fn run(data_dir: PathBuf, platform: Arc<dyn Platform>) {
     let wake = crate::platform::wol::query_wake_status();
     choose_key_store(&data_dir).await;
     let protector = key_protector().unwrap_or_else(nectarlink_core::default_protector);
+    // Read once, before a window can change it: turned on now, it's for the next start.
+    let start_empty = crate::settings::start_empty(&crate::settings::saved(&data_dir).start_empty);
     let config = || {
         let settings = crate::settings::saved(&data_dir);
         // The core can start before the settings are applied: its name is read here.
@@ -867,6 +876,7 @@ async fn run(data_dir: PathBuf, platform: Arc<dyn Platform>) {
         config.downloads_dir = Some(downloads_dir());
         config.adb_server = adb_enabled().then(nectarlink_core::configured_adb_server);
         config.away_mode = settings.away_mode;
+        config.start_empty = start_empty;
         #[cfg(target_os = "linux")]
         {
             config.network_interface = Some(settings.network_interface.clone());
@@ -914,6 +924,9 @@ async fn run(data_dir: PathBuf, platform: Arc<dyn Platform>) {
     let dir = data_dir.clone();
     host.runtime.spawn_blocking(move || crate::notification_store::key_store_opens(&dir));
     crate::stored_data::tell_about_database(node.clone());
+    if node.take_start_empty_failed() || crate::notification_store::history_left() {
+        crate::stored_data::tell_about_start_empty();
+    }
     let post_start_caps = compute_capabilities(Some(&node));
     #[cfg(windows)]
     let post_start_has_hevc = post_start_caps.iter().any(|c| c == nectarlink_core::WEBCAM_HEVC);
@@ -1180,6 +1193,7 @@ const FOLLOWERS: &[Follower] = &[
     ("webcam", crate::webcam::on_event),
     ("phone_mic", crate::phone_mic::on_event),
     ("report_requests", crate::report_requests::on_event),
+    ("wifi_share", crate::wifi_share::on_event),
     ("automations", crate::automations::on_event),
     ("adb_commands", crate::adb_commands::on_event),
 ];
@@ -1872,7 +1886,7 @@ mod capability_tests {
     use super::*;
 
     /// Advertised first, in this order, on every OS.
-    const EVERY_OS: [&str; 19] = [
+    const EVERY_OS: [&str; 20] = [
         "pc.power",
         "clip.write",
         "photos.show",
@@ -1883,6 +1897,7 @@ mod capability_tests {
         "sms.show",
         "backup.show",
         "backup.contacts.show",
+        "wifi.join",
         "toggles.show",
         "mirror.view",
         "mirror.app_profiles",
@@ -1911,7 +1926,7 @@ mod capability_tests {
                 caps.extend(["camera.virtual", "camera.screen"]);
             }
             // No device has remote input on yet, so no input.inject.
-            caps.extend(["mirror.pointer", "mirror.pointer.edges"]);
+            caps.extend(["mirror.pointer", "mirror.pointer.edges", "mirror.pointer.motion"]);
         }
         #[cfg(any(windows, target_os = "linux"))]
         {
@@ -1927,7 +1942,13 @@ mod capability_tests {
             if crate::platform::radios::available() {
                 caps.push("pc.radios");
             }
-            caps.extend(["mirror.pointer", "mirror.pointer.edges", "pc.power.shutdown", "pc.power.restart"]);
+            caps.extend([
+                "mirror.pointer",
+                "mirror.pointer.edges",
+                "mirror.pointer.motion",
+                "pc.power.shutdown",
+                "pc.power.restart",
+            ]);
             if crate::platform::shell::can_hibernate() {
                 caps.push("pc.power.hibernate");
             }
@@ -2020,10 +2041,10 @@ mod capability_tests {
     fn the_macos_input_capabilities_are_pinned() {
         let mut off = Vec::new();
         append_macos_input_capabilities(&mut off, false);
-        assert_eq!(off, ["mirror.pointer", "mirror.pointer.edges"]);
+        assert_eq!(off, ["mirror.pointer", "mirror.pointer.edges", "mirror.pointer.motion"]);
         let mut on = Vec::new();
         append_macos_input_capabilities(&mut on, true);
-        assert_eq!(on, ["mirror.pointer", "mirror.pointer.edges", "input.inject"]);
+        assert_eq!(on, ["mirror.pointer", "mirror.pointer.edges", "mirror.pointer.motion", "input.inject"]);
     }
 
     /// Offered only once a device's switch allows it, which takes a running
@@ -2041,6 +2062,7 @@ mod capability_tests {
             (nectarlink_core::INPUT_GAMEPAD, "input.gamepad"),
             (nectarlink_core::INPUT_GESTURES, "input.gestures"),
             (nectarlink_core::INPUT_POSITIONS, "input.positions"),
+            (nectarlink_core::INPUT_HOLD, "input.hold"),
             (nectarlink_core::INPUT_MAGNIFIER, "input.magnifier"),
             (nectarlink_core::MIRROR_PEN, "mirror.pen"),
         ];
@@ -2218,6 +2240,7 @@ mod capability_tests {
                 "input.gamepad",
                 "input.gestures",
                 "input.positions",
+                "input.hold",
                 "input.magnifier",
                 "mirror.pen"
             ]
@@ -2254,6 +2277,7 @@ mod capability_tests {
             "input.gamepad",
             "input.gestures",
             "input.positions",
+            "input.hold",
             "input.magnifier",
             "mirror.pen",
         ]);

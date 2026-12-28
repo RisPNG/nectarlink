@@ -10,6 +10,31 @@ use crate::{identity::KeyProtector, notifications::NotificationError};
 /// `install.sh` opens in the firewall.
 pub const DEFAULT_PORT: u16 = 7718;
 
+/// What a [`Node`](crate::Node) deletes from this device as it starts, before anything can
+/// read it: for people who want each session to begin empty (#1810). The app gives it once
+/// for each time it was closed, not when only its window opens again.
+///
+/// Pinned clips, files, what still waits to be sent, devices and settings always stay.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct StartEmpty {
+    /// The clipboard history, but for pinned clips.
+    pub clipboard: bool,
+    /// The list of finished transfers. Never the files.
+    pub transfers: bool,
+    /// The chats: notes between devices that went out or came in, and the conversations
+    /// collected from other apps' notifications.
+    pub chats: bool,
+    /// The rest of the Timeline.
+    pub timeline: bool,
+}
+
+impl StartEmpty {
+    /// Whether anything is to go.
+    pub fn any(self) -> bool {
+        self != Self::default()
+    }
+}
+
 /// Configuration for starting a [`Node`](crate::Node).
 #[derive(Clone)]
 pub struct NodeConfig {
@@ -75,6 +100,8 @@ pub struct NodeConfig {
     /// ADB server address on a PC (`127.0.0.1:5037`) for automatic USB
     /// detection, port forwarding, and USB auto-pairing.
     pub adb_server: Option<std::net::SocketAddr>,
+    /// What's deleted from this device before anything can read it. Nothing by default.
+    pub start_empty: StartEmpty,
     /// How connections pace bulk data (file transfers): the congestion
     /// controller and the flow-control windows.
     pub transport: TransportTuning,
@@ -215,6 +242,7 @@ impl NodeConfig {
             pair_other_devices_only: false,
             private_clip_lifetime: std::time::Duration::from_secs(60),
             adb_server: None,
+            start_empty: StartEmpty::default(),
             transport: TransportTuning::from_env(),
             #[cfg(feature = "test-support")]
             pin_first_path: false,
@@ -827,6 +855,19 @@ pub trait Platform: Send + Sync + 'static {
         _wait: bool,
     ) -> Result<(), String> {
         Err("this device has no game controller".into())
+    }
+
+    /// Everything a paired phone has down on this PC now
+    /// (`docs/protocol/remote.md` §3.5). It comes again every 100 ms while
+    /// anything is down. The platform ignores one that isn't newer, by session and
+    /// then `n`, and lets go of everything a second after the last. Must not
+    /// block: the session's next message waits for it.
+    fn remote_hold(
+        &self,
+        _peer: &nectarlink_protocol::DeviceId,
+        _hold: crate::RemoteHold,
+    ) -> Result<(), String> {
+        Err("this device holds no keys".into())
     }
 
     /// This phone's home-screen wallpaper for a PC's Home

@@ -1143,7 +1143,11 @@ NativeWindow {
     // And the Calls page at the calls it lists: one missed behind a minimized window still counts.
     readonly property bool callsInView: canBeSeen && window.page === "calls"
     onCallsInViewChanged: HomeDiscovery.setCallsOpen(window.callsInView)
+    // An adb command that ends behind another window says so in a notification (#1804).
+    readonly property bool inFront: active && canBeSeen
+    onInFrontChanged: AdbCommands.setInFront(inFront)
     Component.onDestruction: {
+        AdbCommands.setInFront(false)
         HomeDiscovery.setCallsOpen(false)
         HomeDiscovery.setNotificationsOpen(false)
     }
@@ -1179,6 +1183,8 @@ NativeWindow {
     // An AI agent asks the user to approve something (crate::agents).
     AgentConfirmSheet {}
     ShareToSheet {}
+    WifiOfferSheet {}
+    WifiShareSheet {}
 
     // Accessible reorder dialog opened from the sidebar's context menu (#1062).
     OnDemand {

@@ -10,6 +10,7 @@ import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import android.util.Log
 import android.net.Uri
@@ -55,6 +56,15 @@ import app.nectarlink.android.ui.settings.CLIPBOARD_RECEIVE_TOGGLE
 import app.nectarlink.android.ui.settings.DeviceAccess
 import app.nectarlink.android.webcam.WebcamRequests
 import app.nectarlink.android.webcam.WebcamService
+import app.nectarlink.android.wifi.CopiedPassword
+import app.nectarlink.android.wifi.WIFI_SHARE_TOGGLE
+import app.nectarlink.android.wifi.WifiOffers
+import app.nectarlink.android.wifi.WifiSharing
+import app.nectarlink.android.wifi.apart
+import app.nectarlink.core.WifiNetwork
+import app.nectarlink.core.WifiOfferFailure
+import app.nectarlink.core.WifiOutcome
+import app.nectarlink.core.wifiNewOffer
 import app.nectarlink.services.client.NectarlinkServiceContract
 import app.nectarlink.core.AdbProbeAnswer
 import app.nectarlink.core.DeviceInfo
@@ -239,6 +249,9 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
         onClipboardTextReceived = { clipboard.onClipboardTextReceived() },
         onClipboardImageReceived = { fileName, mime -> clipboard.onClipboardImageReceived(fileName, mime) },
         onAppWindowInputBlocked = { pc, session -> notifyInputBlocked(pc, session) },
+        onSendNeedsAssist = { pc, session ->
+            scope.launch(Dispatchers.IO) { runCatching { node?.mirrorSendNeedsAssist(pc, session) } }
+        },
     )
 
     /**
@@ -388,6 +401,7 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
     private val lifecycleMutex = Mutex()
     private val receiveFolderMutex = Mutex()
     private val startGuard = StartGuard()
+    private val emptyStart = EmptyStart()
     @Volatile private var activeStartSeq = 0
     private val wakeTimers = java.util.concurrent.ConcurrentHashMap<String, Job>()
     /** Per PC gone offline: takes down its running tasks if it stays away. */
@@ -676,6 +690,10 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
             val initialAwayMode = app.nectarlink.android.ui.Preferences.isAwayModeEnabled(context)
             val initialUsbOnly = app.nectarlink.android.ui.Preferences.isUsbOnlyEnabled(context)
             val receivedInto = ReceivedFiles.receiveInto(context)
+            // Only in the first start since the app was closed, not when it's just opened again.
+            val close = emptyStart.due()
+            val startEmpty = if (close != null) app.nectarlink.android.ui.Preferences.startEmpty(context) else emptySet()
+            forgetHistory(startEmpty)
             val options = NodeOptions(
                 dataDir = context.noBackupFilesDir.resolve(app.nectarlink.android.ui.Preferences.CORE_FOLDER).absolutePath,
                 device = deviceInfo(context),
@@ -687,6 +705,7 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
                 copiedOnFrom = ReceivedFiles.cached(context).absolutePath,
                 downloadsDirPicked = ReceivedFiles.isPicked(context, receivedInto),
                 usbPort = 53319u.toUShort(),
+                startEmpty = startEmpty.forCore(),
             )
             val started = try {
                 NectarlinkNode.start(options, GuardedPlatform(context, platform), KeystoreKeyProtector(context), this@Core)
@@ -701,6 +720,8 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
                 startFailed(e)
                 return@launch
             }
+            close?.let(emptyStart::done)
+            if (started.takeStartEmptyFailed()) _messages.tryEmit(context.getString(R.string.data_clear_failed))
             val coreUpMs = android.os.SystemClock.elapsedRealtime()
             if (!currentRun.isActive || startGuard.isCancelled(token)) {
                 shutdownAndCloseNode(started)
@@ -950,16 +971,25 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
     /**
      * Shuts down the active node and all per-run collectors, monitors, and loops.
      * Sets status back to [CoreStatus.Starting] and clears node references.
-     * Non-blocking and safe to call from any thread.
+     * Non-blocking and safe to call from any thread. [closed]: the user quit, so the next
+     * start is a new session ([EmptyStart]).
      */
-    fun stop(): Job {
+    fun stop(closed: Boolean = false): Job {
         val stopSeq = startGuard.recordStop()
+        if (closed) emptyStart.closed()
         return scope.launch(Dispatchers.IO) {
             lifecycleMutex.withLock {
                 if (activeStartSeq > stopSeq) return@withLock
                 val activeJob = startJob
                 val activeRun = runJob
-                if (activeJob == null && node == null && activeRun == null) return@withLock
+                if (activeJob == null && node == null && activeRun == null) {
+                    // Stopped in the background before the user quit.
+                    if (closed) {
+                        forgetHistory(app.nectarlink.android.ui.Preferences.startEmpty(context))
+                        app.nectarlink.android.widget.Widgets.refreshAll(context, _state.value)
+                    }
+                    return@withLock
+                }
 
                 activeRun?.cancelAndJoin()
                 activeJob?.cancelAndJoin()
@@ -1026,9 +1056,18 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
                 wakeTimers.clear()
 
                 _state.update { it.withDevicesOffline().copy(status = CoreStatus.Starting) }
+                if (closed) forgetHistory(app.nectarlink.android.ui.Preferences.startEmpty(context))
                 app.nectarlink.android.widget.Widgets.refreshAll(context, _state.value)
             }
         }
+    }
+
+    /** Takes what a session that's over left on screen, in widgets and in notifications ([kinds]) away. */
+    private fun forgetHistory(kinds: Set<StartEmptyKind>) {
+        if (kinds.isEmpty()) return
+        _state.update { it.withoutHistory(kinds) }
+        if (StartEmptyKind.CLIPBOARD in kinds) app.nectarlink.android.clipboard.ClipboardNotifications.dismiss(context)
+        if (StartEmptyKind.CHATS in kinds) app.nectarlink.android.chat.ChatNotifications.cancelAll(context)
     }
 
     private suspend fun shutdownAndCloseNode(node: NectarlinkNode) {
@@ -1513,6 +1552,7 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
                 app.nectarlink.android.notifications.PcBatteryAlerts.forget(context, event.id)
                 app.nectarlink.android.ui.remote.PcControlModePrefs.forget(context, event.id)
                 app.nectarlink.android.ui.remote.ScreenControlsPrefs.forget(context, event.id)
+                app.nectarlink.android.ui.remote.pages.PagesStore.forget(context, event.id)
                 timeline.chatMayWork(event.id)
                 // Paired again later, it asks again until chosen again.
                 PcAutoStart.set(context, event.id, false)
@@ -1587,6 +1627,18 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
                 // Maybe allowed already, from Android's own settings: settled on this pass.
                 refreshNotificationAccess()
             }
+            is Event.WifiOffered -> {
+                WifiSharing.offered(event.id, event.offer)
+                // Nowhere else to ask here, so the PC needn't wait.
+                if (!WifiOffers.show(context, event.id, _state.value.distinctName(event.id), event.offer) &&
+                    WifiSharing.takeOffer(event.id, event.offer.id) != null
+                ) {
+                    finishWifi(event.id, event.offer.id, WifiOutcome.FAILED)
+                }
+            }
+            is Event.WifiOfferEnded ->
+                if (WifiSharing.takeOffer(event.id, event.offer) != null) WifiOffers.dismiss(context, event.id)
+            is Event.WifiShareEnded -> WifiSharing.ended(event.id, event.offer, event.end)
             is Event.DiagLogAsked ->
                 app.nectarlink.android.diag.LogRequests.show(context, event.id, _state.value.distinctName(event.id))
             is Event.ReportLogArrived -> _reportLogs.tryEmit(event.id)
@@ -1597,6 +1649,57 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
             }
             else -> {}
         }
+    }
+
+    /** Offers PC [pcId] a network the user just picked; [WifiSharing.sends] says how it goes. */
+    fun offerWifi(pcId: String, network: WifiNetwork) {
+        val offer = wifiNewOffer()
+        WifiSharing.offering(pcId, network, offer)
+        scope.launch(Dispatchers.IO) {
+            try {
+                (node ?: throw WifiOfferFailure.Offline()).wifiOffer(pcId, offer, network)
+            } catch (e: WifiOfferFailure) {
+                WifiSharing.refused(pcId, offer, e)
+            }
+        }
+    }
+
+    /** The user is done with what goes to [pcId], or takes it back; says so when the password had left by then. */
+    fun closeWifi(pcId: String) {
+        val offer = WifiSharing.clear(pcId) ?: return
+        scope.launch(Dispatchers.IO) {
+            if (runCatching { node?.wifiCancel(pcId, offer) }.getOrNull() == true) {
+                _messages.tryEmit(context.getString(R.string.wifi_cancel_late, apart(_state.value.distinctName(pcId))))
+            }
+        }
+    }
+
+    /** Fetches the network [pcId] offers, once its user here agreed; null when that's over. */
+    internal suspend fun acceptWifi(pcId: String, offer: String): WifiNetwork? = withContext(Dispatchers.IO) {
+        runCatching { node?.wifiAccept(pcId, offer) }.getOrNull()
+    }
+
+    /** Tells [pcId] what became of the network it offered. */
+    internal fun finishWifi(pcId: String, offer: String, outcome: WifiOutcome) {
+        scope.launch(Dispatchers.IO) { runCatching { node?.wifiFinish(pcId, offer, outcome) } }
+    }
+
+    private val copiedPassword = CopiedPassword()
+
+    /** Takes a copied Wi-Fi password off the clipboard after a minute with Elevated, else when NectarLink is in front again. */
+    internal fun clearCopiedLater(password: String) {
+        val copiedAt = SystemClock.elapsedRealtime()
+        copiedPassword.put(password, copiedAt)
+        if (!Elevated.running) return
+        scope.launch(Dispatchers.IO) {
+            delay(COPIED_PASSWORD_MS)
+            copiedPassword.takeAfter(copiedAt)?.let { PhoneClipboard.clearSensitive(context, it) }
+        }
+    }
+
+    /** NectarLink's window has the focus, so Android lets it look at the clipboard. */
+    internal fun onWindowFocused() {
+        copiedPassword.takeOnReturn(SystemClock.elapsedRealtime())?.let { PhoneClipboard.clearSensitive(context, it) }
     }
 
     /** Executes the action for a smart clipboard suggestion. */
@@ -1958,7 +2061,7 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
             if (StoreCapabilities.backup() && toggles.any { it.name == BACKUP_TOGGLE && it.enabled }) backup += id
             if (StoreCapabilities.backup() && toggles.any { it.name == CONTACTS_BACKUP_TOGGLE && it.enabled }) contactsBackup += id
             accessOff[id] = toggles
-                .filter { !it.enabled && (it.name in DeviceAccess.toggles || it.name == CLIPBOARD_RECEIVE_TOGGLE) }
+                .filter { !it.enabled && (it.name in DeviceAccess.toggles || it.name == CLIPBOARD_RECEIVE_TOGGLE || it.name == WIFI_SHARE_TOGGLE) }
                 .mapTo(mutableSetOf()) { it.name }
         }
         return PerPcToggles(storage, micOff, unlock, control, linksOff, backup, contactsBackup, accessOff)
@@ -2844,6 +2947,8 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
         CLIPBOARD_CAPABILITIES +
             // A PC can ask the user to allow something here (perm.ask).
             listOf(app.nectarlink.android.notifications.PermissionAsks.CAPABILITY) +
+            // Asks here about a Wi-Fi network a PC shares (#1781).
+            listOf(CapabilityIds.WIFI_JOIN) +
             // Play on phone: shows a PC's playback, streamed from the PC.
             listOf(CapabilityIds.MEDIA_WATCH) +
             // Shows a paired phone's or tablet's notifications.
@@ -2976,7 +3081,11 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
             // Several of the PC's fingers at once, for key mapping in games (#739).
             (if (Elevated.supportsMultiTouch) listOf(CapabilityIds.MIRROR_TOUCH_MULTI) else emptyList()) +
             // The PC's mouse over the edge of its screen, with a pointer of the phone's own (#107).
-            (if (Elevated.hasCapability(NectarlinkServiceContract.CAP_POINTER_FLOW)) listOf(CapabilityIds.MIRROR_POINTER) else emptyList()) +
+            (if (Elevated.hasCapability(NectarlinkServiceContract.CAP_POINTER_FLOW)) {
+                listOf(CapabilityIds.MIRROR_POINTER, CapabilityIds.MIRROR_POINTER_MOTION)
+            } else {
+                emptyList()
+            }) +
             // ...at its bottom edge too, for a PC with this phone above it (#1450).
             (if (Elevated.takesPointerAtAnyEdge) listOf(CapabilityIds.MIRROR_POINTER_EDGES) else emptyList()) +
             // Picking the phone up lights its screen, turned off while mirroring (#1424).
@@ -3008,7 +3117,8 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
     fun reconnectIfOffline() {
         // Not only when a device shows offline: while the phone slept, its own
         // timers stood still, so a PC that already dropped it still shows online
-        // here. networkChanged pings the live sessions (2 s) and redials the rest.
+        // here. networkChanged asks the live sessions whether they are still there, with
+        // time to wake up while the network is the same, and redials the rest.
         val currentNode = node ?: return
         val now = android.os.SystemClock.elapsedRealtime()
         if (now - lastReconnectCheck < RECONNECT_CHECK_EVERY_MS) return
@@ -3429,6 +3539,57 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
     fun remoteKey(id: String, key: String, mods: List<String> = emptyList(), onStatus: ((RemoteAccess) -> Unit)? = null) =
         remoteCommand(id, onStatus, typing = true) { it.remoteKey(id, key, mods) }
 
+    private val holds = HoldQueue()
+
+    /**
+     * Tells a PC that offers `input.hold` ([CapabilityIds.INPUT_HOLD]) everything this phone has
+     * down on it now: [keys] by name (`"w"`, `"ctrl"`, `"left"`, at most 8) and [buttons]
+     * (`"left"`, `"right"`, `"middle"`). Call it on every change and again every 100 ms while
+     * anything is down, then once with nothing: the PC lets go of it all a second after the last
+     * call. Never for a PC without the capability; it isn't sent there.
+     *
+     * [onStatus] can be the PC's answer to the call before: this one isn't waited for, or the
+     * pointer would wait too.
+     */
+    fun remoteHold(
+        pcId: String,
+        keys: List<String>,
+        buttons: List<String>,
+        onStatus: ((RemoteAccess) -> Unit)? = null,
+    ) {
+        val hold = holds.add(pcId, keys, buttons) ?: return
+        if (hold.changed) {
+            // What's held counts for the scrolls after it, not for those before.
+            waitingScrolls.settle()
+        }
+        val stamp = inputBacklog.stamp()
+        val queued = enqueueRemoteOp { node ->
+            holds.sending(hold)
+            // A release always goes. A press from before the PC hung doesn't.
+            if (!hold.isEmpty && inputBacklog.isLate(stamp)) {
+                InputDrops.note(pcId, InputDrops.CONTROL, "late")
+                return@enqueueRemoteOp
+            }
+            try {
+                node.remoteHold(pcId, hold.keys, hold.buttons)
+                onStatus?.invoke(RemoteAccess.Allowed)
+            } catch (e: NectarlinkException) {
+                InputDrops.failed(pcId, InputDrops.CONTROL, e)
+                onStatus?.invoke(
+                    when (e) {
+                        is NectarlinkException.Denied -> RemoteAccess.Denied
+                        is NectarlinkException.Unsupported -> RemoteAccess.Unsupported
+                        else -> RemoteAccess.Offline
+                    },
+                )
+            }
+        }
+        if (!queued) {
+            holds.sending(hold)
+            InputDrops.note(pcId, InputDrops.CONTROL, "not_running")
+        }
+    }
+
     /** Sends a touchpad gesture (`"task_view"`, `"switcher_next"`...) to a PC that offers `input.gestures`. */
     fun remoteGesture(id: String, gesture: String, onStatus: ((RemoteAccess) -> Unit)? = null) =
         remoteCommand(id, onStatus) { it.remoteGesture(id, gesture) }
@@ -3459,8 +3620,11 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
         if (!queued) waitingLaser.settle(id)
     }
 
-    /** What the PC said when the Gamepad plugged its controller in. */
-    enum class PadAccess { Allowed, Denied, DriverMissing, Failed, Offline }
+    /**
+     * What the PC said when the Gamepad plugged its controller in. [OnlyBluetooth] is this phone's
+     * own word: the controller's updates don't go over Bluetooth.
+     */
+    enum class PadAccess { Allowed, Denied, DriverMissing, Failed, Offline, OnlyBluetooth }
 
     /**
      * Plugs this phone's controller into a PC with [pad] (reliably) and says how it went:
@@ -4031,6 +4195,7 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
         app.nectarlink.android.clipboard.ClipboardPeers.forget(context, id)
         app.nectarlink.android.ui.remote.PcControlModePrefs.forget(context, id)
         app.nectarlink.android.ui.remote.ScreenControlsPrefs.forget(context, id)
+        app.nectarlink.android.ui.remote.pages.PagesStore.forget(context, id)
         command { it.unpair(id) }
     }
 
@@ -4122,6 +4287,7 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
         const val BACKUP_TOGGLE = "backup"
         /** The per-PC switch for a backup of contacts on that PC (#1591, off by default). */
         const val CONTACTS_BACKUP_TOGGLE = "contacts_backup"
+        const val COPIED_PASSWORD_MS = 60_000L
         /** Offered so a PC can back up texts and calls once it's allowed (docs/protocol/backup.md). */
         const val BACKUP_CAPABILITY = CapabilityIds.BACKUP_READ
 

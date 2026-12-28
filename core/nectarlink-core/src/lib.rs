@@ -64,6 +64,7 @@ mod pen;
 mod photos;
 mod pkarr;
 pub mod play_on_phone;
+mod pointer;
 pub mod proximity;
 pub mod relays;
 pub mod remote;
@@ -91,8 +92,11 @@ pub mod wallpaper;
 pub mod web_share;
 pub mod webcam;
 pub mod whats_new;
+mod wifi_share;
 
 pub use actions::{PC_WAKE, PowerAction};
+/// Text or bytes wiped from memory once they go: a Wi-Fi password, on its way through an app.
+pub use zeroize::Zeroizing;
 /// Offered by PCs that can hibernate right now.
 pub const PC_HIBERNATE: &str = nectarlink_protocol::messages::pc_power::HIBERNATE;
 /// Offered by PCs a phone may shut down.
@@ -113,7 +117,7 @@ pub use clipboard::{Copied, same_picture};
 pub use clipboard_history::{
     ClipboardHistoryEntry, ClipboardItemKind, MAX_CLIPBOARD_AGE_SECS, MAX_CLIPBOARD_HISTORY,
 };
-pub use config::{Congestion, DEFAULT_PORT, NodeConfig, NoopPlatform, Platform, TransportTuning};
+pub use config::{Congestion, DEFAULT_PORT, NodeConfig, NoopPlatform, Platform, StartEmpty, TransportTuning};
 pub use data_key::{DataKey, KEY_STORE_FILES, reseal_file};
 pub use deck::{
     COMMANDS_TOGGLE as DECK_COMMANDS_TOGGLE, DECK_ACTIONS, DeckAction, DeckConfig, DeckLayout, DeckPage,
@@ -210,10 +214,12 @@ pub use nectarlink_protocol::{
             NOTICE_PHONE_SOUND_STOPPED as MIRROR_NOTICE_PHONE_SOUND_STOPPED,
             NOTICE_SCREEN_LIT_ALERT as MIRROR_NOTICE_SCREEN_LIT_ALERT,
             NOTICE_SCREEN_LIT_HERE as MIRROR_NOTICE_SCREEN_LIT_HERE,
+            NOTICE_SEND_NEEDS_ASSIST as MIRROR_NOTICE_SEND_NEEDS_ASSIST,
             NOTIFICATION_LINK as MIRROR_NOTIFICATION_LINK, OPUS as MIRROR_OPUS,
             OPUS_RATE as MIRROR_OPUS_RATE, PCM as MIRROR_PCM, PEN as MIRROR_PEN, POINTER as MIRROR_POINTER,
-            POINTER_EDGES as MIRROR_POINTER_EDGES, RESIZE_DPI as MIRROR_RESIZE_DPI, SCREEN as MIRROR_SCREEN,
-            SCREEN_PICKUP as MIRROR_SCREEN_PICKUP, SOUND as MIRROR_SOUND,
+            POINTER_EDGES as MIRROR_POINTER_EDGES, POINTER_MOTION as MIRROR_POINTER_MOTION,
+            RESIZE_DPI as MIRROR_RESIZE_DPI, SCREEN as MIRROR_SCREEN, SCREEN_PICKUP as MIRROR_SCREEN_PICKUP,
+            SOUND as MIRROR_SOUND,
             SOUND_ROUTES as MIRROR_SOUND_ROUTES, TOUCH_MULTI as MIRROR_TOUCH_MULTI, VIEW as MIRROR_VIEW,
             VIRTUAL_DISPLAY as MIRROR_VIRTUAL_DISPLAY, VOLUME as MIRROR_VOLUME, WINDOWS as MIRROR_WINDOWS,
         },
@@ -272,23 +278,23 @@ pub use proximity::{
 };
 pub use remote::{
     ACCESSIBILITY_REQUIRED, ButtonAction, ERR_ACCESSIBILITY_REQUIRED, INPUT_GAMEPAD, INPUT_GESTURES,
-    INPUT_INJECT, INPUT_MAGNIFIER, INPUT_POSITIONS, KeyMod, MAGNIFIER_UNAVAILABLE, MagnifyAction,
-    MouseButton, PAD_DRIVER_MISSING, PadState, RemoteInput, SlideAction, TouchGesture, key_positions,
-    remote_keys,
+    INPUT_HOLD, INPUT_INJECT, INPUT_MAGNIFIER, INPUT_POSITIONS, KeyMod, MAGNIFIER_UNAVAILABLE, MagnifyAction,
+    MouseButton, PAD_DRIVER_MISSING, PadState, RemoteHold, RemoteInput, SlideAction, TouchGesture, held_keys,
+    key_positions, remote_keys,
 };
 pub use resync::Resync;
 pub use session::is_lan_ip;
 pub use storage::{
-    FolderStorage, MAX_LISTED as MAX_STORAGE_LISTED, PC_FOLDERS_TOGGLE, StorageError, StorageFolder,
-    StorageReadFile, StorageSaveStarted, TOGGLE as STORAGE_TOGGLE,
+    FolderStorage, MAX_LISTED as MAX_STORAGE_LISTED, PC_FOLDERS_TOGGLE, StorageError, StorageFetched,
+    StorageFolder, StorageReadFile, StorageSaveStarted, TOGGLE as STORAGE_TOGGLE,
 };
 #[cfg(feature = "perf-tests")]
 pub use store::lock_timing;
 pub use store::{
     CHAT_RETENTION_SECS, ChatMessageRecord, ChatThreadRecord, MAX_CHAT_MESSAGES_PER_THREAD,
     MAX_CHAT_THREADS_PER_PEER, MAX_QUEUE_ACTIVE_BYTES, MAX_QUEUE_ACTIVE_ITEMS,
-    MAX_QUEUE_CLIPBOARD_IMAGE_BYTES, OfflineClipboardExpiry, QueueItem, QueueKind, QueuePayload, QueueStatus,
-    QueuedFileSpec, RestoredStorage, file_mtime_ms,
+    MAX_QUEUE_CLIPBOARD_IMAGE_BYTES, NotSent, OfflineClipboardExpiry, QueueItem, QueueKind, QueuePayload,
+    QueueStatus, QueuedFileSpec, RestoredStorage, file_mtime_ms,
 };
 pub use timeline::{
     DEFAULT_TIMELINE_MAX_DAYS, DEFAULT_TIMELINE_MAX_ENTRIES, DEFAULT_TIMELINE_PAGE_LIMIT, FileDetail,
@@ -306,6 +312,10 @@ pub use usb::{
 };
 pub use wallpaper::Wallpaper;
 pub use webcam::{TOGGLE as WEBCAM_TOGGLE, WebcamSink};
+pub use wifi_share::{
+    JOIN as WIFI_JOIN, OFFER_TTL as WIFI_OFFER_TTL, TOGGLE as WIFI_SHARE_TOGGLE, WifiNetwork, WifiOfferId,
+    WifiOffered, WifiOutcome, WifiRefusal, WifiSecurity, WifiShareEnd, shown_ssid,
+};
 
 pub(crate) fn device_id(key: &iroh::PublicKey) -> DeviceId {
     DeviceId(*key.as_bytes())

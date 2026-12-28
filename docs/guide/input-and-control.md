@@ -21,7 +21,7 @@ NectarLink lets you control your PC from your phone and control your phone from 
 
 ### 1. Controlling Your PC from Your Phone
 
-Tap **Control PC** on the Android Home screen. The first time you open it, click **Allow** on the prompt shown on your PC (or turn on **Remote mouse, keyboard and Deck** in PC **Settings › Control**). The modes are at the top of the phone screen: **Touchpad**, **Air mouse**, **Slides** and **Screen**. The keyboard, voice typing and **Gamepad** open from there too:
+Tap **Control PC** on the Android Home screen. The first time you open it, click **Allow** on the prompt shown on your PC (or turn on **Remote mouse, keyboard and Deck** in PC **Settings › Control**). The pages are at the top of the phone screen: **Touchpad**, **Air mouse**, **Slides** and **Screen**, and [any you add](#making-control-pc-your-own). The keyboard, voice typing and **Gamepad** open from there too:
 
 #### Touchpad Mode
 
@@ -80,19 +80,42 @@ With **Share PC screen to phone** and **Remote mouse, keyboard and Deck** on for
 - On a Windows PC with more than one screen, **Screen** goes to the next one. You can also swipe sideways on the picture with three fingers: left for the next screen, right for the one before. Let go before a quarter of the way to stay where you are. A small bar at the top of the picture shows one shape per screen, with the one on show lit.
 - On Windows, User Account Control prompts, the Ctrl+Alt+Del screen and the lock screen run on Windows' secure desktop, which an app running as your user cannot view or control. While one is up, the phone holds the last picture and says why; once you answer or unlock it on the PC, the picture and control come back on their own. Windows also blocks a normal app from clicking or typing into an elevated (administrator) window until focus moves to a normal window. A program running as administrator can also hold the focus without showing a window, often once every other window is closed. NectarLink takes the focus back from it within a second or two. If the pointer still doesn't move, open any window on the PC.
 
+#### Making Control PC your own
+
+Tap the **pencil** at the top to change the page you're on. Until you do, every page stays as it came.
+
+- **Add a button**: pick one of the usual ones (**Refresh**, **Screenshot**, **Close window**), search by plain words or keys, put a **combination** together, or let it **type a text**, press a button of your `Deck`, or do **several steps**. The same button does the right thing on Windows, Linux and a Mac: **Close window** is `Alt+F4` on Windows and `Command+W` on a Mac.
+- **Tap a button** for **Earlier**, **Later**, **Change** and **Remove**, or drag it. **Change** has its name, its width, and how it's pressed: **Once**, **While held** or **Stays on**. Everything saves as you go. **Undo** takes back the last change.
+- **Tap the pad** for its speed, the scroll strip, what one finger moves (the pointer, the page or the arrow keys), every gesture, the phone's volume buttons and vibration.
+- **⋮** has the **pages**: order, hide or add up to ten. Ready ones are **Video**, **TV**, **Drawing** and **Game with keys**, and **My page** starts nearly empty. **Reset** takes a page, or everything, back to how it came.
+- On **Screen**, the pencil changes the bar under the picture, and in full screen both sides. Standard buttons you take out of the bar wait in its **⋮**.
+
+The arrows, **Backspace**, **Del**, **Page up**, **Page down**, scrolling, zooming and the volume repeat while you hold their button.
+
+The pages are the same for every PC, and each PC opens on the page you last used there. A few things always stay: **Back**, the pencil, one page, the way out of full screen, and one **Left click** on a page that moves the pointer.
+
+A button the PC can't do is faint and says why. Keys that really stay down, for drawing and games, need NectarLink 0.1.8 or later on the PC. On an older one **While held** repeats the key and **Stays on** presses it once. Mouse buttons stay down on every PC.
+
+**Restart** and **Shut down** always ask first. Texts are kept on this phone as you write them, so don't put a password there. **Export settings** takes your pages along to your next phone, without Deck buttons, which belong to one PC. Buttons that type or do several steps come turned off there: tap one, see what it does, and turn it on. Android's own backup and phone-to-phone transfer leave the pages out.
+
 #### Gamepad
 
 Tap the controller button at the top of **Control PC** to use your phone as a game controller. The phone turns sideways and the PC gets an Xbox controller that games see like a real one.
 
-- Two sticks, a d-pad, **A B X Y**, the bumpers and triggers, **Back**, **Home** and **Start**.
-- A stick starts wherever your thumb lands on its side of the screen. Tap it twice and hold to click it in.
-- Slide your thumb across **A B X Y** to go from one to the next without lifting it.
+- Two sticks, a d-pad, **A B X Y**, the bumpers and triggers, **Back**, **Home** and **Start**. Put your thumbs on the sticks and your index fingers on top.
+- A stick starts wherever your thumb lands on its side of the screen, and stays with that thumb until it lifts. Tap it twice, quickly and without moving, and hold to click it in.
+- Slide your thumb across **A B X Y** to go from one to the next without lifting it. Between two of them it holds both, so you can keep running with **X** and jump with **A**.
+- The pad is filled while it plays and only outlines while it can't, such as when the PC is offline. It goes on by itself when the PC is back.
+- **Options**: tap the PC's name at the top for the pad's **Size**, **Vibration**, **Press triggers partway** (off by default: slide a finger down on **LT** or **RT** to press harder), **Hide controls** and **Leave**.
+- **Back** asks for a second press within 2 seconds while you play, so a swipe from the side doesn't end the game. **Leave** in the options leaves at once.
+- The Gamepad follows the phone's rotation lock. With a controller attached to the phone, it turns the way the phone is held.
 - **Physical controllers**: plug in a USB-C clip-on controller (Backbone, Razer Kishi, Redragon) or pair a Bluetooth controller (Xbox, DualShock, DualSense) to your phone and its sticks, analog triggers, d-pad, face buttons, shoulders, **Back/Select**, **Start** and **Home/Guide** drive the PC's virtual Xbox controller directly without moving focus on the phone. A few controllers send Android's own **Back** instead of Select. From Android 13 the phone can't tell that press from its own Back: the first one goes to the game, and pressing **Back** again within 2 seconds leaves the Gamepad or the PC's screen. Unplugging a controller releases every button right away.
-- **Hide on-screen controls**: tap **Hide controls** (the crossed-out eye at the top) to clear the screen for immersion, and tap the faint handle at the top edge to bring them back. With a physical controller connected, turn on **Auto-hide** (or **Auto-hide controls with controller** in **Settings › Screen and control**) to hide the on-screen buttons automatically once you start playing with the controller.
+- **Hide on-screen controls**: tap the name at the top, then **Hide controls**, to clear the screen for immersion, and tap the faint handle at the top edge to bring them back. With a physical controller connected, turn on **Auto-hide controls with controller** there or in **Settings › Screen and control** to hide the on-screen buttons automatically once you start playing with the controller.
 - Several phones can each be a controller at once, up to four.
 - If you put the phone down or it loses the connection, the PC lets go of every button within a second.
+- The Gamepad needs Wi-Fi or a USB cable. Over Bluetooth alone it doesn't work, and says so.
 
-On Windows, if the PC doesn't have ViGEmBus yet, the Gamepad says so: install it on the PC, then tap **Try again**.
+On Windows, if the PC doesn't have ViGEmBus yet, the Gamepad says so: tap **Open download**, install it on the PC, then tap **Try again**.
 
 ### 2. Typing on Your Phone from Your PC Keyboard (Without Mirroring)
 
@@ -102,9 +125,9 @@ When your phone is sitting on a stand next to your monitor and you just want to 
 2. While the **Type on phone** card is active on your PC, every keystroke you type (including letters, numbers, Unicode text, **Arrow keys**, **Backspace**, **Enter**, and `Ctrl+V` clipboard paste) goes straight into the focused text field on your phone.
 3. Your phone displays a top banner (**Typing from `<PC>`**) with a one-tap **Stop typing** button, and pressing **Escape** on your PC ends keyboard capture immediately.
 
-To send a message with Enter, turn on **Enter sends messages** in PC **Settings › Screen**. Enter then presses the app's Send button, even in apps whose own Enter makes a new line, and **Shift+Enter** or **Ctrl+Enter** makes a new line. It works the same in mirroring and app windows and with the mouse over the screen edge, and needs `Assist` on the phone. Without `Assist`, Enter stays Enter. `Assist` finds the Send button by its name in the app, so in an app where it can't find one, Enter types a new line as before.
+To send a message with Enter, turn on **Enter sends messages** in PC **Settings › Screen**. Enter then presses the app's Send button, even in apps whose own Enter makes a new line, and **Shift+Enter** or **Ctrl+Enter** makes a new line. It works the same in mirroring and app windows and with the mouse over the screen edge, and needs `Assist` on the phone. Without `Assist`, Enter stays Enter, and the mirroring or app window says what to turn on. `Assist` finds the Send button by its name in the app, so in an app where it can't find one, Enter types a new line as before.
 
-With `Assist` running on the phone (including with **Assist only while a PC uses the phone**), NectarLink hides the phone's on-screen keyboard while you type from the PC (through **Type on phone**, screen mirroring, or the mouse over the screen edge) so more of the screen stays visible. The keyboard comes back as soon as you stop typing, close mirroring, leave the phone's screen, disconnect, or after 30 seconds without keys from the PC. Turn off **Hide the phone's keyboard while typing from your PC** in Android **Settings › Screen and control** if you prefer to keep it showing.
+With `Assist` running on the phone (including with **Assist only while a PC uses the phone**), NectarLink hides the phone's on-screen keyboard while you type from the PC (through **Type on phone**, screen mirroring, or the mouse over the screen edge) so more of the screen stays visible. The keyboard comes back as soon as you stop typing, close mirroring, leave the phone's screen, disconnect, or after 30 seconds without keys from the PC. With the PC's mouse over on the phone it's hidden from the start, so clicking a text field doesn't move the page, and it comes back when the mouse leaves or hasn't been used for 2 minutes. Turn off **Hide the phone's keyboard while typing from your PC** in Android **Settings › Screen and control** if you prefer to keep it showing.
 
 #### Your PC's mouse on the phone, over the screen edge (Windows)
 
@@ -148,7 +171,19 @@ The same works between two paired PCs, with no phone needed: your mouse goes ove
 
 With several monitors on the other PC, the mouse reaches all of them. It comes in on the outermost monitor at that height and goes from one to the next as they're arranged in that PC's display settings, about as fast on each whatever its scaling. It comes back only where no other monitor is further out at that height. Plug in, remove or rearrange a monitor meanwhile, and the mouse goes on from the nearest one. Only the other PC needs NectarLink 0.1.8 or later for this. On Linux it needs X11: with Wayland, or in Steam's Game Mode, the mouse stays on the main screen.
 
-The other PC can be on Windows, Linux or a Mac. On a Mac, allow NectarLink under **System Settings › Privacy & Security › Accessibility** the first time (NectarLink notifies you with a button to open it, or click **Allow…** under **Settings › Control**). One device at a time can be beside a PC, a phone or another PC. This PC's cursor is out of sight while the mouse is over there, as with a phone. Keys are sent as they're pressed, not held, so it's for working across two PCs rather than for games.
+The other PC can be on Windows, Linux or a Mac. On a Mac, allow NectarLink to use the mouse and keyboard the first time (NectarLink notifies you with a button to open the right settings, or click **Allow…** under **Settings › Control**; [where it is on your macOS](#allow-it-on-a-mac)). One device at a time can be beside a PC, a phone or another PC. This PC's cursor is out of sight while the mouse is over there, as with a phone. Keys are sent as they're pressed, not held, so it's for working across two PCs rather than for games.
+
+<a id="allow-it-on-a-mac"></a>**Where a Mac allows it.** Apple renamed this permission twice. It's in **System Settings › Privacy & Security**:
+
+| macOS | Where | What to do |
+| :--- | :--- | :--- |
+| 26 and older | **Accessibility** | Turn on NectarLink. |
+| 27.0 to 27.2 | **Device Control and Data Access** | Turn on NectarLink. |
+| 27.3 and newer | **System & App Protection Override** | Click **+**, choose NectarLink, then **Override System Protections** (Apple's help calls it **Bypass System Protections**), and confirm each warning. With **Choose Apps** instead, the mouse and keyboard may not work, even though macOS shows NectarLink as allowed. The list still called **Accessibility** is for screen readers and similar apps. |
+
+If you allowed NectarLink before you updated macOS, it stays allowed.
+
+**If the pointer stutters,** it's mostly the Wi-Fi of the PC the mouse is on. A Mac's Wi-Fi can pause for a moment about twice a second. From NectarLink 0.1.8 on both PCs, the pointer catches up smoothly after such a pause instead of jumping. A network cable avoids the pauses.
 
 **Which key is which on a Mac.** With a Mac beside the PC, its card in **Settings › Control** has **Keys on that Mac**:
 
@@ -301,8 +336,14 @@ If you use Android's `adb`, a page in the PC app runs one command at a time on t
 
 1. Turn on **adb commands** in **Settings › Connection** on the PC. **adb** appears in the sidebar.
 2. Pick the phone at the top, if you have more than one. The line under it says whether `adb` reaches it, by USB or by Wi-Fi, or what's missing: `adb` isn't on this PC, debugging is off, or the phone hasn't allowed this PC.
-3. Type what comes after `adb`, such as `shell getprop ro.product.model`, `logcat`, `install C:\Downloads\app.apk` or `pull /sdcard/DCIM/photo.jpg`, and press **Enter** or **Run**. The output shows as it comes, with the exit code at the end. **Stop** ends the command, and so does leaving the page.
+3. Type what comes after `adb`, such as `shell getprop ro.product.model`, `logcat`, `install C:\Downloads\app.apk` or `pull /sdcard/DCIM/photo.jpg`, and press **Enter** or **Run**. The output shows as it comes, with the exit code at the end. **Stop** ends the command and everything it started.
 4. **Save…** keeps a command under a name, to run with one click. The up arrow brings back what you ran since NectarLink started; that isn't kept.
+
+**While it runs.** The page says how long a command has been running, and how long it took once it ends. For `install`, `install-multiple`, `push` and `pull` a bar shows how much has been copied and how fast, and for an install when the phone goes on to install it. These numbers are what has really arrived: NectarLink asks the phone for them about once a second, or looks at the files on the PC for a pull. When the phone doesn't say, there's no bar, and neither for `push --sync`, `pull -a`, `install --fastdeploy`, `install-multi-package` or a push of more than 1,000 files and folders.
+
+**Leaving the page.** The command goes on, also with the window closed to the tray, and **adb** in the sidebar has a small dot while one runs on any phone. If NectarLink's window isn't the one in front when a command you started on the page ends, a notification says which one it was (only its first word, such as `install`) and how long it took. Quitting NectarLink stops it, and asks first.
+
+**Reading the output.** The buttons above the output pause it (the command goes on, and what it prints waits), show only the lines with a text in them, copy what's shown, and save it to a file. A file saved while a command runs also gets everything it still prints, up to 1 GB, whatever the filter: the page itself keeps only the end.
 
 **The right phone.** Before each command, NectarLink asks its own app on the phone, through `adb`, which phone it is, and runs nothing unless it's the one you picked. The phone signs its answer with its own key, so a device that only claims to be it is passed by. The phone needs NectarLink 0.1.8 or newer, and has to have been unlocked once since it started. The PC needs `adb` 1.0.40 or newer.
 
@@ -328,18 +369,18 @@ If you use Android's `adb`, a page in the PC app runs one command at a time on t
 - **Touchpad speed** (`Settings › Screen and control` on Android, default: `1.0x`): Adjusts pointer sensitivity from `0.5x` to `2.5x`.
 - **Auto-hide controls with controller** (`Settings › Screen and control` on Android, default: **Off**): Automatically hides the on-screen Gamepad buttons and full-screen PC screen sidebars while you play with a physical game controller attached to the phone.
 - **Show PC media in notifications** (`Settings › Sound and media` on Android, default: **On**): Shows what plays on your PCs in the phone's notifications and media controls. Off also turns off **Volume buttons control your PC**.
-- **Hide the phone's keyboard while typing from your PC** (`Settings › Screen and control` on Android, default: **On**): Uses `Assist` to keep Android's on-screen keyboard hidden while a PC is typing on the phone's screen, restoring it as soon as typing stops, mirroring ends, the connection drops, or after 30 seconds idle.
+- **Hide the phone's keyboard while typing from your PC** (`Settings › Screen and control` on Android, default: **On**, on vivo and iQOO phones **Off**, because only the first letter you type arrives there while the keyboard is hidden): Uses `Assist` to keep Android's on-screen keyboard hidden while a PC is typing on the phone's screen or has its mouse over on it, restoring it as soon as typing stops, mirroring ends, the mouse leaves, the connection drops, or after 30 seconds without typing (2 minutes with the mouse there).
 
 ## Data and Privacy
 
 - **Consent before remote input**: Incoming mouse, keyboard, and `Deck` input from a phone is **off by default** on the PC and prompts for your approval the first time a paired phone requests control. Once allowed, the phone can do anything you can do at the PC. Custom shell command tiles have their own toggle (**Run Deck shell commands**) in PC Settings, so one can't be pressed by accident.
 - **Visible banner when typing on phone**: Whenever your PC keyboard is typing into your phone via **Type on phone**, your phone shows an active banner (**Typing from `<PC>`**) with a one-tap **Stop typing** button.
-- **adb commands**: They run only when someone at the PC runs them, or from a rule made there. A phone, another PC, the Deck, AI agents, the local API and the command line can't run, save or turn them on, and a settings file never brings any. The output stays in memory, the last 2,000 lines and at most 256 KB of it, and is gone when you quit. Neither the commands nor their output are logged or go into a problem report. A device you let use this PC's mouse and keyboard can use this page too, like everything else on the PC.
+- **adb commands**: They run only when someone at the PC runs them, or from a rule made there. A phone, another PC, the Deck, AI agents, the local API and the command line can't run, save or turn them on, and a settings file never brings any. The output stays in memory, the last 2,000 lines and at most 256 KB of it, and is gone when you quit; only **Save output to a file…** writes it to the disk. Neither the commands nor their output are logged or go into a problem report. A device you let use this PC's mouse and keyboard can use this page too, like everything else on the PC.
 - **Voice dictation**: Voice typing uses Android's system `SpeechRecognizer` (preferring on-device recognition when installed on your phone) and sends only the recognized text strings over your encrypted QUIC connection to the PC.
 
 ## Limits
 
-- **Gamepad on macOS**: a Mac only lets an app add a game controller with permission Apple grants, so the Gamepad isn't there on a Mac yet. On-screen triggers are on or off, not pressed partway (an attached physical controller's analog triggers do press partway), and the phone doesn't rumble when a game asks the controller to.
+- **Gamepad on macOS**: a Mac only lets an app add a game controller with permission Apple grants, so the Gamepad isn't there on a Mac yet. The phone doesn't rumble when a game asks the controller to.
 
 - **The mouse over the screen edge** is on Windows only for now, and needs Elevated on the phone. On Android 14 and older, the phone's pointer still speeds up with fast moves, so it can take a little more push at the edge to come back.
 - **Wake-on-LAN Hardware Requirements**: Waking a sleeping or powered-off PC over the network requires Wake-on-LAN to be enabled in your PC's BIOS/UEFI and in your network adapter's Windows Device Manager properties (**Power Management › Allow this device to wake the computer**). Most desktop Ethernet adapters support waking from both sleep (`S3`) and shutdown (`S5`), whereas many laptop Wi-Fi cards only support waking from low-power standby (`S0ix`) or sleep, not full shutdown.

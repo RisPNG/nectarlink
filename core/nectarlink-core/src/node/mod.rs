@@ -54,6 +54,7 @@ mod queue;
 mod shared;
 
 use dial::*;
+pub(crate) use endpoint::NetworkChange;
 use endpoint::*;
 use lan::*;
 pub(crate) use queue::*;
@@ -308,8 +309,6 @@ pub(crate) struct Shared {
     screen_interactive: std::sync::atomic::AtomicBool,
     /// What waits here for a device to disconnect ([`Node::set_waits_for_disconnect`]).
     disconnect_waits: Mutex<DisconnectWaits>,
-    /// Told when the screen comes on, for reconnect loops in a long wait.
-    screen_on: Arc<Notify>,
     /// Serializes starting, stopping, and cadence-swapping mDNS.
     /// Holds the last forced restart attempt across all peer supervisors.
     mdns_switch: Mutex<Option<std::time::Instant>>,
@@ -458,10 +457,15 @@ pub(crate) struct Shared {
     /// keep asking this phone's owner.
     pub(crate) unlock_prompts: Mutex<HashMap<DeviceId, crate::unlock::Requests>>,
     pub(crate) linux_unlock_activity: crate::linux_unlock::Activity,
+    /// Wi-Fi networks on their way to and from peers (`crate::wifi_share`).
+    pub(crate) wifi_offers: Mutex<crate::wifi_share::Offers>,
     /// Per-peer prompt state and open folders for the storage service.
     pub(crate) storage: Mutex<crate::storage::StorageState>,
     /// Encrypted-at-rest history of the last 50 clips exchanged with peers.
     pub(crate) clipboard_history: crate::clipboard_history::ClipboardHistoryStore,
+    /// Something the user wants gone at each start is still here
+    /// ([`Node::take_start_empty_failed`]).
+    pub(crate) start_empty_failed: std::sync::atomic::AtomicBool,
     /// Smart suggestion for the most recently received text clip, if any.
     pub(crate) last_clip_suggestion: Mutex<Option<(DeviceId, crate::ClipSuggestion)>>,
     /// The pictures copied to and from other devices lately, so none goes round.

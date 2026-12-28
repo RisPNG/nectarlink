@@ -88,6 +88,23 @@ impl Node {
         crate::storage::start_save(&self.shared, &session, path.into(), save_dir, max_size).await
     }
 
+    /// Copies the file `path` on a connected device into `file`, a new one at `part`, and
+    /// goes on where it was when the connection drops: it waits up to `wait_for` for the
+    /// device to come back, and uses that connection only if `may_go_on` says so. `part`
+    /// stays, also when this fails. A file that changes there meanwhile is an error.
+    pub async fn storage_fetch(
+        &self,
+        peer: DeviceId,
+        path: impl Into<String>,
+        file: tokio::fs::File,
+        part: std::path::PathBuf,
+        wait_for: Duration,
+        may_go_on: impl Fn() -> bool,
+    ) -> Result<crate::StorageFetched> {
+        self.connected(&peer)?;
+        crate::storage::fetch_to(&self.shared, peer, path.into(), (file, part), wait_for, may_go_on).await
+    }
+
     /// Copies the file `path` on a connected device into the local file `dest`,
     /// which is there only when all of it arrived.
     pub async fn storage_download(
@@ -177,16 +194,17 @@ impl Node {
 
     /// Uploads `size` bytes to `path` on a connected phone (`storage.write`) as
     /// they arrive on `pieces`. Closing `pieces` early stops it, with nothing
-    /// changed on the phone.
+    /// changed on the phone. `replaces`: as in [`Node::storage_write_over`].
     pub async fn storage_write_pieces(
         &self,
         peer: DeviceId,
         path: impl Into<String>,
         size: u64,
+        replaces: Vec<crate::StorageVersion>,
         pieces: tokio::sync::mpsc::Receiver<Vec<u8>>,
     ) -> Result<crate::StorageWriteDone> {
         let session = self.connected(&peer)?;
-        crate::storage::write_pieces(&self.shared, &session, path.into(), size, pieces).await
+        crate::storage::write_pieces(&self.shared, &session, path.into(), size, replaces, pieces).await
     }
 
     /// Uploads a local file to `path` on a connected phone (`storage.write`),

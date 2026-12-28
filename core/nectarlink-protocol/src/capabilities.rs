@@ -187,6 +187,11 @@ pub const INPUT_GAMEPAD: &str = "input.gamepad";
 /// pc/linux. Needed by input.gestures: desktop.
 pub const INPUT_GESTURES: &str = "input.gestures";
 
+/// With `input.inject`: keeps keys and mouse buttons down for a phone (`hold`), and takes Insert,
+/// Print Screen, the volume and media keys and signs as `key`. Sent by pc/windows, pc/linux. Needed
+/// by input.hold: desktop.
+pub const INPUT_HOLD: &str = "input.hold";
+
 /// Accepts pointer, keyboard and presentation input. A phone or tablet offers it with Elevated, for
 /// another phone's touchpad and keyboard (pointer, buttons, wheel, keys and text, no presentation
 /// or controller). Sent by phone/android, pc/windows, pc/linux, pc/macos. Needed by input.remote:
@@ -326,6 +331,11 @@ pub const MIRROR_POINTER: &str = "mirror.pointer";
 /// With `mirror.pointer`: takes the PC's mouse at its top or bottom edge too, for a PC that has it
 /// above or below. Sent by phone/android, pc/windows, pc/linux, pc/macos.
 pub const MIRROR_POINTER_EDGES: &str = "mirror.pointer.edges";
+
+/// With `mirror.pointer`: takes the moves of the PC's mouse as totals, in datagrams, so a lost
+/// packet holds up nothing, and evens out what a pause of the network held back. Sent by
+/// phone/android, pc/windows, pc/linux, pc/macos.
+pub const MIRROR_POINTER_MOTION: &str = "mirror.pointer.motion";
 
 /// With `mirror.virtual_display`: sizes an app window's display by the `dpi` a PC puts in
 /// `mirror.resize`, so the PC sends its window's real pixels. A PC sends a phone without it twice
@@ -608,6 +618,11 @@ pub const UPDATE_HINT: &str = "update.hint";
 /// phone/android.
 pub const WALLPAPER_SEND: &str = "wallpaper.send";
 
+/// Shows its user a Wi-Fi network another device sends, and adds it when they agree. Sent by
+/// phone/android, pc/windows, pc/linux, pc/macos. Needed by device.wifi_share: phone,
+/// device.wifi_share: desktop.
+pub const WIFI_JOIN: &str = "wifi.join";
+
 /// Every ID above, sorted.
 pub const ALL: &[&str] = &[
     ADB_PROOF,
@@ -657,6 +672,7 @@ pub const ALL: &[&str] = &[
     INPUT_ASSIST_BLOCKED,
     INPUT_GAMEPAD,
     INPUT_GESTURES,
+    INPUT_HOLD,
     INPUT_INJECT,
     INPUT_MAGNIFIER,
     INPUT_POSITIONS,
@@ -691,6 +707,7 @@ pub const ALL: &[&str] = &[
     MIRROR_PEN,
     MIRROR_POINTER,
     MIRROR_POINTER_EDGES,
+    MIRROR_POINTER_MOTION,
     MIRROR_RESIZE_DPI,
     MIRROR_SCREEN_PICKUP,
     MIRROR_SOUND,
@@ -763,4 +780,5 @@ pub const ALL: &[&str] = &[
     UNLOCK_PC_FROM_PHONE,
     UPDATE_HINT,
     WALLPAPER_SEND,
+    WIFI_JOIN,
 ];

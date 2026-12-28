@@ -131,9 +131,15 @@ pub mod mirror {
     /// Offered with [`POINTER`] by devices that take the mouse at their top or
     /// bottom edge too (`pointer.enter`), for a PC that has them above or below.
     pub const POINTER_EDGES: &str = "mirror.pointer.edges";
+    /// Offered with [`POINTER`] by devices that take the mouse's moves as totals,
+    /// in datagrams (`crate::pointer`).
+    pub const POINTER_MOTION: &str = "mirror.pointer.motion";
     /// `mirror.notice`: the phone refuses the PC's taps and keys (on Xiaomi,
     /// until USB debugging (Security settings) is on).
     pub const NOTICE_INPUT_BLOCKED: &str = "input_blocked";
+    /// `mirror.notice`: the PC asked for the app's Send (`mirror.input` key
+    /// `send`), and the phone pressed a plain Enter, as Assist is off there.
+    pub const NOTICE_SEND_NEEDS_ASSIST: &str = "send_needs_assist";
     /// `mirror.notice`: the PC could not start or continue sharing its screen.
     pub const NOTICE_PC_CAPTURE_FAILED: &str = "pc_capture_failed";
     /// `mirror.notice`: Windows shows its secure desktop on the PC (a UAC

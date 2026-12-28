@@ -30,6 +30,36 @@ fn seal_chats(shared: std::sync::Weak<Shared>) {
     });
 }
 
+/// Deletes what the user wants gone at each start. One part that can't be deleted doesn't
+/// keep the others. Whether all of it went; what's left goes at the next start.
+fn start_empty(
+    what: crate::StartEmpty,
+    store: &Store,
+    clips: &crate::clipboard_history::ClipboardHistoryStore,
+) -> bool {
+    let mut all = true;
+    if what.clipboard {
+        match clips.start_empty() {
+            // The Timeline would show them as clips that aren't there any more.
+            Ok(removed) => {
+                for id in removed {
+                    let _ = store.delete_timeline_by_ref(&id);
+                }
+            }
+            Err(e) => {
+                tracing::warn!(error = %e, "can't start with an empty clipboard history");
+                all = false;
+            }
+        }
+    }
+    if let Err(e) = store.start_empty(what) {
+        tracing::warn!(error = %e, "can't start with an empty history");
+        all = false;
+    }
+    tracing::info!(?what, all, "started empty, as chosen");
+    all
+}
+
 impl Node {
     /// Loads or creates the device identity and trust store, starts
     /// networking, and begins reconnecting to paired devices.
@@ -84,6 +114,8 @@ impl Node {
         for id in pruned {
             let _ = store.delete_timeline_by_ref(&id);
         }
+        let start_empty_failed =
+            config.start_empty.any() && !start_empty(config.start_empty, &store, &clipboard_history);
         let localsend =
             crate::localsend::LocalSendState::open(&config.data_dir, protector, config.localsend_port)?;
         #[cfg(feature = "test-support")]
@@ -201,7 +233,6 @@ impl Node {
             pairing_transport: transport_config(&config.transport, KEEP_ALIVE_INTERVAL, IDLE_TIMEOUT_SHORT),
             screen_interactive: std::sync::atomic::AtomicBool::new(true),
             disconnect_waits: Mutex::default(),
-            screen_on: Arc::new(Notify::new()),
             mdns_switch: Mutex::new(None),
             lan_wanted: std::sync::atomic::AtomicBool::new(false),
             lan_retrying: std::sync::atomic::AtomicBool::new(false),
@@ -260,8 +291,10 @@ impl Node {
             unlock_requests: Mutex::new(crate::unlock::Requests::new()),
             unlock_prompts: Mutex::new(HashMap::new()),
             linux_unlock_activity: crate::linux_unlock::Activity::default(),
+            wifi_offers: Mutex::new(Default::default()),
             storage: Mutex::new(Default::default()),
             clipboard_history,
+            start_empty_failed: std::sync::atomic::AtomicBool::new(start_empty_failed),
             last_clip_suggestion: Mutex::new(None),
             exchanged_pictures: Default::default(),
             outgoing_clips: Default::default(),

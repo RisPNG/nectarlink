@@ -57,6 +57,7 @@ pub(crate) use nectarlink_desktop_logic::fonts;
 mod gamepad;
 mod graphics;
 mod hdc;
+mod held_down;
 pub(crate) use nectarlink_desktop_logic::home_layout;
 // Shared by the Windows and Linux shortcut parsers; the Mac has no global shortcuts yet.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
@@ -135,7 +136,6 @@ mod remote;
 mod replaced;
 mod report_requests;
 mod ring_sound;
-#[cfg(any(target_os = "linux", target_os = "macos", test))]
 mod same_copy;
 pub(crate) use nectarlink_desktop_logic::search;
 pub(crate) use nectarlink_desktop_logic::section_status;
@@ -143,6 +143,7 @@ mod second_phone;
 mod send_to;
 mod session_end;
 mod settings;
+mod settings_index;
 mod setup;
 mod sharing_sign;
 mod speakers;
@@ -166,6 +167,7 @@ mod volume_keys;
 mod web_share;
 mod webcam;
 mod webcam_sources;
+mod wifi_share;
 mod worker;
 // The platform layer: one module per OS with the same API, so the rest of
 // the app names it once (`platform::shell::lock()`, ...).
@@ -337,6 +339,13 @@ fn main() -> ExitCode {
     if std::env::args_os().skip(1).eq([std::ffi::OsString::from(platform::doctor::FIX_FIREWALL)]) {
         return if platform::doctor::allow_this_copy() { ExitCode::SUCCESS } else { ExitCode::FAILURE };
     }
+    #[cfg(windows)]
+    if let [arg, instance] = std::env::args_os().skip(1).collect::<Vec<_>>().as_slice()
+        && arg == platform::wifi_share::READ_ARG
+    {
+        let answered = instance.to_str().is_some_and(platform::wifi_share::answer_one);
+        return if answered { ExitCode::SUCCESS } else { ExitCode::FAILURE };
+    }
     // Before any thread uses WinRT, so a cached factory never outlives its
     // apartment (#1099).
     #[cfg(windows)]
@@ -350,6 +359,10 @@ fn main() -> ExitCode {
     }
     #[cfg(linux_gst_nvenc)]
     if let Some(code) = platform::gst_nvenc::worker_main() {
+        return code;
+    }
+    // The copy that lets go of held keys when the app dies.
+    if let Some(code) = held_down::second_copy_main() {
         return code;
     }
     // The GPU is opened in a short-lived process of its own (#1179).
@@ -619,6 +632,14 @@ fn main() -> ExitCode {
     if startup_settings.clear_photo_thumbnails_on_disconnect {
         photos::clear_cache_at(&data_dir);
         storage_thumbs::clear_cache_at(&data_dir);
+    }
+    // The pictures of the chats that go as the core starts (#1810).
+    if settings::starts_without(&startup_settings.start_empty, "chats") {
+        messages::clear_files_at(&data_dir);
+    }
+    // Before the core opens what's kept about notifications.
+    if settings::starts_without(&startup_settings.start_empty, "notifications") {
+        notification_store::start_empty_at(&data_dir);
     }
     // Files staged to drag out of a mirror window last time (D845).
     mirror_drag::clean_up_at(&data_dir);
@@ -958,9 +979,12 @@ fn main() -> ExitCode {
     SHUTTING_DOWN.store(true, Ordering::Release);
     core_stop::quitting();
     tracing::info!(code, "shutting down");
+    // First: the rest takes seconds, and a phone may have a key down.
+    held_down::end();
     disconnect_alerts::shutdown();
     // What the user runs through adb ends with the app.
     adb_commands::shutdown();
+    wifi_share::shutdown();
     // Before the deadline below: a recording that isn't finished doesn't play.
     let saving = if core_stop::stopped() { core_stop::RECORDINGS_WITHIN } else { mirror::SAVE_WAIT };
     mirror::finish_recordings(saving);

@@ -23,6 +23,7 @@ static const char *const nectarlink_rust_strings[] = {
     QT_TRANSLATE_NOOP("AdbCommands", "NectarLink on %1 is too old to show adb which phone it is. Update it."), // desktop/app/src/adb_commands.rs
     QT_TRANSLATE_NOOP("AdbCommands", "NectarLink on the phone uses that port for the cable. Choose another."), // desktop/app/src/adb_commands.rs
     QT_TRANSLATE_NOOP("AdbCommands", "NectarLink's own cable connection uses that port. Choose another."), // desktop/app/src/adb_commands.rs
+    QT_TRANSLATE_NOOP("AdbCommands", "Not all of the output could be saved."), // desktop/app/src/adb_commands.rs
     QT_TRANSLATE_NOOP("AdbCommands", "Start with the command, not %1. NectarLink chooses the phone and the adb server itself."), // desktop/app/src/adb_commands.rs
     QT_TRANSLATE_NOOP("AdbCommands", "That command is too long."), // desktop/app/src/adb_commands.rs
     QT_TRANSLATE_NOOP("AdbCommands", "That port is forwarded to another device. Choose another."), // desktop/app/src/adb_commands.rs
@@ -36,6 +37,10 @@ static const char *const nectarlink_rust_strings[] = {
     QT_TRANSLATE_NOOP("AdbCommands", "This would remove every device's forwards, NectarLink's cable connection too. Remove one by its port."), // desktop/app/src/adb_commands.rs
     QT_TRANSLATE_NOOP("AdbCommands", "Type a command, such as shell getprop."), // desktop/app/src/adb_commands.rs
     QT_TRANSLATE_NOOP("AdbCommands", "Wireless debugging is on, but adb on this PC isn't paired with %1. Pair them once with adb pair in a terminal, or use a cable."), // desktop/app/src/adb_commands.rs
+    QT_TRANSLATE_NOOP("AdbCommands", "adb %1 didn't run"), // desktop/app/src/adb_commands.rs
+    QT_TRANSLATE_NOOP("AdbCommands", "adb %1 ended with exit code %2"), // desktop/app/src/adb_commands.rs
+    QT_TRANSLATE_NOOP("AdbCommands", "adb %1 ended without an exit code"), // desktop/app/src/adb_commands.rs
+    QT_TRANSLATE_NOOP("AdbCommands", "adb %1 is done"), // desktop/app/src/adb_commands.rs
     QT_TRANSLATE_NOOP("AdbCommands", "adb commands are for Android phones."), // desktop/app/src/bridge/adb_commands.rs
     QT_TRANSLATE_NOOP("AdbCommands", "adb commands are off in Settings."), // desktop/app/src/adb_commands.rs
     QT_TRANSLATE_NOOP("AdbCommands", "adb doesn't see %1. In its Developer options, turn on USB debugging and plug it in, or turn on Wireless debugging."), // desktop/app/src/adb_commands.rs
@@ -272,8 +277,10 @@ static const char *const nectarlink_rust_strings[] = {
     QT_TRANSLATE_NOOP("CommandPalette", "Flashlight turned off"), // desktop/app/src/command_palette/execute.rs
     QT_TRANSLATE_NOOP("CommandPalette", "Flashlight turned on"), // desktop/app/src/command_palette/execute.rs
     QT_TRANSLATE_NOOP("CommandPalette", "From %1"), // desktop/app/src/command_palette/candidates.rs
+    QT_TRANSLATE_NOOP("CommandPalette", "Give %1 a network this PC knows"), // desktop/app/src/command_palette/candidates.rs
     QT_TRANSLATE_NOOP("CommandPalette", "Go to Apps and Mirroring"), // desktop/app/src/command_palette/candidates.rs
     QT_TRANSLATE_NOOP("CommandPalette", "Go to Calls"), // desktop/app/src/command_palette/candidates.rs
+    QT_TRANSLATE_NOOP("CommandPalette", "Go to Chat"), // desktop/app/src/command_palette/candidates.rs
     QT_TRANSLATE_NOOP("CommandPalette", "Go to Deck"), // desktop/app/src/command_palette/candidates.rs
     QT_TRANSLATE_NOOP("CommandPalette", "Go to Features guide"), // desktop/app/src/command_palette/candidates.rs
     QT_TRANSLATE_NOOP("CommandPalette", "Go to Home"), // desktop/app/src/command_palette/candidates.rs
@@ -302,6 +309,7 @@ static const char *const nectarlink_rust_strings[] = {
     QT_TRANSLATE_NOOP("CommandPalette", "Navigation"), // desktop/app/src/command_palette/candidates.rs
     QT_TRANSLATE_NOOP("CommandPalette", "New"), // desktop/app/src/command_palette/candidates.rs
     QT_TRANSLATE_NOOP("CommandPalette", "No physical network adapter found for Wake-on-LAN."), // desktop/app/src/command_palette/execute.rs
+    QT_TRANSLATE_NOOP("CommandPalette", "Notes and files between your devices"), // desktop/app/src/command_palette/candidates.rs
     QT_TRANSLATE_NOOP("CommandPalette", "Off"), // desktop/app/src/command_palette/candidates.rs
     QT_TRANSLATE_NOOP("CommandPalette", "Offline"), // desktop/app/src/command_palette/candidates.rs
     QT_TRANSLATE_NOOP("CommandPalette", "On"), // desktop/app/src/command_palette/candidates.rs
@@ -356,6 +364,7 @@ static const char *const nectarlink_rust_strings[] = {
     QT_TRANSLATE_NOOP("CommandPalette", "Set %1's ringer mode to vibrate"), // desktop/app/src/command_palette/candidates.rs
     QT_TRANSLATE_NOOP("CommandPalette", "Setup"), // desktop/app/src/command_palette/candidates.rs
     QT_TRANSLATE_NOOP("CommandPalette", "Setup walkthrough"), // desktop/app/src/command_palette/candidates.rs
+    QT_TRANSLATE_NOOP("CommandPalette", "Share a Wi-Fi network"), // desktop/app/src/command_palette/candidates.rs
     QT_TRANSLATE_NOOP("CommandPalette", "Share by QR code"), // desktop/app/src/command_palette/candidates.rs
     QT_TRANSLATE_NOOP("CommandPalette", "Share files with a phone or computer nearby through its browser"), // desktop/app/src/command_palette/candidates.rs
     QT_TRANSLATE_NOOP("CommandPalette", "Shelf"), // desktop/app/src/command_palette/candidates.rs
@@ -717,7 +726,7 @@ static const char *const nectarlink_rust_strings[] = {
     QT_TRANSLATE_NOOP("Guide", "What it does\nProvides a unified, searchable chronological feed of files, photos, clipboard items, links, chat notes, and voice recordings shared between your phone and PC.\n\nWhere to find it\n- Top bar › Timeline.\n- Home › Timeline.\n\nWhat it needs\n- Works automatically for all paired devices; retention period can be adjusted in Settings › Storage and privacy."), // desktop/app/src/bridge/app/guide.rs
     QT_TRANSLATE_NOOP("Guide", "What it does\nReceives voice notes recorded on your phone and saves them to your PC in your chosen audio format (M4A, MP3, WAV, or FLAC).\n\nWhere to find it\n- On your phone: Home › Record.\n- Settings › Files › Voice recordings.\n\nWhat it needs\n- Microphone permission on your phone when recording a voice note."), // desktop/app/src/bridge/app/guide.rs
     QT_TRANSLATE_NOOP("Guide", "What it does\nRuns automatic trigger-action rules such as locking your PC when your phone disconnects or moves away, or pausing media when a call arrives.\n\nWhere to find it\n- Settings › Shortcuts and rules › Trigger-action rules.\n\nWhat it needs\n- Add and turn on one or more rules there."), // desktop/app/src/bridge/app/guide.rs
-    QT_TRANSLATE_NOOP("Guide", "What it does\nSearches actions, contacts, conversations, phone apps, phone controls, clipboard history and pages from the keyboard.\n\nWhere to find it\n- Ctrl+K.\n- Commands in the top bar.\n\nWhat it needs\n- Nothing. It works at any time."), // desktop/app/src/bridge/app/guide.rs
+    QT_TRANSLATE_NOOP("Guide", "What it does\nSearches actions, settings, contacts, conversations, phone apps, phone controls, clipboard history and pages from the keyboard.\n\nWhere to find it\n- Ctrl+K.\n- Commands in the top bar.\n\nWhat it needs\n- Nothing. It works at any time."), // desktop/app/src/bridge/app/guide.rs
     QT_TRANSLATE_NOOP("Guide", "What it does\nSends files, folders, links, and text between your phone and PC at local network speed. If your phone is offline when you send, the item waits and goes by itself as soon as your phone reconnects.\n\nWhere to find it\n- Home › Send files button, or drop files anywhere on the window. The sync button at the top right shows what waits to be sent.\n- Windows File Explorer › right-click › Send to.\n\nWhat it needs\n- Paired phone and the per-device Files toggle enabled."), // desktop/app/src/bridge/app/guide.rs
     QT_TRANSLATE_NOOP("Guide", "What it does\nSends web links, video links with their current playback timestamp, map coordinates or street addresses, and documents to your phone so they open immediately in the right app.\n\nWhere to find it\n- Command Palette › Open copied link on phone and Hand off document to phone.\n\nWhat it needs\n- Paired phone; works online or queues automatically when your phone is offline."), // desktop/app/src/bridge/app/guide.rs
     QT_TRANSLATE_NOOP("Guide", "What it does\nShares copied text, rich HTML/RTF text, images, and small copied file sets between your PC and phone. Keeps an encrypted local history, as long as you choose in Settings › Clipboard, with pinning and smart context chips for links, phone numbers, addresses, and tracking codes.\n\nWhere to find it\n- Home › Send clipboard.\n- Settings › Clipboard › Sync clipboard.\n\nWhat it needs\n- Automatic PC-to-phone clipboard send works whenever your phone is connected.\n- Background phone-to-PC clipboard sync on Android 10+ needs Elevated. Without it, tap the Send clipboard tile or Send clipboard in the app."), // desktop/app/src/bridge/app/guide.rs
@@ -869,6 +878,7 @@ static const char *const nectarlink_rust_strings[] = {
     QT_TRANSLATE_NOOP("Mirror", "Couldn't save screenshot"), // desktop/app/src/mirror/record.rs
     QT_TRANSLATE_NOOP("Mirror", "Couldn't start recording"), // desktop/app/src/mirror/record.rs
     QT_TRANSLATE_NOOP("Mirror", "Couldn't start recording."), // desktop/app/src/mirror/record.rs
+    QT_TRANSLATE_NOOP("Mirror", "Enter can't press Send while Assist is off. On your phone, open NectarLink › Settings › Power and permissions and tap Allow under Assist."), // desktop/app/src/mirror/mod.rs
     QT_TRANSLATE_NOOP("Mirror", "HDC can't see %1. Check the cable or the wireless address in Settings."), // desktop/app/src/hdc/worker.rs
     QT_TRANSLATE_NOOP("Mirror", "HDC didn't take that: %1"), // desktop/app/src/hdc/worker.rs
     QT_TRANSLATE_NOOP("Mirror", "Keeping phone awake while mirroring"), // desktop/app/src/mirror/mod.rs
@@ -1123,8 +1133,10 @@ static const char *const nectarlink_rust_strings[] = {
     QT_TRANSLATE_NOOP("Recordings", "Open"), // desktop/app/src/recordings/mod.rs
     QT_TRANSLATE_NOOP("Recordings", "Recording from %1 saved"), // desktop/app/src/recordings/mod.rs
     QT_TRANSLATE_NOOP("Recordings", "Show in folder"), // desktop/app/src/recordings/mod.rs
-    QT_TRANSLATE_NOOP("Remote", "Allow NectarLink in Accessibility"), // desktop/app/src/remote.rs
+    QT_TRANSLATE_NOOP("Remote", "Another device tried to use this Mac's mouse or keyboard. In System Settings › Privacy & Security › System & App Protection Override, add NectarLink with + and choose Override System Protections."), // desktop/app/src/remote.rs
     QT_TRANSLATE_NOOP("Remote", "Another device tried to use this Mac's mouse or keyboard. Turn on NectarLink in System Settings › Privacy & Security › Accessibility."), // desktop/app/src/remote.rs
+    QT_TRANSLATE_NOOP("Remote", "Another device tried to use this Mac's mouse or keyboard. Turn on NectarLink in System Settings › Privacy & Security › Device Control and Data Access."), // desktop/app/src/remote.rs
+    QT_TRANSLATE_NOOP("Remote", "Let NectarLink use this Mac's mouse and keyboard"), // desktop/app/src/remote.rs
     QT_TRANSLATE_NOOP("Remote", "Open System Settings"), // desktop/app/src/remote.rs
     QT_TRANSLATE_NOOP("ReportRequests", "%1 asks for this PC's log"), // desktop/app/src/report_requests.rs
     QT_TRANSLATE_NOOP("ReportRequests", "Check the connection, then send it again from Your reports."), // desktop/app/src/report_requests.rs
@@ -1169,6 +1181,63 @@ static const char *const nectarlink_rust_strings[] = {
     QT_TRANSLATE_NOOP("SendTo", "There's nothing to send in there."), // desktop/app/src/send_to.rs
     QT_TRANSLATE_NOOP("SendTo", "Those files can't be read."), // desktop/app/src/send_to.rs
     QT_TRANSLATE_NOOP("SendTo", "Waiting for %1…"), // desktop/app/src/send_to.rs
+    QT_TRANSLATE_NOOP("SettingsSearch", "DND, silent, focus"), // desktop/app/src/settings_index/rows.rs
+    QT_TRANSLATE_NOOP("SettingsSearch", "Wake-on-LAN, WoL, turn on PC"), // desktop/app/src/settings_index/rows.rs
+    QT_TRANSLATE_NOOP("SettingsSearch", "Wi-Fi, internet, firewall, can't connect"), // desktop/app/src/settings_index/rows.rs
+    QT_TRANSLATE_NOOP("SettingsSearch", "accent color, wallpaper color"), // desktop/app/src/settings_index/rows.rs
+    QT_TRANSLATE_NOOP("SettingsSearch", "add phone, connect phone, QR code, new device"), // desktop/app/src/settings_index/rows.rs
+    QT_TRANSLATE_NOOP("SettingsSearch", "address book, phone book"), // desktop/app/src/settings_index/rows.rs
+    QT_TRANSLATE_NOOP("SettingsSearch", "animations, effects"), // desktop/app/src/settings_index/rows.rs
+    QT_TRANSLATE_NOOP("SettingsSearch", "audio delay, latency, stutter"), // desktop/app/src/settings_index/rows.rs
+    QT_TRANSLATE_NOOP("SettingsSearch", "audio, music, speakers, volume"), // desktop/app/src/settings_index/rows.rs
+    QT_TRANSLATE_NOOP("SettingsSearch", "automation, routines, when phone leaves"), // desktop/app/src/settings_index/rows.rs
+    QT_TRANSLATE_NOOP("SettingsSearch", "autostart, startup, boot"), // desktop/app/src/settings_index/rows.rs
+    QT_TRANSLATE_NOOP("SettingsSearch", "bug, feedback, not working"), // desktop/app/src/settings_index/rows.rs
+    QT_TRANSLATE_NOOP("SettingsSearch", "call audio, headset, speakerphone"), // desktop/app/src/settings_index/rows.rs
+    QT_TRANSLATE_NOOP("SettingsSearch", "camera upload, sync photos"), // desktop/app/src/settings_index/rows.rs
+    QT_TRANSLATE_NOOP("SettingsSearch", "cast, scrcpy, phone screen"), // desktop/app/src/settings_index/rows.rs
+    QT_TRANSLATE_NOOP("SettingsSearch", "changelog, release notes"), // desktop/app/src/settings_index/rows.rs
+    QT_TRANSLATE_NOOP("SettingsSearch", "charging, low battery, full battery"), // desktop/app/src/settings_index/rows.rs
+    QT_TRANSLATE_NOOP("SettingsSearch", "clear cache, delete everything, reset"), // desktop/app/src/settings_index/rows.rs
+    QT_TRANSLATE_NOOP("SettingsSearch", "clear cache, free up space"), // desktop/app/src/settings_index/rows.rs
+    QT_TRANSLATE_NOOP("SettingsSearch", "copy and paste"), // desktop/app/src/settings_index/rows.rs
+    QT_TRANSLATE_NOOP("SettingsSearch", "dark mode, light mode, dark theme, night mode"), // desktop/app/src/settings_index/rows.rs
+    QT_TRANSLATE_NOOP("SettingsSearch", "disk space, data, delete"), // desktop/app/src/settings_index/rows.rs
+    QT_TRANSLATE_NOOP("SettingsSearch", "donate, sponsor"), // desktop/app/src/settings_index/rows.rs
+    QT_TRANSLATE_NOOP("SettingsSearch", "download folder, save location"), // desktop/app/src/settings_index/rows.rs
+    QT_TRANSLATE_NOOP("SettingsSearch", "drive, browse phone storage"), // desktop/app/src/settings_index/rows.rs
+    QT_TRANSLATE_NOOP("SettingsSearch", "export, import, backup, restore, move to another PC"), // desktop/app/src/settings_index/rows.rs
+    QT_TRANSLATE_NOOP("SettingsSearch", "fingerprint, sign in, password"), // desktop/app/src/settings_index/rows.rs
+    QT_TRANSLATE_NOOP("SettingsSearch", "fingerprint, sign in, sleep, Wake-on-LAN"), // desktop/app/src/settings_index/rows.rs
+    QT_TRANSLATE_NOOP("SettingsSearch", "font size, bigger text, larger"), // desktop/app/src/settings_index/rows.rs
+    QT_TRANSLATE_NOOP("SettingsSearch", "hide page, reorder pages, menu"), // desktop/app/src/settings_index/rows.rs
+    QT_TRANSLATE_NOOP("SettingsSearch", "hotkeys, keyboard shortcuts, key bindings, automation"), // desktop/app/src/settings_index/rows.rs
+    QT_TRANSLATE_NOOP("SettingsSearch", "louder, volume"), // desktop/app/src/settings_index/rows.rs
+    QT_TRANSLATE_NOOP("SettingsSearch", "mark as read, unread"), // desktop/app/src/settings_index/rows.rs
+    QT_TRANSLATE_NOOP("SettingsSearch", "minimize to tray, run in background"), // desktop/app/src/settings_index/rows.rs
+    QT_TRANSLATE_NOOP("SettingsSearch", "mirroring, cast, screen share"), // desktop/app/src/settings_index/rows.rs
+    QT_TRANSLATE_NOOP("SettingsSearch", "mobile data, save data"), // desktop/app/src/settings_index/rows.rs
+    QT_TRANSLATE_NOOP("SettingsSearch", "mouse, keyboard, remote control, touchpad"), // desktop/app/src/settings_index/rows.rs
+    QT_TRANSLATE_NOOP("SettingsSearch", "mute, silent, ringtone"), // desktop/app/src/settings_index/rows.rs
+    QT_TRANSLATE_NOOP("SettingsSearch", "phone as speaker, headphones"), // desktop/app/src/settings_index/rows.rs
+    QT_TRANSLATE_NOOP("SettingsSearch", "pictures, gallery, camera roll"), // desktop/app/src/settings_index/rows.rs
+    QT_TRANSLATE_NOOP("SettingsSearch", "pop-ups, banners, alerts"), // desktop/app/src/settings_index/rows.rs
+    QT_TRANSLATE_NOOP("SettingsSearch", "remote, internet, LTE, 5G"), // desktop/app/src/settings_index/rows.rs
+    QT_TRANSLATE_NOOP("SettingsSearch", "rename computer, device name"), // desktop/app/src/settings_index/rows.rs
+    QT_TRANSLATE_NOOP("SettingsSearch", "resolution, bitrate, blurry"), // desktop/app/src/settings_index/rows.rs
+    QT_TRANSLATE_NOOP("SettingsSearch", "right-click menu, context menu"), // desktop/app/src/settings_index/rows.rs
+    QT_TRANSLATE_NOOP("SettingsSearch", "ringtone, find phone"), // desktop/app/src/settings_index/rows.rs
+    QT_TRANSLATE_NOOP("SettingsSearch", "share mouse, second screen, Universal Control"), // desktop/app/src/settings_index/rows.rs
+    QT_TRANSLATE_NOOP("SettingsSearch", "skin, style, look"), // desktop/app/src/settings_index/rows.rs
+    QT_TRANSLATE_NOOP("SettingsSearch", "telemetry, analytics, tracking, usage data"), // desktop/app/src/settings_index/rows.rs
+    QT_TRANSLATE_NOOP("SettingsSearch", "tethering, mobile hotspot, share internet"), // desktop/app/src/settings_index/rows.rs
+    QT_TRANSLATE_NOOP("SettingsSearch", "touchpad, remote control"), // desktop/app/src/settings_index/rows.rs
+    QT_TRANSLATE_NOOP("SettingsSearch", "transfers, share files, downloads"), // desktop/app/src/settings_index/rows.rs
+    QT_TRANSLATE_NOOP("SettingsSearch", "translation, change language"), // desktop/app/src/settings_index/rows.rs
+    QT_TRANSLATE_NOOP("SettingsSearch", "troubleshoot, firewall, can't connect, VPN"), // desktop/app/src/settings_index/rows.rs
+    QT_TRANSLATE_NOOP("SettingsSearch", "unpair, remove phone, forget device, disconnect"), // desktop/app/src/settings_index/rows.rs
+    QT_TRANSLATE_NOOP("SettingsSearch", "webcam, video calls, Zoom, Teams"), // desktop/app/src/settings_index/rows.rs
+    QT_TRANSLATE_NOOP("SettingsSearch", "zoom, scale, bigger, DPI"), // desktop/app/src/settings_index/rows.rs
     QT_TRANSLATE_NOOP("Setup", "Adding shortcuts"), // desktop/app/src/setup.rs
     QT_TRANSLATE_NOOP("Setup", "Allowing through Windows Firewall"), // desktop/app/src/setup.rs
     QT_TRANSLATE_NOOP("Setup", "Choose a folder on a drive inside this PC, not a USB or network drive."), // desktop/app/src/win/install_dir.rs
@@ -1203,7 +1272,7 @@ static const char *const nectarlink_rust_strings[] = {
     QT_TRANSLATE_NOOP("Shortcuts", "To lock the phone from this PC, turn on Assist or Elevated on it and let this PC mirror it."), // desktop/app/src/beside_shortcuts.rs
     QT_TRANSLATE_NOOP("Shortcuts", "Update NectarLink on the other device to use the mouse there from the top edge."), // desktop/app/src/beside_shortcuts.rs
     QT_TRANSLATE_NOOP("Shortcuts", "Update NectarLink on the phone to lock it from this PC."), // desktop/app/src/beside_shortcuts.rs
-    QT_TRANSLATE_NOOP("Storage", "%1 changed on both devices"), // desktop/app/src/storage/imp/win.rs
+    QT_TRANSLATE_NOOP("Storage", "%1 changed on both devices"), // desktop/app/src/storage/imp/saving.rs
     QT_TRANSLATE_NOOP("Storage", "%1 couldn't be saved on %2"), // desktop/app/src/linux/storage/kept.rs
     QT_TRANSLATE_NOOP("Storage", "%1 files are waiting for %2"), // desktop/app/src/storage/imp/win.rs
     QT_TRANSLATE_NOOP("Storage", "%1 files never reached %2"), // desktop/app/src/linux/storage/kept.rs
@@ -1211,7 +1280,7 @@ static const char *const nectarlink_rust_strings[] = {
     QT_TRANSLATE_NOOP("Storage", "%1's folders can't be changed from here"), // desktop/app/src/storage/imp/win.rs
     QT_TRANSLATE_NOOP("Storage", "1 file is waiting for %1"), // desktop/app/src/storage/imp/win.rs
     QT_TRANSLATE_NOOP("Storage", "1 file never reached %1"), // desktop/app/src/storage/imp/win.rs
-    QT_TRANSLATE_NOOP("Storage", "Both versions are kept. The one from this PC is now “%1”."), // desktop/app/src/storage/imp/win.rs
+    QT_TRANSLATE_NOOP("Storage", "Both versions are kept. The one from this PC is now “%1”."), // desktop/app/src/storage/imp/saving.rs
     QT_TRANSLATE_NOOP("Storage", "NectarLink sends what's waiting as soon as the phone can take it."), // desktop/app/src/storage/imp/win.rs
     QT_TRANSLATE_NOOP("Storage", "On that PC, open Settings › Files. Turn on “Your PC in your pocket”, and “See this PC's folders” for this one."), // desktop/app/src/storage/imp/win.rs
     QT_TRANSLATE_NOOP("Storage", "On the phone, allow All files access for NectarLink."), // desktop/app/src/storage/imp/win.rs
@@ -1227,9 +1296,11 @@ static const char *const nectarlink_rust_strings[] = {
     QT_TRANSLATE_NOOP("StoredData", "NectarLink went back to its copy from the last update. Check your devices in Settings."), // desktop/app/src/stored_data.rs
     QT_TRANSLATE_NOOP("StoredData", "NectarLink's database was damaged"), // desktop/app/src/stored_data.rs
     QT_TRANSLATE_NOOP("StoredData", "Please pair your devices again."), // desktop/app/src/stored_data.rs
+    QT_TRANSLATE_NOOP("StoredData", "Some history couldn't be cleared"), // desktop/app/src/stored_data.rs
     QT_TRANSLATE_NOOP("StoredData", "Some of them couldn't be read and were reset."), // desktop/app/src/stored_data.rs
     QT_TRANSLATE_NOOP("StoredData", "The file was damaged, so NectarLink went back to its last copy."), // desktop/app/src/stored_data.rs
     QT_TRANSLATE_NOOP("StoredData", "The file was damaged, so they were reset, with clipboard sharing off."), // desktop/app/src/stored_data.rs
+    QT_TRANSLATE_NOOP("StoredData", "You can clear it in Settings, under Storage and privacy."), // desktop/app/src/stored_data.rs
     QT_TRANSLATE_NOOP("StoredData", "Your devices are still paired, but some history may be gone."), // desktop/app/src/stored_data.rs
     QT_TRANSLATE_NOOP("TextsBackup", "%1 picture messages couldn't be read this time. The next backup tries them again."), // desktop/app/src/bridge/texts_backup.rs
     QT_TRANSLATE_NOOP("TextsBackup", "A phone no longer paired"), // desktop/app/src/bridge/texts_backup.rs
@@ -1244,7 +1315,7 @@ static const char *const nectarlink_rust_strings[] = {
     QT_TRANSLATE_NOOP("TextsBackup", "Off. Turn on Back up texts and calls for %1 above."), // desktop/app/src/bridge/texts_backup.rs
     QT_TRANSLATE_NOOP("TextsBackup", "Part of the backup couldn't be read, so the file wasn't saved."), // desktop/app/src/texts_backup.rs
     QT_TRANSLATE_NOOP("TextsBackup", "Part of the last backup didn't finish. It tries again later."), // desktop/app/src/bridge/texts_backup.rs
-    QT_TRANSLATE_NOOP("TextsBackup", "Saved to %1"), // desktop/app/src/bridge/texts_backup.rs
+    QT_TRANSLATE_NOOP("TextsBackup", "Saved to %1"), // desktop/app/src/adb_commands.rs
     QT_TRANSLATE_NOOP("TextsBackup", "Saving the file…"), // desktop/app/src/bridge/texts_backup.rs
     QT_TRANSLATE_NOOP("TextsBackup", "Texts were left out: the phone doesn't let NectarLink read them, or Messages is off for it."), // desktop/app/src/bridge/texts_backup.rs
     QT_TRANSLATE_NOOP("TextsBackup", "Texts: %1 · Picture messages: %2 · Calls: %3"), // desktop/app/src/bridge/texts_backup.rs
@@ -1316,7 +1387,7 @@ static const char *const nectarlink_rust_strings[] = {
     QT_TRANSLATE_NOOP("Transfers", "Expired (waited more than 24 hours)"), // desktop/app/src/transfers.rs
     QT_TRANSLATE_NOOP("Transfers", "Expired (waited more than 7 days)"), // desktop/app/src/transfers.rs
     QT_TRANSLATE_NOOP("Transfers", "File sharing is disabled for this device"), // desktop/app/src/transfers.rs
-    QT_TRANSLATE_NOOP("Transfers", "File was deleted before sending: %1"), // desktop/app/src/transfers.rs
+    QT_TRANSLATE_NOOP("Transfers", "File was deleted before sending: %1"), // desktop/app/src/bridge/clipboard_overlays.rs
     QT_TRANSLATE_NOOP("Transfers", "File was modified before sending: %1"), // desktop/app/src/transfers.rs
     QT_TRANSLATE_NOOP("Transfers", "Files are turned off for that device."), // desktop/app/src/transfers.rs
     QT_TRANSLATE_NOOP("Transfers", "Folder · %1 files"), // desktop/app/src/transfers.rs
@@ -1442,4 +1513,42 @@ static const char *const nectarlink_rust_strings[] = {
     QT_TRANSLATE_NOOP("Webcam", "macOS rejected the camera extension: %1"), // desktop/app/src/mac/vcam.rs
     QT_TRANSLATE_NOOP("Webcam", "video file"), // desktop/app/src/bridge/webcam.rs
     QT_TRANSLATE_NOOP("Webcam", "window"), // desktop/app/src/bridge/webcam.rs
+    QT_TRANSLATE_NOOP("WifiShare", "%1 already has %2"), // desktop/app/src/wifi_share.rs
+    QT_TRANSLATE_NOOP("WifiShare", "%1 can't take a network now. Try again later."), // desktop/app/src/wifi_share.rs
+    QT_TRANSLATE_NOOP("WifiShare", "%1 couldn't save it"), // desktop/app/src/wifi_share.rs
+    QT_TRANSLATE_NOOP("WifiShare", "%1 didn't save it"), // desktop/app/src/wifi_share.rs
+    QT_TRANSLATE_NOOP("WifiShare", "%1 had already got the password."), // desktop/app/src/wifi_share.rs
+    QT_TRANSLATE_NOOP("WifiShare", "%1 has %2 now"), // desktop/app/src/wifi_share.rs
+    QT_TRANSLATE_NOOP("WifiShare", "%1 is on this PC already."), // desktop/app/src/wifi_share.rs
+    QT_TRANSLATE_NOOP("WifiShare", "%1 is saved."), // desktop/app/src/wifi_share.rs
+    QT_TRANSLATE_NOOP("WifiShare", "%1 is sharing a Wi-Fi network"), // desktop/app/src/wifi_share.rs
+    QT_TRANSLATE_NOOP("WifiShare", "%1 isn't connected any more"), // desktop/app/src/wifi_share.rs
+    QT_TRANSLATE_NOOP("WifiShare", "%1 isn't connected."), // desktop/app/src/wifi_share.rs
+    QT_TRANSLATE_NOOP("WifiShare", "A work or school network can't be shared."), // desktop/app/src/wifi_share.rs
+    QT_TRANSLATE_NOOP("WifiShare", "Can't be shared. Add it by hand."), // desktop/app/src/wifi_share.rs
+    QT_TRANSLATE_NOOP("WifiShare", "Connected"), // desktop/app/src/wifi_share.rs
+    QT_TRANSLATE_NOOP("WifiShare", "Couldn't copy the password."), // desktop/app/src/wifi_share.rs
+    QT_TRANSLATE_NOOP("WifiShare", "Couldn't reach %1. Try again."), // desktop/app/src/wifi_share.rs
+    QT_TRANSLATE_NOOP("WifiShare", "Couldn't read the password. Type it instead."), // desktop/app/src/wifi_share.rs
+    QT_TRANSLATE_NOOP("WifiShare", "Enter the name, and a password of 8 to 63 letters, digits or signs."), // desktop/app/src/wifi_share.rs
+    QT_TRANSLATE_NOOP("WifiShare", "It got the password, but says it didn't save it."), // desktop/app/src/wifi_share.rs
+    QT_TRANSLATE_NOOP("WifiShare", "It hasn't said whether it saved it."), // desktop/app/src/wifi_share.rs
+    QT_TRANSLATE_NOOP("WifiShare", "It stays there until someone removes it."), // desktop/app/src/wifi_share.rs
+    QT_TRANSLATE_NOOP("WifiShare", "Joined %1."), // desktop/app/src/wifi_share.rs
+    QT_TRANSLATE_NOOP("WifiShare", "No answer from %1"), // desktop/app/src/wifi_share.rs
+    QT_TRANSLATE_NOOP("WifiShare", "No password"), // desktop/app/src/wifi_share.rs
+    QT_TRANSLATE_NOOP("WifiShare", "Nothing was changed."), // desktop/app/src/wifi_share.rs
+    QT_TRANSLATE_NOOP("WifiShare", "Open NectarLink to answer."), // desktop/app/src/wifi_share.rs
+    QT_TRANSLATE_NOOP("WifiShare", "Password copied. It leaves the clipboard in a minute."), // desktop/app/src/wifi_share.rs
+    QT_TRANSLATE_NOOP("WifiShare", "Saved %1, but couldn't join it: it's out of reach, or the password is wrong."), // desktop/app/src/wifi_share.rs
+    QT_TRANSLATE_NOOP("WifiShare", "Sent to %1"), // desktop/app/src/wifi_share.rs
+    QT_TRANSLATE_NOOP("WifiShare", "That didn't work. Share it again from %1."), // desktop/app/src/wifi_share.rs
+    QT_TRANSLATE_NOOP("WifiShare", "The password wasn't sent."), // desktop/app/src/wifi_share.rs
+    QT_TRANSLATE_NOOP("WifiShare", "This PC can't save it. Pick %1 in its Wi-Fi list."), // desktop/app/src/wifi_share.rs
+    QT_TRANSLATE_NOOP("WifiShare", "This PC can't use WPA3, which %1 needs."), // desktop/app/src/wifi_share.rs
+    QT_TRANSLATE_NOOP("WifiShare", "This PC kept its own %1, which has other security. If the new one is right, remove the old one first."), // desktop/app/src/wifi_share.rs
+    QT_TRANSLATE_NOOP("WifiShare", "To share %1 with %2"), // desktop/app/src/wifi_share.rs
+    QT_TRANSLATE_NOOP("WifiShare", "Turned off on %1."), // desktop/app/src/wifi_share.rs
+    QT_TRANSLATE_NOOP("WifiShare", "Turned off on this PC."), // desktop/app/src/wifi_share.rs
+    QT_TRANSLATE_NOOP("WifiShare", "Update NectarLink on %1."), // desktop/app/src/wifi_share.rs
 };

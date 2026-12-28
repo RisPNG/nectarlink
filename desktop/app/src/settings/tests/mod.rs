@@ -157,6 +157,7 @@ const ALWAYS_SAVED_KEYS: [&str; 176] = [
     "starPromptDone",
     "starPromptMinutes",
     "starPromptUpdated",
+    "startEmpty",
     "streamPcAudioToPhone",
     "suggestClipboardActions",
     "syncDnd",

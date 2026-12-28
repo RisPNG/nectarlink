@@ -1075,6 +1075,15 @@ pub fn on_toast(event: ToastEvent) {
         {
             return;
         }
+        // A phone shares a Wi-Fi network: the question is in the window.
+        ToastEvent::Opened { device, .. }
+        | ToastEvent::Action { device, .. }
+        | ToastEvent::Reply { device, .. }
+        | ToastEvent::Dismissed { device, .. }
+            if device == crate::wifi_share::TOAST_GROUP =>
+        {
+            return crate::wifi_share::on_toast(&event);
+        }
         // A note in the chat with a device: opening shows the chat.
         ToastEvent::Opened { device, .. }
         | ToastEvent::Action { device, .. }
@@ -1083,6 +1092,15 @@ pub fn on_toast(event: ToastEvent) {
             if device == crate::chat::TOAST_GROUP =>
         {
             return crate::chat::on_toast(&event);
+        }
+        // An adb command that ended: opening shows its page.
+        ToastEvent::Opened { device, .. }
+        | ToastEvent::Action { device, .. }
+        | ToastEvent::Reply { device, .. }
+        | ToastEvent::Dismissed { device, .. }
+            if device == crate::adb_commands::TOAST_GROUP =>
+        {
+            return crate::adb_commands::on_toast(&event);
         }
         // macOS Accessibility permission notice: opening or clicking the action opens System Settings.
         ToastEvent::Opened { device, .. } | ToastEvent::Action { device, .. }
