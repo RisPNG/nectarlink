@@ -33175,7 +33175,7 @@ Qué necesitas
         <translation>Nightly %1 (%2)</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1276"/>
+        <location filename="rust_strings.h" line="1403"/>
         <source>No newer package is available for this installation.</source>
         <translation>No hay un paquete más nuevo para esta instalación.</translation>
     </message>
