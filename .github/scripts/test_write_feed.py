@@ -56,13 +56,11 @@ class WriteFeed(unittest.TestCase):
                 self.files("thtbee/nectarlink", **wrong)
 
     def test_the_apps_take_them(self):
-        root = HERE.parents[1]
-        for source in (
-            "desktop/app/src/feed.rs",
-            "android/app/src/github/kotlin/app/nectarlink/android/update/AppUpdater.kt",
-        ):
-            text = (root / source).read_text(encoding="utf-8")
-            self.assertIn(f'RELEASE_DOWNLOADS{": &str" if source.endswith(".rs") else ""} = "{write_feed.APPS_DOWNLOADS}"', text)
+        properties = (HERE.parents[1] / "distribution.properties").read_text(encoding="utf-8")
+        repository = next(line.removeprefix("repository=") for line in properties.splitlines() if line.startswith("repository="))
+        if repository != "thtbee/nectarlink":
+            self.skipTest("a distribution signs its own feed with distribution_feed.py")
+        self.assertEqual(write_feed.APPS_DOWNLOADS, f"https://github.com/{repository}/releases/download/")
 
 
 if __name__ == "__main__":
