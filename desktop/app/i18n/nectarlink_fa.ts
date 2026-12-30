@@ -3152,24 +3152,6 @@
     </message>
 </context>
 <context>
-    <name>CallOutputSheet</name>
-    <message>
-        <location filename="../qml/components/CallOutputSheet.qml" line="43"/>
-        <source>Close</source>
-        <translation>بستن</translation>
-    </message>
-    <message>
-        <location filename="../qml/components/CallOutputSheet.qml" line="10"/>
-        <source>System default</source>
-        <translation>پیش‌فرض سیستم</translation>
-    </message>
-    <message>
-        <location filename="../qml/components/CallOutputSheet.qml" line="8"/>
-        <source>Output for calls</source>
-        <translation>خروجی تماس‌ها</translation>
-    </message>
-</context>
-<context>
     <name>CallVolumeSlider</name>
     <message>
         <location filename="../qml/components/CallVolumeSlider.qml" line="7"/>
