@@ -38,7 +38,8 @@ class StoreBuilds(unittest.TestCase):
 
     def test_these_are_the_addresses_the_updater_has(self):
         source = UPDATER.read_bytes()
-        for address in (GITHUB, SECOND):
+        # The updater takes its repository from distribution.properties.
+        for address in (GITHUB.replace(b"thtbee/nectarlink", b"${BuildConfig.REPOSITORY}"), SECOND):
             self.assertIn(address, source)
 
 
