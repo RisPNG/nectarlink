@@ -90,8 +90,8 @@ pub(super) fn failed_again(data_dir: &Path) -> bool {
     read(data_dir).is_some_and(|attempt| attempt.count > 1)
 }
 
-/// Notes that the task is about to be asked for `version`.
-#[cfg(any(windows, test))]
+/// Notes that an update to `version` is about to be tried.
+#[cfg(any(windows, target_os = "linux", test))]
 pub(super) fn note_asked(data_dir: &Path, version: &str) -> std::io::Result<()> {
     write(data_dir, &after_asking(read(data_dir), version, now()))
 }
