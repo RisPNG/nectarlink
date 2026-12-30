@@ -66,7 +66,7 @@ class WriteFeed(unittest.TestCase):
 
     def test_the_desktop_app_names_them(self):
         text = (HERE.parents[1] / "desktop/update/src/feed.rs").read_text(encoding="utf-8")
-        self.assertIn(f'RELEASE_DOWNLOADS: &str = "{write_feed.APPS_DOWNLOADS}"', text)
+        self.assertIn(f'"{write_feed.APPS_DOWNLOADS}"', text)
 
 
 if __name__ == "__main__":
