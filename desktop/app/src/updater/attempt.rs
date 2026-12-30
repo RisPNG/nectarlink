@@ -47,7 +47,7 @@ pub(super) fn may_try(now: u64, last: Option<&Attempt>, version: &str) -> bool {
 }
 
 /// The record after asking the task for `version` at `now`.
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "linux", test))]
 pub(super) fn after_asking(last: Option<Attempt>, version: &str, now: u64) -> Attempt {
     match last {
         Some(last) if last.version == version => {
