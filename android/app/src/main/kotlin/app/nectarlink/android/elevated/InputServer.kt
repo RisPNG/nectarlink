@@ -39,6 +39,7 @@ internal const val COMPILE_APP_COMMAND = "cmd package compile -m speed-profile $
  * Lines from the app, positions in pixels:
  *   D x y / M x y / U x y   finger down, moved, up
  *   S x y dx dy             wheel, in notches
+ *   SF x y dx dy w h density the same as a finger that follows it ([WheelFinger])
  *   PG x y w h density 1/-1 a page down or up, as one finger's swipe ([PageSwipe])
  *   K keycode               a key, pressed and released
  *   T text                  typed text (what the keyboard map can type)
@@ -119,6 +120,8 @@ object InputServer {
     /** Starts an info diagnostic line from the helper to the app's log (#1509). */
     internal const val DIAG = "IL\t"
     private const val MAX_DIAG_CHARS = 400
+    /** Control-line prefix for what became of keeping the app unfrozen, a [KeepUnfrozen.State]'s word (#1784). */
+    internal const val UNFROZEN = "KU\t"
     /** How often the helper checks whether it should still be there ([endWhenNotNeeded]). */
     private const val NEEDED_CHECK_MS = 30_000L
     /** How long one `MANAGE` command may take before the helper gives up on it. */
@@ -161,8 +164,20 @@ object InputServer {
     private val keepUnfrozen by lazy {
         KeepUnfrozen(
             ShellFreezer,
+            HiberMode(
+                uid = {
+                    runForResult(HiberMode.UID_COMMAND, timeoutMs = HiberMode.COMMAND_MS)
+                        ?.let { (_, output) -> HiberMode.parseUid(output, PKG) }
+                },
+                run = { command -> runForResult(command, timeoutMs = HiberMode.COMMAND_MS)?.second },
+                note = HiberMode.NOTE,
+            ),
             screenOn = { phoneInteractive?.invoke() },
             now = SystemClock::elapsedRealtime,
+            tell = { state ->
+                System.err.println("keeping NectarLink unfrozen: ${state.word}")
+                tellApp(UNFROZEN + state.word)
+            },
             log = ::diag,
         )
     }
@@ -1424,7 +1439,7 @@ object InputServer {
      * watching the clipboard) and waits for the app to connect again.
      */
     private fun letGoOfApp() {
-        keepUnfrozen.want(0)
+        keepUnfrozen.appGone()
         runCatching { PointerFlow.stop() }
         runCatching { UhidBridge.closeAll() }
         watchClipboard(false)
@@ -1743,6 +1758,7 @@ object InputServer {
                 when {
                     // Takes up to a minute: the commands after it don't wait for that.
                     cmd == COMPILE_APP_COMMAND -> Thread { runAndTell(COMPILE_TIMEOUT_MS) }.start()
+                    cmd == KeepUnfrozen.GIVE_BACK -> tellApp("SW $seq ${if (keepUnfrozen.giveBackNow()) "ok" else "fail"}")
                     isGiveBackCommand(cmd) -> runAndTell(COMMAND_TIMEOUT_MS)
                     else -> tellApp("SW $seq fail")
                 }
@@ -3368,11 +3384,20 @@ object InputServer {
 
     private val PACKAGE = Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")
 
+    /** The lines that press, type or move something: the wheel's finger goes before them. */
+    private val ENDS_WHEEL = setOf("D", "M", "U", "MT", "S", "PG", "K", "Y", "T", "G", "FS", "FM")
+
     private class Injector {
         private val manager: Any
         private val inject: Method
         /** The PC's fingers down on each display (#739). */
         private val fingers = MultiTouch()
+        /** The finger that follows the PC's wheel, under [fingers]' lock like them. */
+        private val wheelFinger = WheelFinger()
+        private var wheelWatch: java.util.concurrent.ScheduledFuture<*>? = null
+        private val wheelTimer = java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r ->
+            Thread(r, "wheel-finger").apply { isDaemon = true }
+        }
         private var lastGamepadButtons = 0
         private val setDisplayId: Method? = runCatching {
             InputEvent::class.java.getMethod("setDisplayId", Int::class.javaPrimitiveType)
@@ -3401,6 +3426,8 @@ object InputServer {
             }
             val parts = line.split(' ', limit = 2)
             val rest = parts.getOrElse(1) { "" }
+            // The wheel's finger never stays down beside a tap, a key or anything else the PC does.
+            if (parts[0] in ENDS_WHEEL) endWheel()
             when (parts[0]) {
                 // The first finger, as ever; `MT` names another (#739).
                 "D", "M", "U" -> MultiTouch.parseFirst(parts[0], rest)?.let { finger(display, it) }
@@ -3411,6 +3438,7 @@ object InputServer {
                     val (x, y, dx, dy) = rest.split(' ').map { it.toFloat() }
                     scroll(display, x, y, dx, dy)
                 }
+                "SF" -> WheelFinger.parse(rest)?.let { wheel(display, it) }
                 "PG" -> PageSwipe.parse(rest)?.let { page(display, it) }
                 "K" -> key(display, rest.toInt())
                 "V" -> if (display < 0) stepVolumeTo(rest.toInt(), this)
@@ -3546,6 +3574,7 @@ object InputServer {
 
         /** Lifts the PC's fingers on [on] (-1: the screen), or on every display when null. */
         fun liftFingers(on: Int?) = synchronized(fingers) {
+            endWheel()
             val now = SystemClock.uptimeMillis()
             for ((display, step) in fingers.liftAll(on)) inject(display, step, now)
         }
@@ -3559,6 +3588,50 @@ object InputServer {
             liftFingers(display)
             swipe.play(now = SystemClock::uptimeMillis, sleep = Thread::sleep) { action, x, y ->
                 finger(display, MultiTouch.Line(0, action, x, y))
+            }
+        }
+
+        /**
+         * The wheel as a finger that follows it. Beside a finger the PC holds down
+         * it would be the second of a pinch, so then it's the wheel as it is.
+         */
+        private fun wheel(display: Int, turn: WheelFinger.Turn) = synchronized(fingers) {
+            if (fingers.anyDown(display)) {
+                endWheel()
+                scroll(display, turn.x, turn.y, turn.dx, turn.dy)
+            } else {
+                try {
+                    val now = SystemClock.uptimeMillis()
+                    wheelFinger.turn(display, turn, now).forEach { inject(it.display, it.step, now) }
+                } finally {
+                    watchWheel()
+                }
+            }
+        }
+
+        /** A failure here holds up nothing that comes after it. */
+        private fun endWheel() = synchronized(fingers) {
+            val now = SystemClock.uptimeMillis()
+            playWheel(wheelFinger.end(), now)
+        }
+
+        private fun playWheel(steps: List<WheelFinger.Out>, now: Long) {
+            runCatching { steps.forEach { inject(it.display, it.step, now) } }
+                .onFailure { System.err.println("the wheel's finger: ${InputDiag.unwrapCause(it)}") }
+        }
+
+        /** Looks after the wheel's finger again when it's due, for as long as there is one. */
+        private fun watchWheel(): Unit = synchronized(fingers) {
+            wheelWatch?.cancel(false)
+            val at = wheelFinger.nextAt
+            wheelWatch = at?.let {
+                wheelTimer.schedule({
+                    synchronized(fingers) {
+                        val now = SystemClock.uptimeMillis()
+                        playWheel(wheelFinger.due(now), now)
+                        watchWheel()
+                    }
+                }, (it - SystemClock.uptimeMillis()).coerceAtLeast(1), java.util.concurrent.TimeUnit.MILLISECONDS)
             }
         }
 

@@ -12,6 +12,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Path
+import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -670,6 +671,26 @@ class InputService : AccessibilityService() {
         return field.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
     }
 
+    /**
+     * Whether the focused box on [display] (the phone's screen when it's null) still holds
+     * text, with a Send button beside it. Looks only, and keeps nothing.
+     */
+    private fun textBySend(display: Int?): Boolean {
+        val field = (if (display == null) focused() else focusedOn(display)) ?: return false
+        if (!isNodeEditable(field) || field.fieldText().isBlank()) return false
+        return SendButton.find(field, field.window?.root ?: rootInActiveWindow) != null
+    }
+
+    /** The windows on [display] (the phone's screen when it's null) that have the point ([x], [y]) in them. */
+    private fun rootsAt(display: Int?, x: Int, y: Int): List<AccessibilityNodeInfo> {
+        val shown = when {
+            display == null -> windows
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> windowsOnAllDisplays.get(display)
+            else -> null
+        }
+        return shown.orEmpty().mapNotNull { it.root }.filter { contains(it, x, y) }
+    }
+
     /** The text box with focus on [display], from that display's own windows. */
     private fun focusedOn(display: Int): AccessibilityNodeInfo? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
@@ -731,6 +752,9 @@ class InputService : AccessibilityService() {
         internal const val SCROLL_MS = 75L
         internal const val SCROLL_GATHER_MS = 24L
 
+        /** How long an app has to send on its own Enter before [afterEnter] looks. */
+        private const val AFTER_ENTER_MS = 600L
+
         /** Keys that only move or delete in the focused field, which the typing cache follows. */
         private val FIELD_KEYS = setOf("backspace", "delete", "left", "right", "up", "down", "copy")
 
@@ -739,6 +763,18 @@ class InputService : AccessibilityService() {
         // A failed restore at unbind belongs to the next connection, even
         // if Android creates a new service object (main thread only).
         private var keyboardHidden = false
+
+        /** What Assist sees at a point of [display], for [WheelOverSlider]: nothing while it's off. On any thread. */
+        internal fun rootsAt(display: Int?, x: Int, y: Int): List<AccessibilityNodeInfo> =
+            instance?.rootsAt(display, x, y).orEmpty()
+
+        internal fun contains(node: AccessibilityNodeInfo, x: Int, y: Int): Boolean =
+            Rect().also(node::getBoundsInScreen).contains(x, y)
+
+        /** Whether [node] is a bar whose value a finger sets: Android's own, or one that says it can be set. */
+        internal fun isSlider(node: AccessibilityNodeInfo): Boolean =
+            node.className == "android.widget.SeekBar" || node.className == "android.widget.RatingBar" ||
+                node.actionList.any { it.id == AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.id }
 
         /** Whether the user turned it on (and Android has it running). */
         val running: Boolean get() = instance != null
@@ -760,6 +796,19 @@ class InputService : AccessibilityService() {
                     service.handle(MirrorInputEvent.Key("enter"))
                 }
             }
+        }
+
+        /**
+         * Looks a moment after an Enter from a PC whether its text still stands by a Send
+         * button on [display], and then runs [found] (on the main thread). An app whose own
+         * Enter sends has emptied its box by then. The Enter itself doesn't wait for this.
+         */
+        fun afterEnter(display: Int?, found: () -> Unit) {
+            val service = instance ?: return
+            Handler(Looper.getMainLooper()).postDelayed(
+                { if (instance === service && runCatching { service.textBySend(display) }.getOrDefault(false)) found() },
+                AFTER_ENTER_MS,
+            )
         }
 
         fun handle(input: MirrorInputEvent) {

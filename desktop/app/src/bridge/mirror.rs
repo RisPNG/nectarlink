@@ -36,8 +36,11 @@ pub mod qobject {
         /// keyMapping, inputBlocked (the phone can't take input at all,
         /// #541), hdc (its input goes through HDC instead, #541), sound, app,
         /// pc (null for a phone; for another PC's screen `{ why ("", "refused",
-        /// "views_this_pc"), away ("", "locked", "secure"), sound, screens:
-        /// [{ id, shown }] }`) }]`.
+        /// "views_this_pc", "ask_again"), away ("", "locked", "secure"),
+        /// sound, screens: [{ id, shown, number, name }], monitor, returning
+        /// (a monitor that waits for its lost connection), copyHint (say that
+        /// this monitor only copies a screen) }`), monitorScreen (the monitor of this
+        /// PC it fills, as `setMonitor` said it) }]`.
         #[qproperty(QString, windows)]
         /// The phones that can be controlled through HDC (#541), as JSON by
         /// device ID: `{ enabled, program, programName, target, targets
@@ -61,6 +64,9 @@ pub mod qobject {
         #[qproperty(QString, apps_state, cxx_name = "appsState")]
         /// Why they couldn't be loaded.
         #[qproperty(QString, apps_error, cxx_name = "appsError")]
+        /// `appsDevice`'s kept sharper icons, as JSON:
+        /// `{ "<app key>": "<file URL>" }`.
+        #[qproperty(QString, app_icons, cxx_name = "appIcons")]
         /// Every app of `appsDevice`'s main user, once System apps loaded
         /// them (#762), as JSON: `[{ key, pkg, label, icon, off, system,
         /// removed, noLauncher }]`.
@@ -78,6 +84,11 @@ pub mod qobject {
     impl cxx_qt::Initialize for Mirror {}
 
     unsafe extern "RustQt" {
+        /// Enter left the text beside a Send button on the phone in window `key`.
+        #[qsignal]
+        #[cxx_name = "enterBySend"]
+        fn enter_by_send(self: Pin<&mut Mirror>, key: QString);
+
         /// A notification was clicked for an app whose window (`key`) is
         /// open: bring it to the front (#879).
         #[qsignal]
@@ -95,6 +106,20 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "togglePcSound"]
         fn toggle_pc_sound(self: &Mirror, key: &QString);
+        /// Uses the PC in the window `key` as a monitor: `screen` is the
+        /// monitor of this PC it fills, `width` x `height` pixels. An empty
+        /// `screen` makes it a window again.
+        #[qinvokable]
+        #[cxx_name = "setMonitor"]
+        fn set_monitor(self: &Mirror, key: &QString, screen: &QString, width: u32, height: u32);
+        /// The hint that a monitor only copies a screen was closed.
+        #[qinvokable]
+        #[cxx_name = "closeCopyHint"]
+        fn close_copy_hint(self: &Mirror, key: &QString);
+        /// Keeps this computer's screen on for the window `key`, or not.
+        #[qinvokable]
+        #[cxx_name = "keepScreenOn"]
+        fn keep_screen_on(self: &Mirror, key: &QString, on: bool);
         /// Opens one of a phone's apps in a window of its own.
         #[qinvokable]
         #[cxx_name = "startApp"]
@@ -112,7 +137,8 @@ pub mod qobject {
             notification_key: &QString,
         );
         /// Puts a shortcut to a phone app on the desktop (Windows) or in the
-        /// app menu (Linux), #370. Says how it went.
+        /// app menu (Linux), #370. Says how it went. For these three and
+        /// `relaunch`, "#screen" as `pkg` is the phone's whole screen (#1829).
         #[qinvokable]
         #[cxx_name = "addAppShortcut"]
         fn add_app_shortcut(self: &Mirror, device: &QString, pkg: &QString, label: &QString) -> bool;
@@ -147,7 +173,8 @@ pub mod qobject {
         #[cxx_name = "appShortcutsSupported"]
         fn app_shortcuts_supported(self: &Mirror) -> bool;
         /// How the taskbar starts an app window again once it's pinned, as
-        /// JSON (`command`, `icon`), or "" for a window that has none (#465).
+        /// JSON (`command`, `icon`, and for the phone's screen its `appId`,
+        /// `name` and `picture`), or "" for a window that has none (#465).
         #[qinvokable]
         fn relaunch(self: &Mirror, device: &QString, pkg: &QString) -> QString;
         /// Reopens an ended window (the screen or an app window).
@@ -183,6 +210,10 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "loadAllApps"]
         fn load_all_apps(self: Pin<&mut Mirror>, device: &QString);
+        /// An app's icon is on screen: fetches its sharper version into `appIcons`.
+        #[qinvokable]
+        #[cxx_name = "needAppIcon"]
+        fn need_app_icon(self: &Mirror, device: &QString, key: &QString);
         /// A finger on a window's screen: "down", "move" or "up", at a
         /// fraction of its width and height.
         #[qinvokable]
@@ -322,12 +353,15 @@ pub struct MirrorRust {
     recent_apps: QString,
     apps_state: QString,
     apps_error: QString,
+    app_icons: QString,
     all_apps: QString,
     all_apps_state: QString,
     all_apps_error: QString,
     keyboard_device: QString,
     /// Cached `(device, mirror::apps_version())` last serialized into `apps`/`apps_*`.
     apps_cache_key: Option<(DeviceId, u64)>,
+    /// Cached `(device, mirror::icons_version())` last serialized into `app_icons`.
+    icons_cache_key: Option<(DeviceId, u64)>,
     /// Cached `(device, mirror::all_apps_version())` last serialized into `all_apps`/`all_apps_*`.
     all_apps_cache_key: Option<(DeviceId, u64)>,
     /// Cached `(device, mirror::apps_version(), recent_pkgs)` last serialized into `recent_apps`.
@@ -346,6 +380,15 @@ impl cxx_qt::Initialize for qobject::Mirror {
             Self::refresh,
         );
     }
+}
+
+/// What a shortcut of `pkg` is called: the app's `label`, or for the phone's
+/// screen a name with the phone's in it.
+fn shortcut_label(device: DeviceId, pkg: &QString, label: &QString) -> String {
+    if String::from(pkg) == mirror::SCREEN_GEOMETRY {
+        return crate::core_host::host().hub.read(|s| crate::app_shortcuts::screen_name(s, &device));
+    }
+    String::from(label)
 }
 
 fn recent_apps_json(recent_pkgs: &[String], apps: &[App]) -> QString {
@@ -423,7 +466,10 @@ impl qobject::Mirror {
                     .flatten()
                     .or_else(|| user_id.map(|_| "clone".to_owned()));
                 let icon = (!app_key.is_empty())
-                    .then(|| crate::icons::existing(data_dir, &app_key))
+                    .then(|| {
+                        mirror::hd_icon(&window.device, &app_key)
+                            .or_else(|| crate::icons::existing(data_dir, &app_key))
+                    })
                     .flatten()
                     .as_deref()
                     .map(crate::icons::file_url)
@@ -472,6 +518,7 @@ impl qobject::Mirror {
                     "zoom": mirror::zoom(&window),
                     "notice": mirror::last_notice(&window),
                     "pc": mirror::pc_json(&window),
+                    "monitorScreen": mirror::monitor_screen(&window),
                     "savedX": geom.map(|g| g.x),
                     "savedY": geom.map(|g| g.y),
                     "savedWidth": geom.map(|g| g.width).unwrap_or(0),
@@ -489,6 +536,9 @@ impl qobject::Mirror {
         }
         if let Some(window) = mirror::take_focus_request() {
             self.as_mut().focus_requested(QString::from(&window.key()));
+        }
+        if let Some(window) = mirror::take_enter_by_send() {
+            self.as_mut().enter_by_send(QString::from(&window.key()));
         }
         self.as_mut().set_muted(mirror::muted());
         let keep = serde_json::Value::from(crate::settings::keep_screen_off_phones()).to_string();
@@ -559,6 +609,19 @@ impl qobject::Mirror {
             }
         }
 
+        // Apart from `apps`: an icon arriving leaves the lists as they are.
+        let icons_ver = mirror::icons_version();
+        if self.icons_cache_key != Some((device, icons_ver)) {
+            let (icons_ver, have) = mirror::hd_icons_with_version(&device);
+            let icons: serde_json::Map<String, serde_json::Value> =
+                have.into_iter().map(|(key, path)| (key, crate::icons::file_url(&path).into())).collect();
+            let icons_qstr = QString::from(&serde_json::Value::Object(icons).to_string());
+            if *self.app_icons() != icons_qstr {
+                self.as_mut().set_app_icons(icons_qstr);
+            }
+            self.as_mut().rust_mut().icons_cache_key = Some((device, icons_ver));
+        }
+
         let all_ver = mirror::all_apps_version();
         if self.all_apps_cache_key != Some((device, all_ver)) {
             let (all_ver, all_opt) = mirror::all_apps_with_version(&device);
@@ -608,7 +671,7 @@ impl qobject::Mirror {
     pub fn add_app_shortcut(&self, device: &QString, pkg: &QString, label: &QString) -> bool {
         let Some(device) = super::parse_device(device) else { return false };
         let data_dir = &crate::core_host::host().data_dir;
-        let label = String::from(label);
+        let label = shortcut_label(device, pkg, label);
         let phone = crate::core_host::host().hub.read(|s| s.name_of(&device)).unwrap_or_default();
         match crate::app_shortcuts::add(data_dir, device, &phone, &String::from(pkg), &label) {
             Ok(path) => {
@@ -635,7 +698,7 @@ impl qobject::Mirror {
 
     pub fn remove_app_shortcut(&self, device: &QString, pkg: &QString, label: &QString) -> bool {
         let Some(device) = super::parse_device(device) else { return false };
-        let label = String::from(label);
+        let label = shortcut_label(device, pkg, label);
         match crate::app_shortcuts::remove(device, &String::from(pkg)) {
             Ok(_) => {
                 crate::bridge::app::show_message(if cfg!(windows) {
@@ -747,7 +810,20 @@ impl qobject::Mirror {
             && let Some((command, icon)) =
                 crate::app_shortcuts::relaunch(&crate::core_host::host().data_dir, device, &String::from(pkg))
         {
-            return QString::from(&serde_json::json!({ "command": command, "icon": icon }).to_string());
+            let mut relaunch = serde_json::json!({ "command": command, "icon": icon });
+            // The phone's screen brings its own name and picture; an app's
+            // window knows the app's.
+            if String::from(pkg) == mirror::SCREEN_GEOMETRY {
+                let host = crate::core_host::host();
+                relaunch["appId"] = crate::app_shortcuts::screen_app_id(&device).into();
+                relaunch["name"] = host.hub.read(|s| crate::app_shortcuts::screen_name(s, &device)).into();
+                relaunch["picture"] = crate::app_shortcuts::screen_picture(&host.data_dir)
+                    .as_deref()
+                    .map(crate::icons::file_url)
+                    .unwrap_or_default()
+                    .into();
+            }
+            return QString::from(&relaunch.to_string());
         }
         #[cfg(not(windows))]
         let _ = (device, pkg);
@@ -829,6 +905,13 @@ impl qobject::Mirror {
         }
         mirror::load_all_apps(id);
         self.refresh();
+    }
+
+    pub fn need_app_icon(&self, device: &QString, key: &QString) {
+        let key = String::from(key);
+        if let (Some(device), true) = (super::parse_device(device), nectarlink_core::is_app_key(&key)) {
+            mirror::need_app_icon(device, key);
+        }
     }
 
     pub fn set_hdc_enabled(&self, device: &QString, on: bool) {
@@ -938,6 +1021,26 @@ impl qobject::Mirror {
     pub fn toggle_pc_sound(&self, key: &QString) {
         if let Some(window) = Window::parse(&String::from(key)) {
             mirror::toggle_pc_sound(window);
+        }
+    }
+
+    pub fn set_monitor(&self, key: &QString, screen: &QString, width: u32, height: u32) {
+        if let Some(window) = Window::parse(&String::from(key)) {
+            let screen = String::from(screen);
+            let size = nectarlink_core::MirrorMonitor { width, height };
+            mirror::set_monitor(window, (!screen.is_empty()).then_some((screen, size)));
+        }
+    }
+
+    pub fn close_copy_hint(&self, key: &QString) {
+        if let Some(window) = Window::parse(&String::from(key)) {
+            mirror::close_copy_hint(window);
+        }
+    }
+
+    pub fn keep_screen_on(&self, key: &QString, on: bool) {
+        if let Some(window) = Window::parse(&String::from(key)) {
+            crate::screen_on::hold(window, on);
         }
     }
 
@@ -1086,7 +1189,7 @@ fn app_failed(action: &str, label: &str, error: &AppManageError) -> String {
     let why = match error {
         AppManageError::SwitchOff => tr!("Apps", "Turn on Manage apps from this PC on the phone first."),
         AppManageError::Protected => {
-            tr!("Apps", "The phone needs %1, so NectarLink leaves it as it is.", label)
+            tr!("Apps", "The phone needs %1.", label)
         }
         AppManageError::Other(e @ (Error::Offline | Error::Timeout | Error::PhoneAway)) => {
             crate::bridge::app::describe(e)
@@ -1166,7 +1269,7 @@ mod tests {
         );
         assert_eq!(
             app_failed(app_manage::CLEAR_DATA, "Launcher", &AppManageError::Protected),
-            "Couldn't clear Launcher's storage. The phone needs Launcher, so NectarLink leaves it as it is."
+            "Couldn't clear Launcher's storage. The phone needs Launcher."
         );
         assert_eq!(
             app_failed(app_manage::FORCE_STOP, "Chat", &AppManageError::Other(Error::Offline)),

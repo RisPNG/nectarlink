@@ -93,14 +93,22 @@ pub mod qobject {
         #[qproperty(QString, call_mics, cxx_name = "callMics")]
         /// The microphone calls record on this PC (an id from `callMics`), or `""`.
         #[qproperty(QString, call_mic, cxx_name = "callMic")]
+        /// The outputs calls can play on, as JSON `[{ id, name }]` (after `refreshCallSpeakers`).
+        #[qproperty(QString, call_speakers, cxx_name = "callSpeakers")]
+        /// What calls play on: an id from `callSpeakers`, `callsDevice`, or `""` for the default.
+        #[qproperty(QString, call_speaker, cxx_name = "callSpeaker")]
+        /// The chosen one isn't there now.
+        #[qproperty(bool, call_speaker_missing, cxx_name = "callSpeakerMissing")]
+        /// The `callSpeaker` that stands for Windows' device for calls; empty where there's none.
+        #[qproperty(QString, calls_device, cxx_name = "callsDevice")]
+        /// The call's sound stays on the phone: the output chosen for calls isn't there.
+        #[qproperty(bool, call_audio_waiting, cxx_name = "callAudioWaiting")]
+        /// The same for a picked voice chat.
+        #[qproperty(bool, voice_chat_waiting, cxx_name = "voiceChatWaiting")]
         /// This PC can test the sound of a call (Windows and macOS).
         #[qproperty(bool, call_audio_test_available, cxx_name = "callAudioTestAvailable")]
         /// What the call audio test shows now (JSON, after `pollCallAudioTest`).
         #[qproperty(QString, call_audio_test, cxx_name = "callAudioTest")]
-        /// The PC's playback devices, as JSON `[{ id, name }]` (after `refreshCallOutputs`).
-        #[qproperty(QString, call_outputs, cxx_name = "callOutputs")]
-        /// The saved call playback endpoint, or `""` for the system default.
-        #[qproperty(QString, call_output, cxx_name = "callOutput")]
         /// The PC playback level for routed calls.
         #[qproperty(i32, call_playback_volume, cxx_name = "callPlaybackVolume", READ, NOTIFY)]
         type PhoneCall = super::PhoneCallRust;
@@ -191,6 +199,22 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "chooseCallMic"]
         fn choose_call_mic(self: Pin<&mut PhoneCall>, id: &QString);
+        /// Lists the outputs again (into `callSpeakers`, `callSpeaker` and `callSpeakerMissing`).
+        #[qinvokable]
+        #[cxx_name = "refreshCallSpeakers"]
+        fn refresh_call_speakers(self: Pin<&mut PhoneCall>);
+        /// Calls play on this output (as in `callSpeaker`) from now on.
+        #[qinvokable]
+        #[cxx_name = "chooseCallSpeaker"]
+        fn choose_call_speaker(self: Pin<&mut PhoneCall>, id: &QString);
+        /// Plays the waiting call on the default output, this once.
+        #[qinvokable]
+        #[cxx_name = "playCallHere"]
+        fn play_call_here(self: &PhoneCall);
+        /// The same for a waiting voice chat.
+        #[qinvokable]
+        #[cxx_name = "playVoiceChatHere"]
+        fn play_voice_chat_here(self: &PhoneCall);
         /// Starts the call audio test: through the phone when it offers one, else on this PC alone.
         #[qinvokable]
         #[cxx_name = "startCallAudioTest"]
@@ -203,14 +227,6 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "pollCallAudioTest"]
         fn poll_call_audio_test(self: Pin<&mut PhoneCall>);
-        /// Lists the PC's call playback devices again.
-        #[qinvokable]
-        #[cxx_name = "refreshCallOutputs"]
-        fn refresh_call_outputs(self: Pin<&mut PhoneCall>);
-        /// Calls play through this output from now on.
-        #[qinvokable]
-        #[cxx_name = "chooseCallOutput"]
-        fn choose_call_output(self: Pin<&mut PhoneCall>, id: &QString);
         /// Applies the call playback level now and saves it once settled.
         #[qinvokable]
         #[cxx_name = "setCallPlaybackVolume"]
@@ -222,8 +238,11 @@ pub mod qobject {
 /// over a newer one.
 static MIC_LISTING: AtomicU64 = AtomicU64::new(0);
 
-/// The microphones as QML reads them: `[{ id, name }]`.
-fn mics_json(devices: &[nectarlink_core::AudioOutputDevice]) -> String {
+/// The same for the outputs.
+static SPEAKER_LISTING: AtomicU64 = AtomicU64::new(0);
+
+/// The microphones or outputs as QML reads them: `[{ id, name }]`.
+fn devices_json(devices: &[nectarlink_core::AudioOutputDevice]) -> String {
     let list: Vec<_> = devices.iter().map(|d| serde_json::json!({ "id": d.id, "name": d.name })).collect();
     serde_json::Value::from(list).to_string()
 }
@@ -267,10 +286,14 @@ pub struct PhoneCallRust {
     call_audio: bool,
     call_mics: QString,
     call_mic: QString,
+    call_speakers: QString,
+    call_speaker: QString,
+    call_speaker_missing: bool,
+    calls_device: QString,
+    call_audio_waiting: bool,
+    voice_chat_waiting: bool,
     call_audio_test_available: bool,
     call_audio_test: QString,
-    call_outputs: QString,
-    call_output: QString,
     call_playback_volume: i32,
     /// The call's ID on the phone, for its commands.
     call: Option<(DeviceId, String)>,
@@ -288,10 +311,13 @@ impl cxx_qt::Initialize for qobject::PhoneCall {
         self.as_mut().set_voice_chats(QString::from("[]"));
         self.as_mut().set_sims(QString::from("[]"));
         self.as_mut().set_call_mics(QString::from("[]"));
+        self.as_mut().set_call_speakers(QString::from("[]"));
+        self.as_mut().set_call_speaker(QString::from(&crate::call_output::chosen_id().unwrap_or_default()));
+        if cfg!(windows) {
+            self.as_mut().set_calls_device(QString::from(crate::call_output::COMMUNICATIONS));
+        }
         self.as_mut().set_call_audio_test(QString::from("{}"));
         self.as_mut().set_call_audio_test_available(crate::call_audio_test::supported());
-        self.as_mut().set_call_outputs(QString::from("[]"));
-        self.as_mut().set_call_output(QString::from(&crate::call_audio::chosen_output().unwrap_or_default()));
         self.as_mut().refresh_call_playback_volume();
         super::subscribe(self.qt_thread(), Changes::CALLS | Changes::CAPABILITIES, Self::refresh_state);
     }
@@ -429,6 +455,11 @@ impl qobject::PhoneCall {
             !is_ringing && !here && call_device.is_some_and(crate::call_audio::kept_by_phone),
         );
 
+        self.as_mut().set_call_audio_waiting(
+            !is_ringing && !here && call_device.is_some_and(crate::call_audio::call_waiting),
+        );
+        self.as_mut().set_voice_chat_waiting(preferred_device.is_some_and(crate::call_audio::chat_waiting));
+
         let (status, chats) = preferred_device.map_or(("off", "[]".into()), crate::call_audio::chats_view);
         self.as_mut().set_voice_chat_status(QString::from(status));
         self.as_mut().set_voice_chats(QString::from(&chats));
@@ -534,7 +565,7 @@ impl qobject::PhoneCall {
         let qt = self.qt_thread();
         let spawned = std::thread::Builder::new().name("call-mics".into()).spawn(move || {
             let (devices, current) = crate::call_audio::mics();
-            let list = mics_json(&devices);
+            let list = devices_json(&devices);
             let _ = qt.queue(move |mut object| {
                 if MIC_LISTING.load(Ordering::SeqCst) == generation {
                     object.as_mut().set_call_mics(QString::from(&list));
@@ -552,6 +583,42 @@ impl qobject::PhoneCall {
         // Marked at once; the listing that follows confirms it.
         self.as_mut().set_call_mic(id.clone());
         self.refresh_call_mics();
+    }
+
+    /// Lists the outputs on a worker, as [`Self::refresh_call_mics`] does the microphones.
+    pub fn refresh_call_speakers(self: Pin<&mut Self>) {
+        let generation = SPEAKER_LISTING.fetch_add(1, Ordering::SeqCst) + 1;
+        let qt = self.qt_thread();
+        nectarlink_core::threads::spawn("call-speakers", move || {
+            let list = devices_json(&crate::call_output::devices());
+            let missing = crate::call_output::missing();
+            let chosen = crate::call_output::chosen_id().unwrap_or_default();
+            let _ = qt.queue(move |mut object| {
+                if SPEAKER_LISTING.load(Ordering::SeqCst) == generation {
+                    object.as_mut().set_call_speakers(QString::from(&list));
+                    object.as_mut().set_call_speaker(QString::from(&chosen));
+                    object.as_mut().set_call_speaker_missing(missing);
+                }
+            });
+        });
+    }
+
+    pub fn choose_call_speaker(mut self: Pin<&mut Self>, id: &QString) {
+        crate::call_output::choose(&String::from(id));
+        self.as_mut().set_call_speaker(id.clone());
+        self.refresh_call_speakers();
+    }
+
+    pub fn play_call_here(&self) {
+        if let Some((device, _)) = self.rust().call.clone() {
+            crate::call_audio::play_here(device);
+        }
+    }
+
+    pub fn play_voice_chat_here(&self) {
+        if let Some(device) = super::parse_device(&self.rust().device) {
+            crate::call_audio::play_here(device);
+        }
     }
 
     pub fn start_call_audio_test(&self) {
@@ -588,19 +655,6 @@ impl qobject::PhoneCall {
             crate::call_audio::stop(device);
         }
         self.as_mut().refresh_state();
-    }
-
-    pub fn refresh_call_outputs(mut self: Pin<&mut Self>) {
-        let devices = crate::call_audio::outputs();
-        let list: Vec<_> =
-            devices.iter().map(|d| serde_json::json!({ "id": d.id, "name": d.name })).collect();
-        self.as_mut().set_call_outputs(QString::from(&serde_json::Value::from(list).to_string()));
-        self.set_call_output(QString::from(&crate::call_audio::chosen_output().unwrap_or_default()));
-    }
-
-    pub fn choose_call_output(self: Pin<&mut Self>, id: &QString) {
-        crate::call_audio::set_output(String::from(id));
-        self.set_call_output(QString::from(&crate::call_audio::chosen_output().unwrap_or_default()));
     }
 
     pub fn set_call_playback_volume(&self, level: i32, done: bool) {

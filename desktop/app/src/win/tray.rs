@@ -636,7 +636,10 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lpar
         }
         WM_WTSSESSION_CHANGE => {
             if wparam.0 as u32 == WTS_SESSION_LOCK {
-                super::pointer_hooks::session_locked();
+                crate::pointer_out::session_locked();
+            }
+            if wparam.0 as u32 == WTS_SESSION_UNLOCK {
+                crate::pointer_out::screens_changed();
             }
             if matches!(wparam.0 as u32, WTS_SESSION_LOCK | WTS_SESSION_UNLOCK) {
                 crate::notifications::session_lock_changed();
@@ -676,6 +679,7 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lpar
         // window is never shown, so it takes no suggested size.
         WM_DPICHANGED | WM_DISPLAYCHANGE => {
             refresh_icon();
+            crate::pointer_out::screens_changed();
             LRESULT(0)
         }
         // Explorer restarted: the tray is new and our icon must be re-added,

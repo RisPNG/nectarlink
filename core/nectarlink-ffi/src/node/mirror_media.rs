@@ -52,6 +52,52 @@ impl NectarlinkNode {
         .await
     }
 
+    /// An Enter from `pc_id` in mirroring `session` left its text in a box with
+    /// a Send button beside it: tells it, so it can ask whether Enter should send.
+    pub async fn mirror_enter_by_send(&self, pc_id: String, session: u32) -> Result<()> {
+        let id = parse_id(&pc_id)?;
+        let node = self.node.clone();
+        self.run(async move {
+            node.mirror_notice(id, session, core::MIRROR_NOTICE_ENTER_BY_SEND).await.map_err(Into::into)
+        })
+        .await
+    }
+
+    /// This phone's user has to say yes first: to `pc_id` typing here (session
+    /// 0), or to its app window `session`, which nobody answered in time.
+    pub async fn mirror_asks_first(&self, pc_id: String, session: u32) -> Result<()> {
+        let id = parse_id(&pc_id)?;
+        let node = self.node.clone();
+        self.run(async move {
+            node.mirror_notice(id, session, core::MIRROR_NOTICE_ASKS_FIRST).await.map_err(Into::into)
+        })
+        .await
+    }
+
+    /// Nobody here can be asked about the app window `session` of `pc_id` now:
+    /// this app's notifications are off.
+    pub async fn mirror_cant_ask(&self, pc_id: String, session: u32) -> Result<()> {
+        let id = parse_id(&pc_id)?;
+        let node = self.node.clone();
+        self.run(async move {
+            node.mirror_notice(id, session, core::MIRROR_NOTICE_CANT_ASK).await.map_err(Into::into)
+        })
+        .await
+    }
+
+    /// The screen `pc_id` waits for isn't shown, while something else is on
+    /// between the two as session 0, which a stop would end.
+    pub async fn mirror_declined(&self, pc_id: String) -> Result<()> {
+        let id = parse_id(&pc_id)?;
+        let node = self.node.clone();
+        self.run(async move {
+            node.mirror_notice(id, core::MIRROR_SCREEN, core::MIRROR_NOTICE_DECLINED)
+                .await
+                .map_err(Into::into)
+        })
+        .await
+    }
+
     /// This phone lit its own screen, which `pc_id` had turned off while it
     /// mirrors it, on the phone (#1424): tells that PC why, so it shows the
     /// screen on for the rest of this mirroring.
@@ -146,6 +192,7 @@ impl NectarlinkNode {
             no_prompt: false,
             notification_key: None,
             camera,
+            monitor: None,
             audio_routes: None,
         };
         self.run(async move { Ok(node.mirror_start(id, options).await?) }).await
@@ -175,7 +222,10 @@ impl NectarlinkNode {
                 .mirror_displays_with_previews(id, want_previews)
                 .await?
                 .into_iter()
-                .map(|d| PcDisplay {
+                .enumerate()
+                .map(|(index, d)| PcDisplay {
+                    number: d.shown_number(index),
+                    name: d.name,
                     id: d.id,
                     width: d.width,
                     height: d.height,

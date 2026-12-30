@@ -92,6 +92,8 @@ pub mod qobject {
         #[qproperty(QString, media_tray_middle_click, cxx_name = "mediaTrayMiddleClick")]
         /// What a middle double-click on the media tray icon does (a `TrayClickAction` key).
         #[qproperty(QString, media_tray_middle_double_click, cxx_name = "mediaTrayMiddleDoubleClick")]
+        /// How far Skip back and Skip forward go, in seconds: 5, 10, 15 or 30 (#1830).
+        #[qproperty(i32, skip_seconds, cxx_name = "skipSeconds")]
         /// Log more (the USB cable, the connection, the call's sound).
         #[qproperty(bool, detailed_log, cxx_name = "detailedLog")]
         /// Use this computer's own contacts (the Mac's Contacts) as well as the phone's.
@@ -170,6 +172,9 @@ pub mod qobject {
         /// Wherever this PC types on the phone, Enter sends and Shift+Enter or
         /// Ctrl+Enter makes a new line.
         #[qproperty(bool, enter_sends)]
+        /// Whether a mirroring window asked if Enter should send, or the
+        /// setting was changed by hand.
+        #[qproperty(bool, enter_sends_asked)]
         /// In mirroring and app windows, right-click is a long press instead of Back.
         #[qproperty(bool, right_click_long_press)]
         /// No floating toolbar in mirroring and app windows.
@@ -375,10 +380,9 @@ pub mod qobject {
         #[qproperty(bool, share_pc_storage)]
         /// Forward PC notifications to connected phones (opt-in privacy toggle).
         #[qproperty(bool, forward_pc_notifications_to_phone)]
-        /// The phone beside this PC for the mouse to go over to (#107), by device ID; empty: none.
-        #[qproperty(QString, phone_beside)]
-        /// Which side it's on: "left", "right" or "top".
-        #[qproperty(QString, phone_beside_side)]
+        /// The devices around this PC's monitors for the mouse to go over to (#107, #1807), as a
+        /// JSON array of `{ device, side, monitor, off }`.
+        #[qproperty(QString, beside_places, cxx_name = "besidePlaces")]
         /// Hide the PC's cursor while its mouse is on the device beside it (#1329).
         #[qproperty(bool, hide_cursor_on_phone, cxx_name = "hideCursorOnPhone")]
         /// Per-device options for Beside this PC (#1462), as JSON object keyed by device ID.
@@ -502,10 +506,31 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "saveBesideOption"]
         fn save_beside_option(self: Pin<&mut Preferences>, device_id: &QString, options_json: &QString);
-        /// Briefly shows the active Beside this PC crossing zone on screen (#1462).
+        /// Briefly shows where the mouse crosses to that device on screen (#1462).
         #[qinvokable]
         #[cxx_name = "previewBesideZone"]
-        fn preview_beside_zone(self: Pin<&mut Preferences>);
+        fn preview_beside_zone(self: Pin<&mut Preferences>, device_id: &QString);
+        /// The monitors as they are now, the edges a device can be put at, and
+        /// where the devices are, as JSON (`beside_layout`).
+        #[qinvokable]
+        #[cxx_name = "besideLayout"]
+        fn beside_layout(self: &Preferences) -> QString;
+        /// Puts a device at that edge of the monitor with that ID. The device
+        /// that has it takes the place this one had, or none.
+        #[qinvokable]
+        #[cxx_name = "putBeside"]
+        fn put_beside(self: Pin<&mut Preferences>, device_id: &QString, monitor: &QString, side: &QString);
+        #[qinvokable]
+        #[cxx_name = "takeAwayBeside"]
+        fn take_away_beside(self: Pin<&mut Preferences>, device_id: &QString);
+        /// Leaves the monitor with that ID out: its edges have no devices. Or puts it back in.
+        #[qinvokable]
+        #[cxx_name = "leaveOutMonitor"]
+        fn leave_out_monitor(self: Pin<&mut Preferences>, monitor: &QString, out: bool);
+        /// Turns a place that a shortcut turned off on again.
+        #[qinvokable]
+        #[cxx_name = "turnOnBeside"]
+        fn turn_on_beside(self: Pin<&mut Preferences>, device_id: &QString);
         #[qinvokable]
         fn save_shelf_geometry(self: Pin<&mut Preferences>, x: i32, y: i32, width: i32, height: i32);
         /// How many chat notes keeping them `days` days would delete now, to
@@ -833,7 +858,11 @@ pub mod qobject {
         fn switch_failed(self: Pin<&mut Preferences>, key: QString, reason: QString);
         #[qsignal]
         #[cxx_name = "besideZonePreviewRequested"]
-        fn beside_zone_preview_requested(self: Pin<&mut Preferences>);
+        fn beside_zone_preview_requested(self: Pin<&mut Preferences>, device: &QString);
+        /// A monitor came, went or moved: what `besideLayout` says now.
+        #[qsignal]
+        #[cxx_name = "besideLayoutRead"]
+        fn beside_layout_read(self: Pin<&mut Preferences>, layout: QString);
 
         #[qobject]
         #[qml_element]
@@ -934,6 +963,7 @@ pub struct PreferencesRust {
     media_tray_double_click: QString,
     media_tray_middle_click: QString,
     media_tray_middle_double_click: QString,
+    skip_seconds: i32,
     detailed_log: bool,
     local_contacts_system: bool,
     auto_clipboard: bool,
@@ -974,6 +1004,7 @@ pub struct PreferencesRust {
     sync_dnd: bool,
     notification_media: QString,
     enter_sends: bool,
+    enter_sends_asked: bool,
     right_click_long_press: bool,
     hide_mirror_toolbar: bool,
     mirror_toolbar_bottom: bool,
@@ -1088,8 +1119,7 @@ pub struct PreferencesRust {
     stream_pc_audio_to_phone: bool,
     share_pc_storage: bool,
     forward_pc_notifications_to_phone: bool,
-    phone_beside: QString,
-    phone_beside_side: QString,
+    beside_places: QString,
     hide_cursor_on_phone: bool,
     beside_options: QString,
     away_mode: bool,
@@ -1208,7 +1238,7 @@ fn sync_clash(
 static PREFERENCES: std::sync::Mutex<Option<cxx_qt::CxxQtThread<qobject::Preferences>>> =
     std::sync::Mutex::new(None);
 
-/// Beside this PC on or off on `side` ("left", "right" or "top"), from any thread
+/// The devices on `side` ("left", "right" or "top") on or off, from any thread
 /// (#1411).
 #[cfg(windows)]
 pub fn toggle_beside(side: &'static str) {
@@ -1218,27 +1248,118 @@ pub fn toggle_beside(side: &'static str) {
     }
 }
 
+/// Numbers what's read of the monitors, as it's begun: one that took longer must not take
+/// the place of a later one.
+struct Reads {
+    begun: std::sync::atomic::AtomicU64,
+    shown: std::sync::atomic::AtomicU64,
+}
+
+static LAYOUTS: Reads = Reads::new();
+
+impl Reads {
+    const fn new() -> Self {
+        Reads { begun: std::sync::atomic::AtomicU64::new(0), shown: std::sync::atomic::AtomicU64::new(0) }
+    }
+
+    fn next(&self) -> u64 {
+        self.begun.fetch_add(1, std::sync::atomic::Ordering::AcqRel) + 1
+    }
+
+    /// Whether what the read with this `number` gave is to be shown: it is, then.
+    fn is_newest(&self, number: u64) -> bool {
+        self.shown.fetch_max(number, std::sync::atomic::Ordering::AcqRel) < number
+    }
+}
+
+/// Only Windows says when a monitor changes. The page listens for it everywhere.
+#[cfg(not(windows))]
+const _: fn(Pin<&mut qobject::Preferences>, QString) = qobject::Preferences::beside_layout_read;
+
+/// Hands **Around your monitors** the monitors as they are now. Not for the window's thread:
+/// Windows can take seconds to say.
+#[cfg(windows)]
+pub(crate) fn read_beside_layout() {
+    let number = LAYOUTS.next();
+    let of = || (crate::settings::beside_places(), crate::settings::beside_left_out());
+    let before = of();
+    let layout = crate::beside_layout::json(&before.0);
+    if let Some(qt) = PREFERENCES.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+        let _ = qt.queue(move |p| {
+            // Something was changed on the page meanwhile, which asked again itself, or a
+            // later read was here first.
+            if of() == before && LAYOUTS.is_newest(number) {
+                p.beside_layout_read(QString::from(&layout));
+            }
+        });
+    }
+}
+
 impl qobject::Preferences {
-    /// Off when a device is on that side now. Otherwise on there: the device
-    /// on another side moves over, or the last one comes back.
+    /// Off when a device is on that side now, on when they're off there. With
+    /// none there, the only one moves over, or the last one comes back.
     #[cfg(windows)]
     fn toggle_beside_on(mut self: Pin<&mut Self>, side: &str) {
-        let beside = self.phone_beside().to_string();
-        let side = QString::from(side);
-        if !beside.is_empty() && *self.phone_beside_side() == side {
-            self.set_phone_beside(QString::default());
-            return;
+        let mut places = crate::settings::beside_places();
+        let last = crate::beside_shortcuts::device_to_put_beside().map(|d| d.to_string());
+        if !crate::beside_layout::toggle(&mut places, side, last) {
+            return crate::beside_shortcuts::say_beside_is_off();
         }
-        let device = if beside.is_empty() {
-            crate::beside_shortcuts::device_to_put_beside().map(|d| d.to_string())
-        } else {
-            Some(beside)
-        };
-        let Some(device) = device else { return crate::beside_shortcuts::say_beside_is_off() };
-        self.as_mut().set_phone_beside_side(side);
-        self.as_mut().set_phone_beside(QString::from(&device));
+        let on: Vec<_> = places.iter().filter(|p| p.side == side && !p.off).cloned().collect();
+        self.as_mut().save_places(places);
         // The edge lights up for a moment, as in Settings: it's on.
-        self.preview_beside_zone();
+        if let Some(first) = on.first() {
+            self.preview_beside_zone(&QString::from(&first.device));
+        }
+    }
+
+    fn save_places(self: Pin<&mut Self>, places: Vec<crate::settings::BesidePlace>) {
+        let places = crate::settings::normalize_beside_places(places);
+        // Its handler uses and saves them.
+        self.set_beside_places(QString::from(
+            &serde_json::to_string(&places).unwrap_or_else(|_| "[]".into()),
+        ));
+    }
+
+    pub fn beside_layout(&self) -> QString {
+        let number = LAYOUTS.next();
+        let layout = crate::beside_layout::json(&crate::settings::beside_places());
+        LAYOUTS.is_newest(number);
+        QString::from(&layout)
+    }
+
+    pub fn put_beside(self: Pin<&mut Self>, device_id: &QString, monitor: &QString, side: &QString) {
+        let mut places = crate::settings::beside_places();
+        let device = String::from(device_id);
+        if crate::beside_layout::put(&mut places, &device, &String::from(monitor), &String::from(side)) {
+            crate::settings::set_phone_beside_last(&device);
+            self.save_places(places);
+        }
+    }
+
+    pub fn take_away_beside(self: Pin<&mut Self>, device_id: &QString) {
+        let device = String::from(device_id);
+        let mut places = crate::settings::beside_places();
+        places.retain(|p| p.device != device);
+        self.save_places(places);
+    }
+
+    pub fn leave_out_monitor(self: Pin<&mut Self>, monitor: &QString, out: bool) {
+        let monitor = String::from(monitor);
+        let mut left_out = crate::settings::beside_left_out();
+        left_out.retain(|id| *id != monitor);
+        if out && !monitor.is_empty() {
+            left_out.push(monitor);
+        }
+        crate::settings::set_beside_left_out(left_out);
+        self.save();
+    }
+
+    pub fn turn_on_beside(self: Pin<&mut Self>, device_id: &QString) {
+        let device = String::from(device_id);
+        let mut places = crate::settings::beside_places();
+        places.iter_mut().filter(|p| p.device == device).for_each(|p| p.off = false);
+        self.save_places(places);
     }
 
     fn refresh_local_api_state(self: Pin<&mut Self>) {
@@ -1297,13 +1418,12 @@ impl qobject::Preferences {
         if unpinned || disk.pc_audio_phones.len() > crate::settings::pc_audio_phones().len() {
             self.as_mut().save();
         }
-        // The phone beside this PC was paired again: its handler saves it.
-        let beside = String::from(self.phone_beside());
-        if let Ok(old) = beside.parse::<nectarlink_core::DeviceId>()
-            && let Some(replaced) = core_host::node().and_then(|node| node.replaced_devices().ok())
-            && let Some((_, new)) = replaced.into_iter().find(|(from, _)| *from == old)
-        {
-            self.as_mut().set_phone_beside(QString::from(&new.to_string()));
+        // A device around the monitors was paired again, or unpaired: its handler saves it.
+        let places = QString::from(
+            &serde_json::to_string(&crate::settings::beside_places()).unwrap_or_else(|_| "[]".into()),
+        );
+        if *self.beside_places() != places {
+            self.as_mut().set_beside_places(places);
         }
         // So did a synced folder's phone.
         let rules = QString::from(
@@ -1475,8 +1595,8 @@ impl qobject::Preferences {
         self.save();
     }
 
-    pub fn preview_beside_zone(self: Pin<&mut Self>) {
-        self.beside_zone_preview_requested();
+    pub fn preview_beside_zone(self: Pin<&mut Self>, device_id: &QString) {
+        self.beside_zone_preview_requested(device_id);
     }
 
     pub fn save_shelf_geometry(mut self: Pin<&mut Self>, x: i32, y: i32, width: i32, height: i32) {
@@ -2360,6 +2480,8 @@ impl qobject::Preferences {
         let p = self.rust();
         let (win_screen, win_x, win_y, win_w, win_h, win_max) = crate::settings::window_geometry();
         let (pc_audio_on, pc_audio_phone) = crate::settings::saved_pc_audio();
+        let beside_places = crate::settings::beside_places();
+        let (phone_beside, phone_beside_side) = crate::settings::place_for_older(&beside_places);
         Settings {
             theme: Theme::parse(&String::from(&p.theme)),
             seed: String::from(&p.seed),
@@ -2406,6 +2528,9 @@ impl qobject::Preferences {
             )),
             media_tray_middle_double_click: crate::settings::normalize_media_tray_middle_double_click(
                 &String::from(&p.media_tray_middle_double_click),
+            ),
+            skip_seconds: crate::settings::normalize_skip_seconds(
+                u16::try_from(p.skip_seconds).unwrap_or_default(),
             ),
             detailed_log: p.detailed_log,
             local_contacts_system: p.local_contacts_system,
@@ -2463,6 +2588,7 @@ impl qobject::Preferences {
                 &p.notification_media,
             )),
             enter_sends: p.enter_sends,
+            enter_sends_asked: p.enter_sends_asked,
             right_click_long_press: p.right_click_long_press,
             hide_mirror_toolbar: p.hide_mirror_toolbar,
             mirror_toolbar_bottom: p.mirror_toolbar_bottom,
@@ -2532,7 +2658,7 @@ impl qobject::Preferences {
             phone_mic_output: crate::phone_mic::chosen_output(),
             phone_mic_gain: crate::phone_mic::gain(),
             call_mic: crate::call_audio::chosen_mic(),
-            call_output: crate::call_audio::chosen_output(),
+            call_speaker: crate::call_output::chosen_id(),
             call_playback_volume: crate::call_audio::volume(),
             timeline_retention_days: p.timeline_retention_days.max(0) as u32,
             chat_retention_days: p.chat_retention_days.max(0) as u32,
@@ -2610,8 +2736,10 @@ impl qobject::Preferences {
             pc_audio_phones: crate::settings::pc_audio_phones(),
             share_pc_storage: p.share_pc_storage,
             forward_pc_notifications_to_phone: p.forward_pc_notifications_to_phone,
-            phone_beside: p.phone_beside.to_string(),
-            phone_beside_side: p.phone_beside_side.to_string(),
+            beside_places,
+            beside_left_out: crate::settings::beside_left_out(),
+            phone_beside,
+            phone_beside_side,
             phone_beside_last: crate::settings::phone_beside_last(),
             hide_cursor_on_phone: p.hide_cursor_on_phone,
             beside_options: crate::settings::beside_options_all(),

@@ -62,6 +62,14 @@ Item {
         try { return JSON.parse(Mirror.recentApps) } catch (e) { return [] }
     }
     function appKey(app) { return app ? (app.key || app.pkg || "") : "" }
+    // Parsed once, and apart from the lists so an icon arriving doesn't rebuild cells.
+    readonly property var hdIcons: {
+        if (Mirror.appsDevice !== deviceId || !Mirror.appIcons)
+            return ({})
+        try { return JSON.parse(Mirror.appIcons) } catch (e) { return ({}) }
+    }
+    // Empty until the listed apps are this phone's.
+    readonly property string iconDevice: Mirror.appsDevice === deviceId ? deviceId : ""
     readonly property var recentShown: recent.filter(a => page.kept(a))
     // Packages with a window open on this PC.
     readonly property var openPkgs: {
@@ -227,6 +235,16 @@ Item {
     function launch(app) {
         Mirror.startApp(deviceId, appKey(app), app.label)
     }
+    readonly property bool needsElevated: !!feature && feature.action === "raisePower" && feature.target === "elevated"
+    // Looked for again whenever the page shows it, as adb may have come since.
+    readonly property bool looksForAdb: needsElevated && visible
+    onLooksForAdbChanged: if (looksForAdb) PhoneInstall.lookForAdb()
+    readonly property bool adbMissing: {
+        if (!needsElevated)
+            return false
+        try { return JSON.parse(PhoneInstall.state).adbMissing === true } catch (e) { return false }
+    }
+    function getAdb() { AppController.triggerHighlight("settings:install_phone") }
     // Why apps don't open in windows now, in a line (#528).
     readonly property string whyNoWindows: {
         const f = feature || {}
@@ -235,8 +253,9 @@ Item {
         if (String(f.reason || "").startsWith("android:"))
             return qsTr("Opening apps in windows needs Android %1 or newer on the phone.").arg(Format.digits(f.reason.slice(8)))
         // Over a cable, Elevated starts only with adb on this PC (#1250).
-        if (f.action === "raisePower" && f.target === "elevated")
-            return qsTr("Opening apps in windows needs Elevated running on the phone. Set it up in NectarLink on the phone, or plug the phone into this PC with USB debugging on. A cable also needs adb on this PC: Settings › Install on a phone gets it.")
+        if (needsElevated)
+            return qsTr("Opening apps in windows needs Elevated on the phone.")
+                + (adbMissing ? " " + qsTr("To start it over a USB cable, this PC also needs adb.") : "")
         return f.reason || qsTr("Set up Wireless debugging in NectarLink on the phone to open its apps here.")
     }
     // How many times a tap was turned away since the page opened: the note says why.
@@ -333,19 +352,26 @@ Item {
     onListingAllChanged: if (listingAll && active) Mirror.loadAllApps(deviceId)
     onAvailableChanged: loadIfNeeded()
     Component.onCompleted: {
+        if (looksForAdb)
+            PhoneInstall.lookForAdb()
         syncApps()
         loadIfNeeded()
     }
 
     // The More menu's entries (#1606).
     function viewEntries() {
-        return [
+        const list = [
             { key: "off", label: qsTr("Show turned-off apps"), icon: Icons.toggleOff, checked: !hideOff },
             { key: "hidden", label: hiddenCount > 0 ? qsTr("Show hidden apps (%1)").arg(hiddenCount) : qsTr("Show hidden apps"),
               icon: Icons.eyeOff, checked: showHidden, enabled: hiddenCount > 0 },
             { key: "everywhere", label: qsTr("Hide the same apps on all phones"), icon: Icons.phone, checked: hidesEverywhere },
             { key: "pinsEverywhere", label: qsTr("Pin the same apps on all phones"), icon: Icons.pin, checked: pinsEverywhere }
         ]
+        // The whole screen, beside the apps' own shortcuts (#1829).
+        if (Mirror.appShortcutsSupported())
+            list.push({ key: "screen", label: Qt.platform.os === "windows" ? qsTr("Phone screen on the desktop") : qsTr("Phone screen in the app menu"),
+                        icon: Icons.mirror, checked: Mirror.hasAppShortcut(deviceId, "#screen") })
+        return list
     }
     function pickView(key) {
         if (key === "off")
@@ -356,6 +382,10 @@ Item {
             Preferences.setHidesAppsEverywhere(!hidesEverywhere)
         else if (key === "pinsEverywhere")
             Preferences.setPinsAppsEverywhere(!pinsEverywhere)
+        else if (key === "screen" && Mirror.hasAppShortcut(deviceId, "#screen"))
+            Mirror.removeAppShortcut(deviceId, "#screen", "")
+        else if (key === "screen")
+            Mirror.addAppShortcut(deviceId, "#screen", "")
     }
 
     // An app file sent to the phone, which offers to install it (#442).
@@ -378,8 +408,10 @@ Item {
         title: page.deviceId.length === 0 ? qsTr("Phone apps")
             : qsTr("Open %1's apps here").arg(page.deviceName)
         body: page.deviceId.length === 0
-            ? qsTr("Pair your phone to open its apps in windows on this PC.")
+            ? qsTr("Pair your phone to open its apps here.")
             : page.whyNoWindows
+        actionText: page.adbMissing ? qsTranslate("DoctorSheet", "Set up USB") : ""
+        onAction: page.getAdb()
         LockChip {
             anchors.horizontalCenter: parent.horizontalCenter
             visible: page.deviceId.length > 0 && label.length > 0
@@ -395,7 +427,7 @@ Item {
         anchors.fill: parent
         anchors.leftMargin: Theme.contentPadding
         anchors.rightMargin: Theme.contentPadding
-        anchors.topMargin: Theme.contentPadding
+        anchors.topMargin: Theme.pageTop
 
         Row {
             id: toolbar
@@ -446,7 +478,7 @@ Item {
                 selected: page.showAll
                 iconPath: Icons.apps
                 text: qsTr("System apps")
-                description: qsTr("Lists every app on %1, preinstalled ones too").arg(page.deviceName)
+                description: qsTr("Every app on %1, preinstalled ones too").arg(page.deviceName)
                 Accessible.checkable: true
                 Accessible.checked: page.showAll
                 onClicked: page.showAll = !page.showAll
@@ -515,16 +547,27 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     width: noteRow.width - noteIcon.width - noteRow.spacing
                         - (noteChip.visible ? noteChip.width + noteRow.spacing : 0)
+                        - (noteAdb.visible ? noteAdb.width + noteRow.spacing : 0)
                     wrapMode: Text.WordWrap
                     role: "body"
                     text: page.whyNoWindows + " "
-                        + qsTr("Right-click an app, or press and hold it, for what you can do with it.")
+                        + qsTr("Right-click an app for more.")
                 }
                 LockChip {
                     id: noteChip
                     anchors.verticalCenter: parent.verticalCenter
                     visible: label.length > 0
                     feature: page.feature
+                }
+                Button {
+                    id: noteAdb
+                    objectName: "windowsNoteAdb"
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: page.adbMissing
+                    variant: "tonal"
+                    size: "sm"
+                    text: qsTranslate("DoctorSheet", "Set up USB")
+                    onClicked: page.getAdb()
                 }
             }
             // A tap that couldn't open an app draws the eye here.
@@ -1039,20 +1082,13 @@ Item {
                 width: 48; height: 48
                 // A turned-off app is shown faded, as the phone shows it, and a hidden one too.
                 opacity: cell.isOff || cell.isHidden ? 0.45 : 1
-                Image {
-                    id: icon
+                AppIcon {
                     anchors.fill: parent
-                    source: cell.app.icon || ""
-                    sourceSize: Qt.size(96, 96)
-                    asynchronous: true
-                    smooth: true
-                    mipmap: true
-                    visible: status === Image.Ready
-                }
-                Avatar {
-                    anchors.fill: parent
-                    visible: icon.status !== Image.Ready
+                    base: cell.app.icon || ""
+                    sharp: page.hdIcons[page.appKey(cell.app)] || ""
                     name: cell.app.label || ""
+                    device: page.iconDevice
+                    appKey: page.appKey(cell.app)
                 }
                 // Cloned / secondary user profile badge (#841). Work profiles already carry Android's briefcase badge.
                 Rectangle {
@@ -1183,28 +1219,19 @@ Item {
             border.width: Theme.focusVisible(row) ? 2 : 0
             border.color: Theme.primary
         }
-        Item {
+        AppIcon {
             id: rowIcon
             anchors.left: parent.left
             anchors.leftMargin: 12
             anchors.verticalCenter: parent.verticalCenter
             width: 32; height: 32
             opacity: row.faded ? 0.45 : 1
-            Image {
-                id: rowImage
-                anchors.fill: parent
-                source: row.app.icon || ""
-                sourceSize: Qt.size(64, 64)
-                asynchronous: true
-                smooth: true
-                mipmap: true
-                visible: status === Image.Ready
-            }
-            Avatar {
-                anchors.fill: parent
-                visible: rowImage.status !== Image.Ready
-                name: row.app.label || ""
-            }
+            sourcePixels: 64
+            base: row.app.icon || ""
+            sharp: page.hdIcons[page.appKey(row.app)] || ""
+            name: row.app.label || ""
+            device: page.iconDevice
+            appKey: page.appKey(row.app)
         }
         Column {
             anchors.left: rowIcon.right
@@ -1264,7 +1291,7 @@ Item {
                 role: "bodySmall"
                 muted: true
                 wrapMode: Text.WordWrap
-                text: qsTr("Turned off on %1. Turn it on to open it.").arg(page.deviceName)
+                text: qsTr("Turned off on %1.").arg(page.deviceName)
             }
             Txt {
                 objectName: "removedNote"
@@ -1274,8 +1301,8 @@ Item {
                 muted: true
                 wrapMode: Text.WordWrap
                 text: page.actionSystem
-                    ? qsTr("Removed from %1. Restore it to use it again.").arg(page.deviceName)
-                    : qsTr("Uninstalled with its data kept. Install it again to get it back as it was.")
+                    ? qsTr("Removed from %1.").arg(page.deviceName)
+                    : qsTr("Uninstalled, but its data is still on the phone.")
             }
             Button {
                 objectName: "openButton"
@@ -1420,7 +1447,7 @@ Item {
                 role: "bodySmall"
                 muted: true
                 wrapMode: Text.WordWrap
-                text: qsTr("Its accounts, settings and files on the phone go. This can't be undone.")
+                text: qsTr("Deletes its accounts, settings and files on the phone. This can't be undone.")
             }
             Button {
                 objectName: "turnOffButton"
@@ -1439,7 +1466,7 @@ Item {
                 role: "bodySmall"
                 muted: true
                 wrapMode: Text.WordWrap
-                text: qsTr("It stays on the phone but won't run or show up until you turn it on again.")
+                text: qsTr("It won't run or show up until you turn it on again.")
             }
             // Android's own apps and Google's services: a word before they go (#762).
             Txt {
@@ -1502,7 +1529,7 @@ Item {
                 role: "bodySmall"
                 muted: true
                 wrapMode: Text.WordWrap
-                text: qsTr("Android keeps a copy, so you can restore it from System apps.")
+                text: qsTr("You can restore it from System apps.")
             }
             // Uninstalling or removing can leave the app's data on the phone (pm uninstall -k).
             ListRow {
@@ -1511,7 +1538,7 @@ Item {
                 visible: page.canListAll && page.actionManageable
                     && (page.confirming === "uninstall" || page.confirming === "remove")
                 title: qsTr("Keep its data")
-                description: qsTr("Its settings and files stay on the phone, for when it comes back.")
+                description: qsTr("Its settings and files stay on the phone.")
                 Toggle {
                     objectName: "keepDataToggle"
                     checked: page.keepData

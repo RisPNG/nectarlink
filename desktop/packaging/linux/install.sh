@@ -5,7 +5,7 @@
 # Installs NectarLink on Linux, with everything it needs, and shows each step
 # as it goes:
 #
-#   curl -fsSL https://github.com/RisPNG/nectarlink/releases/latest/download/install.sh | sh
+#   curl -fsSL https://github.com/thtbee/nectarlink/releases/latest/download/install.sh | sh
 #
 # It picks the package that fits this system (.deb with apt, .rpm with dnf
 # or zypper, the tarball elsewhere), checks it against the release's
@@ -28,7 +28,7 @@
 # Everything is in functions, called on the last line: piped into sh, the
 # whole script has arrived before anything runs.
 
-REPO="RisPNG/nectarlink"
+REPO="thtbee/nectarlink"
 DATA_PORT=7718
 MDNS_PORT=5353
 LOCALSEND_PORT=53317
@@ -366,7 +366,7 @@ install_tarball_dependencies() {
     if has pacman; then
         admin pacman -S --needed --noconfirm libglvnd libx11 libxcb libxkbcommon wayland fontconfig freetype2 dbus \
             xcb-util-cursor xcb-util-wm xcb-util-image xcb-util-keysyms xcb-util-renderutil libxkbcommon-x11 libsm libice \
-            fuse3 openh264 libpulse libxtst wl-clipboard xclip xdg-utils polkit curl \
+            fuse3 openh264 libpulse libxtst libxrandr libxss wl-clipboard xclip xdg-utils polkit curl \
             || note "$missing"
     elif has apt-get; then
         admin apt-get install -y libxcb-cursor0 libxkbcommon-x11-0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \

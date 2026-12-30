@@ -857,6 +857,63 @@ async fn a_fetch_ends_when_the_file_changed_or_nobody_comes_back() {
     assert!(same_files(&film, &into.path().join("whole")));
     assert_eq!(whole.hash, blake3::hash(&std::fs::read(&film).unwrap()));
 
+    // Written over in place, as long as before, with the connection up all along.
+    let mut hold = pc.node.hold_at("fetch.read");
+    let written = async {
+        use std::io::{Seek, SeekFrom, Write};
+        with_timeout("some of it is here", hold.reached()).await;
+        let mut there = std::fs::OpenOptions::new().write(true).open(&film).unwrap();
+        there.seek(SeekFrom::Start(95 * 1024 * 1024)).unwrap();
+        there.write_all(&[9; 5]).unwrap();
+        there.set_modified(std::time::SystemTime::now() + Duration::from_secs(10)).unwrap();
+        hold.release();
+    };
+    let (ended, ()) = tokio::join!(fetch("written", WAIT, true), written);
+    assert!(matches!(ended, Err(Error::Protocol(_))), "{ended:?}");
+
+    // One that only got longer meanwhile, as a log does, arrives as it was. With something
+    // else in it as well, it's a mix.
+    let was = std::fs::read(&film).unwrap();
+    for (name, writes_over) in [("log", false), ("both", true)] {
+        let mut hold = pc.node.hold_at("fetch.read");
+        let grows = async {
+            use std::io::{Seek, SeekFrom, Write};
+            with_timeout("some of it is here", hold.reached()).await;
+            let mut there = std::fs::OpenOptions::new().write(true).open(&film).unwrap();
+            there.seek(SeekFrom::End(0)).unwrap();
+            there.write_all(b"one more line").unwrap();
+            if writes_over {
+                there.rewind().unwrap();
+                there.write_all(&[7; 5]).unwrap();
+            }
+            hold.release();
+        };
+        let (ended, ()) = tokio::join!(fetch(name, WAIT, true), grows);
+        if writes_over {
+            assert!(matches!(ended, Err(Error::Protocol(_))), "{ended:?}");
+        } else {
+            assert_eq!(ended.unwrap().version.size, size);
+            assert!(std::fs::read(into.path().join(name)).unwrap() == was);
+        }
+    }
+    // It got longer, and is gone before what came can be compared: it may be a mix.
+    let mut hold = pc.node.hold_at("fetch.read");
+    let mut longer = pc.node.hold_at("fetch.longer");
+    let goes = async {
+        use std::io::Write;
+        with_timeout("some of it is here", hold.reached()).await;
+        let mut there = std::fs::OpenOptions::new().append(true).open(&film).unwrap();
+        there.write_all(b"and one more").unwrap();
+        drop(there);
+        hold.release();
+        with_timeout("all of it is here", longer.reached()).await;
+        std::fs::remove_file(&film).unwrap();
+        longer.release();
+    };
+    let (ended, ()) = tokio::join!(fetch("gone", WAIT, true), goes);
+    assert!(matches!(ended, Err(Error::Protocol(_))), "{ended:?}");
+    write_big(&film, 1);
+
     let mut hold = pc.node.hold_at("fetch.read");
     let changed = async {
         with_timeout("some of it is here", hold.reached()).await;

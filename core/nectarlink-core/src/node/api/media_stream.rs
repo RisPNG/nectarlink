@@ -26,6 +26,12 @@ impl Node {
         crate::mirror::view_pc(&self.shared, &session, options).await
     }
 
+    /// Whether this PC still waits for the screen of the PC `peer`, or shows it: not once
+    /// either side stopped it, or the connection it was asked for over is gone.
+    pub fn views_pc(&self, peer: &DeviceId) -> bool {
+        self.shared.pc_view(peer).is_some()
+    }
+
     /// Stops showing a phone's screen or app window (`mirroring`), and
     /// tells the phone.
     pub async fn mirror_stop(&self, peer: DeviceId, mirroring: u32) {
@@ -208,6 +214,19 @@ impl Node {
     pub async fn mirror_apps_with_off(&self, peer: DeviceId) -> Result<Vec<crate::PhoneApp>> {
         let session = self.connected(&peer)?;
         crate::mirror::apps(&self.shared, &session, true).await
+    }
+
+    /// Sharper icons (up to [`crate::MIRROR_HD_ICON_PX`] a side) of 1 to
+    /// [`crate::MIRROR_MAX_ICON_BATCH`] of a phone's apps. A phone without
+    /// `mirror.apps.icons` gives [`Error::Unsupported`]; an entry without a
+    /// `png` means it has no icon for that app.
+    pub async fn mirror_app_icons(
+        &self,
+        peer: DeviceId,
+        apps: Vec<crate::AppIconKey>,
+    ) -> Result<Vec<crate::PhoneAppIcon>> {
+        let session = self.connected(&peer)?;
+        crate::mirror::app_icons(&self.shared, &session, apps).await
     }
 
     /// Every app of a phone's main user, without icons (#762): preinstalled

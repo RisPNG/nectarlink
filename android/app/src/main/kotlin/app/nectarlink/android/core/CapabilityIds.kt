@@ -273,7 +273,7 @@ object CapabilityIds {
     /**
      * With `input.inject`: keeps keys and mouse buttons down for a phone (`hold`), and takes
      * Insert, Print Screen, the volume and media keys and signs as `key`. Sent by pc/windows,
-     * pc/linux. Needed by input.hold: desktop.
+     * pc/linux, pc/macos. Needed by input.hold: desktop.
      */
     const val INPUT_HOLD = "input.hold"
 
@@ -358,6 +358,12 @@ object CapabilityIds {
      * a preinstalled one. Sent by phone/android. Needed by mirroring.app_list_all: phone.
      */
     const val MIRROR_APPS_ALL = "mirror.apps.all"
+
+    /**
+     * Sends sharper app icons, a batch at a time (`mirror.apps.icons`), and marks each app in
+     * `mirror.apps` with its icon's `icon_rev`. Sent by phone/android.
+     */
+    const val MIRROR_APPS_ICONS = "mirror.apps.icons"
 
     /**
      * Looks after its apps for a PC: `mirror.apps.manage`, and turned-off apps in `mirror.apps`
@@ -450,6 +456,12 @@ object CapabilityIds {
      * it's mirrored or has the PC's mouse. Sent by phone/android.
      */
     const val MIRROR_LOCK = "mirror.lock"
+
+    /**
+     * Serves another PC as one more monitor (`MirrorStart.monitor`): its screen pixel for pixel up
+     * to 3840, on Wayland also one made for it. Sent by pc/windows, pc/linux.
+     */
+    const val MIRROR_MONITOR = "mirror.monitor"
 
     /**
      * Opens a notification's own screen in its app's window when it's clicked on the PC
@@ -964,6 +976,7 @@ object CapabilityIds {
         MIC_STREAM,
         MIRROR_APP_PROFILES,
         MIRROR_APPS_ALL,
+        MIRROR_APPS_ICONS,
         MIRROR_APPS_MANAGE,
         MIRROR_APPS_UNINSTALL,
         MIRROR_APPS_UNINSTALL_ASK,
@@ -980,6 +993,7 @@ object CapabilityIds {
         MIRROR_LISTEN,
         MIRROR_LISTEN_ASK,
         MIRROR_LOCK,
+        MIRROR_MONITOR,
         MIRROR_NOTIFICATION_LINK,
         MIRROR_PACE,
         MIRROR_PEN,

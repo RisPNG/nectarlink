@@ -127,7 +127,7 @@ impl Node {
         // Read once here, off the runtime's threads: later callers are given the last
         // reading while the next is under way.
         let local_nets = Arc::<crate::usb_net::LocalNetworks>::default();
-        local_nets.settled().await;
+        let networks = local_nets.settled().await.ips.clone();
         // A stable port lets paired devices reconnect to the addresses they
         // remember even where local discovery is blocked (guest Wi-Fi, some
         // routers and VPNs). Reuse the last one; take any free port if it's
@@ -225,7 +225,7 @@ impl Node {
             lan_seen: Mutex::new(HashMap::new()),
             lan_heard: Mutex::new(HashMap::new()),
             mdns_retried: Mutex::new(std::collections::HashSet::new()),
-            networks_seen: Mutex::new(None),
+            networks_seen: Mutex::new(Some(networks)),
             paired_localsend: Mutex::new(HashMap::new()),
             update_hints: Mutex::new(HashMap::new()),
             lan_discovery: Mutex::new(None),
@@ -272,10 +272,12 @@ impl Node {
             outgoing_mirror_sessions: Mutex::new(HashMap::new()),
             mirror_sends: Mutex::new(HashMap::new()),
             pc_mirror_sessions: Mutex::new(std::collections::HashSet::new()),
+            pc_monitors: Arc::default(),
             pc_control_sessions: Mutex::new(std::collections::HashSet::new()),
             pc_views: Mutex::new(HashMap::new()),
             pc_camera_sessions: Mutex::new(std::collections::HashSet::new()),
             pc_camera_views: Mutex::new(std::collections::HashSet::new()),
+            pointer_guest: Default::default(),
             watch_offers: Mutex::new(HashMap::new()),
             webcam_stops: Mutex::new(HashMap::new()),
             mic_stops: Mutex::new(HashMap::new()),

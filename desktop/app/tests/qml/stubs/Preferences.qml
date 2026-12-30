@@ -10,6 +10,7 @@ QtObject {
     property string colorMode: "light"
     property bool amoled: false
     property bool enterSends: false
+    property bool enterSendsAsked: false
     property bool markReadOnPhone: false
     property bool openNotificationsInApp: false
     property bool appIconBadge: true
@@ -81,6 +82,7 @@ QtObject {
     property string mediaTrayDoubleClick: "play_pause"
     property string mediaTrayMiddleClick: "next"
     property string mediaTrayMiddleDoubleClick: "previous"
+    property int skipSeconds: 10
     property string callMedia: "pause"
     property bool callMediaSkipQuiet: true
     property string notificationMedia: "nothing"
@@ -592,12 +594,48 @@ QtObject {
     property string ownName: ""
     property int pcScreenFps: 30
     property int pcScreenResolution: 1080
-    property string phoneBeside: ""
-    property string phoneBesideSide: ""
+    property string besidePlaces: "[]"
+    // Three monitors as in the design: 2 is the main one, 1 to its left, 3 above it.
+    property var besideMonitors: [
+        { id: "m2", name: "", number: 2, main: true, x: 0, y: 0, width: 2560, height: 1440 },
+        { id: "m1", name: "", number: 1, main: false, x: -1920, y: 360, width: 1920, height: 1080 },
+        { id: "m3", name: "", number: 3, main: false, x: 320, y: -1080, width: 1920, height: 1080 }
+    ]
+    property var besideEdges: [
+        { monitor: "m2", side: "right" }, { monitor: "m1", side: "left" }, { monitor: "m1", side: "top" },
+        { monitor: "m3", side: "left" }, { monitor: "m3", side: "right" }, { monitor: "m3", side: "top" },
+        { monitor: "m2", side: "bottom" }, { monitor: "m1", side: "bottom" }
+    ]
+    signal besideLayoutRead(string layout)
+    property int besideLayoutCalls: 0
+    function besideLayout() {
+        besideLayoutCalls++
+        const places = JSON.parse(besidePlaces).map((p) => ({
+            device: p.device, side: p.side, off: Boolean(p.off),
+            at: besideMonitors.some((m) => m.id === p.monitor && !m.leftOut) ? [{ monitor: p.monitor, from: 0, to: 1 }] : []
+        }))
+        const used = (id) => besideMonitors.some((m) => m.id === id && !m.leftOut)
+        return JSON.stringify({ monitors: besideMonitors, edges: besideEdges.filter((e) => used(e.monitor)), places: places })
+    }
+    function leaveOutMonitor(monitor, out) {
+        besideMonitors = besideMonitors.map((m) => Object.assign({}, m, m.id === monitor ? { leftOut: out } : {}))
+    }
+    // The real one has them swap when that edge is taken.
+    function putBeside(deviceId, monitor, side) {
+        const others = JSON.parse(besidePlaces).filter((p) => p.device !== deviceId)
+        besidePlaces = JSON.stringify(others.concat([{ device: deviceId, monitor: monitor, side: side }]))
+    }
+    function takeAwayBeside(deviceId) {
+        besidePlaces = JSON.stringify(JSON.parse(besidePlaces).filter((p) => p.device !== deviceId))
+    }
+    function turnOnBeside(deviceId) {
+        besidePlaces = JSON.stringify(JSON.parse(besidePlaces).map((p) =>
+            p.device === deviceId ? { device: p.device, monitor: p.monitor, side: p.side } : p))
+    }
     property bool hideCursorOnPhone: true
     property string besideOptions: "{}"
     property int besidePreviewCalls: 0
-    signal besideZonePreviewRequested()
+    signal besideZonePreviewRequested(string device)
     function saveBesideOption(deviceId, optionsJson) {
         let all = {}
         try { all = JSON.parse(besideOptions || "{}") } catch (e) {}
@@ -606,9 +644,9 @@ QtObject {
         all[deviceId] = parsed
         besideOptions = JSON.stringify(all)
     }
-    function previewBesideZone() {
+    function previewBesideZone(deviceId) {
         besidePreviewCalls += 1
-        besideZonePreviewRequested()
+        besideZonePreviewRequested(deviceId)
     }
     property int phoneSoundBufferMs: 100
     property string phoneSoundOutput: ""

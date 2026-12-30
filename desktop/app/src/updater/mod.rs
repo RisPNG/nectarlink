@@ -20,29 +20,38 @@
 //! published SHA-256 ([`service_accepts`]).
 //!
 //! The app downloads the installer first, as the user, showing progress and
-//! resuming after a dropped connection ([`stage`]), into a shared folder.
+//! resuming after a dropped connection ([`stage`]), into a shared folder:
+//! from GitHub, or from the second place when GitHub doesn't give it
+//! (`second_place.rs`). With automatic updates on it does that as soon as an
+//! update is found ([`stage_ahead`]), so a quiet moment, when the PC may be
+//! about to sleep and its network with it, only has to install.
 //! The task takes that file only when it matches the release's sums, which
 //! it fetches itself, and copies it somewhere only SYSTEM can write before
 //! checking and running it; otherwise it downloads the installer itself.
+//! The app leaves the signed feed there too ([`LEFT_FEED`]), for when the task
+//! can reach neither place: then it takes only the installer beside it that
+//! the feed names ([`latest_or_left`]).
 //!
 //! The installer replaces the running app, so once the download is ready the
-//! app starts a small hidden relauncher and quits; the relauncher opens the
-//! new version once the installer is done, or the old one again if the
-//! update didn't go through. Each try is written down first ([`attempt`]), so
+//! app starts a small hidden relauncher and the task, and quits as soon as the
+//! task says that it installs; the relauncher opens the new version once the
+//! installer is done, or the old one again if the update didn't go through. Each try is written down first ([`attempt`]), so
 //! an update the task can't install is tried less and less often, and
 //! "Update" then asks for an administrator.
 
 use crate::i18n::tr;
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
+#[cfg(any(windows, test))]
+use std::time::Instant;
 use std::{
     path::{Path, PathBuf},
     process::ExitCode,
     sync::{
-        Condvar, Mutex, MutexGuard,
+        Condvar, Mutex, MutexGuard, TryLockError,
         atomic::{AtomicBool, AtomicU64, Ordering},
     },
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 use sha2::{Digest, Sha256};
@@ -50,7 +59,8 @@ use sha2::{Digest, Sha256};
 use crate::{
     core_host,
     feed::{self, RELEASE_DOWNLOADS},
-    platform::{autostart, http, toast},
+    platform::{autostart, toast},
+    second_place,
     state::Changes,
     version::{self, Channel},
 };
@@ -59,6 +69,8 @@ use crate::{
 /// before the installer ends it is then known to have made way for it.
 #[cfg_attr(target_os = "macos", allow(dead_code))]
 fn quit_for_update() {
+    #[cfg(windows)]
+    FOR_UPDATE.store(true, Ordering::Release);
     use nectarlink_core::diag::crash::{Ending, note_ending};
     note_ending(Some(Ending::Update));
     crate::bridge::app::request_quit();
@@ -70,7 +82,7 @@ const FIRST_CHECK: Duration = Duration::from_secs(30);
 const NIGHTLY_EVERY: Duration = Duration::from_secs(3600);
 const STABLE_EVERY: Duration = Duration::from_secs(12 * 3600);
 /// A check asked for early (a phone heard of a new build, the channel
-/// changed) waits at least this long after the last one.
+/// changed, the window was opened) waits at least this long after the last one.
 const MIN_BETWEEN: Duration = Duration::from_secs(5 * 60);
 /// The most an installer may be, downloaded or copied. The biggest file a
 /// release ships is under 100 MB (Windows' installers are about 45 MB).
@@ -102,6 +114,17 @@ pub struct Update {
 }
 
 impl Update {
+    /// Its installer, to be downloaded.
+    fn wanted(&self) -> second_place::Wanted<'_> {
+        second_place::Wanted {
+            version: &self.version,
+            name: &self.installer_name,
+            url: &self.installer_url,
+            sha256: &self.sha256,
+            size: self.size,
+        }
+    }
+
     /// How to name it to people: "0.1.5" or "Nightly 7 (Amber Clover)".
     pub fn title(&self) -> String {
         match (crate::version::nightly_build(&self.version), &self.name) {
@@ -126,13 +149,25 @@ pub const OPEN_AFTER_ARG: &str = "--open-after";
 /// The app's file name, as Windows lists what runs.
 #[cfg(windows)]
 const APP_EXE: &str = "nectarlink-desktop.exe";
-/// Whether something waits to open the app again once this copy has quit.
+/// What waits to open the app again once this copy has quit.
 #[cfg(windows)]
-static RELAUNCHER: AtomicBool = AtomicBool::new(false);
-/// How long nobody may have used the PC before an update installs by itself.
-const QUIET_FOR: Duration = Duration::from_secs(10 * 60);
-/// While an update waits for a quiet moment, how often to look for one.
-const LOOK_FOR_QUIET: Duration = Duration::from_secs(5 * 60);
+static RELAUNCHER: Mutex<Option<Relauncher>> = Mutex::new(None);
+/// This copy quits for an update ([`quit_for_update`]), and comes back.
+#[cfg(windows)]
+static FOR_UPDATE: AtomicBool = AtomicBool::new(false);
+/// This copy quits because the user wants that, and stays closed.
+#[cfg(windows)]
+static FOR_GOOD: AtomicBool = AtomicBool::new(false);
+/// Held while an update is with [`TASK`], until this copy quits or it failed.
+static HANDING_OVER: Mutex<()> = Mutex::new(());
+/// The user clicked Update while an automatic one has [`HANDING_OVER`].
+static USER_JOINED: AtomicBool = AtomicBool::new(false);
+/// How often to see whether a check is due. By the clock, not by one long wait: that stands still
+/// while the PC sleeps.
+const LOOK_EVERY: Duration = Duration::from_secs(5 * 60);
+/// While an update waits for a quiet moment, how often to look for one. A PC that's left alone may
+/// go to sleep soon.
+const LOOK_FOR_QUIET: Duration = Duration::from_secs(60);
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 #[cfg(windows)]
@@ -141,6 +176,8 @@ const DETACHED_PROCESS: u32 = 0x0000_0008;
 static AUTO: AtomicBool = AtomicBool::new(true);
 static AUTO_INSTALL: AtomicBool = AtomicBool::new(true);
 static CHECKING: AtomicBool = AtomicBool::new(false);
+/// The last check got no answer.
+static CHECK_FAILED: AtomicBool = AtomicBool::new(false);
 /// When the update feed last answered, in Unix seconds (0: not yet), kept
 /// in the data folder across restarts for Settings (#558).
 static LAST_CHECKED: AtomicU64 = AtomicU64::new(0);
@@ -178,6 +215,7 @@ mod download;
 mod install;
 mod install_kind;
 mod lookup;
+mod notice;
 mod paths;
 mod prompt;
 mod schedule;

@@ -44,6 +44,8 @@ pub struct CoreHost {
 }
 
 static HOST: OnceLock<CoreHost> = OnceLock::new();
+/// When the host started (see [`up_for`]).
+static STARTED_AT: OnceLock<std::time::Instant> = OnceLock::new();
 /// Wakes [`run`] while it waits with a device key it can't open.
 static KEY_WAKE: Notify = Notify::const_new();
 /// Wakes background tasks that sleep while no paired device is online.
@@ -113,6 +115,11 @@ pub fn wake_received_folder() {
 
 /// The notice shown while the core waits for the keyring.
 pub const KEYRING_TOAST_GROUP: &str = "keyring";
+
+/// How long ago the host started.
+pub fn up_for() -> std::time::Duration {
+    STARTED_AT.get().map(std::time::Instant::elapsed).unwrap_or_default()
+}
 
 /// The running host. Panics if called before [`start`].
 pub fn host() -> &'static CoreHost {
@@ -221,6 +228,7 @@ fn set_host(runtime: Runtime, data_dir: PathBuf, status: CoreStatus) -> &'static
     if HOST.set(host).is_err() {
         panic!("core host started twice");
     }
+    let _ = STARTED_AT.set(std::time::Instant::now());
     let host = self::host();
     host.hub.update(|s| {
         s.status = Some(status);
@@ -236,7 +244,7 @@ const _: () =
 
 /// Appends macOS remote-input capabilities: `mirror.pointer` is always offered
 /// so another PC can move its mouse across the screen edge (D432), any of them, while
-/// `input.inject` is offered once `remote_input` is enabled for at least one
+/// `input.inject` and `input.hold` are offered once `remote_input` is enabled for at least one
 /// paired device. Gestures, gamepad, magnifier, Deck actions and reverse screen
 /// mirroring stay omitted on macOS.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
@@ -245,8 +253,8 @@ fn append_macos_input_capabilities(caps: &mut Vec<String>, remote_input_enabled:
     caps.push(cap::MIRROR_POINTER_EDGES.into());
     caps.push(cap::MIRROR_POINTER_MOTION.into());
     if remote_input_enabled {
-        // Not `input.hold` yet: macOS doesn't let go of a held Command, Shift, Option or Control.
         caps.push(cap::INPUT_INJECT.into());
+        caps.push(cap::INPUT_HOLD.into());
     }
 }
 
@@ -392,6 +400,7 @@ pub fn compute_capabilities(node: Option<&Node>) -> Vec<String> {
     #[cfg(any(windows, target_os = "linux"))]
     if crate::pc_mirror::is_capture_available() {
         caps.push(cap::MIRROR_CAPTURE_PC.into());
+        caps.push(cap::MIRROR_MONITOR.into());
     }
     if crate::platform::vcam::is_registered() {
         caps.push(cap::ADDON_VCAM.into());
@@ -759,19 +768,13 @@ async fn choose_key_store(data_dir: &Path) {
         }
         let message = match problem {
             Problem::Locked => {
-                tr!(
-                    "Keyring",
-                    "This PC's NectarLink key is in your keyring, which is locked. Unlock it to go on."
-                )
+                tr!("Keyring", "Unlock your keyring to go on. This PC's NectarLink key is in it.")
             }
             Problem::Missing => tr!(
                 "Keyring",
                 "Your keyring doesn't have this PC's NectarLink key. If you use another keyring app too, open it and try again."
             ),
-            Problem::Unreachable => tr!(
-                "Keyring",
-                "This PC's NectarLink key is in your keyring, which isn't running. Start it, then try again."
-            ),
+            Problem::Unreachable => tr!("Keyring", "Your keyring isn't running. Start it, then try again."),
             Problem::Unreadable => {
                 tr!("Keyring", "NectarLink can't read this PC's key at the moment. It keeps trying.")
             }
@@ -969,6 +972,7 @@ async fn run(data_dir: PathBuf, platform: Arc<dyn Platform>) {
         max_entries: nectarlink_core::DEFAULT_TIMELINE_MAX_ENTRIES,
     });
     let _ = host.node.set(node);
+    host.runtime.spawn_blocking(|| crate::chat_paste::sweep(std::time::Duration::ZERO));
     use_received_folder();
     spawn(watch_received_folder());
     spawn(async {
@@ -1202,7 +1206,7 @@ const FOLLOWERS: &[Follower] = &[
 const LATE_FOLLOWERS: &[Follower] = &[
     ("agents", crate::agents::on_event),
     #[cfg(windows)]
-    ("pointer_hooks", crate::platform::pointer_hooks::on_event),
+    ("pointer_out", crate::pointer_out::on_event),
     #[cfg(windows)]
     ("edge_drop", crate::platform::edge_drop::on_event),
     ("home", crate::bridge::home_discovery::on_home_event),
@@ -1993,7 +1997,7 @@ mod capability_tests {
             }
             // No device has remote input on yet, so no mirror.input and the rest.
             if crate::pc_mirror::is_capture_available() {
-                caps.push("mirror.capture.pc");
+                caps.extend(["mirror.capture.pc", "mirror.monitor"]);
             }
         }
         if crate::platform::vcam::is_registered() {
@@ -2044,7 +2048,10 @@ mod capability_tests {
         assert_eq!(off, ["mirror.pointer", "mirror.pointer.edges", "mirror.pointer.motion"]);
         let mut on = Vec::new();
         append_macos_input_capabilities(&mut on, true);
-        assert_eq!(on, ["mirror.pointer", "mirror.pointer.edges", "mirror.pointer.motion", "input.inject"]);
+        assert_eq!(
+            on,
+            ["mirror.pointer", "mirror.pointer.edges", "mirror.pointer.motion", "input.inject", "input.hold"]
+        );
     }
 
     /// Offered only once a device's switch allows it, which takes a running

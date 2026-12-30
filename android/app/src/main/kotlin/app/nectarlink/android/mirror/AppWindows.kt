@@ -24,17 +24,21 @@ import app.nectarlink.android.elevated.AppDisplay
 import app.nectarlink.android.elevated.Elevated
 import app.nectarlink.android.elevated.ElevatedDisplayStream
 import app.nectarlink.android.elevated.InputServer
+import app.nectarlink.android.elevated.WheelAsFinger
+import app.nectarlink.core.AppIconKey
 import app.nectarlink.core.MirrorInputEvent
 import app.nectarlink.core.MirrorOptions
 import app.nectarlink.core.MirrorSendResult
 import app.nectarlink.core.MirrorStream
 import app.nectarlink.core.PhoneApp
+import app.nectarlink.core.PhoneAppIcon
 import app.nectarlink.core.TouchPhase
 import app.nectarlink.core.VideoPacketKind
 import app.nectarlink.core.mirrorConfig
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.EOFException
+import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -78,7 +82,7 @@ class AppWindows(
 ) {
     private val context = context.applicationContext
 
-    private class Window(
+    private inner class Window(
         val pc: String,
         val session: UInt,
         val socket: ElevatedDisplayStream,
@@ -89,6 +93,9 @@ class AppWindows(
         val pkg: String,
         val userId: Int,
     ) {
+        /** The stops until this one began to open ([ShareStops]). */
+        @Volatile var stops = ShareStops.count(pc, ScreenYes.Sight.APP_WINDOWS)
+
         /** The display's active density, starting at the phone-derived [dpi]. */
         @Volatile var currentDpi: Int = dpi
 
@@ -103,9 +110,20 @@ class AppWindows(
         val notifications = Channel<String>(Channel.BUFFERED)
         /** Whether [notifications] are opened yet: from the first picture ([forward]'s thread only). */
         var opensNotifications = false
+        /** Not a game's: a finger there steers. */
+        val scrollsAsFinger by lazy { !WheelAsFinger.isGame(context, pkg) }
     }
 
     private val windows = ConcurrentHashMap<Pair<String, UInt>, Window>()
+
+    /** The windows on their way into [windows]: Close all is for their PCs too. */
+    private val opening = ConcurrentHashMap.newKeySet<Pair<String, UInt>>()
+
+    /** Starts an app on a display the helper makes for it. Tests put their own here. */
+    internal var launch: (pkg: String, size: Triple<Int, Int, Int>, options: MirrorOptions, userId: Int) -> ElevatedDisplayStream? =
+        { pkg, (width, height, dpi), options, userId ->
+            Elevated.openApp(pkg, width, height, dpi, options.bitrate.toInt(), options.fps.toInt(), userId = userId)
+        }
 
     /** What each PC asks of the phone while its windows are open: (stay awake, screen off). */
     private val power = HashMap<String, Pair<Boolean, Boolean>>()
@@ -120,8 +138,11 @@ class AppWindows(
         instance = this
     }
 
-    /** Whether [pc] has an app window open. */
-    fun hasOpen(pc: String): Boolean = windows.keys.any { it.first == pc }
+    /** Whether [pc] has an app window open that nobody here has stopped. */
+    fun hasOpen(pc: String): Boolean {
+        val stops = ShareStops.count(pc, ScreenYes.Sight.APP_WINDOWS)
+        return windows.values.any { it.pc == pc && it.stops == stops }
+    }
 
     /** Whether [options]' app may open in a window at all, before anyone is asked. */
     fun mayOpen(options: MirrorOptions): Boolean {
@@ -129,8 +150,23 @@ class AppWindows(
         return pkg != context.packageName && !BankingPause.isPaused(context) && pkg !in BankingPause.apps(context)
     }
 
-    /** Runs the PC's app on a display of its own and streams it; false if it can't. */
-    fun open(pc: String, options: MirrorOptions): Boolean {
+    /**
+     * Runs the PC's app on a display of its own and streams it; false if it can't, or if it was
+     * stopped here meanwhile: [stops] are those until the PC was found to be allowed.
+     */
+    fun open(pc: String, options: MirrorOptions, stops: Int): Boolean {
+        val key = pc to options.session
+        opening += key
+        return try {
+            start(pc, options, stops)
+        } finally {
+            opening -= key
+        }
+    }
+
+    private fun start(pc: String, options: MirrorOptions, stops: Int): Boolean {
+        fun stopped() = ShareStops.count(pc, ScreenYes.Sight.APP_WINDOWS) != stops
+        if (stopped()) return false
         val pkg = options.app ?: return false
         if (!mayOpen(options)) return false
         if (!WindowLimit.allows(windows.keys, pc to options.session)) {
@@ -149,13 +185,14 @@ class AppWindows(
             if ((pkg to userId) !in allowlist) return false
         }
         val maxSize = WindowShape.maxSize(options.maxSize.coerceAtMost(WindowShape.PHONE_SIZE.toUInt()).toInt())
-        val (width, height, dpi) = size(maxSize)
+        val size = size(maxSize)
+        val (width, height, dpi) = size
         // The phone stays as it is: the helper gives the window a display
         // that runs while the phone sleeps, or wakes the phone when it
         // can't (see AppDisplay.createDisplay).
-        val socket = Elevated.openApp(pkg, width, height, dpi, options.bitrate.toInt(), options.fps.toInt(), userId = userId)
-            ?: return false
+        val socket = launch(pkg, size, options, userId) ?: return false
         val window = Window(pc, options.session, socket, width, height, dpi, maxSize, pkg, userId)
+        window.stops = stops
         // Opened from a notification on the PC: its screen opens once the app is there.
         options.notificationKey?.let { window.notifications.trySend(it) }
         val previous = synchronized(powerLock) {
@@ -171,8 +208,8 @@ class AppWindows(
             replaced
         }
         previous?.let(::close)
-        // A pause may have closed all windows while the helper was opening this one.
-        if (BankingPause.isPaused(context)) {
+        // A pause or a stop may have closed all windows while the helper was opening this one.
+        if (BankingPause.isPaused(context) || stopped()) {
             close(window)
             return false
         }
@@ -210,12 +247,12 @@ class AppWindows(
                         stream.send(VideoPacketKind.CONFIG, 0u, mirrorConfig(w.toUInt(), h.toUInt(), window.session))
                     }
                     AppDisplay.KIND_KEYFRAME -> {
-                        window.shown = true
+                        if (!window.shown) shown(window)
                         openNotifications(window)
                         stream.send(VideoPacketKind.KEYFRAME, time, data)
                     }
                     AppDisplay.KIND_FRAME -> {
-                        window.shown = true
+                        if (!window.shown) shown(window)
                         openNotifications(window)
                         stream.send(VideoPacketKind.FRAME, time, data)
                     }
@@ -288,12 +325,23 @@ class AppWindows(
         windows[pc to session]?.let(::close)
     }
 
+    /** Its first picture is there: from now on [window]'s PC sees it. */
+    private fun shown(window: Window) {
+        window.shown = true
+        synchronized(powerLock) {
+            if (windows[window.pc to window.session] !== window) return
+            ScreenYes.sees(window.pc, ScreenYes.Sight.APP_WINDOWS)
+        }
+        updateNotification()
+    }
+
     private fun close(window: Window) {
         window.notifications.cancel()
         runCatching { window.socket.close() }
         val removed = synchronized(powerLock) {
             if (!windows.remove(window.pc to window.session, window)) return@synchronized false
             applyPower()
+            if (windows.keys.none { it.first == window.pc }) ScreenYes.ended(window.pc, ScreenYes.Sight.APP_WINDOWS)
             true
         }
         if (removed) updateNotification()
@@ -341,7 +389,12 @@ class AppWindows(
             handleTextInput(window, event)
             return
         }
-        Elevated.handleOn(window.display, window.width.toFloat(), window.height.toFloat(), event)
+        val finger = if (event is MirrorInputEvent.Scroll && window.scrollsAsFinger && WheelAsFinger.isOn(context)) {
+            window.currentDpi / 160f
+        } else {
+            null
+        }
+        Elevated.handleOn(window.display, window.width.toFloat(), window.height.toFloat(), event, finger)
         if (event is MirrorInputEvent.Key || (event is MirrorInputEvent.Touch && event.action == TouchPhase.DOWN)) {
             InputService.forgetTyping()
         }
@@ -490,22 +543,35 @@ class AppWindows(
         )
     }
 
+    /** Since when app windows are open, and whether their notification came up loud ([ScreenNotice]). */
+    private var openSince = 0L
+    private var loud = false
+
+    @Synchronized
     private fun updateNotification() {
         val manager = NotificationManagerCompat.from(context)
         if (windows.isEmpty()) {
             manager.cancel(NOTIFICATION_ID)
+            openSince = 0L
+            loud = false
             return
         }
+        if (openSince == 0L) openSince = System.currentTimeMillis()
         val allowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
             context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         if (!allowed) return
         MirrorService.createChannel(context)
-        val pcs = windows.values.map { it.pc }.distinct().map(nameOf).filter { it.isNotEmpty() }
+        val ids = windows.values.map { it.pc }.distinct()
+        val first = ScreenNotice.firstToday(context, windows.values.filter { it.shown }.map { it.pc })
+        loud = loud || first
+        val pcs = ids.map(nameOf).filter { it.isNotEmpty() }
         val closeAll = PendingIntent.getBroadcast(
             context, 0, Intent(context, CloseReceiver::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val notification = NotificationCompat.Builder(context, MirrorService.CHANNEL)
+        val notification = ScreenNotice.builder(context, loud, openSince)
+            // Another window of a PC that was noticed already isn't news, also after a swipe.
+            .setSilent(!first)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(
                 context.resources.getQuantityString(R.plurals.app_windows_title, windows.size, windows.size),
@@ -514,7 +580,6 @@ class AppWindows(
                 context.getString(R.string.app_windows_text, pcs.joinToString().ifEmpty { context.getString(R.string.your_pc) }),
             )
             .setOngoing(true)
-            .setSilent(true)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .addAction(0, context.getString(R.string.action_close_all), closeAll)
             .build()
@@ -528,7 +593,13 @@ class AppWindows(
     /** The notification's Close all. */
     class CloseReceiver : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
+            // For a PC that asks, one Allow was for both, so this ends its mirror too.
+            val pcs = instance?.run { windows.keys + opening }.orEmpty().map { it.first }.toSet()
+            pcs.forEach(ScreenYes::takeBack)
+            ShareStops.stop(ScreenYes.Sight.APP_WINDOWS)
+            pcs.filter { MirrorAsk.asks(context, it) }.forEach { ShareStops.stop(ScreenYes.Sight.SCREEN, it) }
             instance?.closeAll()
+            if (MirrorService.sharesScreenWith()?.let { it in pcs && MirrorAsk.asks(context, it) } == true) MirrorService.stopCurrent()
         }
     }
 
@@ -548,10 +619,18 @@ class AppWindows(
 
         @Volatile private var instance: AppWindows? = null
         @Volatile private var lastListedSecondary: Pair<Long, Set<Pair<String, Int>>>? = null
+        /** The last list's sharper-icon sources, by package and user id (0: main user); null before any list. */
+        @Volatile private var sources: Map<Pair<String, UInt>, ListedSource>? = null
+        private val sourcesLock = Any()
 
         /** Whether [display] is one an app runs on for a PC. */
         fun isWindowDisplay(display: Int): Boolean =
             display > 0 && instance?.windows?.values?.any { it.display == display } == true
+
+        /** Closes the app windows of [pc]. */
+        fun closeFor(pc: String) {
+            instance?.let { it.windows.values.filter { window -> window.pc == pc }.forEach(it::close) }
+        }
 
         /** Whether any PC has an app window open. */
         fun anyOpen(): Boolean = instance?.windows?.isNotEmpty() == true
@@ -714,6 +793,24 @@ class AppWindows(
                 }
             }
 
+            // Before unused drawings are forgotten below.
+            val newSources = HashMap<Pair<String, UInt>, ListedSource>()
+            for (entry in apps) {
+                val source = revSource(entry.source, entry.off, used) ?: continue
+                entry.rev = source.rev
+                newSources[entry.pkg to (entry.userId ?: 0u)] = source
+            }
+            synchronized(sourcesLock) {
+                // Keep turned-off apps' sources, for a PC that listed them earlier.
+                if (!withOff) {
+                    val listed = apps.mapTo(HashSet()) { it.pkg to (it.userId ?: 0u) }
+                    sources?.forEach { (key, source) ->
+                        if (source.off && key !in listed) newSources[key] = source
+                    }
+                }
+                sources = newSources
+            }
+
             val listedSecondary = apps
                 .mapNotNull { a -> a.userId?.let { a.pkg to it.toInt() } }
                 .toSet()
@@ -730,9 +827,35 @@ class AppWindows(
                     pkg = it.pkg,
                     label = it.label,
                     icon = it.icon,
+                    iconRev = it.rev,
                     userId = it.userId,
                     profileKind = it.profileKind,
                     off = it.off,
+                )
+            }
+        }
+
+        /**
+         * Sharper icons of [keys]: one entry each, in order, blank if unlisted, undrawable or not
+         * the icon the last list showed.
+         */
+        fun icons(context: Context, keys: List<AppIconKey>): List<PhoneAppIcon> {
+            // A PC holding a list from before this process started asks without listing again.
+            if (sources == null) {
+                synchronized(sourcesLock) {
+                    if (sources == null) list(context, withOff = true)
+                }
+            }
+            val listed = sources.orEmpty()
+            return keys.map { key ->
+                val source = listed[key.pkg to (key.userId ?: 0u)]
+                // Not cached with the list's drawings: the PC keeps these itself.
+                val png = source?.let(::sharpened)?.takeIf { it.size <= HD_ICON_BYTES }
+                PhoneAppIcon(
+                    pkg = key.pkg,
+                    userId = key.userId,
+                    rev = if (png == null) null else source.rev,
+                    png = png,
                 )
             }
         }
@@ -747,7 +870,11 @@ class AppWindows(
             val off: Boolean = false,
         ) {
             var icon: ByteArray? = null
+            var rev: String? = null
         }
+
+        /** Where a listed icon came from: [key] is the one its drawings are kept under. */
+        private class ListedSource(val key: String, val load: () -> Drawable?, val rev: String, val off: Boolean)
 
         /**
          * Where an app's icon can come from, best first, each with the key
@@ -806,6 +933,10 @@ class AppWindows(
 
         private const val MAX_APP_USER = 100_000
 
+        /** The protocol's `HD_ICON_PX` and `MAX_HD_ICON_BYTES`. */
+        private const val HD_ICON_PX = 96
+        private const val HD_ICON_BYTES = 48 * 1024
+
         /** A PC keeps 100 characters of a name: room for a clone's number after it. */
         private const val MAX_CLONED_LABEL = 70
 
@@ -815,6 +946,25 @@ class AppWindows(
                 drawn(key, maxBytes, used, load)?.let { return it }
             }
             return null
+        }
+
+        /**
+         * The first of [source]'s icons that draws, with its revision. Drawn
+         * outside the list's budget so the revision doesn't depend on the app count.
+         */
+        private fun revSource(source: IconSource, off: Boolean, used: MutableSet<String>): ListedSource? {
+            for ((key, load) in source.candidates) {
+                drawn(key, Int.MAX_VALUE, used, load)?.let { return ListedSource(key, load, iconRevHex(it), off) }
+            }
+            return null
+        }
+
+        /** [source]'s icon at [HD_ICON_PX]. If it's another one by now, the next list draws it anew. */
+        private fun sharpened(source: ListedSource): ByteArray? {
+            val drawable = runCatching { source.load() }.getOrNull()
+            val png = drawable?.let { sharpIcon(source.rev, HD_ICON_PX) { size -> drawPng(it, size) } }
+            if (png == null) icons.remove(source.key)
+            return png
         }
 
         private fun drawn(key: String, maxBytes: Int, used: MutableSet<String>, load: () -> Drawable?): ByteArray? {
@@ -852,6 +1002,23 @@ class AppWindows(
             }
         }
     }
+}
+
+/** An icon's revision: the first 8 bytes of the SHA-256 of [bytes], as 16 lowercase hex digits. */
+internal fun iconRevHex(bytes: ByteArray): String =
+    MessageDigest.getInstance("SHA-256").digest(bytes).take(8)
+        .joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
+
+/**
+ * What [draw] gives at [sharpSize], or `null` when the icon it draws isn't the one of revision [rev].
+ * Once an app is updated, Android can't read the icon of the version that was listed and draws its
+ * own instead. Under the same revision, a PC would keep that one for good.
+ */
+internal fun sharpIcon(rev: String, sharpSize: Int, draw: (Int) -> ByteArray?): ByteArray? {
+    fun drawn(size: Int) = runCatching { draw(size) }.getOrNull()
+    // As the list draws it: the biggest size that shows anything.
+    val listed = IconBudget.SIZES.asSequence().mapNotNull(::drawn).firstOrNull() ?: return null
+    return if (iconRevHex(listed) == rev) drawn(sharpSize) else null
 }
 
 /** How long a closing window waits to tell the PC why; a healthy link answers in milliseconds. */

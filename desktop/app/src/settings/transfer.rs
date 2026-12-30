@@ -68,6 +68,7 @@ pub const EXPORTED_KEYS: &[&str] = &[
     "mediaTrayMiddleClick",
     "mediaTrayMiddleDoubleClick",
     "menuBarStatus",
+    "skipSeconds",
     "startWithWindows",
     "trayDoubleClick",
     "trayHover",
@@ -206,6 +207,8 @@ pub const EXCLUDED_KEYS: &[(&str, &str)] = &[
     // PC or a new pairing doesn't share.
     ("appsHideOff", "devices"),
     ("besideOptions", "devices"),
+    ("besidePlaces", "devices"),
+    ("besideLeftOut", "this PC's monitors"),
     ("deviceNicknames", "devices"),
     ("firstPhoneOff", "devices"),
     ("folderSyncRules", "devices and folders on this PC"),
@@ -226,7 +229,7 @@ pub const EXCLUDED_KEYS: &[(&str, &str)] = &[
     ("webcamPhone", "devices"),
     // This PC: its name, folders, files, sound devices, network and screens.
     ("callMic", "this PC's microphone"),
-    ("callOutput", "this PC's sound output"),
+    ("callSpeaker", "this PC's sound output"),
     ("networkInterface", "this PC's network"),
     ("ownName", "this PC's name"),
     ("phoneMicOutput", "this PC's sound output"),
@@ -259,6 +262,7 @@ pub const EXCLUDED_KEYS: &[(&str, &str)] = &[
     ("communityPromptCount", "state"),
     ("communityPromptDone", "state"),
     ("communityPromptDue", "state"),
+    ("enterSendsAsked", "state"),
     ("hiveInviteDismissed", "state"),
     ("incognitoUntil", "state"),
     ("pauseMediaOnCall", "follows callMedia"),

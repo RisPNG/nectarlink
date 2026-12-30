@@ -280,7 +280,7 @@
     {
       "id": "input.hold",
       "doc": "With `input.inject`: keeps keys and mouse buttons down for a phone (`hold`), and takes Insert, Print Screen, the volume and media keys and signs as `key`",
-      "sent_by": ["pc/windows", "pc/linux"],
+      "sent_by": ["pc/windows", "pc/linux", "pc/macos"],
       "needed_by": ["input.hold: desktop"]
     },
     {
@@ -358,6 +358,11 @@
       "doc": "With `mirror.apps.manage`: lists every app of its main user when a PC asks (preinstalled, without an icon, removed for the user), and takes removing an app for the user and restoring a preinstalled one",
       "sent_by": ["phone/android"],
       "needed_by": ["mirroring.app_list_all: phone"]
+    },
+    {
+      "id": "mirror.apps.icons",
+      "doc": "Sends sharper app icons, a batch at a time (`mirror.apps.icons`), and marks each app in `mirror.apps` with its icon's `icon_rev`",
+      "sent_by": ["phone/android"]
     },
     {
       "id": "mirror.apps.manage",
@@ -448,6 +453,11 @@
       "id": "mirror.lock",
       "doc": "Takes the `lock` key of `mirror.input` whenever mirroring is on for the PC, not only while it's mirrored or has the PC's mouse",
       "sent_by": ["phone/android"]
+    },
+    {
+      "id": "mirror.monitor",
+      "doc": "Serves another PC as one more monitor (`MirrorStart.monitor`): its screen pixel for pixel up to 3840, on Wayland also one made for it",
+      "sent_by": ["pc/windows", "pc/linux"]
     },
     {
       "id": "mirror.notification_link",

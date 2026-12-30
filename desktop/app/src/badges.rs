@@ -19,15 +19,21 @@
 //! Notifications page was last open, or a notification was opened here, not
 //! everything still on the phone. Settings can count everything instead.
 
-use std::{collections::HashMap, path::PathBuf, sync::Mutex};
+use std::{
+    collections::HashMap,
+    path::PathBuf,
+    sync::{
+        Mutex,
+        atomic::{AtomicU64, Ordering},
+    },
+};
 
 use nectarlink_core::{CapabilityMatrix, DeviceId, Error, FeatureState, LinkState, NodeEvent, state_file};
 use serde::{Deserialize, Serialize};
 
 use crate::core_host;
 
-/// Conversations and calls read to count from.
-const THREADS: u32 = 40;
+/// Calls read to count from. As many conversations as the page lists.
 const CALLS: u32 = 25;
 /// Most texts of a conversation read to tell the new ones.
 const MESSAGES: u32 = 20;
@@ -89,6 +95,21 @@ struct Waiting {
     texts: Vec<Conversation>,
     /// When its missed calls were.
     missed: Vec<i64>,
+    /// Which [`read`] each is from.
+    texts_from: u64,
+    missed_from: u64,
+}
+
+impl Waiting {
+    /// Takes what the read with this number gave, unless a later one was here first.
+    fn take(&mut self, number: u64, texts: Option<Vec<Conversation>>, missed: Option<Vec<i64>>) {
+        if let Some(texts) = texts.filter(|_| number > self.texts_from) {
+            (self.texts, self.texts_from) = (texts, number);
+        }
+        if let Some(missed) = missed.filter(|_| number > self.missed_from) {
+            (self.missed, self.missed_from) = (missed, number);
+        }
+    }
 }
 
 /// What to read from a phone.
@@ -203,12 +224,37 @@ fn load(b: &mut Badges) {
     }
 }
 
+/// Writes what was looked at, one save after the other: it's asked for with the
+/// lock held, so the last one written is the newest.
+static SAVES: crate::worker::Worker = crate::worker::Worker::new("badges-save");
+
+/// Saves away from here: opening the Notifications page asks for it, and waiting
+/// for the disk would hold the page up.
 fn save(b: &Badges) {
     let Some(file) = file().filter(|_| b.kept.may_save()) else { return };
     let kept: HashMap<_, _> = b.remembered.iter().map(|(id, r)| (id.to_string(), r)).collect();
-    if let Err(e) = state_file::write_json(&file, &kept) {
-        tracing::debug!(error = %e, "can't save what was looked at");
+    match serde_json::to_vec(&kept) {
+        Ok(json) => write_later(file, json),
+        Err(e) => tracing::debug!(error = %e, "can't save what was looked at"),
     }
+}
+
+fn write_later(file: PathBuf, json: Vec<u8>) {
+    SAVES.run(move || {
+        if let Err(e) = state_file::write(&file, &json) {
+            tracing::debug!(error = %e, "can't save what was looked at");
+        }
+    });
+}
+
+/// Waits until what was asked to be saved is on the disk, for `within` at most.
+/// Whether it is. For quitting.
+pub fn flush(within: std::time::Duration) -> bool {
+    let (done, wait) = std::sync::mpsc::channel();
+    SAVES.run(move || {
+        let _ = done.send(());
+    });
+    wait.recv_timeout(within).is_ok()
 }
 
 /// The texts of one conversation that came in and weren't read here: when it
@@ -397,13 +443,16 @@ pub fn refresh(device: DeviceId) {
 /// Reads `parts` from a phone again, and what an earlier read couldn't get.
 /// With `known`, a conversation that's as it was keeps the texts read before.
 fn read(device: DeviceId, parts: Parts, known: bool) {
+    static READS: AtomicU64 = AtomicU64::new(1);
     let Some(node) = core_host::node() else { return };
     let parts = state(|b| b.owed.remove(&device)).unwrap_or_default().and(parts);
     if parts == Parts::default() {
         return;
     }
+    let number = READS.fetch_add(1, Ordering::Relaxed);
     core_host::spawn(async move {
-        let threads = if parts.texts { Some(node.sms_threads(device, THREADS).await) } else { None };
+        let threads =
+            if parts.texts { Some(node.sms_threads(device, crate::messages::THREADS).await) } else { None };
         let log = if parts.calls { Some(node.call_log(device, None, CALLS).await) } else { None };
         let (threads, no_texts) = split(threads);
         let (log, no_calls) = split(log);
@@ -437,20 +486,18 @@ fn read(device: DeviceId, parts: Parts, known: bool) {
             missed = missed.as_ref().map(Vec::len),
             "read what's waiting on a phone"
         );
-        let conversations = match threads {
-            Some(threads) => Some(conversations(&node, device, threads, known).await),
-            None => None,
-        };
-        state(|b| {
-            let waiting = b.waiting.entry(device).or_default();
-            if let Some(texts) = conversations {
-                waiting.texts = texts;
-            }
-            if let Some(missed) = missed {
-                waiting.missed = missed;
-            }
-        });
+        // A missed call counts now: which texts are new can take a few more requests.
+        if missed.is_some() {
+            state(|b| b.waiting.entry(device).or_default().take(number, None, missed));
+            publish();
+        }
+        let Some(threads) = threads else { return };
+        let texts = conversations(&node, device, &threads, known).await;
+        state(|b| b.waiting.entry(device).or_default().take(number, Some(texts), None));
         publish();
+        // Last: it can take many requests, one after the other. It has them counted again
+        // when a chat turns out to be texts.
+        crate::messages::compare_chats(&node, device, &threads).await;
     });
 }
 
@@ -469,7 +516,7 @@ fn split<T>(read: Option<Result<T, Error>>) -> (Option<T>, Option<Error>) {
 async fn conversations(
     node: &nectarlink_core::Node,
     device: DeviceId,
-    threads: Vec<nectarlink_core::SmsThread>,
+    threads: &[nectarlink_core::SmsThread],
     known: bool,
 ) -> Vec<Conversation> {
     let (base, before) = state(|b| {
@@ -482,7 +529,8 @@ async fn conversations(
     for t in threads {
         let base = if t.fresh.is_some() { 0 } else { base.get(&t.id).copied().unwrap_or(0) };
         let after = base.max(seen.get(&t.id).copied().unwrap_or(0));
-        let mut c = Conversation { id: t.id, date: t.date, unread: t.unread, fresh: t.fresh, incoming: None };
+        let mut c =
+            Conversation { id: t.id.clone(), date: t.date, unread: t.unread, fresh: t.fresh, incoming: None };
         if could_count(&c, after) {
             c.incoming = match read_before(&before, &c) {
                 Some(dates) => Some(dates),
@@ -624,7 +672,10 @@ fn counts(device: DeviceId, watched: bool) -> (u32, u32, bool) {
         .unwrap_or_default();
     let local = crate::messages_local::read(device);
     let chats: Vec<_> = core_host::node()
-        .map(|node| crate::messages::chat_threads_to_count(&node, device))
+        .map(|node| {
+            let last = crate::messages::last_listed(texts.iter().map(|c| c.date));
+            crate::messages::chat_threads_to_count(&node, device, last, |id| texts.iter().any(|c| c.id == id))
+        })
         .unwrap_or_default()
         .into_iter()
         .filter(|ct| crate::messages::chat_app_visible(&ct.app))
@@ -768,6 +819,31 @@ mod tests {
 
     fn conversation(id: &str, date: i64, unread: u32, incoming: Option<Vec<i64>>) -> Conversation {
         Conversation { id: id.into(), date, unread, fresh: None, incoming }
+    }
+
+    #[test]
+    fn saves_are_written_in_order_and_quitting_waits_for_them() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("badges.json");
+        for n in 0..20 {
+            write_later(file.clone(), format!("{{\"n\":{n}}}").into_bytes());
+        }
+        assert!(flush(std::time::Duration::from_secs(20)));
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), r#"{"n":19}"#);
+    }
+
+    /// A connection's first read is still at it when a text or a missed call comes and is read.
+    #[test]
+    fn an_older_read_never_takes_the_place_of_a_newer_one() {
+        let mut waiting = Waiting::default();
+        let texts = |date| Some(vec![conversation("1", date, 1, None)]);
+        waiting.take(2, texts(200), None);
+        waiting.take(3, None, Some(vec![300]));
+        waiting.take(1, texts(100), Some(Vec::new()));
+        assert_eq!((waiting.texts[0].date, &waiting.missed[..]), (200, &[300][..]));
+        // Each goes by its own: a read of the calls alone says nothing of the texts.
+        waiting.take(4, texts(400), None);
+        assert_eq!((waiting.texts[0].date, &waiting.missed[..]), (400, &[300][..]));
     }
 
     fn note_view(device_byte: u8, key: &str, app: &str, ongoing: bool) -> crate::state::NotificationView {
@@ -1099,7 +1175,7 @@ mod tests {
                 let remembered =
                     Remembered { texts: Some(HashMap::new()), calls_seen: Some(10), ..Default::default() };
                 b.remembered.insert(device, remembered);
-                b.waiting.insert(device, Waiting { texts: Vec::new(), missed });
+                b.waiting.insert(device, Waiting { missed, ..Default::default() });
             }
         });
         publish_now();

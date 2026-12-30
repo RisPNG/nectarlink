@@ -66,6 +66,18 @@ QtObject {
     // Windows draws without a graphics driver (the main window says so):
     // every animated frame then costs CPU, so the comb keeps still.
     property bool softwareRendering: false
+    // The main window is being opened and can't be seen yet: what loads for it
+    // is there when it can, without fading in.
+    property bool opening: false
+    // False where the processor draws (Linux and macOS, when the graphics
+    // driver doesn't work): shaders, and layers with an effect, draw nothing
+    // there, and take what they're put on with them.
+    readonly property bool shaders: !Appearance.withoutCard
+    // There, a Shape that's scrolled out of a list is drawn over what's
+    // around the list (Qt takes "nothing of it shows" for "no limits"). Drawn
+    // into a layer first, it's cut like any picture: on every Shape that can
+    // be scrolled, or on what holds one that's scaled.
+    readonly property bool shapeLayers: !shaders
     // Lighter on pure black, where the same lines read louder.
     readonly property color combLine: Qt.rgba(primary.r, primary.g, primary.b,
                                               hiveAmoled ? comb.lineAlphaAmoled
@@ -76,6 +88,9 @@ QtObject {
     // twice as often. The main window runs it while it's in front.
     property real combTime: 0
     property bool combClockRunning: false
+    // The main window's comb has grown out of the logo in this run: opened
+    // again from the tray, the window has it whole.
+    property bool combGrown: false
     property double _combSince: 0
     property real _combBase: 0
     readonly property Timer _combClock: Timer {
@@ -485,6 +500,8 @@ QtObject {
     readonly property int railWidth: layout.railWidth
     readonly property int topBarHeight: layout.topBarHeight
     readonly property int contentPadding: layout.contentPadding
+    // From the top bar to a page's first card.
+    readonly property int pageTop: layout.pageTop
     readonly property int gutter: layout.gutter
     function space(step) { return Tokens.data.spacing.scale[step] }
 

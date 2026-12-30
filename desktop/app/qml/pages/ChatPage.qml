@@ -64,6 +64,7 @@ Item {
     onDeviceIdChanged: {
         clearChatSheet.close()
         deleteSheet.close()
+        pasteSheet.close()
         itemMenu.close()
         itemMenu.target = null
         pictureViewer.close()
@@ -247,7 +248,7 @@ Item {
             visible: ChatModel.count === 0 && !ChatModel.loading
             iconPath: Icons.messages
             title: qsTr("No notes yet")
-            body: qsTr("What you write here shows on %1, and the other way round.").arg(page.name)
+            body: qsTr("Write something, and it shows on %1.").arg(page.name)
         }
 
         ScrollRail { flick: noteList; wheel: false }
@@ -456,7 +457,7 @@ Item {
                 role: "bodySmall"
                 muted: true
                 wrapMode: Text.WordWrap
-                text: page.canSave ? qsTr("Notes wait here and go out when %1 connects.").arg(page.name)
+                text: page.canSave ? qsTr("Notes go out when %1 connects.").arg(page.name)
                     : qsTr("%1 isn't connected").arg(page.name)
             }
         }
@@ -551,8 +552,11 @@ Item {
                     Accessible.name: page.editingId.length > 0 ? qsTr("Editing note") : qsTr("Note to %1").arg(page.name)
                     Accessible.description: page.reason.length > 0 ? page.reason : page.notesWait ? waitText.text : ""
                     // Enter sends; Shift+Enter starts a new line; Esc stops changing a note.
+                    // Pasting text is the box's own.
                     Keys.onPressed: (event) => {
-                        if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && !(event.modifiers & Qt.ShiftModifier)) {
+                        if (event.matches(StandardKey.Paste)) {
+                            event.accepted = page.offerPaste()
+                        } else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && !(event.modifiers & Qt.ShiftModifier)) {
                             page.submit()
                             event.accepted = true
                         } else if (event.key === Qt.Key_Escape && page.editingId.length > 0) {
@@ -606,6 +610,32 @@ Item {
             return
         TransferList.send(deviceId, urls)
         noteList.followLatest = true
+    }
+
+    // Copied files or a copied picture: asks whether to send them. False when it's text.
+    function offerPaste() {
+        return deviceId.length > 0 && ChatModel.offerPaste()
+    }
+    // The same while something else on the page has the focus.
+    Shortcut {
+        sequences: [StandardKey.Paste]
+        enabled: page.active && !input.activeFocus && !pictureViewer.opened && !itemMenu.opened
+            && ModalStack.top(page.Window.window) === null
+        onActivated: page.offerPaste()
+    }
+    ChatPasteSheet {
+        id: pasteSheet
+        deviceName: page.name
+        waits: !ChatModel.online
+        pasted: ChatModel.pasted
+        onSendRequested: {
+            ChatModel.sendPasted()
+            noteList.followLatest = true
+        }
+        onDropped: {
+            ChatModel.dropPasted()
+            input.forceActiveFocus()
+        }
     }
 
     PictureViewer {
@@ -703,7 +733,7 @@ Item {
                 muted: true
                 wrapMode: Text.WordWrap
                 text: {
-                    const text = qsTr("Deletes the notes on this PC. Files you sent each other stay, and %1 keeps its copy.").arg(page.name)
+                    const text = qsTr("Deletes the notes on this PC. Files stay, and %1 keeps its copy.").arg(page.name)
                     return ChatModel.hasWaitingNotes ? text + " " + qsTr("Notes still waiting won't be sent.") : text
                 }
             }

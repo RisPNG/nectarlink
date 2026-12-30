@@ -23,15 +23,22 @@ void prepare_qt_without_log();
 // before any other thread (frame_log.cpp).
 void set_qt_environment();
 void register_qt_main_thread();
+// A step of a switch between the main window's pages, for the frame log
+// (frame_log.cpp); nothing while that's off. GUI thread.
+void mark_page_switch(rust::Str phase, rust::Str pages);
 void prepare_qt_for_ui_check();
 void set_ui_scale(int32_t percent);
 void set_text_render_type(bool native);
 // Steps animations at the screen's own rate, or on Qt's 16 ms timer when off
 // (animation_pacer.cpp). After the app object is made; can change at any time.
 void pace_animations(bool on);
-// How long nothing in the app has moved: no frame in any window, no window
-// moved, no mouse button down (stillness.cpp). 0 before the app object is made.
+// Whether the pacer steps them now.
+bool animations_paced();
+// How long nothing in the app has moved: no animation, video or window, and no
+// wheel, touch or mouse button (stillness.cpp). 0 before the app object is made.
 int32_t still_for_ms();
+// Something moves right now, for `still_for_ms`. GUI thread.
+void note_movement();
 // Whether QML's unused memory is freed in one go (frame_log.cpp).
 bool qml_collects_at_once();
 // Windows' own title bars take these colours (0xRRGGBB; below zero, the
@@ -108,6 +115,10 @@ void trim_memory_caches();
 // component caches when windows are unloaded.
 void register_qml_engine(QQmlEngine *engine);
 void register_qml_app_engine(QQmlApplicationEngine &engine);
+// Before the first window, once the app object is made (drawing.cpp): draws
+// this run with the processor, or with the graphics card and opens the app
+// again without it when its driver gives nothing to draw with.
+void choose_drawing(bool without_card);
 // Debug builds only (`NECTARLINK_DEV_QML`, defined in app_helpers.cpp):
 // makes `engine` load the app's QML from `dir`, a copy or checkout of
 // desktop/app/qml, instead of the compiled module, and writes the module's
@@ -267,6 +278,9 @@ bool linux_clipboard_read(
     rust::String &html,
     rust::String &rtf,
     ImageBytes &png);
+// The clipboard's types, and its data of one of them, as Qt has them.
+rust::Vec<rust::String> linux_clipboard_formats();
+rust::Vec<uint8_t> linux_clipboard_data(rust::Str format);
 rust::Vec<rust::String> linux_clipboard_read_files();
 bool linux_clipboard_write_text(rust::Str text, rust::Str html, rust::Str rtf, bool is_private);
 bool linux_clipboard_write_image_png(rust::Slice<const uint8_t> png, rust::Slice<const uint8_t> jpeg);

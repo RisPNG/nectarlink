@@ -25,6 +25,7 @@ async fn the_phone_sound_sent_as_opus_plays_as_pcm() {
         notification_key: None,
         camera: false,
         audio_routes: None,
+        monitor: None,
     };
     let mut pc = device_with(
         "Desktop",
@@ -100,6 +101,7 @@ async fn opus_sound_to_a_pc_that_doesnt_offer_it_ends_as_bad_format() {
         notification_key: None,
         camera: false,
         audio_routes: None,
+        monitor: None,
     };
     let mut pc = device_with("Desktop", DeviceKind::Desktop, &[nectarlink_core::MIRROR_LISTEN]).await;
     let mut phone = device_with(
@@ -243,6 +245,7 @@ async fn a_video_stream_outlasts_its_reports() {
         notification_key: None,
         camera: false,
         audio_routes: None,
+        monitor: None,
     };
     with_timeout("start", pc.node.mirror_start(phone_id, options)).await.unwrap();
     let stream = Arc::new(with_timeout("open", phone.node.mirror_open(pc_id)).await.unwrap());
@@ -392,6 +395,7 @@ async fn the_phone_sound_plays_on_the_pc_without_its_screen() {
         notification_key: None,
         camera: false,
         audio_routes: None,
+        monitor: None,
     };
 
     // An older phone: no mirror.sound, so the request is refused, not
@@ -522,6 +526,7 @@ async fn a_pc_that_restarts_and_dials_again_ends_what_the_phone_sent_its_old_app
         notification_key: None,
         camera: false,
         audio_routes: None,
+        monitor: None,
     };
     let pc_offers = [nectarlink_core::MIRROR_LISTEN];
     let phone_offers = [
@@ -618,6 +623,7 @@ async fn app_audio_accepts_only_the_current_stream_and_delivers_a_final_config()
         no_prompt: false,
         notification_key: None,
         camera: false,
+        monitor: None,
         audio_routes: Some(MirrorAudioRoutes { nonce: 7, apps: vec!["com.example.chat".into()] }),
     };
     pc.node.mirror_start(phone_id, request).await.unwrap();
@@ -625,12 +631,31 @@ async fn app_audio_accepts_only_the_current_stream_and_delivers_a_final_config()
         codec: MIRROR_PCM.into(),
         rate: 48_000,
         channels: 2,
-        routes: None,
         capture: None,
+        routes: None,
     };
     let format = |nonce, slots| {
         MirrorAudioConfig { routes: Some(MirrorAudioRouteConfig { nonce, slots }), ..plain.clone() }.to_cbor()
     };
+    // A newer sound stream replaces the one before on the phone's side, so the stale ones come first.
+    let stale = Arc::new(phone.node.mirror_open_routed_audio(pc_id).await.unwrap());
+    packet(&stale, PacketKind::Config, format(6, vec![0, 1])).await;
+    with_timeout("a stale request's stream rejected", async {
+        while !stale.is_closed() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await;
+    let late_legacy = Arc::new(phone.node.mirror_open_audio(pc_id).await.unwrap());
+    packet(&late_legacy, PacketKind::Config, plain.to_cbor()).await;
+    with_timeout("a plain stream rejected", async {
+        while !late_legacy.is_closed() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await;
+    assert!(screen.got.lock().unwrap().is_empty(), "neither took over");
+
     let audio = Arc::new(phone.node.mirror_open_routed_audio(pc_id).await.unwrap());
     assert_eq!(packet(&audio, PacketKind::Config, format(7, vec![0, 1])).await, MirrorSend::Queued);
     with_timeout("accepted app stream", async {
@@ -640,16 +665,6 @@ async fn app_audio_accepts_only_the_current_stream_and_delivers_a_final_config()
     })
     .await;
 
-    let stale = Arc::new(phone.node.mirror_open_routed_audio(pc_id).await.unwrap());
-    let late_legacy = Arc::new(phone.node.mirror_open_audio(pc_id).await.unwrap());
-    packet(&stale, PacketKind::Config, format(6, vec![0, 1])).await;
-    packet(&late_legacy, PacketKind::Config, plain.to_cbor()).await;
-    with_timeout("both stale openers rejected", async {
-        while !stale.is_closed() || !late_legacy.is_closed() {
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    })
-    .await;
     assert_eq!(packet(&audio, PacketKind::Frame, vec![1, 0, 0, 0, 0]).await, MirrorSend::Queued);
     with_timeout("tagged frame", async {
         while screen.got.lock().unwrap().len() < 2 {
@@ -663,13 +678,14 @@ async fn app_audio_accepts_only_the_current_stream_and_delivers_a_final_config()
     let failed = phone.node.mirror_open_routed_audio(pc_id).await.unwrap();
     let bytes = format(8, vec![]);
     assert!(tokio::task::spawn_blocking(move || failed.finish_with_config(bytes)).await.unwrap());
+    // The stream before may say it ended first, as the new one takes its place.
     with_timeout("final config before end", async {
-        while screen.got.lock().unwrap().len() < 4 {
+        while !screen.got.lock().unwrap().ends_with(&["routes 8 []".into(), "sound ended".into()]) {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
     })
     .await;
-    assert_eq!(*screen.got.lock().unwrap(), ["routes 7 [0, 1]", "sound 0 5", "routes 8 []", "sound ended"]);
+    assert_eq!(screen.got.lock().unwrap()[..2], ["routes 7 [0, 1]", "sound 0 5"]);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -712,6 +728,7 @@ async fn the_phone_screen_streams_to_the_pc() {
         notification_key: None,
         camera: false,
         audio_routes: None,
+        monitor: None,
     };
     with_timeout("start", pc.node.mirror_start(phone_id, options)).await.unwrap();
     assert_eq!(*phone.platform.mirror_asks.lock().unwrap(), ["start 1920 with sound"]);
@@ -1025,6 +1042,7 @@ async fn phone_apps_open_in_windows_of_their_own() {
         notification_key: None,
         camera: false,
         audio_routes: None,
+        monitor: None,
     };
 
     // Not Elevated yet: no apps, no app windows.
@@ -1430,6 +1448,7 @@ async fn one_time_screen_consent_ends_with_the_pairing() {
         notification_key: None,
         camera: false,
         audio_routes: None,
+        monitor: None,
     };
 
     // "Allow once" lets the phone view the PC's screen during this connection
@@ -1449,4 +1468,105 @@ async fn one_time_screen_consent_ends_with_the_pairing() {
 
     pc.node.shutdown().await;
     phone.node.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pc_gets_sharper_app_icons_a_batch_at_a_time() {
+    use nectarlink_core::{AppIconKey, PhoneAppIcon};
+    let mut pc = device_with("Desktop", DeviceKind::Desktop, &[nectarlink_core::MIRROR_VIEW]).await;
+    let mut phone = device_with("Pixel", DeviceKind::Phone, &[nectarlink_core::MIRROR_CAPTURE]).await;
+    pair_qr(&mut pc, &mut phone).await;
+    let (pc_id, phone_id) = (pc.node.device_id(), phone.node.device_id());
+    let key = |pkg: &str, user_id: Option<u32>| AppIconKey { pkg: pkg.into(), user_id };
+    let chat = |user_id: Option<u32>| PhoneAppIcon {
+        pkg: "com.example.chat".into(),
+        user_id,
+        rev: Some("0a1b".into()),
+        png: Some(png_header(96)),
+    };
+    let blank =
+        |pkg: &str, user_id: Option<u32>| PhoneAppIcon { pkg: pkg.into(), user_id, rev: None, png: None };
+    let asks = || phone.platform.icon_asks.lock().unwrap().clone();
+
+    // A phone without `mirror.apps.icons` is never asked.
+    assert!(matches!(
+        pc.node.mirror_app_icons(phone_id, vec![key("com.example.chat", None)]).await,
+        Err(Error::Unsupported)
+    ));
+    assert!(asks().is_empty());
+
+    let offers = vec![
+        nectarlink_core::MIRROR_CAPTURE.into(),
+        nectarlink_core::MIRROR_VIRTUAL_DISPLAY.into(),
+        nectarlink_core::MIRROR_APP_ICONS.into(),
+        nectarlink_core::MIRROR_APP_PROFILES.into(),
+    ];
+    phone.node.update_power(PowerLevel::Elevated, offers).await;
+    eventually("phone never offered app icons", || {
+        pc.node.peer_offers(phone_id, nectarlink_core::MIRROR_APP_ICONS)
+    })
+    .await;
+
+    // One entry each, in the order asked; a PC without profiles gets no profile's.
+    let asked = vec![
+        key("com.example.chat", None),
+        key("com.example.huge", None),
+        key("com.example.maps", None),
+        key("com.example.chat", Some(10)),
+        key("com.example.gone", None),
+        key("com.example.chat", Some(0)),
+    ];
+    let icons = with_timeout("icons", pc.node.mirror_app_icons(phone_id, asked)).await.unwrap();
+    let maps = PhoneAppIcon { pkg: "com.example.maps".into(), rev: None, ..chat(None) };
+    assert_eq!(
+        icons,
+        [
+            chat(None),
+            blank("com.example.huge", None),
+            maps,
+            blank("com.example.chat", Some(10)),
+            blank("com.example.gone", None),
+        ]
+    );
+    let expected = ["com.example.chat", "com.example.huge", "com.example.maps", "com.example.gone"]
+        .map(|pkg| key(pkg, None));
+    assert_eq!(asks(), [expected.to_vec()], "the profile's app never reaches the phone's platform");
+
+    // With profiles on both sides, the profile's too.
+    pc.node
+        .update_power(
+            PowerLevel::NotApplicable,
+            vec![nectarlink_core::MIRROR_VIEW.into(), nectarlink_core::MIRROR_APP_PROFILES.into()],
+        )
+        .await;
+    eventually("pc never offered app profiles", || {
+        phone.node.peer_offers(pc_id, nectarlink_core::MIRROR_APP_PROFILES)
+    })
+    .await;
+    let icons = with_timeout(
+        "a profile's icon",
+        pc.node.mirror_app_icons(phone_id, vec![key("com.example.chat", Some(10))]),
+    )
+    .await
+    .unwrap();
+    assert_eq!(icons, [chat(Some(10))]);
+
+    // Nothing, or more than a batch, or not a package: not sent.
+    let too_many = vec![key("com.example.chat", None); nectarlink_core::MIRROR_MAX_ICON_BATCH + 1];
+    for bad in [Vec::new(), too_many, vec![key("../chat", None)]] {
+        assert!(matches!(pc.node.mirror_app_icons(phone_id, bad).await, Err(Error::Protocol(_))));
+    }
+    assert_eq!(asks().len(), 2);
+
+    // The phone's trouble is an error, not a list of blanks.
+    assert!(pc.node.mirror_app_icons(phone_id, vec![key("com.example.broken", None)]).await.is_err());
+
+    // Off on the phone, then off on the PC.
+    let one = || vec![key("com.example.chat", None)];
+    phone.node.set_device_toggle(pc_id, "mirroring", false).unwrap();
+    assert!(matches!(pc.node.mirror_app_icons(phone_id, one()).await, Err(Error::Denied)));
+    phone.node.set_device_toggle(pc_id, "mirroring", true).unwrap();
+    pc.node.set_device_toggle(phone_id, "mirroring", false).unwrap();
+    assert!(matches!(pc.node.mirror_app_icons(phone_id, one()).await, Err(Error::Denied)));
+    assert_eq!(asks().len(), 3, "a refused request never reaches the platform");
 }

@@ -25,6 +25,19 @@ Window {
         }
     }
     readonly property string deviceName: info.name || ""
+    // What this window shows, for the taskbar: the app, or the phone's screen.
+    readonly property string taskbarKey: !info.device ? ""
+        : info.app ? (info.appKey || info.pkg || "") : "#screen"
+    // How the taskbar opens it again once it's pinned (#465, #1829): the
+    // command, the name and the icon, or nothing where there's no such thing.
+    readonly property var taskbar: {
+        const relaunch = taskbarKey.length > 0 ? Mirror.relaunch(info.device, taskbarKey) : ""
+        if (relaunch.length === 0)
+            return ({})
+        const r = JSON.parse(relaunch)
+        r.name = r.name || (info.title || info.pkg).replace(/^@+/, "")
+        return r
+    }
     readonly property string phase: info.phase || ""
     readonly property bool canControl: info.canControl === true
     // The phone's system won't take this PC's taps and keys (HarmonyOS 5 and
@@ -664,24 +677,16 @@ Window {
         stream: win.mirrorKey
         keepShape: win.info.app === true && !win.flexible
         fillsNearShape: win.info.app === true
-        windowIcon: win.info.icon || ""
-        layer.enabled: win.dark && win.visible && win.visibility !== Window.Minimized && frameSize.width > 0
+        windowIcon: win.taskbar.picture || win.info.icon || ""
+        layer.enabled: Theme.shaders && win.dark && win.visible && win.visibility !== Window.Minimized && frameSize.width > 0
         layer.effect: ShaderEffect {
             fragmentShader: "qrc:/shaders/darken.frag.qsb"
         }
-        windowAppId: win.info.app && (win.info.appKey || win.info.pkg || "").length > 0
-            ? "Nectarlink.App." + (win.info.device || "").slice(0, 8) + "." + (win.info.appKey || win.info.pkg)
-            : ""
-        // Pinned to the taskbar, it opens this app again (#465).
-        windowRelaunch: {
-            const k = win.info.appKey || win.info.pkg || ""
-            if (!win.info.app || k.length === 0) return ""
-            const relaunch = Mirror.relaunch(win.info.device || "", k)
-            if (relaunch.length === 0) return ""
-            const r = JSON.parse(relaunch)
-            r.name = (win.info.title || win.info.pkg).replace(/^@+/, "")
-            return JSON.stringify(r)
-        }
+        // A taskbar button of its own; the phone's screen has one too, where a pin works.
+        windowAppId: win.taskbarKey.length === 0 ? ""
+            : win.info.app ? "Nectarlink.App." + win.info.device.slice(0, 8) + "." + win.taskbarKey
+            : (win.taskbar.appId || "")
+        windowRelaunch: win.taskbar.command ? JSON.stringify(win.taskbar) : ""
         focus: true
         // Keys let go while something else has the keyboard never come back here (#739).
         onActiveFocusChanged: {
@@ -933,6 +938,8 @@ Window {
                 Mirror.press(win.mirrorKey, edits[event.key])
                 event.accepted = true
             } else if (keys[event.key] !== undefined) {
+                if (keys[event.key] === "enter")
+                    enterQuestion.entered(event.modifiers)
                 Mirror.press(win.mirrorKey, keys[event.key])
                 event.accepted = true
             } else if (event.text.length > 0 && event.text.charCodeAt(0) >= 32
@@ -1111,7 +1118,7 @@ Window {
             // takes the newest one and keeps it.
             frozen: frost.visible
             watchChanges: win.zooming
-            layer.enabled: win.dark && frost.visible
+            layer.enabled: Theme.shaders && win.dark && frost.visible
             layer.effect: ShaderEffect {
                 fragmentShader: "qrc:/shaders/darken.frag.qsb"
             }
@@ -1434,7 +1441,8 @@ Window {
                 }
                 IconButton {
                     id: darkBtn
-                    readonly property bool shown: true
+                    // A shader swaps them.
+                    readonly property bool shown: Theme.shaders
                     readonly property bool on: win.dark
                     visible: shown && win.sideToolbar
                     iconPath: Icons.moon
@@ -1478,7 +1486,7 @@ Window {
                     // Off for this mirroring only; Settings keeps it off every time (#1424).
                     label: win.info.screenOff === true
                         ? (win.info.screenOffKept === true
-                            ? qsTr("Turn phone screen back on for now. Keep phone screen off is on for this phone in Settings.")
+                            ? qsTr("Turn phone screen back on for now")
                             : qsTr("Turn phone screen back on"))
                         : qsTr("Turn phone screen off while this mirror is open")
                     onClicked: Mirror.setScreenOff(win.mirrorKey, !(win.info.screenOff === true))
@@ -1680,6 +1688,15 @@ Window {
         id: hintBanner
         win: win
         video: video
+    }
+
+    // Once, ever: whether Enter should send.
+    MirrorEnterQuestion {
+        id: enterQuestion
+        win: win
+        video: video
+        topRoom: !win.toolbarBottom && win.strip === 0 && !win.sideToolbar && toolbar.visible
+            ? toolbar.height + 12 : 0
     }
 
     // Once, the first time key mapping turns on (#739): games may not allow it.

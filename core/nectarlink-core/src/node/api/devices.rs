@@ -98,7 +98,8 @@ impl Node {
     /// `request.send` (a request has its session and is about to go out on it),
     /// `reply:<type>` (a reply of that type arrived and is about to reach the
     /// request waiting for it), `write:<type>` (the control stream's writer
-    /// is about to take a request of that type to write it), `dial.connected`
+    /// is about to take a request of that type to write it), `dial.start` (a dial is
+    /// about to begin), `dial.connected`
     /// (a dial's connection is up and its hello not yet sent), `dial.greeted`
     /// (a dial has the peer's hello and its session isn't registered yet), `dial.deferred`
     /// (the reconnect loop is about to wait `DEFER_DIAL` before a dial),
@@ -110,7 +111,8 @@ impl Node {
     /// `register.usb_read` (a new session's connection was read as over the
     /// cable or not, and is about to be settled against the session there is),
     /// `fetch.read` (a part of a file from another device is here, [`Node::storage_fetch`]
-    /// and [`Node::storage_save`]), and `shutdown.sessions_closed`
+    /// and [`Node::storage_save`]), `fetch.longer` (all of it is, the file there got longer
+    /// meanwhile, and its first part is about to be compared), and `shutdown.sessions_closed`
     /// ([`Node::shutdown`] closed the sessions and is about to stop accepting
     /// connections).
     #[cfg(feature = "test-support")]

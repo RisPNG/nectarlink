@@ -21,6 +21,8 @@ QtObject {
     property int reopenAppCalls: 0
     function reopenApp() { reopenAppCalls++ }
     function noteMainWindow(shown) {}
+    function noteMainAsked() {}
+    function markSwitch(phase, pages) {}
     function collectsAtOnce() { return false }
     function stillForMs() { return 0 }
     property var workAreaForTest: null
@@ -189,6 +191,9 @@ QtObject {
     property bool accessibilityGrantedForTest: true
     property int openAccessibilitySettingsCalls: 0
     function accessibilityGranted() { return accessibilityGrantedForTest }
+    // Like the real one, unless a test says otherwise.
+    property bool sendsMouseForTest: Qt.platform.os === "windows"
+    function sendsMouse() { return sendsMouseForTest }
     property string macInputPaneForTest: "accessibility"
     function macInputPane() { return macInputPaneForTest }
     function openAccessibilitySettings() { openAccessibilitySettingsCalls++ }

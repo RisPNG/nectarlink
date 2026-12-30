@@ -154,13 +154,31 @@ fn send_inputs(inputs: &[INPUT]) {
     send_raw(&without_held(inputs));
 }
 
+/// On every event made here, for this app's own hooks: remote desktops and mouse software
+/// make some too, and those are the user's.
+pub(crate) const OWN_INPUT: usize = 0x4E4C_494E;
+
+/// `inputs` with [`OWN_INPUT`] on each.
+fn marked(inputs: &[INPUT]) -> Vec<INPUT> {
+    let mut inputs = inputs.to_vec();
+    for input in &mut inputs {
+        if input.r#type == INPUT_MOUSE {
+            input.Anonymous.mi.dwExtraInfo = OWN_INPUT;
+        } else {
+            input.Anonymous.ki.dwExtraInfo = OWN_INPUT;
+        }
+    }
+    inputs
+}
+
 /// False when Windows didn't take all of them.
 fn send_raw(inputs: &[INPUT]) -> bool {
     if inputs.is_empty() {
         return true;
     }
+    let inputs = marked(inputs);
     // SAFETY: `inputs` is a valid slice of `INPUT` structs.
-    let sent = unsafe { SendInput(inputs, std::mem::size_of::<INPUT>() as i32) };
+    let sent = unsafe { SendInput(&inputs, std::mem::size_of::<INPUT>() as i32) };
     if (sent as usize) < inputs.len() {
         warn_send_input_failed(inputs.len(), sent);
         return false;
@@ -454,9 +472,10 @@ fn look_at_desktop() -> bool {
 }
 
 fn look(mut desktop: std::sync::MutexGuard<'_, crate::platform::secure_desktop::Watch>) -> bool {
-    use crate::platform::secure_desktop::{Change, InputDesktop, LastLook, input_desktop};
+    use crate::platform::secure_desktop::{Change, InputDesktop, LastLook, input_desktop, no_input_desktop};
     let shown = input_desktop() == InputDesktop::Secure;
-    if desktop.observe(shown) == Some(Change::Gone) {
+    // Another user in front isn't the way back: a release now would be lost.
+    if !no_input_desktop() && desktop.observe(shown) == Some(Change::Gone) {
         release_held_buttons();
         close_switcher();
         crate::remote::clear_held_ownership();
@@ -984,6 +1003,7 @@ pub fn press_volume_keys(keys: &[crate::volume_keys::VolumeKey]) -> bool {
     if inputs.is_empty() {
         return false;
     }
+    let inputs = marked(&inputs);
     // SAFETY: `inputs` is a valid slice of `INPUT` structs.
     let sent = unsafe { SendInput(&inputs, std::mem::size_of::<INPUT>() as i32) };
     sent as usize == inputs.len()

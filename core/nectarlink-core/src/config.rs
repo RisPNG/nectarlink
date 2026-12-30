@@ -472,6 +472,20 @@ pub trait Platform: Send + Sync + 'static {
         Err("this device doesn't share its screen".into())
     }
 
+    /// Whether a PC that was allowed to use this one's screen as a monitor once,
+    /// and lost its connection a moment ago, may have it back without a question:
+    /// only while the person who said yes can still be the one at this PC. `false`
+    /// when it's locked, or in any doubt.
+    fn monitor_may_come_back(&self) -> bool {
+        false
+    }
+
+    /// Whether another device than `peer` sees this PC's screen now, or did a moment ago
+    /// and may be back at once. A monitor that comes back by itself waits for that.
+    fn screen_is_anothers(&self, _peer: &nectarlink_protocol::DeviceId) -> bool {
+        false
+    }
+
     /// This PC's app windows, for a phone to pick one to view (`mirror.windows`).
     fn mirror_windows(&self, _previews: bool) -> Vec<crate::MirrorWindow> {
         Vec::new()
@@ -617,6 +631,17 @@ pub trait Platform: Send + Sync + 'static {
     /// again (#762).
     fn phone_apps(&self, _with_off: bool) -> Result<Vec<crate::PhoneApp>, String> {
         Err("this device doesn't open apps in windows".into())
+    }
+
+    /// `mirror.apps.icons`: sharper icons of 1 to
+    /// [`MIRROR_MAX_ICON_BATCH`](crate::MIRROR_MAX_ICON_BATCH) apps from
+    /// [`phone_apps`](Self::phone_apps), each once, the main user's with no
+    /// `user_id`. Answer with a PNG
+    /// ([`is_valid_hd_icon`](crate::is_valid_hd_icon)) and the app list's
+    /// revision ([`is_icon_rev`](crate::is_icon_rev)) under the same `pkg` and
+    /// `user_id`; an app may be left out.
+    fn phone_app_icons(&self, _apps: &[crate::AppIconKey]) -> Result<Vec<crate::PhoneAppIcon>, String> {
+        Err("this device doesn't send app icons".into())
     }
 
     /// Every app of the phone's main user, for a PC that looks after them

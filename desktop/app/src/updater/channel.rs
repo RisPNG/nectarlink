@@ -78,7 +78,8 @@ pub(super) fn read_service_channel() -> Option<Channel> {
 
 /// The file where versions before per-account choices kept whether updates
 /// install by themselves: `on` or `off`, the last choice anyone made. Its
-/// `off` still counts; nothing writes it any more, and a choice clears it.
+/// `off` still counts; no app writes it any more, and a choice clears it. Setup
+/// may, to keep 0.1.7 from trying again and again (`nectarlink.nsi`, `HoldAutoUpdates`).
 #[cfg(windows)]
 fn legacy_auto_file() -> PathBuf {
     staging_dir().with_file_name("update-auto")
@@ -214,8 +215,11 @@ pub(super) fn read_service_channel() -> Option<Channel> {
     None
 }
 
+/// Whether to look for updates by itself. Turned on again, it looks soon.
 pub fn set_auto(on: bool) {
-    AUTO.store(on, Ordering::Relaxed);
+    if !AUTO.swap(on, Ordering::Relaxed) && on {
+        check_soon();
+    }
 }
 
 /// Whether a newer release installs by itself at a quiet moment.

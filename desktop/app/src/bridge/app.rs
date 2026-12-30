@@ -132,6 +132,17 @@ pub mod qobject {
         /// The main window came on screen, or was minimized or closed.
         #[qinvokable]
         fn note_main_window(self: &AppController, shown: bool);
+        /// How a switch between the main window's pages goes, for the frame log
+        /// (`NECTARLINK_FRAME_LOG`): "click" with the pages ("home>photos"),
+        /// "build", "built", "step", "end", "settled".
+        #[qinvokable]
+        #[cxx_name = "markSwitch"]
+        fn mark_switch(self: &AppController, phase: &QString, pages: &QString);
+        /// The main window was asked for and is about to be built: the
+        /// `[PERF] main_open_*` line counts from here.
+        #[qinvokable]
+        #[cxx_name = "noteMainAsked"]
+        fn note_main_asked(self: &AppController);
         /// What quitting would stop, as a JSON array of `quit::Live`.
         #[qinvokable]
         fn live_work(self: &AppController) -> QString;
@@ -281,6 +292,11 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "accessibilityGranted"]
         fn accessibility_granted(self: &AppController) -> bool;
+        /// Whether this computer's mouse can go over the edge of its screen to
+        /// another device.
+        #[qinvokable]
+        #[cxx_name = "sendsMouse"]
+        fn sends_mouse(self: &AppController) -> bool;
         /// Where this macOS has that permission: "accessibility",
         /// "device_control" (27.0) or "protection_override" (27.3). Empty elsewhere.
         #[qinvokable]
@@ -692,6 +708,8 @@ impl cxx_qt::Initialize for qobject::AppController {
             Err(e) => tracing::warn!(error = %e, "no tray icon"),
         }
         crate::sharing_sign::start();
+        #[cfg(windows)]
+        nectarlink_core::threads::spawn("screen-labels", crate::platform::displays::remember_labels);
         #[cfg(any(windows, target_os = "linux"))]
         self.refresh_media_tray();
     }
@@ -712,6 +730,17 @@ impl qobject::AppController {
 
     pub fn note_main_window(&self, shown: bool) {
         crate::core_stop::note_window(shown);
+        if shown {
+            crate::updater::window_opened();
+        }
+    }
+
+    pub fn mark_switch(&self, phase: &QString, pages: &QString) {
+        super::native::ffi::mark_page_switch(&String::from(phase), &String::from(pages));
+    }
+
+    pub fn note_main_asked(&self) {
+        crate::note_main_asked();
     }
 
     pub fn live_work(&self) -> QString {
@@ -1259,6 +1288,10 @@ impl qobject::AppController {
 
     pub fn accessibility_granted(&self) -> bool {
         crate::remote::input_permission_ready()
+    }
+
+    pub fn sends_mouse(&self) -> bool {
+        cfg!(windows)
     }
 
     pub fn mac_input_pane(&self) -> QString {

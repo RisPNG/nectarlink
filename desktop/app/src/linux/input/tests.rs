@@ -252,21 +252,62 @@ fn maps_normalized_coordinates() {
 }
 
 #[test]
-fn taps_in_gamescope_go_to_the_uinput_pointer_first() {
+fn taps_in_gamescope_go_to_the_virtual_mouse_first() {
     use TouchPath::*;
     // Other desktops keep their order.
     assert_eq!(touch_paths(false, false), [XTest, Xdotool, MoveThenPress]);
     assert_eq!(touch_paths(false, true), [MoveThenPress]);
-    // Gamescope tries its pointer first, then whatever the desktop would.
-    assert_eq!(touch_paths(true, false), [UinputPointer, XTest, Xdotool, MoveThenPress]);
-    assert_eq!(touch_paths(true, true), [UinputPointer, MoveThenPress]);
+    // Gamescope tries the mouse first, then XTest, which its Xwayland hands on.
+    assert_eq!(touch_paths(true, false), [UinputMouse, XTest, Xdotool, MoveThenPress]);
+    assert_eq!(touch_paths(true, true), [UinputMouse, XTest, Xdotool, MoveThenPress]);
 }
 
 #[test]
-fn the_uinput_pointer_counts_the_screens_pixels() {
-    assert_eq!(normalized_to_pixels(1.0, 1.0, 1280, 800), (axis_max(1280), axis_max(800)));
-    assert_eq!(normalized_to_pixels(0.5, 0.5, 1920, 1080), (960, 540));
-    assert_eq!(axis_max(1), 1);
+fn the_mouse_goes_to_a_point_from_where_it_is_or_from_the_corner() {
+    assert_eq!(moves_to((640, 360), Some((600, 400))), [(40, -40)]);
+    assert!(moves_to((640, 360), Some((640, 360))).is_empty());
+    // It could be anywhere: past the corner first, where Gamescope stops it at 0,0.
+    let moves = moves_to((640, 360), None);
+    assert_eq!(moves.last(), Some(&(640, 360)));
+    assert!(moves[0].0 < -16_384 && moves[0].1 < -16_384);
+}
+
+/// Taps in a real Gamescope session, as the phone sends them. Needs to run in
+/// one, with a window open, write access to `/dev/uinput` and `$DISPLAY`:
+/// `cargo test -p nectarlink-desktop taps_land_in_gamescope -- --ignored --nocapture`.
+#[test]
+#[ignore = "needs a Gamescope session with a window"]
+fn taps_land_in_gamescope() {
+    use std::time::Duration;
+    assert!(gamescope_session(), "not Gamescope's session");
+    prepare_gamescope_input();
+    let settle = |ms| std::thread::sleep(Duration::from_millis(ms));
+    let here = || super::super::gamescope_pointer::pointer().expect("Gamescope's pointer");
+    let (_, (w, h)) = here();
+    let at = |x: f32, y: f32| normalized_to_pixels(x, y, w as i32, h as i32);
+    settle(1000);
+    for (x, y) in [(0.25, 0.25), (0.75, 0.6), (0.1, 0.9)] {
+        mirror_touch(TouchAction::Down, x, y);
+        mirror_touch(TouchAction::Up, x, y);
+        settle(300);
+        assert_eq!(here().0, at(x, y), "a tap at {x}, {y}");
+        println!("tap {x},{y} -> {:?}", here().0);
+    }
+    // The touchpad moves it; the next tap still lands.
+    move_relative(37.0, -21.0);
+    settle(300);
+    assert_eq!(here().0, (at(0.1, 0.9).0 + 37, at(0.1, 0.9).1 - 21), "the touchpad");
+    // Gamescope hides the pointer, and says it's in the corner.
+    settle(4500);
+    println!("after a pause X has it at {:?}", here());
+    mirror_touch(TouchAction::Down, 0.5, 0.5);
+    settle(600);
+    // Held still, then dragged: no way round by the corner.
+    mirror_touch(TouchAction::Move, 0.55, 0.5);
+    mirror_touch(TouchAction::Move, 0.6, 0.5);
+    mirror_touch(TouchAction::Up, 0.6, 0.5);
+    settle(300);
+    assert_eq!(here().0, at(0.6, 0.5), "a drag");
 }
 
 #[test]
@@ -321,4 +362,33 @@ fn the_light_of_any_keyboard_says_whether_caps_lock_is_on() {
     led("input12::capslock", "1\n");
     assert_eq!(lit(dir.path(), "capslock"), Some(true));
     assert_eq!(lit(&dir.path().join("none"), "capslock"), None);
+}
+
+#[test]
+fn each_desktop_has_its_own_keys_for_a_gesture() {
+    use nectarlink_core::TouchGesture as G;
+    let pressed = |desktop: &str, gesture| {
+        let Chord { mods, name, .. } = KeysOf::of(desktop).gesture(gesture).expect("a chord");
+        (mods.to_vec(), name)
+    };
+    // GNOME 46 to 49 and KDE Plasma 6, as they come.
+    for (desktop, gesture, mods, name) in [
+        ("ubuntu:GNOME", G::Search, vec![], "win"),
+        ("ubuntu:GNOME", G::Notifications, vec![KeyMod::Win], "v"),
+        ("GNOME", G::DesktopNext, vec![KeyMod::Ctrl, KeyMod::Alt], "right"),
+        ("GNOME", G::TaskView, vec![], "win"),
+        ("KDE", G::Search, vec![], "win"),
+        ("KDE", G::Notifications, vec![KeyMod::Win], "n"),
+        ("KDE", G::DesktopPrevious, vec![KeyMod::Win, KeyMod::Ctrl], "left"),
+        ("KDE", G::TaskView, vec![KeyMod::Win], "w"),
+    ] {
+        assert_eq!(pressed(desktop, gesture), (mods, name), "{desktop} {gesture:?}");
+        // `wtype` gets it by this name.
+        assert!(resolve_key(name).is_some(), "{name}");
+    }
+    assert_eq!(KeysOf::of("Budgie:GNOME"), KeysOf::Other);
+    assert!(KeysOf::of("GNOME").task_view().is_some() && KeysOf::of("KDE").task_view().is_some());
+    for desktop in ["Hyprland", "sway", "niri", "X-Cinnamon", ""] {
+        assert_eq!(KeysOf::of(desktop).task_view(), None, "{desktop}: Super+Tab, as before");
+    }
 }

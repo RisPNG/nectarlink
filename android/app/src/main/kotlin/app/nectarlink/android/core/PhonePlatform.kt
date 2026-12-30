@@ -5,6 +5,7 @@ package app.nectarlink.android.core
 import app.nectarlink.android.unlock.LinuxUnlockKeys
 import app.nectarlink.android.unlock.UnlockKeys
 import app.nectarlink.android.unlock.UnlockPrompts
+import app.nectarlink.core.AppIconKey
 import app.nectarlink.core.LinuxUnlockAttempt
 import app.nectarlink.core.UnlockRefusal
 import android.app.Notification
@@ -33,6 +34,8 @@ import app.nectarlink.android.mirror.MirrorRequests
 import app.nectarlink.android.mirror.MirrorService
 import app.nectarlink.android.mirror.PcSoundVolume
 import app.nectarlink.android.mirror.PcTyping
+import app.nectarlink.android.mirror.ScreenYes
+import app.nectarlink.android.mirror.ShareStops
 import app.nectarlink.android.mirror.SoundFallback
 import app.nectarlink.android.mirror.PhoneSoundPlayback
 import app.nectarlink.android.sms.PhoneSms
@@ -54,6 +57,7 @@ import app.nectarlink.core.MediaAction
 import app.nectarlink.core.MirrorInputEvent
 import app.nectarlink.core.MirrorOptions
 import app.nectarlink.core.PhoneApp
+import app.nectarlink.core.PhoneAppIcon
 import app.nectarlink.core.PhoneToggleValue
 import app.nectarlink.core.PhotoAlbum
 import app.nectarlink.core.PhotoItem
@@ -114,12 +118,14 @@ internal class PhonePlatform(
     private val nameOf: (String) -> String = { "" },
     /** Notifies when a PC starts or stops typing on this phone without mirroring. */
     private val onKeyboardFromPc: (String, Boolean) -> Unit = { _, _ -> },
+    /** A PC ended session 0, which this phone's view of its screen is too. */
+    private val onPcScreenStopped: (String) -> Unit = {},
     /** Whether "Typing from" a PC shows now. */
     private val typingFrom: (String) -> Boolean = { false },
-    /** Ends a PC's typing on this phone and tells the PC. */
+    /** Tells a PC that wants to type here that this phone asks first. */
     private val onKeyboardRefused: (String) -> Unit = {},
-    /** Tells a PC that the app window it waits for won't open. */
-    private val onAppWindowRefused: (String, UInt) -> Unit = { _, _ -> },
+    /** Tells a PC that the app window it waits for won't open, and why if that helps. */
+    private val onAppWindowRefused: (String, UInt, AppWindowRequests.Unasked?) -> Unit = { _, _, _ -> },
     /** Notifies when a clip from a paired device was written to this phone's clipboard (#1315). */
     private val onClipboardSynced: () -> Unit = {},
     /** True while [Core.copyClipboardHistory] is re-copying an existing local history clip (#1361). */
@@ -132,10 +138,17 @@ internal class PhonePlatform(
     private val onAppWindowInputBlocked: (String, UInt) -> Unit = { _, _ -> },
     /** Tells a PC that its Send was only an Enter, as Assist is off. */
     private val onSendNeedsAssist: (String, UInt) -> Unit = { _, _ -> },
+    /** Tells a PC that its Enter left the text beside a Send button. */
+    private val onEnterBySend: (String, UInt) -> Unit = { _, _ -> },
 ) : Platform {
     private val sendNeedsAssist = app.nectarlink.android.mirror.SendNeedsAssist()
+    private val enterBySend = app.nectarlink.android.mirror.EnterBySend()
     private val context = context.applicationContext
     private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+
+    init {
+        PcInput.phone = this.context
+    }
 
     override fun startRinging() = ringer.startRinging()
 
@@ -302,8 +315,9 @@ internal class PhonePlatform(
                 noPrompt = options.soundOnly && options.noPrompt,
                 audioRoutes = options.audioRoutes,
             )
-            // Elevated shares at once, unless the user wants this PC to ask each time.
-            val ask = app.nectarlink.android.mirror.MirrorAsk.isOn(context, pcId)
+            // Elevated shares at once, unless this PC has to ask each time. The stops are read first ([ShareStops]).
+            val stops = ShareStops.count(pcId, ScreenYes.Sight.SCREEN)
+            val ask = app.nectarlink.android.mirror.MirrorAsk.mustAsk(context, pcId)
             val elevated = Elevated.running && !ask
             // The sound alone, once the helper couldn't record it (#1061).
             val sound = if (request.soundOnly && elevated) {
@@ -314,7 +328,7 @@ internal class PhonePlatform(
             when {
                 request.audioRoutes != null && !Elevated.canRouteAppAudio() -> false
                 sound == SoundFallback.Start.Refuse -> false
-                sound == SoundFallback.Start.Helper && elevated && MirrorService.startElevated(context, request) -> true
+                sound == SoundFallback.Start.Helper && elevated && MirrorService.startElevated(context, request, stops) -> true
                 // App windows go without their sound rather than ask for it.
                 request.noPrompt -> false
                 else -> {
@@ -326,19 +340,22 @@ internal class PhonePlatform(
 
     /** An app in a window on [pcId]: at once, or after a tap when this PC has to ask for the screen. */
     private fun openAppWindow(pcId: String, options: MirrorOptions): Boolean {
-        val ask = app.nectarlink.android.mirror.MirrorAsk.isOn(context, pcId) &&
+        val stops = ShareStops.count(pcId, ScreenYes.Sight.APP_WINDOWS)
+        val ask = app.nectarlink.android.mirror.MirrorAsk.mustAsk(context, pcId) &&
             !MirrorService.sharesScreenWith(pcId) && !appWindows.hasOpen(pcId)
-        if (!ask) return appWindows.open(pcId, options)
+        if (!ask) return appWindows.open(pcId, options, stops)
         val pkg = options.app
         if (pkg == null || !appWindows.mayOpen(options)) return false
         val label = runCatching {
             val manager = context.packageManager
             manager.getApplicationLabel(manager.getApplicationInfo(pkg, 0)).toString()
         }.getOrDefault(pkg)
-        return AppWindowRequests.ask(context, pcId, options.session, nameOf(pcId), label) {
-            // The PC waits for a picture: it's told when there won't be one.
-            if (!appWindows.open(pcId, options)) onAppWindowRefused(pcId, options.session)
+        // The PC waits for a picture: it's told when there won't be one, and why.
+        val refused = { why: AppWindowRequests.Unasked? -> onAppWindowRefused(pcId, options.session, why) }
+        AppWindowRequests.ask(context, pcId, options.session, nameOf(pcId), label, refused) { stopsThen ->
+            if (!appWindows.open(pcId, options, stopsThen)) refused(null)
         }
+        return true
     }
 
     /**
@@ -370,10 +387,11 @@ internal class PhonePlatform(
             appWindows.displayOf(pcId, session)?.let { Elevated.liftFingers(it) }
             return appWindows.close(pcId, session)
         }
+        onPcScreenStopped(pcId)
         PcInput.liftFingers()
         // Its typing ends with the screen, if it's shown that (MirrorService). This stop can also be
         // for the phone's sound alone, and the PC types on then.
-        MirrorRequests.dismiss(context, pcId)
+        if (!MirrorRequests.isLateStop(pcId)) MirrorRequests.dismiss(context, pcId)
         MirrorService.stop(pcId)
     }
 
@@ -428,8 +446,11 @@ internal class PhonePlatform(
 
     // Another phone using this tablet as its touchpad and keyboard target (#651);
     // the core lets in only a device this one allowed.
-    override fun deviceInput(peer: String, input: app.nectarlink.core.DeviceInput): Boolean =
-        app.nectarlink.android.elevated.DeviceControl.handle(context, input)
+    override fun deviceInput(peer: String, input: app.nectarlink.core.DeviceInput): Boolean {
+        // Its click isn't this device's owner answering one of NectarLink's questions.
+        if (input !is app.nectarlink.core.DeviceInput.Move && input !is app.nectarlink.core.DeviceInput.Scroll) PcInput.tappedFromTouchpad(peer)
+        return app.nectarlink.android.elevated.DeviceControl.handle(context, input)
+    }
 
     // Real events when Elevated runs; gestures through the accessibility service otherwise.
     override fun mirrorInput(pcId: String, session: UInt, requested: MirrorInputEvent) {
@@ -468,6 +489,8 @@ internal class PhonePlatform(
             val now = android.os.SystemClock.elapsedRealtime()
             if (sendNeedsAssist.tell(pcId, session, InputService.running, assistComes, now)) onSendNeedsAssist(pcId, session)
             input = enter
+        } else if (requested is MirrorInputEvent.Key && requested.key == "enter") {
+            lookForSend(pcId, session)
         }
         if (session != SCREEN) {
             if (Elevated.shouldNotifyBlockedAppWindow(pcId, session)) {
@@ -498,6 +521,20 @@ internal class PhonePlatform(
             return
         }
         InputService.behindEdits { screenInput(input) }
+    }
+
+    /**
+     * The PC pressed a plain Enter: if its text then still stands beside a Send button, that
+     * PC may ask whether Enter should send. Only Assist can see one; without it nobody asks.
+     */
+    private fun lookForSend(pcId: String, session: UInt) {
+        if (!InputService.running) return
+        val display = if (session == SCREEN) null else appWindows.displayOf(pcId, session) ?: return
+        if (!enterBySend.look(pcId, session, android.os.SystemClock.elapsedRealtime())) return
+        InputService.afterEnter(display) {
+            enterBySend.told(pcId, session, android.os.SystemClock.elapsedRealtime())
+            onEnterBySend(pcId, session)
+        }
     }
 
     /** The PC's input on the phone's screen, by the helper or Assist. */
@@ -661,6 +698,10 @@ internal class PhonePlatform(
     /** The apps a PC may show: on Play, only once the user allowed it (its disclosure). */
     override fun phoneApps(withOff: Boolean): List<PhoneApp> =
         if (app.nectarlink.android.ui.Disclosures.appsShared(context)) AppWindows.list(context, withOff) else emptyList()
+
+    /** Sharper icons of those apps, under the same disclosure. */
+    override fun phoneAppIcons(apps: List<AppIconKey>): List<PhoneAppIcon> =
+        if (app.nectarlink.android.ui.Disclosures.appsShared(context)) AppWindows.icons(context, apps) else emptyList()
 
     /** Every app of the main user, for a PC's System apps (#762), through the Elevated helper. */
     override fun allPhoneApps(): List<PhoneApp> =

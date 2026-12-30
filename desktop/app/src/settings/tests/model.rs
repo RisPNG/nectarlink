@@ -171,6 +171,7 @@ fn round_trips_and_defaults() {
         media_tray_double_click: "flyout".into(),
         media_tray_middle_click: "previous".into(),
         media_tray_middle_double_click: "none".into(),
+        skip_seconds: 30,
         detailed_log: true,
         local_contacts_system: true,
         auto_clipboard: false,
@@ -208,6 +209,7 @@ fn round_trips_and_defaults() {
         sync_dnd: true,
         notification_media: "pause".into(),
         enter_sends: true,
+        enter_sends_asked: true,
         right_click_long_press: true,
         hide_mirror_toolbar: true,
         mirror_toolbar_bottom: true,
@@ -301,7 +303,7 @@ fn round_trips_and_defaults() {
         phone_mic_output: Some("{0.0.0.00000000}.{cable}".into()),
         phone_mic_gain: 250,
         call_mic: Some("{0.0.1.00000000}.{headset}".into()),
-        call_output: Some("{0.0.0.00000000}.{speakers}".into()),
+        call_speaker: Some("{0.0.0.00000000}.{headset}".into()),
         call_playback_volume: 72,
         timeline_retention_days: 30,
         chat_retention_days: 7,
@@ -347,6 +349,8 @@ fn round_trips_and_defaults() {
         mirror_quality: "sharper".into(),
         mirror_fps: 120,
         flow_follow_clipboard: false,
+        beside_places: Vec::new(),
+        beside_left_out: Vec::new(),
         phone_beside: String::new(),
         phone_beside_side: String::new(),
         phone_beside_last: "abc".into(),
@@ -1073,6 +1077,8 @@ fn a_missing_or_unknown_value_is_the_default_and_a_chosen_one_is_kept() {
         ("mediaTrayDoubleClick", json!("play_pause"), Some(""), json!("flyout")),
         ("mediaTrayMiddleClick", json!("next"), Some("bogus"), json!("play_pause")),
         ("mediaTrayMiddleDoubleClick", json!("previous"), Some("bogus"), json!("none")),
+        ("skipSeconds", json!(10), None, json!(5)),
+        ("skipSeconds", json!(10), None, json!(30)),
     ];
     for (key, default, unknown, chosen) in cases {
         assert_eq!(read_and_saved(json!({ "theme": "bloom" }), key), default, "{key} missing");
@@ -1121,4 +1127,56 @@ fn starting_empty_is_off_until_chosen_and_takes_only_what_it_knows() {
     let dir = tempfile::tempdir().unwrap();
     fs::write(dir.path().join(FILE_NAME), r#"{ "startEmpty": true, "uiScale": 125 }"#).unwrap();
     assert_eq!(Settings::load(dir.path()).start_empty, "");
+}
+
+fn beside(device: &str, side: &str, monitor: &str, off: bool) -> BesidePlace {
+    BesidePlace { device: device.into(), side: side.into(), monitor: monitor.into(), off }
+}
+
+/// 0.1.7 and older have one device and a side (#1807).
+#[test]
+fn the_one_device_beside_the_pc_becomes_a_place_and_older_versions_still_find_it() {
+    let read = |json: &str| serde_json::from_str::<Settings>(json).unwrap().sanitized();
+    let old = read(r#"{ "phoneBeside": "abc", "phoneBesideSide": "top" }"#);
+    assert_eq!(old.beside_places, [beside("abc", "top", "", false)], "the outermost monitor, as before");
+    assert_eq!((old.phone_beside.as_str(), old.phone_beside_side.as_str()), ("abc", "top"));
+    assert!(read("{}").beside_places.is_empty());
+    assert!(read(r#"{ "phoneBeside": "abc" }"#).beside_places.is_empty(), "no side: it was off");
+
+    // The first that's on is theirs.
+    let places = vec![beside("a", "left", "m1", true), beside("b", "right", "m2", false)];
+    let new = Settings { beside_places: places.clone(), ..Settings::default() }.sanitized();
+    assert_eq!((new.phone_beside.as_str(), new.phone_beside_side.as_str()), ("b", "right"));
+    let again = read(&serde_json::to_string(&new).unwrap());
+    assert_eq!(again.beside_places, places);
+    // An older version that saved the file left only its own.
+    let mut file = serde_json::to_value(&new).unwrap();
+    file.as_object_mut().unwrap().remove("besidePlaces");
+    assert_eq!(read(&file.to_string()).beside_places, [beside("b", "right", "", false)]);
+
+    // They don't know the bottom edge.
+    let below = vec![beside("a", "bottom", "m1", false), beside("b", "left", "m2", false)];
+    let new = Settings { beside_places: below.clone(), ..Settings::default() }.sanitized();
+    assert_eq!((new.phone_beside.as_str(), new.phone_beside_side.as_str()), ("b", "left"));
+    assert_eq!(new.beside_places, below);
+    // Nor does 0.1.7 know the top one.
+    let side = |places: &[BesidePlace]| place_for_older(places);
+    let above = [beside("a", "top", "m1", false), beside("b", "left", "m2", false)];
+    assert_eq!(side(&above), ("b".into(), "left".into()));
+    assert_eq!(side(&above[..1]), ("a".into(), "top".into()), "Nightlies do");
+    let under = [beside("a", "bottom", "m1", false), beside("b", "top", "m2", false)];
+    assert_eq!(side(&under), ("b".into(), "top".into()));
+}
+
+#[test]
+fn a_place_has_one_device_and_a_device_one_place() {
+    let kept = normalize_beside_places(vec![
+        beside(" a ", "left", "m1", false),
+        beside("a", "right", "m1", false),
+        beside("b", "left", "m1", false),
+        beside("b", "left", "m2", false),
+        beside("c", "under", "m1", false),
+        beside("", "top", "m1", false),
+    ]);
+    assert_eq!(kept, [beside("a", "left", "m1", false), beside("b", "left", "m2", false)]);
 }

@@ -9,6 +9,7 @@ QtObject {
     property string windows: JSON.stringify([{
         key: "test", name: "Pixel", phase: "showing", online: true, canControl: true, app: false
     }])
+    signal enterBySend(string key)
     property bool muted: false
     // HarmonyOS phones that HDC can control (#541), and what Settings asked of it.
     property string hdc: "{}"
@@ -27,6 +28,9 @@ QtObject {
     property string appsError: ""
     property string recentApps: "[]"
     property var loadedApps: []
+    // Sharper icons by app key, and the apps whose icon was asked for.
+    property string appIcons: "{}"
+    property var neededIcons: []
     // System apps (#762): every app on the phone, and the loads asked for.
     property string allApps: "[]"
     property string allAppsState: ""
@@ -42,6 +46,14 @@ QtObject {
 
     function pickScreen(key, id) { pcCalls = pcCalls.concat(["screen|" + key + "|" + id]) }
     function togglePcSound(key) { pcCalls = pcCalls.concat(["sound|" + key]) }
+    function setMonitor(key, screen, w, h) {
+        pcCalls = pcCalls.concat([screen.length > 0 ? "monitor|" + key + "|" + w + "x" + h : "window|" + key])
+    }
+
+    function closeCopyHint(key) { pcCalls = pcCalls.concat(["copyHint|" + key]) }
+    // Whether the screen is kept on, as the window last said it.
+    property bool screenOn: false
+    function keepScreenOn(key, on) { screenOn = on }
 
     function reset() {
         pcCalls = []
@@ -52,6 +64,8 @@ QtObject {
         appsError = ""
         recentApps = "[]"
         loadedApps = []
+        appIcons = "{}"
+        neededIcons = []
         allApps = "[]"
         allAppsState = ""
         allAppsError = ""
@@ -65,6 +79,7 @@ QtObject {
         startedApps = startedApps.concat([{ device: device, app: app, label: label, notificationKey: "" }])
     }
     function loadApps(device) { loadedApps = loadedApps.concat([device]) }
+    function needAppIcon(device, key) { neededIcons = neededIcons.concat([key]) }
     function loadAllApps(device) { loadedAllApps = loadedAllApps.concat([device]) }
     function manageApp(device, pkg, label, action) {
         managed = managed.concat([{ device: device, pkg: pkg, label: label, action: action }])
@@ -75,10 +90,12 @@ QtObject {
         return apks.length
     }
     function uninstallApp(device, pkg, label) { uninstalled = uninstalled.concat([pkg]) }
-    function appShortcutsSupported() { return false }
-    function hasAppShortcut(device, key) { return false }
-    function addAppShortcut(device, key, label) {}
-    function removeAppShortcut(device, key, label) {}
+    property bool appShortcuts: false
+    property var shortcuts: []
+    function appShortcutsSupported() { return appShortcuts }
+    function hasAppShortcut(device, key) { return shortcuts.indexOf(device + "/" + key) >= 0 }
+    function addAppShortcut(device, key, label) { shortcuts = shortcuts.concat([device + "/" + key]) }
+    function removeAppShortcut(device, key, label) { shortcuts = shortcuts.filter(s => s !== device + "/" + key) }
     function startAppFromNotification(device, app, label, notificationKey) {
         startedApps = startedApps.concat([{ device: device, app: app, label: label, notificationKey: notificationKey }])
     }
@@ -88,7 +105,9 @@ QtObject {
     function saveGeometry(key, x, y, w, h) { savedGeometry = { width: w, height: h } }
     function changeZoom(key, steps) { return false }
     function zoomDisplay(key, w, h) {}
-    function relaunch(device, pkg) { return "" }
+    // What the taskbar gets for a window, by "<device>/<app>" ("#screen" for the screen).
+    property var relaunches: ({})
+    function relaunch(device, pkg) { return relaunches[device + "/" + pkg] || "" }
     function syncClipboardOnFocus(key) {}
     function setInFront(key, inFront) {}
     function dropFiles(key, urls) { return true }

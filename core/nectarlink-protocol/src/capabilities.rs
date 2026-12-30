@@ -188,8 +188,8 @@ pub const INPUT_GAMEPAD: &str = "input.gamepad";
 pub const INPUT_GESTURES: &str = "input.gestures";
 
 /// With `input.inject`: keeps keys and mouse buttons down for a phone (`hold`), and takes Insert,
-/// Print Screen, the volume and media keys and signs as `key`. Sent by pc/windows, pc/linux. Needed
-/// by input.hold: desktop.
+/// Print Screen, the volume and media keys and signs as `key`. Sent by pc/windows, pc/linux,
+/// pc/macos. Needed by input.hold: desktop.
 pub const INPUT_HOLD: &str = "input.hold";
 
 /// Accepts pointer, keyboard and presentation input. A phone or tablet offers it with Elevated, for
@@ -247,6 +247,10 @@ pub const MIRROR_APP_PROFILES: &str = "mirror.app_profiles";
 /// without an icon, removed for the user), and takes removing an app for the user and restoring a
 /// preinstalled one. Sent by phone/android. Needed by mirroring.app_list_all: phone.
 pub const MIRROR_APPS_ALL: &str = "mirror.apps.all";
+
+/// Sends sharper app icons, a batch at a time (`mirror.apps.icons`), and marks each app in
+/// `mirror.apps` with its icon's `icon_rev`. Sent by phone/android.
+pub const MIRROR_APPS_ICONS: &str = "mirror.apps.icons";
 
 /// Looks after its apps for a PC: `mirror.apps.manage`, and turned-off apps in `mirror.apps` when a
 /// PC asks for them. Sent by phone/android. Needed by mirroring.app_manage: phone.
@@ -310,6 +314,10 @@ pub const MIRROR_LISTEN_ASK: &str = "mirror.listen.ask";
 /// Takes the `lock` key of `mirror.input` whenever mirroring is on for the PC, not only while it's
 /// mirrored or has the PC's mouse. Sent by phone/android.
 pub const MIRROR_LOCK: &str = "mirror.lock";
+
+/// Serves another PC as one more monitor (`MirrorStart.monitor`): its screen pixel for pixel up to
+/// 3840, on Wayland also one made for it. Sent by pc/windows, pc/linux.
+pub const MIRROR_MONITOR: &str = "mirror.monitor";
 
 /// Opens a notification's own screen in its app's window when it's clicked on the PC
 /// (`notification_key`, `mirror.open_notification`). Sent by phone/android.
@@ -686,6 +694,7 @@ pub const ALL: &[&str] = &[
     MIC_STREAM,
     MIRROR_APP_PROFILES,
     MIRROR_APPS_ALL,
+    MIRROR_APPS_ICONS,
     MIRROR_APPS_MANAGE,
     MIRROR_APPS_UNINSTALL,
     MIRROR_APPS_UNINSTALL_ASK,
@@ -702,6 +711,7 @@ pub const ALL: &[&str] = &[
     MIRROR_LISTEN,
     MIRROR_LISTEN_ASK,
     MIRROR_LOCK,
+    MIRROR_MONITOR,
     MIRROR_NOTIFICATION_LINK,
     MIRROR_PACE,
     MIRROR_PEN,

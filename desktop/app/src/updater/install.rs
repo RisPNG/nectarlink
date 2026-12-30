@@ -53,28 +53,24 @@ pub(super) fn prepare_install() -> Result<(u64, Update), String> {
         *found() = Some(update.clone());
         mark_checked();
     }
-    toast::remove(TOAST_GROUP, AVAILABLE_TOAST_KEY);
     Ok((started, update))
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum InstallMode {
-    Automatic,
-    Manual,
 }
 
 /// Installs the update found: re-checks the signed feed so it always downloads
 /// the newest build (reporting `progress(done, total)`), then installs with
 /// [`TASK`] when it's there (no prompt), otherwise by running the installer,
-/// which asks for administrator rights. Both entry points share the same files,
-/// so only one may install at a time. Blocking. Returns what went wrong, in
+/// which asks for administrator rights. Blocking. Returns what went wrong, in
 /// words for the user. On success the app is about to quit for the installer.
-pub fn install(mode: InstallMode, progress: impl FnMut(u64, u64)) -> Result<(), String> {
-    static INSTALL: Mutex<()> = Mutex::new(());
-    let _guard =
-        INSTALL.try_lock().map_err(|_| tr!("Updater", "The update couldn't be started. Try again."))?;
+pub fn install(progress: impl FnMut(u64, u64)) -> Result<(), String> {
     let no_update = || tr!("Updater", "There's no update to install.");
+    // An automatic one may be with the task right now. Its attempt is noted already, and only
+    // counts as failed once it's over.
+    drop(hand_over_turn(true));
+    if crate::bridge::app::is_quit_requested() {
+        return Ok(());
+    }
     let (started, update) = prepare_install()?;
+    toast::remove(TOAST_GROUP, AVAILABLE_TOAST_KEY);
     let staged = match stage(&update, progress) {
         Ok(staged) => staged,
         // The task and the elevated update download it for themselves then.
@@ -90,42 +86,34 @@ pub fn install(mode: InstallMode, progress: impl FnMut(u64, u64)) -> Result<(), 
             return Err(e.for_user());
         }
     };
-    // Activity or a change in Settings during the download can defer an automatic install until the next quiet moment.
-    if mode == InstallMode::Automatic && !automatic_install_ready() {
-        return Ok(());
+    if !eligible(started, *revision(), channel(), &update) {
+        return Err(no_update());
+    }
+    // With automatic updates off on this PC (any account's choice) the task
+    // installs nothing, so the installer asks for an administrator instead.
+    // So does this version when the task was asked for it before and didn't install it.
+    let failed = attempt::task_failed(&core_host::host().data_dir, &update.version);
+    if hand_to_task(failed, || task_registered() && task_may_install()) {
+        match install_with_task(true) {
+            Ok(()) => return Ok(()),
+            Err(e) => {
+                tracing::warn!(error = ?e, "the update task didn't start; asking for permission instead")
+            }
+        }
     }
     if !eligible(started, *revision(), channel(), &update) {
         return Err(no_update());
     }
     #[cfg(target_os = "linux")]
     {
-        install_linux(&update, &staged, mode)
+        install_linux(&update, &staged, true)
     }
     #[cfg(not(target_os = "linux"))]
-    {
-        if mode == InstallMode::Automatic {
-            return install_with_task(false);
-        }
-        // With automatic updates off on this PC (any account's choice) the task
-        // installs nothing, so the installer asks for an administrator instead.
-        // So does one the task was asked for before and didn't install.
-        if hand_to_task(attempt::task_failed(), || task_registered() && task_may_install()) {
-            match install_with_task(true) {
-                Ok(()) => return Ok(()),
-                Err(e) => {
-                    tracing::warn!(error = e, "the update task didn't start; asking for permission instead")
-                }
-            }
-        }
-        if !eligible(started, *revision(), channel(), &update) {
-            return Err(no_update());
-        }
-        install_with_prompt(&update, &staged)
-    }
+    install_with_prompt(&update, &staged)
 }
 
-/// Whether "Update" goes through the task: not after it `failed`, whatever
-/// the reason, or every click would only close and reopen the app.
+/// Whether "Update" goes through the task: not after it `failed` with this
+/// version, whatever the reason, or every click would only close and reopen the app.
 #[cfg_attr(target_os = "linux", allow(dead_code))]
 pub(super) fn hand_to_task(failed: bool, task_ready: impl FnOnce() -> bool) -> bool {
     !failed && task_ready()
@@ -139,6 +127,16 @@ pub enum StageError {
     Disk(String),
     /// The folder downloads go in can't be used (on Windows, all accounts share it).
     Folder(String),
+}
+
+impl From<second_place::Failed> for StageError {
+    fn from(failed: second_place::Failed) -> StageError {
+        match failed {
+            second_place::Failed::Network(e) => StageError::Network(e),
+            second_place::Failed::Damaged => StageError::Damaged,
+            second_place::Failed::Disk(e) => StageError::Disk(e),
+        }
+    }
 }
 
 impl StageError {
@@ -190,7 +188,19 @@ pub fn note_running_version(data_dir: &Path) -> Option<String> {
         tracing::warn!(error = %e, "can't note the running version");
     }
     attempt::settle(data_dir, current);
+    #[cfg(any(windows, test))]
+    drop_old_updaters_files(data_dir);
     previous.filter(|p| is_newer(current, p))
+}
+
+/// 0.1.8-nightly.10 watched whether a new version ran, and tried one on a copy of the data. What
+/// it kept for that in the data folder goes: the copy has the pairings and the history in it.
+#[cfg(any(windows, test))]
+pub(super) fn drop_old_updaters_files(data_dir: &Path) {
+    for name in ["ran-well", "update-watch.json"] {
+        let _ = std::fs::remove_file(data_dir.join(name));
+    }
+    let _ = std::fs::remove_dir_all(data_dir.join("trial"));
 }
 
 /// A version's release line, its major and minor numbers: `0.1.6-nightly.14`
@@ -238,7 +248,7 @@ pub(super) fn why_stopped(log: &str) -> Option<Stopped> {
 }
 
 /// The relauncher opened this version again because the update didn't
-/// install. Said once for each version.
+/// install, or it couldn't be started by itself. Said once for each version.
 pub fn announce_update_failed(shown: bool) {
     tracing::warn!("the update didn't install");
     if !attempt::should_tell(&core_host::host().data_dir) {

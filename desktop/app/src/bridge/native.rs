@@ -26,6 +26,11 @@ pub mod ffi {
         /// is unavailable so the caller can fall back to `video_frame`.
         #[allow(dead_code)]
         fn video_gpu_frame(stream: &str, width: u32, height: u32, epoch: u64, handle: usize) -> bool;
+        /// The graphics card (its LUID) that draws the stream's window, or
+        /// any stream's while its own hasn't drawn; 0 when none has. Windows
+        /// only. Any thread.
+        #[allow(dead_code)]
+        fn video_card(stream: &str) -> u64;
         /// The stream ended: its views go blank. Any thread.
         fn video_clear(stream: &str);
 
@@ -53,8 +58,11 @@ pub mod ffi {
         /// Steps animations at the screen's own rate, or on Qt's 16 ms timer
         /// when off. After the app object is made; can change at any time.
         fn pace_animations(on: bool);
-        /// How long nothing in the app has moved, in ms: no frame in any
-        /// window, no window moved, no mouse button down.
+        /// A step of a switch between the main window's pages, for the frame
+        /// log. Nothing while that's off.
+        fn mark_page_switch(phase: &str, pages: &str);
+        /// How long nothing in the app has moved, in ms: no animation, video
+        /// or window, and no wheel, touch or mouse button.
         fn still_for_ms() -> i32;
         /// Whether QML's unused memory is freed in one go.
         fn qml_collects_at_once() -> bool;
@@ -125,6 +133,11 @@ pub mod ffi {
         /// Records the active QML engine so `trim_memory_caches` can run GC and
         /// clear component caches.
         fn register_qml_app_engine(engine: Pin<&mut QQmlApplicationEngine>);
+        /// Before the first window, once the app object is made: draws this run
+        /// with the processor, or with the graphics card and opens the app again
+        /// without it when its driver gives nothing to draw with (not on Windows,
+        /// where Qt goes over to Windows' own renderer).
+        fn choose_drawing(without_card: bool);
         /// Debug builds only (`dev_qml`): makes `engine` load the app's QML
         /// from `dir` instead of the compiled module, with the module's
         /// qmldir written into `gen_dir`. Before the engine's first load.
@@ -358,6 +371,15 @@ pub mod ffi {
             rtf: &mut String,
             png: Pin<&mut ImageBytes>,
         ) -> bool;
+
+        /// The clipboard's types, as Qt has them. It sees another app's clipboard on Wayland
+        /// only while one of our windows has the focus.
+        #[allow(dead_code)]
+        fn linux_clipboard_formats() -> Vec<String>;
+
+        /// The clipboard's data of one type; empty without any.
+        #[allow(dead_code)]
+        fn linux_clipboard_data(format: &str) -> Vec<u8>;
 
         #[allow(dead_code)]
         fn linux_clipboard_read_files() -> Vec<String>;

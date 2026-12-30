@@ -744,8 +744,9 @@ FunctionEnd
 ; app may not start any more, so it can't ask for the update again, and the
 ; update task runs the app. finish-update.cmd needs neither: a task runs it
 ; as SYSTEM at the next start or sign-in (starting a PC that was shut down
-; with fast startup isn't a start). Only where nobody else can change the
-; folder; elsewhere running setup again finishes it.
+; with fast startup isn't a start), and every 5 minutes until it's done, for
+; when only setup was ended or a file was held. Only where nobody else can
+; change the folder; elsewhere running setup again finishes it.
 Function KeepWayBack
   WriteRegDWORD HKLM "Software\${APP}" "Updating" 1
   FileOpen $Busy "$INSTDIR\update.busy" w
@@ -762,7 +763,9 @@ Function KeepWayBack
   FileWriteUTF16LE $0 '    <Description>Finishes an update of NectarLink that was cut off.</Description>$\r$\n'
   FileWriteUTF16LE $0 '    <SecurityDescriptor>D:(A;;FA;;;SY)(A;;FA;;;BA)</SecurityDescriptor>$\r$\n'
   FileWriteUTF16LE $0 '  </RegistrationInfo>$\r$\n'
-  FileWriteUTF16LE $0 '  <Triggers><BootTrigger/><LogonTrigger/></Triggers>$\r$\n'
+  FileWriteUTF16LE $0 '  <Triggers><BootTrigger/><LogonTrigger/>$\r$\n'
+  FileWriteUTF16LE $0 '    <RegistrationTrigger><Repetition><Interval>PT5M</Interval></Repetition><Delay>PT5M</Delay></RegistrationTrigger>$\r$\n'
+  FileWriteUTF16LE $0 '  </Triggers>$\r$\n'
   FileWriteUTF16LE $0 '  <Principals>$\r$\n'
   FileWriteUTF16LE $0 '    <Principal id="Author"><UserId>S-1-5-18</UserId><RunLevel>HighestAvailable</RunLevel></Principal>$\r$\n'
   FileWriteUTF16LE $0 '  </Principals>$\r$\n'
@@ -814,8 +817,8 @@ FunctionEnd
   ${EndIf}
 !macroend
 
-; Setup stops here, with the old version as it was: says why, and opens it
-; again when it was asked to open the new one.
+; Setup stops here, with a whole version in place: says why, and opens that
+; when it was asked to open the new one.
 !macro StopSetup REASON LOG
   !insertmacro Progress "error ${REASON}"
   !insertmacro UpdateLog "setup stopped: ${LOG}"
@@ -857,6 +860,96 @@ Function KeepUpdatesFolder
     ${Loop}
     FindClose $5
   ${EndIf}
+  ClearErrors
+FunctionEnd
+
+; 0.1.7 and older keep no note of an update that failed: with too little free
+; space they'd close for it and open again about every minute while nobody is
+; at the PC. So they install none by themselves for now: they, and the task,
+; go by this file (updater/channel.rs, legacy_auto_file). "Update" still works,
+; with an administrator. HELD_OFF is what this writes; an "off" somebody chose
+; has no line end, and stays.
+!define AUTO_FILE "$APPDATA\${APP}\update-auto"
+!define HELD_OFF "off$\r$\n"
+Function HoldAutoUpdates
+  ReadRegStr $0 HKLM "${UNINSTALL_KEY}" "DisplayVersion"
+  ${If} $0 == ""
+    Return
+  ${EndIf}
+  ; Without "-nightly.3".
+  ${WordFind} "$0" "-" "+1" $0
+  ${VersionCompare} "$0" "0.1.8" $1
+  ${If} $1 != 2 ; The second one is newer.
+    Return
+  ${EndIf}
+  !insertmacro RemoveIfLink "$APPDATA\${APP}"
+  ClearErrors
+  FileOpen $3 "${AUTO_FILE}" r
+  ${IfNot} ${Errors}
+    FileRead $3 $4 16
+    FileClose $3
+    StrCpy $4 $4 3
+    ${If} $4 == "off"
+      Return
+    ${EndIf}
+    Delete "${AUTO_FILE}"
+  ${EndIf}
+  ; The note first: without it the file would stay for good.
+  WriteRegDWORD HKLM "Software\${APP}" "AutoUpdatesHeld" 1
+  CreateDirectory "$APPDATA\${APP}"
+  ; GENERIC_WRITE, CREATE_NEW, FILE_FLAG_OPEN_REPARSE_POINT: users may add files
+  ; here, so never one that's there already, nor through a link.
+  System::Call 'kernel32::CreateFileW(w "${AUTO_FILE}", i 0x40000000, i 0, p 0, i 1, i 0x00200000, p 0) p .r3'
+  ${If} $3 != -1
+    FileWrite $3 "${HELD_OFF}"
+    FileClose $3
+  ${EndIf}
+FunctionEnd
+
+; There was room this time.
+Function ReleaseAutoUpdates
+  ReadRegDWORD $0 HKLM "Software\${APP}" "AutoUpdatesHeld"
+  ${If} $0 == 1
+    ClearErrors
+    FileOpen $3 "${AUTO_FILE}" r
+    ${IfNot} ${Errors}
+      FileRead $3 $4 16
+      FileClose $3
+      ${If} $4 == "${HELD_OFF}"
+        Delete "${AUTO_FILE}"
+      ${EndIf}
+    ${EndIf}
+    DeleteRegValue HKLM "Software\${APP}" "AutoUpdatesHeld"
+  ${EndIf}
+FunctionEnd
+
+; 0.1.8-nightly.10 did updates with a program of its own, and this version
+; doesn't. Run by it, by hand or by winget, setup takes away what's left of
+; it. Above all what watched a new version, and would put an older one back.
+; The program itself goes at the next restart when it's what runs this setup.
+Function DropOldUpdater
+  nsExec::Exec '"$SYSDIR\schtasks.exe" /Delete /TN "Nectarlink Watch Update" /F'
+  Pop $0
+  RMDir /r /REBOOTOK "$INSTDIR\updater"
+  RMDir /r /REBOOTOK "$INSTDIR\previous"
+  RMDir /r /REBOOTOK "$INSTDIR\undone"
+  Delete "$INSTDIR\previous.added"
+  Delete "$INSTDIR\files.txt"
+  Delete "$INSTDIR\new.version"
+  Delete "$INSTDIR\update-result.json"
+  Delete "$APPDATA\${APP}\update-trial"
+  Delete "$APPDATA\${APP}\update-ask"
+  DeleteRegValue HKLM "Software\${APP}" "Updating"
+  DeleteRegValue HKLM "Software\${APP}" "UpdatingTo"
+  DeleteRegValue HKLM "Software\${APP}" "UpdatingAdminOnly"
+  DeleteRegValue HKLM "Software\${APP}" "Updater"
+  DeleteRegValue HKLM "Software\${APP}" "UpdaterLevel"
+  DeleteRegValue HKLM "Software\${APP}" "Previous"
+  DeleteRegValue HKLM "Software\${APP}" "PreviousUntil"
+  DeleteRegValue HKLM "Software\${APP}" "RanWell"
+  DeleteRegValue HKLM "Software\${APP}" "PutInPlace"
+  DeleteRegValue HKLM "Software\${APP}" "BadVersion"
+  DeleteRegValue HKLM "Software\${APP}" "OldestOk"
   ClearErrors
 FunctionEnd
 
@@ -957,6 +1050,15 @@ FunctionEnd
       !else
       ${If} $0 == 0
         !insertmacro MoveAsideCameraFiles
+        ; The updater of 0.1.8-nightly.10 waits for this setup: it can't be
+        ; deleted, but moved out of its folder.
+        FindFirst $R3 $R4 "$INSTDIR\updater\*.exe"
+        ${DoWhile} $R4 != ""
+          Rename "$INSTDIR\updater\$R4" "$INSTDIR\$R4"
+          !insertmacro MoveAsideInUse "$R4"
+          FindNext $R3 $R4
+        ${Loop}
+        FindClose $R3
         FindFirst $R3 $R4 "$INSTDIR\*.*"
         ${DoWhile} $R4 != ""
           ${If} $R4 != "."
@@ -1005,9 +1107,13 @@ FunctionEnd
     ${EndIf}
   !endif
   ${If} $0 != 0
+    !ifdef __UNINSTALL__
     !insertmacro Progress "error ${reason}"
     SetErrorLevel 2
     Quit
+    !else
+    !insertmacro StopSetup "${reason}" "the folder didn't pass its check"
+    !endif
   ${EndIf}
 !macroend
 
@@ -1016,6 +1122,9 @@ Section "Install"
     InitPluginsDir
     StrCpy $AppDir "$PLUGINSDIR\app"
   ${Else}
+    ; Updates come when nobody uses the PC, which is also when it goes to sleep:
+    ; not before setup ends. ES_CONTINUOUS | ES_SYSTEM_REQUIRED.
+    System::Call 'kernel32::SetThreadExecutionState(i 0x80000001)'
     ReadRegStr $PreviousDir HKLM "Software\${APP}" "InstallDir"
     ReadRegDWORD $R0 HKLM "Software\${APP}" "Updating"
     ${If} $PreviousDir != ""
@@ -1029,6 +1138,7 @@ Section "Install"
     ; Before anything is closed, changed or deleted.
     Call CheckSpace
     ${If} ${Errors}
+      Call HoldAutoUpdates
       !insertmacro StopSetup "${SPACE_ERROR}" "not enough free space"
     ${EndIf}
     ; The default folder is admin-only. Elsewhere: the setup window's check
@@ -1147,6 +1257,8 @@ Section "Install"
     RMDir /r "$INSTDIR\new"
     !insertmacro StopSetup "${UNPACK_ERROR}" "couldn't unpack the files"
   ${EndIf}
+  ; Before the swap: cut off in there, no setup may come for a while.
+  Call ReleaseAutoUpdates
   ; Unpacking takes a while: somebody may have opened the app again meanwhile.
   !insertmacro QuitRunningApp "Update"
   Call FlushDrive
@@ -1154,6 +1266,15 @@ Section "Install"
   Call KeepWayBack
   Call FlushRegistry
   Call SwapIn
+  ; The app goes last. If something else did, a virus scanner or whoever took the
+  ; new app away meanwhile: the old one can't stay with the new files.
+  ${If} $R6 == 0
+    Pop $0
+    Push $0
+    ${If} $0 != "${EXE}"
+      StrCpy $R6 1
+    ${EndIf}
+  ${EndIf}
   ${If} $R6 != 0
     Call SwapBack
     ${If} $R6 == 0
@@ -1168,6 +1289,8 @@ Section "Install"
     IntOp $R8 $R8 - 1
   ${Loop}
   Call FlushDrive
+  ; What's installed from here on, also when the steps below don't get to run.
+  WriteRegStr HKLM "${UNINSTALL_KEY}" "DisplayVersion" "${DISPLAY_VERSION}"
   RMDir "$INSTDIR\new"
   Call DropWayBack
   ; Everything in the folder gets its owner below, and nobody else can open
@@ -1185,9 +1308,7 @@ Section "Install"
     nsExec::Exec '"$SYSDIR\icacls.exe" "$INSTDIR" /L /setowner *S-1-5-32-544 /T'
     Pop $0
     ${If} $0 != 0
-      !insertmacro Progress "error ${INSTALL_FOLDER_ERROR}"
-      SetErrorLevel 2
-      Quit
+      !insertmacro StopSetup "${INSTALL_FOLDER_ERROR}" "couldn't lock the folder"
     ${EndIf}
   ${EndIf}
 
@@ -1263,9 +1384,11 @@ Section "Install"
   ; add a key of its own that only it and administrators can delete
   ; (desktop/app/src/win/update_off.rs). Run from this folder, which only
   ; administrators can change. Without it the task installs nothing and
-  ; updates ask for an administrator.
-  nsExec::Exec '"$INSTDIR\${EXE}" --set-up-update-choices'
+  ; updates ask for an administrator. Not waited for without end: security
+  ; software may hold a new program up.
+  nsExec::Exec /TIMEOUT=120000 '"$INSTDIR\${EXE}" --set-up-update-choices'
   updates_done:
+  Call DropOldUpdater
 
   !insertmacro Progress "step shortcuts"
   CreateShortCut "$SMPROGRAMS\${DISPLAY}.lnk" "$INSTDIR\${EXE}" "" "$INSTDIR\${EXE}" 0 "" "" "Your phone, on your PC"
@@ -1292,10 +1415,11 @@ Section "Install"
   ; Windows allows for an unsigned one only with Developer Mode on. Why it
   ; didn't register goes to sparse-package.log (#84). The update task runs as
   ; SYSTEM, which Windows doesn't allow to register per-user packages; the
-  ; app registers it when reopened after an update.
+  ; app registers it when reopened after an update. So setup goes on after a
+  ; minute: security software can hold PowerShell up without a word (#80).
   Delete "$INSTDIR\sparse-package.log"
   System::Call 'kernel32::SetEnvironmentVariableW(w "NECTARLINK_INSTDIR", w "$INSTDIR")'
-  nsExec::Exec '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$$env:PSModulePath = \"$$PSHOME\Modules\"; if (-not [Security.Principal.WindowsIdentity]::GetCurrent().IsSystem) { try { Add-AppxPackage -Register \"$$env:NECTARLINK_INSTDIR\AppxManifest.xml\" -ExternalLocation $$env:NECTARLINK_INSTDIR -ErrorAction Stop } catch { $$_ | Out-File -Encoding utf8 -LiteralPath \"$$env:NECTARLINK_INSTDIR\sparse-package.log\" } }"'
+  nsExec::Exec /TIMEOUT=60000 '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$$env:PSModulePath = \"$$PSHOME\Modules\"; if (-not [Security.Principal.WindowsIdentity]::GetCurrent().IsSystem) { try { Add-AppxPackage -Register \"$$env:NECTARLINK_INSTDIR\AppxManifest.xml\" -ExternalLocation $$env:NECTARLINK_INSTDIR -ErrorAction Stop } catch { $$_ | Out-File -Encoding utf8 -LiteralPath \"$$env:NECTARLINK_INSTDIR\sparse-package.log\" } }"'
   ; Registering adds the package's read access and turns the folder's
   ; inheritance back on, which in a chosen folder can let in what the
   ; folder above allows. Keep what it added, inherit nothing.
@@ -1303,9 +1427,7 @@ Section "Install"
     nsExec::Exec '"$SYSDIR\icacls.exe" "$INSTDIR" /L /inheritance:r'
     Pop $0
     ${If} $0 != 0
-      !insertmacro Progress "error ${INSTALL_FOLDER_ERROR}"
-      SetErrorLevel 2
-      Quit
+      !insertmacro StopSetup "${INSTALL_FOLDER_ERROR}" "couldn't lock the folder"
     ${EndIf}
   ${EndIf}
 
@@ -1352,7 +1474,6 @@ Section "Install"
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 
   WriteRegStr HKLM "${UNINSTALL_KEY}" "DisplayName" "${DISPLAY}"
-  WriteRegStr HKLM "${UNINSTALL_KEY}" "DisplayVersion" "${DISPLAY_VERSION}"
   WriteRegStr HKLM "${UNINSTALL_KEY}" "Publisher" "The NectarLink Authors"
   WriteRegStr HKLM "${UNINSTALL_KEY}" "DisplayIcon" "$INSTDIR\${EXE}"
   WriteRegStr HKLM "${UNINSTALL_KEY}" "InstallLocation" "$INSTDIR"
@@ -1433,6 +1554,7 @@ Section "Uninstall"
   ${EndIf}
   Delete "$APPDATA\${APP}\updates\*.exe"
   Delete "$APPDATA\${APP}\updates\*.part"
+  Delete "$APPDATA\${APP}\updates\update.sig.json"
   Delete "$APPDATA\${APP}\update-channel"
   Delete "$APPDATA\${APP}\update-auto"
   Delete "$APPDATA\${APP}\update-feed.json"
@@ -1459,6 +1581,8 @@ Section "Uninstall"
     RMDir /r "$INSTDIR\Assets"
     Delete "$INSTDIR\sparse-package.log"
     Delete "$INSTDIR\update.log"
+    ; The updater of 0.1.8-nightly.10 writes it once more after this setup.
+    Delete "$INSTDIR\update-result.json"
     Delete "$INSTDIR\uninstall.exe"
   ${EndIf}
 

@@ -488,6 +488,7 @@ async fn usb_transport_carries_features_when_wifi_unavailable() {
         no_prompt: false,
         notification_key: None,
         camera: false,
+        monitor: None,
         audio_routes: None,
     };
     with_timeout("start mirror over USB", pc.node.mirror_start(phone_id, options)).await.unwrap();

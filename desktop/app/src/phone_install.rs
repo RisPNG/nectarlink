@@ -33,7 +33,7 @@ use std::{
 
 use sha2::{Digest, Sha256};
 
-use crate::{core_host, platform::http, state::Changes, version};
+use crate::{core_host, platform::http, second_place, state::Changes, version};
 
 /// The phone app's package.
 pub const PACKAGE: &str = "app.nectarlink";
@@ -59,6 +59,8 @@ pub struct Status {
     /// USB is turned off for this copy (`NECTARLINK_NO_ADB`, a development copy).
     pub usb_off: bool,
     pub tools: Tools,
+    /// Phones on a cable are looked for, but this PC has no adb ([`look_for_adb`]).
+    pub adb_missing: bool,
     /// An adb server answers.
     pub server: bool,
     pub phones: Vec<Phone>,
@@ -249,6 +251,24 @@ pub fn watch(on: bool) {
             update(|s| s.latest = Some(file.0));
         }
     });
+}
+
+/// Looks whether this PC has adb, for a page that names it when it's missing. Off the
+/// caller's thread: `PATH` may lead to a slow drive.
+pub fn look_for_adb() {
+    let _ = std::thread::Builder::new().name("adb-look".into()).spawn(|| {
+        let missing = adb_missing(
+            core_host::adb_enabled(),
+            || nectarlink_adb::locate_adb().is_some(),
+            || nectarlink_adb::server_answers(server()),
+        );
+        update(|s| s.adb_missing = missing);
+    });
+}
+
+/// Not when Use USB debugging is off, nor when someone else's adb server answers.
+fn adb_missing(enabled: bool, installed: impl Fn() -> bool, answers: impl Fn() -> bool) -> bool {
+    enabled && !installed() && !answers()
 }
 
 /// One look: the tools, the adb server (started when it isn't running), and the phones.
@@ -518,7 +538,10 @@ pub fn get_tools() {
                 tracing::info!(adb = %adb.display(), "downloaded Android's USB tools");
                 nectarlink_adb::set_fallback_adb(Some(adb));
                 nectarlink_adb::start_server(server());
-                update(|s| s.tools = Tools::Ready { own: true });
+                update(|s| {
+                    s.tools = Tools::Ready { own: true };
+                    s.adb_missing = false;
+                });
             }
             Err(e) => {
                 tracing::warn!(error = %e, "can't get Android's USB tools");
@@ -542,7 +565,7 @@ fn fetch_tools() -> Result<PathBuf, String> {
     let zip = cache.join(&archive.file);
     let total = archive.size;
     let mut last = Instant::now();
-    http::download(&format!("{DOWNLOADS}{}", archive.file), &zip, MAX_TOOLS, |done, _| {
+    http::download(&format!("{DOWNLOADS}{}", archive.file), &zip, MAX_TOOLS, &|| true, |done, _| {
         if last.elapsed() > Duration::from_millis(120) || done == total {
             last = Instant::now();
             update(|s| s.tools = Tools::Getting { done, total });
@@ -659,7 +682,7 @@ fn crc32(data: &[u8]) -> u32 {
 /// The newest phone app on this PC's update channel: (version, file).
 fn latest_apk() -> Result<(String, crate::feed::FeedFile), String> {
     let channel = crate::updater::channel();
-    let feed = crate::feed::fetch(channel)?.ok_or("no release feed")?;
+    let feed = crate::feed::fetch(channel, &mut Default::default())?.ok_or("no release feed")?;
     // A new PC release can carry forward the last signed APK. Check the feed against the PC and the APK against the phone.
     if too_old(&feed.version, channel, crate::version::CURRENT) {
         return Err(format!("the release feed offers {}, older than this app", feed.version));
@@ -700,18 +723,24 @@ fn phone_app(serial: &str) -> Result<(String, PathBuf), Problem> {
     }
     let total = file.size;
     let mut last = Instant::now();
-    http::download(&file.url, &path, MAX_APK, |done, of| {
+    let wanted = second_place::Wanted {
+        version: &version,
+        name: &file.name,
+        url: &file.url,
+        sha256: &file.sha256,
+        size: file.size,
+    };
+    second_place::download(&wanted, &path, MAX_APK, &|| true, |done, of| {
         if last.elapsed() > Duration::from_millis(120) {
             last = Instant::now();
             let total = if total > 0 { total } else { of };
             update(|s| s.job = Job::Downloading { serial: serial.to_owned(), done, total });
         }
     })
-    .map_err(Problem::Download)?;
-    if sha256_file(&path).ok().as_deref() != Some(file.sha256.as_str()) {
-        let _ = std::fs::remove_file(&path);
-        return Err(Problem::Damaged);
-    }
+    .map_err(|e| match e {
+        second_place::Failed::Damaged => Problem::Damaged,
+        second_place::Failed::Network(e) | second_place::Failed::Disk(e) => Problem::Download(e),
+    })?;
     Ok((version, path))
 }
 
@@ -912,6 +941,14 @@ mod tests {
         assert_eq!(tools_archive(&sneaky, "windows"), None);
     }
 
+    #[test]
+    fn adb_is_missing_only_where_it_is_wanted_and_nothing_answers() {
+        assert!(adb_missing(true, || false, || false));
+        assert!(!adb_missing(true, || true, || false));
+        assert!(!adb_missing(true, || false, || true));
+        assert!(!adb_missing(false, || false, || false));
+    }
+
     /// A zip with one stored and one deflated entry, as platform-tools has.
     fn sample_zip(entries: &[(&str, &[u8], bool)]) -> Vec<u8> {
         let mut zip = Vec::new();
@@ -1031,7 +1068,8 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("nectarlink-pt-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let zip = dir.join(&archive.file);
-        http::download(&format!("{DOWNLOADS}{}", archive.file), &zip, MAX_TOOLS, |_, _| {}).unwrap();
+        http::download(&format!("{DOWNLOADS}{}", archive.file), &zip, MAX_TOOLS, &|| true, |_, _| {})
+            .unwrap();
         let bytes = std::fs::read(&zip).unwrap();
         assert_eq!(sha1_smol::Sha1::from(&bytes).digest().to_string(), archive.sha1);
         let files = unzip(&bytes, wanted_entry).unwrap();

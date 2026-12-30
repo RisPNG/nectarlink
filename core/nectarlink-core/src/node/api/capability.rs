@@ -87,6 +87,7 @@ impl Node {
             self.shared.wake_supervisor_for_reconnect_on(&peer);
         } else {
             self.shared.forget_reconnect_on(&peer);
+            lock(&self.shared.pc_monitors).ended(&peer);
             self.shared.close_handshakes(&peer);
             if let Some(session) = self.shared.session(&peer) {
                 session.close(CLOSE_NORMAL, RECONNECT_OFF);
@@ -306,6 +307,58 @@ impl Node {
         } else {
             self.shared.end_one_time_view(&peer);
         }
+    }
+
+    /// `peer`'s view of this PC's screen ended here without anyone stopping it:
+    /// what was allowed for it once is over. After a lost connection a monitor
+    /// may still come back ([`MirrorStart::monitor`](crate::MirrorStart)).
+    pub fn pc_view_over(&self, peer: DeviceId) {
+        if !self.shared.monitor_is_lost(&peer) {
+            self.shared.end_one_time_view(&peer);
+        }
+    }
+
+    /// Whether `peer`, allowed once to use this PC's screen as a monitor, lost its
+    /// connection and could still come back to it without a question.
+    pub fn monitor_is_lost(&self, peer: DeviceId) -> bool {
+        self.shared.monitor_is_lost(&peer)
+    }
+
+    /// This PC's user stopped `peer`'s view of its screen. What it was allowed once
+    /// is over, and with the connection gone too, its monitor doesn't come back by
+    /// itself until someone there asks for it.
+    pub fn pc_view_stopped(&self, peer: DeviceId) {
+        self.shared.stop_view_for_good(&peer);
+    }
+
+    /// This PC's user stopped sharing: no other PC comes back by itself after that, wherever
+    /// it is now: at this screen, waiting for it, or not even connected.
+    pub fn pc_views_stopped(&self) {
+        match self.shared.store.list_peers() {
+            Ok(peers) => {
+                for peer in peers.iter().filter(|p| self.shared.is_desktop(&p.id)) {
+                    self.shared.stop_view_for_good(&peer.id);
+                }
+            }
+            Err(e) => tracing::warn!(error = %e, "can't tell which PCs may not come back"),
+        }
+    }
+
+    /// Whether that holds for `peer` now: until someone there asks.
+    pub fn pc_view_is_stopped(&self, peer: DeviceId) -> bool {
+        self.shared.monitor_was_stopped(&peer)
+    }
+
+    /// Another device sees this PC's screen now, which `peer` used as a monitor. To what
+    /// it was allowed once that's as a lost connection: it may come back for a moment.
+    pub fn pc_view_taken(&self, peer: DeviceId) {
+        self.shared.lose_one_time_view(&peer, true);
+    }
+
+    /// This PC slept: whoever said "Allow once" may be gone. Call before
+    /// [`Self::network_changed`], which finds the connections that didn't last.
+    pub fn slept(&self) {
+        lock(&self.shared.pc_monitors).slept();
     }
 
     /// Lets another PC use this PC's mouse and keyboard while it views its

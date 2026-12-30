@@ -309,6 +309,10 @@ pub fn delete_threads(device: DeviceId, ids: Vec<String>, on_phone: bool) {
         for (id, _) in dates.iter().filter(|(id, _)| id.starts_with("chat:")) {
             node.delete_chat_thread(device, id);
         }
+        // Not listed because these had its texts: with them gone it would be.
+        for chat in chats_of(&node, device, &ids) {
+            node.delete_chat_thread(device, &chat);
+        }
     }
     messages_local::update(device, |l| {
         for (id, date) in &dates {
@@ -337,22 +341,14 @@ pub fn delete_threads(device: DeviceId, ids: Vec<String>, on_phone: bool) {
 /// Why the phone didn't delete, in words for the user. What was deleted here stays deleted.
 pub fn delete_problem(error: &Error) -> String {
     match error {
-        Error::Offline | Error::NotPaired | Error::Timeout | Error::Network(_) => tr!(
-            "Messages",
-            "Couldn't delete on the phone: it isn't connected. It was removed from this PC only."
-        ),
-        Error::Denied => tr!(
-            "Messages",
-            "Couldn't delete on the phone: messages are turned off for this PC there. It was removed from this PC only."
-        ),
-        Error::Unsupported => tr!(
-            "Messages",
-            "Couldn't delete on the phone: it doesn't delete texts for this PC. It was removed from this PC only."
-        ),
-        _ => tr!(
-            "Messages",
-            "Couldn't delete on the phone: its messages refused the change (some phones don't allow it). It was removed from this PC only."
-        ),
+        Error::Offline | Error::NotPaired | Error::Timeout | Error::Network(_) => {
+            tr!("Messages", "Deleted on this PC only. The phone isn't connected.")
+        }
+        Error::Denied => {
+            tr!("Messages", "Deleted on this PC only. Messages are off for this PC on the phone.")
+        }
+        Error::Unsupported => tr!("Messages", "Deleted on this PC only. The phone doesn't allow it."),
+        _ => tr!("Messages", "Deleted on this PC only. The phone refused."),
     }
 }
 
@@ -488,14 +484,11 @@ fn send_problem(error: &Error, group: bool) -> String {
         // Only a phone with `sms.group` is asked for a group text (#720).
         Error::Unsupported if group => tr!("Messages", "To text a group, update NectarLink on the phone."),
         Error::Denied => tr!("Messages", "Messages are turned off for this phone."),
-        Error::Unsupported => tr!(
-            "Messages",
-            "The phone doesn't send texts for this PC. Allow it in the NectarLink app on the phone."
-        ),
+        Error::Unsupported => tr!("Messages", "Allow texts for this PC in NectarLink on the phone."),
         Error::Timeout => no_answer(),
         Error::Offline | Error::NotPaired => tr!("Messages", "The phone isn't connected."),
         Error::TooLarge => {
-            tr!("Messages", "That attachment or message is too large (MMS supports up to 900 KB).")
+            tr!("Messages", "Too large to send. The limit is 900 KB.")
         }
         _ => tr!("Messages", "The phone couldn't send it."),
     }
@@ -544,7 +537,7 @@ pub fn send(device: DeviceId, thread: String, body: String) -> bool {
 fn not_loaded() -> bool {
     crate::bridge::app::show_message(tr!(
         "Messages",
-        "The text wasn't sent: this conversation isn't loaded yet. Try again in a moment."
+        "Not sent. The conversation is still loading. Try again in a moment."
     ));
     false
 }
@@ -587,18 +580,21 @@ fn send_chat_reply(device: DeviceId, thread_id: String, body: String) -> bool {
             s.sending = false;
             // Only for the phone still shown; and a reply that failed stays,
             // marked "Not sent", rather than vanish or say "Sending…" forever.
+            // Also while another phone is shown: its chat has it once it's open again.
+            if result.is_err() {
+                // The chat's own messages say, once they come.
+                if matches!(result, Err(Error::Timeout)) {
+                    s.unsure_replies.insert(local_id);
+                }
+                s.failed_replies.push(reply.clone());
+            }
             if s.device == Some(device) {
                 s.chat_threads = refreshed_threads;
                 if result.is_err() {
                     let open = s.thread.as_deref() == Some(&thread_id);
                     if open && !s.chat_messages.iter().any(|m| m.id == local_id) {
-                        s.chat_messages.push(reply.clone());
+                        s.chat_messages.push(reply);
                     }
-                    // The chat's own messages say, once they come.
-                    if matches!(result, Err(Error::Timeout)) {
-                        s.unsure_replies.insert(local_id);
-                    }
-                    s.failed_replies.push(reply);
                 }
                 if result.is_ok() && s.thread.as_deref() == Some(&thread_id) {
                     set_chat_messages(s, &thread_id, refreshed_messages);
@@ -635,6 +631,13 @@ fn send_text(device: DeviceId, thread: Option<String>, to: Vec<String>, name: St
     let local_id = format!("local:{now}:{seq}");
     if state(|s| !s.shows(device, thread.as_deref())) {
         return not_loaded();
+    }
+    if state(State::lost_kept_sim) {
+        crate::bridge::app::show_message(tr!(
+            "Messages",
+            "Not sent. The SIM this was for isn't in the phone any more. Send again to use another."
+        ));
+        return false;
     }
     let Some((attachments, mut unsent, sim, started)) = state(|s| {
         // Again, under the lock that sends it.
@@ -721,6 +724,9 @@ fn send_text(device: DeviceId, thread: Option<String>, to: Vec<String>, name: St
         } else {
             node.send_sms_on(device, to.clone(), body, attachments, sim).await
         };
+        if result.is_ok() {
+            drop_sent_again(&unsent);
+        }
         // The phone may have sent it: its own list says, once it can be read.
         let unsure = matches!(result, Err(Error::Timeout));
         if unsure {
@@ -866,6 +872,25 @@ pub(super) fn keep(text: Kept) {
     kept(|all| all.push(Kept { id: next_id(), ..text }));
 }
 
+impl Kept {
+    /// Whether this is what was `sent` now: the same words and picture to the same people.
+    fn is_same_as(&self, sent: &Kept) -> bool {
+        let to = |k: &Kept| k.to.split(", ").map(String::from).collect::<Vec<_>>();
+        let picture = |k: &Kept| k.attachment.as_ref().map(|a| a.data.clone()).unwrap_or_default();
+        self.device == sent.device
+            && self.body.trim() == sent.body.trim()
+            && same_people(&to(self), &to(sent))
+            && picture(self) == picture(sent)
+    }
+}
+
+/// `sent` went out: what failed before with the same words to the same people is dealt with,
+/// and isn't offered again. Its bubble stays, and so does a draft.
+pub(super) fn drop_sent_again(sent: &Kept) {
+    state(|s| s.unsent.retain(|(_, failed)| !failed.is_same_as(sent)));
+    kept(|all| all.retain(|k| k.kind == KeptKind::Draft || !k.is_same_as(sent)));
+}
+
 pub(super) fn forget_kept(device: DeviceId) {
     kept(|all| all.retain(|k| k.device != device));
 }
@@ -923,7 +948,8 @@ pub fn keep_draft(device: DeviceId, to: String, name: String, body: String) {
         if !s.shows(device, None) {
             return (None, None);
         }
-        let sim = s.sim();
+        // Its own also when that's gone: the user hears of it before it's sent.
+        let sim = s.kept_sim().cloned().or_else(|| s.sim());
         s.end_kept_sim();
         (s.staged_attachment.take().filter(|a| a.pending.is_none() && a.error.is_empty()), sim)
     });

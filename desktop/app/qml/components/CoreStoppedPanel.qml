@@ -32,8 +32,8 @@ Column {
         wrapMode: Text.WordWrap
         role: "body"
         text: panel.outOfResources
-              ? qsTr("Windows ran out of system resources, and the connection to your phones stopped.")
-              : qsTr("The connection to your phones stopped and can't start again by itself.")
+              ? qsTr("Windows ran out of system resources, so your phones aren't connected.")
+              : qsTr("Your phones aren't connected.")
     }
     Txt {
         width: parent.width
@@ -41,11 +41,8 @@ Column {
         wrapMode: Text.WordWrap
         role: "body"
         muted: true
-        text: panel.reopening
-              ? qsTr("Your settings are saved. Your phones reconnect on their own.")
-              : panel.outOfResources
-              ? qsTr("Reopen NectarLink, and your phones reconnect on their own. If it keeps happening, restart the PC.")
-              : qsTr("Reopen NectarLink, and your phones reconnect on their own.")
+        visible: panel.outOfResources && !panel.reopening
+        text: qsTr("If it keeps happening, restart the PC.")
     }
     Spinner {
         anchors.horizontalCenter: parent.horizontalCenter

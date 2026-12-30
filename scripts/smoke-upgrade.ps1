@@ -33,8 +33,10 @@ trap {
     exit 1
 }
 
+# It goes on after one that fails: a build takes most of an hour, so one run shows them all.
+$failed = [Collections.Generic.List[string]]::new()
 function Check($what, [bool]$ok) {
-    if (-not $ok) { throw "FAILED: $what" }
+    if (-not $ok) { Write-Host "::error::FAILED: $what"; $failed.Add($what); return }
     Write-Host "ok: $what"
 }
 
@@ -251,6 +253,46 @@ $identity = Join-Path $data 'identity.key'
 Check "$oldVersion made its data" (Test-Path $identity)
 $identityHash = (Get-FileHash $identity -Algorithm SHA256).Hash
 
+Write-Host "Updating to $newVersion without room for it"
+# Setup unpacks itself in the folder for temporary files, and looks for room there first.
+$disk = Join-Path $work 'small-temp.vhdx'
+$letter = 'Q', 'R', 'S', 'T' | Where-Object { !(Test-Path "${_}:\") } | Select-Object -First 1
+function Invoke-DiskPart([string[]]$commands) {
+    Set-Content (Join-Path $work 'diskpart.txt') $commands
+    $said = diskpart.exe /s (Join-Path $work 'diskpart.txt')
+    if ($LASTEXITCODE) { throw "diskpart: $said" }
+}
+$autoFile = Join-Path $env:ProgramData 'Nectarlink\update-auto'
+function AutoUpdates { if (Test-Path $autoFile) { [IO.File]::ReadAllText($autoFile) } else { '' } }
+function AutoUpdatesHeld { $null -ne (Get-ItemProperty 'HKLM:\Software\Nectarlink').PSObject.Properties['AutoUpdatesHeld'] }
+function UpdateWithoutRoom {
+    $log = Join-Path $work 'no-room.progress'
+    Set-Content $log 'nectarlink progress'
+    $update = Start-Process $Setup -ArgumentList "/S /PROGRESS=$log" -Wait -PassThru
+    Check 'setup says that it needs more room' ($update.ExitCode -eq 2 -and (Select-String -Path $log -Pattern '^error NectarLink needs' -Quiet))
+}
+Invoke-DiskPart "create vdisk file=`"$disk`" maximum=100 type=expandable", "select vdisk file=`"$disk`"", 'attach vdisk',
+    'create partition primary', 'format fs=ntfs quick', "assign letter=$letter"
+$temp = $env:TEMP, $env:TMP
+try {
+    $env:TEMP = $env:TMP = "${letter}:\"
+    # Automatic updates somebody turned off themselves are none of setup's business.
+    [IO.File]::WriteAllText($autoFile, 'off')
+    UpdateWithoutRoom
+    Check 'an "off" from before stays the user''s own' ((AutoUpdates) -ceq 'off' -and -not (AutoUpdatesHeld))
+    Remove-Item $autoFile
+    UpdateWithoutRoom
+} finally {
+    $env:TEMP, $env:TMP = $temp
+    Invoke-DiskPart "select vdisk file=`"$disk`"", 'detach vdisk'
+}
+# 0.1.7 and older would close and open again for it every minute.
+if ([version]($oldVersion -replace '-.*') -lt [version]'0.1.8') {
+    Check "$oldVersion doesn't try again by itself" ((AutoUpdates) -ceq "off`r`n" -and (AutoUpdatesHeld))
+} else {
+    Check "$oldVersion goes on by itself" ((AutoUpdates) -eq '' -and -not (AutoUpdatesHeld))
+}
+
 Write-Host "Updating to $newVersion while a file is in use"
 $heldLog = Join-Path $work 'held.progress'
 # Setup only adds to a file that starts like this, as its window makes it.
@@ -269,7 +311,24 @@ function UpdateLeftovers {
 }
 $before = InstalledFiles
 $held = [IO.File]::Open((Join-Path $dir 'Qt6Core.dll'), 'Open', 'Read', 'Read')
-try { $update = Start-Process $Setup -ArgumentList "/S /PROGRESS=$heldLog" -Wait -PassThru } finally { $held.Dispose() }
+try {
+    $update = Start-Process $Setup -ArgumentList "/S /PROGRESS=$heldLog" -PassThru
+    $null = $update.Handle
+    # It waits for that file for a while, in the middle of the swap.
+    $finishTask = ''
+    while (-not $update.HasExited -and -not $finishTask) {
+        $finishTask = (schtasks.exe /Query /TN 'Nectarlink Finish Update' /XML 2>$null) -join ' '
+    }
+    $awake = (powercfg.exe /requests) -join ' '
+    $update.WaitForExit()
+} finally { $held.Dispose() }
+Check 'were setup ended there, a task would finish the update, soon and until it could' (
+    $finishTask -match '<BootTrigger' -and $finishTask -match '<LogonTrigger' -and
+    # Windows writes them down in an order of its own.
+    $finishTask -match '<RegistrationTrigger>.*<Interval>PT5M</Interval>.*</RegistrationTrigger>' -and
+    $finishTask -match '<RegistrationTrigger>.*<Delay>PT5M</Delay>.*</RegistrationTrigger>')
+if ($awake -notmatch [regex]::Escape((Split-Path $Setup -Leaf))) { Write-Host "powercfg says: $awake" }
+Check "the PC doesn't go to sleep while setup works" ($awake -match [regex]::Escape((Split-Path $Setup -Leaf)))
 Check "setup says it couldn't" ($update.ExitCode -eq 2 -and (Select-String -Path $heldLog -Pattern '^error Some of' -Quiet) -and
     -not (Select-String -Path $heldLog -Pattern '^done' -Quiet))
 Check "$oldVersion is still the version recorded" ((DisplayVersion) -eq $oldVersion)
@@ -282,7 +341,10 @@ Check "every file of the old version is as it was$(if ($changed) { ": $($changed
 $left = UpdateLeftovers
 Check "nothing of the update is left$(if ($left) { " ($($left -join ', '))" })" ($left.Count -eq 0)
 Check 'the log says why' ((Get-Content (Join-Path $dir 'update.log') -Tail 1) -eq 'setup stopped: some files were in use')
+Check 'with room again, and for another reason, updates may install by themselves' ((AutoUpdates) -eq '' -and -not (AutoUpdatesHeld))
 
+# The user's own choice stays through the update.
+[IO.File]::WriteAllText($autoFile, 'off')
 Write-Host "Updating to $newVersion"
 $update = Start-Process $Setup -ArgumentList '/S' -Wait -PassThru
 Check 'setup finished' ($update.ExitCode -eq 0)
@@ -291,10 +353,17 @@ $scheduler = New-Object -ComObject Schedule.Service
 $scheduler.Connect()
 $task = try { $scheduler.GetFolder('\').GetTask('Nectarlink Update') } catch { $null }
 Check "the update task is there after the update" ($null -ne $task -and $task.Definition.Actions.Item(1).Path.Trim('"') -eq $exe)
+Check 'automatic updates the user turned off stay off' ((AutoUpdates) -ceq 'off')
+Remove-Item $autoFile
 Check 'the log says it finished' ((Get-Content (Join-Path $dir 'update.log') -Tail 1) -eq 'setup finished')
 # The camera service may keep a DLL set aside until the next restart.
 $left = @(UpdateLeftovers | Where-Object { $_ -notlike '*.dll.*.old' })
 Check "nothing of the update is left$(if ($left) { " ($($left -join ', '))" })" ($left.Count -eq 0)
+# 0.1.8-nightly.10 had an updater of its own, with a task that could put an older version back.
+$left = @(Get-ChildItem -LiteralPath $dir -Force | Where-Object Name -in 'updater', 'previous', 'previous.added', 'files.txt', 'update-result.json' | ForEach-Object Name) +
+    @(Get-ScheduledTask -TaskName 'Nectarlink Watch Update' -ErrorAction SilentlyContinue | ForEach-Object TaskName) +
+    @((Get-ItemProperty 'HKLM:\Software\Nectarlink').PSObject.Properties.Name | Where-Object { $_ -in 'Updater', 'UpdaterLevel', 'Previous', 'PutInPlace', 'OldestOk', 'UpdatingTo' })
+Check "nor of an updater the old version had$(if ($left) { " ($($left -join ', '))" })" ($left.Count -eq 0)
 
 # Cut off by a shutdown while the files were swapped: some are in place, one
 # has gone and its new one isn't there yet, one hasn't been touched.
@@ -330,6 +399,40 @@ CutOff
 $update = Start-Process $Setup -ArgumentList '/S' -Wait -PassThru
 Check 'setup runs again after that' ($update.ExitCode -eq 0)
 CheckWhole 'setup finishes it too'
+
+# Cut off once every file is in its place: that version is the one recorded.
+Set-ItemProperty $uninstallKey -Name DisplayVersion -Value '0.0.1'
+Set-ItemProperty 'HKLM:\Software\Nectarlink' -Name Updating -Value 1 -Type DWord
+Copy-Item (Join-Path $PSScriptRoot '..\desktop\installer\finish-update.cmd') $finish
+Start-Process cmd.exe -ArgumentList "/d /s /c `"`"$finish`" 7 $newVersion`"" -Wait -WindowStyle Hidden
+Check "the task records $newVersion" ((DisplayVersion) -eq $newVersion)
+CheckWhole 'with nothing left to put in its place'
+Set-ItemProperty $uninstallKey -Name DisplayVersion -Value '0.0.1'
+$cutLog = Join-Path $work 'cut.progress'
+Set-Content $cutLog 'nectarlink progress'
+$update = Start-Process $Setup -ArgumentList "/S /PROGRESS=$cutLog" -PassThru
+$null = $update.Handle
+while (-not $update.HasExited -and -not (Select-String -Path $cutLog -Pattern '^step firewall' -Quiet)) { Start-Sleep -Milliseconds 50 }
+Check 'setup is ended before its last steps' (-not $update.HasExited)
+$update.Kill()
+$update.WaitForExit()
+Check "$newVersion is the version recorded all the same" ((DisplayVersion) -eq $newVersion)
+$update = Start-Process $Setup -ArgumentList '/S' -Wait -PassThru
+Check 'setup runs again after that too' ($update.ExitCode -eq 0)
+CheckWhole 'and leaves a whole version'
+
+# A virus scanner takes the new app away once it's unpacked: the old one mustn't stay with the
+# new version's other files.
+$newApp = Join-Path $dir 'new\nectarlink-desktop.exe'
+$swaps = Join-Path $dir 'update.busy'
+$update = Start-Process $Setup -ArgumentList '/S' -PassThru
+$null = $update.Handle
+while (-not $update.HasExited -and -not [IO.File]::Exists($swaps)) { }
+[IO.File]::Delete($newApp)
+$update.WaitForExit()
+Check 'setup stops when its new app is taken away' ($update.ExitCode -eq 2)
+Check 'and says so' ((Get-Content (Join-Path $dir 'update.log') -Tail 1) -eq 'setup stopped: some files were in use')
+CheckWhole 'the version that was there is whole'
 
 # Windows' camera service can hold the webcam DLL open; the update must still
 # put the new one in place rather than skip it.
@@ -373,7 +476,7 @@ Check 'the copy quit' ($app.WaitForExit(1000))
 Check "it wasn't ended ($($app.ExitCode))" ($app.ExitCode -eq 0)
 Check "the update kept this PC's identity" ((Get-FileHash $identity -Algorithm SHA256).Hash -eq $identityHash)
 Check 'the update kept the chosen folder' ((Get-Content $settings -Raw | ConvertFrom-Json).receivedFolder -eq $received)
-Write-Host "PASS: $case"
+if (-not $failed.Count) { Write-Host "PASS: $case" }
 
 $case = 'Silent uninstall'
 Write-Host "Uninstalling"
@@ -406,6 +509,7 @@ Check 'removal finished without errors' ((Get-Content $progressFile) -contains '
 if ($FolderMatrix) {
     Check 'startup and Send to entries are gone' (-not (Get-ItemProperty $run).Nectarlink -and -not (Test-Path $sendTo))
 }
+if ($failed.Count) { throw "$($failed.Count) failed: $($failed -join '; ')" }
 Write-Host "PASS: $case"
 if ($FolderMatrix) {
     $case = 'Custom folders'

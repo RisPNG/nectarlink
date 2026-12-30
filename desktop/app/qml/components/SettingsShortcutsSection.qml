@@ -9,7 +9,7 @@ SettingsSection {
     required property Item page
     required property SettingsLogic settingsLogic
 
-    // Only Windows moves its mouse to a phone beside it so far.
+    // Only Windows has these: macOS has no global shortcuts yet.
     readonly property bool besidePhone: Qt.platform.os === "windows"
 
     // The shortcuts in use other than `setting`'s, with what each does.
@@ -49,7 +49,7 @@ SettingsSection {
                     readonly property bool platformExcluded: !page.onMac
                     visible: !platformExcluded
                     width: parent.width
-                    title: qsTranslate("SettingsPage", "Global shortcuts are unavailable on macOS.")
+                    title: qsTranslate("SettingsPage", "No global shortcuts on macOS yet.")
                 }
 
                 DesktopShortcutRows {
@@ -212,7 +212,7 @@ SettingsSection {
                     iconPath: StrokeIcons.lock
                     title: qsTranslate("SettingsPage", "Type latest code")
                     description: supported
-                        ? qsTranslate("SettingsPage", "Types the newest one-time code from the last 2 minutes into the field you're in. The clipboard isn't used.")
+                        ? qsTranslate("SettingsPage", "Types the newest one-time code from the last 2 minutes where you're typing. The clipboard isn't used.")
                         : qsTranslate("SettingsPage", "Typing a code with a shortcut works on Windows for now.")
                     opacity: supported ? 1.0 : 0.5
                     reason: typeOtpHotkey.visible ? typeOtpHotkey.problem : ""
@@ -265,7 +265,7 @@ SettingsSection {
                     width: parent.width
                     iconPath: StrokeIcons.settingsPointer
                     title: qsTranslate("SettingsPage", "Mouse to the phone and back")
-                    description: qsTranslate("SettingsPage", "Goes straight to the phone beside this PC, without the screen edge.")
+                    description: qsTranslate("SettingsPage", "Goes straight to the device it was on last, without the screen edge.")
                     setting: "besideSwitchHotkey"
                     label: qsTranslate("SettingsPage", "Mouse to the phone and back shortcut")
                     others: shortcuts.except("besideSwitchHotkey")
@@ -277,7 +277,7 @@ SettingsSection {
                     width: parent.width
                     iconPath: StrokeIcons.desktop
                     title: qsTranslate("SettingsPage", "Beside this PC: left")
-                    description: qsTranslate("SettingsPage", "Turns the left edge on or off.")
+                    description: qsTranslate("SettingsPage", "Turns the devices on the left on or off.")
                     setting: "besideLeftHotkey"
                     label: qsTranslate("SettingsPage", "Beside this PC: left shortcut")
                     others: shortcuts.except("besideLeftHotkey")
@@ -288,7 +288,7 @@ SettingsSection {
                     width: parent.width
                     subRow: true
                     title: qsTranslate("SettingsPage", "Beside this PC: right")
-                    description: qsTranslate("SettingsPage", "Turns the right edge on or off.")
+                    description: qsTranslate("SettingsPage", "Turns the devices on the right on or off.")
                     setting: "besideRightHotkey"
                     label: qsTranslate("SettingsPage", "Beside this PC: right shortcut")
                     others: shortcuts.except("besideRightHotkey")
@@ -299,7 +299,7 @@ SettingsSection {
                     width: parent.width
                     subRow: true
                     title: qsTranslate("SettingsPage", "Beside this PC: top")
-                    description: qsTranslate("SettingsPage", "Turns the top edge on or off.")
+                    description: qsTranslate("SettingsPage", "Turns the devices at the top on or off.")
                     setting: "besideTopHotkey"
                     label: qsTranslate("SettingsPage", "Beside this PC: top shortcut")
                     others: shortcuts.except("besideTopHotkey")
@@ -315,7 +315,7 @@ SettingsSection {
                     id: rulesRow
                     width: parent.width
                     iconPath: Icons.bolt
-                    title: qsTranslate("SettingsPage", "Trigger-action rules")
+                    title: qsTranslate("SettingsPage", "Automations")
                     description: qsTranslate("SettingsPage", "Run actions when your phone connects, disconnects, moves away, or rings.")
                     Flow {
                         objectName: "ruleButtons"
@@ -373,7 +373,7 @@ SettingsSection {
                                 : page.active && autoRuleDelegate.rule.actionKind === "lock_pc"
                                 && (autoRuleDelegate.rule.trigger === "phone_moved_away" || autoRuleDelegate.rule.trigger === "phone_walked_away")
                                 && !Preferences.canTellIfUsed()
-                                ? qsTranslate("SettingsPage", "This desktop environment doesn't report whether someone is using the PC, so this rule can't lock it. Use Lock PC on disconnect instead.") : ""
+                                ? qsTranslate("SettingsPage", "This desktop doesn't tell whether someone is at the PC, so this rule can't lock it. Use Lock PC on disconnect.") : ""
                             Row {
                                 spacing: 8
                                 Button {

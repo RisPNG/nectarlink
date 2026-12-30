@@ -416,6 +416,14 @@
             </intent-filter>
         </service>
 
+        <!-- The question for an app in a window on a PC. -->
+        <activity
+            android:name=".mirror.AppWindowRequests$AppWindowAskActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Nectarlink.Overlay" />
+
         <!-- Shows Android's screen capture prompt for a PC's request. -->
         <activity
             android:name=".mirror.MirrorConsentActivity"
@@ -511,7 +519,10 @@
             android:name=".mirror.AppWindows$CloseReceiver"
             android:exported="false" />
         <receiver
-            android:name=".mirror.AppWindowRequests$OpenReceiver"
+            android:name=".mirror.AppWindowRequests$NotNowReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".mirror.MirrorRequests$NotNowReceiver"
             android:exported="false" />
         <receiver
             android:name=".mirror.TypingNotice$StopReceiver"
@@ -537,10 +548,10 @@
             android:theme="@style/Theme.Nectarlink.Overlay" />
 
         <!-- Saves a Wi-Fi network a PC shares, in Android's own window (#1781). Turning the
-             phone mustn't start it again: the offer is good for one answer. -->
+             phone, dark mode or a controller mustn't start it again: the offer is good for one answer. -->
         <activity
             android:name=".wifi.WifiSaveActivity"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|touchscreen|uiMode|density|fontScale|locale|layoutDirection"
             android:excludeFromRecents="true"
             android:exported="false"
             android:taskAffinity=""

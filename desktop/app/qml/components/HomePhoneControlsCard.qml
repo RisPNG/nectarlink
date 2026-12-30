@@ -374,8 +374,11 @@ HomeCardFrame {
                 variant: "outline"
                 size: "sm"
                 iconPath: Icons.speaker
-                text: page.callOutput.title
-                onClicked: page.callOutput.openForCalls()
+                text: qsTranslate("SettingsPage", "Speaker for calls")
+                onClicked: {
+                    PhoneCall.refreshCallSpeakers()
+                    page.callSpeaker.open()
+                }
             }
 
             Item {

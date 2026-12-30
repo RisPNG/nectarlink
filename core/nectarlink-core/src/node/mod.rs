@@ -245,6 +245,8 @@ struct Supervisor {
     /// ([`Shared::wake_supervisor_for_reconnect_on`]): the wait for a redial
     /// ends at once and the backoff starts over.
     reconnect_on: Arc<std::sync::atomic::AtomicBool>,
+    /// Set when that Reconnect came with a pairing ([`DialSignals::by_pairing`]).
+    by_pairing: Arc<std::sync::atomic::AtomicBool>,
     cancel: CancellationToken,
 }
 
@@ -291,7 +293,7 @@ pub(crate) struct Shared {
     mdns_retried: Mutex<std::collections::HashSet<DeviceId>>,
     /// This device's addresses as the last network change found them, to
     /// tell a change that only brought an interface up from one that took
-    /// something away. `None` until the first change.
+    /// something away. At first as they were at the start.
     networks_seen: Mutex<Option<Arc<[netdev::ipnet::IpNet]>>>,
     /// Each paired device's LocalSend fingerprint, from its hello: the
     /// LocalSend nearby list leaves those devices out.
@@ -412,6 +414,9 @@ pub(crate) struct Shared {
     pub(crate) mirror_sends: Mutex<HashMap<DeviceId, Vec<crate::mirror::OpenSend>>>,
     /// Peers granted one-time reverse-mirror consent for the current session.
     pub(crate) pc_mirror_sessions: Mutex<std::collections::HashSet<DeviceId>>,
+    /// The PCs that use this one's screen as a monitor, and the ones that lost the
+    /// connection to it.
+    pub(crate) pc_monitors: Arc<Mutex<crate::mirror::MonitorViews>>,
     /// PCs allowed to use this PC's mouse and keyboard while they view its
     /// screen this once ([`Node::set_pc_control_session_allowed`]).
     pub(crate) pc_control_sessions: Mutex<std::collections::HashSet<DeviceId>>,
@@ -423,6 +428,8 @@ pub(crate) struct Shared {
     /// Phones whose view of this PC (session 0) is its webcam, not its screen,
     /// so stopping or revoking one leaves the other alone.
     pub(crate) pc_camera_views: Mutex<std::collections::HashSet<DeviceId>>,
+    /// Whose mouse is on this device (`pointer.*`).
+    pub(crate) pointer_guest: crate::pointer::Guest,
     /// Play on phone offers this PC made, by phone: the player and when.
     pub(crate) watch_offers: Mutex<HashMap<DeviceId, crate::media::WatchOffer>>,
     /// Stop signals for phone webcam streams arriving here, by phone.

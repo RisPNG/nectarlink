@@ -246,6 +246,58 @@ async fn pointer_leave_completes_before_following_pointer_enter() {
     );
 }
 
+/// A PC whose app restarts dials again before the other one sees its old session go. Its
+/// mouse, which was over there, has left: it doesn't keep others out, and one that comes in
+/// over the new session comes after it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_replaced_session_takes_its_mouse_along() {
+    use nectarlink_core::PointerEdge;
+    // Only a dial from the lower ID replaces a session whichever side dialed it.
+    let (mut sender, mut mac) = loop {
+        let sender = device_with("Windows", DeviceKind::Desktop, &[nectarlink_core::MIRROR_VIEW]).await;
+        let mac = device_with(
+            "Mac",
+            DeviceKind::Laptop,
+            &[nectarlink_core::MIRROR_VIEW, nectarlink_core::MIRROR_POINTER],
+        )
+        .await;
+        if sender.node.device_id() < mac.node.device_id() {
+            break (sender, mac);
+        }
+        sender.node.shutdown().await;
+        mac.node.shutdown().await;
+    };
+    pair_qr(&mut sender, &mut mac).await;
+    let (sender_id, mac_id) = (sender.node.device_id(), mac.node.device_id());
+    mac.node.set_device_toggle(sender_id, "remote_input", true).unwrap();
+    sender.node.pointer_enter(mac_id, PointerEdge::Left, 0.5).await.unwrap();
+    let first = mac.node.session_epoch(&sender_id).expect("connected");
+    mac.platform.pointer_leave_delay_ms.store(300, std::sync::atomic::Ordering::Relaxed);
+
+    // The old app is gone without a word, and never dials again.
+    let old_gone = sender.node.hold_at("supervisor.session_ended");
+    let TestDevice { node: old_sender, dir, .. } = sender;
+    let sender = start_in(dir, "Windows", DeviceKind::Desktop).await;
+    eventually("the new session replaced the old one", || {
+        mac.node.session_epoch(&sender_id).is_some_and(|now| now != first)
+    })
+    .await;
+    let deadline = tokio::time::Instant::now() + WAIT;
+    while let Err(e) = sender.node.pointer_enter(mac_id, PointerEdge::Left, 0.25).await {
+        assert!(tokio::time::Instant::now() < deadline, "the mouse didn't go over: {e}");
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    assert_eq!(
+        *mac.platform.mirror_asks.lock().unwrap(),
+        vec!["pointer in Left 0.5", "pointer out", "pointer in Left 0.25"]
+    );
+
+    old_sender.shutdown().await;
+    old_gone.release();
+    sender.node.shutdown().await;
+    mac.node.shutdown().await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn slow_pointer_where_does_not_block_pointer_moves() {
     use nectarlink_core::{PointerEdge, PointerMove};
@@ -814,6 +866,56 @@ async fn the_mouse_goes_over_at_a_level_edge_to_a_device_that_takes_it_there() {
         *above.platform.mirror_asks.lock().unwrap(),
         ["pointer in Bottom 0.25", "pointer in Top 0.25"]
     );
+}
+
+/// With a mouse here already another PC's is refused, and says why, rather than
+/// take over from the first without a word. Once the first is gone, on its own
+/// or with its connection, the next one gets in.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_second_pcs_mouse_is_refused_while_the_first_is_here() {
+    use nectarlink_core::{MIRROR_POINTER, MIRROR_VIEW, PointerEdge, PointerMove};
+    let mut shared = device_with("Shared", DeviceKind::Desktop, &[MIRROR_VIEW, MIRROR_POINTER]).await;
+    let mut first = device_with("First", DeviceKind::Desktop, &[MIRROR_VIEW]).await;
+    let mut second = device_with("Second", DeviceKind::Desktop, &[MIRROR_VIEW]).await;
+    pair_qr(&mut first, &mut shared).await;
+    pair_qr(&mut second, &mut shared).await;
+    let id = shared.node.device_id();
+    for pc in [&first, &second] {
+        shared.node.set_device_toggle(pc.node.device_id(), "remote_input", true).unwrap();
+    }
+    first.node.pointer_enter(id, PointerEdge::Left, 0.25).await.unwrap();
+    for _ in 0..2 {
+        let refused = second.node.pointer_enter(id, PointerEdge::Right, 0.5).await;
+        assert!(matches!(refused, Err(Error::PointerBusy)), "{refused:?}");
+    }
+    // A leave of one that isn't in changes nothing, and the first goes on.
+    second.node.pointer_leave(id).await.unwrap();
+    assert!(matches!(second.node.pointer_enter(id, PointerEdge::Right, 0.5).await, Err(Error::PointerBusy)));
+    first.node.pointer_move(id, PointerMove { dx: 7, dy: 3, buttons: 0, wheel: 0 }).await.unwrap();
+    first.node.pointer_where(id).await.unwrap();
+    first.node.pointer_enter(id, PointerEdge::Left, 0.75).await.unwrap();
+
+    first.node.pointer_leave(id).await.unwrap();
+    first.node.pointer_where(id).await.ok();
+    second.node.pointer_enter(id, PointerEdge::Right, 0.5).await.unwrap();
+    assert!(matches!(first.node.pointer_enter(id, PointerEdge::Left, 0.5).await, Err(Error::PointerBusy)));
+
+    // One that couldn't come in for another reason doesn't keep the others out.
+    second.node.pointer_leave(id).await.unwrap();
+    second.node.pointer_where(id).await.ok();
+    *shared.platform.pointer_enter_error.lock().unwrap() = Some(nectarlink_core::POINTER_BUSY.into());
+    assert!(matches!(first.node.pointer_enter(id, PointerEdge::Left, 0.5).await, Err(Error::PointerBusy)));
+    *shared.platform.pointer_enter_error.lock().unwrap() = None;
+    second.node.pointer_enter(id, PointerEdge::Right, 0.5).await.unwrap();
+
+    // Its connection went without a word.
+    second.node.shutdown().await;
+    let deadline = tokio::time::Instant::now() + WAIT;
+    while let Err(e) = first.node.pointer_enter(id, PointerEdge::Left, 0.5).await {
+        assert!(matches!(e, Error::PointerBusy), "{e:?}");
+        assert!(tokio::time::Instant::now() < deadline, "the first gets in once the second is gone");
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
 }
 
 /// Keys by position (#1450) reach a PC that offers it, and one from before it

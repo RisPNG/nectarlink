@@ -49,6 +49,8 @@ internal class Presses(
     private val line: PressLine,
     private val scope: CoroutineScope,
     private val pc: () -> PcAbilities,
+    /** Whether the PC is connected. While it isn't nothing goes down: it would once the PC is back, long after the press. */
+    private val there: () -> Boolean = { true },
     private val pages: () -> ControlPages,
 ) {
     /** Ctrl and the like that wait for the next key. */
@@ -108,11 +110,16 @@ internal class Presses(
         waiting = emptySet()
     }
 
+    /** Lets go of the buttons that aren't among [shown] any more: nobody could see what's down, or tap it again. */
+    fun keepOnly(shown: Set<String>) = (down - shown).forEach(::letGoOf)
+
     fun use(mods: Set<Mod>) {
         waiting = mods
     }
 
     private fun hold(button: PageButton) {
+        // One that can't stay down on this PC is pressed.
+        if (heldFor(button.act, pc()) == null) return once(button.act)
         when (holdWay(button, pc())) {
             HoldWay.DOWN -> holdDown(button)
             HoldWay.REPEATS -> {
@@ -126,6 +133,7 @@ internal class Presses(
     private fun holdDown(button: PageButton) {
         val keys = heldFor(button.act, pc()) ?: return
         pc().lacks(button.act, pages())?.let { return line.refused(it) }
+        if (!there()) return
         held.press(button.id, keys)
         down = down + button.id
     }
@@ -137,7 +145,7 @@ internal class Presses(
 
     private fun repeat(button: PageButton, after: Long, every: Long) {
         repeating?.second?.cancel()
-        if (orderFor(button.act, pc(), pages(), waiting) is Order.Refused) return
+        if (!there() || orderFor(button.act, pc(), pages(), waiting) is Order.Refused) return
         repeating = button.id to scope.launch {
             delay(after)
             while (true) {

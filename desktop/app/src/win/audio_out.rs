@@ -12,7 +12,8 @@
 //!
 //! It follows the output: another default device, or the chosen one plugged
 //! back in, is played on from then on, and while there's no output at all it
-//! waits for one.
+//! waits for one. A call on a device chosen for calls is the exception: it
+//! plays there or nowhere ([`Player::start_for_call`]).
 
 #![allow(unsafe_code)]
 
@@ -25,19 +26,21 @@ use std::{
     time::{Duration, Instant},
 };
 
-use tokio::sync::watch;
 use windows::Win32::{
-    Foundation::{CloseHandle, HANDLE},
+    Foundation::{CloseHandle, ERROR_NOT_FOUND, HANDLE},
     Media::Audio::{
         AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM, AUDCLNT_STREAMFLAGS_EVENTCALLBACK,
         AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY, DEVICE_STATE_ACTIVE, IAudioClient, IAudioRenderClient,
-        IMMDevice, IMMDeviceEnumerator, MMDeviceEnumerator, WAVE_FORMAT_PCM, WAVEFORMATEX, eConsole, eRender,
+        IMMDevice, IMMDeviceEnumerator, MMDeviceEnumerator, WAVE_FORMAT_PCM, WAVEFORMATEX, eCommunications,
+        eConsole, eRender,
     },
     System::{
         Com::{CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoUninitialize},
         Threading::{CreateEventW, WaitForSingleObject},
     },
 };
+
+use crate::call_output::{Gone, Output};
 
 /// Sound packets waiting for the player thread, at most.
 const QUEUE: usize = 64;
@@ -101,6 +104,36 @@ impl Drop for Counted {
     }
 }
 
+/// What a [`Player`] plays on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Wanted {
+    /// The default output.
+    Default,
+    /// The first of the outputs with these endpoint IDs that's there, else the default one.
+    Preferred(Vec<String>),
+    /// The default output for calls (Windows' communications device).
+    Communications,
+    /// The output with this endpoint ID, and no other.
+    Only(String),
+}
+
+impl Wanted {
+    fn for_call(output: &Output) -> Wanted {
+        match output {
+            Output::Default => Wanted::Default,
+            Output::Communications => Wanted::Communications,
+            Output::Device(id) => Wanted::Only(id.clone()),
+        }
+    }
+
+    /// Whether to stop looking for the output after `failures` tries in a
+    /// row, the last of which ended in `error`: only a call's own device is
+    /// given up on, when it's gone or can't be played on for a few seconds.
+    fn is_lost(&self, error: &windows::core::Error, failures: u32) -> bool {
+        matches!(self, Wanted::Only(_)) && (error.code() == ERROR_NOT_FOUND.to_hresult() || failures >= 5)
+    }
+}
+
 /// Plays sound until dropped.
 #[derive(Debug)]
 pub struct Player {
@@ -129,29 +162,37 @@ impl Player {
         rate: u32,
         channels: u16,
     ) -> std::io::Result<Player> {
-        Self::start_counted(device, fallback, rate, channels, Some(Counted::new()))
+        let wanted = Wanted::Preferred(device.into_iter().chain(fallback).collect());
+        Self::start_counted(wanted, rate, channels, Some(Counted::new()), None)
+    }
+
+    /// As [`Player::start`], for a call's sound: on the output chosen for
+    /// calls. A chosen device is never swapped for another: when it isn't
+    /// there, or goes away, nothing plays any more and `gone` is told.
+    pub fn start_for_call(output: &Output, rate: u32, channels: u16, gone: Gone) -> std::io::Result<Player> {
+        Self::start_counted(Wanted::for_call(output), rate, channels, Some(Counted::new()), Some(gone))
     }
 
     /// As [`Player::start`], for sound of this PC's own (a video in Photos):
     /// Phone as speaker plays it like any other app's, so [`playing`] leaves
     /// it out.
     pub fn start_own(rate: u32, channels: u16) -> std::io::Result<Player> {
-        Self::start_counted(None, None, rate, channels, None)
+        Self::start_counted(Wanted::Default, rate, channels, None, None)
     }
 
     fn start_counted(
-        device: Option<String>,
-        fallback: Option<String>,
+        wanted: Wanted,
         rate: u32,
         channels: u16,
         counted: Option<Counted>,
+        gone: Option<Gone>,
     ) -> std::io::Result<Player> {
         let (queue, packets) = sync_channel(QUEUE);
         std::thread::Builder::new().name("mirror-sound".into()).spawn(move || {
             let mut failures = 0;
             loop {
                 let began = Instant::now();
-                match play(device.as_deref(), fallback.as_deref(), rate, channels, &packets) {
+                match play(&wanted, rate, channels, &packets) {
                     Ok(End::Dropped) => return,
                     Ok(End::Moved) => {
                         tracing::info!("the sound moves to another output");
@@ -161,6 +202,15 @@ impl Player {
                     // asleep), and there may be no other for a while.
                     Err(e) => {
                         failures = next_failure(failures, began.elapsed());
+                        if wanted.is_lost(&e, failures) {
+                            tracing::info!(error = %e, "the output chosen for calls is gone");
+                            if let Some(gone) = &gone {
+                                gone();
+                            }
+                            // Silence until the player is dropped.
+                            while packets.recv().is_ok() {}
+                            return;
+                        }
                         if failures == 1 {
                             tracing::warn!(error = %e, "the sound stopped; looking for an output again");
                         } else {
@@ -220,59 +270,34 @@ fn wait_without_output(packets: &Receiver<Vec<u8>>, wait: Duration) -> bool {
     }
 }
 
-/// The output to play on: the chosen one while it's plugged in and on, else
-/// the default one, with its ID.
+/// The output to play on, with its ID. `ERROR_NOT_FOUND` for one that's asked
+/// for by itself ([`Wanted::Only`]) and isn't plugged in and on.
 fn pick_output(
     devices: &IMMDeviceEnumerator,
-    preferred: &[Option<&str>],
+    wanted: &Wanted,
 ) -> windows::core::Result<(IMMDevice, Option<String>)> {
     // SAFETY: plain enumerator and endpoint calls on live objects. Windows
     // finds an unplugged device by its ID too, so its state is asked for.
-    let device = unsafe {
-        preferred
-            .iter()
-            .flatten()
-            .find_map(|id| {
-                devices
-                    .GetDevice(&windows::core::HSTRING::from(*id))
-                    .ok()
-                    .filter(|device| device.GetState().is_ok_and(|state| state == DEVICE_STATE_ACTIVE))
-            })
-            .map_or_else(|| devices.GetDefaultAudioEndpoint(eRender, eConsole), Ok)?
+    let with_id = |id: &str| unsafe {
+        devices
+            .GetDevice(&windows::core::HSTRING::from(id))
+            .ok()
+            .filter(|device| device.GetState().is_ok_and(|state| state == DEVICE_STATE_ACTIVE))
+    };
+    // SAFETY: as above.
+    let default = |role| unsafe { devices.GetDefaultAudioEndpoint(eRender, role) };
+    let device = match wanted {
+        Wanted::Default => default(eConsole)?,
+        Wanted::Preferred(ids) => {
+            ids.iter().find_map(|id| with_id(id)).map_or_else(|| default(eConsole), Ok)?
+        }
+        Wanted::Communications => default(eCommunications)?,
+        Wanted::Only(id) => {
+            with_id(id).ok_or_else(|| windows::core::Error::from_hresult(ERROR_NOT_FOUND.to_hresult()))?
+        }
     };
     let id = super::audio::device_id_string(&device);
     Ok((device, id))
-}
-
-/// Plays one PCM stream and follows its selected output without reopening the source.
-pub(crate) struct RoutedPlayer {
-    output: watch::Receiver<Option<String>>,
-    rate: u32,
-    channels: u16,
-    player: Player,
-}
-
-impl RoutedPlayer {
-    pub(crate) fn start(
-        mut output: watch::Receiver<Option<String>>,
-        rate: u32,
-        channels: u16,
-    ) -> std::io::Result<Self> {
-        let selected = output.borrow_and_update().clone();
-        let player = Player::start_on(selected, rate, channels)?;
-        Ok(Self { output, rate, channels, player })
-    }
-
-    pub(crate) fn push(&mut self, data: Vec<u8>) {
-        if self.output.has_changed().unwrap_or_default() {
-            let endpoint = self.output.borrow_and_update().clone();
-            match Player::start_on(endpoint, self.rate, self.channels) {
-                Ok(player) => self.player = player,
-                Err(error) => tracing::warn!(%error, "can't move the audio to another output"),
-            }
-        }
-        self.player.push(data);
-    }
 }
 
 /// The jitter buffer, in bytes of interleaved 16-bit samples.
@@ -456,8 +481,7 @@ impl Jitter {
 /// Plays until the sender is gone, another device is the one to play on, or
 /// the device fails (`Err`).
 fn play(
-    device: Option<&str>,
-    fallback: Option<&str>,
+    wanted: &Wanted,
     rate: u32,
     channels: u16,
     packets: &Receiver<Vec<u8>>,
@@ -465,7 +489,7 @@ fn play(
     // SAFETY: balanced below; this thread is ours and uses only the MTA.
     unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.ok()?;
     let event = Event::new()?;
-    let result = render(device, fallback, rate, channels, packets, event.0);
+    let result = render(wanted, rate, channels, packets, event.0);
     drop(event);
     // SAFETY: pairs with CoInitializeEx above; every COM object is gone.
     unsafe { CoUninitialize() };
@@ -473,8 +497,7 @@ fn play(
 }
 
 fn render(
-    device: Option<&str>,
-    fallback: Option<&str>,
+    wanted: &Wanted,
     rate: u32,
     channels: u16,
     packets: &Receiver<Vec<u8>>,
@@ -497,6 +520,7 @@ fn render(
         let devices: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
         // Read first: a change while this opens is seen below.
         let mut changes = super::audio::device_changes();
+        let mut wanted = wanted.clone();
         let open = |device: IMMDevice| -> windows::core::Result<(IAudioClient, IAudioRenderClient, u32)> {
             let client: IAudioClient = device.Activate(CLSCTX_ALL, None)?;
             // Windows converts the rate and channels to the device's own.
@@ -512,23 +536,22 @@ fn render(
             )?;
             client.SetEventHandle(event)?;
             let size = client.GetBufferSize()?;
-            let output = client.GetService()?;
+            let output: IAudioRenderClient = client.GetService()?;
             Ok((client, output, size))
         };
         // An app's own output, then the phone sound output, then the default: one
         // that can't be opened is passed over.
-        let mut preferred = [device, fallback];
         let ((client, output, size), id) = loop {
-            let (picked, id) = pick_output(&devices, &preferred)?;
-            match open(picked) {
+            let (device, id) = pick_output(&devices, &wanted)?;
+            match open(device) {
                 Ok(stream) => break (stream, id),
-                Err(e) => {
-                    let Some(refused) = preferred.iter_mut().find(|choice| choice.is_some()) else {
-                        return Err(e);
-                    };
-                    tracing::warn!(error = %e, "can't open the selected sound output");
-                    *refused = None;
-                }
+                Err(e) => match &mut wanted {
+                    Wanted::Preferred(ids) if !ids.is_empty() => {
+                        tracing::warn!(error = %e, "can't open the selected sound output");
+                        ids.remove(0);
+                    }
+                    _ => return Err(e),
+                },
             }
         };
         let mut jitter =
@@ -559,8 +582,11 @@ fn render(
             let now = super::audio::device_changes();
             if now != changes {
                 changes = now;
-                if pick_output(&devices, &preferred).is_ok_and(|(_, wanted)| wanted != id) {
-                    break Ok(End::Moved);
+                match pick_output(&devices, &wanted) {
+                    Ok((_, now)) if now != id => break Ok(End::Moved),
+                    // Gone, even if this stream hasn't failed yet.
+                    Err(e) if matches!(wanted, Wanted::Only(_)) => break Err(e),
+                    _ => {}
                 }
             }
             let free = match client.GetCurrentPadding() {
@@ -667,6 +693,28 @@ mod tests {
         assert_eq!(next_failure(4, Duration::from_millis(10)), 5);
         assert_eq!(next_failure(4, Duration::from_secs(60)), 1);
         assert_eq!(next_failure(u32::MAX, Duration::ZERO), u32::MAX);
+    }
+
+    #[test]
+    fn only_a_calls_own_device_is_given_up_on() {
+        let gone = windows::core::Error::from_hresult(ERROR_NOT_FOUND.to_hresult());
+        let failed =
+            windows::core::Error::from_hresult(windows::Win32::Media::Audio::AUDCLNT_E_DEVICE_INVALIDATED);
+        let only = Wanted::for_call(&Output::Device("headset".into()));
+        assert_eq!(only, Wanted::Only("headset".into()));
+        assert!(only.is_lost(&gone, 1));
+        assert!(!only.is_lost(&failed, 1), "its format changed: opened again");
+        assert!(!only.is_lost(&failed, 4), "a Bluetooth headset takes a moment to change to its microphone");
+        assert!(only.is_lost(&failed, 5), "nor is it silent for ever");
+        let others = [
+            Wanted::Default,
+            Wanted::Preferred(vec!["cable".into()]),
+            Wanted::for_call(&Output::Default),
+            Wanted::for_call(&Output::Communications),
+        ];
+        for wanted in others {
+            assert!(!wanted.is_lost(&gone, u32::MAX), "{wanted:?} waits for an output");
+        }
     }
 
     #[test]

@@ -55,6 +55,7 @@ impl qobject::Preferences {
         self.as_mut().set_media_tray_middle_click(QString::from(&settings.media_tray_middle_click));
         self.as_mut()
             .set_media_tray_middle_double_click(QString::from(&settings.media_tray_middle_double_click));
+        self.as_mut().set_skip_seconds(i32::from(settings.skip_seconds));
         self.as_mut().set_detailed_log(settings.detailed_log);
         self.as_mut().set_local_contacts_system(settings.local_contacts_system);
         self.as_mut().set_auto_clipboard(settings.auto_clipboard);
@@ -126,6 +127,8 @@ impl qobject::Preferences {
         crate::media_interruptions::set_notification_media(&settings.notification_media);
         crate::notifications::set_sync_dnd(settings.sync_dnd);
         self.as_mut().set_enter_sends(settings.enter_sends);
+        // On already (0.1.7): chosen by hand, so there's nothing to ask.
+        self.as_mut().set_enter_sends_asked(settings.enter_sends_asked || settings.enter_sends);
         self.as_mut().set_right_click_long_press(settings.right_click_long_press);
         self.as_mut().set_hide_mirror_toolbar(settings.hide_mirror_toolbar);
         self.as_mut().set_mirror_toolbar_bottom(settings.mirror_toolbar_bottom);
@@ -251,8 +254,9 @@ impl qobject::Preferences {
         self.as_mut().set_stream_pc_audio_to_phone(settings.stream_pc_audio_to_phone);
         self.as_mut().set_share_pc_storage(settings.share_pc_storage);
         self.as_mut().set_forward_pc_notifications_to_phone(settings.forward_pc_notifications_to_phone);
-        self.as_mut().set_phone_beside(QString::from(&settings.phone_beside));
-        self.as_mut().set_phone_beside_side(QString::from(&settings.phone_beside_side));
+        self.as_mut().set_beside_places(QString::from(
+            &serde_json::to_string(&settings.beside_places).unwrap_or_else(|_| "[]".into()),
+        ));
         self.as_mut().set_hide_cursor_on_phone(settings.hide_cursor_on_phone);
         self.as_mut().set_beside_options(QString::from(
             &serde_json::to_string(&settings.beside_options).unwrap_or_else(|_| "{}".into()),
@@ -430,6 +434,12 @@ impl qobject::Preferences {
                 crate::settings::set_media_tray_middle_double_click(&String::from(
                     &p.media_tray_middle_double_click,
                 ));
+                p.save();
+            })
+            .release();
+        self.as_mut()
+            .on_skip_seconds_changed(|p| {
+                crate::settings::set_skip_seconds(u16::try_from(p.skip_seconds).unwrap_or_default());
                 p.save();
             })
             .release();
@@ -658,11 +668,13 @@ impl qobject::Preferences {
     /// Enter and long press on the phone, and the mirror window's toolbar.
     pub(super) fn connect_input_and_mirror_toolbar(mut self: Pin<&mut Self>) {
         self.as_mut()
-            .on_enter_sends_changed(|p| {
+            .on_enter_sends_changed(|mut p| {
                 crate::settings::set_enter_sends(p.enter_sends);
+                p.as_mut().set_enter_sends_asked(true);
                 p.save();
             })
             .release();
+        self.as_mut().on_enter_sends_asked_changed(|p| p.save()).release();
         self.as_mut().on_right_click_long_press_changed(|p| p.save()).release();
         self.as_mut().on_hide_mirror_toolbar_changed(|p| p.save()).release();
         self.as_mut().on_mirror_toolbar_bottom_changed(|p| p.save()).release();
@@ -1162,21 +1174,11 @@ impl qobject::Preferences {
             })
             .release();
         self.as_mut()
-            .on_phone_beside_changed(|p| {
-                crate::settings::set_phone_beside(
-                    &p.phone_beside.to_string(),
-                    &p.phone_beside_side.to_string(),
-                );
-                p.save();
-            })
-            .release();
-        self.as_mut()
-            .on_phone_beside_side_changed(|p| {
-                crate::settings::set_phone_beside(
-                    &p.phone_beside.to_string(),
-                    &p.phone_beside_side.to_string(),
-                );
-                p.save();
+            .on_beside_places_changed(|p| {
+                if let Ok(places) = serde_json::from_str(&p.beside_places.to_string()) {
+                    crate::settings::set_beside_places(places);
+                    p.save();
+                }
             })
             .release();
         self.as_mut()

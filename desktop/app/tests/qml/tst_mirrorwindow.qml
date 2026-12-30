@@ -108,6 +108,35 @@ Item {
         // Keep on top only adds the hint (#1613). Windows takes the title bar,
         // its buttons and the place to drag from off a window whose flags are
         // anything but a bare Qt.Window unless they are named, so they are.
+        // Pinned to the taskbar, a window opens itself again, not NectarLink:
+        // the phone's screen (#1829) as an app's window does (#465).
+        function test_the_taskbar_knows_how_to_open_this_window_again() {
+            const windows = Mirror.windows
+            const screen = { command: "nl --task open-screen:phone", icon: "a.ico,0", appId: "Nectarlink.Screen.phone",
+                             name: "Pixel's screen", picture: "file:///a.png" }
+            compare(video().windowRelaunch, "", "where there are no pins")
+            compare(video().windowAppId, "")
+            try {
+                const info = JSON.parse(windows)[0]
+                info.device = "phoneid-long"
+                Mirror.relaunches = { "phoneid-long/#screen": JSON.stringify(screen),
+                                      "phoneid-long/com.maps": JSON.stringify({ command: "nl --task open-app", icon: "" }) }
+                Mirror.windows = JSON.stringify([info])
+                compare(JSON.parse(video().windowRelaunch), screen)
+                compare(video().windowAppId, "Nectarlink.Screen.phone")
+                compare(video().windowIcon, "file:///a.png")
+
+                Mirror.windows = JSON.stringify([Object.assign({}, info, { app: true, pkg: "com.maps", appKey: "com.maps",
+                                                                           title: "@Maps", icon: "file:///maps.png" })])
+                compare(JSON.parse(video().windowRelaunch).name, "Maps")
+                compare(video().windowAppId, "Nectarlink.App.phoneid-.com.maps")
+                compare(video().windowIcon, "file:///maps.png")
+            } finally {
+                Mirror.windows = windows
+                Mirror.relaunches = ({})
+            }
+        }
+
         function test_keep_on_top_keeps_the_title_bar() {
             const framed = Qt.Window | Qt.WindowTitleHint | Qt.WindowSystemMenuHint
                 | Qt.WindowMinMaxButtonsHint | Qt.WindowCloseButtonHint
@@ -176,6 +205,78 @@ Item {
             })
         }
 
+        function enterQuestion() {
+            return find(mirror.contentItem, (i) => i.objectName === "mirrorEnterQuestion")
+        }
+        // Enter in the window, and the phone's word that the text stands by a Send button.
+        function enterBySend(modifiers) {
+            pressEnter(modifiers)
+            Mirror.enterBySend("test")
+        }
+        // Keys go to the window in front; the Enter itself does what it always does.
+        function pressEnter(modifiers) {
+            mirror.requestActivate()
+            tryVerify(() => mirror.active)
+            video().forceActiveFocus()
+            tryVerify(() => video().activeFocus)
+            Mirror.presses = []
+            keyClick(Qt.Key_Return, modifiers || Qt.NoModifier)
+            compare(Mirror.presses, [Preferences.enterSends ? "send" : "enter"])
+        }
+        function askAgain() {
+            enterQuestion().open = false
+            enterQuestion().enterAt = 0
+            Preferences.enterSends = false
+            Preferences.enterSendsAsked = false
+        }
+
+        function test_enter_beside_a_send_button_asks_once() {
+            askAgain()
+            const card = enterQuestion()
+            enterBySend()
+            verify(card.visible)
+            verify(video().activeFocus, "typing goes on")
+            verify(Preferences.enterSendsAsked)
+            verify(!Preferences.enterSends)
+            find(card, (i) => i.objectName === "mirrorEnterNewLine").clicked()
+            verify(!card.visible)
+            verify(!Preferences.enterSends)
+            verify(video().activeFocus)
+            enterBySend()
+            verify(!card.visible)
+        }
+
+        function test_yes_makes_enter_send() {
+            askAgain()
+            enterBySend()
+            verify(enterQuestion().visible)
+            find(enterQuestion(), (i) => i.objectName === "mirrorEnterSends").clicked()
+            verify(!enterQuestion().visible)
+            verify(Preferences.enterSends)
+            pressEnter()
+            askAgain()
+        }
+
+        function test_enter_isnt_asked_about_for_nothing() {
+            const card = enterQuestion()
+            // Another window's, one nobody pressed here, and one with Shift.
+            askAgain()
+            pressEnter()
+            Mirror.enterBySend("other")
+            verify(!card.visible)
+            askAgain()
+            Mirror.enterBySend("test")
+            verify(!card.visible)
+            enterBySend(Qt.ShiftModifier)
+            verify(!card.visible)
+            verify(!Preferences.enterSendsAsked)
+            // Changed by hand before.
+            Preferences.enterSendsAsked = true
+            enterBySend()
+            verify(!card.visible)
+            askAgain()
+        }
+
         function test_a_landscape_mapping_waits_for_landscape() {
             withKeyMapping(gameState("landscape", true), () => {
                 mirror.toggleMapping()
@@ -239,8 +340,8 @@ Item {
                 Mirror.windows = JSON.stringify([info])
                 Mirror.controlRequests = []
                 wait(20)
-                compare(hint.text, "Pixel runs on HarmonyOS, which doesn't let NectarLink control its screen. You can still view it."
-                        + " To control it through Huawei's HDC tool, see Settings › Control.")
+                compare(hint.text, "HarmonyOS only lets you view it here."
+                        + " To control it, set up HDC in Settings › Control.")
                 verify(!notify.visible, "nothing to notify")
                 verify(hint.parent.visible)
                 verify(!button("Lock phone").shown)
@@ -406,6 +507,25 @@ Item {
             } finally {
                 Mirror.windows = windows
                 mirror.show()
+            }
+        }
+
+        function test_without_the_graphics_card_the_picture_has_no_layer() {
+            // Its effect would draw nothing, and the picture with it (#1838).
+            const windows = Mirror.windows
+            const info = JSON.parse(windows)[0]
+            const dark = () => button("Dark picture: swap light and dark") || button("Show the picture as it is")
+            try {
+                info.dark = true
+                Mirror.windows = JSON.stringify([info])
+                tryVerify(() => video().layer.enabled)
+                verify(dark().shown)
+                Appearance.withoutCard = true
+                verify(!video().layer.enabled)
+                verify(!dark().shown, "nothing swaps them")
+            } finally {
+                Appearance.withoutCard = false
+                Mirror.windows = windows
             }
         }
 

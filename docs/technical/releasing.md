@@ -98,9 +98,11 @@ Linux install takes its own kind of package.
    is the text under the version's heading in CHANGELOG.md, before its
    first `###`. Edit the notes if
    anything users must do is missing, check the files are there, then
-   **Publish**. Publishing runs `channels.yml`, which
-   points the stable feed at the release; installed copies on Stable see it
-   within half a day, sooner when a paired PC tells its phone.
+   **Publish**, as the latest release and not as a pre-release (`channels.yml`
+   does nothing for one). Publishing runs `channels.yml`, which waits for a
+   reviewer and then points the stable feed at the release; installed copies on
+   Stable see it within half a day, sooner when a paired PC tells its phone.
+   [The order on the day](#the-day-of-a-release) is below.
 7. **Crashes it fixes.** For each crash issue this version fixes, add
    `{ "sig": "<signature from the title>", "issue": <number>, "fixed_in": "<version>" }`
    to `.github/known-crashes.json` on `main`. An app that crashed that way then
@@ -159,6 +161,46 @@ before `1.2.3`. So a nightly install moves to the release when it's out, and
 a phone can't go from a nightly back to an older release without
 reinstalling.
 
+### The second place
+
+The apps ask `https://downloads.nectarlink.org` when GitHub doesn't give them a feed or a file
+(from 0.1.8 and nightly.11 on; versions before only know GitHub). It's a Cloudflare R2 bucket,
+`nectarlink-downloads`, with
+
+- `v<version>/<file name>`: every file the version's feed names, cached for a year;
+- `channels/<channel>.sig.json`: the same signed feeds as on the `channels` branch, cached for five minutes.
+
+`.github/scripts/second-place.py` fills it, as the last step of `nightly.yml` and `channels.yml`: the
+files first, each checked against the signed feed, and then the feed. By then everything on GitHub is
+published, so a failure there makes the run red and changes nothing else. Afterwards it removes older
+versions: the newest two releases, the newest two nightlies and what the feeds there name stay. A
+version is 0.7 to 0.8 GB, and 10 GB are free.
+
+It needs three secrets in the `feed-signing` environment: `R2_ENDPOINT`
+(`https://<account ID>.r2.cloudflarestorage.com`), `R2_KEY_ID` and `R2_SECRET`, from an R2 API token that
+may only read and write objects in this bucket. With none of them set the step says so and does nothing.
+
+To do it again, after a failure or for a version that's out already:
+
+```
+gh workflow run "Second place" -f channel=nightly
+```
+
+It copies what the channel's feed on GitHub names now, and what's there already isn't sent again. For
+stable, running `channels.yml` with the release's tag does it too, and signs the feed afresh. Check with
+
+```
+curl -sI https://downloads.nectarlink.org/channels/nightly.sig.json
+```
+
+which has to answer 200 without a redirect or a challenge page: the apps take neither.
+
+**When the repository moves** (to an organisation, say), the feeds go on naming files under
+`github.com/thtbee/nectarlink`: every installed app drops any other address. `write-feed.py` writes them that
+way whatever the repository is called. GitHub sends the old address on to the new one until somebody
+takes the old name, and after that the apps take the files, and the feeds, from the second place. Those
+from before nightly.11 can't, and need the old address, so leave `thtbee/nectarlink` free.
+
 ### Canary
 
 `canary.yml` builds `main` as it is, for people who want to try what landed
@@ -189,7 +231,7 @@ them and check them. Their secrets belong to an environment
 |---|---|---|---|
 | `canary-signing` | Canary, Nightly | `main` | No |
 | `release-signing` | Release | tags `v*` | Yes, once per release |
-| `feed-signing` | Nightly, Channels: the update feed's key | `main` and tags `v*` | Yes |
+| `feed-signing` | Nightly, Channels: the update feed's key. Those and Second place: the keys of [the second place](#the-second-place) | `main` and tags `v*` | Yes |
 
 A secret in the environment is used before a repository secret of the same
 name. The feed's signer is compiled in a job of its own too (`signer`).
@@ -257,12 +299,15 @@ Signing. Either plugs in after `package.ps1` builds the installer, before
 
 - **Windows** (`desktop/app/src/updater/`): checks its channel's feed 30
   seconds after start, then every 12 hours on Stable and every hour on
-  Nightly (twice as long on battery), and sooner when a phone tells it of a
+  Nightly (twice as long on battery), sooner after a check that failed, when
+  the window opens, and when a phone tells it of a
   build (`update_relay.rs`, `event.update`); it tells its phones when it sees
   one. The **Nectarlink Update** task reads the channel from
   `%ProgramData%\Nectarlink\update-channel`, which the app writes; any user
   may change it, and it only picks between this repository's own builds. With **Install updates automatically** on,
-  it waits until nobody has used the PC for 10 minutes and nothing is in
+  it downloads the installer when it finds one (not over a metered network,
+  `stage_ahead`), waits until nobody has used the PC for a few minutes
+  (`quiet_for`) and nothing is in
   progress, then starts the **Nectarlink Update** task that the installer
   registers (`desktop/installer/nectarlink.nsi`). The task runs as SYSTEM,
   downloads and checks the installer itself, and runs it silently; a hidden
@@ -277,7 +322,50 @@ Signing. Either plugs in after `package.ps1` builds the installer, before
 
 ## Testing an update before publishing
 
-Updaters only look at the latest published release, so test with two
-versions on a test PC and phone: install version N from its draft's files,
-publish N+1, and check that both apps update by themselves (`update.log` on
-the PC; `adb logcat -s AppUpdater` on the phone).
+CI runs `scripts/smoke-update-arrives.ps1` on each Windows build: it installs the build, leaves it alone, and
+waits until the app has found the newest published version in the real feed, downloaded it before a quiet moment,
+installed it and opened again. It does so once from GitHub and once from the second place, with GitHub out of
+reach. Right after a release there's nothing newer than the build, and it says so.
+
+The last nightly is the rehearsal: it's built, signed, published and installed
+the way the release will be. So update the last release to it, before the tag:
+
+```
+gh workflow run "Update check" -f from=v1.2.2 -f to=1.2.3-nightly.9
+```
+
+and once by hand on a phone and a Linux PC that run the last release, with
+**Nightly** picked in Settings (`adb logcat -s AppUpdater` on the phone). What's
+merged after that nightly hasn't been rehearsed.
+
+## The day of a release
+
+An update that breaks can't be fixed by an update, so each step waits for the one before.
+
+1. The rehearsal above passed, and nothing but the version and the changelog changed since.
+2. Push the tag. `Release` drafts the release. When a run is started again and says that there's a draft
+   already, delete that draft first.
+3. In the draft: the notes, all files (`gh release view v<version> --json assets --jq '.assets | length'` is one more
+   than `SHA256SUMS.txt` has lines), **Set as the latest release** ticked, **Set as a pre-release** not.
+   In the notes, and in the release post: how much free space the update needs on Windows. That's twice what the
+   build's log says after `Staged`, plus 50 MB, on the drive with Windows (about 410 MB for 0.1.8). With less, 0.1.7
+   stops installing updates by itself until somebody clicks **Update**, or runs the installer, with enough room.
+   Don't change a file: `channels.yml` refuses a release whose files aren't the ones that were built.
+4. **Publish.** Nobody is offered it yet, but the download page and `install.sh` have it.
+5. Approve the `Channels` run. From here on the apps update. Its last step, **Check that the apps get it**, reads the
+   feed where they do and asks for every file. A run that fails before **Publish the stable feed** has offered nothing
+   to anybody: start it again.
+6. Start the update check from the last release, and from the last nightly:
+
+   ```
+   gh workflow run "Update check" -f from=v1.2.2 -f to=1.2.3
+   gh workflow run "Update check" -f from=v1.2.3-nightly.9 -f to=1.2.3
+   ```
+
+**To take it back,** run `Channels` by hand with the release before it: `gh workflow run Channels -f tag=v1.2.2`,
+and approve it. Who hasn't updated yet stays where they are, after five minutes at most. Who has, keeps the new version
+until a newer one is out, so the fix needs a higher number. Any other run that would point a feed at an older version is
+refused (`publish-feed.sh`).
+
+**After a Nightly that was cut off** between its release and its feed, use **Re-run failed jobs** within a day: it goes on
+with the same files. Later, start a new one with **force**.

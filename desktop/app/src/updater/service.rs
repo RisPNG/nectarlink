@@ -3,98 +3,254 @@
 
 use super::*;
 
-/// Starts [`TASK`], and quits so the installer can replace this copy; a
-/// hidden relauncher opens the new version afterwards. `shown`: open its
-/// window again (the user asked for the update) rather than start in the tray.
+/// Why an update handed to the task doesn't install, while this copy goes on.
+#[derive(Debug, PartialEq, Eq)]
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(super) enum NotInstalled {
+    /// The task doesn't work here, or can't install it. In English, for the log.
+    Failed(String),
+    /// Nothing is wrong with it: somebody is at the PC, or at this very update.
+    NotNow,
+}
+
+impl From<String> for NotInstalled {
+    fn from(why: String) -> NotInstalled {
+        NotInstalled::Failed(why)
+    }
+}
+
+/// Starts [`TASK`], and once that installs, quits so the installer can replace
+/// this copy; a hidden relauncher opens the new version afterwards. `shown`: open
+/// its window again (the user asked for the update) rather than start in the tray.
+/// Blocks until the task has said what it does. After an error this copy goes on.
+/// Nobody asked for one that isn't `shown`: it waits when somebody is back.
 #[cfg(windows)]
-pub(super) fn install_with_task(shown: bool) -> Result<(), String> {
-    let windows = crate::platform::admin_folder::windows_dir().ok_or("Windows didn't say where it is")?;
-    let update = available().ok_or("no update")?;
+pub(super) fn install_with_task(mut shown: bool) -> Result<(), NotInstalled> {
+    let _turn = hand_over_turn(shown).ok_or(NotInstalled::NotNow)?;
+    if crate::bridge::app::is_quit_requested() {
+        return Ok(());
+    }
+    let windows = crate::platform::admin_folder::windows_dir()
+        .ok_or_else(|| "Windows didn't say where it is".to_owned())?;
+    let update = available().ok_or_else(|| "no update".to_owned())?;
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     // Without a note of it, a task that can't install would be asked again
     // after every restart: only a click goes on then.
-    if let Err(e) = attempt::note_asked(&core_host::host().data_dir, &update.version)
+    let data_dir = &core_host::host().data_dir;
+    let earlier = attempt::read(data_dir);
+    if let Err(e) = attempt::note_asked(data_dir, &update.version)
         && !shown
     {
-        return Err(format!("couldn't note the attempt: {e}"));
+        return Err(format!("couldn't note the attempt: {e}").into());
     }
-    let relauncher = spawn_relauncher(&exe, crate::version::CURRENT, shown, RELAUNCHER_READY)?;
+    let log_before = update_log();
+    let open_again = |shown| spawn_relauncher(&exe, crate::version::CURRENT, shown, RELAUNCHER_READY);
+    open_again(shown)?;
+    if shown {
+        crate::bridge::updater::handed_over();
+    }
+    let mut hold = None;
     let mut cmd = std::process::Command::new(windows.join(r"System32\schtasks.exe"));
     cmd.args(["/Run", "/TN", TASK]).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
     cmd.creation_flags(CREATE_NO_WINDOW);
     let started = cmd
         .status()
         .map_err(|e| e.to_string())
-        .and_then(|status| if status.success() { Ok(()) } else { Err(format!("schtasks /Run: {status}")) });
+        .and_then(|status| if status.success() { Ok(()) } else { Err(format!("schtasks /Run: {status}")) })
+        .and_then(|()| {
+            wait_for_task(&log_before, || {
+                // It was in the tray, or the window was closed, and now the user waits for it.
+                if !shown && USER_JOINED.load(Ordering::Acquire) {
+                    shown = true;
+                    hold = None;
+                    if let Err(e) = open_again(true) {
+                        tracing::warn!(error = e, "the new version opens in the tray");
+                    }
+                }
+                if !shown && hold.is_none() && !quiet_here() {
+                    hold = crate::platform::setup_asks::hold_update();
+                }
+            })
+        });
     if let Err(e) = started {
-        relauncher.cancel();
-        return Err(e);
+        cancel_relauncher();
+        if e.ends_with(WAITS) {
+            attempt::put_back(data_dir, earlier);
+            return Err(NotInstalled::NotNow);
+        }
+        return Err(e.into());
     }
+    toast::remove(TOAST_GROUP, AVAILABLE_TOAST_KEY);
     tracing::info!(version = update.version, "updating; quitting for the installer");
     quit_for_update();
     Ok(())
 }
 
+/// Whose turn it is to hand an update to the task. A click on Update joins an
+/// automatic one that's under way, and waits for how that ends; an automatic one
+/// leaves it to a click: `None`.
+pub(super) fn hand_over_turn(shown: bool) -> Option<MutexGuard<'static, ()>> {
+    turn_of(&HANDING_OVER, &USER_JOINED, shown, crate::bridge::updater::handed_over)
+}
+
+pub(super) fn turn_of<'a>(
+    turn: &'a Mutex<()>,
+    joined: &AtomicBool,
+    shown: bool,
+    under_way: impl FnOnce(),
+) -> Option<MutexGuard<'a, ()>> {
+    match turn.try_lock() {
+        Ok(turn) => Some(turn),
+        Err(TryLockError::Poisoned(e)) => Some(e.into_inner()),
+        Err(TryLockError::WouldBlock) if shown => {
+            under_way();
+            joined.store(true, Ordering::Release);
+            let turn = turn.lock().unwrap_or_else(|e| e.into_inner());
+            joined.store(false, Ordering::Release);
+            Some(turn)
+        }
+        Err(TryLockError::WouldBlock) => None,
+    }
+}
+
+/// The task's first line, before it needs the network.
+const LOOKING: &str = "looking for the update";
+/// How its last line ends when an app has it wait (`setup_asks::hold_update`).
+pub(super) const WAITS: &str = "waits: somebody uses the PC again";
+/// How long the task may take to start and say [`LOOKING`].
+#[cfg(windows)]
+const TASK_STARTS_WITHIN: Duration = Duration::from_secs(60);
+/// And then until it installs: it waits for a network that doesn't answer, and
+/// copies the installer, or downloads it.
+#[cfg(windows)]
+const TASK_INSTALLS_WITHIN: Duration = Duration::from_secs(15 * 60);
+
+/// Waits until [`TASK`] installs. Windows says it started also when its program
+/// is missing, and SYSTEM may not reach the feed where this account can: this
+/// copy would have closed for nothing. `before`: the log before it was started.
+/// `meanwhile` is called twice a second.
+#[cfg(windows)]
+fn wait_for_task(before: &str, mut meanwhile: impl FnMut()) -> Result<(), String> {
+    let since = Instant::now();
+    let mut limit = TASK_STARTS_WITHIN;
+    while since.elapsed() < limit {
+        let log = update_log();
+        if let Some(said) = task_said(before, &log) {
+            return said;
+        }
+        if log.len() > before.len() {
+            limit = TASK_INSTALLS_WITHIN;
+        }
+        meanwhile();
+        std::thread::sleep(Duration::from_millis(500));
+    }
+    Err(format!("the task didn't install within {} s", limit.as_secs()))
+}
+
+/// Whether the task installs, by what it added to `update.log` ([`run_service`]),
+/// or why not. `None` while it hasn't said that.
+#[cfg(any(windows, test))]
+pub(super) fn task_said(before: &str, log: &str) -> Option<Result<(), String>> {
+    let new = log.strip_prefix(before).unwrap_or(log);
+    let line = new.lines().map(str::trim).find(|line| !line.is_empty() && !line.ends_with(LOOKING))?;
+    let installs = line.contains("] installing ") || line.starts_with("setup ");
+    Some(if installs { Ok(()) } else { Err(format!("the task says {line}")) })
+}
+
 /// Setup asks this copy, like every other on the PC, to make way for an update
 /// (`win::setup_asks`): it saves and quits, and with `reopen` comes back in the
-/// tray once setup is done, unless something already waits to open it.
+/// tray once setup is done, unless something already waits to open it or the
+/// user just quit it.
 #[cfg(windows)]
 pub fn make_way(reopen: bool) {
-    if reopen && !RELAUNCHER.load(Ordering::Acquire) {
-        let exe = std::env::current_exe().map_err(|e| e.to_string());
-        // Setup doesn't wait for long.
-        let limit = Duration::from_secs(5);
-        if let Err(e) =
-            exe.and_then(|exe| spawn_relauncher(&exe, crate::version::CURRENT, false, limit).map(drop))
-        {
+    if reopen && !FOR_GOOD.load(Ordering::Acquire) && waiting().is_none() {
+        // This copy quits either way, and PowerShell may take its time to start.
+        let started = std::env::current_exe()
+            .map_err(|e| e.to_string())
+            .and_then(|exe| relauncher(&exe, crate::version::CURRENT, false))
+            .and_then(|mut relauncher| relauncher.spawn().map(drop).map_err(|e| e.to_string()));
+        if let Err(e) = started {
             tracing::warn!(error = e, "nothing opens this copy again after the update");
         }
     }
     quit_for_update();
 }
 
-// Only Windows and Linux relaunch after an update; the Mac app doesn't update itself yet.
-#[cfg_attr(target_os = "macos", allow(dead_code))]
+#[cfg_attr(not(windows), allow(dead_code))]
 pub(super) fn relaunch_version_allowed(version: &str) -> bool {
     version.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '+'))
 }
 
-#[cfg(not(any(windows, target_os = "linux")))]
-pub(super) fn install_with_task(_shown: bool) -> Result<(), String> {
-    Err(format!("{TASK} requires Windows"))
+#[cfg(not(windows))]
+pub(super) fn install_with_task(_shown: bool) -> Result<(), NotInstalled> {
+    Err(NotInstalled::Failed(format!("{TASK} requires Windows")))
 }
 
-/// A hidden PowerShell that waits (up to 15 minutes, a prompt may be open for
-/// some of them) until setup says in `update.log` that it's done, or something
-/// other than `version`, the one running now, is installed and no installer
-/// runs any more, then opens the app again. Not a particular new version: the task
-/// installs the latest, which can be newer than the one this copy knew about.
-/// Or until a minute has gone by after "installing" without an installer: one that
-/// stopped at once can't always write why.
-///
-/// An error unless the script says within `limit` that it runs: where a policy
-/// or security software keeps PowerShell from it, quitting would leave the app
-/// closed.
+/// [`relauncher`], started. An error unless its script says within `limit` that
+/// it runs: where a policy or security software keeps PowerShell from it, quitting
+/// would leave the app closed.
 #[cfg(windows)]
 pub(super) fn spawn_relauncher(
     exe: &Path,
     version: &str,
     shown: bool,
     limit: Duration,
-) -> Result<Relauncher, String> {
+) -> Result<(), String> {
+    keep_waiting(says_ready(&mut relauncher(exe, version, shown)?, limit)?);
+    Ok(())
+}
+
+#[cfg(windows)]
+fn waiting() -> MutexGuard<'static, Option<Relauncher>> {
+    RELAUNCHER.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// `relauncher` opens the app once it has quit, instead of one that waited before.
+#[cfg(windows)]
+pub(super) fn keep_waiting(relauncher: Relauncher) {
+    if let Some(before) = waiting().replace(relauncher) {
+        before.end();
+    }
+}
+
+/// The app doesn't quit after all, or for good.
+#[cfg(windows)]
+pub(super) fn cancel_relauncher() {
+    if let Some(relauncher) = waiting().take() {
+        relauncher.end();
+    }
+}
+
+/// This copy ends. Unless that's for an update, the user wants it closed, also
+/// when one is about to install: nothing opens it again.
+#[cfg(windows)]
+pub fn quitting() {
+    if !FOR_UPDATE.load(Ordering::Acquire) {
+        FOR_GOOD.store(true, Ordering::Release);
+        cancel_relauncher();
+    }
+}
+
+/// A hidden PowerShell that waits until this copy has quit, and then (up to 15
+/// minutes) until setup says in `update.log` that it's done, or something
+/// other than `version`, the one running now, is installed and no installer
+/// runs any more, then opens the app again. Not a particular new version: the task
+/// installs the latest, which can be newer than the one this copy knew about.
+/// Or until a minute has gone by after "installing" without an installer: one that
+/// stopped at once can't always write why.
+#[cfg(windows)]
+fn relauncher(exe: &Path, version: &str, shown: bool) -> Result<std::process::Command, String> {
     // Both come from this program (its own path, and a version the release
-    // check already parsed); checked again so they can't break out of the
-    // script's quotes.
-    let exe =
-        exe.to_str().filter(|e| !e.contains('\'') && !e.contains('\n')).ok_or("unusual install path")?;
+    // check already parsed); checked again so they can't break out of the script.
+    let exe = exe.to_str().filter(|e| !e.contains('\n')).ok_or("unusual install path")?;
     if !relaunch_version_allowed(version) {
         return Err("unusual version".into());
     }
     let arguments = if shown { UPDATED_ARG.to_owned() } else { format!("--minimized {UPDATED_ARG}") };
-    let script = relauncher_script(exe, version, &arguments);
-    let relauncher = says_ready(&mut hidden_powershell(&script), limit)?;
-    RELAUNCHER.store(true, Ordering::Release);
-    Ok(relauncher)
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    let name = Path::new(exe).file_stem().and_then(|name| name.to_str()).unwrap_or_default();
+    let script = relauncher_script(exe, version, &arguments, (std::process::id(), name), now);
+    Ok(hidden_powershell(&script))
 }
 
 /// How long PowerShell may take to start the relauncher's script: seconds, on
@@ -105,15 +261,13 @@ pub(super) const RELAUNCHER_READY: Duration = Duration::from_secs(20);
 /// The script that waits to open the app again. It goes on without this.
 #[cfg(windows)]
 #[derive(Debug)]
-pub(super) struct Relauncher(std::process::Child);
+pub(super) struct Relauncher(pub(super) std::process::Child);
 
 #[cfg(windows)]
 impl Relauncher {
-    /// The app doesn't quit after all.
-    pub(super) fn cancel(mut self) {
+    pub(super) fn end(mut self) {
         let _ = self.0.kill();
         let _ = self.0.wait();
-        RELAUNCHER.store(false, Ordering::Release);
     }
 }
 
@@ -173,16 +327,13 @@ old=$1; shift; waited=0
 while [ \"$waited\" -lt 15 ] && kill -0 \"$old\" 2>/dev/null; do sleep 1; waited=$((waited + 1)); done
 exec \"$@\"";
 
+/// [`UNIX_RELAUNCHER`] for the program `exe`, once the process `old` has ended. The path
+/// is an argument, never part of the script, so any will do.
 #[cfg(not(windows))]
 #[cfg_attr(target_os = "macos", allow(dead_code))]
-pub(super) fn spawn_relauncher(exe: &Path, version: &str, shown: bool) -> Result<(), String> {
-    let exe =
-        exe.to_str().filter(|e| !e.contains('\'') && !e.contains('\n')).ok_or("unusual install path")?;
-    if !relaunch_version_allowed(version) {
-        return Err("unusual version".into());
-    }
+pub(super) fn unix_relauncher(exe: &Path, old: u32, shown: bool) -> std::process::Command {
     let mut cmd = std::process::Command::new("sh");
-    cmd.arg("-c").arg(UNIX_RELAUNCHER).arg("sh").arg(std::process::id().to_string()).arg(exe);
+    cmd.arg("-c").arg(UNIX_RELAUNCHER).arg("sh").arg(old.to_string()).arg(exe);
     if !shown {
         cmd.arg("--minimized");
     }
@@ -192,7 +343,15 @@ pub(super) fn spawn_relauncher(exe: &Path, version: &str, shown: bool) -> Result
     if std::env::var_os("APPIMAGE").is_none() {
         crate::platform::launch_env::for_own_program(&mut cmd);
     }
-    cmd.stdin(std::process::Stdio::null())
+    cmd
+}
+
+// Only Windows and Linux relaunch after an update; the Mac app doesn't update itself yet.
+#[cfg(not(windows))]
+#[cfg_attr(target_os = "macos", allow(dead_code))]
+pub(super) fn spawn_relauncher(exe: &Path, shown: bool) -> Result<(), String> {
+    unix_relauncher(exe, std::process::id(), shown)
+        .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .spawn()
@@ -200,27 +359,54 @@ pub(super) fn spawn_relauncher(exe: &Path, version: &str, shown: bool) -> Result
         .map_err(|e| format!("relauncher: {e}"))
 }
 
+/// `text` in single quotes for PowerShell, which takes the typographic ones for
+/// quotes too: a folder may be called `Bob's apps`.
 #[cfg_attr(not(windows), allow(dead_code))]
-pub(super) fn relauncher_script(exe: &str, version: &str, arguments: &str) -> String {
+fn quoted(text: &str) -> String {
+    let mut quoted = String::from("'");
+    for c in text.chars() {
+        quoted.push(c);
+        if matches!(c, '\'' | '\u{2018}' | '\u{2019}' | '\u{201a}' | '\u{201b}') {
+            quoted.push(c);
+        }
+    }
+    quoted.push('\'');
+    quoted
+}
+
+/// `app` is the process ID and name of the copy that quits (Windows may give the ID to
+/// another program right after), and `since` when that was decided, in Unix
+/// seconds: the script itself may start late. It counts its turns
+/// rather than look at the clock, which goes on while the PC sleeps.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(super) fn relauncher_script(
+    exe: &str,
+    version: &str,
+    arguments: &str,
+    (app, name): (u32, &str),
+    since: u64,
+) -> String {
+    let (exe, name) = (quoted(exe), quoted(name));
     let start = if arguments.is_empty() {
-        format!("Start-Process -FilePath '{exe}'")
+        format!("Start-Process -FilePath {exe}")
     } else {
-        format!("Start-Process -FilePath '{exe}' -ArgumentList '{arguments}'")
+        format!("Start-Process -FilePath {exe} -ArgumentList '{arguments}'")
     };
     format!(
         "$key = 'HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Nectarlink'\n\
-         $log = Join-Path (Split-Path -Parent '{exe}') 'update.log'\n\
-         $since = Get-Date\n\
+         $log = Join-Path (Split-Path -Parent {exe}) 'update.log'\n\
+         $since = ([datetime]'1970-01-01').AddSeconds({since})\n\
          'ready'\n\
-         $deadline = $since.AddMinutes(15)\n\
+         while (Get-Process -Id {app} -ErrorAction SilentlyContinue | Where-Object {{ $_.Name -eq {name} }}) {{\n\
+           Start-Sleep -Milliseconds 500\n\
+         }}\n\
          $seen = $false; $gone = 0; $none = 0\n\
-         Start-Sleep -Seconds 3\n\
-         while ((Get-Date) -lt $deadline) {{\n\
+         for ($turn = 0; $turn -lt 450; $turn++) {{\n\
            $installed = (Get-ItemProperty -Path $key -Name DisplayVersion -ErrorAction SilentlyContinue).DisplayVersion\n\
            $running = Get-Process -ErrorAction SilentlyContinue | Where-Object {{ $_.Name -like 'Nectarlink-*-setup' }}\n\
            $logged = Get-Item -LiteralPath $log -ErrorAction SilentlyContinue\n\
            $last = ''\n\
-           if ($logged -and $logged.LastWriteTime -gt $since) {{\n\
+           if ($logged -and $logged.LastWriteTimeUtc -gt $since) {{\n\
              $last = Get-Content -LiteralPath $log -Tail 1 -ErrorAction SilentlyContinue\n\
            }}\n\
            if ($last -match '^setup (finished|stopped)') {{ break }}\n\
@@ -261,7 +447,18 @@ pub fn run_service() -> ExitCode {
     if let Some(channel) = read_service_channel() {
         *CHANNEL.lock().unwrap_or_else(|e| e.into_inner()) = Some(channel);
     }
-    install_latest(&log, false)
+    log(LOOKING);
+    let goes_on = || {
+        #[cfg(windows)]
+        {
+            !crate::platform::setup_asks::update_held()
+        }
+        #[cfg(not(windows))]
+        {
+            true
+        }
+    };
+    install_latest(&log, false, &goes_on)
 }
 
 /// After the administrator prompt, when there's no update task (Windows):
@@ -275,7 +472,8 @@ pub fn run_elevated(channel: Option<&str>, open_after: bool) -> ExitCode {
         *CHANNEL.lock().unwrap_or_else(|e| e.into_inner()) = Some(channel);
     }
     let log = |message: &str| tracing::info!(step = %message, "update");
-    install_latest(&log, open_after)
+    // The user asked for this one.
+    install_latest(&log, open_after, &|| true)
 }
 
 /// Where the update service or the elevated update stopped, as its exit
@@ -328,9 +526,9 @@ impl ServiceExit {
 
 /// Installs the latest release if it's newer than this copy, from a copy in
 /// [`service_dir`] checked there; with `open_after`, the installer opens the
-/// new version (`/RUN`).
-fn install_latest(log: &dyn Fn(&str), open_after: bool) -> ExitCode {
-    let update = match latest() {
+/// new version (`/RUN`). It only starts when it still `goes_on` by then.
+fn install_latest(log: &dyn Fn(&str), open_after: bool, goes_on: &dyn Fn() -> bool) -> ExitCode {
+    let update = match latest_or_left() {
         Ok(Some(update)) => update,
         Ok(None) => {
             log("up to date");
@@ -360,6 +558,13 @@ fn install_latest(log: &dyn Fn(&str), open_after: bool) -> ExitCode {
             return ServiceExit::Download.code();
         }
     };
+    // The last moment: setup closes every copy.
+    if !goes_on() {
+        drop(verified);
+        let _ = std::fs::remove_dir_all(&dir);
+        log(&format!("{} {WAITS}", update.version));
+        return ExitCode::SUCCESS;
+    }
     let path = &verified.path;
     // Not waited for: the installer replaces this program, which must not be running.
     #[cfg(windows)]

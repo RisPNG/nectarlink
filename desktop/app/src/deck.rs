@@ -216,6 +216,7 @@ pub fn init(data_dir: &Path) {
             // On a Mac what's held goes by the default output, whichever it is.
             #[cfg(not(target_os = "macos"))]
             crate::speakers::devices_changed();
+            crate::call_audio::outputs_changed();
             core_host::spawn(refresh_live_state());
             // A phone that looks at the outputs hears of it too (#1731).
             if let Some(node) = core_host::node() {
@@ -1022,7 +1023,7 @@ pub fn build_action(
         }
         deck_kinds::TYPE_TEXT => {
             if param.is_empty() {
-                return Err(tr!("Deck", "Enter the text snippet to type."));
+                return Err(tr!("Deck", "Enter the text to type."));
             }
             DeckAction::TypeText { text: param.to_owned() }
         }
@@ -1117,7 +1118,7 @@ pub fn build_macro_steps(json: &str) -> Result<Vec<nectarlink_core::MacroStep>, 
 pub fn build_toggle(json: &str) -> Result<DeckAction, String> {
     let sides: Vec<EditorStep> = serde_json::from_str(json).unwrap_or_default();
     let [on, off] = sides.as_slice() else {
-        return Err(tr!("Deck", "Choose what turning it on does, and what turning it off does."));
+        return Err(tr!("Deck", "Choose what turning it on and off does."));
     };
     let side = |step: &EditorStep, what: String| {
         let action = build_action(&step.kind, &step.param, step.ctrl, step.alt, step.shift, step.win)
@@ -1182,7 +1183,7 @@ pub fn save_tile(
         };
         if tile_id.is_empty() {
             if page.tiles.len() >= nectarlink_core::MAX_DECK_TILES_PER_PAGE {
-                err = Some(tr!("Deck", "This page already has the maximum number of tiles (24)."));
+                err = Some(tr!("Deck", "This page is full (24 tiles)."));
                 return;
             }
             let new_id = new_tile_id(&mut all_ids, None);

@@ -449,6 +449,9 @@ pub struct Settings {
     /// [`TrayClickAction`] key, "previous" by default.
     #[serde(default = "default_media_tray_middle_double_click", alias = "media_tray_middle_double_click")]
     pub media_tray_middle_double_click: String,
+    /// How far Skip back and Skip forward go, in seconds ([`SKIP_SECONDS`]).
+    #[serde(default = "default_skip_seconds", alias = "skip_seconds")]
+    pub skip_seconds: u16,
     /// Log more: the USB cable, the connection and the call's sound, for chasing a problem.
     #[serde(default, alias = "detailed_log")]
     pub detailed_log: bool,
@@ -578,6 +581,10 @@ pub struct Settings {
     /// makes a new line.
     #[serde(default, alias = "enter_sends")]
     pub enter_sends: bool,
+    /// Whether a mirroring window asked if Enter should send, or the setting
+    /// was changed by hand: either way it isn't asked again.
+    #[serde(default)]
+    pub enter_sends_asked: bool,
     /// In mirroring and app windows, right-click is a long press instead of Back.
     #[serde(default)]
     pub right_click_long_press: bool,
@@ -766,9 +773,10 @@ pub struct Settings {
     /// `None`: Windows' default communications microphone).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub call_mic: Option<String>,
-    /// The playback endpoint for calls routed to the PC (`None`: system default).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub call_output: Option<String>,
+    /// What a phone call plays on here (an output endpoint ID, or
+    /// [`crate::call_output::COMMUNICATIONS`]; `None`: the default output).
+    #[serde(alias = "callOutput", skip_serializing_if = "Option::is_none")]
+    pub call_speaker: Option<String>,
     /// How loud routed calls play on the PC, in percent.
     pub call_playback_volume: u8,
     /// Which phone camera lens to stream (`"back"` or `"front"`).
@@ -906,14 +914,22 @@ pub struct Settings {
     /// enters the phone's window, or a remote control session starts.
     #[serde(default = "default_true", alias = "flow_follow_clipboard")]
     pub flow_follow_clipboard: bool,
-    /// The phone beside this PC, for its mouse to go over the edge of the
-    /// screen to (#107): its device ID. Empty: none.
+    /// The devices around this PC's monitors, for its mouse to go over an edge
+    /// to (#107, #1807).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub beside_places: Vec<BesidePlace>,
+    /// The monitors no device can be put at, by the ID a place has.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub beside_left_out: Vec<String>,
+    /// The one of them that 0.1.7 and older know, which have only one: its device
+    /// ID. Empty: none. Read only from a file without places, by [`Settings::sanitized`].
     #[serde(default, skip_serializing_if = "String::is_empty", alias = "phone_beside")]
     pub phone_beside: String,
-    /// Which side of the PC it's on: "left", "right" or "top".
+    /// Its side: "left" or "right" when there's one there, which is all they know.
     #[serde(default, skip_serializing_if = "String::is_empty", alias = "phone_beside_side")]
     pub phone_beside_side: String,
-    /// The last phone beside it, for the shortcuts that turn that on again.
+    /// The device the mouse went to last, or that was put beside the PC last,
+    /// for the shortcuts.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub phone_beside_last: String,
     /// Hide the PC's cursor while its mouse is on the phone (or PC) beside it (#1329).
@@ -1152,6 +1168,7 @@ impl Default for Settings {
             media_tray_double_click: default_media_tray_double_click(),
             media_tray_middle_click: default_media_tray_middle_click(),
             media_tray_middle_double_click: default_media_tray_middle_double_click(),
+            skip_seconds: default_skip_seconds(),
             detailed_log: false,
             local_contacts_system: false,
             auto_clipboard: true,
@@ -1189,6 +1206,7 @@ impl Default for Settings {
             sync_dnd: false,
             notification_media: CallMedia::Nothing.key().to_owned(),
             enter_sends: false,
+            enter_sends_asked: false,
             right_click_long_press: false,
             hide_mirror_toolbar: false,
             mirror_toolbar_bottom: false,
@@ -1248,7 +1266,7 @@ impl Default for Settings {
             phone_mic_output: None,
             phone_mic_gain: crate::phone_mic::DEFAULT_GAIN,
             call_mic: None,
-            call_output: None,
+            call_speaker: None,
             call_playback_volume: 100,
             timeline_retention_days: 90,
             chat_retention_days: 0,
@@ -1291,6 +1309,8 @@ impl Default for Settings {
             mirror_quality: String::new(),
             mirror_fps: 60,
             flow_follow_clipboard: true,
+            beside_places: Vec::new(),
+            beside_left_out: Vec::new(),
             phone_beside: String::new(),
             phone_beside_side: String::new(),
             phone_beside_last: String::new(),
@@ -1391,6 +1411,7 @@ impl Settings {
         self.media_tray_middle_click = normalize_media_tray_middle_click(&self.media_tray_middle_click);
         self.media_tray_middle_double_click =
             normalize_media_tray_middle_double_click(&self.media_tray_middle_double_click);
+        self.skip_seconds = normalize_skip_seconds(self.skip_seconds);
         // A file from before #1090 says only whether calls pause media.
         if self.call_media.trim().is_empty() {
             let legacy = if self.pause_media_on_call { CallMedia::Pause } else { CallMedia::Nothing };
@@ -1429,6 +1450,15 @@ impl Settings {
         self.shared_hidden_apps = self.shared_hidden_apps.take().map(normalize_app_keys);
         self.apps_hide_off = normalize_device_list(std::mem::take(&mut self.apps_hide_off));
         self.shelf_controls.normalize();
+        // A file from before there could be several devices has only the older fields.
+        if self.beside_places.is_empty() && !self.phone_beside.is_empty() {
+            self.beside_places = vec![BesidePlace {
+                device: self.phone_beside.clone(),
+                side: self.phone_beside_side.clone(),
+                ..BesidePlace::default()
+            }];
+        }
+        self.keep_places_in_step();
         self.beside_options = normalize_beside_options(std::mem::take(&mut self.beside_options));
         self.offline_clipboard_retry =
             normalize_offline_clipboard_retry(&self.offline_clipboard_retry).into();
@@ -1440,6 +1470,13 @@ impl Settings {
             self.window_y = None;
         }
         self
+    }
+
+    /// The devices around the monitors, each at one place, and one of them in the
+    /// fields older versions read: none there when the last one was taken away.
+    pub(super) fn keep_places_in_step(&mut self) {
+        self.beside_places = normalize_beside_places(std::mem::take(&mut self.beside_places));
+        (self.phone_beside, self.phone_beside_side) = place_for_older(&self.beside_places);
     }
 
     /// Auto-completes the first-run walkthrough when upgrading from an earlier build

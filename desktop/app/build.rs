@@ -39,6 +39,7 @@ const QML: &[&str] = &[
     "qml/components/AgentWords.qml",
     "qml/components/AskSheet.qml",
     "qml/components/AgentsSection.qml",
+    "qml/components/AppIcon.qml",
     "qml/components/AppsSheet.qml",
     "qml/components/AutomationRuleEditor.qml",
     "qml/components/AutomationRulePhone.qml",
@@ -50,10 +51,11 @@ const QML: &[&str] = &[
     "qml/components/CallCard.qml",
     "qml/components/VoiceChatCard.qml",
     "qml/components/ChargeTargetPicker.qml",
-    "qml/components/CallOutputSheet.qml",
+    "qml/components/CallSpeakerSheet.qml",
     "qml/components/CallVolumeSlider.qml",
     "qml/components/ChatAttachment.qml",
     "qml/components/ChatNote.qml",
+    "qml/components/ChatPasteSheet.qml",
     "qml/components/PictureViewer.qml",
     "qml/components/ZoomImage.qml",
     "qml/components/CaptionButtons.qml",
@@ -96,6 +98,7 @@ const QML: &[&str] = &[
     "qml/components/Icon.qml",
     "qml/components/PathIcon.qml",
     "qml/components/PcScreenBar.qml",
+    "qml/components/PcScreenCopyHint.qml",
     "qml/components/PcScreenMenu.qml",
     "qml/components/PcScreenStatus.qml",
     "qml/components/StrokeIcon.qml",
@@ -167,7 +170,9 @@ const QML: &[&str] = &[
     "qml/components/Sheet.qml",
     "qml/components/ShelfDevicePicker.qml",
     "qml/components/ShelfEdgeIndicator.qml",
+    "qml/components/BesideZoneParts.qml",
     "qml/components/BesideZonePreview.qml",
+    "qml/components/MonitorsSheet.qml",
     "qml/components/Spinner.qml",
     "qml/components/SyncModel.qml",
     "qml/components/StarPrompt.qml",
@@ -220,6 +225,8 @@ const QML: &[&str] = &[
     "qml/components/MainRemotePromptSheet.qml",
     "qml/components/MainRingingSheet.qml",
     "qml/components/MainTopBar.qml",
+    "qml/components/MainTopBarActions.qml",
+    "qml/components/UpdateButton.qml",
     "qml/components/NowPlayingChips.qml",
     "qml/components/NowPlayingExpandedControls.qml",
     "qml/components/NowPlayingHeader.qml",
@@ -252,6 +259,7 @@ const QML: &[&str] = &[
     "qml/components/MessagesImagePreviewSheet.qml",
     "qml/components/MessagesThreadRow.qml",
     "qml/components/MirrorHintBanner.qml",
+    "qml/components/MirrorEnterQuestion.qml",
     "qml/components/MirrorKeymapWarning.qml",
     "qml/components/MirrorNavPill.qml",
     "qml/components/MirrorNoticePill.qml",
@@ -364,6 +372,7 @@ const FONTS: &[&str] = &[
     "fonts/InstrumentSerif-Regular.ttf",
     "fonts/SpaceMono-Regular.ttf",
     "fonts/SpaceMono-Bold.ttf",
+    "fonts/VazirmatnNL.ttf",
     ICON_FONT,
 ];
 const ICON_FONT: &str = "icons/MaterialSymbolsRounded-NL.ttf";
@@ -900,6 +909,7 @@ fn main() {
             "cpp/linux_media_tray.cpp",
             "cpp/quit_watch.cpp",
             "cpp/closing_click.cpp",
+            "cpp/drawing.cpp",
             "cpp/input_region.h",
             "cpp/input_region.cpp",
             "cpp/native_window.h",
@@ -1044,6 +1054,7 @@ fn main() {
     println!("cargo:rerun-if-changed=cpp/linux_media_tray.cpp");
     println!("cargo:rerun-if-changed=cpp/quit_watch.cpp");
     println!("cargo:rerun-if-changed=cpp/closing_click.cpp");
+    println!("cargo:rerun-if-changed=cpp/drawing.cpp");
     println!("cargo:rerun-if-changed=cpp/frame_stats.h");
     println!("cargo:rerun-if-changed=cpp/input_region.h");
     println!("cargo:rerun-if-changed=cpp/input_region.cpp");

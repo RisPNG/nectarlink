@@ -22,6 +22,7 @@ import app.nectarlink.android.calls.CallCompanion
 import app.nectarlink.android.core.BackgroundAccess
 import app.nectarlink.android.core.PhoneDisplay
 import app.nectarlink.android.core.ReconnectPolicy
+import app.nectarlink.android.mirror.WheelOverSlider
 import app.nectarlink.android.notifications.NotificationListener
 import app.nectarlink.android.usb.AdbState
 import app.nectarlink.core.MirrorInputEvent
@@ -1252,10 +1253,17 @@ object Elevated {
         syncUnfrozen(writer)
     }
 
+    /**
+     * Whether the helper keeps this NectarLink unfrozen when asked ([KeepUnfrozen]). Only the main
+     * user's: another one says nothing, or it would end what the main user's asked for.
+     */
+    private val keptUnfrozenHere: Boolean
+        get() = mainUser && KeepUnfrozen.phoneNeedsIt(BackgroundAccess.detectOem(), Build.VERSION.SDK_INT)
+
     /** Asks the helper to keep this process unfrozen, on phones that need it ([KeepUnfrozen]). */
     private fun syncUnfrozen(writer: Writer) {
-        if (!KeepUnfrozen.phoneNeedsIt(BackgroundAccess.detectOem(), Build.VERSION.SDK_INT)) return
-        val wanted = mainUser && staysConnected(settingEnabled = true)
+        if (!keptUnfrozenHere) return
+        val wanted = staysConnected(settingEnabled = true)
         send(writer, InputServer.stayAwakeLine(if (wanted) android.os.Process.myPid() else 0))
     }
 
@@ -1263,7 +1271,7 @@ object Elevated {
     fun disarmWatchdog() {
         val writer = input ?: return
         send(writer, "${InputServer.WATCHDOG} 0")
-        send(writer, InputServer.stayAwakeLine(0))
+        if (keptUnfrozenHere) send(writer, InputServer.stayAwakeLine(0))
     }
 
     /**
@@ -1437,6 +1445,9 @@ object Elevated {
         lock.withLock {
             val writer = input ?: return@withLock false
             val given = prefs().getStringSet(GAVE, null).orEmpty()
+            if (keptUnfrozenHere && !ackedWriteTo(writer, GIVE_BACK_MS) { seq -> "CW $seq ${KeepUnfrozen.GIVE_BACK}" }) {
+                Log.i(TAG, "the phone's own freezer didn't take NectarLink back")
+            }
             for (cmd in GiveBack.commands(context.packageName, Build.VERSION.SDK_INT, given)) {
                 if (!ackedWriteTo(writer, GIVE_BACK_MS) { seq -> "CW $seq $cmd" }) Log.i(TAG, "giving back didn't work: $cmd")
             }
@@ -1545,6 +1556,14 @@ object Elevated {
                     }
                     if (line.startsWith(InputServer.DIAG)) {
                         Log.i(TAG, "helper: ${line.removePrefix(InputServer.DIAG)}")
+                        return@forEach
+                    }
+                    if (line.startsWith(InputServer.UNFROZEN)) {
+                        KeepUnfrozen.State.of(line.removePrefix(InputServer.UNFROZEN))?.let { state ->
+                            // The core writes it to the activity log a report shows, and to logcat with it.
+                            runCatching { app.nectarlink.core.logKeptUnfrozen(state.word) }
+                                .onFailure { Log.i(TAG, "keeping NectarLink unfrozen: ${state.word}") }
+                        }
                         return@forEach
                     }
                     if (line.startsWith(CallAudio.ENDED)) {
@@ -1687,6 +1706,16 @@ object Elevated {
     }
 
     /**
+     * The user tapped Set up: a PC on a cable may start Elevated again after it was
+     * turned off, and does so now when it's plugged in already.
+     */
+    suspend fun setUpOverUsb(): Boolean = withContext(Dispatchers.IO) {
+        if (!consented()) return@withContext false
+        setHeld(false)
+        startOverUsb()
+    }
+
+    /**
      * Whether Elevated may start: always outside Play; in the Play build only once the
      * user accepted its disclosure. Checked by [start], by [startOverUsbLocked]
      * itself, which every start over USB goes through (a PC on USB would otherwise
@@ -1713,6 +1742,8 @@ object Elevated {
             dropKeptHelperLocked()
             connectSocketLocked(port, token, Backend.UsbDebugging)
             Log.i(TAG, "started over USB")
+            // Set up with a cable instead of a pairing code: nothing left to type.
+            PairingNotification.dismiss(context)
             cancelRetry()
             true
         }.getOrElse {
@@ -1908,19 +1939,25 @@ object Elevated {
         if (input == null) return false
         if (Thread.currentThread() === offMain.sender) {
             val (w, h) = screen()
-            return handleOn(null, w, h, event)
+            return handleOn(null, w, h, event, screenFinger())
         }
         return offMain.post(HelperInput("screen", event) {
             val (w, h) = screen()
-            handleOn(null, w, h, it)
+            handleOn(null, w, h, it, screenFinger())
         })
     }
 
+    /** The density the wheel's finger moves by on the phone's screen; null with that off. */
+    private fun screenFinger(): Float? = if (WheelAsFinger.isOn(context)) density() else null
+
     /**
      * The PC's input on display [display] (an app window's, [w] × [h]
-     * pixels), or the screen when null.
+     * pixels), or the screen when null. With [finger], the display's density,
+     * the wheel scrolls as a finger does ([WheelFinger]), except over a
+     * slider ([WheelOverSlider]); not through the system service, which
+     * can't take a finger away without lifting it.
      */
-    fun handleOn(display: Int?, w: Float, h: Float, event: MirrorInputEvent): Boolean {
+    fun handleOn(display: Int?, w: Float, h: Float, event: MirrorInputEvent, finger: Float? = null): Boolean {
         val client = activeService(NectarlinkServiceContract.CAP_INPUT_INJECTION)
         if (client != null) {
             if (Thread.currentThread() === offMain.sender) {
@@ -1943,6 +1980,8 @@ object Elevated {
             }
             is MirrorInputEvent.Scroll -> if (event.page) {
                 PageSwipe.line(event.x * w, event.y * h, w, h, density(), down = event.dy > 0)
+            } else if (finger != null && !WheelOverSlider.atPointer(display, event.x * w, event.y * h, finger)) {
+                WheelFinger.line(WheelFinger.Turn(event.x * w, event.y * h, event.dx, event.dy, w, h, finger))
             } else {
                 "S ${event.x * w} ${event.y * h} ${event.dx} ${event.dy}"
             }

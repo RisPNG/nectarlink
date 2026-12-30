@@ -61,9 +61,13 @@ With `Elevated` on Android 13 or newer, the call in progress can move to your PC
 
 Use headphones if you can: on speakers, your PC's microphone also picks up the other person.
 
-On Windows, use **Output for calls** and **Call volume** in **Home › Phone controls** or **Settings › Calls**. You can set them before a call or change them while it plays on the PC. The call card's volume buttons adjust this same PC level while the call is routed there. Phone media and the phone's own volume have separate controls. **System default** uses the Windows default playback device. NectarLink also uses that device if the selected output is disconnected or unavailable.
+On Windows, **Call volume** in **Home › Phone controls** or **Settings › Calls** sets how loud calls play on the PC, apart from phone media and the phone's own volume. You can set it before a call or while the call plays on the PC, and the call card's volume buttons adjust this same level meanwhile. **Home › Phone controls** also has a shortcut to **Speaker for calls**.
 
 On Windows, calls use Windows' default communications microphone, on a Mac the system's default microphone, and on Linux the default audio input. To pick another one, go to **Settings › Calls › Microphone for calls**; a change applies to a call that's already on the PC too.
+
+To hear calls on a device of their own, such as a headset, choose it under **Settings › Calls › Speaker for calls**: the system's default, on Windows also the device Windows uses for calls, or one of the outputs on your PC. Only a call's sound (and a voice chat you move to the PC) plays there; the phone's media, mirroring and everything else on the PC stay where they are. NectarLink remembers the device while it's unplugged, and a change applies to a call that's already on the PC too.
+
+A call never moves to your loudspeakers by itself when the device you chose isn't there. If it's missing when a call would move to the PC, the call stays on your phone. If it goes away during the call, the sound goes back to your phone. The call card and Nectar Island then say **Your headset isn't there**: click **Play here** on the card, or in Nectar Island's right-click menu, to hear this call on the system's default output anyway. Once the device is back, click **On PC** to move the call to it. With the system's default or Windows' device for calls, a call follows whichever device the system uses, loudspeakers included.
 
 If Windows' default communications microphone is off or missing, NectarLink uses the default microphone instead. If NectarLink says Windows keeps it off the microphone, turn on **Settings › Privacy & security › Microphone › Let desktop apps access your microphone** in Windows.
 

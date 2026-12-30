@@ -308,7 +308,9 @@ Item {
             anchors.fill: parent
             source: item.iconUrl
             sourceSize: Qt.size(64, 64)
-            asynchronous: true
+            // A small file of the app's own: read at once for a window that
+            // isn't on screen yet, so no initial shows in its place.
+            asynchronous: !Theme.opening
             smooth: true
             mipmap: true
             visible: status === Image.Ready
@@ -548,14 +550,17 @@ Item {
             }
         }
 
-        // The picture it shows (a photo in a message), up to a modest size.
+        // The picture it shows (a photo in a message), up to a modest size. Its
+        // room is there before it has loaded, so nothing below it moves.
         RoundedImage {
             id: picture
             objectName: "notificationPicture"
             width: Math.min(parent.width, 320)
-            height: status === Image.Ready
-                    ? Math.min(220, width * implicitImageHeight / Math.max(1, implicitImageWidth)) : 0
-            visible: item.imageId.length > 0 && status === Image.Ready
+            readonly property real shape: status === Image.Ready
+                ? implicitImageHeight / Math.max(1, implicitImageWidth)
+                : status === Image.Loading ? NotificationList.pictureShape(item.imageId) : 0
+            height: Math.min(220, width * shape)
+            visible: item.imageId.length > 0 && shape > 0
             source: item.imageId.length > 0 ? NotificationList.picture(item.imageId) : ""
             sourceSize.width: 640
             activeFocusOnTab: true

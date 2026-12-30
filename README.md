@@ -75,6 +75,30 @@ To remove it all again, end the same command with `sh -s -- --uninstall`
 instead of `sh`. See [Installing on Linux](docs/guide/getting-started.md#on-linux)
 for the details.
 
+If you prefer Flatpak, the community repository
+[FlatPark](https://flatpark.org/apps/org.nectarlink.desktop/) packages the
+release for 64-bit Intel and AMD PCs:
+
+```bash
+flatpak remote-add --if-not-exists --user flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+flatpak remote-add --if-not-exists --user flatpark https://dl.flatpark.org/flatpark.flatpakrepo
+flatpak install --user flatpark org.nectarlink.desktop
+```
+
+A few features need an extra permission there or don't work: see
+[Flatpak, from FlatPark](docs/guide/getting-started.md#flatpak-from-flatpark).
+
+Others package NectarLink too. On Arch there's [`nectarlink-bin`](https://aur.archlinux.org/packages/nectarlink-bin)
+in the AUR, by nagar and crux. On Debian and Ubuntu, `deb-get install nectarlink`
+works with [deb-get](https://github.com/wimpysworld/deb-get), by Martin Wimpress and
+its contributors, on 64-bit Intel and AMD PCs. The Nix flake is our own: see [With Nix](#with-nix).
+
+### On Android with Obtainium
+
+If you keep your apps up to date with [Obtainium](https://github.com/ImranR98/Obtainium),
+[add NectarLink to it](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22app.nectarlink%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fthtbee%2Fnectarlink%22%2C%22author%22%3A%22thtbee%22%2C%22name%22%3A%22NectarLink%22%2C%22additionalSettings%22%3A%22%7B%5C%22apkFilterRegEx%5C%22%3A%5C%22%5ENectarlink-%5B0-9.%5D%2B-android%5B.%5Dapk%24%5C%22%7D%22%7D)
+from your phone. It takes the same APK from GitHub Releases, without the Nightlies.
+
 > [!NOTE]
 > SmartScreen may warn about the Windows installer the first time, because it
 > isn't code-signed yet: choose **More info**, then **Run anyway**. On Android,
@@ -194,20 +218,24 @@ in light and dark. In English, German, Turkish, Simplified Chinese, Traditional 
   Tailscale. Nothing goes through a server, and there's no account.
 - **End-to-end encrypted.** Every connection is QUIC with TLS 1.3, authenticated
   with device keys exchanged when you pair. Keys are protected by Windows DPAPI,
-  the macOS Keychain and the Android Keystore. On Linux, for now, only by file permissions.
+  the macOS Keychain and the Android Keystore. On Linux by file permissions, or
+  by your keyring if you turn that on.
 - **You decide what's shared.** Each paired device has its own feature
   switches, and on the phone you choose what each PC can use: texts, calls,
   photos, the screen, the camera and more. Remote control of the PC, shell
   commands, the PC's folders and phone storage are off until you allow them.
-- **The only internet traffic** is the update check against GitHub (which you
-  can turn off), a daily count you can turn off, problem reports you choose to send, and, if you turn it on,
+- **The only internet traffic** is the update check, which you can turn off (against
+  GitHub, or the project's own `downloads.nectarlink.org` when GitHub fails), a daily count you can turn off, problem reports you choose to send, and, if you turn it on,
   **Connect over mobile data**, which relays encrypted traffic it can't read.
   Voice typing uses your phone's own speech recognizer, which may use its
   provider's servers.
 
 The daily count sends the app version and channel, platform, OS version,
 phone make and model on Android, and yesterday's feature outcome counts.
-It includes a random 128-bit ID used only to count installs. It starts on for
+It includes a random 128-bit ID made only for this count. To count how many
+different phones connected to a paired device in a week, the report service also
+keeps, with a keyed hash of a phone's ID, whether it connected the day before:
+yes or no, deleted after 30 days. The daily count starts on for
 PC and GitHub builds and off for F-Droid. The Google Play build asks once when
 you first open it and stays off unless you say yes. Debug builds send nothing.
 Android waits a day after installing, or after you turn it on, before the first

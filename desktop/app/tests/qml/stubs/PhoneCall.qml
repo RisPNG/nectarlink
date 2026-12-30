@@ -47,6 +47,17 @@ QtObject {
     property bool callAudioTestAvailable: false
     property string callMic: ""
     property string callMics: "[]"
+    property string callSpeaker: ""
+    property string callSpeakers: "[]"
+    property bool callSpeakerMissing: false
+    property string callsDevice: ""
+    property bool callAudioWaiting: false
+    property bool voiceChatWaiting: false
+    property int playsHere: 0
+    function playCallHere() { playsHere++ }
+    function playVoiceChatHere() { playsHere++ }
+    function chooseCallSpeaker(id) { callSpeaker = id }
+    function refreshCallSpeakers() {}
     property string callerPhoto: ""
     property bool canHold: false
     function chooseCallMic(id) {}
@@ -65,13 +76,8 @@ QtObject {
     // The volume steps asked for (tst_callcard).
     property var volumeSteps: []
     function volume(up) { volumeSteps = volumeSteps.concat([up]) }
-    property string callOutputs: "[]"
-    property string callOutput: ""
     property int callPlaybackVolume: 100
-    property int outputRefreshes: 0
     property int savedCallVolume: -1
-    function refreshCallOutputs() { outputRefreshes++ }
-    function chooseCallOutput(id) { callOutput = id }
     function setCallPlaybackVolume(level, done) {
         callPlaybackVolume = level
         if (done)

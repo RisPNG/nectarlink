@@ -15,6 +15,8 @@ import app.nectarlink
 Item {
     id: page
     property bool active: false
+    // The switch to this page is over (PageHost).
+    property bool settled: active
     property string deviceId
     property string deviceName
 
@@ -553,10 +555,15 @@ Item {
     }
 
     // The gallery loads while it's shown: the Files view lists nothing from it.
+    // With this phone's photos there already, it's asked again once the switch
+    // to the page is over: a grid that changes in its fade holds it up.
+    property bool readAgain: false
     function load() {
-        if (active && deviceId.length > 0 && !showingFiles)
+        readAgain = active && !settled && Photos.device === deviceId && Photos.count > 0
+        if (!readAgain && active && deviceId.length > 0 && !showingFiles)
             Photos.open(deviceId)
     }
+    onSettledChanged: if (settled && readAgain) load()
     onShowingFilesChanged: load()
 
     onActiveChanged: {
@@ -764,8 +771,8 @@ Item {
         title: page.deviceId.length === 0 ? qsTr("Photos")
             : qsTr("%1 isn't connected").arg(page.deviceName)
         body: page.deviceId.length === 0
-            ? qsTr("Pair your phone to browse photos and albums.")
-            : qsTr("Connect %1 to view photos.").arg(page.deviceName)
+            ? qsTr("Pair your phone to see its photos.")
+            : ""
         offline: page.deviceId.length > 0
     }
 
@@ -1089,11 +1096,7 @@ Item {
                     : qsTr("Couldn't load photos")
                 body: Photos.status === "off"
                     ? qsTr("Turn on Photos in Settings.")
-                    : Photos.status === "unsupported"
-                      ? qsTr("Allow photos on %1.").arg(page.deviceName)
-                      : Photos.status === "offline"
-                        ? qsTr("Connect %1 to view photos.").arg(page.deviceName)
-                        : qsTr("Couldn't load photos.")
+                    : ""
                 offline: Photos.status === "offline"
                 actionText: Photos.status === "failed" ? qsTr("Try again") : ""
                 onAction: Photos.refresh()

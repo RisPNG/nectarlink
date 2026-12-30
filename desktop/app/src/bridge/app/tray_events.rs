@@ -309,6 +309,7 @@ pub(super) fn on_tray_event(qt: &CxxQtThread<qobject::AppController>, event: tra
             crate::pc_battery::wake();
             crate::platform::ble_beacon::wake();
             if let Some(node) = core_host::node() {
+                node.slept();
                 core_host::spawn(async move { node.network_changed().await });
             }
         }
@@ -378,6 +379,9 @@ pub(super) fn run_tray_click(
             if let Some(media) = crate::media_tray::click_action(Some(&now), action) {
                 crate::media::command(now.device, now.player_id, media, None);
             }
+        }
+        TrayClickAction::SkipBack | TrayClickAction::SkipForward => {
+            crate::media::skip_current(action == TrayClickAction::SkipForward);
         }
         TrayClickAction::PlayerApp => open_player_app(false),
         TrayClickAction::Menu | TrayClickAction::None => {}

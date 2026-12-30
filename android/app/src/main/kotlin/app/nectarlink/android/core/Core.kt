@@ -34,6 +34,7 @@ import app.nectarlink.android.calls.PhoneCalls
 import app.nectarlink.android.companion.PcCompanion
 import app.nectarlink.android.contacts.PhoneContacts
 import app.nectarlink.android.elevated.Elevated
+import app.nectarlink.android.mirror.AppWindowRequests
 import app.nectarlink.android.mirror.AppWindows
 import app.nectarlink.android.mirror.InputService
 import app.nectarlink.android.mirror.MirrorRequests
@@ -52,6 +53,8 @@ import app.nectarlink.android.storage.PhoneStorage
 import app.nectarlink.android.mic.MicService
 import app.nectarlink.android.mirror.MirrorService
 import app.nectarlink.android.toggles.PhoneToggles
+import app.nectarlink.android.ui.remote.typeLines
+import app.nectarlink.android.ui.remote.typedOnPc
 import app.nectarlink.android.ui.settings.CLIPBOARD_RECEIVE_TOGGLE
 import app.nectarlink.android.ui.settings.DeviceAccess
 import app.nectarlink.android.webcam.WebcamRequests
@@ -239,10 +242,21 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
         ),
         nameOf = { pc -> _state.value.distinctName(pc) },
         onKeyboardFromPc = { pc, on -> setKeyboardFromPc(pc, on) },
+        onPcScreenStopped = { pc -> pcScreenStopped(pc) },
         typingFrom = { pc -> pc in _state.value.keyboardFromPc },
-        onKeyboardRefused = { pc -> stopKeyboardFromPc(pc) },
-        onAppWindowRefused = { pc, session ->
-            scope.launch(Dispatchers.IO) { runCatching { node?.mirrorStop(pc, session) } }
+        onKeyboardRefused = { pc -> keyboardAsksFirst(pc) },
+        onAppWindowRefused = { pc, session, why ->
+            scope.launch(Dispatchers.IO) {
+                // The PC then says it in its own words. An older one shows these.
+                runCatching {
+                    when (why) {
+                        AppWindowRequests.Unasked.NO_ANSWER -> node?.mirrorAsksFirst(pc, session)
+                        AppWindowRequests.Unasked.CANT_ASK -> node?.mirrorCantAsk(pc, session)
+                        null -> Unit
+                    }
+                }
+                runCatching { node?.mirrorEnd(pc, session, why?.let { this@Core.context.getString(it.text) }) }
+            }
         },
         onClipboardSynced = { clipboard.onClipboardSynced() },
         isLocalHistoryCopy = { clipboard.isLocalHistoryCopy() },
@@ -251,6 +265,9 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
         onAppWindowInputBlocked = { pc, session -> notifyInputBlocked(pc, session) },
         onSendNeedsAssist = { pc, session ->
             scope.launch(Dispatchers.IO) { runCatching { node?.mirrorSendNeedsAssist(pc, session) } }
+        },
+        onEnterBySend = { pc, session ->
+            scope.launch(Dispatchers.IO) { runCatching { node?.mirrorEnterBySend(pc, session) } }
         },
     )
 
@@ -820,6 +837,13 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
             }
             _state.update {
                 it.copy(status = CoreStatus.Ready(started.deviceId()))
+            }
+            // Kept by the core for PCs that connect later. One with a newer version ignores it.
+            if (!BuildConfig.DEBUG) {
+                OwnBuild.channel(BuildConfig.VERSION_NAME)?.let { channel ->
+                    runCatching { started.announceUpdate(channel, BuildConfig.VERSION_NAME) }
+                        .onFailure { if (it is CancellationException) throw it }
+                }
             }
             startTook = "core ${coreUpMs - startedMs} ms, ready ${android.os.SystemClock.elapsedRealtime() - startedMs} ms"
             timeline.pruneOldTempCaches()
@@ -1401,6 +1425,7 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
                 val display = event.display?.toInt()
                 pcMirrorConfigDisplay = display
                 // Refused at first, then allowed on the PC: here it is after all.
+                pcMirror.shows(event.id)
                 _pcMirrorCaptureFailed.compareAndSet(event.id, null)
                 if (lastPcMirrorKeyframe?.pcId == event.id) lastPcMirrorKeyframe = null
                 _pcMirrorConfig.value = PcMirrorConfigState(
@@ -1525,7 +1550,10 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
                 refreshNotificationAccess()
                 val added = event.device.id
                 launchEvent("DeviceAdded", Dispatchers.IO) {
-                    if (node?.let(::settleNewPcs) == true) refreshNotificationAccess()
+                    node?.let {
+                        moveKept(it)
+                        if (settleNewPcs(it)) refreshNotificationAccess()
+                    }
                     val limits = node?.proximitySettings(added) ?: return@launchEvent
                     _state.update { it.withProximitySettings(added, limits) }
                 }
@@ -1629,8 +1657,10 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
             }
             is Event.WifiOffered -> {
                 WifiSharing.offered(event.id, event.offer)
-                // Nowhere else to ask here, so the PC needn't wait.
-                if (!WifiOffers.show(context, event.id, _state.value.distinctName(event.id), event.offer) &&
+                val name = _state.value.distinctName(event.id)
+                // With no way to ask here, the PC needn't wait.
+                if (!WifiOffers.show(context, event.id, name, event.offer) &&
+                    !WifiOffers.ask(context, event.id, name, event.offer) &&
                     WifiSharing.takeOffer(event.id, event.offer.id) != null
                 ) {
                     finishWifi(event.id, event.offer.id, WifiOutcome.FAILED)
@@ -1831,19 +1861,21 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
     }
 
     /**
-     * The user said no to showing [pcId] this phone's screen: the PC stops waiting. The stop it's
-     * told with ends whatever is on between the two as session 0, so with anything else there it
-     * isn't sent, and the PC gives up by itself.
+     * [pcId] isn't shown this phone's screen: it stops waiting. The stop it's told with ends
+     * whatever is on between the two as session 0, so with anything else there it gets a notice
+     * instead, which an older PC doesn't know: that one gives up by itself.
      */
     fun mirrorNotStarted(pcId: String) {
-        val busy = MirrorService.runsFor(pcId) || pcId in _state.value.keyboardFromPc ||
-            _pcMirrorConfig.value?.pcId == pcId
-        if (busy) return
+        val busy = usesScreenSession(pcId) || pcId in _state.value.keyboardFromPc
         scope.launch(Dispatchers.IO) {
             startJob?.join()
-            runCatching { node?.mirrorStop(pcId, 0u) }
+            runCatching { if (busy) node?.mirrorDeclined(pcId) else node?.mirrorStop(pcId, 0u) }
         }
     }
+
+    /** Whether this phone shares its screen or sound with [pcId], or shows that PC's screen: a stop of session 0 ends it. */
+    private fun usesScreenSession(pcId: String): Boolean =
+        MirrorService.runsFor(pcId) || _pcMirrorConfig.value?.pcId == pcId
 
     /**
      * The camera doesn't start for [pcId], or its user said no: a PC that asked stops waiting.
@@ -2942,6 +2974,12 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
         }
     }
 
+    /** Whether apps can run in windows of their own on a PC: the Elevated helper's displays, where Android allows them. */
+    private fun runsAppWindows(): Boolean =
+        Elevated.hasCapability(NectarlinkServiceContract.CAP_APP_VIRTUAL_DISPLAY) &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+            context.packageManager.hasSystemFeature(PackageManager.FEATURE_ACTIVITIES_ON_SECONDARY_DISPLAYS)
+
     /** What this phone offers PCs (docs/protocol/capabilities.md). */
     private fun capabilities(notificationAccess: Boolean): List<String> =
         CLIPBOARD_CAPABILITIES +
@@ -3047,9 +3085,7 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
             // and only where Android runs apps on other displays: some phones
             // (Android Go ones among them) leave that out and open the app on the
             // phone's own screen instead (#635).
-            (if (Elevated.hasCapability(NectarlinkServiceContract.CAP_APP_VIRTUAL_DISPLAY) &&
-                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
-                    context.packageManager.hasSystemFeature(PackageManager.FEATURE_ACTIVITIES_ON_SECONDARY_DISPLAYS)) {
+            (if (runsAppWindows()) {
                 // Sized by the PC's display scaling: real pixels and the dpi to draw at (#1590).
                 listOf(CapabilityIds.MIRROR_VIRTUAL_DISPLAY, CapabilityIds.MIRROR_RESIZE_DPI) +
                     (if (Elevated.supportsAppProfiles) listOf(CapabilityIds.MIRROR_APP_PROFILES) else emptyList()) +
@@ -3078,6 +3114,8 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
             // system service has no calls for it.
             // With every app listed for System apps, to remove and restore (#762).
             (if (Elevated.supportsAppManage) listOf(CapabilityIds.MIRROR_APPS_MANAGE, CapabilityIds.MIRROR_APPS_ALL) else emptyList()) +
+            // Sharper icons for the app list, which a PC gets from a phone with either.
+            (if (runsAppWindows() || Elevated.supportsAppManage) listOf(CapabilityIds.MIRROR_APPS_ICONS) else emptyList()) +
             // Several of the PC's fingers at once, for key mapping in games (#739).
             (if (Elevated.supportsMultiTouch) listOf(CapabilityIds.MIRROR_TOUCH_MULTI) else emptyList()) +
             // The PC's mouse over the edge of its screen, with a pointer of the phone's own (#107).
@@ -3519,7 +3557,8 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
         remoteCommand(id, onStatus, evenLate = action == "up") { it.remoteButton(id, button, action) }
 
     /**
-     * Types Unicode text on a PC, splitting long strings into 256-byte chunks. [evenLate]:
+     * Types Unicode text on a PC, splitting long strings into 256-byte chunks. A line break is a
+     * press of Enter, as in the typing field; a part the PC doesn't take ends it. [evenLate]:
      * also when the PC hung for a while, for a sentence somebody said and still wants.
      */
     fun remoteText(
@@ -3529,10 +3568,19 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
         onStatus: ((RemoteAccess) -> Unit)? = null,
     ) =
         remoteCommand(id, onStatus, typing = true, evenLate = evenLate) { node ->
-            for (chunk in app.nectarlink.android.ui.remote.UtteranceJoiner.chunkUtf8(text)) {
-                node.remoteText(id, chunk)
-                inputBacklog.answered()
-            }
+            typeLines(
+                typedOnPc(text),
+                type = { line ->
+                    for (chunk in app.nectarlink.android.ui.remote.UtteranceJoiner.chunkUtf8(line)) {
+                        node.remoteText(id, chunk)
+                        inputBacklog.answered()
+                    }
+                },
+                enter = {
+                    node.remoteKey(id, "enter", emptyList())
+                    inputBacklog.answered()
+                },
+            )
         }
 
     /** Presses a named key or shortcut with optional modifiers on a PC. */
@@ -3710,6 +3758,7 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
      * session 0), or with [watch], what that PC player plays, with its sound (Play on phone).
      * With [sound] (Sound on phone), the PC's sound comes with its screen. With [camera], the
      * PC's webcam instead of its screen (`mirror.camera`): view only, without sound.
+     * Without [byPerson], a PC that stopped or refused isn't asked again.
      */
     fun startPcMirror(
         id: String,
@@ -3722,7 +3771,14 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
         sound: Boolean = false,
         window: String? = null,
         camera: Boolean = false,
-    ): Job? = pcMirror.startPcMirror(id, maxSize, fps, bitrate, watch, display, clearCachedVideo, sound, window, camera)
+        byPerson: Boolean = true,
+    ): Job? = pcMirror.startPcMirror(id, maxSize, fps, bitrate, watch, display, clearCachedVideo, sound, window, camera, byPerson)
+
+    /** The PC that stopped showing its screen here or refused to ([CoreMirror.held]). */
+    internal val pcMirrorHeld: StateFlow<CoreMirror.Held?> get() = pcMirror.held
+
+    /** [pcId] ended this phone's view of it. */
+    internal fun pcScreenStopped(pcId: String) = pcMirror.stoppedThere(pcId)
 
     /** Stops an active PC-to-phone screen mirror session (`mirror.stop`, session 0). */
     fun stopPcMirror(id: String) = pcMirror.stopPcMirror(id)
@@ -4212,6 +4268,20 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
         }
         app.nectarlink.android.banking.AssistOnDemand.typing(context, pcId, on)
         app.nectarlink.android.mirror.SoftKeyboardHider.onKeyboardSession(pcId, on)
+    }
+
+    /**
+     * [pcId] wants to type here without the phone's screen, and this phone asks first: the PC
+     * says so. One from before that notice only knows a stop, which it gets where nothing else
+     * is on, or asked for, that it would end too.
+     */
+    private fun keyboardAsksFirst(pcId: String) {
+        setKeyboardFromPc(pcId, false)
+        val stop = !usesScreenSession(pcId) && !MirrorRequests.waitsForScreen(pcId)
+        scope.launch(Dispatchers.IO) {
+            runCatching { node?.mirrorAsksFirst(pcId, 0u) }
+            if (stop) runCatching { node?.mirrorStop(pcId, 0u) }
+        }
     }
 
     /** Stops remote keyboard typing from `pcId` and notifies the PC. */

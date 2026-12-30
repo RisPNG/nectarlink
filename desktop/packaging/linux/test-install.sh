@@ -324,6 +324,38 @@ check home-folder docker.io/library/ubuntu:24.04 '
     # The menu entry starts the launcher by its full path, which the session PATH may not have.
     grep -qxF "Exec=\"/home/user/.local/bin/nectarlink-desktop\" %U" /home/user/.local/share/applications/nectarlink.desktop
     grep -qxF "Exec=\"/home/user/.local/bin/nectarlink-desktop\" --task find-phone" /home/user/.local/share/applications/nectarlink.desktop
+    # An update that can not copy everything (a full disk) leaves the version there whole.
+    app=/home/user/.local/share/nectarlink-app
+    whole() { (cd "$app" && find . -type f -exec sha256sum {} + | sort -k2 && ls -A); }
+    whole > /tmp/before
+    mkdir /tmp/unpacked /tmp/full
+    tar -xzf /dist/Nectarlink-9.9.9-linux-"$(uname -m)".tar.gz -C /tmp/unpacked
+    printf "%s\n" "#!/bin/sh" "case \"\$*\" in */qml*) exit 1 ;; esac" "exec /bin/cp \"\$@\"" > /tmp/full/cp
+    chmod 755 /tmp/full/cp
+    if su user -c "PATH=/tmp/full:\$PATH bash /tmp/unpacked/Nectarlink-*/install.sh"; then
+        echo "the stand-in for a full disk was not used" >&2
+        exit 1
+    fi
+    whole | diff /tmp/before -
+    # With room again it installs, and leaves nothing of its own behind.
+    su user -c "bash /tmp/unpacked/Nectarlink-*/install.sh"
+    whole | diff /tmp/before -
+    # Ended at any of its renames, the next start of the app, or else the next install, gets it done.
+    mkdir /tmp/cut && printf "%s\n" "#!/bin/sh" "n=\$((\$(cat /tmp/cut/n) + 1)); echo \$n > /tmp/cut/n" \
+        "[ \$n != \"\$CUT\" ] || { kill -9 \$PPID; exit 1; }" "exec /bin/mv \"\$@\"" > /tmp/cut/mv
+    chmod 755 /tmp/cut/mv
+    for next in "$app/../../bin/nectarlink-desktop" "bash /tmp/unpacked/Nectarlink-*/install.sh"; do
+        cut=1
+        while echo 0 > /tmp/cut/n; chmod 666 /tmp/cut/n
+            su user -c "echo older > $app/VERSION; echo older > $app/qml/older"
+            ! su user -c "CUT=$cut PATH=/tmp/cut:\$PATH bash /tmp/unpacked/Nectarlink-*/install.sh"; do
+            # Cut before anything is ready, the version there stays, and is whole.
+            if [ -e "$app/.ready" ]; then su user -c "$next"; whole | diff /tmp/before -; else test -e "$app/qml/older"; fi
+            cut=$((cut + 1))
+        done
+        test "$cut" -gt 6
+        whole | diff /tmp/before -
+    done
     # Starting at login on a window manager, as the app sets it up: the user
     # unit and its link, and a block in the compositor config.
     units=/home/user/.config/systemd/user

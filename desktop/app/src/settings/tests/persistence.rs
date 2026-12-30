@@ -557,12 +557,19 @@ fn a_saved_file_keeps_every_known_key_and_drops_unknown_ones() {
         phone_sound_output: Some("{0.0.0.00000000}.{output}".into()),
         phone_app_outputs: [("abc".into(), [("com.example.music".into(), "speaker".into())].into())].into(),
         call_mic: Some("{0.0.1.00000000}.{headset}".into()),
-        call_output: Some("{0.0.0.00000000}.{speakers}".into()),
+        call_speaker: Some("{0.0.0.00000000}.{headset}".into()),
         call_playback_volume: 72,
         webcam_file: Some("clip.mp4".into()),
         received_folder: Some(PathBuf::from("received")),
         clipboard_excluded_apps: vec!["KeePassXC.exe".into()],
         clipboard_history_excluded_apps: vec!["Signal.exe".into()],
+        beside_places: vec![BesidePlace {
+            device: "abc".into(),
+            side: "left".into(),
+            monitor: "monitor-1".into(),
+            off: false,
+        }],
+        beside_left_out: vec!["monitor-2".into()],
         phone_beside: "abc".into(),
         phone_beside_side: "left".into(),
         phone_beside_last: "abc".into(),
@@ -577,6 +584,7 @@ fn a_saved_file_keeps_every_known_key_and_drops_unknown_ones() {
                 mac_ctrl: "control".into(),
                 mac_win: "option".into(),
                 mac_alt: "option".into(),
+                ..Default::default()
             },
         )]),
         folder_sync_rules: vec![crate::folder_sync::FolderSyncRule {
@@ -636,8 +644,20 @@ fn a_saved_file_keeps_every_known_key_and_drops_unknown_ones() {
     );
     assert_eq!(
         sorted_keys(&expected["besideOptions"]["abc"]),
-        ["dragToScroll", "dwellMs", "macAlt", "macCtrl", "macKeys", "macWin", "zoneHeight", "zonePosition"]
+        [
+            "dragToScroll",
+            "dwellMs",
+            "macAlt",
+            "macCtrl",
+            "macKeys",
+            "macWin",
+            "zoneFrom",
+            "zoneHeight",
+            "zonePosition",
+            "zoneTo"
+        ]
     );
+    assert_eq!(sorted_keys(&expected["besidePlaces"][0]), ["device", "monitor", "side"]);
     assert_eq!(
         sorted_keys(&expected["folderSyncRules"][0]),
         [

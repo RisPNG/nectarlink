@@ -13,6 +13,8 @@ Item {
     id: page
     property bool active: true
     property bool externalDeviceBar: false
+    // The picture on the phone shown is on its way (HomeDeviceCard).
+    property bool pictureLoading: false
     property int current: AppController.currentDevice
     Connections {
         target: AppController
@@ -195,7 +197,7 @@ Item {
     Flickable {
         id: homeFlick
         anchors.fill: parent
-        contentHeight: column.height + Theme.contentPadding * 2
+        contentHeight: column.height + Theme.pageTop + Theme.contentPadding
         boundsBehavior: Flickable.StopAtBounds
         clip: true
 
@@ -204,7 +206,7 @@ Item {
             readonly property real maxContentWidth: 1680
             width: Math.min(parent.width - Theme.contentPadding * 2, maxContentWidth)
             x: Math.round((parent.width - width) / 2)
-            y: Theme.contentPadding
+            y: Theme.pageTop
             spacing: Theme.gutter
 
             // Gentle "What's new" banner for returning or upgraded users.
@@ -905,15 +907,16 @@ Item {
         id: unencryptedSheet
     }
 
+    readonly property OnDemand callSpeaker: callSpeakerSheet
+    OnDemand {
+        id: callSpeakerSheet
+        CallSpeakerSheet {}
+    }
+
     readonly property PhoneSoundOutputSheet phoneSoundOutput: phoneSoundOutputSheet
     PhoneSoundOutputSheet {
         page: page
         id: phoneSoundOutputSheet
-    }
-
-    readonly property CallOutputSheet callOutput: callOutputSheet
-    CallOutputSheet {
-        id: callOutputSheet
     }
 
     // Notifications from the last day that are gone from the phone.
@@ -1124,8 +1127,8 @@ Item {
             wrapMode: Text.WordWrap
             visible: pcHome.feature("pc.clipboard").state === "available"
             text: Preferences.autoClipboard
-                ? qsTr("What you copy here also goes to %1, and what you copy there comes here.").arg(pcHome.name)
-                : qsTr("Sync clipboard is off in Settings, so copies only go over with Send clipboard.")
+                ? qsTr("The clipboard syncs with %1.").arg(pcHome.name)
+                : qsTr("Sync clipboard is off.")
         }
 
         TransfersCard { width: parent.width }
@@ -1320,7 +1323,7 @@ Item {
             const top = frame.mapToItem(column, 0, 0).y
             const room = homeFlick.height
             if (top < homeFlick.contentY || top + Math.min(frame.height, room) > homeFlick.contentY + room)
-                homeFlick.contentY = Math.max(0, Math.min(top - Theme.contentPadding, homeFlick.contentHeight - room))
+                homeFlick.contentY = Math.max(0, Math.min(top - Theme.pageTop, homeFlick.contentHeight - room))
             frame.flash()
         })
     }

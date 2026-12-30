@@ -930,10 +930,15 @@ fn doctor_checks() -> Vec<(String, String)> {
         .collect()
 }
 
-/// What this PC says about itself in a report: [`pc_facts`] and its graphics
-/// cards. The daily count doesn't carry those.
+/// What this PC says about itself in a report: [`pc_facts`], its graphics
+/// cards, and whether they draw the app. The daily count doesn't carry those.
 fn facts_for_a_report() -> DeviceFacts {
-    DeviceFacts { hardware: crate::graphics::cards(), ..pc_facts() }
+    let drawing = crate::graphics::for_report(crate::graphics::drawing()).map(str::to_owned);
+    DeviceFacts {
+        hardware: crate::graphics::cards(),
+        extra: drawing.map(|line| ("drawing".into(), line)).into_iter().collect(),
+        ..pc_facts()
+    }
 }
 
 /// What this PC says about itself.

@@ -69,9 +69,6 @@ async fn a_look_with_the_network_unchanged_keeps_a_phone_that_wakes_slowly() {
     wait_online(&mut phone, pc_id).await;
     wait_online(&mut pc, phone_id).await;
     let session = pc.node.session_epoch(&phone_id).expect("connected");
-    // The first one, after start, compares with nothing.
-    pc.node.network_changed().await;
-    tokio::time::sleep(Duration::from_millis(500)).await;
 
     phone_runtime.handle().spawn(async { std::thread::sleep(Duration::from_millis(2700)) });
     tokio::time::sleep(Duration::from_millis(100)).await;
@@ -1323,6 +1320,7 @@ async fn a_link_doesnt_rest_while_the_phones_screen_is_shown() {
         no_prompt: false,
         notification_key: None,
         camera: false,
+        monitor: None,
     };
     with_timeout("start", pc.node.mirror_start(phone_id, screen)).await.unwrap();
     phone.node.set_screen_interactive(false);
@@ -1370,6 +1368,7 @@ async fn a_link_rests_after_a_webcam_view_that_outlived_screen_sharing() {
         no_prompt: false,
         notification_key: None,
         camera: true,
+        monitor: None,
     };
     with_timeout("view the webcam", phone.node.mirror_start(pc_id, webcam)).await.unwrap();
     let stream = Arc::new(with_timeout("open", pc.node.mirror_open(phone_id)).await.unwrap());

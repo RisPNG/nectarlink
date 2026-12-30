@@ -160,13 +160,21 @@ fn compare_shown(
     }
 }
 
+/// The places at `key` and in it.
+fn keys_at_and_in<T>(files: &std::collections::BTreeMap<String, T>, key: &str) -> Vec<String> {
+    let inside = format!("{key}/");
+    let below = files.range(inside.clone()..).map(|(k, _)| k).take_while(|k| k.starts_with(&inside));
+    files.get_key_value(key).map(|(k, _)| k).into_iter().chain(below).cloned().collect()
+}
+
 /// The version of the phone's file that each file here was made from, by its
 /// place in the phone's folder. A placeholder carries its own, but a program
 /// that saves by putting a new file in its place takes that away, and the new
 /// file is still made from it. Only what a placeholder here showed is noted, or
 /// what this PC sent: never what the phone merely listed, which may be a file
-/// nobody saw here. On Linux and the Mac, what a program read counts as shown.
+/// nobody saw here. Linux and the Mac keep what each program read ([`Versions`]).
 #[derive(Debug, Default)]
+#[cfg_attr(not(windows), allow(dead_code))]
 struct Known(std::collections::BTreeMap<String, PhoneVersion>);
 
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -179,10 +187,7 @@ impl Known {
 
     /// The places at `rel` and in it.
     fn at_and_in(&self, rel: &str) -> Vec<String> {
-        let key = Self::key(rel);
-        let inside = format!("{key}/");
-        let below = self.0.range(inside.clone()..).map(|(k, _)| k).take_while(|k| k.starts_with(&inside));
-        self.0.contains_key(&key).then_some(&key).into_iter().chain(below).cloned().collect()
+        keys_at_and_in(&self.0, &Self::key(rel))
     }
 
     fn get(&self, rel: &str) -> Option<PhoneVersion> {
@@ -227,6 +232,7 @@ const MOST_COMPARED: u64 = 2 << 30;
 
 /// What to do with a file here that the phone may have a file of the same name for.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(not(windows), allow(dead_code))]
 enum Sending {
     /// Send it, over one of these versions or where nothing is.
     Over(Vec<PhoneVersion>),
@@ -241,6 +247,7 @@ enum Sending {
 /// Only if it was made from that version (`base`), or is it (`ours`: its own
 /// size and date), sent before with the phone's answer lost on the way. A file
 /// without a `base` was put here with nobody seeing what the phone has.
+#[cfg_attr(not(windows), allow(dead_code))]
 fn sending(base: Option<PhoneVersion>, ours: PhoneVersion, there: Option<PhoneVersion>) -> Sending {
     match there {
         None => Sending::Over(Vec::new()),
@@ -501,6 +508,39 @@ pub fn relative_path_under_root(root_path: &Path, full_path: &Path) -> Option<St
         return None;
     }
     Some(parts.join("/"))
+}
+
+/// How long a program waits for a folder of a phone that let the last one
+/// time out.
+#[cfg_attr(not(windows), allow(dead_code))]
+const SILENT_WAIT: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// Runs `listing`, a folder of the phone's that a program on this PC waits for.
+/// `silent` says whether the phone let the last one time out: many programs
+/// ask on their window's thread, for one folder after the other, and with the
+/// full wait each time they froze until NectarLink was closed (#1850). So the
+/// next ones wait [`SILENT_WAIT`] only. Their listing goes on after that, and
+/// any answer, however late, brings the full wait back.
+#[cfg_attr(not(windows), allow(dead_code))]
+async fn list_for_program<T: Send + 'static>(
+    silent: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    listing: impl Future<Output = nectarlink_core::Result<T>> + Send + 'static,
+) -> nectarlink_core::Result<T> {
+    use std::sync::atomic::Ordering;
+    let wait = silent.load(Ordering::Relaxed).then_some(SILENT_WAIT);
+    let mut listing = tokio::spawn(async move {
+        let listed = listing.await;
+        silent.store(matches!(listed, Err(nectarlink_core::Error::Timeout)), Ordering::Relaxed);
+        listed
+    });
+    let listed = match wait {
+        Some(wait) => match tokio::time::timeout(wait, &mut listing).await {
+            Ok(listed) => listed,
+            Err(_) => return Err(nectarlink_core::Error::Timeout),
+        },
+        None => listing.await,
+    };
+    listed.unwrap_or_else(|e| Err(nectarlink_core::Error::Internal(e.to_string())))
 }
 
 /// When to try registering a phone's folder again after it failed: a

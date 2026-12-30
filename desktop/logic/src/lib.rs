@@ -4,7 +4,11 @@
 //! without linking Qt.
 
 pub mod adb_command;
+pub mod app_icons;
 pub mod camera_demand;
+pub mod decode_place;
+pub mod decoder_watch;
+pub mod first_unlock;
 pub mod fonts;
 pub mod held_input;
 pub mod home_layout;

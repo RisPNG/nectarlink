@@ -5,22 +5,95 @@ use super::*;
 
 /// The newest build for this install's channel, if it's newer than this one.
 pub(super) fn latest() -> Result<Option<Update>, String> {
-    latest_for(channel(), crate::version::CURRENT)
+    latest_for(channel(), crate::version::CURRENT, &mut feed::Again::default())
+}
+
+/// [`latest`] for the update task and the elevated update. When neither place can be reached, as
+/// on a PC going to sleep or behind a proxy only the user's account knows, it's the update whose
+/// signed feed the app left beside its download ([`left_update`]). The app waits for this with its
+/// window open, so it gives the places seconds at first, and the usual time only when there's
+/// nothing left to go by.
+pub(super) fn latest_or_left() -> Result<Option<Update>, String> {
+    let current = crate::version::CURRENT;
+    let mut again = feed::Again::soon();
+    let soon = latest_for(channel(), current, &mut again);
+    let left = || -> Result<Update, String> {
+        let dir = existing_staging_dir().ok_or("no download folder")?;
+        let keys = nectarlink_feed_signature::PINNED;
+        left_update(
+            &dir,
+            channel(),
+            current,
+            install_suffixes(),
+            keys,
+            nectarlink_core::distribution::SINGLE_FEED,
+        )
+    };
+    or_left(soon, again.answered(), left, latest)
+}
+
+/// What a check that gave up `soon` found, or else what `left` gives, if neither place `answered`,
+/// or else what one with more `patience` finds.
+pub(super) fn or_left(
+    soon: Result<Option<Update>, String>,
+    answered: bool,
+    left: impl FnOnce() -> Result<Update, String>,
+    patience: impl FnOnce() -> Result<Option<Update>, String>,
+) -> Result<Option<Update>, String> {
+    let error = match soon {
+        Ok(found) => return Ok(found),
+        Err(e) => e,
+    };
+    if answered {
+        return patience();
+    }
+    match left() {
+        Ok(update) => {
+            tracing::info!(error, "neither place answered; the app's download is signed for");
+            Ok(Some(update))
+        }
+        Err(left) => patience().map_err(|e| format!("{e}; the app's download: {left}")),
+    }
+}
+
+/// The update in the download folder `dir`, by the signed feed that lies there: newer than
+/// `current`, from a feed `channel` reads, and only if the very installer the feed names lies
+/// beside it.
+pub(super) fn left_update(
+    dir: &Path,
+    channel: Channel,
+    current: &str,
+    suffixes: &[&str],
+    keys: &[nectarlink_feed_signature::PublicKeys<'_>],
+    single_feed: bool,
+) -> Result<Update, String> {
+    let signed = read_left_feed(dir).map_err(|e| format!("no feed: {e}"))?;
+    let found = feed::read_left(&signed, feeds_for(channel), keys, single_feed)?;
+    let update = feed_update_for(&found, current, suffixes).ok_or("nothing newer for this PC")?;
+    if !holds_installer(dir, &update).map_err(|e| format!("no installer: {e}"))? {
+        return Err("not the installer its feed names".into());
+    }
+    Ok(update)
+}
+
+/// The feeds an install on `channel` reads.
+fn feeds_for(channel: Channel) -> &'static [Channel] {
+    match channel {
+        Channel::Stable => &[Channel::Stable],
+        Channel::Nightly => &[Channel::Stable, Channel::Nightly],
+    }
 }
 
 /// From the channel feeds: Stable reads the stable feed, Nightly both (a
 /// release newer than the last nightly is for nightly installs too). Only
-/// signed feeds count (feed.rs), so there's no other way to learn of a build:
-/// one would let whoever can change the releases get around the signature.
-fn latest_for(channel: Channel, current: &str) -> Result<Option<Update>, String> {
-    let feeds: &[Channel] = match channel {
-        Channel::Stable => &[Channel::Stable],
-        Channel::Nightly => &[Channel::Stable, Channel::Nightly],
-    };
+/// signed feeds count (feed.rs), wherever they come from, so there's no
+/// other way to learn of a build: one would let whoever can change the releases
+/// get around the signature.
+fn latest_for(channel: Channel, current: &str, again: &mut feed::Again) -> Result<Option<Update>, String> {
     let mut newest: Option<Update> = None;
     let mut failed = None;
-    for &feed_channel in feeds {
-        match feed::fetch(feed_channel) {
+    for &feed_channel in feeds_for(channel) {
+        match feed::fetch(feed_channel, again) {
             Ok(Some(found)) => {
                 crate::update_relay::seen(feed_channel, &found.version);
                 if let Some(update) = feed_update(&found, current)

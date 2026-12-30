@@ -14,7 +14,7 @@ controller for a paired PC.
 | `input.gamepad` | desktop | Also plugs in a game controller for a phone's `pad` input (§3.1); offered with `input.inject` |
 | `input.gestures` | desktop | Also does touchpad `gesture` input (§3.2); offered with `input.inject` on Windows and Linux |
 | `input.positions` | desktop | Also types a key by where it is on the keyboard for `press` input (§3.4); offered with `input.inject` on Windows, and on Linux where key codes can be sent (uinput, X11, or a Wayland desktop with the RemoteDesktop portal) |
-| `input.hold` | desktop | Also keeps keys and mouse buttons down for `hold` input, and takes the keys that came with it (§3.5); offered with `input.inject` on Windows, and on Linux where `input.positions` is |
+| `input.hold` | desktop | Also keeps keys and mouse buttons down for `hold` input, and takes the keys that came with it (§3.5); offered with `input.inject` on Windows and macOS, and on Linux where `input.positions` is |
 | `input.magnifier` | desktop | Also zooms its screen with its magnifier for `magnify` input (§3.3); offered with `input.inject` on Windows, and on Linux under GNOME or KDE Plasma |
 
 Input is governed by the `remote_input` per-device toggle on the PC, which is
@@ -299,7 +299,8 @@ one once nothing is.
 The PC lets go of everything a phone holds:
 
 - when a `hold` hasn't come for 1 second. If the phone still holds it after
-  that, its next `hold` presses it again;
+  that, a later `hold` presses it again: not the first one, nor any within 50 ms
+  of it, which may have waited on a stalled link;
 - when the link drops, the phone is unpaired, or `remote_input` is turned off;
 - when NectarLink on the PC quits. Where the system leaves a key down after
   the program that pressed it is gone (Windows, macOS, X11), a crash has to be

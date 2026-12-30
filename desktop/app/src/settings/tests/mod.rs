@@ -14,7 +14,7 @@ mod tray;
 /// Every key the settings file holds, as saved. Settings keys are never
 /// renamed (a file from an older or newer build must still read), so a
 /// change to this list is a change to the file format.
-const ALWAYS_SAVED_KEYS: [&str; 177] = [
+const ALWAYS_SAVED_KEYS: [&str; 179] = [
     "agentAccessEnabled",
     "agentReadOnly",
     "amoled",
@@ -59,6 +59,7 @@ const ALWAYS_SAVED_KEYS: [&str; 177] = [
     "discordCover",
     "discordPresence",
     "enterSends",
+    "enterSendsAsked",
     "exclusivePlayback",
     "firstPhoneOff",
     "flowFollowClipboard",
@@ -152,6 +153,7 @@ const ALWAYS_SAVED_KEYS: [&str; 177] = [
     "shelfControls",
     "shelfHotkey",
     "showChatAppsInMessages",
+    "skipSeconds",
     "smallerCopiedPhotoPng",
     "smoothMotion",
     "starPromptDone",
@@ -193,12 +195,16 @@ const ALWAYS_SAVED_KEYS: [&str; 177] = [
     "windowMaximized",
     "windowWidth",
 ];
-const SAVED_WHEN_SET_KEYS: [&str; 39] = [
+const SAVED_WHEN_SET_KEYS: [&str; 43] = [
+    "adbCommands",
+    "adbSavedCommands",
     "appsHideOff",
     "automationRules",
+    "besideLeftOut",
     "besideOptions",
+    "besidePlaces",
     "callMic",
-    "callOutput",
+    "callSpeaker",
     "clipboardExcludedApps",
     "clipboardHistoryExcludedApps",
     "deviceNicknames",

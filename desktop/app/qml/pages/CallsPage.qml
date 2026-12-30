@@ -9,6 +9,8 @@ import app.nectarlink
 Item {
     id: page
     property bool active: false
+    // The switch to this page is over (PageHost).
+    property bool settled: active
     // The phone shown (the one on Home).
     property string deviceId
     property string deviceName
@@ -111,11 +113,24 @@ Item {
         }
     }
 
+    // With this phone's calls listed already, they're read again once the
+    // switch to the page is over: a list that changes in its fade holds it up.
+    property string readFor: ""
+    property bool readAgain: false
     function load() {
-        if (active && deviceId.length > 0)
-            PhoneCall.open(deviceId)
+        readAgain = active && !settled && readFor === deviceId && callLog.length > 0
+        if (!readAgain)
+            read()
         consumePendingDial()
     }
+    function read() {
+        readAgain = false
+        if (!active || deviceId.length === 0)
+            return
+        readFor = deviceId
+        PhoneCall.open(deviceId)
+    }
+    onSettledChanged: if (settled && readAgain) read()
 
     Connections {
         target: AppController
@@ -163,8 +178,8 @@ Item {
         iconPath: Icons.call
         title: page.deviceId.length === 0 ? qsTr("Call from your PC")
             : qsTr("%1 isn't connected").arg(page.deviceName)
-        body: page.deviceId.length === 0 ? qsTr("Pair your phone to view calls and contacts.")
-            : qsTr("Connect %1 to view calls and contacts.").arg(page.deviceName)
+        body: page.deviceId.length === 0 ? qsTr("Pair your phone to see calls and contacts.")
+            : ""
         offline: page.deviceId.length > 0
     }
 
@@ -272,9 +287,7 @@ Item {
                     : PhoneCall.logStatus === "offline" ? qsTr("%1 isn't connected").arg(page.deviceName)
                     : qsTr("Couldn't load recent calls")
                 body: PhoneCall.logStatus === "off" ? qsTr("Turn on Calls in Settings.")
-                    : PhoneCall.logStatus === "unsupported" ? qsTr("Allow the call log on %1.").arg(page.deviceName)
-                    : PhoneCall.logStatus === "offline" ? qsTr("Connect %1 to view recent calls.").arg(page.deviceName)
-                    : qsTr("Couldn't load recent calls.")
+                    : ""
                 offline: PhoneCall.logStatus === "offline"
                 actionText: PhoneCall.logStatus === "failed" ? qsTr("Try again") : ""
                 onAction: PhoneCall.refresh()
@@ -336,9 +349,7 @@ Item {
                     : PhoneCall.contactsStatus === "offline" ? qsTr("%1 isn't connected").arg(page.deviceName)
                     : qsTr("Couldn't load contacts")
                 body: PhoneCall.contactsStatus === "off" ? qsTr("Turn on Contacts in Settings.")
-                    : PhoneCall.contactsStatus === "unsupported" ? qsTr("Allow contacts on %1.").arg(page.deviceName)
-                    : PhoneCall.contactsStatus === "offline" ? qsTr("Connect %1 to view contacts.").arg(page.deviceName)
-                    : qsTr("Couldn't load contacts.")
+                    : ""
                 offline: PhoneCall.contactsStatus === "offline"
                 actionText: PhoneCall.contactsStatus === "failed" ? qsTr("Try again") : ""
                 onAction: PhoneCall.refresh()
@@ -380,7 +391,7 @@ Item {
         anchors.left: list.right
         anchors.right: parent.right
         height: parent.height
-        contentHeight: Math.max(height, rightColumn.height + Theme.contentPadding * 2)
+        contentHeight: Math.max(height, rightColumn.height + Theme.pageTop + Theme.contentPadding)
         boundsBehavior: Flickable.StopAtBounds
         clip: true
 
@@ -388,7 +399,7 @@ Item {
             id: rightColumn
             width: Math.min(380, rightPane.width - Theme.contentPadding * 2)
             x: Math.max(Theme.contentPadding, (rightPane.width - width) / 2)
-            y: Math.max(Theme.contentPadding, (rightPane.height - height) / 2)
+            y: Math.max(Theme.pageTop, (rightPane.height - height) / 2)
             spacing: 16
 
             // Active call on the phone (reuses CallCard).

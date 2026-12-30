@@ -6,7 +6,7 @@ import app.nectarlink
 
 // The main window's pages are kept alive while it's open: going back to a
 // page finds the same page, only the shown one is active, the switch
-// crossfades (opacity and a small rise, no scale), a page not built yet is
+// crossfades (opacity only: nothing moves or scales), a page not built yet is
 // built a frame after the click while the old one stays on screen, and
 // Settings and Home can be built ahead in idle time.
 Item {
@@ -23,6 +23,8 @@ Item {
         sourceFor: key => Qt.resolvedUrl(key === "big" ? "pagehost/BigPage.qml" : "pagehost/StubPage.qml")
         property var loadedKeys: []
         onPageLoaded: (key, item) => loadedKeys = loadedKeys.concat([key])
+        property var marks: []
+        mark: (phase, pages) => marks = marks.concat([pages.length > 0 ? phase + " " + pages : phase])
     }
 
     TestCase {
@@ -50,7 +52,6 @@ Item {
         function slotOf(item) { return item.parent }
         function settle(item) {
             tryCompare(slotOf(item), "opacity", 1, 2000)
-            tryCompare(slotOf(item), "shift", 0, 2000)
         }
         function go(key) {
             host.current = key
@@ -64,7 +65,6 @@ Item {
             verify(home.active)
             verify(home.visible)
             compare(slotOf(home).opacity, 1, "no fade on the window's first page")
-            compare(slotOf(home).shift, 0)
             compare(host.loadedKeys, ["home"])
         }
 
@@ -107,7 +107,7 @@ Item {
             verify(host.currentItem === host.itemFor("messages"))
         }
 
-        function test_the_new_page_fades_in_and_rises_without_scaling() {
+        function test_the_new_page_fades_in_without_moving_or_scaling() {
             const home = host.currentItem
             // Slowed down, so a busy test machine still sees it mid-way.
             host.enterDuration = 1500
@@ -116,12 +116,131 @@ Item {
             tryVerify(() => host.itemFor("photos") !== null, 2000)
             const slot = slotOf(host.itemFor("photos"))
             verify(slot.opacity < 1, "starts faded")
-            verify(slot.shift > 0 && slot.shift <= 8, "and a few pixels low")
+            const at = slot.mapToItem(host, 0, 0)
+            compare([at.x, at.y], [0, 0], "in its place from the start: text stays on whole pixels")
             compare(slot.scale, 1, "never scaled: text stays sharp")
             verify(home.visible, "the old page crossfades out under it")
             tryCompare(slot, "opacity", 1, 5000)
-            tryCompare(slot, "shift", 0, 5000)
             tryVerify(() => !home.visible, 5000)
+        }
+
+        // Qt's renderer leaves out what's under 0.001: at 0 the frame that's
+        // waited for would draw nothing of the new page, and all its work would
+        // land in the first frame of the movement.
+        function test_the_first_frame_has_the_new_page_in_it_unseen() {
+            const home = host.currentItem
+            const settings = go("settings")
+            settle(settings)
+            tryVerify(() => !home.visible, 2000)
+            const clock = findChild(host, "pageFadeClock")
+            host.current = "home"
+            const back = slotOf(home), old = slotOf(settings)
+            verify(!clock.running, "nothing moves before that frame")
+            verify(back.visible && back.opacity >= 0.001, "drawn: " + back.opacity)
+            verify(back.opacity * 255 < 0.5, "and not seen")
+            verify(old.opacity < 0.999 && (1 - old.opacity) * 255 < 0.5, "the old page is sorted anew here too")
+            settle(home)
+            compare(old.opacity, 1)
+            verify(!clock.running)
+        }
+
+        function test_the_old_page_goes_only_at_the_end() {
+            const home = host.currentItem
+            const settings = go("settings")
+            settle(settings)
+            host.current = "home"
+            const back = slotOf(home), old = slotOf(settings)
+            host._onFrame()
+            findChild(host, "pageFadeClock").stop()
+            let steps = 0
+            while (old.leaving && steps < 200) {
+                verify(old.visible && old.opacity >= 0.001, "still drawn")
+                verify(back.opacity < 0.999, "both change their place in the renderer at the end")
+                host._advance(7)
+                steps++
+            }
+            verify(steps > 10, "a fade, not a jump: " + steps)
+            verify(!settings.visible)
+            compare(back.opacity, 1)
+        }
+
+        // What a page starts on `settled` or `gone`, and the next preload, stay
+        // out of the fade's frames.
+        function test_nothing_heavy_starts_before_the_fade_is_over() {
+            const home = host.currentItem
+            tryCompare(host, "switching", false, 2000)
+            verify(home.settled, "the first page too")
+            verify(!home.gone)
+            const settings = go("settings")
+            settle(settings)
+            tryCompare(host, "switching", false, 2000)
+            compare(home.told, ["settled", "gone"])
+            const timer = findChild(host, "pagePreloadTimer")
+            host.preload = ["messages"]
+            host.current = "home"
+            verify(host.switching && !settings.settled)
+            verify(!settings.active && !settings.gone, "still on screen")
+            host._preloadNext()
+            compare(host.itemFor("messages"), null)
+            compare(host.keptKeys(), ["home", "settings"], "no page is started ahead now")
+            host._onFrame()
+            findChild(host, "pageFadeClock").stop()
+            while (slotOf(settings).leaving) {
+                verify(!settings.gone && !home.settled)
+                host._advance(10)
+            }
+            verify(settings.gone, "it can't be seen any more")
+            verify(host.switching && !home.settled, "not at once: a moment later")
+            tryCompare(host, "switching", false, 2000)
+            verify(home.settled)
+            verify(timer.running, "and the next page can be built ahead")
+        }
+
+        // For the frame log (cpp/frame_log.cpp).
+        function test_each_switch_says_how_it_goes() {
+            tryCompare(host, "switching", false, 2000)
+            host.marks = []
+            host.current = "deck"
+            tryCompare(host, "switching", false, 5000)
+            compare(host.marks, ["click home>deck", "build", "built", "step", "end", "settled"])
+            host.marks = []
+            host.current = "home"
+            tryCompare(host, "switching", false, 5000)
+            compare(host.marks, ["click deck>home", "step", "end", "settled"], "kept: nothing is built")
+        }
+
+        function test_a_late_frame_doesnt_make_it_jump() {
+            const settings = go("settings")
+            settle(settings)
+            host.current = "home"
+            host._onFrame()
+            findChild(host, "pageFadeClock").stop()
+            host._advance(200)
+            compare(host._fadeMs, 25)
+            verify(slotOf(settings).leaving, "the fade goes on")
+            host._advance(200)
+            verify(!slotOf(settings).leaving, "but not for long where every frame is late")
+            settle(host.currentItem)
+        }
+
+        // What's behind the pages is the moving comb: fading both at once must
+        // not let it shine through the cards.
+        function test_the_two_pages_cover_whats_behind_them_all_along() {
+            const settings = go("settings")
+            settle(settings)
+            const old = slotOf(settings)
+            host.enterDuration = 140
+            host.exitDuration = 70
+            host.current = "home"
+            const back = slotOf(host.currentItem)
+            host._onFrame()
+            findChild(host, "pageFadeClock").stop()
+            let least = 1
+            while (old.leaving) {
+                host._advance(1)
+                least = Math.min(least, 1 - (1 - old.opacity) * (1 - back.opacity))
+            }
+            verify(least > 0.93, "covered: " + least)
         }
 
         function test_reduced_motion_fades_without_moving() {
@@ -129,7 +248,7 @@ Item {
             host.current = "calls"
             tryVerify(() => host.itemFor("calls") !== null, 2000)
             const slot = slotOf(host.itemFor("calls"))
-            compare(slot.shift, 0, "no movement")
+            compare(slot.mapToItem(host, 0, 0).y, 0, "no movement")
             tryCompare(slot, "opacity", 1, 2000)
         }
 

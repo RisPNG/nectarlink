@@ -15,6 +15,24 @@ missing.
 
 ### New
 
+- Several devices around your monitors
+  显示器周围可以放置多台设备
+- Devices below a monitor
+  设备也可以放在显示器下方
+- NectarLink asks once whether Enter should send
+  首次按 Enter 时会询问是否发送消息
+- Persian and Arabic have a font of their own
+  波斯语和阿拉伯语使用专门的 Vazirmatn 字体
+- A speaker of its own for calls
+  通话可使用单独的扬声器
+- Paste files and pictures into Chat
+  可在聊天中粘贴文件和图片，确认后再发送
+- Pin your phone's screen to the taskbar
+  将手机屏幕固定到任务栏
+- Skip back and forward from the tray icon
+  通过托盘图标快退和快进
+- Use a laptop as one more monitor for your PC
+  把笔记本电脑用作 PC 的另一台显示器
 - Hold keys down on your PC from the phone
   在手机上按住电脑的按键
 - See how far an adb command is
@@ -109,8 +127,8 @@ missing.
   手机上的 Timeline 和剪贴板历史记录有了各自的页面
 - Swipe back on the phone to see where you're going
   在手机上返回时，可预览即将回到的页面
-- Make your own trigger-action rules
-  可自定义触发-动作规则
+- Make your own Automations
+  可创建自己的自动化
 - Limit an AI agent to the devices you choose
   可限定 AI 智能体能使用的设备
 - Hide pages from the sidebar
@@ -191,9 +209,27 @@ missing.
   在照片查看器中直接播放手机里的视频，无需先复制
 - Run adb commands on the phone you picked, from the PC
   可在电脑上对所选手机运行 adb 命令，默认关闭
+- An Update button at the top of the PC app
+  有新版本时，电脑应用顶部会显示“更新”按钮
 
 ### Changed
 
+- One line at the top of the PC app
+  电脑应用的顶部合并为一行，页面空间更大
+- Set up Elevated with a USB cable
+  可以用 USB 数据线设置 Elevated
+- Shorter, clearer texts
+  文字更简短、更清楚
+- A PC you pair from now on asks on the phone
+  新配对的电脑查看手机屏幕前会先在手机上询问
+- The phone says who sees its screen, and since when
+  手机会显示谁在查看屏幕以及从何时开始
+- Unlock with phone waits until the PC has stayed unlocked for 30 seconds
+  重启后，电脑需保持解锁 30 秒，之后才能用手机解锁
+- Apps you open from the PC no longer pile up in the phone's recent apps
+  从电脑打开的应用不再堆积在手机的最近任务中（Android 15 及以上，以及部分 Android 14 手机）
+- Sharper app icons on the PC
+  电脑上的应用图标更清晰
 - nectarlink storage put no longer replaces a file on the phone
   nectarlink storage put 默认不再替换手机上的文件
 - The phone's keyboard no longer flashes when you click a text field with the PC's mouse
@@ -266,8 +302,8 @@ missing.
   离开占用较大的页面后，NectarLink 会释放内存
 - New installs start with the Bloom theme
   手机端新安装时默认使用 Bloom 主题
-- Trigger-action rules can be for one phone
-  触发-动作规则可只对某一部手机生效
+- Automations can be for one phone
+  自动化可只对某一部手机生效
 - Lock on disconnect waits
   断开时锁定电脑前，会先确认手机已离开且无人操作
 - NectarLink asks before sending to a LocalSend device without encryption
@@ -288,13 +324,107 @@ missing.
   若崩溃发生在其他程序的代码中，会直接说明
 - Add folder starts with no phone folder picked
   “添加文件夹”不再预先选中手机文件夹
+- Updates still arrive when GitHub can't be reached
+  无法访问 GitHub 时，仍可从备用地址获取更新
+- Updates of the PC app arrive sooner
+  电脑应用会更快收到并安装更新
 
 ### Fixed
 
+- An update the PC app has found no longer disappears again for hours
+  电脑应用找到的更新不再消失数小时
+- The PC app no longer goes a day or more without looking for updates
+  电脑应用不再出现一天以上不检查更新的情况
+- NectarLink always comes back after an update on Windows
+  在 Windows 上更新后，NectarLink 总会重新打开
+- Automatic updates also install
+  需要为账户设置代理才能上网，或电脑即将进入睡眠时，自动更新也能安装
+- NectarLink on the PC says so when it can't start
+  电脑应用无法启动时会给出提示
+- An automatic update of the PC app no longer closes it when you've just come back
+  你刚回到电脑前时，自动更新不再关闭电脑应用
+- The phone goes on looking for updates when Android never finished one
+  安卓未完成某次更新时，手机仍会继续检查更新
+- After an update, the phone reconnects by itself also when its first start takes long
+  更新后首次启动较慢时，手机也会自动重新连接
+- An update from the Linux tarball no longer breaks NectarLink when the disk is full
+  磁盘已满时，通过 Linux 压缩包更新不再损坏应用
+- An AppImage in a folder with an apostrophe in its name opens again after an update
+  文件夹名称含撇号时，AppImage 更新后能重新打开
+- On Linux, NectarLink says when you have to install an update yourself
+  在 Linux 上，需要手动安装更新时会给出提示
+- Other apps freeze far less over the phone's folder in File Explorer
+  手机没有响应时，其他应用因文件资源管理器中的手机文件夹而卡住的时间大幅缩短
+- In Steam's Game Mode, taps on the PC's screen land where you tap
+  在 Steam 游戏模式下，点按电脑画面时会准确落在点按的位置
+- More Tecno, Infinix and itel phones stay connected with the screen off
+  更多 Tecno、Infinix 和 itel 手机熄屏后也能保持连接
+- The phone app no longer crashes when a menu closes during a back swipe
+  返回手势过程中菜单关闭时，手机应用不再崩溃
+- In Russian, the text about Elevated names the right Android versions
+  俄语中关于 Elevated 的说明现已写明正确的 Android 版本
+- The pairing page on the PC says what a phone shows during setup too
+  电脑上的配对页面也会说明手机初始设置时的操作
+- On a Mac, German, Spanish and French texts show the Mac's own keys
+  在 Mac 上，德语、西班牙语和法语文字显示 Mac 自己的按键
+- On Linux with X11, the packages recommend the libraries that find all monitors and the time since the last input
+  Linux 安装包会推荐 X11 下识别所有显示器所需的库
+- When two PCs ask for your phone's screen at once, both questions show
+  两台电脑同时请求查看手机屏幕时，两个询问都会显示
+- After Not now, a PC can't ask again for a few seconds
+  选择“暂不”后，电脑几秒内不能再次询问，次数越多间隔越长
+- Stop and Close all also end what is only starting
+  “停止”和“全部关闭”也会结束正在启动的内容
+- When you allow a second PC while another one has your phone's screen, the phone says so
+  手机屏幕正共享给一台电脑时允许另一台，手机会说明情况
+- A PC with 0.1.7 stops waiting when nobody answers on the phone
+  手机上无人回应时，0.1.7 版的电脑不再一直等待
+- Without Elevated, a PC that needn't ask gets no extra window before Android's own question
+  没有 Elevated 时，无需询问的电脑不再在 Android 的询问之前多弹出一个窗口
+- Type on phone says what to do when the phone asks first
+  手机需要先询问时，“在手机上输入”会说明该怎么做
+- A chat message and a camera request from the same PC stay apart
+  同一台电脑的聊天消息和相机请求不再混淆
+- After Stop sharing on the PC, your phone doesn't open its screen again by itself
+  在电脑上停止共享后，手机不再自行重新打开电脑屏幕
+- Two Quick actions widgets for two PCs each send to their own
+  两台电脑各自的快捷操作小组件会发送到各自的电脑
+- Pairing again after "Stop reconnecting" makes one connection
+  “停止重新连接”后再次配对时，只建立一个连接
+- A phone or PC whose app restarted is asked again for its texts, calls and wallpaper
+  应用重启后，会重新获取短信、通话和壁纸
+- "When phone connects" rules no longer run again when only the phone's app restarted
+  仅手机应用重启时，“手机连接时”规则不再重复运行
+- NectarLink opens on Linux when the graphics driver doesn't work
+  Linux 显卡驱动无法工作时，NectarLink 也能打开
+- Control PC works while the PC's mouse is on another device
+  电脑的鼠标在另一台设备上时，手机的“控制电脑”仍可正常使用
+- A PC's mouse no longer stays behind on another device
+  电脑重启 NectarLink 或短暂断网后，它的鼠标不再留在另一台设备上
+- A second PC's mouse no longer takes over from the first without a word
+  第二台电脑的鼠标不再悄悄取代第一台的
+- Unlock with phone no longer says that an account isn't set up
+  无法判断电脑是否锁定时，手机解锁不再提示账户未设置
+- Text in app windows is sharp again on a screen at 100% scaling
+  在 100% 缩放的屏幕上，应用窗口中的文字恢复清晰
+- Texts no longer show a second time under Google Messages
+  短信不再在 Google Messages 下重复显示
+- Settings says to restart the PC for as long as Windows may still use the camera from before an update
+  更新后 Windows 可能仍在使用旧摄像头时，设置会提示重启电脑
+- A pinned phone app opens when NectarLink wasn't running
+  NectarLink 未运行时，也能打开固定的手机应用
+- A PC's screen is sharp on your phone
+  在手机上查看电脑屏幕时画面更清晰
+- Scroll phone apps from your PC like with a finger
+  在电脑上像用手指一样滚动手机应用
 - A file changed on the phone isn't lost when you save it on Linux or a Mac
   在 Linux 或 Mac 上保存文件时，不再覆盖手机上的改动
 - Synced files and downloads go on after a dropped connection
   连接中断后，同步的文件和下载会从中断处继续
+- A file that changes while it's copied from the other device no longer arrives as a mix of both versions
+  从另一台设备复制时发生变化的文件，不再混合两个版本
+- A setting you search for in Settings always shows where it is
+  在设置中搜索到的选项，总会显示其所在位置
 - Turning the phone's screen on no longer drops a connection that only needs a moment to wake up
   点亮手机屏幕时，不再断开只需片刻唤醒的连接
 - With its screen off, your phone finds its PC again sooner
@@ -303,6 +433,10 @@ missing.
   发送中的文件无法读取时，会以你的语言提示
 - The mouse moves more smoothly on a Mac beside your PC
   鼠标在电脑旁边的 Mac 上移动更流畅
+- A click on a Mac brings the window forward again on macOS 27
+  在 macOS 27 上，点击窗口内容会再次将其置于前台
+- Edge delay shows how long it is again
+  “边缘延迟”再次显示所设的时长
 - Elevated no longer restarts when Wireless debugging goes off while USB debugging is on
   USB 调试开启时，关闭无线调试不再导致 Elevated 重启
 - On macOS 27, NectarLink leads you to the right permission
@@ -330,7 +464,7 @@ missing.
 - A home screen shortcut to a PC you unpaired no longer sends to your other PC
   已取消配对的电脑，其主屏幕快捷方式不再把文件发到另一台电脑
 - A reply that wasn't sent is no longer lost
-  切换手机或关闭窗口后，未发出的回复会回到输入框，或保留在对话列表上方
+  未发出的回复会保留并标明未发送；原来的 SIM 卡不在手机中时，会先提示再改用另一张
 - A text on a SIM that's no longer in the phone says it wasn't sent
   手机中已取出或停用的 SIM 卡发短信时，会提示未发送（需更新手机应用）
 - New messages in the open conversation count on the badge while the window is minimized
@@ -995,3 +1129,11 @@ missing.
   切到其他窗口时，手机所接手柄的摇杆会自动松开
 - Several phones as gamepads don't disturb each other
   多部手机同时用作手柄时不再互相干扰
+- Play, pause and skip on the PC also reach music apps on your phone that ignore other apps' controls
+  电脑上的播放、暂停和切歌也能控制不理会其他应用的手机音乐应用
+- On a PC with two graphics cards, your phone's screen is decoded on the one that draws it
+  电脑有两块显卡时，手机画面在绘制界面的那块显卡上解码
+- Switching pages on the PC no longer stutters
+  电脑上切换页面不再卡顿
+- The PC's window opens in one go
+  电脑上的窗口绘制完成后再一次性显示

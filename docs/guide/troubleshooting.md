@@ -25,7 +25,7 @@ NectarLink checks for what most often keeps devices apart, on Windows, Linux and
 The phone keeps trying for about 25 seconds, by every address in the code and whatever it finds on the network. If nothing answers, it says what that points at, and **Try again** uses the same code, so there's nothing to scan again:
 
 - **This phone isn't on Wi-Fi**, or **on different networks**: tap **Wi-Fi settings** and connect the phone to the PC's network, not its guest network.
-- **This phone can see the PC, but the PC doesn't let it in**: the PC's firewall is in the way. The PC's pairing screen says so too, and **Allow** there fixes it. On Windows this usually means the network is set to **Public**, where NectarLink's firewall rule never lets devices in: if it's your home or work network, **Open settings** there and set it to **Private**.
+- **The PC doesn't let this phone in**: the PC's firewall is in the way. The PC's pairing screen says so too, and **Allow** there fixes it. On Windows this usually means the network is set to **Public**, where NectarLink's firewall rule never lets devices in: if it's your home or work network, **Open settings** there and set it to **Private**.
 - **The PC didn't answer**: check the firewall with the `Connection Doctor`. If it's fine, the router keeps devices apart (AP isolation), or a VPN is in the way. A USB cable works in both cases.
 - **Android asks before an app talks to devices on your network** (Android 17): tap **Allow**.
 
@@ -68,7 +68,7 @@ If your phone still closes NectarLink in the background after the battery settin
 
 You can turn this off in **NectarLink › Settings › Power and permissions › Elevated › Bring NectarLink back if the phone closes it** (on by default once `Elevated` is set up). Quitting NectarLink, turning off **Run in the background**, or using **Force stop** in Android Settings leaves NectarLink closed. So does **Stop** in Android's list of active apps (Android 13 and later), with or without `Elevated`: NectarLink then stays off until you open it, share something to it, or tap one of its tiles or widgets. Restarting the phone or plugging it into a PC doesn't start it. Without `Elevated`, NectarLink relies on Android's battery settings above.
 
-**On Infinix, Tecno and itel phones with Android 14 or later, `Elevated` also keeps NectarLink from being frozen.** Some of them (HiOS 14.5 on a Tecno, for one) freeze it about 14 seconds after the screen goes off, even with a widget and battery use set to **Unrestricted**, and the PC then shows the phone as disconnected until you turn its screen on ([#1784](https://github.com/thtbee/nectarlink/issues/1784)). While `Elevated` is running, **Run in the background** is on and a device is paired, it asks Android every 10 seconds with the screen off to leave NectarLink unfrozen. It never wakes the phone for that. Quitting NectarLink ends it, and after a restart it works again once `Elevated` runs. On Android 13 and earlier there's no such command, so the settings in Step 2 are all there is.
+**On Infinix, Tecno and itel phones with Android 14 or later, `Elevated` also keeps NectarLink from being frozen.** Some of them (HiOS 14.5 on a Tecno, for one) freeze it about 14 seconds after the screen goes off, even with a widget and battery use set to **Unrestricted**, and the PC then shows the phone as disconnected until you turn its screen on ([#1784](https://github.com/thtbee/nectarlink/issues/1784)). While `Elevated` is running, **Run in the background** is on and a device is paired, it puts NectarLink on the list of apps the phone's own freezer leaves alone, and checks that each time the screen goes off. If the phone doesn't take that, it asks Android every 10 seconds with the screen off to leave NectarLink unfrozen. It never wakes the phone for either. Quitting NectarLink, or turning off **Run in the background** or `Elevated`, takes it off that list again, unless you had put it there yourself. On Android 13 and earlier `Elevated` doesn't do this, so the settings in Step 2 are all there is.
 
 ## 3. Android Sideloading: Play Protect Blocks and Android 13+ "Restricted Settings"
 
@@ -117,7 +117,7 @@ If the switch doesn't stay on, the phone blocks USB debugging: on a Samsung phon
 
 ### `Elevated` Stops After Turning Developer Options Off
 
-- If you turn the master **Developer options** switch off in Android Settings, Android stops Wireless Debugging and terminates the `Elevated` shell helper. Keep **Developer options** turned on if you use `Elevated` features. When you reboot your phone or reconnect to Wi-Fi with Developer options on, NectarLink turns Wireless debugging back on and restarts `Elevated` by itself, as long as **Turn on Wireless debugging by itself** is on (the default) in **Settings › Power and permissions**. With it off, turn Wireless debugging on yourself in Developer options.
+- If you turn the master **Developer options** switch off in Android Settings, Android stops Wireless Debugging and terminates the `Elevated` shell helper. Keep **Developer options** turned on if you use `Elevated` features. When you reboot your phone or reconnect to Wi-Fi with Developer options on, NectarLink turns Wireless debugging back on and restarts `Elevated` by itself, as long as **Turn Wireless debugging back on** is on (the default) in **Settings › Power and permissions**. With it off, turn Wireless debugging on yourself in Developer options.
 
 ### A Banking App Won't Open
 
@@ -175,6 +175,12 @@ The phone's **USB tethering** is on, and the connection goes over it rather than
 
 - If the whole mirror window stays black only while a specific app (such as a banking app, password manager, or DRM video player) is open on your phone, that app sets Android's `FLAG_SECURE` window flag to block screen capture. Switching back to your phone's home screen restores the image immediately.
 
+### NectarLink Runs Without Your Graphics Card (Linux)
+
+When the graphics driver doesn't work, NectarLink closes once, opens again by itself and draws everything with the processor. That happens after a driver update without a restart, in a session without a graphics card, or when it starts before the desktop is ready. `Connection Doctor` then has a row that says so, and it's in the report under `drawing`.
+
+It's slower then, and plainer: pictures have square corners, there's no blur or honeycomb, your wallpaper isn't on the phone on Home, and **Dark picture** isn't offered in app windows. The next time you open NectarLink it uses the graphics card again. If the row comes back, restart the PC, then look at the driver.
+
 ### "Needs Windows' Media Feature Pack" on Windows N Editions
 
 Windows N and KN editions (for example Windows 11 Pro N or Enterprise N LTSC) come without Windows' media components. NectarLink starts and connects without them, but showing the phone's video (mirroring and app windows), sharing the PC's screen, recordings and the phone webcam need them. Add them in **Settings › System › Optional features › View features**: search for **Media Feature Pack**, install it, and restart the PC.
@@ -202,7 +208,7 @@ Windows N and KN editions (for example Windows 11 Pro N or Enterprise N LTSC) co
 
 1. In PC **Settings › Camera**, check that **Start when an app opens the camera** is on, **Source** is **Camera**, and the chosen phone is connected.
 2. Look at the phone: unless you let this PC start its camera without asking, it waits for a tap on the request.
-3. If you just updated NectarLink, restart your PC. Windows can keep the previous version's camera loaded while an app uses it, and one from before 0.1.8 can't tell NectarLink that it's in use.
+3. If you just updated NectarLink, restart your PC. Windows can keep the previous version's camera loaded while an app uses it, and one from before 0.1.8 can't tell NectarLink that it's in use. The camera itself still works when you start it by hand.
 4. After you stop the webcam or decline the request, close the camera in the app and open it again.
 
 ## 8. NectarLink on the PC Says It Can't Open Its Key
@@ -220,7 +226,14 @@ The database holds your paired devices, their switches and the Timeline. If a po
 
 ### Going Back to an Older Version
 
-An update can change the database so that older versions can't open it. The PC app keeps a copy from before the last such update for 30 days, without the chats from your phone's apps. It's removed earlier when you unpair a device or use **Clear everything**. To go back:
+An update can change the database so that older versions can't open it. The PC app keeps a copy from before the last such update for 30 days, without the chats from your phone's apps. It's removed earlier when you unpair a device or use **Clear everything**.
+
+**Before you go back to 0.1.7**, if you use these:
+
+- **This PC's key** on Linux: turn it off and start NectarLink once more. 0.1.7 can't open the key while it's in the keyring, and doesn't connect.
+- Synced folders with **Ignore patterns**: turn them off. 0.1.7 doesn't know the patterns and copies those files too.
+
+Then:
 
 1. Quit NectarLink from its tray icon.
 2. Open its data folder: `%LOCALAPPDATA%\Nectarlink` on Windows, `~/.local/share/Nectarlink` on Linux, `~/Library/Application Support/Nectarlink` on a Mac.
@@ -232,9 +245,13 @@ Devices you paired after the update have to be paired again.
 
 Back on 0.1.7:
 
+- Switches are as they were before the update. If you turned one off for a device since, such as **Remote mouse, keyboard and Deck**, turn it off again.
+- What was waiting to be sent when you updated waits again, and can go out twice. Remove it under **Waiting to send** if it was sent since.
+- In a folder synced **Both ways**, a file deleted on one side just before you went back can come back from the other.
 - Clipboard history starts empty, with its limits and incognito mode at their defaults.
 - Photo backup, if it's on, looks at all your photos again and copies them once more. Photos still in its folder under their own names aren't doubled. Ones you deleted, renamed or moved come back.
 - Rules made for one phone run for any phone there. Check them in **Settings › Shortcuts and rules**.
+- At most one device stays beside your PC, and only at the left or right. Set the others up again after you update.
 
 The phone can stay on 0.1.8: it works with a PC on 0.1.7. Android doesn't install an older version over a newer one, and removing the app means pairing again.
 
@@ -245,6 +262,8 @@ NectarLink loses the connection to your phones for good. NectarLink then saves y
 again, in the tray or with its window, wherever it was. A notification says so, and your phones reconnect on their own.
 
 If it happens again within 30 minutes, or Windows still has nothing to give when it opens again, NectarLink stays open and says **NectarLink stopped**. Click **Reopen** when you're ready.
+
+The same shows when NectarLink can't start at all for lack of it. Started with the PC, it tries for a quarter of a minute first, and then a notification says so.
 
 When it keeps happening, something on the PC uses that memory up, often a VPN, firewall, antivirus or network driver:
 

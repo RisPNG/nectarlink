@@ -14,6 +14,7 @@ import app.nectarlink.android.clipboard.PhoneClipboard
 import app.nectarlink.android.core.CoreState
 import app.nectarlink.android.core.ReconnectPolicy
 import app.nectarlink.android.diag.Reports
+import app.nectarlink.android.elevated.WheelAsFinger
 import app.nectarlink.android.files.TransferNotifications
 import app.nectarlink.android.links.LinkNotifications
 import app.nectarlink.android.mic.MicService
@@ -131,7 +132,16 @@ internal class CopiedSetting(
         default is Int -> raw as? Int
         default is Float -> (raw as? Number)?.toFloat()
         else -> raw as? String
-    }?.let(takes)
+    }?.let { value ->
+        // A file can be made by hand: whatever it trips over, it's a value the app wouldn't take.
+        try {
+            takes(value)
+        } catch (_: RuntimeException) {
+            null
+        } catch (_: StackOverflowError) {
+            null
+        }
+    }
 
     /** [value] as a file holds it. */
     fun json(value: Any): Any = when {
@@ -167,6 +177,16 @@ internal class SettingsNow(private val context: Context, private val state: Core
     }
 
     private fun pcs(): Set<String> = state.devices.filter { !it.isAndroid }.map { it.id }.toSet()
+
+    /**
+     * Off only because of who made this [phone] (`SoftKeyboardState.onByDefault`), and never
+     * touched: that's nothing to turn off on another one.
+     */
+    fun offForItsMaker(setting: CopiedSetting, phone: ThisPhone): Boolean {
+        val place = setting.place as? Place.Saved ?: return false
+        return !phone.typesWithKeyboardHidden && place.file == SoftKeyboardHider.PREFS && place.name == SoftKeyboardHider.ENABLED &&
+            !context.getSharedPreferences(place.file, Context.MODE_PRIVATE).contains(place.name)
+    }
 
     /**
      * What goes in a file. What's chosen for each PC goes in only where all of them have
@@ -326,6 +346,12 @@ internal object CopiedSettings {
                 title = SettingRow.HIDE_KEYBOARD.title,
                 works = { phone, on -> on == false || phone.typesWithKeyboardHidden },
                 after = { app, on -> SoftKeyboardHider.setEnabled(app, on as Boolean) },
+            ),
+        )
+        add(
+            CopiedSetting(
+                "screen.wheelAsFinger", Place.Saved(WheelAsFinger.PREFS, WheelAsFinger.ENABLED), true,
+                after = { app, on -> WheelAsFinger.set(app, on as Boolean) },
             ),
         )
         add(

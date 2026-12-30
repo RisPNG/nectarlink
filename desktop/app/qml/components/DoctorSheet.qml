@@ -13,10 +13,10 @@ Sheet {
     // Test the connection (#726): one row per connected device, [{ title, detail, ok }].
     readonly property var linkResults: { try { return JSON.parse(Diagnostics.linkTestResults) } catch (e) { return [] } }
     readonly property bool allWell: checks.length > 0 && checks.every(c => fine(c))
-    // Checks for features that need setup (ids "linux-..."), as opposed to
-    // what stands between the phone and this PC.
+    // Checks for features that need setup (ids "linux-...") and for how this
+    // window is drawn, as opposed to what stands between the phone and this PC.
     readonly property bool connectionWell: checks.length > 0
-        && checks.every(c => fine(c) || c.id.startsWith("linux-"))
+        && checks.every(c => fine(c) || c.id === "graphics" || c.id.startsWith("linux-"))
 
     // "info" is nothing wrong: something you may not need, or turned off.
     function fine(check) { return check.outcome === "ok" || check.outcome === "info" }
@@ -54,6 +54,7 @@ Sheet {
             }
         }
         Txt {
+            objectName: "doctorSummary"
             width: parent.width
             wrapMode: Text.WordWrap
             role: "body"
@@ -63,8 +64,8 @@ Sheet {
                   : sheet.allWell
                     ? qsTr("Everything looks right.")
                     : sheet.connectionWell
-                      ? qsTr("Your phone can reach this PC. A few features need a step from you:")
-                      : qsTr("Issues blocking your phone from reaching this PC:")
+                      ? qsTr("Your phone can reach this PC. A few features need you:")
+                      : qsTr("What keeps your phone from connecting:")
         }
 
         Flickable {
@@ -189,7 +190,7 @@ Sheet {
                     width: parent.width
                     text: Diagnostics.linkTestBusy
                           ? qsTr("Measuring. This takes a few seconds.")
-                          : qsTr("Measures the connection to your phone, the way it's connected now.")
+                          : qsTr("Measures the connection to your phone.")
                     role: "bodySmall"
                     muted: true
                     wrapMode: Text.WordWrap

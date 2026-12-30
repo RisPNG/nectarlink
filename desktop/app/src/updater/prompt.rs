@@ -44,11 +44,10 @@ pub(super) fn install_with_prompt(_update: &Update, _staged: &Path) -> Result<()
     };
     let exe = std::env::current_exe().map_err(|e| failed(e.to_string()))?;
     let log_before = update_log();
-    let relauncher = spawn_relauncher(&exe, env!("CARGO_PKG_VERSION"), true, RELAUNCHER_READY)
-        .inspect_err(|e| tracing::warn!(error = e, "the installer has to open the new version"))
-        .ok();
+    let relauncher = spawn_relauncher(&exe, crate::version::CURRENT, true, RELAUNCHER_READY)
+        .inspect_err(|e| tracing::warn!(error = e, "the installer has to open the new version"));
     let mut arguments = format!("{ELEVATED_ARG} {}", channel().as_str());
-    if relauncher.is_none() {
+    if relauncher.is_err() {
         arguments = format!("{arguments} {OPEN_AFTER_ARG}");
     }
     let started = crate::platform::elevated::start(&exe, &arguments);
@@ -56,14 +55,12 @@ pub(super) fn install_with_prompt(_update: &Update, _staged: &Path) -> Result<()
     if matches!(code, Some(Some(0) | None)) {
         std::thread::spawn(move || {
             let why = installer_stopped(&log_before);
-            if let Some(relauncher) = relauncher {
-                relauncher.cancel();
-            }
+            cancel_relauncher();
             tracing::warn!(?why, "the installer stopped before it closed this copy");
             crate::bridge::updater::installer_stopped(stopped_text(why));
         });
-    } else if let Some(relauncher) = relauncher {
-        relauncher.cancel();
+    } else {
+        cancel_relauncher();
     }
     match started {
         Ok(_) => match code.flatten() {
@@ -85,6 +82,8 @@ pub(super) fn install_with_prompt(_update: &Update, _staged: &Path) -> Result<()
 /// root-owned `0700` directory (`/var/cache/nectarlink-update`), verifies its
 /// SHA-256 digest as root on the root-owned copy, and only then runs
 /// `dpkg -i`. Prevents TOCTOU replacement in the user-writable cache directory.
+/// apt waits up to two minutes for another package manager, such as the system's own updates;
+/// dnf does by itself, and zypper with `ZYPP_LOCK_TIMEOUT`.
 #[cfg(target_os = "linux")]
 pub(super) const PRIVILEGED_DEB_INSTALL_SCRIPT: &str = "\
 dir=\"/var/cache/nectarlink-update\"\n\
@@ -94,7 +93,7 @@ trap 'rm -rf -- \"$dir\"' EXIT\n\
 dst=\"$dir/nectarlink-update.deb\"\n\
 install -m 0600 -o 0 -g 0 \"$1\" \"$dst\"\n\
 printf '%s  %s\\n' \"$2\" \"$dst\" | sha256sum -c --status -\n\
-apt-get install -y -- \"$dst\" || dpkg -i -- \"$dst\"\n";
+apt-get -o DPkg::Lock::Timeout=120 install -y -- \"$dst\" || dpkg -i -- \"$dst\"\n";
 
 /// Installs the RPM in `$1` with whichever package manager the system has.
 /// Its SHA-256 is checked before this runs; release RPMs aren't GPG-signed.
@@ -103,7 +102,7 @@ macro_rules! rpm_install_command {
     () => {
         "\
 if command -v dnf >/dev/null 2>&1; then dnf install -y --nogpgcheck -- \"$1\"; \
-elif command -v zypper >/dev/null 2>&1; then zypper --non-interactive install --allow-unsigned-rpm -- \"$1\"; \
+elif command -v zypper >/dev/null 2>&1; then ZYPP_LOCK_TIMEOUT=120 zypper --non-interactive install --allow-unsigned-rpm -- \"$1\"; \
 else rpm -U --replacepkgs -- \"$1\"; fi"
     };
 }
@@ -163,8 +162,8 @@ pub(super) fn strip_deleted(exe: std::path::PathBuf) -> std::path::PathBuf {
 /// the app stays open (it would otherwise just disappear) and says the update
 /// is in place.
 #[cfg(target_os = "linux")]
-fn relaunch_after_install(exe: &Path, version: &str, shown: bool) -> Result<(), String> {
-    spawn_relauncher(exe, version, shown).map_err(|e| {
+fn relaunch_after_install(exe: &Path, shown: bool) -> Result<(), String> {
+    spawn_relauncher(exe, shown).map_err(|e| {
         tracing::warn!(error = e, "installed, but can't start the new version");
         tr!("Updater", "The update is installed. Restart NectarLink to use it.")
     })
@@ -208,8 +207,43 @@ pub(super) fn running_appimage() -> Option<&'static (PathBuf, std::fs::Metadata)
         .as_ref()
 }
 
+/// Whether trying again can't help: this account may not write there.
 #[cfg(target_os = "linux")]
-pub(super) fn install_linux(update: &Update, staged: &Path, mode: InstallMode) -> Result<(), String> {
+pub(super) fn not_ours_to_change(e: &std::io::Error) -> bool {
+    matches!(e.kind(), std::io::ErrorKind::PermissionDenied | std::io::ErrorKind::ReadOnlyFilesystem)
+}
+
+/// This copy can't install the update, however often it's asked: the release page opens, and
+/// this says so.
+#[cfg(target_os = "linux")]
+fn by_hand(update: &Update, why: &str) -> String {
+    tracing::warn!(error = why, "the update has to be installed by hand");
+    if let Err(e) = crate::platform::shell::open_url(&update.notes_url) {
+        tracing::warn!(error = e, "can't open the release page");
+    }
+    tr!("Updater", "NectarLink can't install the update by itself here. Download it from the release page.")
+}
+
+/// Runs `script` as root with the download and its SHA-256. Without `pkexec`, or a program that
+/// asks for the password (some window managers have none), it's the user's to install.
+#[cfg(target_os = "linux")]
+fn install_as_root(script: &str, staged: &str, update: &Update) -> Result<(), String> {
+    use crate::platform::elevated;
+    let why = match elevated::run_script(script, &[staged, &update.sha256]) {
+        Ok(0) => return Ok(()),
+        Ok(code) => format!("the install as root exited with status {code}"),
+        Err(elevated::Error::Declined) => "the administrator prompt was declined".into(),
+        Err(e) if e.not_authorized() => "the administrator's password wasn't given".into(),
+        Err(e) => return Err(by_hand(update, &e.to_string())),
+    };
+    tracing::warn!(error = why, "update failed");
+    Err(tr!("Updater", "The update couldn't be started. Try again."))
+}
+
+/// Installs `staged`. A copy this account owns is replaced without asking; anything else needs an
+/// administrator, which only an install somebody `asked` for may ask.
+#[cfg(target_os = "linux")]
+pub(super) fn install_linux(update: &Update, staged: &Path, asked: bool) -> Result<(), String> {
     use std::os::unix::fs::PermissionsExt;
 
     let failed = |e: String| {
@@ -226,11 +260,19 @@ pub(super) fn install_linux(update: &Update, staged: &Path, mode: InstallMode) -
     }
 
     let staged_name = staged.file_name().and_then(|s| s.to_str()).unwrap_or_default();
+    // Read before installing: once a package replaces the binary, Linux names
+    // the running one "<path> (deleted)", which can't be started.
     let mut exe = installed_exe();
     if staged_name.ends_with(".AppImage") {
         let (path, seen) =
             running_appimage().ok_or_else(|| failed("the running AppImage is unavailable".into()))?;
-        replace_appimage(staged, path, seen).map_err(|e| failed(e.to_string()))?;
+        replace_appimage(staged, path, seen).map_err(|e| {
+            if not_ours_to_change(&e) {
+                return by_hand(update, &e.to_string());
+            }
+            tracing::warn!(error = %e, "can't replace the AppImage");
+            StageError::Disk(e.to_string()).for_user()
+        })?;
         exe = Some(path.clone());
     } else if staged_name.ends_with(".tar.gz")
         && exe.as_ref().is_some_and(|path| {
@@ -259,7 +301,7 @@ pub(super) fn install_linux(update: &Update, staged: &Path, mode: InstallMode) -
             return Err(failed(format!("user .tar.gz install exited with status {status}")));
         }
     } else {
-        if mode == InstallMode::Automatic {
+        if !asked {
             return Err(failed("this update needs permission".into()));
         }
         let script = if staged_name.ends_with(".deb") {
@@ -271,22 +313,12 @@ pub(super) fn install_linux(update: &Update, staged: &Path, mode: InstallMode) -
         } else {
             return crate::platform::shell::open_url(&update.notes_url).map_err(failed);
         };
-        let staged_str = staged.to_string_lossy();
-        // `exe` was read before installing: once a package replaces the binary, Linux
-        // names the running one "<path> (deleted)", which can't be started.
-        let code = crate::platform::elevated::run_elevated(
-            Path::new("sh"),
-            &["-e", "-c", script, "sh", &staged_str, &expected],
-        )
-        .map_err(failed)?;
-        if code != 0 {
-            return Err(failed(format!("privileged install of {staged_name} exited with status {code}")));
-        }
+        install_as_root(script, &staged.to_string_lossy(), update)?;
     }
     if let Some(exe) = exe {
-        relaunch_after_install(&exe, &update.version, mode == InstallMode::Manual)?;
+        relaunch_after_install(&exe, asked)?;
     }
-    super::quit_for_update();
+    quit_for_update();
     Ok(())
 }
 

@@ -31,12 +31,18 @@ pub(super) fn without_unoffered_notification(options: MirrorStart, offered: bool
     if offered { options } else { MirrorStart { notification_key: None, ..options } }
 }
 
+/// The size of the viewer's monitor goes only to a PC whose screen can serve
+/// as one ([`mirror::MONITOR`]); any other shows its screen as it always did.
+pub(super) fn without_unoffered_monitor(options: MirrorStart, offered: bool) -> MirrorStart {
+    if offered { options } else { MirrorStart { monitor: None, ..options } }
+}
+
 pub(crate) async fn start(shared: &Shared, session: &Session, options: MirrorStart) -> Result<()> {
     let desktop = is_local_desktop(shared);
     if desktop && shared.is_desktop(&session.peer) {
         return match view_pc(shared, session, options).await? {
             PcViewAnswer::Starting | PcViewAnswer::Asking => Ok(()),
-            PcViewAnswer::ViewsThisPc => Err(Error::Denied),
+            PcViewAnswer::ViewsThisPc | PcViewAnswer::Stopped | PcViewAnswer::InUse => Err(Error::Denied),
         };
     }
     // A phone asking a PC for its screen: with its sound only if the PC sends it.
@@ -50,6 +56,8 @@ pub(crate) async fn start(shared: &Shared, session: &Session, options: MirrorSta
         options,
         peer_offers(shared, &session.peer, mirror::NOTIFICATION_LINK),
     );
+    // Only another PC serves as a monitor, and that went to `view_pc`.
+    let options = without_unoffered_monitor(options, false);
     let allowed = if desktop {
         shared.toggle_on(&session.peer, TOGGLE)
     } else {
@@ -106,6 +114,12 @@ pub(crate) async fn view_pc(
     if !options.is_valid() || !is_screen_view(&options) {
         return Err(Error::Protocol("invalid options for another PC's screen".into()));
     }
+    let serves = peer_offers(shared, &session.peer, mirror::MONITOR);
+    // One from before it would ask its user all the same.
+    if options.no_prompt && !serves {
+        return Err(Error::Denied);
+    }
+    let options = without_unoffered_monitor(options, serves);
     let view = shared.pc_view_asked(&session.peer);
     let answer = async {
         let env = Envelope::new(types::MIRROR_START, &options)?;
@@ -120,6 +134,16 @@ pub(crate) async fn view_pc(
                 if code == mirror::ERR_VIEWS_YOU =>
             {
                 Ok(PcViewAnswer::ViewsThisPc)
+            }
+            Err(nectarlink_protocol::ProtocolError::Remote { code: ErrorCode::Other(code), .. })
+                if code == mirror::ERR_STOPPED =>
+            {
+                Ok(PcViewAnswer::Stopped)
+            }
+            Err(nectarlink_protocol::ProtocolError::Remote { code: ErrorCode::Other(code), .. })
+                if code == mirror::ERR_IN_USE =>
+            {
+                Ok(PcViewAnswer::InUse)
             }
             Err(e) => Err(Error::from(e)),
         }
@@ -434,6 +458,33 @@ pub(crate) async fn apps(shared: &Shared, session: &Session, with_off: bool) -> 
     Ok(apps)
 }
 
+/// `mirror.apps.icons`: an entry for each app the phone answered, blank where
+/// it has no icon.
+pub(crate) async fn app_icons(
+    shared: &Shared,
+    session: &Session,
+    apps: Vec<AppIconKey>,
+) -> Result<Vec<PhoneAppIcon>> {
+    if !shared.toggle_on(&session.peer, TOGGLE) {
+        return Err(Error::Denied);
+    }
+    if !peer_offers(shared, &session.peer, mirror::APP_ICONS) {
+        return Err(Error::Unsupported);
+    }
+    let request = AppIconsGet { apps };
+    if !request.is_valid() {
+        return Err(Error::Protocol("invalid app icon request".into()));
+    }
+    let request = AppIconsGet { apps: unique_icon_keys(request.apps) };
+    let env = Envelope::new(types::MIRROR_APP_ICONS, &request)?;
+    let AppIconsList { mut icons } = session
+        .request(env, crate::session::REQUEST_TIMEOUT)
+        .await?
+        .expect_body(types::MIRROR_APP_ICONS_LIST)?;
+    keep_asked_icons(&request.apps, &mut icons);
+    Ok(icons)
+}
+
 /// Every app of a phone's main user (#762): preinstalled ones and ones
 /// without an icon too, turned off and removed ones, each marked, without
 /// icons (the usual list has those). Only from a phone that offers
@@ -454,6 +505,7 @@ pub(crate) async fn all_apps(shared: &Shared, session: &Session) -> Result<Vec<P
     for app in &mut apps {
         app.label = app.label.chars().take(100).collect();
         app.icon = None;
+        app.icon_rev = None;
     }
     apps.sort_by_cached_key(|a| a.label.to_lowercase());
     Ok(apps)
@@ -468,6 +520,12 @@ pub(crate) async fn displays(
     want_previews: bool,
 ) -> Result<Vec<MirrorDisplay>> {
     if !shared.offers(&session.peer, mirror::DISPLAYS)? {
+        // A PC offers its list only while it shares or a screen switch is on there, for
+        // any device. To another PC that's a no like the one it gives with the list on
+        // offer: it lists them once its user said yes.
+        if is_local_desktop(shared) && shared.is_desktop(&session.peer) {
+            return Err(Error::Denied);
+        }
         return Ok(Vec::new());
     }
     // An empty body asks for the list without previews (#1024).

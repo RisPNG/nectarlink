@@ -29,6 +29,7 @@ windows of their own (§6).
 | `mirror.resize.dpi` | phone | With `mirror.virtual_display`: takes `dpi` on `mirror.resize`, so a PC sizes app windows in real pixels at its own display scaling (§2) |
 | `mirror.apps.manage` | phone | Looks after its apps for a PC: App info, Force stop, Clear storage, Turn off and on (Elevated, the main user only; §6.1) |
 | `mirror.apps.all` | phone | With `mirror.apps.manage`: lists every app of its main user when asked (`all`), and removes (keeping the data or not) and restores them (§6.1) |
+| `mirror.apps.icons` | phone | Sends sharper app icons a batch at a time (`mirror.apps.icons`), and marks each app in `mirror.apps` with its icon's `icon_rev` (§6) |
 | `mirror.touch.multi` | phone | Holds several of the PC's fingers down at once (`pointer` on `touch`, §4): Elevated through the shell helper, not the system service or Assist |
 | `mirror.screen.pickup` | phone | Lights its own screen, turned off while mirroring, when it's touched (or a volume key is pressed), and says so with `mirror.notice` `screen_lit_here`: Elevated through the shell helper, where it can read the phone's touchscreen |
 | `mirror.app_profiles` | phone and PC | Distinguishes owned secondary Android profile apps (`user_id`, `profile_kind`, and `app_user`) |
@@ -38,6 +39,7 @@ windows of their own (§6).
 | `mirror.windows` | PC | Lists shareable app windows and streams the one a phone picks (`window`) |
 | `mirror.camera` | PC | Streams its webcam to a phone that asks (`camera`; Linux), offered while it has a webcam, before any phone may view it |
 | `mirror.capture.pc` | PC | Shows its screen to another PC that asks (§9): Windows and Linux, whether or not one may yet |
+| `mirror.monitor` | PC | Serves another PC as one more monitor (`monitor`, §9.2): Windows and Linux |
 | `mirror.capture.sound` | PC | Sends its sound with its screen to a phone that asks (`audio`) |
 | `mirror.pointer` | phone or PC | Takes a PC's mouse over the edge of its screen (§4.1): a phone with Elevated, a PC on Windows, Linux or macOS |
 | `mirror.pointer.edges` | phone or PC | Takes it at its top and bottom edge too, for a PC that has it above or below (§4.1); offered with `mirror.pointer` |
@@ -57,6 +59,7 @@ t = "mirror.start"     id = n   b = { max_size: uint, fps: uint, bitrate: uint, 
                                      ? stay_awake: bool, ? screen_off: bool, ? watch: text,
                                      ? sound_only: bool, ? display: uint, ? window: text,
                                      ? no_prompt: bool, ? notification_key: text, ? camera: bool,
+                                     ? monitor: { width: uint, height: uint },
                                      ? audio_routes: { nonce: uint, apps: [text] } }
 t = "mirror.stop"      id = n   b = { ? session: uint, ? reason: text }
 t = "mirror.power"              b = { ? stay_awake: bool, ? screen_off: bool }
@@ -66,12 +69,16 @@ t = "mirror.resize"             b = { session: uint, width: uint, height: uint, 
 t = "mirror.open_notification"  b = { session: uint, key: text }
 t = "mirror.notice"             b = { ? session: uint, code: text }
 t = "mirror.apps"      id = n   b = { ? off: bool, ? all: bool }
-t = "mirror.apps"      re = n   b = { apps: [{ pkg: text, label: text, ? icon: bytes, ? user_id: uint, ? profile_kind: text,
-                                                ? off: bool, ? system: bool, ? removed: bool, ? no_launcher: bool }] }
+t = "mirror.apps"      re = n   b = { apps: [{ pkg: text, label: text, ? icon: bytes, ? icon_rev: text, ? user_id: uint,
+                                                ? profile_kind: text, ? off: bool, ? system: bool, ? removed: bool,
+                                                ? no_launcher: bool }] }
+t = "mirror.apps.icons"      id = n b = { apps: [{ pkg: text, ? user_id: uint }] }
+t = "mirror.apps.icons.list" re = n b = { icons: [{ pkg: text, ? user_id: uint, ? rev: text, ? png: bytes }] }
 t = "mirror.apps.manage" id = n b = { pkg: text, action: text }
 t = "mirror.displays"  id = n   b = { ? want_previews: bool }
 t = "mirror.displays"  re = n   b = { displays: [{ id: uint, width: uint, height: uint,
-                                                  ? primary: bool, ? preview: bytes }] }
+                                                  ? primary: bool, ? preview: bytes,
+                                                  ? number: uint, ? name: text, ? virtual: bool }] }
 t = "mirror.windows"   id = n   b = { ? want_previews: bool }
 t = "mirror.windows"   re = n   b = { windows: [{ id: text, title: text, ? preview: bytes }] }
 t = "ok"               re = n
@@ -115,7 +122,8 @@ means 0, so PCs and phones that predate sessions work as before.
   the phone stops sharing, restores normal display power, and finishes it.
   A phone ending an app window (§6) may say why in `reason` (at most 300
   bytes), when its app couldn't start: Android's own words, such as
-  `Error: Activity class {...} does not exist.` It sends this before it
+  `Error: Activity class {...} does not exist.` Or its own, when its user was
+  asked for the window and didn't answer within 13 seconds: where to tap. It sends this before it
   ends the video stream, and the PC shows it in the window instead of "the
   app closed". A PC never sends `reason`; one from before it ignores it.
 - `mirror.sound` (PC → phone, `on`): stop sending the phone's sound to the PC
@@ -145,7 +153,9 @@ means 0, so PCs and phones that predate sessions work as before.
   the size. When `dpi` is omitted (older PCs or Flex mode off), the app draws
   at `zoom` percent (50 to 200; 100 when missing) of the display's usual
   density. A PC sends `dpi` only to a phone offering `mirror.resize.dpi`,
-  with its window's size in real pixels (logical size × display scaling). A
+  with its window's size in real pixels (logical size × display scaling), or
+  up to twice as many with `dpi` raised by the same factor, which makes text
+  sharper at the same size (not at a lighter quality or over the relay). A
   phone without it sizes the display at its own density, so the PC sends it
   twice the window's logical size and no `dpi`, as PCs did before (the core
   refuses a `dpi` to such a phone with `Unsupported`). Not answered; the
@@ -159,7 +169,17 @@ means 0, so PCs and phones that predate sessions work as before.
   `input_blocked` when it refuses the PC's taps and keys (Xiaomi, Redmi and
   POCO phones do until **USB debugging (Security settings)** is on), and
   `send_needs_assist` when the PC's `send` key only pressed a plain Enter
-  because Assist is off, at most once in ten minutes for a session. A PC
+  because Assist is off, at most once in ten minutes for a session. With
+  Assist on, it sends `enter_by_send` when the PC's plain `enter` left its
+  text in a box that has a Send button beside it, at most once a minute for a
+  session; the PC uses it to ask its user, once, whether Enter should send.
+  `asks_first` says that the phone's user has to say yes first: for session 0,
+  the answer to a `keyboard_on` it doesn't take (§4); for an app window, that
+  nobody answered in time. `cant_ask` says for an app window that the phone has
+  no way to ask now. For an app window its `mirror.stop` follows, with a
+  `reason` for PCs that don't know these codes. `declined`, for session 0, ends
+  a wait for the phone's screen where a `mirror.stop` would end something else
+  that is on as session 0: the phone's sound, or the phone's view of the PC. A PC
   sends `pc_capture_failed` for session 0 if it cannot start or continue
   sharing its screen, `pc_secure_screen` when Windows switches to its secure
   desktop (such as a UAC prompt or Ctrl+Alt+Del), `pc_locked` when the lock
@@ -190,6 +210,14 @@ means 0, so PCs and phones that predate sessions work as before.
   know instead of sharing a different screen. Sizes there may be logical
   rather than physical; the stream's config gives the video size. Older PCs
   may ignore `display`.
+  `number` (1 to 99) is what the PC's own display settings show for that
+  screen, and `name` the monitor's (at most 128 bytes, one line). Both are left
+  out where the PC can't tell; a viewer then counts by the place in the list,
+  as before them. `virtual` is true for a screen that only a driver made, with
+  no monitor behind it, and false for a real one; only Windows says it, and only when it's sure. A
+  viewer that uses the PC as a monitor takes such a screen first when its user
+  picked none. Windows says no `number` for any screen unless it knows
+  them all. Neither side logs a name.
 - `mirror.windows` (phone → PC): at most 64 app windows on a PC that allows
   screen sharing for that phone. The phone can select a window ID in
   `mirror.start`'s `window` for a view-only session 0 stream. Closing the
@@ -289,7 +317,13 @@ bottom), so they hold at any size and rotation.
   (`mirror.stop`, or the link dropping) and when its helper's connection
   closes.
 - `scroll`: the mouse wheel at a point, in notches (positive: down or
-  right); the phone swipes the other way.
+  right); the phone swipes the other way. A touchpad sends parts of a notch.
+  At Elevated the phone plays it as a finger that goes down at the point,
+  follows the turns 64 dp a notch and is taken away 100 ms after the last one,
+  so it never taps, flings or holds. With **Scroll apps like a finger** off on
+  the phone, over a slider that its accessibility service sees, in an app that says it's a game, while the PC holds a finger down
+  and through the system service, it is Android's own mouse wheel event. The PC
+  sends the same either way.
 - `page` on a `scroll` (left out for false) is a whole page, down for a
   positive `dy` and up for a negative one (#1633). At Elevated the phone plays
   it as one finger's swipe, start to end, before any input after it: it starts
@@ -329,11 +363,14 @@ A phone takes `mirror.input` for `session` 0 only:
   shortcut for it sends it to a phone without that only while one of the
   above holds.
 
-With **Ask before sharing my screen** on for that PC, the second and third
+With **Ask before sharing my screen** on for that PC (as it is for one paired
+since 0.1.8 until its user chooses otherwise), the second and third
 count only while the first holds: the phone refuses `pointer.enter` with
 `UNSUPPORTED` and `msg` "asks before sharing its screen", which a PC tells its
 user (an older one reads it as any other `UNSUPPORTED`), and answers
-`keyboard_on` with `mirror.stop`.
+`keyboard_on` with `mirror.notice` `asks_first`. For a PC from before that code
+`mirror.stop` follows, unless something else is on as session 0, or the PC waits
+for the phone's screen, which it would end.
 
 While one of NectarLink's own screens is in front on the phone, only `back`,
 `home`, `recents`, `lock`, `keyboard_on` and `keyboard_off` go through, and
@@ -394,6 +431,19 @@ t = "pointer.leave"          b = {}
   phone as one `mirror.input` `scroll` each, at the pointer, with `page` set
   unless a mouse button is held. The PC leaves 600 ms from one to the next, so
   the app's page settles in between.
+- One mouse at a time. While one PC's mouse is on the device, `pointer.enter`
+  from another one is `POINTER_BUSY`, until the first sends `pointer.leave` or its
+  session ends, also when a new session from that PC replaces it. Only one that comes through a cable
+  while the last one still works moves the link: the mouse stays, and its moves go on as
+  `pointer.move`. A PC that lost the last one meanwhile sends `pointer.leave` first; the same PC may enter again. A PC whose own mouse is on another
+  device, or on its way there, answers the same, so two PCs that reach for each
+  other never swap theirs, and a PC doesn't send its own mouse anywhere while
+  another one's is on it. Moves that software makes never count as a push. An
+  older PC reads the code as any failure and keeps its mouse. A PC from before
+  this (0.1.7) lets a second mouse take over, and then answers the first one's
+  `pointer.where` with `NOT_FOUND`: from a PC that means its mouse is gone, not that
+  the device can't say. A PC that gets no answer to `pointer.enter` in time sends
+  `pointer.leave`, as the mouse may have been let in.
 - A PC places its cursor rather than nudging it (`scale` 1), so its pointer
   speed doesn't change the distances counted, and lets go of any held button
   on `pointer.leave` or when the session ends. A phone does too, and lifts any
@@ -607,6 +657,22 @@ window of its own, beside whatever the phone's screen shows:
   fits in one frame: past 1 MiB less 16 KiB, the phone leaves out icons, from
   the end of the list, then apps. Errors: `DENIED`, `UNSUPPORTED` (none of
   `mirror.virtual_display`, `mirror.apps.manage` and `mirror.sound_routes`).
+- The icons in `mirror.apps` are small, to keep the whole list in one frame.
+  A phone offering `mirror.apps.icons` also gives each app an `icon_rev` (1 to
+  32 lowercase hex digits) that changes when its icon does, and a PC asks it
+  for the sharper icons it doesn't have yet:
+- `mirror.apps.icons` (PC → phone, only to a phone offering it) names 1 to 16
+  apps by `pkg` and, for a secondary profile, `user_id`. The answer,
+  `mirror.apps.icons.list`, has one entry for each app asked for (once for one
+  named twice, a `user_id` of 0 as none): `png`, at most 96 × 96 pixels and
+  48 KiB, so a full batch fits in one frame, and its `rev`. An entry without
+  them is an app the phone has no icon to send for: it isn't installed, say,
+  its icon isn't the listed one any more (the next `mirror.apps` has the new
+  `icon_rev`), or it's a secondary profile's and both sides don't offer
+  `mirror.app_profiles`. A PC ignores entries it didn't ask for, and an icon
+  or a `rev` outside these limits. Errors: `DENIED` (`mirroring` is off for
+  the PC), `UNSUPPORTED` (no `mirror.apps.icons`), `BAD_MESSAGE` (no apps,
+  more than 16, or one that isn't a package).
 - `mirror.start` with `app` (a package name), optional `app_user` (for a
   listed secondary profile when both sides offer `mirror.app_profiles`), and a `session` other than 0
   runs that app on a display of its own and streams it like the screen,
@@ -803,3 +869,90 @@ t = "mirror.mouse"   b = { x: float32, y: float32, ? buttons: uint8, ? dx: float
   doesn't take it yet (NectarLink 0.1.8) drops every one and asks nobody, and
   `mirror.input` and `mirror.pen` from a PC are always dropped.
 - Only between two PCs: a PC drops it from a phone.
+
+### 9.2 As a monitor
+
+A PC can show another PC's screen as one more monitor of it: full screen, on
+one of its own monitors. It says so with `monitor` in `mirror.start`, the
+size of that monitor in its own pixels (each side 320 to 16384):
+
+- Sent only to a PC that offers `mirror.monitor`. An older one is asked
+  without it, and shows its screen as in the rest of this section, at most
+  2560 pixels on the longer side.
+- **Pixel for pixel.** With `monitor`, the picture may be up to 3840 pixels on
+  its longer side instead of 2560, still at most `max_size`. A screen within
+  that is never scaled; the stream's config says the size. The PC sends less
+  (2560) when only its processor could encode it.
+- **A screen of its own.** On Windows `display` picks one of the monitors
+  Windows has, which can be one that a virtual display driver makes. On Linux
+  with Wayland, the system's sharing dialog also offers a new virtual screen,
+  where the desktop has them (portal source type 4: GNOME, KDE Plasma). One
+  made that way gets the size in `monitor` where the desktop lets the app
+  choose (GNOME); it lasts as long as the view. On Wayland a view with
+  `monitor` takes no input from the viewer: the PC's own mouse moves onto
+  that screen.
+- **Locked.** The viewer shows nothing of the picture from `pc_locked` until
+  `pc_desktop_back`, rather than the last one dimmed. A PC on Linux sends both
+  for a view with `monitor`, going by what logind says of its session.
+- **The screen that was chosen, or none.** A viewer that remembers which screen was
+  its monitor asks for that one by its `display` ID, once `mirror.displays` says
+  that it's there. It never shows another in its place: it waits, or has its
+  user pick, also when the screen goes away during the view (`pc_capture_failed`,
+  and a list without it; with no list, as
+  after a yes given once, the view ends). A PC lists its screens only to one that may see them
+  now, and offers `mirror.displays` only while it shares or a switch for it is on
+  for any device; no offer means the same as `DENIED`. After a yes the viewer
+  asks for the list, and shows no picture until the `display` in the stream's
+  config is the chosen one. A viewer that comes back by itself without a list
+  asks by the ID from before the loss, or not at all. On Linux the PC's user picks
+  in the system's dialog instead.
+- **Back after a lost connection.** A viewer whose connection was lost, with
+  neither side having stopped the view, asks again by itself once the PC is
+  there, with `no_prompt`. The PC then never asks its user: where it would have
+  to, it answers `DENIED`, and the viewer waits for its own user. The same on
+  Linux where the system's sharing dialog would open, as far as the PC can tell:
+  a desktop that no longer takes the choice it kept asks once more. `no_prompt`
+  goes only to a PC that offers `mirror.monitor`; an older one would ask all the
+  same.
+- **Stopped stays stopped.** When the PC's user stops the view, the viewer may not
+  hear of it, its connection being gone. The PC then answers `no_prompt` with the
+  error `STOPPED`, whatever it allows, until the viewer asks without it or the
+  PC's app ends.
+- **One viewer at a time.** When the PC's screen, a player or its webcam goes to another
+  device, it tells a viewer with `monitor` so with `mirror.notice` code `pc_in_use` for
+  session 0, and ends that view. It's not a stop: the viewer waits, and asks again every
+  few seconds with `no_prompt`. The PC answers the error `IN_USE` as long as the other
+  device looks, and for 15 seconds after, as a phone that turns starts its view anew. So a
+  viewer never takes the screen back by itself; only `mirror.start` without `no_prompt`
+  does. The viewer also asks with `no_prompt` when it changes something about a picture
+  that shows (the size, the sound, another screen), as it may not have heard yet that the
+  view is over. `IN_USE` is only for a viewer that may come back; any other gets `DENIED`.
+  For "Allow once" it counts as a lost connection.
+- **Stop sharing is for every PC.** When the PC's user stops sharing, whoever looked, no
+  paired PC comes back by itself after that: also not one that waits, or that wasn't
+  connected. Each gets `STOPPED` until someone there asks.
+- **A phone that views a PC** has no `no_prompt`. After `mirror.stop` for session 0, `DENIED`,
+  `STOPPED` or `IN_USE` it doesn't send `mirror.start` again until its user asks; after a
+  lost connection it does by itself.
+- A yes given for this once ("Allow once") outlives a lost connection for 2
+  minutes, counted from the first loss by a clock that goes on during sleep, for
+  that view only: the same paired PC, its `mirror.start` with `monitor`, in the
+  same direction, and for seeing only (control ends with the connection). A
+  connection that another one replaced counts as lost. It's gone at once when
+  either side stops the view, when `pc_screen` or reconnecting is turned off for
+  that PC, when the pairing ends, when this PC sleeps, when it's locked or
+  another user is in front, also if that's over again since, when the PC can't
+  show anything to it after all, and when the app ends: it's kept in memory only.
+  A viewer that closes its window while the connection is gone can't say so;
+  whoever is at it can open it again in what's left of the 2 minutes. Where the PC
+  can't surely tell whether it's locked, there is no such time: on Linux that's any
+  desktop but GNOME and KDE Plasma, whose lock screens logind knows of.
+
+```
+error STOPPED | IN_USE      re = n
+t = "mirror.notice"         b = { code: "pc_in_use" }
+```
+
+- `mirror.start` again with another `monitor`, or without one, changes it, as
+  for `display`. On Wayland, going from one to the other opens the sharing
+  dialog again.

@@ -11,6 +11,10 @@ import app.nectarlink
 Item {
     id: page
     property bool active: true
+    // The switch to this page is over, and it's off the screen altogether
+    // (PageHost).
+    property bool settled: active
+    property bool gone: !active
     // The phone shown (the one on Home).
     property string deviceId
     property string deviceName
@@ -653,20 +657,33 @@ Item {
         }
     }
 
+    // With this phone's conversations listed already, they're read again once
+    // the switch to the page is over: a list that changes in its fade holds it
+    // up.
+    property bool readAgain: false
     function load() {
+        readAgain = false
         if (active && deviceId.length > 0) {
-            Messages.open(deviceId)
-            PhoneCall.ensureContacts(deviceId)
+            if (!settled && Messages.device === deviceId && threads.length > 0)
+                readAgain = true
+            else
+                read()
             applyComposeTarget()
             settleArrived()
             settleKept()
         }
     }
-    // Leaving the page closes the open conversation, but not an unsent new one.
-    onActiveChanged: {
-        if (active) {
-            load()
-        } else {
+    function read() {
+        readAgain = false
+        Messages.open(deviceId)
+        PhoneCall.ensureContacts(deviceId)
+    }
+    onSettledChanged: if (settled && readAgain && active && deviceId.length > 0) read()
+    onActiveChanged: if (active) load()
+    // Leaving the page closes the open conversation, but not an unsent new one:
+    // once it can't be seen, or it would close under your eyes.
+    onGoneChanged: {
+        if (gone) {
             // A new message with something in it stays open: looking up a
             // number in Calls and coming back mustn't lose who it's to.
             if (!composing || (composeRecipients.length === 0 && composer.input.text.trim().length === 0))
@@ -792,10 +809,9 @@ Item {
             : Messages.status === "unsupported" ? qsTr("Allow texting on %1").arg(page.deviceName)
             : qsTr("Couldn't load messages")
         body: page.deviceId.length === 0 ? qsTr("Pair your phone to read and send texts.")
-            : Messages.status === "offline" ? qsTr("Connect %1 to view messages.").arg(page.deviceName)
+            : Messages.status === "offline" ? ""
             : Messages.status === "off" ? qsTr("Turn on Messages in Settings.")
-            : Messages.status === "unsupported" ? qsTr("Allow SMS on %1.").arg(page.deviceName)
-            : qsTr("Couldn't load messages.")
+            : ""
         offline: page.deviceId.length > 0 && Messages.status === "offline"
         actionText: page.deviceId.length > 0 && Messages.status === "failed" ? qsTr("Try again") : ""
         onAction: page.load()

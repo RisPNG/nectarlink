@@ -124,6 +124,11 @@ pub(crate) fn busy() -> bool {
     BUSY.load(Ordering::Acquire)
 }
 
+/// Whether an update is being downloaded or installed now (any thread).
+pub(crate) fn installing_now() -> bool {
+    installing().is_some()
+}
+
 /// Downloads and starts the update (from the app or its notification),
 /// showing how far the download is. The app quits for the installer only
 /// once the download is checked; until then it keeps working.
@@ -135,7 +140,7 @@ pub fn install_update_in_background() {
     let spawned = nectarlink_core::threads::spawn("update-install", move || {
         // A panic would leave the update busy until a restart: it's a failure.
         let result = std::panic::catch_unwind(move || {
-            crate::updater::install(crate::updater::InstallMode::Manual, move |done, total| {
+            crate::updater::install(move |done, total| {
                 let fraction = if total > 0 { (done as f64 / total as f64).clamp(0.0, 1.0) } else { -1.0 };
                 let text = if total > 0 {
                     tr!("App", "Downloading the update · %1 of %2", megabytes(done), megabytes(total))
@@ -147,7 +152,7 @@ pub fn install_update_in_background() {
         })
         .unwrap_or_else(|_| Err(tr!("App", "The update couldn't be installed. Try again.")));
         match result {
-            Ok(()) => show_install(-1.0, tr!("App", "Installing. NectarLink reopens by itself.")),
+            Ok(()) => handed_over(),
             Err(message) => {
                 install_failed();
                 emit_toast(message);
@@ -169,6 +174,11 @@ fn show_install(progress: f64, status: String) {
         object.as_mut().set_update_progress(progress);
         object.as_mut().set_update_status(QString::from(&status));
     });
+}
+
+/// The update is with whoever installs it, and this copy waits to quit.
+pub(crate) fn handed_over() {
+    show_install(-1.0, tr!("App", "Installing. NectarLink reopens by itself."));
 }
 
 /// The installer that was started stopped, and this copy goes on. `why`: for the user.

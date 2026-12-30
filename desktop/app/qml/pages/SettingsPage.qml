@@ -16,6 +16,8 @@ import app.nectarlink
 Item {
     id: page
     property bool active: false
+    // The switch to this page is over (PageHost).
+    property bool settled: active
     // "Reset Home on all devices" ran, and its Undo is still offered (#476).
     property bool homeResetUndo: false
     // The section the sidebar shows, and the one a link or search opened last.
@@ -171,7 +173,7 @@ Item {
             { toggle: "pc_folders", icon: StrokeIcons.folder, kinds: ["phone", "tablet", "pc"],
               title: qsTr("See this PC's folders"), description: qsTr("Browse and download what “Your PC in your pocket” shares. It can't change anything there.") },
             { toggle: "remote_files", feature: "remote.pc_files", icon: StrokeIcons.globe, kinds: ["phone", "tablet"],
-              title: qsTr("Remote PC file access"), description: qsTr("Allow this phone to browse and download shared PC files over mobile data.") }
+              title: qsTr("Remote PC file access"), description: qsTr("Lets this phone browse and download shared PC files over mobile data.") }
         ],
         clipboard: [
             { toggle: "clipboard", feature: ["clipboard.pc_to_phone", "clipboard.auto_phone_to_pc"], pcFeature: "pc.clipboard",
@@ -182,7 +184,7 @@ Item {
             { toggle: "mirroring", feature: "mirroring.view", icon: StrokeIcons.mirror, kinds: ["phone", "tablet"],
               title: qsTr("Screen mirroring"), description: qsTr("Its screen and apps in windows on this PC.") },
             { toggle: "pc_mirror", platforms: ["windows", "linux"], icon: StrokeIcons.laptop, kinds: ["phone", "tablet"],
-              title: qsTr("Share PC screen to phone"), description: qsTr("Allow this phone to view this PC's screen.") },
+              title: qsTr("Share PC screen to phone"), description: qsTr("Lets this phone watch without asking.") },
             // Another PC has a switch of its own: what a phone was allowed never counts for it.
             { toggle: "pc_screen", platforms: ["windows", "linux"], icon: StrokeIcons.desktop, kinds: ["pc"],
               title: qsTr("Share this PC's screen"), description: qsTr("It may see it without asking. Control has its own switch.") }
@@ -191,7 +193,7 @@ Item {
             { toggle: "webcam", feature: "camera.webcam", icon: StrokeIcons.video, kinds: ["phone", "tablet"],
               title: qsTr("Webcam"), description: qsTr("Use it as this PC's camera, as NectarLink Webcam.") },
             { toggle: "pc_camera", platforms: ["linux"], icon: StrokeIcons.video, kinds: ["phone", "tablet"],
-              title: qsTr("Share PC webcam to phone"), description: qsTr("Allow this phone to view this PC's webcam.") },
+              title: qsTr("Share PC webcam to phone"), description: qsTr("Lets this phone watch without asking.") },
             // As with the screen: only to take it back.
             { toggle: "pc_camera", platforms: ["linux"], icon: StrokeIcons.video, kinds: ["pc"], whileOn: true,
               title: qsTr("See this PC's webcam") }
@@ -209,7 +211,7 @@ Item {
             { toggle: "commands", platforms: ["windows", "linux"], feature: "input.deck", icon: StrokeIcons.terminal, kinds: ["phone", "tablet"],
               title: qsTr("Run Deck shell commands"), description: qsTr("Only turn this on for a phone you trust.") },
             { toggle: "toggles", icon: StrokeIcons.settingsPhone, kinds: ["phone", "tablet"],
-              title: qsTr("Phone controls"), description: qsTr("Wi-Fi, Do Not Disturb, flashlight and volume from Home.") }
+              title: qsTr("Phone controls"), description: qsTr("Wi-Fi, Do Not Disturb, flashlight and volume, on Home.") }
         ],
         lock_wake: [
             { toggle: "pc_actions", feature: "device.pc_actions", icon: StrokeIcons.power, kinds: ["phone", "tablet"],
@@ -308,19 +310,20 @@ Item {
     }
 
     // Opening Settings builds only the section on screen; the others build
-    // in the background once it has drawn (SettingsSection.prefetch). Built
+    // in the background once it has drawn and the switch to it is over
+    // (SettingsSection.prefetch): in its fade they'd take the frames. Built
     // ahead in idle time (PageHost.preload), it waits until it's first shown:
     // every section built at startup cost tens of MB for a page that may
     // never open.
     property bool buildRest: false
     Connections {
         target: page.Window.window
-        enabled: !page.buildRest && page.active
+        enabled: !page.buildRest && page.active && page.settled
         function onFrameSwapped() { page.buildRest = true }
     }
     // A window that never draws (hidden) still gets there.
     Timer {
-        running: !page.buildRest && page.active
+        running: !page.buildRest && page.active && page.settled
         interval: 500
         onTriggered: page.buildRest = true
     }
@@ -377,7 +380,7 @@ Item {
             rows.push({ section: categories[i].id, title: categories[i].title, description: categories[i].subtitle, item: null })
         // Quit NectarLink, at the foot of General.
         rows.push({ section: "general", title: qsTr("Quit NectarLink"),
-                    description: qsTr("Stop running on this PC until you open it again"), item: quitRow(),
+                    description: qsTr("Also stops it in the background"), item: quitRow(),
                     keywords: "quit exit close stop shut down " + qsTr("quit exit close stop shut down") })
         const json = JSON.stringify(rows.map((r) => ({
             section: r.section, title: r.title, description: r.description, words: r.keywords || "",
@@ -479,15 +482,31 @@ Item {
         return hit ? hit.item : null
     }
 
+    // `row`, or the same setting where it shows now: each device's card has some, and
+    // both tray icons' clicks. Null when it shows nowhere.
+    function shownRow(row) {
+        if (row.visible)
+            return row
+        const rows = []
+        collectRows(sectionItem(currentSection), currentSection, rows)
+        const same = rows.find((r) => r.item.visible && r.item.objectName === row.objectName
+                               && (r.item.newKey || "") === (row.newKey || "")
+                               && (r.title === row.title || row.objectName.length > 0))
+        return same ? same.item : null
+    }
+
     property var pendingRow: null
     Timer {
         id: scrollToRow
         // After a section's own scroll-to-top and fade-in, or its unfolding.
         interval: 180
         onTriggered: {
-            const row = page.pendingRow
+            let row = page.pendingRow ? page.shownRow(page.pendingRow) : null
+            // Not there as things are set now (Backdrop outside Fluent): its section is open,
+            // on one page somewhere further down.
+            if (!row && page.pendingRow && page.onePage)
+                row = page.sectionItem(page.currentSection).header
             page.pendingRow = null
-            // Not there as things are set now (Backdrop outside Fluent): its section is open.
             if (!row || !row.visible) return
             page.scrollToFound(row)
             if (row.objectName === "quitFooter") {
@@ -788,7 +807,7 @@ Item {
         try { return JSON.parse(Preferences.automationRulesJson || "[]") } catch (e) { return [] }
     }
     readonly property int automationRuleCount: automationRules.length
-    readonly property string unlockDescription: qsTr("Unlock this PC using your phone's fingerprint sensor. Off by default. Setup requires administrator approval once.")
+    readonly property string unlockDescription: qsTr("Uses the phone's fingerprint sensor. An administrator approves it once.")
 
     OnDemand {
         id: textsBackupSaver
@@ -1080,9 +1099,9 @@ Item {
         // On the right in a right-to-left language, as the pages follow.
         anchors.left: parent.left
         anchors.leftMargin: Theme.contentPadding
-        y: Theme.contentPadding
+        y: Theme.pageTop
         width: 232
-        height: parent.height - Theme.contentPadding * 2
+        height: parent.height - Theme.pageTop - Theme.contentPadding
         groups: page.groups
         categories: page.categories
         currentSection: page.currentSection
@@ -1100,9 +1119,9 @@ Item {
     Rectangle {
         visible: !page.onePage
         x: page.rtl ? categoryRail.x - 16 - width : categoryRail.x + categoryRail.width + 16
-        y: Theme.contentPadding
+        y: Theme.pageTop
         width: 1
-        height: parent.height - Theme.contentPadding * 2
+        height: parent.height - Theme.pageTop - Theme.contentPadding
         color: Theme.outlineVariant
         opacity: 0.6
     }
@@ -1116,7 +1135,7 @@ Item {
         y: 0
         width: page.onePage ? parent.width : parent.width - Theme.contentPadding - categoryRail.width - 33
         height: parent.height
-        contentHeight: column.height + Theme.contentPadding * 2
+        contentHeight: column.height + Theme.pageTop + Theme.contentPadding
         boundsBehavior: Flickable.StopAtBounds
         clip: true
 
@@ -1149,7 +1168,7 @@ Item {
             width: Math.min(840, contentFlickable.width - Theme.contentPadding * 2)
             // At the same edge as every page's column (PageColumn).
             x: LayoutMirroring.enabled ? contentFlickable.width - width - Theme.contentPadding : Theme.contentPadding
-            y: Theme.contentPadding
+            y: Theme.pageTop
             spacing: page.onePage ? 0 : Theme.gutter
             transform: Translate { id: sectionTranslate; y: 0 }
 
@@ -1384,7 +1403,7 @@ Item {
                 page: page
                 settingsLogic: settingsLogic
                 callMicSheet: callMicSheet
-                callOutputSheet: callOutputSheet
+                callSpeakerSheet: callSpeakerSheet
                 callAudioTestSheet: callAudioTestSheet
             }
 
@@ -1586,12 +1605,18 @@ Item {
             readonly property string deviceId: parent ? parent.deviceId : ""
             readonly property bool isPc: parent ? parent.role === "pc" : false
             readonly property string deviceName: parent ? parent.deviceName : ""
-            readonly property bool isBeside: Preferences.phoneBeside === deviceCard.deviceId
-            // It sits above the PC (#1450): the zone runs from left to right.
-            readonly property bool isAbove: isBeside && Preferences.phoneBesideSide === "top"
+            // Where it is around the monitors (MonitorsSheet), if it is.
+            readonly property var place: {
+                try {
+                    return JSON.parse(Preferences.besidePlaces || "[]").find((p) => p.device === deviceCard.deviceId) || null
+                } catch (e) { return null }
+            }
+            readonly property bool isBeside: place !== null
+            // It sits above or below a monitor (#1450): the zone runs from left to right.
+            readonly property bool isLevel: isBeside && (place.side === "top" || place.side === "bottom")
             readonly property bool tooOldForTop: {
                 void settingsLogic.revision
-                return deviceCard.isAbove && AppController.peerTooOldForTop(deviceCard.deviceId)
+                return deviceCard.isLevel && AppController.peerTooOldForTop(deviceCard.deviceId)
             }
             readonly property bool peerCanTakePointer: {
                 void settingsLogic.revision
@@ -1603,7 +1628,7 @@ Item {
             readonly property var besideOpts: besideAll[deviceCard.deviceId] || {}
             readonly property string besideZonePosition: {
                 const pos = String(besideOpts.zonePosition || "whole")
-                return (pos === "top" || pos === "middle" || pos === "bottom") ? pos : "whole"
+                return (pos === "top" || pos === "middle" || pos === "bottom" || pos === "own") ? pos : "whole"
             }
             readonly property int besideZoneHeight: {
                 const h = Number(besideOpts.zoneHeight)
@@ -1639,123 +1664,122 @@ Item {
                 deviceId: deviceCard.deviceId
                 deviceName: deviceCard.deviceName
             }
-            Divider { width: parent.width; visible: Qt.platform.os === "windows" && deviceCard.peerCanTakePointer }
+            Divider { width: parent.width; visible: settingsLogic.sendsMouse && deviceCard.peerCanTakePointer }
             // The phone beside the PC: the mouse goes over the edge of the screen to it (#107).
             // Another PC too: its mouse and keyboard, over that edge (D432).
             ListRow {
                 objectName: "besideThisPcRow"
                 width: parent.width
-                readonly property bool platformExcluded: Qt.platform.os !== "windows"
+                readonly property bool platformExcluded: !settingsLogic.sendsMouse
                 visible: !platformExcluded && deviceCard.peerCanTakePointer
                 iconPath: StrokeIcons.desktop
                 title: qsTr("Beside this PC")
                 newKey: "beside-this-pc"
                 description: deviceCard.tooOldForTop
                     ? (deviceCard.isPc
-                        ? qsTr("Update NectarLink on that PC to use the top edge.")
-                        : qsTr("Update NectarLink on this phone to use the top edge."))
+                        ? qsTr("Update NectarLink on that PC to use this edge.")
+                        : qsTr("Update NectarLink on this phone to use this edge."))
                     : deviceCard.isPc
-                    ? qsTr("Move the mouse past that edge of the screen to use it on that PC, and type there with this keyboard. Move it back, or press Ctrl+Alt+Esc, to return. That PC asks the first time, or turn on Remote mouse, keyboard and Deck for this PC there.")
-                    : qsTr("Move the mouse past that edge of the screen to use it on this phone, and type there. Move it back, or press Ctrl+Alt+Esc, to return. Needs Elevated.")
-                Segmented {
-                    objectName: "besideSide"
-                    options: [
-                        { value: "", label: qsTr("Off") },
-                        { value: "left", label: qsTr("Left") },
-                        { value: "right", label: qsTr("Right") },
-                        { value: "top", label: qsTr("Top") }
-                    ]
-                    value: deviceCard.isBeside ? Preferences.phoneBesideSide : ""
-                    onPicked: (side) => {
-                        if (side === "") {
-                            if (deviceCard.isBeside)
-                                Preferences.phoneBeside = ""
-                            return
-                        }
-                        Preferences.phoneBesideSide = side
-                        Preferences.phoneBeside = deviceCard.deviceId
-                        Preferences.previewBesideZone()
+                    ? qsTr("Move the mouse over that edge to use that PC. Move it back, or press Ctrl+Alt+Esc, to return. That PC asks the first time.")
+                    : qsTr("Move the mouse over that edge to use the phone. Move it back, or press Ctrl+Alt+Esc, to return. Needs Elevated.")
+                Row {
+                    spacing: 10
+                    Txt {
+                        objectName: "besideWhere"
+                        anchors.verticalCenter: parent.verticalCenter
+                        role: "bodySmall"
+                        muted: true
+                        text: !deviceCard.isBeside || deviceCard.place.off ? qsTr("Off")
+                            : deviceCard.place.side === "left" ? qsTr("Left")
+                            : deviceCard.place.side === "right" ? qsTr("Right")
+                            : deviceCard.place.side === "top" ? qsTr("Top") : qsTr("Bottom")
                     }
-                }
-            }
-            // Configurable crossing zone along the edge facing the device (#1462).
-            ListRow {
-                width: parent.width
-                readonly property bool platformExcluded: Qt.platform.os !== "windows"
-                visible: !platformExcluded && deviceCard.isBeside
-                title: qsTr("Crossing zone")
-                description: qsTr("Which part of the screen edge sends the mouse over.")
-                Segmented {
-                    objectName: "besideZonePosition"
-                    options: [
-                        { value: "whole", label: qsTr("Whole") },
-                        { value: "top", label: deviceCard.isAbove ? qsTr("Left") : qsTr("Top") },
-                        { value: "middle", label: qsTr("Middle") },
-                        { value: "bottom", label: deviceCard.isAbove ? qsTr("Right") : qsTr("Bottom") }
-                    ]
-                    value: deviceCard.besideZonePosition
-                    onPicked: (pos) => {
-                        deviceCard.saveBeside({ zonePosition: pos })
-                        Preferences.previewBesideZone()
+                    Button {
+                        objectName: "besideArrange"
+                        anchors.verticalCenter: parent.verticalCenter
+                        size: "sm"
+                        variant: "tonal"
+                        text: qsTr("Arrange…")
+                        onClicked: {
+                            const sheet = monitorsSheet.load()
+                            sheet.show(deviceCard.deviceId)
+                        }
                     }
                 }
             }
             ListRow {
                 objectName: "besideZoneLengthRow"
                 width: parent.width
-                readonly property bool platformExcluded: Qt.platform.os !== "windows"
-                visible: !platformExcluded && deviceCard.isBeside && deviceCard.besideZonePosition !== "whole"
-                title: deviceCard.isAbove ? qsTr("Zone width") : qsTr("Zone height")
+                readonly property bool platformExcluded: !settingsLogic.sendsMouse
+                visible: !platformExcluded && deviceCard.isBeside
+                    && deviceCard.besideZonePosition !== "whole" && deviceCard.besideZonePosition !== "own"
+                title: deviceCard.isLevel ? qsTr("Zone width") : qsTr("Zone height")
                 Segmented {
                     objectName: "besideZoneHeight"
                     options: [15, 25, 50, 75].map(n => ({ value: String(n), label: qsTr("%1%").arg(n) }))
                     value: String(deviceCard.besideZoneHeight)
                     onPicked: (height) => {
                         deviceCard.saveBeside({ zoneHeight: Number(height) })
-                        Preferences.previewBesideZone()
+                        Preferences.previewBesideZone(deviceCard.deviceId)
                     }
                 }
             }
             // How long to push against the edge before the mouse crosses over (#1411).
             Divider {
                 width: parent.width
-                visible: Qt.platform.os === "windows" && deviceCard.isBeside
+                visible: settingsLogic.sendsMouse && deviceCard.isBeside
             }
             ListRow {
                 width: parent.width
-                readonly property bool platformExcluded: Qt.platform.os !== "windows"
+                readonly property bool platformExcluded: !settingsLogic.sendsMouse
                 visible: !platformExcluded && deviceCard.isBeside
                 iconPath: StrokeIcons.history
                 title: qsTr("Edge delay")
-                readonly property string howLong: deviceCard.besideDwellMs === 0
-                    ? qsTr("Instant (needs a deliberate move into the edge)")
-                    : qsTr("Push against the edge for %1 s before moving over.").arg((deviceCard.besideDwellMs / 1000).toFixed(1))
-                description: deviceCard.isAbove && deviceCard.besideDwellMs < 300
-                    ? howLong + "\n" + qsTr("A little longer over a maximized window, so you can reach its tabs and buttons.")
+                readonly property string howLong: qsTr("How long to push against the edge.")
+                description: deviceCard.isLevel && deviceCard.besideDwellMs < 300
+                    ? howLong + "\n" + qsTr("Longer over a maximized window or the taskbar, so you can reach what's there.")
                     : howLong
-                ValueSlider {
-                    objectName: "besideDwellSlider"
-                    width: 200
-                    from: 0
-                    to: 2000
-                    step: 100
-                    value: deviceCard.besideDwellMs
-                    label: qsTr("Edge delay")
-                    valueText: deviceCard.besideDwellMs === 0
-                        ? qsTr("Instant")
-                        : qsTr("%1 s").arg((deviceCard.besideDwellMs / 1000).toFixed(1))
-                    onMoved: (v) => deviceCard.saveBeside({ dwellMs: v })
+                Row {
+                    spacing: 10
+                    Txt {
+                        id: dwellText
+                        objectName: "besideDwellText"
+                        anchors.verticalCenter: parent.verticalCenter
+                        // As wide as its widest text, so the slider stays put while it's dragged.
+                        width: Math.ceil(Math.max(dwellMetrics.advanceWidth(qsTr("Instant")),
+                                                  dwellMetrics.advanceWidth(qsTr("%1 s").arg("2.0")))) + 2
+                        horizontalAlignment: Text.AlignRight
+                        role: "bodySmall"
+                        muted: true
+                        text: dwellSlider.valueText
+                        FontMetrics { id: dwellMetrics; font: dwellText.font }
+                    }
+                    ValueSlider {
+                        id: dwellSlider
+                        objectName: "besideDwellSlider"
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 200
+                        from: 0
+                        to: 2000
+                        step: 100
+                        value: deviceCard.besideDwellMs
+                        label: qsTr("Edge delay")
+                        valueText: deviceCard.besideDwellMs === 0
+                            ? qsTr("Instant")
+                            : qsTr("%1 s").arg((deviceCard.besideDwellMs / 1000).toFixed(1))
+                        onMoved: (v) => deviceCard.saveBeside({ dwellMs: v })
+                    }
                 }
             }
             // Which key is which on a Mac (Discussion #432).
             Divider {
                 width: parent.width
-                visible: Qt.platform.os === "windows" && deviceCard.isBeside && deviceCard.isMac
+                visible: settingsLogic.sendsMouse && deviceCard.isBeside && deviceCard.isMac
             }
             ListRow {
                 objectName: "besideMacKeysRow"
                 width: parent.width
-                readonly property bool platformExcluded: Qt.platform.os !== "windows" || !deviceCard.isMac
+                readonly property bool platformExcluded: !settingsLogic.sendsMouse || !deviceCard.isMac
                 visible: !platformExcluded && deviceCard.isBeside
                 iconPath: StrokeIcons.keyboard
                 title: qsTr("Keys on that Mac")
@@ -1786,7 +1810,7 @@ Item {
                     id: macKeyRow
                     required property var modelData
                     width: deviceCard.width
-                    readonly property bool platformExcluded: Qt.platform.os !== "windows" || !deviceCard.isMac
+                    readonly property bool platformExcluded: !settingsLogic.sendsMouse || !deviceCard.isMac
                         || deviceCard.macKeys !== "own"
                     visible: !platformExcluded && deviceCard.isBeside
                     subRow: true
@@ -1806,15 +1830,15 @@ Item {
             // Left-button drag scrolls like a finger swipe on the phone's screen (#1070).
             Divider {
                 width: parent.width
-                visible: Qt.platform.os === "windows" && deviceCard.isBeside && !deviceCard.isPc
+                visible: settingsLogic.sendsMouse && deviceCard.isBeside && !deviceCard.isPc
             }
             ListRow {
                 width: parent.width
-                readonly property bool platformExcluded: Qt.platform.os !== "windows"
+                readonly property bool platformExcluded: !settingsLogic.sendsMouse
                 visible: !platformExcluded && deviceCard.isBeside && !deviceCard.isPc
                 iconPath: StrokeIcons.settingsPointer
                 title: qsTr("Drag with left button to scroll")
-                description: qsTr("Hold the left button and drag on the phone to scroll like a finger swipe instead of dragging with the mouse.")
+                description: qsTr("Dragging scrolls like a finger instead of like a mouse.")
                 Toggle {
                     objectName: "besideDragToScrollToggle"
                     label: qsTr("Drag with left button to scroll")
@@ -1825,19 +1849,16 @@ Item {
             // The PC's cursor out of sight while the mouse is over there (#1329).
             Divider {
                 width: parent.width
-                visible: Qt.platform.os === "windows" && deviceCard.isBeside
+                visible: settingsLogic.sendsMouse && deviceCard.isBeside
             }
             ListRow {
                 width: parent.width
-                readonly property bool platformExcluded: Qt.platform.os !== "windows"
+                readonly property bool platformExcluded: !settingsLogic.sendsMouse
                 visible: !platformExcluded && deviceCard.isBeside
                 iconPath: StrokeIcons.eyeOff
                 title: deviceCard.isPc
                     ? qsTr("Hide this PC's pointer while it's on that PC")
                     : qsTr("Hide the PC pointer while it's on the phone")
-                description: deviceCard.isAbove
-                    ? qsTr("It comes back at the top edge, where you left the other screen.")
-                    : qsTr("It comes back at the edge you return from, at the same height.")
                 Toggle {
                     label: deviceCard.isPc
                         ? qsTr("Hide this PC's pointer while it's on that PC")
@@ -1887,7 +1908,7 @@ Item {
                 wrapMode: Text.WordWrap
                 role: "body"
                 muted: true
-                text: qsTr("Every section on one page, each opening where it is. You can switch back any time in Appearance.")
+                text: qsTr("You can switch back any time in Appearance.")
             }
             Row {
                 anchors.right: parent.right
@@ -2221,7 +2242,7 @@ Item {
                 width: parent.width
                     visible: sheet.pcBase.length > 0
                 title: qsTr("Keep each folder's name")
-                description: qsTr("Each phone folder goes into a folder of its own name in the one you chose, instead of straight into it.")
+                description: qsTr("Each phone folder gets a folder of its own inside the one you chose.")
                 Toggle {
                     objectName: "folderSyncKeepNames"
                     label: qsTr("Keep each folder's name")
@@ -2273,10 +2294,10 @@ Item {
                 role: "body"
                 muted: true
                     text: sheet.mode === "one_way_pc_to_phone"
-                    ? qsTr("New and changed files on the PC are copied to the phone. Nothing on the phone comes to the PC, and nothing is deleted.")
+                    ? qsTr("Copies new and changed files from the PC to the phone. Nothing is deleted.")
                         : sheet.mode === "two_way"
-                    ? qsTr("Changes on either side are copied to the other. When a file changed on both, both versions are kept.")
-                    : qsTr("New and changed files on the phone are copied to the PC. Nothing on the PC goes to the phone.")
+                    ? qsTr("Copies changes both ways. If a file changed on both sides, both versions are kept.")
+                    : qsTr("Copies new and changed files from the phone to the PC.")
             }
 
             ListRow {
@@ -2284,7 +2305,7 @@ Item {
                     visible: sheet.mode !== "one_way_pc_to_phone"
                     title: sheet.mode === "two_way" ? qsTr("Also remove deleted files") : qsTr("Also remove from the PC")
                     description: sheet.mode === "two_way"
-                    ? qsTr("A synced file you delete on one side leaves the other. On the PC it goes to the Recycle Bin, or stays if its drive has none. On the phone, photos and videos go to its trash where Android has one, and other files are gone for good.")
+                    ? qsTr("A file you delete on one side is deleted on the other. The PC uses the Recycle Bin, and keeps the file if its drive has none. The phone moves photos and videos to its trash if it has one. Other files are gone for good.")
                     : qsTr("A synced file you delete on the phone goes to the PC's Recycle Bin. It stays if its drive has none.")
                 Toggle {
                         label: sheet.mode === "two_way" ? qsTr("Also remove deleted files") : qsTr("Also remove from the PC")
@@ -2299,7 +2320,7 @@ Item {
                 wrapMode: Text.WordWrap
                 role: "caption"
                 muted: true
-                text: qsTr("One gitignore-style pattern per line, relative to this folder (e.g. build/, *.tmp, !keep.me). Ignored files stop syncing and are never deleted.")
+                text: qsTr("One pattern per line, as in .gitignore, like build/ or *.tmp. Ignored files don't sync and are never deleted.")
             }
             Flow {
                 width: parent.width
@@ -2376,7 +2397,7 @@ Item {
             ListRow {
                 width: parent.width
                 title: qsTr("Include dotfiles")
-                description: qsTr("Sync files and folders whose names start with a dot, such as .env or .config. When off, you can still include specific dotfiles with ! patterns above (e.g. !.env).")
+                description: qsTr("Files and folders that start with a dot, like .env.")
                 Toggle {
                     objectName: "folderSyncIncludeDotfiles"
                     label: qsTr("Include dotfiles")
@@ -2584,6 +2605,17 @@ Item {
                     Button { variant: "text"; text: qsTr("Close"); onClicked: sheet.close() }
                 }
             }
+        }
+    }
+
+    // The monitors, and the devices around them (#1807).
+    OnDemand {
+        id: monitorsSheet
+        MonitorsSheet {
+            devices: settingsLogic.devices.filter((d) => {
+                void settingsLogic.revision
+                return d.role !== "pc" || Preferences.besidePlaces.indexOf(d.id) >= 0 || AppController.peerTakesPointer(d.id)
+            })
         }
     }
 
@@ -2893,7 +2925,10 @@ Item {
         }
     }
 
-    CallOutputSheet { id: callOutputSheet }
+    OnDemand {
+        id: callSpeakerSheet
+        CallSpeakerSheet {}
+    }
 
     OnDemand {
         id: callMicSheet
@@ -3049,7 +3084,7 @@ Item {
                 wrapMode: Text.WordWrap
                 role: "body"
                 muted: true
-                text: qsTr("Deletes clipboard history with pinned clips, Timeline, chat notes, notification history, cached messages, photo thumbnails and transfer history on this PC, and copied items and links waiting to be sent. Paired devices, settings and downloaded files are kept.")
+                text: qsTr("Deletes clipboard history with pinned clips, Timeline, chat notes, notification history, cached messages, photo thumbnails and transfer history on this PC, and copied items and links waiting to be sent. Chats from apps can't be read again. Paired devices, settings and downloaded files stay.")
             }
             Row {
                 anchors.right: parent.right
