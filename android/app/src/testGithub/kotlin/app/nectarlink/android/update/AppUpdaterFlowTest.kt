@@ -2,6 +2,7 @@
 // Additional permission: LICENSES/APP-STORE-EXCEPTION.md
 package app.nectarlink.android.update
 
+import app.nectarlink.android.BuildConfig
 import app.nectarlink.android.ui.StoreLinks
 import android.app.Application
 import android.app.NotificationManager
@@ -766,6 +767,6 @@ class AppUpdaterFlowTest {
 
     private companion object {
         const val SECOND = "https://downloads.nectarlink.org/"
-        const val GITHUB_FEEDS = "https://raw.githubusercontent.com/thtbee/nectarlink/channels"
+        const val GITHUB_FEEDS = "https://raw.githubusercontent.com/${BuildConfig.REPOSITORY}/channels"
     }
 }
