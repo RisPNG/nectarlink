@@ -27290,7 +27290,7 @@ What it needs
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../rust_strings.h" line="1276"/>
+        <location filename="../rust_strings.h" line="1403"/>
         <source>No newer package is available for this installation.</source>
         <translation type="unfinished"></translation>
     </message>

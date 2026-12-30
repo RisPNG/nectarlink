@@ -33321,7 +33321,7 @@ Wymagania
         <translation>Nightly %1 (%2)</translation>
     </message>
     <message>
-        <location filename="rust_strings.h" line="1276"/>
+        <location filename="rust_strings.h" line="1403"/>
         <source>No newer package is available for this installation.</source>
         <translation>Dla tej instalacji nie ma nowszego pakietu.</translation>
     </message>
