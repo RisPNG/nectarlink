@@ -595,6 +595,7 @@ async fn app_audio_accepts_only_the_current_stream_and_delivers_a_final_config()
         no_prompt: false,
         notification_key: None,
         camera: false,
+        monitor: None,
         audio_routes: Some(MirrorAudioRoutes { nonce: 7, apps: vec!["com.example.chat".into()] }),
     };
     pc.node.mirror_start(phone_id, request).await.unwrap();
@@ -602,6 +603,25 @@ async fn app_audio_accepts_only_the_current_stream_and_delivers_a_final_config()
     let format = |nonce, slots| {
         MirrorAudioConfig { routes: Some(MirrorAudioRouteConfig { nonce, slots }), ..plain.clone() }.to_cbor()
     };
+    // A newer sound stream replaces the one before on the phone's side, so the stale ones come first.
+    let stale = Arc::new(phone.node.mirror_open_routed_audio(pc_id).await.unwrap());
+    packet(&stale, PacketKind::Config, format(6, vec![0, 1])).await;
+    with_timeout("a stale request's stream rejected", async {
+        while !stale.is_closed() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await;
+    let late_legacy = Arc::new(phone.node.mirror_open_audio(pc_id).await.unwrap());
+    packet(&late_legacy, PacketKind::Config, plain.to_cbor()).await;
+    with_timeout("a plain stream rejected", async {
+        while !late_legacy.is_closed() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await;
+    assert!(screen.got.lock().unwrap().is_empty(), "neither took over");
+
     let audio = Arc::new(phone.node.mirror_open_routed_audio(pc_id).await.unwrap());
     assert_eq!(packet(&audio, PacketKind::Config, format(7, vec![0, 1])).await, MirrorSend::Queued);
     with_timeout("accepted app stream", async {
@@ -611,16 +631,6 @@ async fn app_audio_accepts_only_the_current_stream_and_delivers_a_final_config()
     })
     .await;
 
-    let stale = Arc::new(phone.node.mirror_open_routed_audio(pc_id).await.unwrap());
-    let late_legacy = Arc::new(phone.node.mirror_open_audio(pc_id).await.unwrap());
-    packet(&stale, PacketKind::Config, format(6, vec![0, 1])).await;
-    packet(&late_legacy, PacketKind::Config, plain.to_cbor()).await;
-    with_timeout("both stale openers rejected", async {
-        while !stale.is_closed() || !late_legacy.is_closed() {
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    })
-    .await;
     assert_eq!(packet(&audio, PacketKind::Frame, vec![1, 0, 0, 0, 0]).await, MirrorSend::Queued);
     with_timeout("tagged frame", async {
         while screen.got.lock().unwrap().len() < 2 {
@@ -634,13 +644,14 @@ async fn app_audio_accepts_only_the_current_stream_and_delivers_a_final_config()
     let failed = phone.node.mirror_open_routed_audio(pc_id).await.unwrap();
     let bytes = format(8, vec![]);
     assert!(tokio::task::spawn_blocking(move || failed.finish_with_config(bytes)).await.unwrap());
+    // The stream before may say it ended first, as the new one takes its place.
     with_timeout("final config before end", async {
-        while screen.got.lock().unwrap().len() < 4 {
+        while !screen.got.lock().unwrap().ends_with(&["routes 8 []".into(), "sound ended".into()]) {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
     })
     .await;
-    assert_eq!(*screen.got.lock().unwrap(), ["routes 7 [0, 1]", "sound 0 5", "routes 8 []", "sound ended"]);
+    assert_eq!(screen.got.lock().unwrap()[..2], ["routes 7 [0, 1]", "sound 0 5"]);
 }
 
 #[tokio::test(flavor = "multi_thread")]

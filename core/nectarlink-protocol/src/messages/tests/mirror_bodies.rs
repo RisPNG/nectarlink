@@ -107,6 +107,7 @@ mod tests {
             notification_key: None,
             camera: false,
             monitor: Some(monitor),
+            audio_routes: None,
         };
         assert!(start.is_valid());
         let env = Envelope::new(types::MIRROR_START, &start).unwrap();
