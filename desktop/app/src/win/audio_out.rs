@@ -554,8 +554,6 @@ fn render(
                 },
             }
         };
-            }
-        };
         let mut jitter =
             Jitter::new(rate, channels, Sizes::for_buffer(crate::settings::phone_sound_buffer_ms()));
         client.Start()?;
