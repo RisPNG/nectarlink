@@ -534,7 +534,7 @@ class AppUpdaterFlowTest {
     @Test
     fun `a check without internet waits for the second place once`() = run {
         prefs.edit().putString("channel", "nightly").commit()
-        val nightly = AppUpdater(app, system)
+        val nightly = AppUpdater(app, system, singleFeed = false)
         feedAnswer = { _, _ -> throw IOException("offline") }
         secondFeed = { throw IOException("offline") }
         nightly.checkNow()
