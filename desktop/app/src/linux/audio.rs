@@ -473,6 +473,34 @@ fn pactl_outputs() -> Option<Vec<PcOutput>> {
     (!parsed.is_empty()).then_some(parsed)
 }
 
+pub(super) fn pulse_sinks() -> Vec<AudioOutputDevice> {
+    pactl_outputs().map(devices_of).unwrap_or_default()
+}
+
+/// Lists the current PipeWire sinks with node names instead of their display descriptions.
+pub(super) fn pipewire_sink_names() -> Option<Vec<AudioOutputDevice>> {
+    let names = super::run_cmd_timeout("wpctl", &["status", "--name"], CMD_TIMEOUT)
+        .filter(|out| out.status.success())?;
+    Some(parse_wpctl_status_sinks(&String::from_utf8_lossy(&names.stdout)))
+}
+
+pub(super) fn pipewire_sinks() -> Vec<AudioOutputDevice> {
+    let Some(mut sinks) = pipewire_sink_names() else { return Vec::new() };
+    let descriptions = super::run_cmd_timeout("wpctl", &["status"], CMD_TIMEOUT)
+        .filter(|out| out.status.success())
+        .map(|out| parse_wpctl_status_sinks(&String::from_utf8_lossy(&out.stdout)))
+        .unwrap_or_default();
+    for sink in &mut sinks {
+        let description = descriptions.iter().find(|entry| entry.id == sink.id);
+        sink.id = sink.name.clone();
+        if let Some(description) = description {
+            sink.name.clone_from(&description.name);
+        }
+    }
+    sinks.sort_by(|a, b| b.is_default.cmp(&a.is_default).then_with(|| a.name.cmp(&b.name)));
+    sinks
+}
+
 /// This PC's outputs, each with its own volume and mute, for a phone (#1731).
 /// They go by the same IDs as [`output_devices`].
 pub fn outputs() -> Vec<PcOutput> {
