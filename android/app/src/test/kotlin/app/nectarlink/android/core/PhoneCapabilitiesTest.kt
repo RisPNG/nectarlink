@@ -50,6 +50,7 @@ class PhoneCapabilitiesTest {
         clipboardSync = false,
         screenMirror = false,
         deviceAudio = false,
+        routedAppAudio = false,
         callAudio = false,
         appCallAudio = false,
         appWindows = false,

@@ -250,6 +250,7 @@ mod tests {
             monitor: None,
             continue_open: false,
             run: Some(run),
+            audio_routes: None,
         })
     }
 

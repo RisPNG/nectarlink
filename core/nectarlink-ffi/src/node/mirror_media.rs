@@ -86,6 +86,18 @@ impl NectarlinkNode {
         self.run(async move { Ok(Arc::new(MirrorStream(node.mirror_open_audio(id).await?))) }).await
     }
 
+    /// Opens this phone's app-routed sound stream to the PC that requested it with number `run`.
+    pub async fn mirror_open_routed_audio(
+        &self,
+        pc_id: String,
+        run: Option<u64>,
+    ) -> Result<Arc<MirrorStream>> {
+        let id = parse_id(&pc_id)?;
+        let node = self.node.clone();
+        self.run(async move { Ok(Arc::new(MirrorStream(node.mirror_open_routed_audio(id, run).await?))) })
+            .await
+    }
+
     /// The Elevated helper's taps and keys are refused by this phone (Xiaomi,
     /// until USB debugging (Security settings) is on): tells the PC showing
     /// mirroring `session`, so it can say what to turn on.
@@ -283,6 +295,7 @@ impl NectarlinkNode {
             monitor: None,
             continue_open: false,
             run: None,
+            audio_routes: None,
         };
         self.run(async move { Ok(node.mirror_start(id, options).await?) }).await
     }

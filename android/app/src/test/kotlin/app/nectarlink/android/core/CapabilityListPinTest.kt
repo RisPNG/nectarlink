@@ -313,6 +313,7 @@ class CapabilityListPinTest {
                 "mirror.audio.playback",
                 "mirror.sound",
                 "mirror.volume",
+                "mirroring.sound.routes",
             ),
             core(photoAccess = true, beaconSetupUntilMs = Long.MAX_VALUE).advertised(notificationAccess = true),
         )
@@ -411,7 +412,7 @@ class CapabilityListPinTest {
                 "camera.capture", "mirror.input", "mirror.lock", "input.inject", "clip.read.auto", "mirror.virtual_display",
                 "mirror.resize.dpi", "mirror.app_profiles", "mirror.app_continue", "mirror.desktop", "mirror.notification_link", "mirror.apps.uninstall", "mirror.apps.uninstall.ask",
                 "mirror.apps.uninstall", "mirror.apps.manage", "mirror.apps.all", "mirror.apps.icons", "mirror.touch.multi", "mirror.input.mouse", "mirror.resume", "mirror.pointer", "mirror.pointer.motion", "mirror.pointer.edges",
-                "mirror.screen.pickup", "mirror.audio.playback", "mirror.sound", "mirror.volume", "mirror.decode.hevc",
+                "mirror.screen.pickup", "mirror.audio.playback", "mirror.sound", "mirror.volume", "mirroring.sound.routes", "mirror.decode.hevc",
             ),
             builderIds("app/nectarlink/android/core/PhoneCapabilities.kt", "internal fun phoneCapabilities("),
         )

@@ -24,6 +24,7 @@ fn screen_request() -> MirrorStart {
         monitor: None,
         continue_open: false,
         run: None,
+        audio_routes: None,
     }
 }
 

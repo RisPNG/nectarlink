@@ -455,13 +455,13 @@ impl Node {
     /// Opens this phone's video stream to a PC that asked for the screen
     /// or an app window.
     pub async fn mirror_open(&self, peer: DeviceId) -> Result<crate::MirrorStream> {
-        self.open_mirror_stream(peer, false, None).await
+        self.open_mirror_stream(peer, false, None, false).await
     }
 
     /// Opens this phone's sound stream to a PC that asked for the screen
     /// with its sound.
     pub async fn mirror_open_audio(&self, peer: DeviceId) -> Result<crate::MirrorStream> {
-        self.open_mirror_stream(peer, true, None).await
+        self.open_mirror_stream(peer, true, None, false).await
     }
 
     /// Opens the picture's or (`audio`) the sound's stream for what `peer` asked for as
@@ -475,7 +475,22 @@ impl Node {
         audio: bool,
         run: Option<u64>,
     ) -> Result<crate::MirrorStream> {
-        self.open_mirror_stream(peer, audio, run.map(|run| (mirroring, run))).await
+        self.open_mirror_stream(peer, audio, run.map(|run| (mirroring, run)), false).await
+    }
+
+    /// Opens this phone's app-routed sound stream to the PC that requested it with number `run`.
+    pub async fn mirror_open_routed_audio(
+        &self,
+        peer: DeviceId,
+        run: Option<u64>,
+    ) -> Result<crate::MirrorStream> {
+        self.open_mirror_stream(
+            peer,
+            true,
+            run.map(|run| (nectarlink_protocol::messages::mirror::SCREEN, run)),
+            true,
+        )
+        .await
     }
 
     /// The PC asked for the stream a moment ago, but the connection it asked
@@ -487,18 +502,19 @@ impl Node {
         peer: DeviceId,
         audio: bool,
         of: Option<(u32, u64)>,
+        routed: bool,
     ) -> Result<crate::MirrorStream> {
         if self.shared.both_phones(&peer) {
             return Err(Error::Denied);
         }
         let first = self.connected_soon(&peer).await?;
-        match crate::mirror::open(&self.shared, &first, audio, of).await {
+        match crate::mirror::open(&self.shared, &first, audio, of, routed).await {
             Err(err @ (Error::Offline | Error::Network(_))) => {
                 let next = self.connected_soon(&peer).await?;
                 if Arc::ptr_eq(&next, &first) {
                     return Err(err);
                 }
-                crate::mirror::open(&self.shared, &next, audio, of).await
+                crate::mirror::open(&self.shared, &next, audio, of, routed).await
             }
             other => other,
         }

@@ -285,6 +285,7 @@ fn screen_options() -> nectarlink_core::MirrorStart {
         monitor: None,
         continue_open: false,
         run: None,
+        audio_routes: None,
     }
 }
 

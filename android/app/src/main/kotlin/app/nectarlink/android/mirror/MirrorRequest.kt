@@ -37,6 +37,7 @@ import app.nectarlink.android.notifications.ownGroup
 import app.nectarlink.android.notifications.questionUri
 import app.nectarlink.android.ui.finishOverlay
 import app.nectarlink.android.ui.systemDialog
+import app.nectarlink.core.MirrorAudioRoutes
 
 /** A PC asking for the screen (and its sound), or only the sound, with what it wants. */
 data class MirrorRequest(
@@ -57,6 +58,7 @@ data class MirrorRequest(
     val noPrompt: Boolean = false,
     /** Which one it is, by its PC's number ([endedBy]). It allows nothing. */
     val run: ULong? = null,
+    val audioRoutes: MirrorAudioRoutes? = null,
 ) {
     fun toIntent(intent: Intent): Intent = intent
         .putExtra("pc", pcId)
@@ -69,7 +71,23 @@ data class MirrorRequest(
         .putExtra("soundOnly", soundOnly)
         .also { if (run != null) it.putExtra(EXTRA_RUN, run.toLong()) }
 
+        .apply {
+            audioRoutes?.let {
+                putExtra(EXTRA_ROUTE_NONCE, it.nonce.toLong())
+                putStringArrayListExtra(EXTRA_ROUTE_APPS, ArrayList(it.apps))
+            }
+        }
+
     companion object {
+        private const val EXTRA_ROUTE_NONCE = "routeNonce"
+        private const val EXTRA_ROUTE_APPS = "routeApps"
+
+        fun audioRoutesOf(intent: Intent): MirrorAudioRoutes? {
+            val nonce = intent.getLongExtra(EXTRA_ROUTE_NONCE, 0).toULong()
+            val apps = intent.getStringArrayListExtra(EXTRA_ROUTE_APPS) ?: return null
+            return if (nonce != 0uL && apps.isNotEmpty()) MirrorAudioRoutes(nonce, apps) else null
+        }
+
         /** [run] in an intent. */
         internal const val EXTRA_RUN = "run"
 
@@ -87,6 +105,7 @@ data class MirrorRequest(
                 intent.getBooleanExtra("screenOff", false),
                 intent.getBooleanExtra("soundOnly", false),
                 run = runOf(intent),
+                audioRoutes = audioRoutesOf(intent),
             )
         }
     }

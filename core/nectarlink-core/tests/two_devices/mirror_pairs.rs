@@ -65,6 +65,7 @@ impl Kind {
             monitor: None,
             continue_open: false,
             run: None,
+            audio_routes: None,
         };
         match self {
             Kind::Screen | Kind::PcScreen => screen,
@@ -166,7 +167,7 @@ impl Pair {
         viewer.platform.screen.got.lock().unwrap().clear();
         let sender = stream.clone();
         let format = if sound {
-            MirrorAudioConfig { codec: "pcm_s16le".into(), rate: 48_000, channels: 2 }.to_cbor()
+            MirrorAudioConfig { codec: "pcm_s16le".into(), rate: 48_000, channels: 2, routes: None }.to_cbor()
         } else {
             let (codec, session) = ("h264".into(), MIRROR_SCREEN);
             MirrorConfig { codec, width: 1280, height: 720, session, display: None }.to_cbor()

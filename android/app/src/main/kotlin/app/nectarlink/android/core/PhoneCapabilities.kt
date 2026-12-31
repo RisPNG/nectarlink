@@ -143,6 +143,8 @@ internal data class ElevatedAnswers(
     val clipboardSync: Boolean,
     val screenMirror: Boolean,
     val deviceAudio: Boolean,
+    /** The helper can capture chosen apps' sound apart. */
+    val routedAppAudio: Boolean,
     val callAudio: Boolean,
     val appCallAudio: Boolean,
     /** Apps can run in windows of their own on a PC: the helper's displays, where Android allows them. */
@@ -168,6 +170,7 @@ internal data class ElevatedAnswers(
                 clipboardSync = Elevated.hasCapability(NectarlinkServiceContract.CAP_CLIPBOARD_SYNC),
                 screenMirror = Elevated.hasCapability(NectarlinkServiceContract.CAP_SCREEN_MIRROR),
                 deviceAudio = Elevated.hasCapability(NectarlinkServiceContract.CAP_DEVICE_AUDIO),
+                routedAppAudio = Elevated.canRouteAppAudio(),
                 callAudio = Elevated.hasCapability(NectarlinkServiceContract.CAP_CALL_AUDIO) && Elevated.callAudioSupported,
                 appCallAudio = Elevated.appCallAudioAvailable,
                 appWindows = appWindows,
@@ -367,6 +370,7 @@ internal fun phoneCapabilities(phone: PhoneAnswers, elevated: ElevatedAnswers, b
         } else {
             emptyList()
         }) +
+        (if (elevated.routedAppAudio) listOf(CapabilityIds.MIRRORING_SOUND_ROUTES) else emptyList()) +
         (if (phone.decodesHevc) listOf(CapabilityIds.MIRROR_DECODE_HEVC) else emptyList()) +
         // What the phone runs on, and whether its system refuses Assist (#541):
         // a PC then shows the screen view-only and says why.

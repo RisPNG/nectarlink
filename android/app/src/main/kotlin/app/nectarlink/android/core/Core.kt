@@ -1729,6 +1729,13 @@ class Core(context: Context, private val scope: CoroutineScope) : EventListener 
         return node.mirrorOpenRun(pcId, 0u, true, run)
     }
 
+    /** Opens the stream for standalone sound captured into separate app mixes. */
+    suspend fun mirrorOpenRoutedAudio(pcId: String, run: ULong?): MirrorStream {
+        startJob?.join()
+        val node = checkNotNull(node) { "the core isn't running" }
+        return node.mirrorOpenRoutedAudio(pcId, run)
+    }
+
     /**
      * Elevated over USB (`docs/protocol/elevated-usb.md`): asks each connected
      * PC to start this phone's helper; only one it's plugged into with USB

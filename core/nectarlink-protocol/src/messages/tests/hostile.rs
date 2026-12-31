@@ -46,6 +46,7 @@ mod tests {
             monitor: None,
             continue_open: false,
             run: None,
+            audio_routes: None,
         };
         let printed = format!("{start:?}");
         assert!(!printed.contains("alice"));

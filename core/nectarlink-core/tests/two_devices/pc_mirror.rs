@@ -31,6 +31,7 @@ async fn a_phone_can_only_list_and_view_windows_from_a_pc_that_shares_its_screen
         monitor: None,
         continue_open: false,
         run: None,
+        audio_routes: None,
     };
 
     let denied = with_timeout("list without consent", phone.node.mirror_windows(pc_id)).await;
@@ -98,6 +99,7 @@ async fn a_phone_views_the_pcs_webcam_only_from_a_pc_that_offers_it() {
         monitor: None,
         continue_open: false,
         run: None,
+        audio_routes: None,
     };
 
     let denied =
@@ -228,6 +230,7 @@ async fn a_phone_picks_which_of_the_pcs_screens_it_views() {
         monitor: None,
         continue_open: false,
         run: None,
+        audio_routes: None,
     };
     with_timeout("view the second screen", phone.node.mirror_start(pc_id, second)).await.unwrap();
     assert_eq!(*pc.platform.mirror_asks.lock().unwrap(), ["start 1280 on screen 1"]);
@@ -268,6 +271,7 @@ async fn a_phone_viewing_a_pc_asks_for_its_sound_only_where_it_is_sent() {
         monitor: None,
         continue_open: false,
         run: None,
+        audio_routes: None,
     };
 
     let mut phone = device_with("Pixel", DeviceKind::Phone, &[nectarlink_core::MIRROR_VIEW]).await;
@@ -334,6 +338,7 @@ async fn pc_mirror_stop_with_concurrent_requests(ordered: bool) {
         monitor: None,
         continue_open: false,
         run: None,
+        audio_routes: None,
     };
     with_timeout("first screen start", phone.node.mirror_start(pc_id, options.clone())).await.unwrap();
     let (entered, waiting) = tokio::sync::oneshot::channel();
@@ -406,6 +411,7 @@ async fn reverse_mirror_requires_pc_consent_and_remote_input_toggle() {
         monitor: None,
         continue_open: false,
         run: None,
+        audio_routes: None,
     };
 
     // (a) A paired phone calling `mirror_start` against a PC is denied by default

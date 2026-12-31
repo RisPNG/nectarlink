@@ -211,6 +211,10 @@ impl core::Platform for PlatformAdapter {
             notification_key: options.notification_key.clone(),
             continue_open: options.continue_open,
             run: options.run,
+            audio_routes: options
+                .audio_routes
+                .as_ref()
+                .map(|routes| MirrorAudioRoutes { nonce: routes.nonce, apps: routes.apps.clone() }),
         };
         if self.0.mirror_requested(peer.to_string(), options) {
             Ok(())

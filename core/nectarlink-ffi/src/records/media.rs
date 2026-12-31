@@ -801,6 +801,15 @@ pub struct MirrorOptions {
     /// `mirror_open_run` and `mirror_end_run`. It allows nothing.
     #[uniffi(default = None)]
     pub run: Option<u64>,
+    /// Separate capture of selected apps in a sound-only session.
+    pub audio_routes: Option<MirrorAudioRoutes>,
+}
+
+/// Android packages to capture separately, in their assigned order.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct MirrorAudioRoutes {
+    pub nonce: u64,
+    pub apps: Vec<String>,
 }
 
 /// What a PC asked the phone's camera to stream (`docs/protocol/webcam.md`).

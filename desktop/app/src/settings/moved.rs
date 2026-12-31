@@ -32,6 +32,10 @@ impl Settings {
         moved |= map(&mut self.pinned_apps, old, new);
         moved |= map(&mut self.hidden_apps, old, new);
         moved |= map(&mut self.beside_options, old, new);
+        if let Some(outputs) = self.phone_app_outputs.remove(old) {
+            self.phone_app_outputs.entry(new.to_owned()).or_insert(outputs);
+            moved = true;
+        }
         for group in self.app_groups.iter_mut().filter(|g| g.device == old) {
             new.clone_into(&mut group.device);
             moved = true;
@@ -111,6 +115,7 @@ impl Settings {
         gone |= self.pinned_apps.remove(device).is_some();
         gone |= self.hidden_apps.remove(device).is_some();
         gone |= self.beside_options.remove(device).is_some();
+        gone |= self.phone_app_outputs.remove(device).is_some();
         let groups = self.app_groups.len();
         self.app_groups.retain(|g| g.device != device);
         gone |= self.app_groups.len() != groups;
@@ -204,6 +209,8 @@ mod tests {
         s.device_nicknames = [("old".into(), "Mine".into()), ("other".into(), "Work".into())].into();
         s.pinned_apps = [("old".into(), vec!["a".into()]), ("new".into(), vec!["b".into()])].into();
         s.hidden_apps = [("old".into(), vec!["c".into()])].into();
+        s.phone_app_outputs =
+            [("old".into(), [("com.example.music".into(), "speaker".into())].into())].into();
         s.beside_options =
             [("old".into(), BesideDeviceOptions { dwell_ms: 500, ..Default::default() })].into();
         s.home_layouts.set("old", crate::home_layout::phone_catalog().default.clone());

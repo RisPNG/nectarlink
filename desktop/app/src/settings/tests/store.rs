@@ -105,6 +105,7 @@ fn every_field_set() -> Settings {
         phone_mic_output: Some("{0.0.0.00000000}.{cable}".into()),
         phone_mic_phone: Some("abc".to_owned()),
         phone_sound_output: Some("{0.0.0.00000000}.{output}".into()),
+        phone_app_outputs: [("abc".into(), [("com.example.music".into(), "speaker".into())].into())].into(),
         call_mic: Some("{0.0.1.00000000}.{headset}".into()),
         call_speaker: Some("{0.0.0.00000000}.{headset}".into()),
         webcam_file: Some("clip.mp4".into()),

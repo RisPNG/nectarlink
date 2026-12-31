@@ -282,6 +282,7 @@ fn bench_mirror() {
                 monitor: None,
                 continue_open: false,
                 run: None,
+                audio_routes: None,
             };
             let node = two.pc.clone();
             sides

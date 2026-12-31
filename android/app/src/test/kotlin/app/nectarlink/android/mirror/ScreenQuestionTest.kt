@@ -916,7 +916,7 @@ class ScreenQuestionTest {
 
     private fun mapsWindow(session: UInt) = MirrorOptions(
         maxSize = 1920u, fps = 60u, bitrate = 8_000_000u, audio = false, session = session, app = "maps", stayAwake = false,
-        screenOff = false, soundOnly = false, appUser = null, noPrompt = false, notificationKey = null, continueOpen = false,
+        screenOff = false, soundOnly = false, appUser = null, noPrompt = false, notificationKey = null, continueOpen = false, audioRoutes = null,
     )
 
     /** Opens a window through the helper, which takes long enough for [meanwhile]. */
