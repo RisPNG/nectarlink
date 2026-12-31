@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Additional permission: LICENSES/APP-STORE-EXCEPTION.md
 //! Per-app endpoint selection for a sound-only session.
 
 use nectarlink_core::{DeviceId, MIRROR_SOUND_ROUTES, MirrorAudioConfig, MirrorAudioRoutes};
