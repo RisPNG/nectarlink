@@ -14012,6 +14012,16 @@ What it needs
         <source>Send anyway</source>
         <translation>الإرسال على أي حال</translation>
     </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="251"/>
+        <source>Keep sound playing on the phone</source>
+        <translation>إبقاء الصوت قيد التشغيل على الهاتف</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="252"/>
+        <source>Applies to the next session</source>
+        <translation>ينطبق على الجلسة التالية</translation>
+    </message>
 </context>
 <context>
     <name>HotkeyField</name>
@@ -15667,6 +15677,16 @@ What it needs
         <location filename="../qml/components/MediaHandoffToggles.qml" line="100"/>
         <source>Playing %1&apos;s sound</source>
         <translation>جارٍ تشغيل صوت %1</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="101"/>
+        <source>Media only · App calls stay on phone</source>
+        <translation>الوسائط فقط · مكالمات التطبيقات تبقى على الهاتف</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="102"/>
+        <source>Playing on phone and PC</source>
+        <translation>يجري التشغيل على الهاتف والكمبيوتر</translation>
     </message>
 </context>
 <context>

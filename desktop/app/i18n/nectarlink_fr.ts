@@ -13912,6 +13912,16 @@ Ce qu&apos;il vous faut
         <source>Send anyway</source>
         <translation>Envoyer quand même</translation>
     </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="251"/>
+        <source>Keep sound playing on the phone</source>
+        <translation>Continuer à lire le son sur le téléphone</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="252"/>
+        <source>Applies to the next session</source>
+        <translation>S’applique à la prochaine session</translation>
+    </message>
 </context>
 <context>
     <name>HotkeyField</name>
@@ -15535,6 +15545,16 @@ Ce qu&apos;il vous faut
         <location filename="../qml/components/MediaHandoffToggles.qml" line="100"/>
         <source>Playing %1&apos;s sound</source>
         <translation>Lecture du son de %1</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="102"/>
+        <source>Playing on phone and PC</source>
+        <translation>Lecture sur le téléphone et le PC</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="101"/>
+        <source>Media only · App calls stay on phone</source>
+        <translation>Médias seulement · Les appels des applis restent sur le téléphone</translation>
     </message>
 </context>
 <context>

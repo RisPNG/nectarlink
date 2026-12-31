@@ -86,6 +86,7 @@ async fn state_sent_on_connect_comes_after_the_peer_is_online() {
         notification_volume: None,
         alarm_volume: None,
         auto_brightness: None,
+        keep_sound_on_phone: None,
     };
     phone.node.toggles_changed(toggles).await.unwrap();
 

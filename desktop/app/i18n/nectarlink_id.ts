@@ -14078,6 +14078,16 @@ Kebutuhannya
         <source>Send anyway</source>
         <translation>Tetap kirim</translation>
     </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="251"/>
+        <source>Keep sound playing on the phone</source>
+        <translation>Tetap putar suara di ponsel</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="252"/>
+        <source>Applies to the next session</source>
+        <translation>Berlaku pada sesi berikutnya</translation>
+    </message>
 </context>
 <context>
     <name>HotkeyField</name>
@@ -15715,6 +15725,16 @@ Kebutuhannya
         <location filename="../qml/components/MediaHandoffToggles.qml" line="100"/>
         <source>Playing %1&apos;s sound</source>
         <translation>Memutar suara %1</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="101"/>
+        <source>Media only · App calls stay on phone</source>
+        <translation>Hanya media · Panggilan aplikasi tetap di ponsel</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="102"/>
+        <source>Playing on phone and PC</source>
+        <translation>Diputar di ponsel dan PC</translation>
     </message>
 </context>
 <context>

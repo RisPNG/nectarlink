@@ -14207,6 +14207,16 @@ Wymagania
         <source>Send anyway</source>
         <translation>Wyślij mimo to</translation>
     </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="251"/>
+        <source>Keep sound playing on the phone</source>
+        <translation>Nadal odtwarzaj dźwięk na telefonie</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="252"/>
+        <source>Applies to the next session</source>
+        <translation>Obowiązuje od następnej sesji</translation>
+    </message>
 </context>
 <context>
     <name>HotkeyField</name>
@@ -15872,6 +15882,16 @@ Wymagania
         <location filename="../qml/components/MediaHandoffToggles.qml" line="100"/>
         <source>Playing %1&apos;s sound</source>
         <translation>Odtwarzanie dźwięku z %1</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="101"/>
+        <source>Media only · App calls stay on phone</source>
+        <translation>Tylko multimedia · Połączenia w aplikacjach zostają na telefonie</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="102"/>
+        <source>Playing on phone and PC</source>
+        <translation>Odtwarzanie na telefonie i komputerze</translation>
     </message>
 </context>
 <context>

@@ -138,7 +138,12 @@ async fn a_calls_sound_moves_to_the_pc_and_back() {
     with_timeout("call_audio_start", pc.node.call_audio_start(phone_id, "c1".into())).await.unwrap();
     assert_eq!(*phone.platform.call_audio_asks.lock().unwrap(), ["start c1"]);
 
-    let config = MirrorAudioConfig { codec: nectarlink_core::MIRROR_PCM.into(), rate: 16_000, channels: 1 };
+    let config = MirrorAudioConfig {
+        codec: nectarlink_core::MIRROR_PCM.into(),
+        rate: 16_000,
+        channels: 1,
+        capture: None,
+    };
     async fn send(
         stream: nectarlink_core::MirrorStream,
         config: &MirrorAudioConfig,
@@ -255,7 +260,12 @@ async fn a_test_sound_goes_to_the_phone_and_comes_back_with_no_call() {
     // No call needed.
     with_timeout("test start", pc.node.call_audio_test_start(phone_id)).await.unwrap();
     let up = Arc::new(with_timeout("test uplink", pc.node.call_audio_test_open(phone_id)).await.unwrap());
-    let config = MirrorAudioConfig { codec: nectarlink_core::MIRROR_PCM.into(), rate: 16_000, channels: 1 };
+    let config = MirrorAudioConfig {
+        codec: nectarlink_core::MIRROR_PCM.into(),
+        rate: 16_000,
+        channels: 1,
+        capture: None,
+    };
     let sender = up.clone();
     let sent = tokio::task::spawn_blocking(move || {
         [
@@ -328,7 +338,12 @@ async fn a_call_ringing_on_the_phone_ends_a_sound_test() {
 
     with_timeout("test start", pc.node.call_audio_test_start(phone_id)).await.unwrap();
     let up = Arc::new(with_timeout("test uplink", pc.node.call_audio_test_open(phone_id)).await.unwrap());
-    let config = MirrorAudioConfig { codec: nectarlink_core::MIRROR_PCM.into(), rate: 16_000, channels: 1 };
+    let config = MirrorAudioConfig {
+        codec: nectarlink_core::MIRROR_PCM.into(),
+        rate: 16_000,
+        channels: 1,
+        capture: None,
+    };
     let sender = up.clone();
     let sent = tokio::task::spawn_blocking(move || {
         [
@@ -448,7 +463,12 @@ async fn a_phone_streams_its_microphone_when_its_user_agrees() {
 
     // The user agreed: the phone streams 48 kHz mono.
     let stream = Arc::new(with_timeout("mic_open", phone.node.mic_open(pc_id)).await.unwrap());
-    let config = MirrorAudioConfig { codec: nectarlink_core::MIRROR_PCM.into(), rate: 48_000, channels: 1 };
+    let config = MirrorAudioConfig {
+        codec: nectarlink_core::MIRROR_PCM.into(),
+        rate: 48_000,
+        channels: 1,
+        capture: None,
+    };
     let sender = stream.clone();
     let sent = tokio::task::spawn_blocking(move || {
         [
@@ -498,7 +518,12 @@ async fn a_phone_can_start_its_microphone_for_a_pc_itself() {
 
     // Started on the phone, as the webcam can be: the PC never asked.
     let stream = Arc::new(with_timeout("mic_open", phone.node.mic_open(pc_id)).await.unwrap());
-    let config = MirrorAudioConfig { codec: nectarlink_core::MIRROR_PCM.into(), rate: 48_000, channels: 1 };
+    let config = MirrorAudioConfig {
+        codec: nectarlink_core::MIRROR_PCM.into(),
+        rate: 48_000,
+        channels: 1,
+        capture: None,
+    };
     let sender = stream.clone();
     let sent = tokio::task::spawn_blocking(move || sender.send(PacketKind::Config, 0, config.to_cbor()))
         .await
@@ -547,7 +572,12 @@ async fn a_pc_without_mic_listen_refuses_a_phones_microphone() {
     let mut phone = device_with("Pixel", DeviceKind::Phone, &[MIC_STREAM]).await;
     pair_qr(&mut pc, &mut phone).await;
     let stream = Arc::new(with_timeout("mic_open", phone.node.mic_open(pc.node.device_id())).await.unwrap());
-    let config = MirrorAudioConfig { codec: nectarlink_core::MIRROR_PCM.into(), rate: 48_000, channels: 1 };
+    let config = MirrorAudioConfig {
+        codec: nectarlink_core::MIRROR_PCM.into(),
+        rate: 48_000,
+        channels: 1,
+        capture: None,
+    };
     let sender = stream.clone();
     tokio::task::spawn_blocking(move || sender.send(PacketKind::Config, 0, config.to_cbor())).await.unwrap();
     // Nothing to wait on for sound that must not play: give it time to.

@@ -93,6 +93,7 @@ ListModel {
 
     function phoneSoundState(device) { return phoneSoundStates[device] || "off" }
     function phoneSoundVolume() { return 100 }
+    function phoneSoundCapture(device) { return "" }
     function setPlayOnPhone(on) { lastPlayOnPhone = on }
     function setPhoneSound(device, on) { lastPhoneSound = { device: device, on: on } }
     function setPhoneSoundVolume(level, done) {}

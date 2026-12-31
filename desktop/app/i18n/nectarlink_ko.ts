@@ -13916,6 +13916,16 @@ What it needs
         <source>Send anyway</source>
         <translation>그래도 보내기</translation>
     </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="251"/>
+        <source>Keep sound playing on the phone</source>
+        <translation>휴대전화에서도 소리 계속 재생</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="252"/>
+        <source>Applies to the next session</source>
+        <translation>다음 세션부터 적용됩니다</translation>
+    </message>
 </context>
 <context>
     <name>HotkeyField</name>
@@ -15541,6 +15551,16 @@ What it needs
         <location filename="../qml/components/MediaHandoffToggles.qml" line="100"/>
         <source>Playing %1&apos;s sound</source>
         <translation>%1의 소리 재생 중</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="101"/>
+        <source>Media only · App calls stay on phone</source>
+        <translation>미디어만 · 앱 통화는 휴대폰에 유지</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="102"/>
+        <source>Playing on phone and PC</source>
+        <translation>휴대폰과 PC에서 재생 중</translation>
     </message>
 </context>
 <context>

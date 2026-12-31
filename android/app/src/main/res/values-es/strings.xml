@@ -571,6 +571,8 @@
     <string name="settings_volume_keys_control_pc_hint">Mientras reproduce música o vídeo.</string>
     <string name="settings_pause_media_on_pc_sound_stop">Pausar cuando el sonido deje de reproducirse en el PC</string>
     <string name="settings_pause_media_on_pc_sound_stop_hint">También cuando se pierde la conexión. Si no, sigue sonando por el altavoz del teléfono.</string>
+    <string name="settings_phone_sound_keep_on_phone">Seguir reproduciendo el sonido en el teléfono</string>
+    <string name="settings_phone_sound_keep_on_phone_hint">La próxima vez que compartas el sonido del teléfono con tu PC, el sonido de las aplicaciones compatibles se oirá en ambos dispositivos.</string>
     <string name="settings_pc_sound_buffer">Búfer del sonido del PC</string>
     <string name="settings_pc_sound_buffer_hint">Si el sonido del PC se corta, un búfer mayor lo suaviza, con algo más de retraso.</string>
     <string name="settings_buffer_low">Bajo</string>

@@ -23,6 +23,7 @@ the capability matrix's reason for what unlocks them.
 | `toggles.wifi` | phone | Elevated | Turns Wi-Fi on or off |
 | `toggles.bluetooth` | phone | Elevated | Turns Bluetooth on or off |
 | `toggles.location` | phone | Elevated (the shell helper) | Turns location on or off |
+| `toggles.keep_sound_on_phone` | phone | Android 10 or newer | Sets whether the next standalone phone sound session also plays eligible media on the phone |
 | `toggles.show` | desktop | None | Shows a phone's controls and sends `phone.toggle.set` requests |
 
 A phone sends `phone.toggles` only to desktops that offer `toggles.show`,
@@ -95,6 +96,7 @@ Asks the phone to change one toggle:
 | `"hotspot"` | `bool` | `toggles.wifi` |
 | `"bluetooth"` | `bool` | `toggles.bluetooth` |
 | `"location"` | `bool` | `toggles.location` |
+| `"keep_sound_on_phone"` | `bool` | `toggles.keep_sound_on_phone` |
 | `"pc_active"` | `bool` | `toggles.read` (presence hint for silencing notifications while active at the PC; exempt from the `toggles` device toggle) |
 
 Errors:
@@ -105,6 +107,9 @@ Errors:
 
 ## 3. Rules
 
+- **Phone sound playback.** A phone shares this preference only when it
+  supports keeping local playback. The preference takes effect the next time
+  a standalone phone sound session starts.
 - **Confirm turning Wi-Fi off.** Turning Wi-Fi off from the PC can sever the
   LAN connection between the PC and the phone; the PC UI confirms with the
   user before sending `phone.toggle.set { id: "wifi", value: false }`.

@@ -14146,6 +14146,16 @@ Nó cần gì
         <source>Send anyway</source>
         <translation>Vẫn gửi</translation>
     </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="252"/>
+        <source>Applies to the next session</source>
+        <translation>Áp dụng từ phiên tiếp theo</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="251"/>
+        <source>Keep sound playing on the phone</source>
+        <translation>Tiếp tục phát âm thanh trên điện thoại</translation>
+    </message>
 </context>
 <context>
     <name>HotkeyField</name>
@@ -15787,6 +15797,16 @@ Nó cần gì
         <location filename="../qml/components/MediaHandoffToggles.qml" line="100"/>
         <source>Playing %1&apos;s sound</source>
         <translation>Đang phát âm thanh của %1</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="101"/>
+        <source>Media only · App calls stay on phone</source>
+        <translation>Chỉ nội dung đa phương tiện · Cuộc gọi trong ứng dụng ở lại điện thoại</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="102"/>
+        <source>Playing on phone and PC</source>
+        <translation>Đang phát trên điện thoại và PC</translation>
     </message>
 </context>
 <context>

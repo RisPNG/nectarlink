@@ -14120,6 +14120,16 @@ What it needs
         <source>Send anyway</source>
         <translation>Усе одно надіслати</translation>
     </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="251"/>
+        <source>Keep sound playing on the phone</source>
+        <translation>Продовжувати відтворювати звук на телефоні</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="252"/>
+        <source>Applies to the next session</source>
+        <translation>Діє з наступного сеансу</translation>
+    </message>
 </context>
 <context>
     <name>HotkeyField</name>
@@ -15769,6 +15779,16 @@ What it needs
         <location filename="../qml/components/MediaHandoffToggles.qml" line="100"/>
         <source>Playing %1&apos;s sound</source>
         <translation>Грає звук %1</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="102"/>
+        <source>Playing on phone and PC</source>
+        <translation>Відтворюється на телефоні та ПК</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="101"/>
+        <source>Media only · App calls stay on phone</source>
+        <translation>Лише медіа · Дзвінки в застосунках лишаються на телефоні</translation>
     </message>
 </context>
 <context>

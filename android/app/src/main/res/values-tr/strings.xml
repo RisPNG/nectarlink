@@ -564,6 +564,8 @@
     <string name="settings_volume_keys_control_pc_hint">Müzik veya video çalarken.</string>
     <string name="settings_pause_media_on_pc_sound_stop">Ses bilgisayarda çalmayı durdurduğunda duraklat</string>
     <string name="settings_pause_media_on_pc_sound_stop_hint">Bağlantı koptuğunda da. Aksi hâlde telefonun hoparlöründen çalmaya devam eder.</string>
+    <string name="settings_phone_sound_keep_on_phone">Sesi telefonda da çalmaya devam et</string>
+    <string name="settings_phone_sound_keep_on_phone_hint">Telefonun sesini bilgisayarınızla bir sonraki paylaşımınızda, desteklenen uygulamaların sesi her iki cihazda da çalınır.</string>
     <string name="settings_pc_sound_buffer">Bilgisayar sesi arabelleği</string>
     <string name="settings_pc_sound_buffer_hint">Bilgisayarın sesi kesiliyorsa daha büyük bir arabellek, biraz daha gecikmeyle bunu düzeltir.</string>
     <string name="settings_buffer_low">Düşük</string>

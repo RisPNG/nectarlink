@@ -14165,6 +14165,16 @@ Neler gerekir
         <source>Send anyway</source>
         <translation>Yine de gönder</translation>
     </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="251"/>
+        <source>Keep sound playing on the phone</source>
+        <translation>Sesi telefonda da çalmaya devam et</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/HomePhoneControlsCard.qml" line="252"/>
+        <source>Applies to the next session</source>
+        <translation>Bir sonraki oturumda geçerli</translation>
+    </message>
 </context>
 <context>
     <name>HotkeyField</name>
@@ -15814,6 +15824,16 @@ Neler gerekir
         <location filename="../qml/components/MediaHandoffToggles.qml" line="100"/>
         <source>Playing %1&apos;s sound</source>
         <translation>%1 cihazının sesi çalınıyor</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="102"/>
+        <source>Playing on phone and PC</source>
+        <translation>Telefonda ve PC’de çalıyor</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/MediaHandoffToggles.qml" line="101"/>
+        <source>Media only · App calls stay on phone</source>
+        <translation>Yalnızca medya · Uygulama aramaları telefonda kalır</translation>
     </message>
 </context>
 <context>

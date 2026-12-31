@@ -574,6 +574,8 @@
     <string name="settings_volume_keys_control_pc_hint">Gdy odtwarza muzykę lub film.</string>
     <string name="settings_pause_media_on_pc_sound_stop">Wstrzymaj, gdy dźwięk przestanie grać na komputerze</string>
     <string name="settings_pause_media_on_pc_sound_stop_hint">Także gdy połączenie się zerwie. Inaczej gra dalej z głośnika telefonu.</string>
+    <string name="settings_phone_sound_keep_on_phone">Nadal odtwarzaj dźwięk na telefonie</string>
+    <string name="settings_phone_sound_keep_on_phone_hint">Gdy następnym razem udostępnisz dźwięk telefonu na komputerze, dźwięk z obsługiwanych aplikacji będzie odtwarzany na obu urządzeniach.</string>
     <string name="settings_pc_sound_buffer">Bufor dźwięku z komputera</string>
     <string name="settings_pc_sound_buffer_hint">Jeśli dźwięk z komputera przerywa, większy bufor go wygładzi, kosztem nieco większego opóźnienia.</string>
     <string name="settings_buffer_low">Niski</string>
