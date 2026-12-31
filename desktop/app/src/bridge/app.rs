@@ -187,6 +187,10 @@ pub mod qobject {
             edge: &QString,
             position: &QString,
         );
+        /// Asks Hyprland to make this app's window titled `title` `width` by `height` pixels,
+        /// which it does only while the window floats. Nothing elsewhere.
+        #[qinvokable]
+        fn size_on_hyprland(self: &AppController, title: &QString, width: i32, height: i32);
         /// Whether the pointer is inside `(x, y, width, height)`, in physical pixels.
         #[qinvokable]
         fn pointer_inside(self: &AppController, x: i32, y: i32, width: i32, height: i32) -> bool;
@@ -570,6 +574,7 @@ pub struct AppControllerRust {
     /// The selected phone and the row it had when last seen there.
     selected: Option<(DeviceId, i32)>,
     last_tray_tooltip: String,
+    last_tray_batteries: Vec<String>,
     tray: Option<tray::Tray>,
     /// The media tray icon (#911), while it's turned on.
     #[cfg(any(windows, target_os = "linux"))]
@@ -673,8 +678,7 @@ impl cxx_qt::Initialize for qobject::AppController {
                 | Changes::QUEUE,
             Self::refresh,
         );
-        // Round trips, battery and proximity change often and only show in the
-        // tray's tooltip here, so they don't run the whole refresh.
+        // Metrics change often. Update just the tray tooltip and battery rows.
         super::subscribe(qt.clone(), Changes::DEVICE_METRICS, Self::refresh_tray_tooltip);
         super::subscribe(qt.clone(), Changes::PALETTE, Self::refresh_palette);
         // The hub's copy of LocalSend names LocalSend devices, with or without
@@ -772,8 +776,7 @@ impl qobject::AppController {
         QString::from(action)
     }
 
-    /// The tray's tooltip alone, for changes to round trips, battery and
-    /// proximity that nothing else here shows.
+    /// Refresh the tray without rebuilding device rows in the main window.
     fn refresh_tray_tooltip(self: Pin<&mut Self>) {
         let (devices, online, battery, waiting_count) = core_host::host().hub.read(|s| {
             let connected: Vec<_> =
@@ -790,6 +793,13 @@ impl qobject::AppController {
         battery: Option<TrayBatteries>,
         waiting_count: usize,
     ) {
+        let rows = tray_battery_rows(battery.as_ref());
+        if rows != self.rust().last_tray_batteries
+            && let Some(tray) = self.rust().tray.as_ref()
+        {
+            tray.set_batteries(&rows);
+            self.as_mut().rust_mut().last_tray_batteries = rows;
+        }
         let tooltip = tray_tooltip(
             devices,
             online,
@@ -1185,6 +1195,7 @@ impl qobject::AppController {
                     crate::platform::unlock::Enrolled::PhoneAway => "phone_away",
                     crate::platform::unlock::Enrolled::PhoneCant => "phone_cant",
                     crate::platform::unlock::Enrolled::NoBiometric => "no_biometric",
+                    crate::platform::unlock::Enrolled::NotRegistered => "register_failed",
                     crate::platform::unlock::Enrolled::Failed => "failed",
                 };
                 let _ = qt.queue(move |object| object.unlock_result(device, QString::from(result)));
@@ -1552,6 +1563,15 @@ impl qobject::AppController {
         crate::platform::island_aware::cover_in_background((x, y, width, height), move |cover| {
             let _ = qt.queue(move |object| object.island_cover_found(cover));
         });
+    }
+
+    pub fn size_on_hyprland(&self, title: &QString, width: i32, height: i32) {
+        #[cfg(target_os = "linux")]
+        if *self.on_hyprland() {
+            platform::hyprland::size_window(title.to_string(), width, height);
+        }
+        #[cfg(not(target_os = "linux"))]
+        let _ = (title, width, height);
     }
 
     pub fn place_island_on_hyprland(

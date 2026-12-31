@@ -113,6 +113,7 @@ const QML: &[&str] = &[
     "qml/components/KeymapOverlay.qml",
     "qml/components/LanguageSheet.qml",
     "qml/components/LayerGate.qml",
+    "qml/components/ListGlides.qml",
     "qml/components/ListRow.qml",
     "qml/components/LoopClock.qml",
     "qml/components/MediaTrayRows.qml",
@@ -162,6 +163,7 @@ const QML: &[&str] = &[
     "qml/components/RailDeviceStack.qml",
     "qml/components/RailNavList.qml",
     "qml/components/RailPagesSheet.qml",
+    "qml/components/RailPlace.qml",
     "qml/components/RailTip.qml",
     "qml/components/RoundedImage.qml",
     "qml/components/Segmented.qml",
@@ -183,6 +185,18 @@ const QML: &[&str] = &[
     "qml/components/Toast.qml",
     "qml/components/Toggle.qml",
     "qml/components/MotionSpring.qml",
+    "qml/components/ChangingText.qml",
+    "qml/components/Glide.qml",
+    "qml/components/GlideRun.qml",
+    "qml/components/Glides.qml",
+    "qml/components/Grow.qml",
+    "qml/components/HeightEdge.qml",
+    "qml/components/Lively.qml",
+    "qml/components/Marker.qml",
+    "qml/components/Opener.qml",
+    "qml/components/Picture.qml",
+    "qml/components/PopOut.qml",
+    "qml/components/RowLeaves.qml",
     "qml/components/TransferItem.qml",
     "qml/components/ValueSlider.qml",
     "qml/components/WheelScroll.qml",
@@ -277,6 +291,8 @@ const QML: &[&str] = &[
     "qml/components/ProgressBar.qml",
     "qml/components/PhotosViewerStage.qml",
     "qml/components/ShelfClearSheet.qml",
+    "qml/components/ShelfClipRows.qml",
+    "qml/components/Shield.qml",
     "qml/components/ShelfClipText.qml",
     "qml/components/ShelfDropBanner.qml",
     "qml/components/ShelfHost.qml",
@@ -916,6 +932,8 @@ fn main() {
             "cpp/native_window.cpp",
             "cpp/video_view.h",
             "cpp/video_view.cpp",
+            "cpp/window_tiling.h",
+            "cpp/window_tiling.cpp",
         ])
         .qrc(fonts_qrc())
         .qrc(shaders_qrc())
@@ -1063,6 +1081,8 @@ fn main() {
     println!("cargo:rerun-if-changed=cpp/native_window.cpp");
     println!("cargo:rerun-if-changed=cpp/video_view.h");
     println!("cargo:rerun-if-changed=cpp/video_view.cpp");
+    println!("cargo:rerun-if-changed=cpp/window_tiling.h");
+    println!("cargo:rerun-if-changed=cpp/window_tiling.cpp");
 }
 
 fn build_linux_video_codec() {

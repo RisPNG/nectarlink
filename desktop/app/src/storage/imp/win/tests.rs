@@ -255,10 +255,11 @@ fn plain_files_and_folders_are_all_here() {
     std::fs::create_dir_all(folder.join("Day 1")).unwrap();
     std::fs::write(folder.join("Day 1").join("a.jpg"), b"jpg").unwrap();
     assert!(all_here(&folder, true));
+    assert!(!never_opened(&folder) && !never_opened(&folder.join("missing")));
     assert!(all_here(&folder.join("Day 1").join("a.jpg"), false));
     assert!(!all_here(&folder.join("missing.jpg"), false));
     // Nothing to drop, and turning plain files "back" leaves them be.
-    assert!(make_files_plain(&folder, "Trip", true).unwrap().is_empty());
+    assert!(make_files_plain(&folder, true).unwrap().is_empty());
     assert!(drop_cloud_only(&folder).unwrap());
     revert_tree(&folder, true).unwrap();
     assert_eq!(std::fs::read(folder.join("Day 1").join("a.jpg")).unwrap(), b"jpg");
@@ -340,7 +341,7 @@ fn a_sparse_file_made_here_is_kept() {
     assert_eq!(file_data_at(&path), FileData::Here);
     assert!(all_here(&path, false));
     assert!(all_here(&folder, true));
-    assert!(make_files_plain(&folder, "Trip", true).unwrap().is_empty());
+    assert!(make_files_plain(&folder, true).unwrap().is_empty());
     assert!(drop_cloud_only(&folder).unwrap());
     revert_tree(&folder, true).unwrap();
     assert_eq!(std::fs::metadata(&path).unwrap().len(), 1 << 20);
@@ -404,4 +405,54 @@ fn only_a_corrupt_copy_with_nothing_of_its_own_is_made_again() {
     std::fs::write(&path, b"mine").unwrap();
     assert!(!is_corrupt(&path));
     assert!(!is_corrupt(&dir.path().join("missing")));
+}
+
+/// What leaves is compared with the phone by the versions that were shown here.
+#[cfg(windows)]
+#[test]
+fn what_leaves_is_noted_with_the_versions_shown_here() {
+    let dir = tempfile::tempdir().unwrap();
+    let trip = dir.path().join("Trip");
+    std::fs::create_dir_all(trip.join("Day 1")).unwrap();
+    std::fs::write(trip.join("Day 1").join("a.jpg"), b"jpg").unwrap();
+    std::fs::write(trip.join("mine.txt"), b"never sent").unwrap();
+    let version = PhoneVersion { size: 3, modified: 1_700_000_000_000 };
+    let known = Mutex::new(Known::default());
+    lock(&known).note("Trip/Day 1/a.jpg", version);
+
+    let items = items_at(&known, &trip, "Trip", true).unwrap();
+    let at = |rel: &str| items.iter().position(|item| item.rel == rel).unwrap();
+    assert_eq!(items.len(), 4);
+    assert_eq!(items[0], Item { rel: "Trip".into(), kind: Kind::Folder { listed: true } });
+    assert!(at("Trip/Day 1") < at("Trip/Day 1/a.jpg"), "a folder comes before what it holds");
+    assert_eq!(items[at("Trip/Day 1/a.jpg")].kind, Kind::File(Some(version)));
+    assert_eq!(items[at("Trip/mine.txt")].kind, Kind::File(None), "it's of no version the phone has");
+    assert!(items_at(&known, &dir.path().join("gone.txt"), "gone.txt", false).is_err());
+}
+
+/// A program that replaces a file moves the old one away and puts a new one there at once.
+#[cfg(windows)]
+#[test]
+fn a_file_put_in_the_place_of_one_that_left_isnt_taken_for_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("a.txt");
+    std::fs::write(&path, b"old").unwrap();
+    let was = MadePlain { path: path.clone(), id: file_id(&path), stamp: file_stamp(&path) };
+    assert!(was.id.is_some() && file_id(dir.path()).is_some(), "files and folders have one");
+    std::fs::rename(&path, dir.path().join("b.txt")).unwrap();
+    assert_eq!(file_id(&dir.path().join("b.txt")), was.id, "it stays the same one");
+    std::fs::write(&path, b"new").unwrap();
+    assert_ne!(file_id(&path), was.id);
+    restore_placeholders(&[was]);
+    assert_eq!(local_state(&path), LocalState::NeedsUpload);
+    assert_eq!(std::fs::read(&path).unwrap(), b"new");
+}
+
+#[cfg(windows)]
+#[test]
+fn tells_file_explorer_from_other_programs() {
+    assert!(is_explorer(r"\Device\HarddiskVolume3\Windows\explorer.exe"));
+    assert!(is_explorer(r"C:\WINDOWS\Explorer.EXE"));
+    assert!(!is_explorer(r"C:\Program Files\explorer.exe\cleaner.exe"));
+    assert!(!is_explorer(r"C:\Tools\myexplorer.exe") && !is_explorer(""));
 }

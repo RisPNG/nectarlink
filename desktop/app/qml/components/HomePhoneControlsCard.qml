@@ -159,6 +159,7 @@ HomeCardFrame {
     Column {
         width: parent.width
         spacing: 12
+        Glides {}
 
         // Whether Elevated runs on the phone; how it started shows on the phone.
         Txt {

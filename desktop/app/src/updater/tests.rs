@@ -360,6 +360,31 @@ fn matches_linux_appimage_and_deb_files() {
     }
 }
 
+/// zypper says more than yes or no: a package that's in, with a repository skipped, is in.
+#[cfg(target_os = "linux")]
+#[test]
+fn an_rpm_zypper_installed_with_a_remark_counts_as_installed() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let zypper = dir.path().join("zypper");
+    for (code, installed) in
+        [(0, true), (102, true), (103, true), (106, true), (107, true), (104, false), (4, false), (8, false)]
+    {
+        std::fs::write(&zypper, format!("#!/bin/sh\nexit {code}\n")).unwrap();
+        std::fs::set_permissions(&zypper, std::fs::Permissions::from_mode(0o755)).unwrap();
+        // Only this zypper can be found, no dnf.
+        let status = std::process::Command::new("/bin/sh")
+            .args(["-ec", RPM_INSTALL_COMMAND, "sh", "/tmp/nectarlink.rpm"])
+            .env("PATH", dir.path())
+            .status()
+            .unwrap();
+        assert_eq!(status.success(), installed, "zypper ended with {code}");
+        if !installed {
+            assert_eq!(status.code(), Some(code));
+        }
+    }
+}
+
 #[test]
 fn linux_install_kind_treats_aur_and_system_packages_as_externally_managed() {
     // AUR nectarlink-bin unpacks the .deb into /usr/lib/nectarlink without dpkg.
@@ -878,7 +903,7 @@ fn the_relauncher_waits_for_the_old_copy_to_end() {
     let mut old = std::process::Command::new("sleep").arg("2").spawn().unwrap();
     let started = Instant::now();
     let relauncher = std::process::Command::new("sh")
-        .args(["-c", UNIX_RELAUNCHER, "sh", &old.id().to_string(), "echo", "opened"])
+        .args(["-c", UNIX_RELAUNCHER, "sh", &old.id().to_string(), "30", "echo", "opened"])
         .stdout(std::process::Stdio::piped())
         .spawn()
         .unwrap();
@@ -887,6 +912,48 @@ fn the_relauncher_waits_for_the_old_copy_to_end() {
     let output = relauncher.wait_with_output().unwrap();
     assert_eq!(output.stdout, b"opened\n");
     assert!(started.elapsed() >= Duration::from_secs(2));
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn the_relauncher_doesnt_wait_for_a_copy_that_hangs() {
+    let mut old = std::process::Command::new("sleep").arg("30").spawn().unwrap();
+    let started = Instant::now();
+    let output = std::process::Command::new("sh")
+        .args(["-c", UNIX_RELAUNCHER, "sh", &old.id().to_string(), "1", "echo", "opened"])
+        .output()
+        .unwrap();
+    assert_eq!(output.stdout, b"opened\n");
+    assert!(started.elapsed() < Duration::from_secs(20));
+    let _ = old.kill();
+    let _ = old.wait();
+
+    // Quitting may first take as long as a recording needs to be saved.
+    let relauncher = unix_relauncher(Path::new("/opt/nectarlink"), 1, true);
+    let most: u64 = relauncher.get_args().nth(4).unwrap().to_str().unwrap().parse().unwrap();
+    let quitting = crate::mirror::SAVE_WAIT + crate::quit_watchdog::DEADLINE;
+    assert!(Duration::from_secs(most) > quitting, "{most} s");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn an_appimage_is_replaced_whole_or_not_at_all() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let (staged, appimage) = (dir.path().join("staged"), dir.path().join("Nectarlink.AppImage"));
+    std::fs::write(&appimage, "old").unwrap();
+    assert!(replace_appimage(&staged, &appimage).is_err(), "nothing to take");
+    assert_eq!(std::fs::read(&appimage).unwrap(), b"old");
+    std::fs::write(&staged, "new").unwrap();
+    replace_appimage(&staged, &appimage).unwrap();
+    assert_eq!(std::fs::read(&appimage).unwrap(), b"new");
+    assert_eq!(std::fs::metadata(&appimage).unwrap().permissions().mode() & 0o777, 0o755);
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 2, "nothing left beside it");
+
+    // Only what another try can't change is the user's to install.
+    let denied = |code| not_ours_to_change(&std::io::Error::from_raw_os_error(code));
+    assert!(denied(libc::EACCES) && denied(libc::EPERM) && denied(libc::EROFS));
+    assert!(!denied(libc::ENOSPC) && !denied(libc::EIO));
 }
 
 #[cfg(target_os = "linux")]

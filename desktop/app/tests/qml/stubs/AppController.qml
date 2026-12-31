@@ -60,6 +60,7 @@ QtObject {
     function setMenuBarPanelShown(shown) { menuBarPanelShown = shown }
     // The app also matches Chinese names by pinyin (search.rs); here, only as typed.
     property var lastTextMatch: null
+    property string pendingDial: ""
     function textMatches(query, plain, names) {
         lastTextMatch = { query: query, plain: plain, names: names }
         const q = query.trim().toLocaleLowerCase()
@@ -93,6 +94,9 @@ QtObject {
     property bool onNiri: false
     property bool onHyprland: false
     property int placeIslandOnHyprlandCalls: 0
+    // The sizes asked of Hyprland.
+    property var hyprlandSizes: []
+    function sizeOnHyprland(title, width, height) { hyprlandSizes = hyprlandSizes.concat([Qt.size(width, height)]) }
     function placeIslandOnHyprland(title, width, height, edge, position) { placeIslandOnHyprlandCalls++ }
     function featureState(device, feature) {
         if (feature === undefined)

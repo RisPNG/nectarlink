@@ -9,22 +9,30 @@ import app.nectarlink
 // A page is built the first time it's shown and then kept, so going back to
 // it is instant and it keeps its scroll and what was typed. Only the current
 // page is `active` (pages pause their timers, previews and watchers on it);
-// the others are hidden. Switching crossfades the two pages. Nothing slides:
-// sharp text only sits on whole pixels, so it ticked while the cards around it
-// glided. One frame is drawn first with the new page there but too faint to
-// see: the renderer's work for it is done in that frame, while nothing moves
-// yet. The window is destroyed when it closes to the tray, and its pages with
-// it, so the tray's memory is unchanged. The large ones (`unload`) are also dropped a few
-// minutes after they're left; a page that says `keepBuilt`, or has a sheet
-// open, stays. What it returns from `savedState()` is handed to the next one's
-// `restoreState()`, so it opens where it was.
+// the others are hidden. The window is destroyed when it closes to the tray,
+// and its pages with it, so the tray's memory is unchanged. The large ones
+// (`unload`) are also dropped a few minutes after they're left; a page that
+// says `keepBuilt`, or has a sheet open, stays. What it returns from
+// `savedState()` is handed to the next one's `restoreState()`, so it opens
+// where it was.
+//
+// A page comes from the way you went in the side bar (`order`): from below
+// when it's further down there, and the one left goes up, not as far. Sharp
+// text only sits on whole pixels and would tick on its way, so each page
+// travels as one picture of itself, taken in the frame before the movement
+// (the heavy one, with the new page there but too faint to see) and let go at
+// its end. Lined up with the screen's pixels and with the page's background in
+// it (`backgroundFor`), that's the same to the pixel as the page. A click in
+// the middle of it all is answered from where each page is, as fast as it
+// moves: also back to the one that's leaving. With reduced motion the two only
+// fade into each other, as they are.
 //
 // A page that isn't built yet is built one frame after it's asked for: the
 // click shows (the rail moves) before the page's work starts, and the old
 // page stays on screen until the new one is ready.
 //
 // While a switch goes on nothing heavy starts: `switching` is true until a
-// moment after the fade, and the next preload waits for its end. A page that
+// moment after the movement, and the next preload waits for its end. A page that
 // has `settled` is told when that is (it's the current one, and still), to
 // start what would show as a hitch; one that has `gone` when it's off the
 // screen, which is later than `active` says.
@@ -51,11 +59,17 @@ Item {
     property var mark: function (phase, pages) {}
     property var _states: ({})
     property bool reduceMotion: Theme.reduceMotion
+    // The pages' keys as the side bar has them, top to bottom. One that isn't
+    // there (opened from Home) is just below Home, the first.
+    property var order: []
+    // The color behind a page, by key, where that's one color and nothing
+    // shows through it; anything see-through where not (Hive's comb, Mica).
+    property var backgroundFor: function (key) { return "transparent" }
     // The new page comes in fast and settles slowly, and the old one stays
     // nearly whole until the new one covers it: together they never cover less
     // than 93 % of what's behind them, so the comb doesn't shine through.
     property int enterDuration: 140
-    property int exitDuration: 70
+    property int exitDuration: 90
     // The most one frame moves a switch on: a late frame makes it a little
     // longer instead of making it jump.
     readonly property int maxStep: 25
@@ -83,10 +97,14 @@ Item {
     property Item _shownSlot: null
     property Item _buildQueued: null
     property var _enterQueued: []
-    // How far the switch is, in ms. Every page in it moves by this one clock.
-    property real _fadeMs: 0
-    // And how long it really took so far, late frames and all.
-    property real _fadeTook: 0
+    // How long the switch really took so far, late frames and all. Every page
+    // in it moves by one clock.
+    property real _took: 0
+    property bool _stepped: false
+    // The old page is put away, and the new one's picture goes next.
+    property bool _put: false
+    // The newest page to come in is over the others.
+    property int _top: 0
     property var _slots: []
     property bool _preloadDone: false
     property bool _switching: false
@@ -102,6 +120,7 @@ Item {
             _buildQueued = null
             _enterQueued = []
             _preloadDone = false
+            _put = false
             fadeClock.stop()
             settleTimer.stop()
             _switching = false
@@ -115,6 +134,7 @@ Item {
                 slot.leaving = false
                 slot.destroy()
             }
+            _top = 0
             _states = ({})
         }
     }
@@ -144,36 +164,82 @@ Item {
         if (!slot || slot === _shownSlot)
             return
         quietCollect.request()
-        // A switch under way holds still until this page is ready to come in.
-        fadeClock.stop()
         settleTimer.stop()
         _switching = true
         const previous = _shownSlot
         if (previous)
             mark("click", previous.key + ">" + slot.key)
+        _stepped = false
         _shownSlot = slot
         slot.gone = false
         _currentItem = slot.status === Loader.Ready ? slot.item : null
         if (_buildQueued !== null && _buildQueued !== slot)
             _buildQueued = null
         _enterQueued = _enterQueued.filter(s => s !== previous)
+        _passKeyboard(previous, slot)
         if (previous) {
             previous.hold()
             previous.settled = false
             previous.gone = !previous.leaving
         }
         if (slot.status === Loader.Ready || slot.status === Loader.Error) {
-            _transition(previous, slot)
+            _transition(_leavingSlot(), slot)
         } else if (slot.status === Loader.Loading) {
             // Being preloaded: it finishes now (no longer asynchronous),
             // and onLoaded starts the transition.
             mark("build", "")
         } else if (previous && previous.status === Loader.Ready && _windowShown) {
+            // What's still moving goes on meanwhile.
             _buildQueued = slot
             frameFallback.restart()
         } else {
             slot.build()
         }
+    }
+
+    // ---- The keyboard ----
+    // It goes along in the click: a key isn't for the page that's only still
+    // seen. Back on a page, it's where it was there. The side bar and a dialog
+    // keep it, and a page that takes it by itself has it already.
+    function _passKeyboard(previous, slot) {
+        const win = host.Window.window
+        const has = win ? win.activeFocusItem : null
+        const nobody = !has || has === win.contentItem
+        if (!previous || (nobody ? !slot.keyed : !nowhere.activeFocus && !_in(previous, has)))
+            return
+        // Until the page is there, keys go nowhere.
+        nowhere.forceActiveFocus()
+        if (slot.status === Loader.Ready)
+            _giveKeyboard(slot)
+    }
+    function _giveKeyboard(slot) {
+        const item = slot.keyed
+        if (item && item.visible && item.enabled)
+            item.forceActiveFocus(slot.keyedBy)
+        else
+            slot.takeKeyboard()
+    }
+    function _in(slot, item) {
+        for (let p = item; p; p = p.parent)
+            if (p === slot) return true
+        return false
+    }
+    Connections {
+        target: host.Window.window
+        function onActiveFocusItemChanged() {
+            const item = host.Window.window.activeFocusItem
+            const slot = host._shownSlot
+            if (!slot || !item || !host._in(slot, item))
+                return
+            slot.keyed = item
+            slot.keyedBy = item.focusReason !== undefined ? item.focusReason : Qt.OtherFocusReason
+        }
+    }
+    Item {
+        id: nowhere
+        objectName: "pageKeysNowhere"
+        Accessible.ignored: true
+        Keys.onPressed: (event) => event.accepted = true
     }
 
     // A page nobody has looked at for a while.
@@ -225,18 +291,40 @@ Item {
         if (slot === _shownSlot) {
             mark("built", "")
             _currentItem = slot.status === Loader.Ready ? slot.item : null
+            if (nowhere.activeFocus)
+                _giveKeyboard(slot)
             _transition(_leavingSlot(), slot)
         }
         // The next preload waits a moment, so preloads never queue up.
         _schedulePreload()
     }
 
+    // The page the new one takes over from: one that was there, before one
+    // that was going already.
     function _leavingSlot() {
+        let going = null
         for (const s of _slots) {
-            if (s.leaving && s !== _shownSlot)
+            if (!s.leaving || s === _shownSlot)
+                continue
+            if (!s.goes)
                 return s
+            going = s
         }
-        return null
+        return going
+    }
+
+    // The page that's caught goes on top of the other: it's the one that takes
+    // the clicks. As much of each as before shows through, so it isn't seen.
+    function _change(under, over) {
+        const seen = (1 - over.opacity) * under.opacity
+        over.opacity = Math.min(1, over.opacity / Math.max(faint, 1 - seen))
+        under.opacity = Math.max(faint, seen)
+        under.z = ++_top
+    }
+
+    function _place(key) {
+        const at = order.indexOf(key)
+        return at >= 0 ? at : 0.5
     }
 
     function _transition(previous, slot) {
@@ -246,10 +334,24 @@ Item {
             settleTimer.restart()
             return
         }
-        slot.prepareEnter()
+        const down = _place(slot.key) >= _place(previous.key) ? 1 : -1
+        const caught = slot.leaving
+        if (caught && slot.z < previous.z)
+            _change(slot, previous)
+        slot.prepareEnter(reduceMotion ? 0 : down * Theme.pageTravel)
         for (const s of _slots) {
-            if (s.leaving)
+            if (s.leaving) {
+                s.prepareLeave(reduceMotion ? 0 : -down * Theme.leaveTravel)
                 s.opacity = Math.min(s.opacity, 1 - faint)
+            }
+        }
+        _took = 0
+        _put = false
+        if (caught) {
+            // On screen already: it turns round in this very moment.
+            _enterQueued = []
+            fadeClock.start()
+            return
         }
         _enterQueued = _enterQueued.filter(s => s !== slot).concat([slot])
         frameFallback.restart()
@@ -269,43 +371,83 @@ Item {
         _enterQueued = []
         if (entering.indexOf(_shownSlot) < 0)
             return
-        for (const s of _slots)
-            s.fromOpacity = s.opacity
-        _fadeMs = 0
-        _fadeTook = 0
-        fadeClock.restart()
+        _took = 0
+        fadeClock.start()
     }
 
     // One frame of the switch, `ms` after the one before.
     function _advance(ms) {
-        if (_fadeMs === 0 && ms > 0)
-            mark("step", "")
-        _fadeMs += Math.min(ms, maxStep)
-        _fadeTook += ms
-        const part = duration => duration > 0 ? Math.min(1, _fadeMs / duration) : 1
-        const enterFor = reduceMotion ? Theme.fadeFast : enterDuration
-        const exitFor = reduceMotion ? Theme.fadeFast : exitDuration
-        const all = Math.max(enterFor, exitFor)
-        // Where every frame is late, as without a graphics card, it doesn't
-        // take more than twice its time.
-        if (_fadeMs >= all || _fadeTook >= 2 * all) {
-            // The picture is the final one already, so putting the old page
-            // away and the new one's last sort cost a frame nobody sees.
-            fadeClock.stop()
-            for (const s of _slots) {
-                if (s.leaving || s === _shownSlot)
-                    s.appear()
-            }
-            mark("end", "")
-            settleTimer.restart()
+        const waiting = _waitingForFrame
+        if (_put && !waiting) {
+            _finish()
             return
         }
-        for (const s of _slots) {
-            if (s === _shownSlot)
-                s.opacity = Math.min(1 - faint, 1 - (1 - s.fromOpacity) * Math.pow(1 - part(enterFor), 4))
-            else if (s.leaving)
-                s.opacity = Math.max(faint, s.fromOpacity * (1 - Math.pow(part(exitFor), 3)))
+        if (!_stepped && !waiting && ms > 0) {
+            _stepped = true
+            mark("step", "")
         }
+        const by = Math.min(ms, maxStep)
+        _took += ms
+        const enterFor = reduceMotion ? Theme.fadeFast : enterDuration
+        const exitFor = reduceMotion ? Theme.fadeFast : exitDuration
+        let still = true
+        for (const s of _slots) {
+            const entering = s === _shownSlot
+            if (!(entering || s.leaving) || _enterQueued.indexOf(s) >= 0)
+                continue
+            s.ms += by
+            const part = Math.min(1, s.ms / Math.max(1, entering || !s.goes ? enterFor : exitFor))
+            // One that was coming in when a page that isn't built yet was
+            // asked for goes on coming in until that one is there.
+            if (entering || !s.goes)
+                s.opacity = Math.min(1 - faint, 1 - (1 - s.fromOpacity) * Math.pow(1 - part, 4))
+            else
+                s.opacity = Math.max(faint, s.fromOpacity * (1 - Math.pow(part, 3)))
+            const next = travel.step(s.shift - s.shiftTo, s.speed, by / 1000)
+            const there = Math.abs(next.y) < 0.2 && Math.abs(next.v) < 12
+            s.shift = there ? s.shiftTo : s.shiftTo + next.y
+            s.speed = there ? 0 : next.v
+            // One that has faded out is done wherever it is.
+            if (part < 1 || (!there && !(s.leaving && s.goes)))
+                still = false
+        }
+        if (waiting) {
+            if (still)
+                fadeClock.stop()
+            return
+        }
+        // Where every frame is late, as without a graphics card, it doesn't
+        // take more than twice its time.
+        if (still || _took >= 2 * Math.max(enterFor, exitFor) + (reduceMotion ? 0 : 400)) {
+            // The picture is the final one already. Putting the old page away
+            // and drawing the new one as it is each cost most of a frame: one
+            // after the other, neither is late.
+            for (const s of _slots) {
+                if (s.leaving)
+                    s.appear()
+            }
+            if (_shownSlot.pictured) {
+                _shownSlot.opacity = 1
+                _shownSlot.shift = 0
+                _shownSlot.speed = 0
+                _put = true
+            } else {
+                _finish()
+            }
+        }
+    }
+    function _finish() {
+        _put = false
+        fadeClock.stop()
+        _shownSlot.appear()
+        _top = 0
+        mark("end", "")
+        settleTimer.restart()
+    }
+    // The curve the pages move on; they share one clock, so it never runs.
+    MotionSpring {
+        id: travel
+        feel: Theme.springMove
     }
     FrameAnimation {
         id: fadeClock
@@ -383,28 +525,62 @@ Item {
         onTriggered: host._preloadNext()
     }
 
+    // A click on an empty place of the page that comes isn't one on the page
+    // that goes, under it.
+    Shield {
+        anchors.fill: parent
+        z: host._top - 0.5
+        visible: host._top > 0 && host._shownSlot !== null && host._shownSlot.z === host._top
+    }
+
     Component {
         id: slotComponent
-        Loader {
+        // A page and, while it moves, the picture of it.
+        Picture {
             id: slot
             required property string key
             readonly property bool isCurrent: host.live && host.current === key
-            // Still on screen: the page being left, until it has faded out.
+            readonly property alias status: loader.status
+            readonly property alias item: loader.item
+            // Still on screen: the page being left, until it has gone.
             property bool leaving: false
+            // It's on its way out, not only waiting for the next one's build.
+            property bool goes: false
             property bool preloading: false
             // Not on screen at all, and on it with the switch over.
             property bool gone: true
             property bool settled: false
-            // Where the switch under way found it.
+            // Where the switch under way found it, how long ago, and how far
+            // from its place it is, how fast, and where it's going.
             property real fromOpacity: 1
+            property real ms: 0
+            property real shift: 0
+            property real speed: 0
+            property real shiftTo: 0
+            property bool pictured: false
+            // What in it had the keyboard last, and how it got it.
+            property Item keyed: null
+            property int keyedBy: Qt.OtherFocusReason
+            // Whatever of the page asks for it, or the page, for Tab to start in.
+            function takeKeyboard() { loader.forceActiveFocus() }
 
             width: host.width
             height: host.height
             visible: isCurrent || leaving
-            z: isCurrent ? 1 : 0
-            // A preload builds over several frames; a visit (or a preload
-            // the user catches up with) finishes at once.
-            asynchronous: !isCurrent
+            on: pictured
+            background: pictured ? host.backgroundFor(key) : "transparent"
+            transform: Translate { y: slot.shift }
+
+            Loader {
+                id: loader
+                width: host.width
+                height: host.height
+                // A preload builds over several frames; a visit (or a preload
+                // the user catches up with) finishes at once.
+                asynchronous: !slot.isCurrent
+                onLoaded: host._slotReady(slot)
+                onStatusChanged: if (status === Loader.Error) host._slotReady(slot)
+            }
 
             // Repeats: a page that was busy goes the next time.
             Timer {
@@ -417,35 +593,58 @@ Item {
 
             function build() {
                 if (status === Loader.Null)
-                    setSource(host.sourceFor(key))
+                    loader.setSource(host.sourceFor(key))
             }
             function preload() {
                 if (status !== Loader.Null)
                     return
                 preloading = true
                 // Built inactive, so it starts nothing while out of view.
-                setSource(host.sourceFor(key), { active: false })
+                loader.setSource(host.sourceFor(key), { active: false })
             }
             function hold() {
                 if (status === Loader.Ready)
                     leaving = true
             }
-            // As it is when nothing moves: whole, and on screen only if it's
-            // the current one.
+            // As it is when nothing moves: whole, in its place, and on screen
+            // only if it's the current one.
             function appear() {
                 leaving = false
+                goes = false
                 opacity = 1
+                shift = 0
+                speed = 0
+                shiftTo = 0
+                pictured = false
+                z = 0
                 gone = !isCurrent
             }
-            function prepareEnter() {
-                // Caught while fading out: it comes back from where it is.
-                if (!leaving)
+            function prepareEnter(from) {
+                // Caught on its way out: it comes back from where it is.
+                if (!leaving) {
                     opacity = host.faint
+                    shift = from
+                    speed = 0
+                    z = ++host._top
+                }
                 leaving = false
+                goes = false
+                _set(0)
             }
-
-            onLoaded: host._slotReady(slot)
-            onStatusChanged: if (status === Loader.Error) host._slotReady(slot)
+            function prepareLeave(to) {
+                if (goes) {
+                    // Going already: it goes on.
+                    return
+                }
+                goes = true
+                _set(to)
+            }
+            function _set(to) {
+                pictured = !host.reduceMotion
+                shiftTo = to
+                fromOpacity = opacity
+                ms = 0
+            }
         }
     }
 }

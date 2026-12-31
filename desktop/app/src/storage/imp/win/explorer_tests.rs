@@ -1,0 +1,850 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Additional permission: LICENSES/APP-STORE-EXCEPTION.md
+//! The phone's folder as Windows really serves it: a sync root made with the app's own code
+//! in a temporary folder, filled from a paired test phone, and a second process that deletes
+//! and moves things in it as Explorer and other programs do.
+//!
+//! It runs only when asked to (`NECTARLINK_TEST_SYNC_ROOT=1`, as CI does) and in a process of
+//! its own, as the app's core is one per process. The device, and so the sync root's ID, is
+//! new each time: a NectarLink that runs beside it has nothing to do with it.
+
+use std::{
+    os::windows::process::ExitStatusExt,
+    process::{Command, ExitStatus, Stdio},
+    time::Instant,
+};
+
+use windows::Win32::{
+    System::Com::{CLSCTX_ALL, CoCreateInstance},
+    UI::Shell::{
+        FILEOPERATION_FLAGS, FOF_ALLOWUNDO, FOF_NO_UI, FOFX_RECYCLEONDELETE, FileOperation, IFileOperation,
+        IShellItem, SHCreateItemFromParsingName,
+    },
+};
+
+use super::*;
+use crate::folder_sync::tests::Two;
+
+const ASKED: &str = "NECTARLINK_TEST_SYNC_ROOT";
+/// What the second process does, and with what.
+const DOES: &str = "NECTARLINK_TEST_PROGRAM";
+const WITH: &str = "NECTARLINK_TEST_PATH";
+const TO: &str = "NECTARLINK_TEST_TO";
+const QUIET: Duration = Duration::from_millis(700);
+
+/// What a program does in the phone's folder.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Does {
+    /// Lists a folder, as opening it does.
+    Opens,
+    Reads,
+    DeletesFile,
+    /// Lists and deletes what's in a folder, then the folder (`rd /s`, `Remove-Item`).
+    DeletesTree,
+    /// `RemoveDirectoryW` alone, without looking into it.
+    RemovesFolder,
+    Renames,
+    /// `IFileOperation`, which is what Explorer uses.
+    ShellDeletes,
+    ShellRecycles,
+    ShellMoves,
+    /// The same for all files in a folder, as when they're all selected.
+    ShellRecyclesAll,
+    /// Moves a file away and puts another there at once, older than it, as programs do that
+    /// keep what they replace.
+    Replaces,
+    /// Deletes `Sub/b.txt` in a folder and renames `Sub` right after.
+    DeletesThenRenames,
+}
+
+const ALL: [Does; 12] = [
+    Does::Opens,
+    Does::Reads,
+    Does::DeletesFile,
+    Does::DeletesTree,
+    Does::RemovesFolder,
+    Does::Renames,
+    Does::ShellDeletes,
+    Does::ShellRecycles,
+    Does::ShellMoves,
+    Does::ShellRecyclesAll,
+    Does::Replaces,
+    Does::DeletesThenRenames,
+];
+
+/// Not a test of its own: what the second process runs.
+#[test]
+#[ignore = "run by what_people_do_with_the_phones_folder"]
+fn a_program() {
+    let Ok(does) = std::env::var(DOES) else { return };
+    let does = ALL.into_iter().find(|d| format!("{d:?}") == does).expect("a known thing to do");
+    let path = PathBuf::from(std::env::var_os(WITH).unwrap());
+    let to = PathBuf::from(std::env::var_os(TO).unwrap_or_default());
+    let done: Result<(), String> = match does {
+        Does::Opens => std::fs::read_dir(&path).map(|items| for _ in items {}).map_err(|e| e.to_string()),
+        Does::Reads => std::fs::read(&path).map(drop).map_err(|e| e.to_string()),
+        Does::DeletesFile => std::fs::remove_file(&path).map_err(|e| e.to_string()),
+        Does::DeletesTree => std::fs::remove_dir_all(&path).map_err(|e| e.to_string()),
+        Does::RemovesFolder => std::fs::remove_dir(&path).map_err(|e| e.to_string()),
+        Does::Renames => {
+            std::fs::rename(&path, to.join(path.file_name().unwrap())).map_err(|e| e.to_string())
+        }
+        Does::ShellDeletes => shell(&[path], None, FOF_NO_UI),
+        Does::ShellRecycles => shell(&[path], None, TO_BIN),
+        Does::ShellMoves => shell(&[path], Some(&to), FOF_NO_UI),
+        Does::ShellRecyclesAll => {
+            let all: Vec<PathBuf> = std::fs::read_dir(&path).unwrap().map(|f| f.unwrap().path()).collect();
+            shell(&all, None, TO_BIN)
+        }
+        Does::Replaces => replace(&path, &to).map_err(|e| e.to_string()),
+        Does::DeletesThenRenames => std::fs::remove_file(path.join("Sub").join("b.txt"))
+            .and_then(|()| std::fs::rename(path.join("Sub"), path.join("Renamed")))
+            .map_err(|e| e.to_string()),
+    };
+    if let Err(e) = done {
+        println!("REFUSED: {e}");
+        std::process::exit(3);
+    }
+}
+
+const TO_BIN: FILEOPERATION_FLAGS =
+    FILEOPERATION_FLAGS(FOF_NO_UI.0 | FOF_ALLOWUNDO.0 | FOFX_RECYCLEONDELETE.0);
+
+fn replace(path: &Path, to: &Path) -> std::io::Result<()> {
+    std::fs::rename(path, to.join(path.file_name().unwrap()))?;
+    let mut new = std::fs::File::create_new(path)?;
+    std::io::Write::write_all(&mut new, b"replacement")?;
+    new.set_modified(std::time::UNIX_EPOCH + Duration::from_secs(1_000_000_000))
+}
+
+/// Deletes `paths`, or moves them into the folder `to`, as Explorer does.
+fn shell(paths: &[PathBuf], to: Option<&Path>, flags: FILEOPERATION_FLAGS) -> Result<(), String> {
+    let item = |path: &Path| -> windows::core::Result<IShellItem> {
+        // SAFETY: a valid string, in an apartment.
+        unsafe { SHCreateItemFromParsingName(&HSTRING::from(path.as_os_str()), None) }
+    };
+    platform::with_com(|| -> windows::core::Result<bool> {
+        // SAFETY: called in an apartment, with interfaces that live until the end of the block.
+        unsafe {
+            let operation: IFileOperation = CoCreateInstance(&FileOperation, None, CLSCTX_ALL)?;
+            operation.SetOperationFlags(flags)?;
+            for path in paths {
+                match to {
+                    Some(to) => operation.MoveItem(&item(path)?, &item(to)?, PCWSTR::null(), None)?,
+                    None => operation.DeleteItem(&item(path)?, None)?,
+                }
+            }
+            operation.PerformOperations()?;
+            Ok(operation.GetAnyOperationsAborted()?.as_bool())
+        }
+    })
+    .map_err(|e| e.to_string())
+    .and_then(|aborted| if aborted { Err("aborted".into()) } else { Ok(()) })
+}
+
+/// Runs `command` for a minute and a half at most: how it ended and what it said.
+fn run(command: &mut Command) -> (ExitStatus, String) {
+    let log = tempfile::NamedTempFile::new().unwrap();
+    let mut child = command
+        .stdin(Stdio::null())
+        .stdout(log.reopen().unwrap())
+        .stderr(log.reopen().unwrap())
+        .spawn()
+        .unwrap();
+    let start = Instant::now();
+    let status = loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            break status;
+        }
+        if start.elapsed() > Duration::from_secs(90) {
+            let _ = child.kill();
+            let _ = child.wait();
+            break ExitStatus::from_raw(1460); // ERROR_TIMEOUT
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    (status, std::fs::read_to_string(log.path()).unwrap_or_default())
+}
+
+/// What's in a folder, a word for each item: `a.txt=text`, `a.txt~3` for one with three
+/// bytes still only on the phone, `Sub/` and then what's in it, or `Sub/?` for a folder
+/// nobody opened. `gone` when it isn't there. `placeholders`: whether there may be any.
+fn words(path: &Path, placeholders: bool) -> String {
+    fn walk(path: &Path, rel: &str, placeholders: bool, words: &mut Vec<String>) {
+        for child in std::fs::read_dir(path).into_iter().flatten().flatten() {
+            let rel = format!("{rel}{}", child.file_name().to_string_lossy());
+            let path = child.path();
+            let is_dir = child.file_type().is_ok_and(|kind| kind.is_dir());
+            let odd = !placeholders && placeholder_state(&path).is_some_and(is_placeholder);
+            let odd = if odd { "!placeholder" } else { "" };
+            if is_dir && !listed_here(&path) {
+                words.push(format!("{rel}/?{odd}"));
+            } else if is_dir {
+                words.push(format!("{rel}/{odd}"));
+                walk(&path, &format!("{rel}/"), placeholders, words);
+            } else if file_data_at(&path) == FileData::OnPhone {
+                words.push(format!("{rel}~{}{odd}", child.metadata().map_or(0, |data| data.len())));
+            } else {
+                let text = std::fs::read_to_string(&path).unwrap_or_else(|e| format!("({e})"));
+                words.push(format!("{rel}={text}{odd}"));
+            }
+        }
+    }
+    if std::fs::symlink_metadata(path).is_err() {
+        return "gone".into();
+    }
+    if !listed_here(path) {
+        return "?".into();
+    }
+    let mut found = Vec::new();
+    walk(path, "", placeholders, &mut found);
+    found.sort();
+    found.join(" ")
+}
+
+/// What `look` finds, once it's what's `wanted` or 15 seconds are over.
+fn once(wanted: &str, look: impl Fn() -> String) -> String {
+    let start = Instant::now();
+    loop {
+        let found = look();
+        if found == wanted || start.elapsed() > Duration::from_secs(15) {
+            return found;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+/// The sync root, which goes with whatever is in it, however the test ends.
+struct Registered {
+    root: Arc<ActiveRoot>,
+}
+
+impl Registered {
+    fn new(device: DeviceId, path: &Path) -> Self {
+        platform::with_com(|| register_and_connect(device, "Test phone", path, true)).unwrap();
+        Registered { root: get_active_root(&device).unwrap() }
+    }
+}
+
+impl Drop for Registered {
+    fn drop(&mut self) {
+        shutdown();
+        platform::with_com(|| {
+            if let Err(e) = StorageProviderSyncRootManager::Unregister(&sync_root_id(self.root.device)) {
+                println!("the sync root is still registered: {e}");
+            }
+        });
+        let _ = std::fs::remove_dir_all(&self.root.root_path);
+    }
+}
+
+fn is_registered(device: DeviceId, path: &Path) -> bool {
+    let id = sync_root_id(device).to_string_lossy();
+    let folder = registered_roots().into_iter().find(|root| root.0 == id).map(|root| root.1);
+    assert!(folder.as_deref().is_none_or(|folder| folder == path), "{folder:?}");
+    folder.is_some()
+}
+
+/// Everything one run needs. Each case has a folder of its own on the phone.
+struct Pc {
+    registered: Registered,
+    two: Two,
+    /// The phone's storage, in the form that takes any name.
+    phone: PathBuf,
+    /// Where things are moved to, on the same drive.
+    out: PathBuf,
+    /// This program by Explorer's name, which is how the app tells it.
+    explorer: PathBuf,
+    case: String,
+    failed: Vec<String>,
+}
+
+impl Pc {
+    fn root(&self) -> &Arc<ActiveRoot> {
+        &self.registered.root
+    }
+
+    /// Starts a case: the phone has `files` in the case's folder, which shows here unopened.
+    fn case(&mut self, name: &str, files: &[(&str, &str)]) {
+        self.case = name.replace(' ', "-");
+        println!("--- {name}");
+        std::fs::create_dir_all(self.phone.join(&self.case)).unwrap();
+        for (rel, text) in files {
+            self.on_phone(rel, text);
+        }
+        core_host::host().runtime.block_on(refresh_folder(self.root().clone(), ""));
+        self.is_here("?");
+    }
+
+    /// The phone's file is this now, and nobody told the PC.
+    fn on_phone(&self, rel: &str, text: &str) {
+        let path = self.phone.join(&self.case).join(rel.replace('/', "\\"));
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+
+    fn at(&self, rel: &str) -> PathBuf {
+        let folder = self.root().root_path.join(&self.case);
+        if rel.is_empty() { folder } else { folder.join(rel.replace('/', "\\")) }
+    }
+
+    fn check(&mut self, what: &str, found: &str, wanted: &str) {
+        let good = found == wanted;
+        println!("    {} {what}: {found:?}", if good { "ok  " } else { "FAIL" });
+        if !good {
+            self.failed.push(format!("{}: {what} is {found:?}, not {wanted:?}", self.case));
+        }
+    }
+
+    fn does(&self, does: Does, path: &Path, to: &Path) -> Result<(), String> {
+        let test = format!("{}::a_program", module_path!().split_once("::").unwrap().1);
+        let start = Instant::now();
+        // What the shell does, Explorer does.
+        let shell = format!("{does:?}").starts_with("Shell");
+        let program = if shell { self.explorer.clone() } else { std::env::current_exe().unwrap() };
+        let (status, said) = run(Command::new(program)
+            .args(["--ignored", "--exact", "--nocapture", &test])
+            .env(DOES, format!("{does:?}"))
+            .env(WITH, path)
+            .env(TO, to));
+        let said: Vec<&str> = said.lines().filter(|line| line.contains("REFUSED")).collect();
+        println!("    {does:?} in {} ms: {status} {}", start.elapsed().as_millis(), said.join(" "));
+        if status.success() { Ok(()) } else { Err(format!("{status} {}", said.join(" "))) }
+    }
+
+    /// A program does something with `rel` that has to work.
+    fn done(&mut self, does: Does, rel: &str) {
+        let (path, out) = (self.at(rel), self.out.clone());
+        if let Err(e) = self.does(does, &path, &out) {
+            self.failed.push(format!("{}: {does:?} {rel} failed: {e}", self.case));
+        }
+        self.settle(QUIET);
+    }
+
+    /// The same for something that Windows has to refuse. The app reads what was refused
+    /// again a second later.
+    fn refused(&mut self, does: Does, rel: &str) {
+        let (path, out) = (self.at(rel), self.out.clone());
+        if self.does(does, &path, &out).is_ok() {
+            println!("    FAIL it wasn't refused");
+            self.failed.push(format!("{}: {does:?} {rel} wasn't refused", self.case));
+        }
+        self.settle(QUIET + Duration::from_secs(1));
+    }
+
+    /// Opens the case's folder and each in `folders`, and downloads `files`.
+    fn opens(&mut self, folders: &[&str], files: &[&str]) {
+        // One the phone kept is back a second after the last delete in it.
+        let folder = self.at("");
+        once("here", || if folder.exists() { "here" } else { "gone" }.to_owned());
+        for (does, rels) in [(Does::Opens, [&[""][..], folders].concat()), (Does::Reads, files.to_vec())] {
+            for rel in rels {
+                let path = self.at(rel);
+                if let Err(e) = self.does(does, &path, Path::new("")) {
+                    self.failed.push(format!("{}: {does:?} {rel} failed: {e}", self.case));
+                }
+            }
+        }
+        self.settle(QUIET);
+    }
+
+    /// Waits until the app has had nothing left to do in the folder for `quiet_for`.
+    fn settle(&mut self, quiet_for: Duration) {
+        let root = self.root().clone();
+        let (start, mut quiet) = (Instant::now(), Instant::now());
+        while quiet.elapsed() < quiet_for {
+            let busy = !root.deletes.is_empty()
+                || !lock(&root.removing).is_empty()
+                || !lock(&root.uploads).active.is_empty();
+            if busy {
+                quiet = Instant::now();
+            }
+            if start.elapsed() > Duration::from_secs(60) {
+                println!("    FAIL still busy after a minute");
+                self.failed.push(format!("{}: still busy after a minute", self.case));
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+
+    /// Shows a file of the phone's here as 0.1.7 did, which left out only names Windows
+    /// can't have, and notes it as the app does when it starts.
+    fn shows_as_before(&self, rel: &str) {
+        let path = format!("{}/{rel}", self.case);
+        let there = phone_version(&self.two.pc, self.two.phone_id, &path);
+        let there = core_host::host().runtime.block_on(there).unwrap().unwrap();
+        let entry =
+            StorageEntry { name: rel.to_owned(), size: there.size, modified: there.modified, is_dir: false };
+        let (name, folder) = (to_wide_null(rel), wide_path(&self.at("")));
+        // It carried the path then.
+        let mut infos = [build_placeholder_create_info(&entry, &name, path.as_bytes())];
+        // SAFETY: folder is null-terminated; name, path and infos stay alive for the call.
+        unsafe {
+            CfCreatePlaceholders(
+                PCWSTR(folder.as_ptr()),
+                &mut infos,
+                windows::Win32::Storage::CloudFilters::CF_CREATE_FLAG_NONE,
+                None,
+            )
+        }
+        .unwrap();
+        note_shown(self.root(), &self.case);
+    }
+
+    fn is_here(&mut self, wanted: &str) {
+        let folder = self.at("");
+        let found = once(wanted, || words(&folder, true));
+        self.check("here", &found, wanted);
+    }
+
+    fn phone_has(&mut self, wanted: &str) {
+        let folder = self.phone.join(&self.case);
+        let found = once(wanted, || words(&folder, false));
+        self.check("phone", &found, wanted);
+    }
+
+    /// What's in the phone's trash beside the case's folder, and empties that.
+    fn trash_has(&mut self, wanted: &str) {
+        let trash = || -> Vec<PathBuf> {
+            let there = std::fs::read_dir(&self.phone).unwrap().flatten().map(|entry| entry.path());
+            there
+                .filter(|path| path.file_name().unwrap().to_string_lossy().starts_with(".trashed-"))
+                .collect()
+        };
+        let found = once(wanted, || {
+            let texts = trash().into_iter().map(|path| std::fs::read_to_string(path).unwrap_or_default());
+            let mut texts: Vec<String> = texts.collect();
+            texts.sort();
+            texts.join(" ")
+        });
+        for path in trash() {
+            std::fs::remove_file(path).unwrap();
+        }
+        self.check("phone's trash", &found, wanted);
+    }
+
+    /// What was moved out, which has to be plain files, and clears it away.
+    fn out_has(&mut self, wanted: &str) {
+        let found = words(&self.out, false);
+        self.check("moved out", &found, wanted);
+        std::fs::remove_dir_all(&self.out).unwrap();
+        std::fs::create_dir(&self.out).unwrap();
+    }
+
+    /// Restores `rel` from the Recycle Bin with the Bin's own command.
+    fn restores(&mut self, rel: &str) {
+        let path = self.at(rel);
+        let (status, said) = run(powershell(RESTORE).env(WITH, &path));
+        println!("    restored: {status} {}", said.trim());
+        if !status.success() {
+            self.failed.push(format!("{}: {rel} wasn't restored: {}", self.case, said.trim()));
+        }
+        self.settle(QUIET);
+    }
+}
+
+fn powershell(script: &str) -> Command {
+    let mut command = Command::new("powershell.exe");
+    command.args(["-NoProfile", "-NonInteractive", "-Sta", "-Command", script]);
+    command
+}
+
+/// Exit code 4: nothing of that name in the Bin.
+const RESTORE: &str = r#"
+$path = $env:NECTARLINK_TEST_PATH
+$bin = (New-Object -ComObject Shell.Application).Namespace(10)
+$item = $bin.Items() | Where-Object {
+    $_.ExtendedProperty('System.Recycle.DeletedFrom') -eq (Split-Path $path) -and
+    $_.ExtendedProperty('System.ItemNameDisplay') -like ([IO.Path]::GetFileNameWithoutExtension($path) + '*') }
+if (-not $item) { "not in the Recycle Bin, which has:"; $bin.Items() | ForEach-Object { $_.ExtendedProperty('System.Recycle.DeletedFrom') + ' ' + $_.Name }; exit 4 }
+@($item)[0].InvokeVerb('undelete')
+foreach ($i in 1..100) { if (Test-Path -LiteralPath $path) { exit 0 }; Start-Sleep -Milliseconds 100 }
+"it didn't come back"; exit 5
+"#;
+
+/// Empties the Bin of what this test put there, and of nothing else.
+const CLEAR_BIN: &str = r#"
+$root = $env:NECTARLINK_TEST_PATH
+(New-Object -ComObject Shell.Application).Namespace(10).Items() |
+    Where-Object { "$($_.ExtendedProperty('System.Recycle.DeletedFrom'))".StartsWith($root) } |
+    ForEach-Object {
+        $held = $_.Path
+        Remove-Item -LiteralPath $held -Recurse -Force
+        Remove-Item -LiteralPath (Join-Path (Split-Path $held) ((Split-Path $held -Leaf) -replace '^\$R', '$$I')) -Force
+    }
+"#;
+
+#[test]
+#[ignore = "registers a sync root with Windows, in a process of its own"]
+fn what_people_do_with_the_phones_folder() {
+    assert_eq!(std::env::var(ASKED).as_deref(), Ok("1"), "set {ASKED}=1 to run this");
+    if !cloud_files_available() {
+        println!("::warning title=The phone's folder wasn't tested::This Windows has no Cloud Files API.");
+        return;
+    }
+    {
+        use tracing_subscriber::{EnvFilter, fmt, prelude::*};
+        let ours = EnvFilter::new("off,nectarlink_desktop=debug");
+        tracing_subscriber::registry().with(fmt::layer().with_ansi(false)).with(ours).init();
+    }
+    let temp = tempfile::Builder::new().prefix("nectarlink-folder-test-").tempdir().unwrap();
+    // The long form of each name, as Windows reports it, without the `\\?\`.
+    let base = PathBuf::from(normalize_win_path(&temp.path().canonicalize().unwrap()));
+    let two = core_host::start_for_test(base.join("data"), async {
+        let two = Two::start().await;
+        (two.pc.clone(), two)
+    });
+    let device = two.phone_id;
+    // What the app does with the core's events, for this folder.
+    let mut events = two.pc.events();
+    core_host::spawn(async move {
+        while let Ok(event) = events.recv().await {
+            if matches!(event, NodeEvent::StorageChanged { .. }) {
+                on_event(&event);
+            }
+        }
+    });
+    let out = base.join("Desktop");
+    std::fs::create_dir(&out).unwrap();
+    let phone = two.phone_root.path().canonicalize().unwrap();
+    *active_roots() = Some(HashMap::new());
+    let folder = base.join("Test phone");
+    let registered = Registered::new(device, &folder);
+    assert!(is_registered(device, &folder));
+    let explorer = base.join("explorer.exe");
+    std::fs::copy(std::env::current_exe().unwrap(), &explorer).unwrap();
+    let mut pc = Pc { registered, two, phone, out, explorer, case: String::new(), failed: Vec::new() };
+
+    deletes(&mut pc);
+    recycles(&mut pc);
+    moves(&mut pc);
+    photos(&mut pc);
+    at_once(&mut pc);
+
+    let Pc { registered, two, failed, .. } = pc;
+    let (status, said) = run(powershell(CLEAR_BIN).env(WITH, &base));
+    println!("cleared the Bin: {status} {}", said.trim());
+    drop(registered);
+    core_host::host().runtime.block_on(two.stop());
+    assert!(!is_registered(device, &folder), "the sync root is gone");
+    assert!(!folder.exists(), "and its folder");
+    assert!(failed.is_empty(), "{} failed:\n{}", failed.len(), failed.join("\n"));
+}
+
+/// A folder with a file that's downloaded, one that isn't, and the same in a folder in it.
+const MIXED: &[(&str, &str)] =
+    &[("a.txt", "a"), ("cloud.txt", "cloud"), ("Sub/b.txt", "bb"), ("Sub/cloud.txt", "cloud2")];
+/// A name NTFS takes and no Windows program does, so the PC leaves it out.
+const CANT_SHOW: &str = "Call.";
+
+fn deletes(pc: &mut Pc) {
+    pc.case("edited on the phone, which says so", &[("a.txt", "a"), ("cloud.txt", "cloud")]);
+    pc.opens(&[], &["a.txt"]);
+    pc.on_phone("a.txt", "edited");
+    pc.on_phone("cloud.txt", "edited2");
+    core_host::spawn(reread_changed(pc.root().clone(), pc.case.clone()));
+    pc.is_here("a.txt~6 cloud.txt~7");
+    pc.opens(&[], &["a.txt", "cloud.txt"]);
+    pc.is_here("a.txt=edited cloud.txt=edited2");
+
+    for does in [Does::DeletesFile, Does::ShellDeletes] {
+        pc.case(&format!("files, {does:?}"), &[("a.txt", "a"), ("cloud.txt", "cloud"), ("stays.txt", "s")]);
+        pc.opens(&[], &["a.txt"]);
+        pc.is_here("a.txt=a cloud.txt~5 stays.txt~1");
+        pc.done(does, "a.txt");
+        pc.done(does, "cloud.txt");
+        pc.phone_has("stays.txt=s");
+        pc.is_here("stays.txt~1");
+
+        pc.case(&format!("edited on the phone, {does:?}"), &[("a.txt", "a"), ("cloud.txt", "cloud")]);
+        pc.opens(&[], &["a.txt"]);
+        pc.on_phone("a.txt", "edited");
+        pc.on_phone("cloud.txt", "edited2");
+        pc.done(does, "a.txt");
+        pc.done(does, "cloud.txt");
+        pc.phone_has("a.txt=edited cloud.txt=edited2");
+        pc.is_here("a.txt~6 cloud.txt~7");
+        // Seen now, it goes.
+        pc.done(does, "a.txt");
+        pc.phone_has("cloud.txt=edited2");
+    }
+
+    for (does, older) in [(Does::DeletesTree, false), (Does::DeletesTree, true), (Does::ShellDeletes, false)]
+    {
+        let phone = if older { "0.1.7 phone" } else { "phone" };
+        pc.two.older.store(older, Ordering::Relaxed);
+        pc.case(&format!("folder, {does:?}, {phone}"), MIXED);
+        pc.opens(&["Sub"], &["a.txt", "Sub/b.txt"]);
+        pc.is_here("Sub/ Sub/b.txt=bb Sub/cloud.txt~6 a.txt=a cloud.txt~5");
+        pc.done(does, "");
+        pc.phone_has("gone");
+        pc.is_here("gone");
+
+        pc.case(&format!("folder nobody opened, {does:?}, {phone}"), MIXED);
+        pc.done(does, "");
+        pc.phone_has("gone");
+        pc.is_here("gone");
+
+        pc.case(&format!("folder with more on the phone, {does:?}, {phone}"), MIXED);
+        pc.on_phone(CANT_SHOW, "unseen");
+        pc.opens(&["Sub"], &["a.txt"]);
+        pc.is_here("Sub/ Sub/b.txt~2 Sub/cloud.txt~6 a.txt=a cloud.txt~5");
+        pc.on_phone("Sub/new.txt", "new");
+        pc.on_phone("a.txt", "edited");
+        pc.done(does, "");
+        pc.phone_has("Call.=unseen Sub/ Sub/new.txt=new a.txt=edited");
+        pc.opens(&["Sub"], &[]);
+        pc.is_here("Sub/ Sub/new.txt~3 a.txt~6");
+    }
+    pc.two.older.store(false, Ordering::Relaxed);
+
+    pc.case("folder nobody opened, RemovesFolder", MIXED);
+    let (path, out) = (pc.at(""), pc.out.clone());
+    // Windows may do it or not, but the phone has everything.
+    let _ = pc.does(Does::RemovesFolder, &path, &out);
+    pc.settle(QUIET);
+    pc.phone_has("Sub/ Sub/b.txt=bb Sub/cloud.txt=cloud2 a.txt=a cloud.txt=cloud");
+    pc.is_here("?");
+}
+
+fn recycles(pc: &mut Pc) {
+    let does = Does::ShellRecycles;
+    pc.case("files to the Bin", &[("a.txt", "a"), ("cloud.txt", "cloud")]);
+    pc.opens(&[], &["a.txt"]);
+    pc.done(does, "a.txt");
+    pc.done(does, "cloud.txt");
+    pc.phone_has("");
+    pc.is_here("");
+    pc.restores("a.txt");
+    pc.phone_has("a.txt=a");
+    pc.is_here("a.txt=a");
+
+    pc.case("edited on the phone, to the Bin", &[("a.txt", "a")]);
+    pc.opens(&[], &["a.txt"]);
+    pc.on_phone("a.txt", "edited");
+    pc.done(does, "a.txt");
+    pc.phone_has("a.txt=edited");
+    pc.is_here("a.txt~6");
+    pc.done(does, "a.txt");
+    pc.phone_has("");
+
+    pc.case("folder to the Bin", MIXED);
+    pc.opens(&["Sub"], &["a.txt", "Sub/b.txt"]);
+    pc.done(does, "");
+    pc.phone_has("gone");
+    pc.is_here("gone");
+    pc.restores("");
+    pc.phone_has("Sub/ Sub/b.txt=bb a.txt=a");
+    pc.is_here("Sub/ Sub/b.txt=bb a.txt=a");
+
+    pc.case("folder nobody opened, to the Bin", MIXED);
+    pc.done(does, "");
+    pc.phone_has("gone");
+    pc.is_here("gone");
+
+    pc.case("folder with one nobody opened in it, to the Bin", MIXED);
+    pc.opens(&[], &["a.txt"]);
+    pc.is_here("Sub/? a.txt=a cloud.txt~5");
+    pc.done(does, "");
+    pc.phone_has("gone");
+    pc.is_here("gone");
+
+    pc.case("folder with more on the phone, to the Bin", MIXED);
+    pc.on_phone(CANT_SHOW, "unseen");
+    pc.opens(&["Sub"], &["a.txt", "Sub/b.txt"]);
+    pc.on_phone("Sub/new.txt", "new");
+    pc.on_phone("a.txt", "edited");
+    pc.done(does, "");
+    pc.phone_has("Call.=unseen Sub/ Sub/new.txt=new a.txt=edited");
+    pc.opens(&["Sub"], &[]);
+    pc.is_here("Sub/ Sub/new.txt~3 a.txt~6");
+}
+
+fn moves(pc: &mut Pc) {
+    for does in [Does::Renames, Does::ShellMoves] {
+        pc.case(&format!("file moved out, {does:?}"), &[("a.txt", "a"), ("edited.txt", "old")]);
+        pc.opens(&[], &["a.txt", "edited.txt"]);
+        pc.done(does, "a.txt");
+        pc.out_has("a.txt=a");
+        pc.phone_has("edited.txt=old");
+        pc.on_phone("edited.txt", "edited");
+        pc.refused(does, "edited.txt");
+        pc.out_has("");
+        pc.phone_has("edited.txt=edited");
+        pc.is_here("edited.txt~6");
+        pc.opens(&[], &["edited.txt"]);
+        pc.done(does, "edited.txt");
+        pc.out_has("edited.txt=edited");
+        pc.phone_has("");
+
+        let all = ["a.txt", "cloud.txt", "Sub/b.txt", "Sub/cloud.txt"];
+        pc.case(&format!("folder moved out, {does:?}"), MIXED);
+        pc.opens(&["Sub"], &all);
+        pc.done(does, "");
+        let name = pc.case.clone();
+        pc.out_has(&format!(
+            "{name}/ {name}/Sub/ {name}/Sub/b.txt=bb {name}/Sub/cloud.txt=cloud2 {name}/a.txt=a {name}/cloud.txt=cloud"
+        ));
+        pc.phone_has("gone");
+        pc.is_here("gone");
+
+        pc.case(&format!("folder with more on the phone moved out, {does:?}"), MIXED);
+        pc.on_phone(CANT_SHOW, "unseen");
+        pc.opens(&["Sub"], &all);
+        pc.refused(does, "");
+        pc.out_has("");
+        pc.phone_has("Call.=unseen Sub/ Sub/b.txt=bb Sub/cloud.txt=cloud2 a.txt=a cloud.txt=cloud");
+        pc.is_here("Sub/ Sub/b.txt=bb Sub/cloud.txt=cloud2 a.txt=a cloud.txt=cloud");
+    }
+
+    // Only what's all here can be renamed out. The shell may copy instead, and then all of
+    // it has to be there.
+    pc.case("folder with cloud files moved out, Renames", MIXED);
+    pc.opens(&["Sub"], &["a.txt"]);
+    pc.refused(Does::Renames, "");
+    pc.refused(Does::Renames, "cloud.txt");
+    pc.out_has("");
+    pc.phone_has("Sub/ Sub/b.txt=bb Sub/cloud.txt=cloud2 a.txt=a cloud.txt=cloud");
+
+    pc.case("folder nobody opened moved out, Renames", MIXED);
+    pc.refused(Does::Renames, "");
+    pc.out_has("");
+    pc.phone_has("Sub/ Sub/b.txt=bb Sub/cloud.txt=cloud2 a.txt=a cloud.txt=cloud");
+    pc.is_here("?");
+
+    another_drive(pc);
+}
+
+/// To another drive the shell copies, then deletes what it copied.
+fn another_drive(pc: &mut Pc) {
+    let here = pc.out.to_string_lossy()[..2].to_owned();
+    let other = std::env::var_os("RUNNER_TEMP").map(PathBuf::from);
+    let Some(other) = other.filter(|other| !other.to_string_lossy().starts_with(&here)) else {
+        println!(
+            "::warning title=A move to another drive wasn't tested::RUNNER_TEMP isn't on another drive."
+        );
+        return;
+    };
+    let other = tempfile::tempdir_in(other).unwrap();
+    pc.case("folder moved to another drive", MIXED);
+    pc.on_phone(CANT_SHOW, "unseen");
+    pc.opens(&["Sub"], &["a.txt"]);
+    let path = pc.at("");
+    if let Err(e) = pc.does(Does::ShellMoves, &path, other.path()) {
+        pc.failed.push(format!("{}: {e}", pc.case));
+    }
+    pc.settle(QUIET);
+    let found = words(&other.path().join(&pc.case), false);
+    pc.check("other drive", &found, "Sub/ Sub/b.txt=bb Sub/cloud.txt=cloud2 a.txt=a cloud.txt=cloud");
+    pc.phone_has("Call.=unseen");
+    pc.is_here("?");
+}
+
+/// Android's trash renames photos, videos and songs in the folder they're in.
+fn photos(pc: &mut Pc) {
+    const PHOTOS: &[(&str, &str)] =
+        &[("a.jpg", "a"), ("cloud.jpg", "cloud"), ("Sub/a.jpg", "a2"), ("Sub/n.txt", "n")];
+    for older in [false, true] {
+        let phone = if older { "0.1.7 phone" } else { "phone" };
+        pc.two.older.store(older, Ordering::Relaxed);
+        for does in [Does::DeletesTree, Does::ShellDeletes, Does::ShellRecycles] {
+            pc.case(&format!("folder of photos, {does:?}, {phone}"), PHOTOS);
+            pc.opens(&["Sub"], &["a.jpg", "Sub/a.jpg"]);
+            pc.done(does, "");
+            pc.phone_has("gone");
+            pc.is_here("gone");
+            pc.trash_has("a a2 cloud");
+        }
+        pc.case(&format!("folder of photos moved out, {phone}"), PHOTOS);
+        pc.on_phone(".trashed-1700000000-old.jpg", "old");
+        pc.opens(&["Sub"], &["a.jpg", "cloud.jpg", "Sub/a.jpg", "Sub/n.txt"]);
+        pc.is_here("Sub/ Sub/a.jpg=a2 Sub/n.txt=n a.jpg=a cloud.jpg=cloud");
+        pc.done(Does::Renames, "");
+        let name = pc.case.clone();
+        pc.out_has(&format!(
+            "{name}/ {name}/Sub/ {name}/Sub/a.jpg=a2 {name}/Sub/n.txt=n {name}/a.jpg=a {name}/cloud.jpg=cloud"
+        ));
+        pc.phone_has("gone");
+        pc.trash_has("a a2 cloud old");
+    }
+    pc.two.older.store(false, Ordering::Relaxed);
+
+    // What 0.1.7 showed of the phone's trash goes from here, and stays there.
+    const OLD: &str = ".trashed-1700000000-old.jpg";
+    const LEFT: &[(&str, &str)] = &[(OLD, "old"), ("n.txt", "n")];
+    pc.case("trash shown by 0.1.7", LEFT);
+    pc.opens(&[], &[]);
+    pc.is_here("n.txt~1");
+    pc.shows_as_before(OLD);
+    pc.is_here(&format!("{OLD}~3 n.txt~1"));
+    core_host::spawn(reread_changed(pc.root().clone(), pc.case.clone()));
+    pc.is_here("n.txt~1");
+    pc.settle(QUIET);
+    pc.phone_has(&format!("{OLD}=old n.txt=n"));
+    for does in [Does::DeletesTree, Does::ShellDeletes, Does::ShellRecycles] {
+        for read in [&[][..], &[OLD][..]] {
+            let state = if read.is_empty() { "in the cloud" } else { "downloaded" };
+            pc.case(&format!("folder with trash shown by 0.1.7, {state}, {does:?}"), LEFT);
+            pc.opens(&[], &[]);
+            pc.shows_as_before(OLD);
+            pc.opens(&[], read);
+            pc.done(does, "");
+            pc.phone_has("gone");
+            pc.is_here("gone");
+            pc.trash_has("old");
+        }
+    }
+
+    // One photo stays in its folder's trash, and doesn't show here.
+    pc.case("one photo", &[("a.jpg", "a"), ("b.jpg", "b")]);
+    pc.opens(&[], &["a.jpg"]);
+    pc.done(Does::ShellRecycles, "a.jpg");
+    pc.phone_has(".trashed-1800000000-a.jpg=a b.jpg=b");
+    pc.is_here("b.jpg~1");
+}
+
+/// What programs do faster than the phone answers.
+fn at_once(pc: &mut Pc) {
+    let names: Vec<String> = (0..60).map(|n| format!("{n}.txt")).collect();
+    let files: Vec<(&str, &str)> = names.iter().map(|name| (name.as_str(), "text")).collect();
+    pc.case("many files to the Bin at once", &files);
+    pc.opens(&[], &[]);
+    // In this process, as one for each takes long. Windows downloads them all the same.
+    for name in &names {
+        let read = std::fs::read(pc.at(name));
+        assert_eq!(read.unwrap(), b"text");
+    }
+    pc.done(Does::ShellRecyclesAll, "");
+    pc.phone_has("");
+    pc.is_here("");
+
+    pc.case("a file replaced at once", &[("a.txt", "old")]);
+    pc.opens(&[], &["a.txt"]);
+    pc.done(Does::Replaces, "a.txt");
+    pc.out_has("a.txt=old");
+    pc.is_here("a.txt=replacement");
+    pc.phone_has("a.txt=replacement");
+
+    pc.case("a folder renamed right after a delete in it", MIXED);
+    pc.opens(&["Sub"], &[]);
+    pc.done(Does::DeletesThenRenames, "");
+    pc.phone_has("Renamed/ Renamed/cloud.txt=cloud2 a.txt=a cloud.txt=cloud");
+    pc.is_here("Renamed/ Renamed/cloud.txt~6 a.txt~1 cloud.txt~5");
+
+    // Nothing moves a folder while a program has a file in it open.
+    pc.case("folder to the Bin with a file open", MIXED);
+    pc.opens(&["Sub"], &["a.txt", "Sub/b.txt"]);
+    let open = std::fs::File::open(pc.at("a.txt")).unwrap();
+    let (path, out) = (pc.at(""), pc.out.clone());
+    // What the shell does with a folder it can't move is its own business.
+    let _ = pc.does(Does::ShellRecycles, &path, &out);
+    drop(open);
+    pc.settle(QUIET + Duration::from_secs(1));
+    let (here, there) = (words(&pc.at(""), true), words(&pc.phone.join(&pc.case), false));
+    println!("    here {here:?}, phone {there:?}");
+    let named = |words: &str| -> Vec<String> {
+        words.split(' ').map(|word| word.split(['=', '~']).next().unwrap().to_owned()).collect()
+    };
+    pc.check("here, by name,", &named(&here).join(" "), &named(&there).join(" "));
+}

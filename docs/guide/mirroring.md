@@ -13,7 +13,7 @@ NectarLink streams your phone's screen to your PC in a dedicated window at up to
 | **View phone screen and audio on PC (`mirror`)** | `Standard` power level. **Screen mirroring** toggle enabled in PC **Settings › Screen** (on by default). At `Standard` or `Assist`, Android displays a system **Start recording or casting** prompt on your phone each time mirroring starts. With `Elevated`, NectarLink grants `PROJECT_MEDIA` automatically so mirroring starts without Android's prompt; a PC paired since 0.1.8 is asked about by NectarLink itself until you tap **Always allow this PC** (not in the Google Play build, where Android asks whenever Elevated can't share the screen itself). |
 | **Tap, swipe, scroll, and type from PC** | `Assist` (Android Accessibility Service enabled in **Settings › Power and permissions**) or `Elevated` (Wireless Debugging). `Elevated` adds real-time touch dragging, XInput gamepad passthrough, and stylus pressure/tilt. |
 | **Turn off physical phone screen while mirroring** | `Elevated` power level. |
-| **Phone apps in individual PC windows (`app window`)** | `Elevated` power level on Android 11 or newer. |
+| **Phone apps in individual PC windows (`app window`)** | `Elevated` power level on Android 11 or newer. A phone runs up to 10 app windows for one PC, and 12 in all. |
 | **Look after the phone's apps from the PC** | `Elevated` power level. Clear storage, Turn off or on, Remove and Restore also need **Manage apps from this PC**, in the phone's settings for that PC (off by default). |
 | **Reverse mirroring (PC screen on phone)** | Per-device **Share PC screen to phone** (`pc_mirror`) toggle in PC **Settings › Screen** (off by default), or one-time approval on the PC's consent dialog when requested from the phone. Controlling the PC from the reverse-mirror view also requires **Remote mouse, keyboard and Deck** (`remote_input`, off by default). |
 
@@ -45,7 +45,7 @@ While a PC sees the screen or an app window, a notification on the phone says wh
 Once `Assist` or `Elevated` is enabled on your phone:
 
 - **Left-click and drag**: Taps or swipes the screen. At `Elevated`, pointer movement streams continuously in real time so you can drag icons, scrub video timelines, or draw without stutter.
-- **Mouse wheel / two-finger trackpad scroll**: Scrolls vertically or horizontally under the cursor. At `Elevated` it scrolls the way a finger does, so only the list under the cursor moves. Games in an app window get a plain mouse wheel.
+- **Mouse wheel / two-finger trackpad scroll**: Scrolls vertically or horizontally under the cursor. If the list behind an open comment section scrolls along, turn on **Scroll apps like a finger** in the phone's **Settings › Screen and control** (needs `Elevated`): only the list under the cursor moves then. Games in an app window always get a plain mouse wheel.
 - **Right-click**: Triggers Android **Back**.
 - **Middle-click**: Triggers Android **Home**.
 - **Keyboard typing and shortcuts**: Type directly into any focused Android field. At `Elevated` (when `/dev/uhid` is permitted by your phone's kernel/SELinux policy), NectarLink registers a virtual gamepad so connected Xbox/XInput controllers work natively inside Android apps and games. The controller drives the phone while its mirror window is in front; with another window in front, it's left to your PC's games.

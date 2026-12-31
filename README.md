@@ -58,6 +58,9 @@ The apps update themselves from GitHub Releases and check every download
 against its SHA-256 sums. The Mac app doesn't yet: install a new release over
 the old one.
 
+GitHub is slow or doesn't open for you? [nectarlink.org/download](https://nectarlink.org/download#mirror)
+has the same files from the project's own address, `downloads.nectarlink.org`.
+
 ### On Linux
 
 One command installs NectarLink with everything it needs, and shows each
@@ -204,7 +207,7 @@ in light and dark. In English, German, Turkish, Simplified Chinese, Traditional 
 | Take photo and Scan document | Yes | Yes | Yes |
 | Calls & SMS viewer | Yes | Yes | Yes |
 | Phone quick toggles & volume | Yes | Yes | Yes |
-| Clipboard text & image sync | Yes | Yes | Yes (two-way text, incoming photo) |
+| Clipboard text & image sync | Yes | Yes | Yes |
 | System notifications | Yes | Yes | Yes (system banners) |
 | Phone screen mirroring | Yes | Yes | Yes (H.264) |
 | Screen recording (MP4) | Yes | Yes | Yes (H.264) |
@@ -326,6 +329,7 @@ desktop/
   shellmenu/             Windows Explorer context-menu send handler        (GPL)
   thumbprov/             Windows Explorer thumbnail provider for phone files (GPL)
   installer/             NSIS installer script and Sparse Package manifest (GPL)
+  plasma/                Widget for KDE Plasma 6                           (GPL)
   packaging/             Linux packages, macOS DMG script, install script  (GPL)
 android/                 Android app: Kotlin and Jetpack Compose (API 26+) (GPL)
 assets/fonts/            Fonts both apps ship with                         (OFL-1.1)
@@ -448,6 +452,12 @@ To translate NectarLink into your language, see
 
 To report a security issue, follow [SECURITY.md](.github/SECURITY.md). Please don't
 open a public issue.
+
+## Sponsors
+
+![Exa logo](https://exa.imgix.net/site/brand/exa-mark-email.png)
+
+Sponsored by **Exa**, the search engine for AI. [Try Exa Search →](<https://exa.ai/?utm_source=github&utm_medium=readme&utm_campaign=oss_builder_grant&utm_content=oss_84fd7b65418fadcfd776e826f78ed1f6>)
 
 ## License
 

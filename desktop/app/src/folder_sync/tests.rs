@@ -1583,6 +1583,8 @@ struct TestStoragePlatform {
     storage: Option<nectarlink_core::FolderStorage>,
     /// Folders that can't be listed right now.
     locked: std::sync::Arc<Mutex<HashSet<String>>>,
+    /// It's from before 0.1.8: asked for an empty folder, it deletes any.
+    older: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl nectarlink_core::Platform for TestStoragePlatform {
@@ -1626,8 +1628,24 @@ impl nectarlink_core::Platform for TestStoragePlatform {
     ) -> Result<(), nectarlink_core::StorageError> {
         self.storage.as_ref().ok_or(nectarlink_core::StorageError::Unsupported)?.rename(from, to, replace)
     }
+    /// As the phone app does with All files access (`PhoneStorage.kt`): a photo, video or
+    /// song goes to Android's trash, which renames it in its folder. One that's in there
+    /// already is deleted, and so is a folder with all it has. The listing shows both.
     fn storage_delete(&self, path: &str, confirmed: bool) -> Result<(), nectarlink_core::StorageError> {
-        self.storage.as_ref().ok_or(nectarlink_core::StorageError::Unsupported)?.delete(path, confirmed)
+        let storage = self.storage.as_ref().ok_or(nectarlink_core::StorageError::Unsupported)?;
+        let (folder, name) = path.rsplit_once('/').map_or(("", path), |(folder, name)| (folder, name));
+        let media = [".jpg", ".mp4", ".mp3"].iter().any(|ending| name.ends_with(ending));
+        if media && !name.starts_with(".trashed-") && storage.open_read(path).is_ok() {
+            let slash = if folder.is_empty() { "" } else { "/" };
+            return storage.rename(path, &format!("{folder}{slash}.trashed-1800000000-{name}"), false);
+        }
+        storage.delete(path, confirmed)
+    }
+    fn storage_remove_empty_folder(&self, path: &str) -> Result<(), nectarlink_core::StorageError> {
+        if self.older.load(std::sync::atomic::Ordering::Relaxed) {
+            return self.storage_delete(path, true);
+        }
+        self.storage.as_ref().ok_or(nectarlink_core::StorageError::Unsupported)?.remove_empty_folder(path)
     }
 }
 
@@ -1677,6 +1695,8 @@ pub(crate) struct Two {
     pub(crate) phone_root: tempfile::TempDir,
     /// Folders the phone can't list right now, and files it can't read or write.
     locked: std::sync::Arc<Mutex<HashSet<String>>>,
+    /// The phone's app is from before 0.1.8.
+    pub(crate) older: std::sync::Arc<std::sync::atomic::AtomicBool>,
     _state: [tempfile::TempDir; 2],
 }
 
@@ -1691,6 +1711,7 @@ impl Two {
         let state = [tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap()];
         let phone_root = tempfile::tempdir().unwrap();
         let locked = Arc::new(Mutex::new(HashSet::new()));
+        let older = Arc::default();
         let make_info = |name: &str, kind: DeviceKind| DeviceInfo {
             name: name.into(),
             kind,
@@ -1706,7 +1727,7 @@ impl Two {
         pc_cfg.lan_discovery = false;
         pc_cfg.away_mode = false;
         pc_cfg.key_protector = Some(Arc::new(PlainKeyProtector));
-        let platform = TestStoragePlatform { storage: None, locked: Arc::default() };
+        let platform = TestStoragePlatform { storage: None, locked: Arc::default(), older: Arc::default() };
         let pc = Node::start(pc_cfg, Arc::new(platform)).await.unwrap();
 
         // Phone advertises only the existing storage capabilities (compatible with older peers).
@@ -1719,6 +1740,7 @@ impl Two {
         let platform = TestStoragePlatform {
             storage: Some(FolderStorage::new(phone_root.path())),
             locked: locked.clone(),
+            older: Arc::clone(&older),
         };
         let phone = Node::start(phone_cfg, Arc::new(platform)).await.unwrap();
 
@@ -1736,7 +1758,7 @@ impl Two {
         pc.set_device_toggle(phone_id, "storage", true).unwrap();
 
         let pc_sync = tempfile::tempdir().unwrap();
-        Two { pc, phone, phone_id, pc_sync, phone_root, locked, _state: state }
+        Two { pc, phone, phone_id, pc_sync, phone_root, locked, older, _state: state }
     }
 
     pub(crate) async fn stop(self) {
@@ -1752,6 +1774,15 @@ mod passes;
 /// ignored files are never sent either way, explicit dotfile opt-in works,
 /// and a previously-synced file that becomes ignored is never deleted on
 /// either side even when `remove_deleted` is enabled.
+#[test]
+fn only_a_sync_that_takes_a_while_shows_its_progress() {
+    let (a_moment, a_while) = (Duration::from_millis(300), Duration::from_secs(5));
+    assert!(!worth_showing(a_moment, 0), "one edited note");
+    assert!(!worth_showing(a_moment, 40));
+    assert!(worth_showing(a_while, 40));
+    assert!(!worth_showing(a_while, 0), "it's done");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn two_device_folder_sync_skips_ignored_files_and_never_deletes_newly_ignored_files() {
     let two = Two::start().await;
@@ -1790,12 +1821,14 @@ async fn two_device_folder_sync_skips_ignored_files_and_never_deletes_newly_igno
     };
 
     // Pass 1: syncs eligible files and explicit dotfile, skips ignored and other dotfiles.
+    let started = std::time::Instant::now();
     let (report, baseline, _) = sync_rule_pass(
         &pass(pc, &rule, "Rime", pc_sync.path()),
         Baseline::new(),
         |_| async { true },
         |_| GoOn::Yes,
-        |_, _, _| {},
+        // A few small files are over before anybody needs a notification.
+        |_, _, _| assert!(started.elapsed() >= Duration::from_secs(5), "a quick pass says nothing"),
     )
     .await;
     let baseline = baseline.expect("pass 1 completes");

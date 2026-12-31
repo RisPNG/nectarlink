@@ -83,6 +83,37 @@ NativeWindow {
         default: return base + "HomePage.qml"
         }
     }
+    // What the page `key` stands on.
+    // Fluent: the WinUI layer behind this already draws layerFill + hairline over the backdrop.
+    // Hive: lets the comb show faintly through, under opaque cards;
+    // with Pure black, nothing between the cards but black and comb.
+    function pagesColor(key) {
+        return Theme.fluent || Theme.hiveAmoled
+            ? "transparent"
+            : (Theme.hive
+                ? Qt.rgba(Theme.surfaceContainerLow.r, Theme.surfaceContainerLow.g, Theme.surfaceContainerLow.b, Theme.dark ? 0.50 : 0.58)
+                : (Theme.glass
+                    ? Qt.rgba(Theme.surfaceContainerLow.r, Theme.surfaceContainerLow.g, Theme.surfaceContainerLow.b, Theme.amoled ? 0.44 : (Theme.dark ? 0.40 : 0.54))
+                    : (Theme.amoled
+                        ? "#07080C"
+                        : (Theme.graphite
+                            ? (window.micaVisible
+                                ? Qt.rgba(Theme.surfaceContainerLow.r, Theme.surfaceContainerLow.g, Theme.surfaceContainerLow.b, Theme.dark ? 0.52 : 0.60)
+                                : Theme.surfaceContainerLow)
+                            // Bloom, light: the deeper tone the cards stand out on.
+                            // Home has toned cards on the light page instead.
+                            : Theme.bloomLight && key !== "home"
+                                ? Qt.rgba(Theme.tonedSurface.r, Theme.tonedSurface.g, Theme.tonedSurface.b, window.micaVisible ? 0.84 : 1)
+                                : Qt.rgba(Theme.surfaceContainerLow.r, Theme.surfaceContainerLow.g, Theme.surfaceContainerLow.b, window.micaVisible ? (Theme.dark ? 0.44 : 0.52) : (Theme.dark ? 0.56 : 0.68))))))
+    }
+    // The same as one solid color, for a page's picture while it moves
+    // (PageHost). See-through where something else shows there too: the comb,
+    // the desktop, or a cover's glow in Glass.
+    function solidPagesColor(key) {
+        if (Theme.hive || Theme.glass || window.micaVisible)
+            return "transparent"
+        return Qt.tint(window.windowSurface, Theme.fluent ? Theme.layerFill : window.pagesColor(key))
+    }
     // A page was built (on a visit or ahead of one): connect it to the window.
     function wirePage(key, item) {
         if ("deviceId" in item)
@@ -485,7 +516,10 @@ NativeWindow {
             if (key.length > 0) {
                 normalScreen = key
             }
-            if (window.visibility === Window.Windowed
+            // On a Mac, a window going full screen has the whole screen's size before Qt
+            // says it's full screen: not one to come back to.
+            const goingFullScreen = Qt.platform.os === "osx" && s && window.width >= s.width && window.height >= s.height
+            if (window.visibility === Window.Windowed && !goingFullScreen
                 && window.width >= window.minimumWidth && window.height >= window.minimumHeight) {
                 normalX = window.x - screenOriginX(s)
                 normalY = window.y - screenOriginY(s)
@@ -509,6 +543,9 @@ NativeWindow {
     property bool shownMaximized: Preferences.windowMaximized
 
     property bool resizing: resizeSettleTimer.running
+    // Everything is on its way or being laid out anew: rows and cards take
+    // their places at once (Glide, HeightEdge).
+    readonly property bool placing: resizing || pageHost.switching || Theme.opening
     Timer {
         id: resizeSettleTimer
         interval: 140
@@ -912,6 +949,7 @@ NativeWindow {
             window: window
             anchors.left: parent.left
             width: parent.width - captionButtons.width
+            order: rail.order
             currentDevice: window.currentDeviceIndex
             deviceFilter: window.notificationsDeviceFilter
             pendingOpen: pendingQueueLoader.item ? pendingQueueLoader.item.opened : false
@@ -946,26 +984,7 @@ NativeWindow {
             clip: true
             topLeftRadius: main.rtl ? 0 : main.railCorner
             topRightRadius: main.rtl ? main.railCorner : 0
-            // Fluent: the WinUI layer behind this already draws layerFill + hairline over the backdrop.
-            // Hive: lets the comb show faintly through, under opaque cards;
-            // with Pure black, nothing between the cards but black and comb.
-            color: Theme.fluent || Theme.hiveAmoled
-                ? "transparent"
-                : (Theme.hive
-                    ? Qt.rgba(Theme.surfaceContainerLow.r, Theme.surfaceContainerLow.g, Theme.surfaceContainerLow.b, Theme.dark ? 0.50 : 0.58)
-                    : (Theme.glass
-                        ? Qt.rgba(Theme.surfaceContainerLow.r, Theme.surfaceContainerLow.g, Theme.surfaceContainerLow.b, Theme.amoled ? 0.44 : (Theme.dark ? 0.40 : 0.54))
-                        : (Theme.amoled
-                            ? "#07080C"
-                            : (Theme.graphite
-                                ? (window.micaVisible
-                                    ? Qt.rgba(Theme.surfaceContainerLow.r, Theme.surfaceContainerLow.g, Theme.surfaceContainerLow.b, Theme.dark ? 0.52 : 0.60)
-                                    : Theme.surfaceContainerLow)
-                                // Bloom, light: the deeper tone the cards stand out on.
-                                // Home has toned cards on the light page instead.
-                                : Theme.bloomLight && window.page !== "home"
-                                    ? Qt.rgba(Theme.tonedSurface.r, Theme.tonedSurface.g, Theme.tonedSurface.b, window.micaVisible ? 0.84 : 1)
-                                    : Qt.rgba(Theme.surfaceContainerLow.r, Theme.surfaceContainerLow.g, Theme.surfaceContainerLow.b, window.micaVisible ? (Theme.dark ? 0.44 : 0.52) : (Theme.dark ? 0.56 : 0.68))))))
+            color: window.pagesColor(window.page)
             Behavior on color { enabled: !window.held; ColorAnimation { duration: Theme.fadeNormal } }
             border.width: 0
 
@@ -1002,6 +1021,8 @@ NativeWindow {
                 preloadDelay: 2000
                 unload: ["settings", "photos"]
                 sourceFor: key => window.pageSource(key)
+                order: rail.order
+                backgroundFor: key => window.solidPagesColor(key)
                 mark: (phase, pages) => AppController.markSwitch(phase, pages)
                 onPageLoaded: (key, item) => window.wirePage(key, item)
             }
@@ -1092,11 +1113,14 @@ NativeWindow {
     Sheet {
         id: pairingSheet
         cardWidth: 480
+        // The code to compare is whole in the first picture of it.
+        grows: false
         onOpenedChanged: if (!opened) Pairing.cancel()
         Loader {
             id: pairingLoader
             width: parent.width
-            active: pairingSheet.opened
+            // Also as it goes, or it would be an empty card.
+            active: pairingSheet.seen
             source: active ? "qrc:/qt/qml/app/nectarlink/qml/pages/PairingPanel.qml" : ""
             onLoaded: {
                 item.width = Qt.binding(() => pairingLoader.width)
@@ -1285,6 +1309,20 @@ NativeWindow {
         context: Qt.WindowShortcut
         onActivated: window.close()
     }
+    // Minimize and Enter or Exit Full Screen, as in every Mac app's menus.
+    Shortcut {
+        enabled: Qt.platform.os === "osx"
+        sequences: ["Ctrl+M"]
+        context: Qt.WindowShortcut
+        onActivated: window.showMinimized()
+    }
+    Shortcut {
+        enabled: Qt.platform.os === "osx"
+        sequences: [StandardKey.FullScreen]
+        context: Qt.WindowShortcut
+        onActivated: window.visibility !== Window.FullScreen ? window.showFullScreen()
+            : window.shownMaximized ? window.showMaximized() : window.showNormal()
+    }
 
     readonly property QuitFlow quitFlow: QuitFlow {}
 
@@ -1345,8 +1383,33 @@ NativeWindow {
         id: commandPaletteLoader
         z: 150
         anchors.fill: parent
-        active: AppController.commandPaletteOpen
+        active: false
         source: active ? "qrc:/qt/qml/app/nectarlink/qml/components/CommandPalette.qml" : ""
+        function follow() {
+            if (!AppController.commandPaletteOpen) {
+                if (item) item.close()
+            } else if (item) {
+                item.open()
+            } else {
+                active = true
+            }
+        }
+        Component.onCompleted: follow()
+    }
+    Connections {
+        target: AppController
+        function onCommandPaletteOpenChanged() { commandPaletteLoader.follow() }
+    }
+    // It's gone from memory once it has faded.
+    Connections {
+        target: commandPaletteLoader.item
+        function onShownChanged() {
+            if (!commandPaletteLoader.item.shown)
+                Qt.callLater(() => {
+                    if (!AppController.commandPaletteOpen)
+                        commandPaletteLoader.active = false
+                })
+        }
     }
 
     Toast {

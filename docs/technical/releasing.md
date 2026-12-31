@@ -17,6 +17,7 @@ by the `Release` workflow's draft job:
 | `nectarlink_<version>_arm64.deb`, `nectarlink-<version>-1.aarch64.rpm`, `Nectarlink-<version>-aarch64.AppImage`, its `.AppImage.zsync`, `Nectarlink-<version>-linux-aarch64.tar.gz` | The `linux` job's aarch64 build, the same steps and checks on a native Ubuntu 24.04 ARM runner with Qt's `linux_gcc_arm64` (#356) |
 | `Nectarlink-<version>-linux-aarch64-cli.tar.xz` | The `linux-arm64-cli` job runs `desktop/packaging/linux/build-cli-tarball.sh` on Ubuntu 24.04 ARM, checks the extracted binary and the example `node.toml`, and includes its GPL-3.0-or-later license and the headless node's systemd units |
 | `Nectarlink-<version>-linux-x86_64-cli.tar.xz` | The same archive for x86_64, made by the `linux` job's x86_64 build after the packages (the .deb and .rpm also carry `/usr/bin/nectarlink` and the units) |
+| `Nectarlink-<version>-plasma.plasmoid` | The widget for KDE Plasma, made by the `linux` job's x86_64 build (`desktop/plasma/pack.py`), for the AppImage. The other Linux packages have it inside |
 | `install.sh` | The one-line Linux install, from `desktop/packaging/linux/install.sh` |
 | `Nectarlink-<version>-android.apk` | The `android` job: a release build for 64-bit and 32-bit ARM. `android-signed` signs it with the release key and checks that each APK has the certificate installed apps have |
 | `Nectarlink-<version>-android-arm64-v8a.apk`, `Nectarlink-<version>-android-armeabi-v7a.apk` | The same app with one processor's libraries only, about half the size. The app updates itself to the phone's own; apps up to 0.1.7 and the PC take the one above, so its name stays |
@@ -58,7 +59,8 @@ Linux install takes its own kind of package.
    `desktop/packaging/linux/org.nectarlink.desktop.metainfo.xml`.
    `.github/scripts/set-version.sh <version>` does the Cargo.toml part and also
    writes `android/app/version.properties`, the copy F-Droid's update checker
-   reads; the Android build stops if a release's two don't match.
+   reads; the Android build stops if a release's two don't match. It also sets the
+   KDE Plasma widget's (`desktop/plasma/package/metadata.json`), which CI checks.
 2. **Changelog.** Give the version's heading in CHANGELOG.md its date, a
    summary paragraph before the first `###`, and a `### Downloads` table
    like the last release's. The `Release` workflow stops at once if one is
@@ -66,8 +68,9 @@ Linux install takes its own kind of package.
    `python .github/scripts/release-notes.py check <version> CHANGELOG.md`.
    It can't tell whether the summary says what people must do themselves,
    such as what macOS asks after an update. What's new in the apps is built in from this file
-   and, in Simplified Chinese, from docs/CHANGELOG.zh-CN.md, for Nightlies too, so
-   there's nothing to do for it here; CI warns of lines without their Chinese.
+   and, in Simplified Chinese, from docs/CHANGELOG.zh-CN.md, for Nightlies too; CI warns
+   of lines without their Chinese. It shows the bold leads of the first five entries of each
+   group (the phone counts its own and the PC's apart), so move what matters most to the top.
    The notes on GitHub, which the update feeds link to, are in English.
 3. **Checks.** `./scripts/check.ps1 -Android` locally, and a green CI run on
    the commit to release. On main only the newest waiting push gets a run, so
@@ -168,6 +171,8 @@ The apps ask `https://downloads.nectarlink.org` when GitHub doesn't give them a 
 `nectarlink-downloads`, with
 
 - `v<version>/<file name>`: every file the version's feed names, cached for a year;
+- `v<version>/SHA256SUMS.txt`: the release's own list, checked against the feed first;
+- `install.sh`: the newest stable release's, for people who can't open GitHub, cached for five minutes;
 - `channels/<channel>.sig.json`: the same signed feeds as on the `channels` branch, cached for five minutes.
 
 `.github/scripts/second-place.py` fills it, as the last step of `nightly.yml` and `channels.yml`: the
@@ -362,7 +367,8 @@ An update that breaks can't be fixed by an update, so each step waits for the on
    gh workflow run "Update check" -f from=v1.2.3-nightly.9 -f to=1.2.3
    ```
 
-**To take it back,** run `Channels` by hand with the release before it: `gh workflow run Channels -f tag=v1.2.2`,
+**To take it back,** make the release before it GitHub's newest again (`gh release edit v1.2.2 --latest`: install.sh and
+AppImage managers take that one), then run `Channels` by hand with it: `gh workflow run Channels -f tag=v1.2.2`,
 and approve it. Who hasn't updated yet stays where they are, after five minutes at most. Who has, keeps the new version
 until a newer one is out, so the fix needs a higher number. Any other run that would point a feed at an older version is
 refused (`publish-feed.sh`).

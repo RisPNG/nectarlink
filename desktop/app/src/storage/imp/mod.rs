@@ -9,6 +9,11 @@ use nectarlink_core::{DeviceId, NodeEvent};
 
 use crate::{core_host, platform};
 
+mod deleting;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub(crate) use deleting::remove_folder;
+#[cfg(windows)]
+use deleting::*;
 mod saving;
 pub(crate) use saving::*;
 #[cfg(windows)]
@@ -75,7 +80,6 @@ pub fn name_key(name: &str) -> String {
 /// The entry in a listed folder that `name` means on the phone: the one by
 /// exactly that name, else one the phone takes for the same. Without this,
 /// saving `Readme.txt` would replace `readme.txt` with no question asked.
-#[cfg_attr(not(any(target_os = "linux", target_os = "macos")), allow(dead_code))]
 pub fn find_named<'a>(
     entries: &'a [nectarlink_core::StorageEntry],
     name: &str,
@@ -85,6 +89,12 @@ pub fn find_named<'a>(
         let key = name_key(name);
         entries.iter().find(|e| name_key(shown(e)) == key)
     })
+}
+
+/// The folder `rel` is in, on the phone.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn parent_of(rel: &str) -> &str {
+    rel.rsplit_once('/').map_or("", |(folder, _)| folder)
 }
 
 /// Which version of a file the phone has: its size and date there.
@@ -469,6 +479,28 @@ fn windows_can_store(name: &str) -> bool {
     nectarlink_core::storable_name(name) == name
 }
 
+/// Whether a listed file is in the phone's trash: Android keeps it in its folder, called
+/// `.trashed-<when it goes>-<its name>`. The phone's own trash shows it, and a program that
+/// deleted it here would delete it for good.
+pub(crate) fn in_trash(entry: &nectarlink_core::StorageEntry) -> bool {
+    !entry.is_dir && is_trash_name(&entry.name)
+}
+
+/// Whether a file of this name is in the phone's trash ([`in_trash`]).
+fn is_trash_name(name: &str) -> bool {
+    const PREFIX: &str = ".trashed-";
+    name.get(..PREFIX.len()).is_some_and(|start| start.eq_ignore_ascii_case(PREFIX))
+        && name[PREFIX.len()..].split_once('-').is_some_and(|(when, name)| {
+            !name.is_empty() && !when.is_empty() && when.bytes().all(|b| b.is_ascii_digit())
+        })
+}
+
+/// Whether File Explorer shows a listed file or folder.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn shows_here(entry: &nectarlink_core::StorageEntry) -> bool {
+    windows_can_store(&entry.name) && !in_trash(entry)
+}
+
 /// Converts a Unix timestamp in milliseconds to Windows FILETIME 100ns ticks
 /// since 1601-01-01. Negative (pre-1970) timestamps clamp to 1970-01-01 so
 /// Cloud Files placeholders never get zero or negative `FILE_BASIC_INFO` times.
@@ -515,20 +547,30 @@ pub fn relative_path_under_root(root_path: &Path, full_path: &Path) -> Option<St
 #[cfg_attr(not(windows), allow(dead_code))]
 const SILENT_WAIT: std::time::Duration = std::time::Duration::from_secs(1);
 
-/// Runs `listing`, a folder of the phone's that a program on this PC waits for.
+/// Runs `listing`, a folder of the phone's that a program on this PC waits for,
+/// once it's its `turn`: only a few are read from a phone at once.
 /// `silent` says whether the phone let the last one time out: many programs
 /// ask on their window's thread, for one folder after the other, and with the
 /// full wait each time they froze until NectarLink was closed (#1850). So the
-/// next ones wait [`SILENT_WAIT`] only. Their listing goes on after that, and
-/// any answer, however late, brings the full wait back.
+/// next ones wait [`SILENT_WAIT`] only. A listing the phone was asked for by then
+/// goes on, and any answer, however late, brings the full wait back. One whose
+/// turn hasn't come is dropped: nobody waits for it, and the next would have to.
 #[cfg_attr(not(windows), allow(dead_code))]
-async fn list_for_program<T: Send + 'static>(
+async fn list_for_program<T: Send + 'static, P: Send + 'static>(
     silent: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    turn: impl Future<Output = P> + Send + 'static,
     listing: impl Future<Output = nectarlink_core::Result<T>> + Send + 'static,
 ) -> nectarlink_core::Result<T> {
     use std::sync::atomic::Ordering;
     let wait = silent.load(Ordering::Relaxed).then_some(SILENT_WAIT);
     let mut listing = tokio::spawn(async move {
+        // Held until the phone has answered.
+        let _turn = match wait {
+            Some(wait) => {
+                tokio::time::timeout(wait, turn).await.map_err(|_| nectarlink_core::Error::Timeout)?
+            }
+            None => turn.await,
+        };
         let listed = listing.await;
         silent.store(matches!(listed, Err(nectarlink_core::Error::Timeout)), Ordering::Relaxed);
         listed

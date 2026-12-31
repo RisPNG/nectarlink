@@ -22,6 +22,8 @@ NectarLink checks for what most often keeps devices apart, on Windows, Linux and
 
 ### Pairing says the PC can't be reached
 
+**On a Mac,** look first in **System Settings › Privacy & Security › Local Network**: NectarLink has to be on there. If macOS's question was answered with **Don't Allow**, no phone is found, and the Connection Doctor doesn't notice that yet.
+
 The phone keeps trying for about 25 seconds, by every address in the code and whatever it finds on the network. If nothing answers, it says what that points at, and **Try again** uses the same code, so there's nothing to scan again:
 
 - **This phone isn't on Wi-Fi**, or **on different networks**: tap **Wi-Fi settings** and connect the phone to the PC's network, not its guest network.
@@ -90,6 +92,16 @@ On Android 13 and newer, if you install an APK downloaded from a browser or GitH
 3. Tap the **three-dot menu** in the top-right corner of the App info screen and tap **Allow restricted settings**.
 4. Authenticate with your fingerprint, face, or PIN.
 5. Go back to NectarLink and tap **Allow** again. The switch can now be turned on normally.
+
+### GitHub Is Slow or Doesn't Open
+
+The same files are on the project's own address, `downloads.nectarlink.org`. Pick yours under **GitHub slow or not opening?** on [nectarlink.org/download](https://nectarlink.org/download#mirror). They match the release's `SHA256SUMS.txt`, which is there too.
+
+From 0.1.8 on, the PC and phone apps get their updates from there by themselves when GitHub doesn't answer, and so does the install command for Linux. If its address on GitHub doesn't open either, run this one (from 0.1.8 on):
+
+```bash
+curl -fsSL https://downloads.nectarlink.org/install.sh | sh
+```
 
 ## 4. Troubleshooting `Elevated` (Wireless Debugging)
 

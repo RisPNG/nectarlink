@@ -152,6 +152,11 @@ jobs:
           python3 scripts/check-qml-files.py
           python3 scripts/check-qml-mirroring.py --self-test
           python3 scripts/check-qml-mirroring.py
+      - name: The Plasma widget is well-formed
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          python3 desktop/plasma/pack.py --check
+          python3 -m unittest discover -s desktop/plasma/tests
       - name: Clippy
         if: needs.changes.outputs.core == 'true'
         shell: bash
@@ -265,6 +270,15 @@ jobs:
         run: cargo build --locked -p nectarlink-desktop -p nectarlink-vcam -p nectarlink-credprov -p nectarlink-shellmenu -p nectarlink-thumbprov --bins --tests
       - name: Tests
         run: cargo test --locked -p nectarlink-desktop -p nectarlink-vcam -p nectarlink-credprov -p nectarlink-shellmenu -p nectarlink-thumbprov
+      # Moves and deletes files as people do, in a sync root of its own that Windows really
+      # serves. A process of its own: the app's core is one per process.
+      - name: The phone's folder in File Explorer
+        if: ${{ !cancelled() }}
+        # It takes two.
+        timeout-minutes: 10
+        env:
+          NECTARLINK_TEST_SYNC_ROOT: "1"
+        run: cargo test --locked -p nectarlink-desktop -p nectarlink-vcam -p nectarlink-credprov -p nectarlink-shellmenu -p nectarlink-thumbprov --bin nectarlink-desktop -- --ignored --exact --nocapture storage::imp::win::explorer_tests::what_people_do_with_the_phones_folder
       # The release jobs check their builds have none of it; this shows the check finds it.
       - name: The debug build has the dev-only QML loading
         run: python3 scripts/check-no-dev-qml.py --expect-present target/debug/nectarlink-desktop.exe
@@ -877,6 +891,9 @@ jobs:
             dpkg-deb -c dist/*.deb | grep -F "./usr/lib/nectarlink/$file"
             tar -tzf dist/*.tar.gz | grep -E "^Nectarlink-[^/]+/$file\$"
           done
+          # The widget for KDE Plasma.
+          dpkg-deb -c dist/*.deb | grep -F ./usr/share/plasma/plasmoids/org.nectarlink.phone/metadata.json
+          tar -tzf dist/*.tar.gz | grep -E '^Nectarlink-[^/]+/share/plasma/plasmoids/org.nectarlink.phone/metadata.json$'
           # The CLI and the units of the headless node (#731).
           dpkg-deb -c dist/*.deb | grep -F ./usr/bin/nectarlink
           dpkg-deb -c dist/*.deb | grep -F ./usr/lib/systemd/user/nectarlink-node.service
