@@ -14177,6 +14177,63 @@ Neler gerekir
         <source>System default</source>
         <translation>Sistem varsayılanı</translation>
     </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="209"/>
+        <source>Use phone sound output</source>
+        <translation>Telefon sesi çıkışını kullan</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="239"/>
+        <source>You can set outputs for up to %1 apps per phone. Clear one before adding another.</source>
+        <translation>Her telefon için en fazla %1 uygulamaya çıkış atayabilirsiniz. Yeni bir tane eklemeden önce birini kaldırın.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="113"/>
+        <source>Restart Phone sound on this PC after adding or removing an app output.</source>
+        <translation>Bir uygulama çıkışı ekledikten veya kaldırdıktan sonra telefon sesini bu bilgisayarda kapatıp yeniden açın.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="68"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="82"/>
+        <source>App outputs</source>
+        <translation>Uygulama çıkışları</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="59"/>
+        <source>Unavailable output</source>
+        <translation>Çıkış kullanılamıyor</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="206"/>
+        <source>The selected output is unavailable. This app will use the phone sound output.</source>
+        <translation>Seçilen çıkış kullanılamıyor. Bu uygulama telefon sesi çıkışını kullanacak.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="154"/>
+        <source>No apps match.</source>
+        <translation>Eşleşen uygulama yok.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="155"/>
+        <source>Getting the phone&apos;s apps…</source>
+        <translation>Telefondaki uygulamalar alınıyor…</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="151"/>
+        <source>App outputs require an updated Android app and Elevated mode.</source>
+        <translation>Uygulama çıkışları için güncel Android uygulaması ve Elevated modu gerekir.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="160"/>
+        <source>Try again</source>
+        <translation>Tekrar dene</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="135"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="140"/>
+        <source>Search apps</source>
+        <translation>Uygulamalarda ara</translation>
+    </message>
 </context>
 <context>
     <name>HotkeyField</name>
@@ -21248,6 +21305,21 @@ Neler gerekir
         <location filename="rust_strings.h" line="1027"/>
         <source>Update NectarLink on %1 to play its sound here.</source>
         <translation>Sesini burada çalmak için %1 cihazındaki NectarLink&apos;i güncelleyin.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1023"/>
+        <source>Check your app audio outputs and try again.</source>
+        <translation>Uygulama ses çıkışlarını kontrol edip yeniden deneyin.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1029"/>
+        <source>Update NectarLink on %1 and turn on Elevated mode to use app audio outputs.</source>
+        <translation>Uygulama çıkışlarını kullanmak için %1 cihazında NectarLink’i güncelleyin ve Elevated modunu açın.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1024"/>
+        <source>Couldn&apos;t start app audio outputs. Check that NectarLink is Elevated on the phone, then try again.</source>
+        <translation>Uygulama ses çıkışları başlatılamadı. Telefonda NectarLink’in Elevated olduğunu kontrol edip yeniden deneyin.</translation>
     </message>
 </context>
 <context>

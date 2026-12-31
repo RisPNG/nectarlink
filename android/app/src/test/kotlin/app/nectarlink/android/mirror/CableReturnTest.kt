@@ -155,7 +155,7 @@ class CableReturnTest {
         PC,
         MirrorOptions(
             maxSize = 1920u, fps = 60u, bitrate = 8_000_000u, audio = false, session = 1u, app = "maps", stayAwake = false,
-            screenOff = false, soundOnly = false, appUser = null, noPrompt = false, notificationKey = null,
+            screenOff = false, soundOnly = false, appUser = null, noPrompt = false, notificationKey = null, audioRoutes = null,
         ),
         ShareStops.count(PC, ScreenYes.Sight.APP_WINDOWS),
     )

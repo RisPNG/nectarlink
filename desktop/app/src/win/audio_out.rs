@@ -109,8 +109,8 @@ impl Drop for Counted {
 enum Wanted {
     /// The default output.
     Default,
-    /// The output with this endpoint ID while it's there, else the default one.
-    Preferred(String),
+    /// The first of the outputs with these endpoint IDs that's there, else the default one.
+    Preferred(Vec<String>),
     /// The default output for calls (Windows' communications device).
     Communications,
     /// The output with this endpoint ID, and no other.
@@ -152,7 +152,17 @@ impl Player {
     /// (from [`super::audio::output_devices`]), or the default one when
     /// it's `None` or, for as long as it is, unplugged.
     pub fn start_on(device: Option<String>, rate: u32, channels: u16) -> std::io::Result<Player> {
-        let wanted = device.map_or(Wanted::Default, Wanted::Preferred);
+        Self::start_with_fallback(device, None, rate, channels)
+    }
+
+    /// Try the app endpoint, the global endpoint, and then the system default.
+    pub fn start_with_fallback(
+        device: Option<String>,
+        fallback: Option<String>,
+        rate: u32,
+        channels: u16,
+    ) -> std::io::Result<Player> {
+        let wanted = Wanted::Preferred(device.into_iter().chain(fallback).collect());
         Self::start_counted(wanted, rate, channels, Some(Counted::new()), None)
     }
 
@@ -278,7 +288,9 @@ fn pick_output(
     let default = |role| unsafe { devices.GetDefaultAudioEndpoint(eRender, role) };
     let device = match wanted {
         Wanted::Default => default(eConsole)?,
-        Wanted::Preferred(id) => with_id(id).map_or_else(|| default(eConsole), Ok)?,
+        Wanted::Preferred(ids) => {
+            ids.iter().find_map(|id| with_id(id)).map_or_else(|| default(eConsole), Ok)?
+        }
         Wanted::Communications => default(eCommunications)?,
         Wanted::Only(id) => {
             with_id(id).ok_or_else(|| windows::core::Error::from_hresult(ERROR_NOT_FOUND.to_hresult()))?
@@ -508,8 +520,7 @@ fn render(
         let devices: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
         // Read first: a change while this opens is seen below.
         let mut changes = super::audio::device_changes();
-        let mut wanted = wanted;
-        let (device, mut id) = pick_output(&devices, wanted)?;
+        let mut wanted = wanted.clone();
         let open = |device: IMMDevice| -> windows::core::Result<(IAudioClient, IAudioRenderClient, u32)> {
             let client: IAudioClient = device.Activate(CLSCTX_ALL, None)?;
             // Windows converts the rate and channels to the device's own.
@@ -528,16 +539,20 @@ fn render(
             let output: IAudioRenderClient = client.GetService()?;
             Ok((client, output, size))
         };
-        let (client, output, size) = match open(device) {
-            Ok(stream) => stream,
-            Err(e) if matches!(wanted, Wanted::Preferred(_)) => {
-                tracing::warn!(error = %e, "can't open the selected sound output; using the default");
-                wanted = &Wanted::Default;
-                let (device, default) = pick_output(&devices, wanted)?;
-                id = default;
-                open(device)?
+        // An app's own output, then the phone sound output, then the default: one
+        // that can't be opened is passed over.
+        let ((client, output, size), id) = loop {
+            let (device, id) = pick_output(&devices, &wanted)?;
+            match open(device) {
+                Ok(stream) => break (stream, id),
+                Err(e) => match &mut wanted {
+                    Wanted::Preferred(ids) if !ids.is_empty() => {
+                        tracing::warn!(error = %e, "can't open the selected sound output");
+                        ids.remove(0);
+                    }
+                    _ => return Err(e),
+                },
             }
-            Err(e) => return Err(e),
         };
         let mut jitter =
             Jitter::new(rate, channels, Sizes::for_buffer(crate::settings::phone_sound_buffer_ms()));
@@ -567,7 +582,7 @@ fn render(
             let now = super::audio::device_changes();
             if now != changes {
                 changes = now;
-                match pick_output(&devices, wanted) {
+                match pick_output(&devices, &wanted) {
                     Ok((_, now)) if now != id => break Ok(End::Moved),
                     // Gone, even if this stream hasn't failed yet.
                     Err(e) if matches!(wanted, Wanted::Only(_)) => break Err(e),
@@ -693,7 +708,7 @@ mod tests {
         assert!(only.is_lost(&failed, 5), "nor is it silent for ever");
         let others = [
             Wanted::Default,
-            Wanted::Preferred("cable".into()),
+            Wanted::Preferred(vec!["cable".into()]),
             Wanted::for_call(&Output::Default),
             Wanted::for_call(&Output::Communications),
         ];

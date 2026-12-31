@@ -218,6 +218,7 @@ pub(crate) async fn mirror(cli: &Cli, node: &Node, args: MirrorArgs<'_>) -> Resu
         notification_key: None,
         camera: false,
         monitor: None,
+        audio_routes: None,
     };
     let mut events = node.events();
     node.mirror_start(id, options).await.context("the phone didn't ask its user")?;
@@ -331,6 +332,7 @@ pub(crate) async fn mic(
             codec: nectarlink_core::MIRROR_PCM.into(),
             rate: 48_000,
             channels: 1,
+            routes: None,
         };
         stream.send(nectarlink_core::PacketKind::Config, 0, config.to_cbor());
         let started = std::time::Instant::now();
@@ -446,6 +448,7 @@ pub(crate) async fn watch_playback(
         notification_key: None,
         camera: false,
         monitor: None,
+        audio_routes: None,
     };
     node.mirror_start(id, options).await.context("the PC didn't stream it")?;
     say!("Watching {player}; recording for {seconds} s after the first frame.");

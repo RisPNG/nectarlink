@@ -21,6 +21,12 @@ impl MirrorStream {
         }
     }
 
+    /// Writes a final config and finishes the stream, even if the object is
+    /// freed before the write completes.
+    pub fn finish_with_config(&self, data: Vec<u8>) -> MirrorSendResult {
+        if self.0.finish_with_config(data) { MirrorSendResult::Queued } else { MirrorSendResult::Closed }
+    }
+
     /// Ends the stream (`close` frees the object, as for every object).
     pub fn end(&self) {
         self.0.close();
@@ -49,15 +55,32 @@ pub fn mirror_config_codec(codec: String, width: u32, height: u32, session: u32)
 /// The bytes of a config packet for 16-bit PCM sound.
 #[uniffi::export]
 pub fn mirror_audio_config(rate: u32, channels: u8) -> Vec<u8> {
-    core::MirrorAudioConfig { codec: core::MIRROR_PCM.into(), rate, channels }.to_cbor()
+    core::MirrorAudioConfig { codec: core::MIRROR_PCM.into(), rate, channels, routes: None }.to_cbor()
+}
+
+/// The bytes of a config packet for separate sound-only capture.
+#[uniffi::export]
+pub fn mirror_routed_sound_config(rate: u32, channels: u8, nonce: u64, slots: Vec<u8>) -> Vec<u8> {
+    core::MirrorAudioConfig {
+        codec: core::MIRROR_PCM.into(),
+        rate,
+        channels,
+        routes: Some(core::MirrorAudioRouteConfig { nonce, slots }),
+    }
+    .to_cbor()
 }
 
 /// The bytes of a config packet for Opus sound at 48 kHz, for a PC that
 /// offers `mirror.audio.opus` (#1043): each frame packet is then one Opus packet.
 #[uniffi::export]
 pub fn mirror_opus_config(channels: u8) -> Vec<u8> {
-    core::MirrorAudioConfig { codec: core::MIRROR_OPUS.into(), rate: core::MIRROR_OPUS_RATE, channels }
-        .to_cbor()
+    core::MirrorAudioConfig {
+        codec: core::MIRROR_OPUS.into(),
+        rate: core::MIRROR_OPUS_RATE,
+        channels,
+        routes: None,
+    }
+    .to_cbor()
 }
 
 /// The bytes of a config packet for an H.264 webcam stream

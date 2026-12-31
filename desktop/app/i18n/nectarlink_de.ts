@@ -14198,6 +14198,63 @@ Voraussetzungen
         <source>System default</source>
         <translation>Systemstandard</translation>
     </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="151"/>
+        <source>App outputs require an updated Android app and Elevated mode.</source>
+        <translation>App-Ausgaben erfordern eine aktuelle Android-App und Elevated.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="160"/>
+        <source>Try again</source>
+        <translation>Erneut versuchen</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="155"/>
+        <source>Getting the phone&apos;s apps…</source>
+        <translation>Apps des Telefons werden geladen…</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="206"/>
+        <source>The selected output is unavailable. This app will use the phone sound output.</source>
+        <translation>Die gewählte Ausgabe ist nicht verfügbar. Diese App verwendet die Ausgabe für den Telefonton.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="135"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="140"/>
+        <source>Search apps</source>
+        <translation>Apps durchsuchen</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="59"/>
+        <source>Unavailable output</source>
+        <translation>Ausgabe nicht verfügbar</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="209"/>
+        <source>Use phone sound output</source>
+        <translation>Ausgabe für den Telefonton verwenden</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="113"/>
+        <source>Restart Phone sound on this PC after adding or removing an app output.</source>
+        <translation>Schalten Sie den Telefonton auf diesem PC nach dem Hinzufügen oder Entfernen einer App-Ausgabe aus und wieder ein.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="68"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="82"/>
+        <source>App outputs</source>
+        <translation>App-Ausgaben</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="239"/>
+        <source>You can set outputs for up to %1 apps per phone. Clear one before adding another.</source>
+        <translation>Sie können pro Telefon Ausgaben für bis zu %1 Apps festlegen. Entfernen Sie eine, bevor Sie eine weitere hinzufügen.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="154"/>
+        <source>No apps match.</source>
+        <translation>Keine passenden Apps gefunden.</translation>
+    </message>
 </context>
 <context>
     <name>HotkeyField</name>
@@ -21311,6 +21368,21 @@ Voraussetzungen
         <location filename="rust_strings.h" line="1027"/>
         <source>Update NectarLink on %1 to play its sound here.</source>
         <translation>Aktualisiere NectarLink auf %1, um seinen Ton hier abzuspielen.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1024"/>
+        <source>Couldn&apos;t start app audio outputs. Check that NectarLink is Elevated on the phone, then try again.</source>
+        <translation>Die App-Audioausgaben konnten nicht gestartet werden. Prüfe, ob NectarLink auf dem Telefon mit Elevated läuft, und versuche es erneut.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1029"/>
+        <source>Update NectarLink on %1 and turn on Elevated mode to use app audio outputs.</source>
+        <translation>Aktualisieren Sie NectarLink auf %1 und aktivieren Sie Elevated, um App-Ausgaben zu verwenden.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1023"/>
+        <source>Check your app audio outputs and try again.</source>
+        <translation>Prüfen Sie die App-Ausgaben und versuchen Sie es erneut.</translation>
     </message>
 </context>
 <context>

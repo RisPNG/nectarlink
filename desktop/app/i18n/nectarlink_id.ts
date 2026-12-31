@@ -14090,6 +14090,63 @@ Kebutuhannya
         <source>System default</source>
         <translation>Default sistem</translation>
     </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="206"/>
+        <source>The selected output is unavailable. This app will use the phone sound output.</source>
+        <translation>Keluaran yang dipilih tidak tersedia. Aplikasi ini akan memakai keluaran suara ponsel.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="239"/>
+        <source>You can set outputs for up to %1 apps per phone. Clear one before adding another.</source>
+        <translation>Anda bisa mengatur keluaran untuk maksimal %1 aplikasi per ponsel. Hapus salah satu sebelum menambah yang lain.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="155"/>
+        <source>Getting the phone&apos;s apps…</source>
+        <translation>Mengambil aplikasi ponsel…</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="59"/>
+        <source>Unavailable output</source>
+        <translation>Keluaran tidak tersedia</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="113"/>
+        <source>Restart Phone sound on this PC after adding or removing an app output.</source>
+        <translation>Mulai ulang Suara ponsel di PC ini setelah menambah atau menghapus keluaran aplikasi.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="135"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="140"/>
+        <source>Search apps</source>
+        <translation>Cari aplikasi</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="151"/>
+        <source>App outputs require an updated Android app and Elevated mode.</source>
+        <translation>Keluaran aplikasi memerlukan aplikasi Android terbaru dan mode Elevated.</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="68"/>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="82"/>
+        <source>App outputs</source>
+        <translation>Keluaran aplikasi</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="209"/>
+        <source>Use phone sound output</source>
+        <translation>Gunakan keluaran suara ponsel</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="160"/>
+        <source>Try again</source>
+        <translation>Coba lagi</translation>
+    </message>
+    <message>
+        <location filename="../qml/components/PhoneSoundOutputSheet.qml" line="154"/>
+        <source>No apps match.</source>
+        <translation>Tidak ada aplikasi yang cocok.</translation>
+    </message>
 </context>
 <context>
     <name>HotkeyField</name>
@@ -21137,6 +21194,21 @@ Kebutuhannya
         <location filename="rust_strings.h" line="1027"/>
         <source>Update NectarLink on %1 to play its sound here.</source>
         <translation>Perbarui NectarLink di %1 untuk memutar suaranya di sini.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1029"/>
+        <source>Update NectarLink on %1 and turn on Elevated mode to use app audio outputs.</source>
+        <translation>Perbarui NectarLink di %1 dan aktifkan mode Elevated untuk memakai keluaran audio aplikasi.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1024"/>
+        <source>Couldn&apos;t start app audio outputs. Check that NectarLink is Elevated on the phone, then try again.</source>
+        <translation>Tidak dapat memulai keluaran audio aplikasi. Pastikan NectarLink di ponsel dalam mode Elevated, lalu coba lagi.</translation>
+    </message>
+    <message>
+        <location filename="rust_strings.h" line="1023"/>
+        <source>Check your app audio outputs and try again.</source>
+        <translation>Periksa keluaran audio aplikasi Anda lalu coba lagi.</translation>
     </message>
 </context>
 <context>
