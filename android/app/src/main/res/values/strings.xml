@@ -598,6 +598,8 @@
     <string name="settings_volume_keys_control_pc_hint">While it plays music or video.</string>
     <string name="settings_pause_media_on_pc_sound_stop">Pause when the sound stops playing on the PC</string>
     <string name="settings_pause_media_on_pc_sound_stop_hint">Also when the connection drops.</string>
+    <string name="settings_phone_sound_keep_on_phone">Keep sound playing on the phone</string>
+    <string name="settings_phone_sound_keep_on_phone_hint">Play sound from supported apps on both devices the next time you share phone sound with your PC.</string>
     <string name="settings_pc_sound_buffer">PC sound buffer</string>
     <string name="settings_pc_sound_buffer_hint">Raise it if the PC\'s sound skips. Adds a little delay.</string>
     <string name="settings_buffer_low">Low</string>

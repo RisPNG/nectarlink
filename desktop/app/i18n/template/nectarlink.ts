@@ -1699,7 +1699,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/IslandWindow.qml" line="1163"/>
+        <location filename="../../qml/IslandWindow.qml" line="1166"/>
         <location filename="../rust_strings.h" line="122"/>
         <source>Quit NectarLink</source>
         <translation type="unfinished"></translation>
@@ -3473,7 +3473,7 @@
     <message>
         <location filename="../../qml/components/CallCard.qml" line="439"/>
         <location filename="../../qml/components/VoiceChatCard.qml" line="33"/>
-        <location filename="../../qml/IslandWindow.qml" line="1993"/>
+        <location filename="../../qml/IslandWindow.qml" line="1996"/>
         <location filename="../rust_strings.h" line="222"/>
         <source>Your headset isn&apos;t there. The sound is on the phone.</source>
         <translation type="unfinished"></translation>
@@ -3481,7 +3481,7 @@
     <message>
         <location filename="../../qml/components/CallCard.qml" line="447"/>
         <location filename="../../qml/components/VoiceChatCard.qml" line="45"/>
-        <location filename="../../qml/IslandWindow.qml" line="1046"/>
+        <location filename="../../qml/IslandWindow.qml" line="1049"/>
         <source>Play here</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10266,8 +10266,8 @@ The sync button at the top right shows what waits for the phone.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="106"/>
-        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="112"/>
+        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="117"/>
+        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="123"/>
         <location filename="../../qml/pages/HomePage.qml" line="615"/>
         <source>Wi‑Fi</source>
         <translation type="unfinished"></translation>
@@ -10417,7 +10417,7 @@ The sync button at the top right shows what waits for the phone.</source>
     </message>
     <message>
         <location filename="../../qml/components/HomeNicknameSheet.qml" line="69"/>
-        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="329"/>
+        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="378"/>
         <location filename="../../qml/components/HomeQuickActionsCard.qml" line="110"/>
         <location filename="../../qml/components/HomeUnencryptedSheet.qml" line="35"/>
         <location filename="../../qml/components/MirrorStatusOverlay.qml" line="82"/>
@@ -10542,23 +10542,23 @@ The sync button at the top right shows what waits for the phone.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="112"/>
+        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="123"/>
         <source>Do Not Disturb</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="112"/>
+        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="123"/>
         <source>Flashlight</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="107"/>
-        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="113"/>
+        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="118"/>
+        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="124"/>
         <source>Location</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="113"/>
+        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="124"/>
         <location filename="../../qml/pages/HomePage.qml" line="621"/>
         <source>Bluetooth</source>
         <translation type="unfinished"></translation>
@@ -10569,59 +10569,59 @@ The sync button at the top right shows what waits for the phone.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="106"/>
+        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="117"/>
         <source>DND</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="106"/>
+        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="117"/>
         <source>Torch</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="107"/>
+        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="118"/>
         <source>BT</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="107"/>
+        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="118"/>
         <location filename="../../qml/pages/HomePage.qml" line="614"/>
         <source>Hotspot</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="113"/>
+        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="124"/>
         <source>Instant Hotspot</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="269"/>
-        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="284"/>
+        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="318"/>
+        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="333"/>
         <source>Phone sound volume</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="320"/>
+        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="369"/>
         <source>Turning off Wi‑Fi may disconnect %1.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="335"/>
+        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="384"/>
         <source>Turn off</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="360"/>
+        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="409"/>
         <source>Ring</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="361"/>
+        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="410"/>
         <source>Vibrate</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="362"/>
+        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="411"/>
         <source>Silent</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10694,7 +10694,7 @@ The sync button at the top right shows what waits for the phone.</source>
     <message>
         <location filename="../../qml/components/HomeActionTile.qml" line="57"/>
         <location filename="../../qml/components/HomeActionTile.qml" line="112"/>
-        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="164"/>
+        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="175"/>
         <location filename="../../qml/components/HomeTypeOnPhoneCard.qml" line="54"/>
         <source>When connected</source>
         <translation type="unfinished"></translation>
@@ -11002,8 +11002,8 @@ The sync button at the top right shows what waits for the phone.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="277"/>
-        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="285"/>
+        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="326"/>
+        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="334"/>
         <location filename="../../qml/components/HomeToggleSlider.qml" line="70"/>
         <location filename="../../qml/components/HomeToggleSlider.qml" line="82"/>
         <location filename="../../qml/components/NowPlayingExpandedControls.qml" line="136"/>
@@ -11250,6 +11250,16 @@ The sync button at the top right shows what waits for the phone.</source>
     <message>
         <location filename="../../qml/components/HomeNotificationsCard.qml" line="169"/>
         <source>They come over Bluetooth once that&apos;s set up.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="273"/>
+        <source>Keep sound playing on the phone</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../qml/components/HomePhoneControlsCard.qml" line="275"/>
+        <source>Applies to the next session</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -11853,269 +11863,269 @@ The sync button at the top right shows what waits for the phone.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/IslandWindow.qml" line="784"/>
+        <location filename="../../qml/IslandWindow.qml" line="787"/>
         <source>%1 KB/s</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/IslandWindow.qml" line="785"/>
+        <location filename="../../qml/IslandWindow.qml" line="788"/>
         <source>%1 MB/s</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/IslandWindow.qml" line="833"/>
+        <location filename="../../qml/IslandWindow.qml" line="836"/>
         <source>Resets: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/IslandWindow.qml" line="833"/>
+        <location filename="../../qml/IslandWindow.qml" line="836"/>
         <source>Ends: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/IslandWindow.qml" line="968"/>
+        <location filename="../../qml/IslandWindow.qml" line="971"/>
         <source>Open Now playing</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/IslandWindow.qml" line="975"/>
+        <location filename="../../qml/IslandWindow.qml" line="978"/>
         <source>Phone as speaker</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/IslandWindow.qml" line="988"/>
+        <location filename="../../qml/IslandWindow.qml" line="991"/>
         <source>Phone sound on this PC</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/IslandWindow.qml" line="998"/>
+        <location filename="../../qml/IslandWindow.qml" line="1001"/>
         <source>Hide until the next song</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/IslandWindow.qml" line="1064"/>
+        <location filename="../../qml/IslandWindow.qml" line="1067"/>
         <source>Hide during this call</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/IslandWindow.qml" line="1074"/>
-        <location filename="../../qml/IslandWindow.qml" line="1110"/>
+        <location filename="../../qml/IslandWindow.qml" line="1077"/>
+        <location filename="../../qml/IslandWindow.qml" line="1113"/>
         <source>Open</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/IslandWindow.qml" line="1079"/>
+        <location filename="../../qml/IslandWindow.qml" line="1082"/>
         <source>Show in folder</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../../qml/components/IslandExpandedView.qml" line="513"/>
-        <location filename="../../qml/IslandWindow.qml" line="1086"/>
-        <location filename="../../qml/IslandWindow.qml" line="1100"/>
-        <location filename="../../qml/IslandWindow.qml" line="1122"/>
+        <location filename="../../qml/IslandWindow.qml" line="1089"/>
+        <location filename="../../qml/IslandWindow.qml" line="1103"/>
+        <location filename="../../qml/IslandWindow.qml" line="1125"/>
         <source>Hide</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/IslandWindow.qml" line="1093"/>
+        <location filename="../../qml/IslandWindow.qml" line="1096"/>
         <source>Cancel transfer</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/IslandWindow.qml" line="1115"/>
+        <location filename="../../qml/IslandWindow.qml" line="1118"/>
         <source>Dismiss</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/IslandWindow.qml" line="1127"/>
+        <location filename="../../qml/IslandWindow.qml" line="1130"/>
         <source>Turn off for %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/IslandWindow.qml" line="1134"/>
+        <location filename="../../qml/IslandWindow.qml" line="1137"/>
         <source>Open NectarLink</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/IslandWindow.qml" line="1141"/>
+        <location filename="../../qml/IslandWindow.qml" line="1144"/>
         <source>Resume phone notifications</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/IslandWindow.qml" line="1142"/>
+        <location filename="../../qml/IslandWindow.qml" line="1145"/>
         <source>Pause phone notifications</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/IslandWindow.qml" line="1152"/>
+        <location filename="../../qml/IslandWindow.qml" line="1155"/>
         <source>Hide for 1 hour</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/IslandWindow.qml" line="1158"/>
+        <location filename="../../qml/IslandWindow.qml" line="1161"/>
         <source>Island settings…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/IslandWindow.qml" line="1946"/>
+        <location filename="../../qml/IslandWindow.qml" line="1949"/>
         <source>Phone call</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/IslandWindow.qml" line="1949"/>
+        <location filename="../../qml/IslandWindow.qml" line="1952"/>
         <source>Transfer complete</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/IslandWindow.qml" line="1949"/>
+        <location filename="../../qml/IslandWindow.qml" line="1952"/>
         <source>Transfer failed</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/IslandWindow.qml" line="1952"/>
+        <location filename="../../qml/IslandWindow.qml" line="1955"/>
         <source>Transferring 1 file…</source>
         <translation type="unfinished"></translation>
     </message>
     <message numerus="yes">
-        <location filename="../../qml/IslandWindow.qml" line="1953"/>
+        <location filename="../../qml/IslandWindow.qml" line="1956"/>
         <source>Transferring %n files…</source>
         <translation type="unfinished">
             <numerusform></numerusform>
         </translation>
     </message>
     <message>
-        <location filename="../../qml/IslandWindow.qml" line="1962"/>
+        <location filename="../../qml/IslandWindow.qml" line="1965"/>
         <source>1 phone notification</source>
         <translation type="unfinished"></translation>
     </message>
     <message numerus="yes">
-        <location filename="../../qml/IslandWindow.qml" line="1963"/>
+        <location filename="../../qml/IslandWindow.qml" line="1966"/>
         <source>%n phone notifications</source>
         <translation type="unfinished">
             <numerusform></numerusform>
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../../qml/IslandWindow.qml" line="1965"/>
-        <location filename="../../qml/IslandWindow.qml" line="2010"/>
-        <location filename="../../qml/IslandWindow.qml" line="2019"/>
+        <location filename="../../qml/IslandWindow.qml" line="1968"/>
+        <location filename="../../qml/IslandWindow.qml" line="2013"/>
+        <location filename="../../qml/IslandWindow.qml" line="2022"/>
         <source>%n waiting</source>
         <translation type="unfinished">
             <numerusform></numerusform>
         </translation>
     </message>
     <message>
-        <location filename="../../qml/IslandWindow.qml" line="1970"/>
+        <location filename="../../qml/IslandWindow.qml" line="1973"/>
         <source>No phone paired</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/IslandWindow.qml" line="1972"/>
+        <location filename="../../qml/IslandWindow.qml" line="1975"/>
         <source>%1%</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/IslandWindow.qml" line="2037"/>
+        <location filename="../../qml/IslandWindow.qml" line="2040"/>
         <source>Live calls, transfers and media</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/IslandWindow.qml" line="1956"/>
+        <location filename="../../qml/IslandWindow.qml" line="1959"/>
         <source>Now playing</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/IslandWindow.qml" line="1991"/>
+        <location filename="../../qml/IslandWindow.qml" line="1994"/>
         <source>Incoming call</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/IslandWindow.qml" line="1997"/>
+        <location filename="../../qml/IslandWindow.qml" line="2000"/>
         <source>On hold</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../../qml/components/IslandExpandedView.qml" line="300"/>
-        <location filename="../../qml/IslandWindow.qml" line="1039"/>
-        <location filename="../../qml/IslandWindow.qml" line="1999"/>
+        <location filename="../../qml/IslandWindow.qml" line="1042"/>
+        <location filename="../../qml/IslandWindow.qml" line="2002"/>
         <source>On PC</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/IslandWindow.qml" line="1999"/>
+        <location filename="../../qml/IslandWindow.qml" line="2002"/>
         <source>On phone</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/IslandWindow.qml" line="2000"/>
+        <location filename="../../qml/IslandWindow.qml" line="2003"/>
         <source>Mic off</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/IslandWindow.qml" line="2000"/>
+        <location filename="../../qml/IslandWindow.qml" line="2003"/>
         <source>Mic on</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../../qml/components/IslandCompactView.qml" line="225"/>
         <location filename="../../qml/components/IslandExpandedView.qml" line="398"/>
-        <location filename="../../qml/IslandWindow.qml" line="955"/>
+        <location filename="../../qml/IslandWindow.qml" line="958"/>
         <source>Pause</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../../qml/components/IslandCompactView.qml" line="225"/>
         <location filename="../../qml/components/IslandExpandedView.qml" line="398"/>
-        <location filename="../../qml/IslandWindow.qml" line="955"/>
+        <location filename="../../qml/IslandWindow.qml" line="958"/>
         <source>Play</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../../qml/components/IslandCompactView.qml" line="264"/>
         <location filename="../../qml/components/IslandExpandedView.qml" line="437"/>
-        <location filename="../../qml/IslandWindow.qml" line="962"/>
+        <location filename="../../qml/IslandWindow.qml" line="965"/>
         <source>Next track</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../../qml/components/IslandExpandedView.qml" line="227"/>
-        <location filename="../../qml/IslandWindow.qml" line="1009"/>
+        <location filename="../../qml/IslandWindow.qml" line="1012"/>
         <source>Answer call</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../../qml/components/IslandExpandedView.qml" line="252"/>
-        <location filename="../../qml/IslandWindow.qml" line="1016"/>
+        <location filename="../../qml/IslandWindow.qml" line="1019"/>
         <source>Silence</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../../qml/components/IslandExpandedView.qml" line="275"/>
-        <location filename="../../qml/IslandWindow.qml" line="1032"/>
+        <location filename="../../qml/IslandWindow.qml" line="1035"/>
         <source>Unmute microphone</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../../qml/components/IslandExpandedView.qml" line="275"/>
-        <location filename="../../qml/IslandWindow.qml" line="1032"/>
+        <location filename="../../qml/IslandWindow.qml" line="1035"/>
         <source>Mute microphone</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../../qml/components/IslandExpandedView.qml" line="300"/>
-        <location filename="../../qml/IslandWindow.qml" line="1039"/>
+        <location filename="../../qml/IslandWindow.qml" line="1042"/>
         <source>Back to phone</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../../qml/components/IslandExpandedView.qml" line="324"/>
-        <location filename="../../qml/IslandWindow.qml" line="1023"/>
+        <location filename="../../qml/IslandWindow.qml" line="1026"/>
         <source>Decline call</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../../qml/components/IslandExpandedView.qml" line="324"/>
-        <location filename="../../qml/IslandWindow.qml" line="1053"/>
+        <location filename="../../qml/IslandWindow.qml" line="1056"/>
         <source>End call</source>
         <translation type="unfinished"></translation>
     </message>
@@ -12125,34 +12135,34 @@ The sync button at the top right shows what waits for the phone.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/IslandWindow.qml" line="2014"/>
+        <location filename="../../qml/IslandWindow.qml" line="2017"/>
         <source>This PC</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/IslandWindow.qml" line="2014"/>
+        <location filename="../../qml/IslandWindow.qml" line="2017"/>
         <source>Phone</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/IslandWindow.qml" line="2024"/>
+        <location filename="../../qml/IslandWindow.qml" line="2027"/>
         <source>Click to view in NectarLink</source>
         <translation type="unfinished"></translation>
     </message>
     <message numerus="yes">
-        <location filename="../../qml/IslandWindow.qml" line="2026"/>
+        <location filename="../../qml/IslandWindow.qml" line="2029"/>
         <source>%1 · %n notifications</source>
         <translation type="unfinished">
             <numerusform></numerusform>
         </translation>
     </message>
     <message>
-        <location filename="../../qml/IslandWindow.qml" line="2032"/>
+        <location filename="../../qml/IslandWindow.qml" line="2035"/>
         <source>Will send when %1 is back</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/IslandWindow.qml" line="2033"/>
+        <location filename="../../qml/IslandWindow.qml" line="2036"/>
         <source>Will send when connected</source>
         <translation type="unfinished"></translation>
     </message>
@@ -13178,92 +13188,102 @@ The sync button at the top right shows what waits for the phone.</source>
 <context>
     <name>MediaHandoffToggles</name>
     <message>
-        <location filename="../../qml/components/MediaHandoffToggles.qml" line="41"/>
+        <location filename="../../qml/components/MediaHandoffToggles.qml" line="43"/>
         <source>Connect %1 to use its microphone.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/MediaHandoffToggles.qml" line="47"/>
+        <location filename="../../qml/components/MediaHandoffToggles.qml" line="49"/>
         <source>Phone as microphone is off for %1 in Settings › Sound and media.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/MediaHandoffToggles.qml" line="48"/>
+        <location filename="../../qml/components/MediaHandoffToggles.qml" line="50"/>
         <source>%1&apos;s microphone can&apos;t be used on this PC.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/MediaHandoffToggles.qml" line="52"/>
-        <location filename="../../qml/components/MediaHandoffToggles.qml" line="97"/>
+        <location filename="../../qml/components/MediaHandoffToggles.qml" line="54"/>
+        <location filename="../../qml/components/MediaHandoffToggles.qml" line="99"/>
         <location filename="../../qml/components/MirrorStatusOverlay.qml" line="70"/>
         <source>Tap the notification on %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/MediaHandoffToggles.qml" line="53"/>
-        <location filename="../../qml/components/MediaHandoffToggles.qml" line="105"/>
+        <location filename="../../qml/components/MediaHandoffToggles.qml" line="55"/>
+        <location filename="../../qml/components/MediaHandoffToggles.qml" line="109"/>
         <source>Allow it on %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/MediaHandoffToggles.qml" line="68"/>
+        <location filename="../../qml/components/MediaHandoffToggles.qml" line="70"/>
         <source>Speaker</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/MediaHandoffToggles.qml" line="68"/>
+        <location filename="../../qml/components/MediaHandoffToggles.qml" line="70"/>
         <source>Video</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/MediaHandoffToggles.qml" line="70"/>
+        <location filename="../../qml/components/MediaHandoffToggles.qml" line="72"/>
         <source>Phone sound</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/MediaHandoffToggles.qml" line="70"/>
+        <location filename="../../qml/components/MediaHandoffToggles.qml" line="72"/>
         <source>Mic</source>
         <extracomment>Phone as microphone, under a small icon: as short as it can be.</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/MediaHandoffToggles.qml" line="73"/>
+        <location filename="../../qml/components/MediaHandoffToggles.qml" line="75"/>
         <source>Phone as speaker</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/MediaHandoffToggles.qml" line="73"/>
+        <location filename="../../qml/components/MediaHandoffToggles.qml" line="75"/>
         <source>Play on phone</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/MediaHandoffToggles.qml" line="74"/>
+        <location filename="../../qml/components/MediaHandoffToggles.qml" line="76"/>
         <source>Phone sound on this PC</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/MediaHandoffToggles.qml" line="86"/>
+        <location filename="../../qml/components/MediaHandoffToggles.qml" line="88"/>
         <source>Play a video on this PC first</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/MediaHandoffToggles.qml" line="94"/>
+        <location filename="../../qml/components/MediaHandoffToggles.qml" line="96"/>
         <source>Streaming PC audio</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/MediaHandoffToggles.qml" line="96"/>
+        <location filename="../../qml/components/MediaHandoffToggles.qml" line="98"/>
         <source>Watching on %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/MediaHandoffToggles.qml" line="101"/>
+        <location filename="../../qml/components/MediaHandoffToggles.qml" line="103"/>
         <source>Using %1&apos;s microphone</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/MediaHandoffToggles.qml" line="104"/>
+        <location filename="../../qml/components/MediaHandoffToggles.qml" line="108"/>
         <source>Playing %1&apos;s sound</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../qml/components/MediaHandoffToggles.qml" line="107"/>
+        <source>Playing on phone and PC</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../qml/components/MediaHandoffToggles.qml" line="106"/>
+        <source>Media only · App calls stay on phone</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -17978,13 +17998,13 @@ The sync button at the top right shows what waits for the phone.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/MediaHandoffToggles.qml" line="46"/>
+        <location filename="../../qml/components/MediaHandoffToggles.qml" line="48"/>
         <location filename="../rust_strings.h" line="1049"/>
         <source>The microphone is turned off for this PC on %1.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/MediaHandoffToggles.qml" line="45"/>
+        <location filename="../../qml/components/MediaHandoffToggles.qml" line="47"/>
         <location filename="../rust_strings.h" line="1050"/>
         <source>Update NectarLink on %1 to use its microphone.</source>
         <translation type="unfinished"></translation>
@@ -21420,8 +21440,8 @@ The sync button at the top right shows what waits for the phone.</source>
     </message>
     <message>
         <location filename="../../qml/components/HomeLayoutController.qml" line="329"/>
-        <location filename="../../qml/components/MediaHandoffToggles.qml" line="74"/>
-        <location filename="../../qml/components/SettingsSoundSection.qml" line="242"/>
+        <location filename="../../qml/components/MediaHandoffToggles.qml" line="76"/>
+        <location filename="../../qml/components/SettingsSoundSection.qml" line="240"/>
         <location filename="../../qml/pages/SettingsPage.qml" line="205"/>
         <source>Phone as microphone</source>
         <translation type="unfinished"></translation>
@@ -21717,55 +21737,55 @@ The sync button at the top right shows what waits for the phone.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/SettingsSoundSection.qml" line="250"/>
+        <location filename="../../qml/components/SettingsSoundSection.qml" line="248"/>
         <source>Live from %1, playing into %2.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/MediaHandoffToggles.qml" line="35"/>
-        <location filename="../../qml/components/SettingsSoundSection.qml" line="245"/>
+        <location filename="../../qml/components/MediaHandoffToggles.qml" line="37"/>
+        <location filename="../../qml/components/SettingsSoundSection.qml" line="243"/>
         <source>VB-CABLE isn&apos;t available, so apps can&apos;t hear the phone.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/MediaHandoffToggles.qml" line="54"/>
-        <location filename="../../qml/components/MediaHandoffToggles.qml" line="102"/>
-        <location filename="../../qml/components/SettingsSoundSection.qml" line="253"/>
+        <location filename="../../qml/components/MediaHandoffToggles.qml" line="56"/>
+        <location filename="../../qml/components/MediaHandoffToggles.qml" line="104"/>
+        <location filename="../../qml/components/SettingsSoundSection.qml" line="251"/>
         <source>Tap Start on %1.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/SettingsSoundSection.qml" line="255"/>
+        <location filename="../../qml/components/SettingsSoundSection.qml" line="253"/>
         <source>Plays into %1, so apps can pick its other end as a microphone.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/SettingsSoundSection.qml" line="263"/>
+        <location filename="../../qml/components/SettingsSoundSection.qml" line="261"/>
         <source>Output</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../../qml/components/SettingsHelpSection.qml" line="34"/>
-        <location filename="../../qml/components/SettingsSoundSection.qml" line="273"/>
+        <location filename="../../qml/components/SettingsSoundSection.qml" line="271"/>
         <source>Start</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/SettingsSoundSection.qml" line="273"/>
-        <location filename="../../qml/components/SettingsSoundSection.qml" line="460"/>
+        <location filename="../../qml/components/SettingsSoundSection.qml" line="271"/>
+        <location filename="../../qml/components/SettingsSoundSection.qml" line="458"/>
         <source>Stop</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/SettingsSoundSection.qml" line="427"/>
-        <location filename="../../qml/components/SettingsSoundSection.qml" line="435"/>
+        <location filename="../../qml/components/SettingsSoundSection.qml" line="425"/>
+        <location filename="../../qml/components/SettingsSoundSection.qml" line="433"/>
         <source>Microphone volume</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../../qml/components/SettingsClipboardSection.qml" line="394"/>
-        <location filename="../../qml/components/SettingsSoundSection.qml" line="428"/>
-        <location filename="../../qml/components/SettingsSoundSection.qml" line="436"/>
+        <location filename="../../qml/components/SettingsSoundSection.qml" line="426"/>
+        <location filename="../../qml/components/SettingsSoundSection.qml" line="434"/>
         <location filename="../../qml/pages/SettingsPage.qml" line="1765"/>
         <source>%1%</source>
         <translation type="unfinished"></translation>
@@ -21794,7 +21814,7 @@ The sync button at the top right shows what waits for the phone.</source>
         <location filename="../../qml/components/SettingsCameraSection.qml" line="74"/>
         <location filename="../../qml/components/SettingsCameraSection.qml" line="158"/>
         <location filename="../../qml/components/SettingsDevicesSection.qml" line="229"/>
-        <location filename="../../qml/components/SettingsSoundSection.qml" line="362"/>
+        <location filename="../../qml/components/SettingsSoundSection.qml" line="360"/>
         <location filename="../../qml/components/UnlockExtra.qml" line="229"/>
         <source>Set up</source>
         <translation type="unfinished"></translation>
@@ -22188,28 +22208,28 @@ The sync button at the top right shows what waits for the phone.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/SettingsSoundSection.qml" line="222"/>
+        <location filename="../../qml/components/SettingsSoundSection.qml" line="220"/>
         <source>Phone sound buffer</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/SettingsSoundSection.qml" line="226"/>
+        <location filename="../../qml/components/SettingsSoundSection.qml" line="224"/>
         <source>Low</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/SettingsSoundSection.qml" line="227"/>
+        <location filename="../../qml/components/SettingsSoundSection.qml" line="225"/>
         <source>Medium</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/SettingsSoundSection.qml" line="228"/>
+        <location filename="../../qml/components/SettingsSoundSection.qml" line="226"/>
         <source>High</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../../qml/components/SettingsCameraSection.qml" line="194"/>
-        <location filename="../../qml/components/SettingsSoundSection.qml" line="286"/>
+        <location filename="../../qml/components/SettingsSoundSection.qml" line="284"/>
         <source>Phone</source>
         <translation type="unfinished"></translation>
     </message>
@@ -24229,7 +24249,7 @@ The sync button at the top right shows what waits for the phone.</source>
     </message>
     <message>
         <location filename="../../qml/components/SettingsSoundSection.qml" line="207"/>
-        <location filename="../../qml/components/SettingsSoundSection.qml" line="212"/>
+        <location filename="../../qml/components/SettingsSoundSection.qml" line="210"/>
         <source>Mute this PC while a phone plays its sound</source>
         <translation type="unfinished"></translation>
     </message>
@@ -25368,7 +25388,7 @@ The sync button at the top right shows what waits for the phone.</source>
     </message>
     <message>
         <location filename="../../qml/components/SettingsConnectionSection.qml" line="200"/>
-        <location filename="../../qml/components/SettingsSoundSection.qml" line="362"/>
+        <location filename="../../qml/components/SettingsSoundSection.qml" line="360"/>
         <source>Manage</source>
         <translation type="unfinished"></translation>
     </message>
@@ -26001,7 +26021,7 @@ The sync button at the top right shows what waits for the phone.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/SettingsSoundSection.qml" line="446"/>
+        <location filename="../../qml/components/SettingsSoundSection.qml" line="444"/>
         <source>Ring sound</source>
         <translation type="unfinished"></translation>
     </message>
@@ -26046,173 +26066,168 @@ The sync button at the top right shows what waits for the phone.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/SettingsSoundSection.qml" line="209"/>
+        <location filename="../../qml/components/SettingsSoundSection.qml" line="208"/>
         <source>The speakers come back when it stops.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/SettingsSoundSection.qml" line="210"/>
-        <source>For Play on phone and Sound on phone.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../qml/components/SettingsSoundSection.qml" line="223"/>
+        <location filename="../../qml/components/SettingsSoundSection.qml" line="221"/>
         <source>Raise it if the phone&apos;s sound skips. Adds a little delay.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/SettingsSoundSection.qml" line="247"/>
+        <location filename="../../qml/components/SettingsSoundSection.qml" line="245"/>
         <source>Listen on %1 or set up a microphone for other apps.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/SettingsSoundSection.qml" line="251"/>
+        <location filename="../../qml/components/SettingsSoundSection.qml" line="249"/>
         <source>Live from %1, playing into %2. For other apps, install a virtual audio cable such as VB-CABLE.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/SettingsSoundSection.qml" line="256"/>
+        <location filename="../../qml/components/SettingsSoundSection.qml" line="254"/>
         <source>Plays into %1. For other apps, install a virtual audio cable such as VB-CABLE.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/SettingsSoundSection.qml" line="313"/>
+        <location filename="../../qml/components/SettingsSoundSection.qml" line="311"/>
         <location filename="../../qml/pages/SettingsPage.qml" line="3167"/>
         <source>Microphone for other apps</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/SettingsSoundSection.qml" line="319"/>
+        <location filename="../../qml/components/SettingsSoundSection.qml" line="317"/>
         <source>Still going. Windows may be waiting for your answer.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/SettingsSoundSection.qml" line="320"/>
+        <location filename="../../qml/components/SettingsSoundSection.qml" line="318"/>
         <source>Removing VB-CABLE…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/SettingsSoundSection.qml" line="321"/>
+        <location filename="../../qml/components/SettingsSoundSection.qml" line="319"/>
         <source>Setting up…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/SettingsSoundSection.qml" line="322"/>
+        <location filename="../../qml/components/SettingsSoundSection.qml" line="320"/>
         <location filename="../../qml/pages/SettingsPage.qml" line="3181"/>
         <source>Select %1 as the microphone in your app.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/SettingsSoundSection.qml" line="323"/>
+        <location filename="../../qml/components/SettingsSoundSection.qml" line="321"/>
         <location filename="../../qml/pages/SettingsPage.qml" line="3182"/>
         <source>Use %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/SettingsSoundSection.qml" line="324"/>
+        <location filename="../../qml/components/SettingsSoundSection.qml" line="322"/>
         <location filename="../../qml/pages/SettingsPage.qml" line="3180"/>
         <source>Check VB-CABLE in Windows sound settings.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/SettingsSoundSection.qml" line="325"/>
-        <location filename="../../qml/components/SettingsSoundSection.qml" line="343"/>
+        <location filename="../../qml/components/SettingsSoundSection.qml" line="323"/>
+        <location filename="../../qml/components/SettingsSoundSection.qml" line="341"/>
         <location filename="../../qml/pages/SettingsPage.qml" line="3179"/>
         <source>Restart Windows to finish setup.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/SettingsSoundSection.qml" line="326"/>
+        <location filename="../../qml/components/SettingsSoundSection.qml" line="324"/>
         <source>Install VB-CABLE from VB-Audio&apos;s website, then restart Windows.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/SettingsSoundSection.qml" line="327"/>
+        <location filename="../../qml/components/SettingsSoundSection.qml" line="325"/>
         <source>One-time setup for Zoom, Teams and Meet. Windows asks you to approve it.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/SettingsSoundSection.qml" line="329"/>
+        <location filename="../../qml/components/SettingsSoundSection.qml" line="327"/>
         <source>Restart Windows to finish removing VB-CABLE.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/SettingsSoundSection.qml" line="331"/>
+        <location filename="../../qml/components/SettingsSoundSection.qml" line="329"/>
         <source>Couldn&apos;t confirm removal. Check VB-CABLE in Windows&apos; installed apps.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/SettingsSoundSection.qml" line="333"/>
+        <location filename="../../qml/components/SettingsSoundSection.qml" line="331"/>
         <source>VB-CABLE&apos;s setup didn&apos;t work. Try again, or install it yourself from VB-Audio&apos;s website.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/SettingsSoundSection.qml" line="335"/>
+        <location filename="../../qml/components/SettingsSoundSection.qml" line="333"/>
         <source>Couldn&apos;t download VB-CABLE. Check your internet connection, or install it yourself from VB-Audio&apos;s website.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/SettingsSoundSection.qml" line="337"/>
+        <location filename="../../qml/components/SettingsSoundSection.qml" line="335"/>
         <source>VB-Audio changed the VB-CABLE package, so NectarLink didn&apos;t install it. Install it yourself from VB-Audio&apos;s website.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/SettingsSoundSection.qml" line="339"/>
+        <location filename="../../qml/components/SettingsSoundSection.qml" line="337"/>
         <source>VB-CABLE&apos;s setup is still open. Answer Windows if it asks something, then restart it.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/SettingsSoundSection.qml" line="341"/>
+        <location filename="../../qml/components/SettingsSoundSection.qml" line="339"/>
         <source>Windows kept the current name. You can change it in Sound settings.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/SettingsSoundSection.qml" line="353"/>
+        <location filename="../../qml/components/SettingsSoundSection.qml" line="351"/>
         <source>VB-Audio&apos;s website</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/SettingsSoundSection.qml" line="378"/>
+        <location filename="../../qml/components/SettingsSoundSection.qml" line="376"/>
         <source>Input level</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/SettingsSoundSection.qml" line="449"/>
+        <location filename="../../qml/components/SettingsSoundSection.qml" line="447"/>
         <source>Plays when a phone rings this PC.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/SettingsSoundSection.qml" line="451"/>
+        <location filename="../../qml/components/SettingsSoundSection.qml" line="449"/>
         <source>Can&apos;t find %1, so the default sound plays.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/SettingsSoundSection.qml" line="452"/>
+        <location filename="../../qml/components/SettingsSoundSection.qml" line="450"/>
         <source>Plays %1 when a phone rings this PC.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/SettingsSoundSection.qml" line="460"/>
+        <location filename="../../qml/components/SettingsSoundSection.qml" line="458"/>
         <source>Play</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/SettingsSoundSection.qml" line="461"/>
+        <location filename="../../qml/components/SettingsSoundSection.qml" line="459"/>
         <source>Stop the ring sound</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/SettingsSoundSection.qml" line="461"/>
+        <location filename="../../qml/components/SettingsSoundSection.qml" line="459"/>
         <source>Play the ring sound</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/SettingsSoundSection.qml" line="476"/>
+        <location filename="../../qml/components/SettingsSoundSection.qml" line="474"/>
         <source>Use default</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/SettingsSoundSection.qml" line="486"/>
+        <location filename="../../qml/components/SettingsSoundSection.qml" line="484"/>
         <source>Choose file</source>
         <translation type="unfinished"></translation>
     </message>
@@ -26717,18 +26732,18 @@ The sync button at the top right shows what waits for the phone.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/SettingsSoundSection.qml" line="408"/>
-        <location filename="../../qml/components/SettingsSoundSection.qml" line="417"/>
+        <location filename="../../qml/components/SettingsSoundSection.qml" line="406"/>
+        <location filename="../../qml/components/SettingsSoundSection.qml" line="415"/>
         <source>Start when an app opens the microphone</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/SettingsSoundSection.qml" line="409"/>
+        <location filename="../../qml/components/SettingsSoundSection.qml" line="407"/>
         <source>Stops when the last app closes it. The phone asks first, unless you let this PC start its microphone without asking.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../qml/components/SettingsSoundSection.qml" line="413"/>
+        <location filename="../../qml/components/SettingsSoundSection.qml" line="411"/>
         <source>Choose a virtual audio cable or microphone under Output first.</source>
         <translation type="unfinished"></translation>
     </message>

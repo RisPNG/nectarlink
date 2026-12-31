@@ -571,6 +571,8 @@
     <string name="settings_volume_keys_control_pc_hint">Solange er Musik oder Video abspielt.</string>
     <string name="settings_pause_media_on_pc_sound_stop">Pausieren, wenn der Ton auf dem PC stoppt</string>
     <string name="settings_pause_media_on_pc_sound_stop_hint">Auch wenn die Verbindung abbricht.</string>
+    <string name="settings_phone_sound_keep_on_phone">Ton weiterhin auf dem Handy abspielen</string>
+    <string name="settings_phone_sound_keep_on_phone_hint">Wenn du das nächste Mal den Ton deines Handys mit dem PC teilst, ist der Ton unterstützter Apps auf beiden Geräten zu hören.</string>
     <string name="settings_pc_sound_buffer">PC-Ton-Puffer</string>
     <string name="settings_pc_sound_buffer_hint">Erhöhe ihn, wenn der Ton des PCs stockt. Das verzögert ihn etwas.</string>
     <string name="settings_buffer_low">Niedrig</string>

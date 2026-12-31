@@ -158,7 +158,7 @@ internal fun unlockHint(os: String): Int =
     if (os.equals("linux", ignoreCase = true)) R.string.unlock_pc_toggle_hint_linux else R.string.unlock_pc_toggle_hint
 
 /** What a build or phone must have for a row to be there. */
-internal enum class RowGate { ALL, NOT_PLAY, PLAY, BACKUP, BANKING_PAUSE, OTHER_SERVICES, UPDATES, ALL_FILES, LANGUAGE, RIGHT_TO_LEFT, UNLOCK, ELEVATED_SETUP, PRIVACY_PAGE, STYLUS }
+internal enum class RowGate { ALL, NOT_PLAY, PLAY, BACKUP, BANKING_PAUSE, OTHER_SERVICES, UPDATES, ALL_FILES, LANGUAGE, RIGHT_TO_LEFT, UNLOCK, ELEVATED_SETUP, PRIVACY_PAGE, STYLUS, PHONE_PLAYBACK }
 
 /** What the running build and phone offer, for [RowGate]. */
 internal data class RowContext(
@@ -178,6 +178,8 @@ internal data class RowContext(
     /** The app is in Arabic or Persian (#1696). */
     val rightToLeft: Boolean = false,
     val hiddenRows: Set<SettingRow> = emptySet(),
+    /** The phone can keep sound playing on itself while sharing it (Android 10 and newer). */
+    val phonePlayback: Boolean = true,
 ) {
     fun allows(gate: RowGate): Boolean = when (gate) {
         RowGate.ALL -> true
@@ -194,6 +196,7 @@ internal data class RowContext(
         RowGate.ELEVATED_SETUP -> elevatedSetupShown
         RowGate.PRIVACY_PAGE -> privacyPage
         RowGate.STYLUS -> stylus
+        RowGate.PHONE_PLAYBACK -> phonePlayback
     }
 }
 
@@ -276,6 +279,7 @@ internal enum class SettingRow(
     PC_MEDIA("sound.media", sec(SettingsSection.SOUND), R.string.settings_pc_media_notification, R.string.settings_pc_media_notification_hint, "media controls"),
     VOLUME_KEYS("sound.vol", sec(SettingsSection.SOUND), R.string.settings_volume_keys_control_pc, R.string.settings_volume_keys_control_pc_hint),
     PAUSE_ON_PC_SOUND_STOP("sound.pauseOnStop", sec(SettingsSection.SOUND), R.string.settings_pause_media_on_pc_sound_stop, R.string.settings_pause_media_on_pc_sound_stop_hint, also = listOf(R.string.media_where_phone_speaker)),
+    KEEP_PHONE_SOUND("sound.keep", sec(SettingsSection.SOUND), R.string.settings_phone_sound_keep_on_phone, R.string.settings_phone_sound_keep_on_phone_hint, gate = RowGate.PHONE_PLAYBACK),
     SOUND_BUFFER("sound.buffer", sec(SettingsSection.SOUND), R.string.settings_pc_sound_buffer, R.string.settings_pc_sound_buffer_hint),
     RING_SOUND("sound.ring", sec(SettingsSection.SOUND), R.string.settings_ring_sound, R.string.settings_ring_sound_picker),
 

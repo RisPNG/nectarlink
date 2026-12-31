@@ -568,6 +568,8 @@
     <string name="settings_volume_keys_control_pc_hint">Пока на нём играет музыка или видео.</string>
     <string name="settings_pause_media_on_pc_sound_stop">Ставить на паузу, когда звук перестаёт играть на ПК</string>
     <string name="settings_pause_media_on_pc_sound_stop_hint">И когда связь обрывается.</string>
+    <string name="settings_phone_sound_keep_on_phone">Продолжать воспроизводить звук на телефоне</string>
+    <string name="settings_phone_sound_keep_on_phone_hint">При следующей передаче звука с телефона на ПК звук поддерживаемых приложений будет воспроизводиться на обоих устройствах.</string>
     <string name="settings_pc_sound_buffer">Буфер звука с ПК</string>
     <string name="settings_pc_sound_buffer_hint">Увеличьте, если звук ПК прерывается. Добавляет небольшую задержку.</string>
     <string name="settings_buffer_low">Низкий</string>

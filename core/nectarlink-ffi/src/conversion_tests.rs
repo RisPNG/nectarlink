@@ -130,6 +130,7 @@ fn proximity_settings_and_phone_toggles_round_trip() {
             notification_volume: Some(50),
             alarm_volume: Some(90),
             auto_brightness: Some(true),
+            keep_sound_on_phone: None,
         },
         PhoneToggles {
             dnd: false,
@@ -144,6 +145,7 @@ fn proximity_settings_and_phone_toggles_round_trip() {
             notification_volume: None,
             alarm_volume: None,
             auto_brightness: None,
+            keep_sound_on_phone: None,
         },
     ]);
 }
