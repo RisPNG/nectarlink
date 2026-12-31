@@ -3200,7 +3200,7 @@
     <message>
         <location filename="rust_strings.h" line="180"/>
         <source>End</source>
-        <translation type="unfinished">End</translation>
+        <translation>End</translation>
     </message>
     <message>
         <location filename="rust_strings.h" line="181"/>

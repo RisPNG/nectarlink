@@ -23720,7 +23720,7 @@ What it needs
     <message>
         <location filename="../qml/components/SettingsLogic.qml" line="62"/>
         <source>Standard</source>
-        <translation type="unfinished"></translation>
+        <translation>Standard</translation>
     </message>
     <message>
         <location filename="../qml/components/SettingsLogic.qml" line="70"/>
