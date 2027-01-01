@@ -44,6 +44,11 @@ class SoundCapture(
     private val onStreamLost: () -> Unit = {},
     /** Called for each packet that went to the PC, on the capture's thread. */
     private val onSent: () -> Unit = {},
+    /**
+     * The helper a PC started over the cable (its number) ended: waits for another on the
+     * capture's thread, and says whether the sound may go on ([CableReturn]).
+     */
+    private val comesBack: (Long) -> Boolean = { false },
     private val audioRoutes: MirrorAudioRoutes? = null,
     /** Leave local playback running where the phone can. */
     private val keepSoundOnPhone: Boolean = false,
@@ -65,6 +70,9 @@ class SoundCapture(
     @Volatile
     var lastSoundAtMs = 0L
         private set
+
+    /** When the first sound came (elapsed realtime, in nanoseconds), or 0. */
+    private var soundStartedAt = 0L
 
     private val endPauseGate = PhoneSoundPause.EndPauseGate()
 
@@ -165,7 +173,9 @@ class SoundCapture(
     private fun captureElevated(out: SoundSender, keepOnPhone: Boolean) {
         var attempt = 0
         while (running) {
+            val helper = CableReturn.cableHelper()
             val helperEnded = captureElevatedOnce(out, keepOnPhone)
+            if (helperEnded && running && sentSound && helper != null && comesBack(helper)) continue
             if (!retryHelper(attempt, sentSound, helperEnded && running)) return
             // The helper gave nothing: most likely the last session's capture
             // still holds the phone's sound (#1327). One more try, after it lets go.
@@ -235,7 +245,8 @@ class SoundCapture(
     private fun capture(read: (ByteArray, Int, Int) -> Int, out: SoundSender, mode: String): Boolean {
         val packet = ByteArray(PACKET_BYTES)
         val gate = SilenceGate()
-        var started = 0L
+        // Another helper's sound goes on in the same format and time.
+        var returned = sentSound
         while (running) {
             var filled = 0
             while (filled < packet.size && running) {
@@ -244,9 +255,13 @@ class SoundCapture(
                 filled += count
             }
             if (!running) return false
+            if (returned) {
+                returned = false
+                endPauseGate.playsAgain()
+            }
             if (!sentSound) {
                 sentSound = true
-                started = SystemClock.elapsedRealtimeNanos()
+                soundStartedAt = SystemClock.elapsedRealtimeNanos()
                 if (!out.config(mode.takeIf { reportCaptureMode })) {
                     onStreamLost()
                     return false
@@ -254,7 +269,7 @@ class SoundCapture(
             }
             if (!gate.shouldSend(packet)) continue
             if (gate.lastPacketAudible) lastSoundAtMs = SystemClock.elapsedRealtime()
-            val time = (SystemClock.elapsedRealtimeNanos() - started) / 1000
+            val time = (SystemClock.elapsedRealtimeNanos() - soundStartedAt) / 1000
             if (!out.send(packet, time)) {
                 onStreamLost()
                 return false

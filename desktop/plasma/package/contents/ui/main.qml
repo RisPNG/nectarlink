@@ -5,6 +5,7 @@ import QtQuick.Dialogs
 import org.kde.plasma.plasmoid
 import org.kde.plasma.core as PlasmaCore
 import org.kde.kirigami as Kirigami
+import org.kde.kquickcontrolsaddons as KQuickControlsAddons
 import "../code/widget.js" as Widget
 
 // NectarLink in a panel or on the desktop.
@@ -76,19 +77,23 @@ PlasmoidItem {
             bluetooth: i18n("Connected over Bluetooth"),
             relay: i18n("Connected over the internet"),
         }
-        const link = names[device.link] || i18n("Connected")
+        // Turned off, only what's out of the ordinary is left: charging, or away.
+        const link = Plasmoid.configuration.showConnection ? names[device.link] || i18n("Connected") : ""
         if (!Widget.charging(device))
             return link
         const minutes = device.battery.fullInMinutes
         const charge = !minutes ? i18n("charging")
             : minutes < 60 ? i18np("full in %1 minute", "full in %1 minutes", minutes)
             : i18nc("%1 hours, %2 minutes", "full in %1 h %2 min", Math.floor(minutes / 60), minutes % 60)
-        return i18nc("%1 is the connection, %2 the charging", "%1, %2", link, charge)
+        return link === "" ? charge.charAt(0).toUpperCase() + charge.slice(1)
+            : i18nc("%1 is the connection, %2 the charging", "%1, %2", link, charge)
     }
 
     function describe(device) {
-        const level = Widget.level(device)
-        return level < 0 ? connection(device) : i18nc("%1 is the charge, %2 the connection", "%1 · %2", percent(level), connection(device))
+        const level = Widget.level(device), link = connection(device)
+        if (level < 0 || link === "")
+            return level < 0 ? link : percent(level)
+        return i18nc("%1 is the charge, %2 the connection", "%1 · %2", percent(level), link)
     }
 
     function describeProblem(error, status) {
@@ -131,6 +136,27 @@ PlasmoidItem {
     function say(device, text) {
         notes = Object.assign({}, notes, { [device.id]: text })
         forget.restart()
+    }
+
+    // Ctrl+V with files on the clipboard: like dropping them on `device`. With
+    // none, each device says how it gets them. Returns whether they were sent.
+    function paste(event, device) {
+        if (!event.matches(StandardKey.Paste) || devices.length === 0)
+            return false
+        const urls = clipboard.contentFormat("text/uri-list")
+        if (!urls || urls.length === 0)
+            return false
+        event.accepted = true
+        // Held down, it's still one paste.
+        if (event.isAutoRepeat)
+            return false
+        if (device) {
+            sendFiles(device, urls)
+            return true
+        }
+        for (const each of devices)
+            say(each, i18nc("@info under each of several devices", "Point here and paste again to send"))
+        return false
     }
 
     function dragEntered() {
@@ -202,6 +228,8 @@ PlasmoidItem {
         active: root.Window.window !== null && root.Window.window.visible
         eager: root.expanded
     }
+
+    KQuickControlsAddons.Clipboard { id: clipboard }
 
     Timer {
         id: forget

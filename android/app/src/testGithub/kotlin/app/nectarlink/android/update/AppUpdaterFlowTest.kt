@@ -18,6 +18,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
+import app.nectarlink.android.mirror.PhoneScreenShare
 import app.nectarlink.android.settings.CopiedSettings
 import app.nectarlink.android.settings.SettingsImport
 import org.junit.Assert.assertEquals
@@ -179,6 +180,18 @@ class AppUpdaterFlowTest {
     private fun notifications() = shadowOf(app.getSystemService(NotificationManager::class.java)).allNotifications
 
     private fun mayNotify() = shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+
+    @Test
+    fun anUpdateWaitsWhileAnotherDeviceSeesThisScreen() {
+        val context = RuntimeEnvironment.getApplication()
+        val seen = PhoneScreenShare.Question(1, "tablet", "Tab S9", canUse = true, maxSize = 1920, fps = 60, bitrate = 8_000_000)
+        PhoneScreenShare.started(context, seen)
+        try {
+            assertTrue(AndroidUpdateSystem(context).inUse())
+        } finally {
+            PhoneScreenShare.over(context, seen.ask)
+        }
+    }
 
     @Test
     fun `an update is found, downloaded, checked and installed`() = run {
@@ -633,6 +646,36 @@ class AppUpdaterFlowTest {
         // Two, and then the seven it has when it's the only place.
         assertEquals(9, githubApkAsked())
         assertEquals(3, system.second.size)
+    }
+
+    @Test
+    fun `a corrupt partial file retried patiently at GitHub starts over without re-asking the failing second place`() = run {
+        val update = found()
+        val updates = File(app.cacheDir, "updates").apply { mkdirs() }
+        File(updates, "nectarlink-${sha(apk).take(16)}.apk.part").writeBytes(ByteArray(300))
+        var tries = 0
+        apkAnswer = { from -> if (++tries <= 2) throw IOException("no route") else rest(apk, from) }
+        secondApk = { throw IOException("no route") }
+        tapUpdate(update)
+        handedOver()
+        assertEquals(3, system.second.size)
+        assertEquals(listOf(300L, 300L, 300L, 0L), system.asked.filter { it.first.endsWith(".apk") && !it.first.startsWith(SECOND) }.map { it.second })
+        assertTrue(system.installed.single().contentEquals(apk))
+    }
+
+    @Test
+    fun `corrupt bytes from the patient GitHub fallback report Damaged rather than Offline`() = run {
+        val update = found()
+        val updates = File(app.cacheDir, "updates").apply { mkdirs() }
+        File(updates, "nectarlink-${sha(apk).take(16)}.apk.part").writeBytes(ByteArray(300))
+        var tries = 0
+        apkAnswer = { from -> if (++tries <= 2) throw IOException("no route") else rest(ByteArray(1000), from) }
+        secondApk = { throw IOException("no route") }
+        tapUpdate(update)
+        assertEquals(AppUpdater.Reason.Damaged, await<AppUpdater.State.Failed>().reason)
+        assertEquals(3, system.second.size)
+        assertTrue(system.installed.isEmpty())
+        assertTrue(updates.listFiles().orEmpty().isEmpty())
     }
 
     @Test

@@ -11,6 +11,7 @@ use nectarlink_desktop_logic::held_input::mac_repeats;
 use super::*;
 use crate::mac_input::{
     FIELD_KEYBOARD_AUTOREPEAT, LET_GO_SHOWS_AFTER, MacKey, held_flags, media_key, mouse_flags, resolve_held,
+    with_own_flags,
 };
 
 #[allow(unsafe_code)]
@@ -90,7 +91,7 @@ fn post(key: MacKey, goes_down: bool, repeat: bool) -> bool {
         // Its own flag is among those held while it's down.
         MacKey::Modifier { code, .. } => (code, 0),
     };
-    let flags = own | flags_held();
+    let flags = with_own_flags(code, own | flags_held());
     with_event_source(|source| {
         // SAFETY: `source` is null or a live CGEventSourceRef; the event is null-checked
         // and released.

@@ -21,7 +21,7 @@ NectarLink lets you control your PC from your phone and control your phone from 
 
 ### 1. Controlling Your PC from Your Phone
 
-Tap **Control PC** on the Android Home screen. The first time you open it, click **Allow** on the prompt shown on your PC (or turn on **Remote mouse, keyboard and Deck** in PC **Settings › Control**). The prompt closes after a minute; if you missed it, close **Control PC** on the phone and open it again, and it comes back within a minute. The pages are at the top of the phone screen: **Touchpad**, **Air mouse**, **Slides** and **Screen**, and [any you add](#making-control-pc-your-own). The keyboard, voice typing and **Gamepad** open from there too:
+Tap **Control PC** on the Android Home screen. The first time you open it, click **Allow** on the prompt shown on your PC (or turn on **Remote mouse, keyboard and Deck** in PC **Settings › Control**). The prompt closes after a minute; if you missed it, close **Control PC** on the phone and open it again, and it comes back within a minute. If it doesn't, close and open it once more. The pages are at the top of the phone screen: **Touchpad**, **Air mouse**, **Slides** and **Screen**, and [any you add](#making-control-pc-your-own). The keyboard, voice typing and **Gamepad** open from there too:
 
 #### Touchpad Mode
 
@@ -133,7 +133,7 @@ With `Assist` running on the phone (including with **Assist only while a PC uses
 
 #### Your PC's mouse on the phone, over the screen edge (Windows)
 
-With the phone on a stand beside your monitor, on Windows, the PC's mouse can go over the edge of the screen onto it, like a second screen, with a pointer of the phone's own.
+With the phone on a stand beside your monitor, on Windows (or [a Mac](#from-a-mac)), the PC's mouse can go over the edge of the screen onto it, like a second screen, with a pointer of the phone's own.
 
 1. Turn on Elevated on the phone (Settings › Power and permissions on the phone).
 2. On the PC, open **Settings › Control** and click **Arrange…** next to **Beside this PC** on the phone's card. **Around your monitors** shows your monitors as they're arranged: drag the phone to the edge it sits at ([more about that page](#around-your-monitors)). The edge lights up for a moment.
@@ -151,7 +151,7 @@ With the phone on a stand beside your monitor, on Windows, the PC's mouse can go
 - Unplug that monitor and its device waits. It comes back when the monitor does, and never moves to another edge by itself. A monitor plugged into another port can count as a new one: then put the device there again.
 - A phone or PC you had beside this PC before 0.1.8 stays at the outermost monitor on that side.
 
-**At the top edge** the PC keeps what's up there. Over a maximized window, or anything else that reaches the top, the mouse goes over only when you keep pushing for about 0.3 s (or your **Edge delay**, if that's longer), so throwing it up to a browser tab, a menu or the title bar leaves it on the PC. The ends of the edge, where a window's buttons are, never cross. Where a taskbar hides at the top, it takes about 0.7 s, so the taskbar comes out first. After a click or a drag up there, move away from the edge before you push. The bottom edge works the same: over the taskbar the mouse goes over only when you keep pushing. In a remote desktop session or a virtual machine, Windows may not say how hard you push against the edge: there the mouse stays on the PC over a maximized window. Cross over the desktop, or use the **Mouse to the phone and back** shortcut.
+**At the top edge** the PC keeps what's up there. Over a maximized window, or anything else that reaches the top, the mouse goes over only when you keep pushing for about 0.3 s (or your **Edge delay**, if that's longer; **Instant** goes straight over), so throwing it up to a browser tab, a menu or the title bar leaves it on the PC. The ends of the edge, where a window's buttons are, never cross. Where a taskbar hides at the top, it takes about 0.7 s, so the taskbar comes out first. After a click or a drag up there, move away from the edge before you push. The bottom edge works the same: over the taskbar the mouse goes over only when you keep pushing, or at once with **Instant**. In a remote desktop session or a virtual machine, Windows may not say how hard you push against the edge: there the mouse stays on the PC over a maximized window. Cross over the desktop, or use the **Mouse to the phone and back** shortcut.
 
 With **Ask before sharing my screen** on for this PC on the phone (as it is for a PC paired since 0.1.8, until you tap **Always allow this PC**), the mouse goes over only while the phone's screen is mirrored; otherwise a notification on the PC says so.
 
@@ -175,16 +175,27 @@ While a mouse button is held, or the move comes from a pen or touch screen, the 
 
 The same works between two paired PCs, with no phone needed: your mouse goes over the edge of the screen onto the other PC, and the keyboard types there.
 
-1. On the PC whose mouse and keyboard you'll use (Windows), open **Settings › Control**, click **Arrange…** on the other PC's card and drag it to the edge it sits at.
+1. On the PC whose mouse and keyboard you'll use (Windows, or [a Mac](#from-a-mac)), open **Settings › Control**, click **Arrange…** on the other PC's card and drag it to the edge it sits at.
 2. Push the mouse past that edge. The first time, the other PC asks whether to allow it; you can also turn on **Remote mouse, keyboard and Deck** (**Remote mouse and keyboard** on a Mac) for this PC in its **Settings › Control**.
 3. The mouse moves, clicks, drags and scrolls on the other PC. Shift+arrows, Ctrl+C and other shortcuts, Alt+F4 and the function keys work, and the Windows key on its own opens Start there. A mouse's back button is Alt+Left.
-4. Move the mouse back past the other PC's edge facing this one to return, or press **Ctrl+Alt+Esc**.
+4. Move the mouse back past the other PC's edge facing this one to return, or press **Ctrl+Alt+Esc** (**Control+Option+Esc** on a Mac).
 
 **You type in the other PC's keyboard language.** Its own layout says what each key types, so accents, AltGr and input methods (Chinese, Japanese, Korean) work as they do there. To switch the language, press what that PC uses for it (Alt+Shift, Ctrl+Shift or Win+Space), or click it in its taskbar. Caps Lock follows the keyboard you type on, and goes back to how it was on that PC when the mouse leaves. The number pad types digits when Num Lock is on there. Shortcuts go by their letter. This needs NectarLink 0.1.8 or later on both PCs, and a PC on Windows or Linux at the other end. A Mac, or an older NectarLink, gets the text your keys type with this PC's layout instead.
 
 With several monitors on the other PC, the mouse reaches all of them. It comes in on the outermost monitor at that height and goes from one to the next as they're arranged in that PC's display settings, about as fast on each whatever its scaling. It comes back only where no other monitor is further out at that height. Plug in, remove or rearrange a monitor meanwhile, and the mouse goes on from the nearest one. Only the other PC needs NectarLink 0.1.8 or later for this. On Linux it needs X11: in Steam's Game Mode, and on GNOME and KDE Plasma with Wayland, the mouse stays on the main screen. To other Wayland desktops it [doesn't go over](known-limitations.md#on-linux).
 
 The other PC can be on Windows, Linux or a Mac. On a Mac, allow NectarLink to use the mouse and keyboard the first time (NectarLink notifies you with a button to open the right settings, or click **Allow…** under **Settings › Control**; [where it is on your macOS](#allow-it-on-a-mac)). Both PCs can send their mouse to each other, but only one mouse is on a PC at a time: while another PC's mouse is there, a second one stays where it is and NectarLink says why (both need NectarLink 0.1.8 or later for that). This PC's cursor is out of sight while the mouse is over there, as with a phone. Keys are sent as they're pressed, not held, so it's for working across two PCs rather than for games.
+
+<a id="from-a-mac"></a>**From a Mac.** A Mac's mouse and keyboard can go over to a Windows or Linux PC, another Mac or a phone the same way. This is new and not tried on many Macs yet.
+
+- macOS has to [let NectarLink use the mouse and keyboard](#allow-it-on-a-mac). **Around your monitors** shows a button for it.
+- Command is Ctrl there, Control is the Windows key and Option is Alt, so Command+C copies on a PC too. Command+Tab goes through the PC's windows as Alt+Tab does there: keep Command down and press Tab again to go on (with Shift to go back), and let go to pick one. Control+Tab is Task View, and Control on its own opens Start. On another Mac each key is itself. On a phone, Option types its characters as on the Mac. An accent you type as a key of its own (Option+E, then E) doesn't reach the letter on a phone, a Mac or an older NectarLink.
+- **Control+Option+Esc** brings the mouse back from anywhere. The Mac also takes its mouse and keyboard back by itself if NectarLink hangs or closes, the connection drops, the permission is taken away, the display it left from is unplugged, or the Mac locks or sleeps.
+- The Mac's cursor stays at the edge while the mouse is away. Gestures with three or more fingers still work on the Mac.
+- While a password field is active on the Mac, macOS gives the keys to nobody else, **Control+Option+Esc** included. So the mouse stays on the Mac then, or comes back to it, and a notification says why when you push it against the edge. **Secure Keyboard Entry** in Terminal does the same for as long as it's on.
+- The menu bar and the Dock get their push first, as the taskbar does on Windows.
+- If the mouse stands still on a Windows PC, the window in front there may belong to a program that [runs as administrator](#administrator-windows).
+- macOS doesn't recognise NectarLink after an update yet, so you may have to allow it again each time.
 
 <a id="allow-it-on-a-mac"></a>**Where a Mac allows it.** Apple renamed this permission twice. It's in **System Settings › Privacy & Security**:
 
@@ -210,7 +221,7 @@ If you allowed NectarLink before you updated macOS, it stays allowed.
 
 #### The phone as a touchpad and keyboard for a tablet
 
-A paired tablet (or another phone) with Elevated shows **Control** on its card on the phone's Home: the touchpad moves a pointer on the tablet, clicks and scrolls, and the keyboard types there. The tablet asks the first time; **Let it control this device** on the phone's page in its **Settings › Your devices** turns it off again. On NectarLink's own screens there it moves the pointer but doesn't click or type, and its click doesn't answer NectarLink's questions.
+A paired tablet (or another phone) with Elevated shows **Touchpad** on its card on the phone's Home. The page moves a pointer on the tablet, clicks and scrolls, and its **Keyboard** button types there. It sends no picture and doesn't ask each time: it's for a tablet you're looking at. The tablet asks the first time; **Let it control this device** on the phone's page in its **Settings › Your devices** turns it off again. On NectarLink's own screens there it moves the pointer but doesn't click or type, and its click doesn't answer NectarLink's questions.
 
 The pointer crosses the tablet's screen about as fast as it crosses a PC's. Both speed settings count: **Touchpad speed** on the phone, and the tablet's own pointer speed in its Android settings.
 
@@ -275,7 +286,7 @@ The **Phone controls** section on your PC's Home screen lets you check and toggl
 Put your phone on a stand or charger and tap **Desk clock** under **Control** on Home. It opens with the PC asleep or off too, as a bedside clock.
 
 - **At rest** it shows only the time, as big as the screen allows, the date, one line with the phone's battery and the PC, and what the PC plays. Nothing to press, unless you keep a [to-do list](#to-do-list) there. The time follows your phone's 12 or 24 hour setting.
-- **Swipe between pages** when your PC is connected: the clock is the first page, followed by **Deck** and **Remote** (Touchpad, Air mouse, and Presentation), with small page dots along the top edge and day or night brightness carried across them. **Back** from any page returns to the clock. Full-screen flows that lock orientation or own the display (**Screen** mirror and **Gamepad**) still open over the clock and return to it on Back.
+- **Swipe between pages** when your PC is connected: the clock is the first page, followed by **Deck** and **Remote** (Touchpad, Air mouse, and Slides), with small page dots along the top edge and day or night brightness carried across them. **Back** from any page returns to the clock. Full-screen flows that lock orientation or own the display (**Screen** mirror and **Gamepad**) still open over the clock and return to it on Back.
 - **Tap anywhere** on the clock to bring up one tray from the bottom: the song with its controls and the PC's volume, then **Remote**, **Deck** (both jump straight to that page) and **Lock PC** or **Unlock PC**, then **Night**, **Tasks**, **Customize** and **Exit**. It slips away 6 seconds after your last touch. In landscape the song and its controls are on the left and the actions on the right. With the PC asleep, the tray offers **Wake** instead of the player.
 - **Lock PC / Unlock PC** follows whether the PC is locked: **Lock PC** while it's unlocked (held until it fills so a stray tap on a bedside clock can't lock your PC; a tap just says **Hold to lock**, and TalkBack locks at once), **Unlock PC** while it's locked when unlocking with this phone is set up and turned on (using the same checks and fingerprint prompt as Unlock PC in the app), and hidden when the PC is offline or doesn't support it.
 - **Night** takes the screen as dim as it goes, dims the time and hides seconds and album art. Turn it on from the tray, or leave **Dim in the dark** on (the default) to follow the light sensor.
@@ -374,9 +385,9 @@ If you use Android's `adb`, a page in the PC app runs one command at a time on t
 - **Run Deck shell commands** (`Settings › Control` on PC, default: **Off**): Allows the selected phone to trigger `Deck` tiles that execute custom shell commands on the PC. It guards against a wrong press; it doesn't limit a device that may use the mouse and keyboard.
 - **Phone controls** (`Settings › Control` on PC, default: **On**): Allows the PC to view and change the phone's volumes, ringer, DND, flashlight, brightness, Wi-Fi, and Bluetooth.
 - **Lock, sleep and wake PC** (`Settings › Lock, unlock and wake` on PC, default: **On**): Allows the selected phone to lock or sleep the PC and learn its MAC address for Wake-on-LAN.
-- **Beside this PC** (`Settings › Control` on PC, Windows, default: **Off**): **Arrange…** opens [Around your monitors](#around-your-monitors), where you drag each device to the edge of the monitor it sits at, for the mouse to go over that edge onto it.
+- **Beside this PC** (`Settings › Control` on PC, Windows and macOS, default: **Off**): **Arrange…** opens [Around your monitors](#around-your-monitors), where you drag each device to the edge of the monitor it sits at, for the mouse to go over that edge onto it.
 - **Where the mouse crosses** (on **Around your monitors**, default: **Whole edge**) and **Zone height** (`Settings › Control` on PC, on the device's card): Which part of the edge (**Whole edge**, **Top**, **Middle**, **Bottom**, or a part you drag) and how much of it (15% to 75%) sends the mouse over, saved per device. Along a top or bottom edge it's **Left**, **Middle** or **Right**, and **Zone width**. The corners of the screen never do. Changing the setting briefly highlights the zone on that edge.
-- **Edge delay** (`Settings › Control` on PC, on the card of the device beside it, default: **0.2 s**): How long you push against the edge before the mouse moves over, from **Instant** (0 s, requiring a deliberate move into the edge or brief push) up to **2.0 s**, saved per device. At the top and bottom edges, a little longer over a maximized window or the taskbar.
+- **Edge delay** (`Settings › Control` on PC, on the card of the device beside it, default: **0.2 s**): How long you push against the edge before the mouse moves over, from **Instant** (0 s, requiring a deliberate move into the edge or brief push) up to **2.0 s**, saved per device. At the top and bottom edges, a little longer over a maximized window or the taskbar, except with **Instant**. Where a taskbar hides, it's always about 0.7 s.
 - **Drag with left button to scroll** (`Settings › Control` on PC, on the card of the phone beside it, default: **Off**): While the mouse is on the phone's real screen, holding the left button and dragging injects a finger swipe so you can scroll lists and pages instead of mouse-dragging. Short clicks still click normally. Saved per phone.
 - **Hide the PC pointer while it's on the phone** (`Settings › Control` on PC, on the card of the device beside it, Windows, default: **On**): Keeps the PC's cursor out of sight while the mouse is on the phone or the other PC, until it comes back at the edge.
 - **Touchpad speed** (`Settings › Screen and control` on Android, default: `1.0x`): Adjusts pointer sensitivity from `0.5x` to `2.5x`.
@@ -393,8 +404,9 @@ If you use Android's `adb`, a page in the PC app runs one command at a time on t
 
 ## Limits
 
+- <a id="administrator-windows"></a>**Windows of programs that run as administrator**: While one is in front, Windows takes only the PC's own mouse and keyboard, and drops what a phone or another PC sends through NectarLink. A notification on the PC says so. Click another window with the PC's own mouse to go on, or start that program without administrator rights. Screenshot tools that cover the whole screen, such as Snipaste, do this too when they're set to run as administrator. The mouse of a PC or Mac still goes back over the edge, and **Ctrl+Alt+Esc** (**Control+Option+Esc** on a Mac) brings it back.
 - **Gamepad on macOS**: a Mac only lets an app add a game controller with permission Apple grants, so the Gamepad isn't there on a Mac yet. The phone doesn't rumble when a game asks the controller to.
 
-- **The mouse over the screen edge** starts from Windows only for now, and needs Elevated on the phone. On Android 14 and older, the phone's pointer still speeds up with fast moves, so it can take a little more push at the edge to come back.
+- **The mouse over the screen edge** starts from Windows or a Mac for now, not from Linux, and needs Elevated on the phone. On Android 14 and older, the phone's pointer still speeds up with fast moves, so it can take a little more push at the edge to come back.
 - **Wake-on-LAN Hardware Requirements**: Waking a sleeping or powered-off PC over the network requires Wake-on-LAN to be enabled in your PC's BIOS/UEFI and in your network adapter's Windows Device Manager properties (**Power Management › Allow this device to wake the computer**). Most desktop Ethernet adapters support waking from both sleep (`S3`) and shutdown (`S5`), whereas many laptop Wi-Fi cards only support waking from low-power standby (`S0ix`) or sleep, not full shutdown.
 - **Wi-Fi and Bluetooth Toggles on Android 10+**: Starting in Android 10, regular apps cannot toggle Wi-Fi or Bluetooth directly. Those two toggles on PC Home require the `Elevated` power level on your phone.

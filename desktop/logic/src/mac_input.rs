@@ -60,6 +60,9 @@ pub const FLAG_SHIFT: u64 = 1 << 17; // kCGEventFlagMaskShift
 pub const FLAG_CONTROL: u64 = 1 << 18; // kCGEventFlagMaskControl
 pub const FLAG_ALTERNATE: u64 = 1 << 19; // kCGEventFlagMaskAlternate (Option)
 pub const FLAG_COMMAND: u64 = 1 << 20; // kCGEventFlagMaskCommand
+// What macOS marks some keys with, whether or not anything is held.
+pub const FLAG_NUMERIC_PAD: u64 = 1 << 21; // kCGEventFlagMaskNumericPad
+pub const FLAG_FN: u64 = 1 << 23; // kCGEventFlagMaskSecondaryFn
 
 // ---- Carbon virtual keycodes (<Carbon/HIToolbox/Events.h>) ----
 
@@ -583,6 +586,24 @@ fn flag_of(code: u16) -> Option<u64> {
     })
 }
 
+/// `flags` for the key `code`, with those a keyboard's own event for it always has. Without
+/// them macOS takes Control with an arrow for no shortcut of its own (Mission Control, the
+/// next space). A key without a modifier does without: macOS would keep them for every click
+/// after it, and letting go of the modifier is what ends them.
+pub fn with_own_flags(code: u16, flags: u64) -> u64 {
+    if flags == 0 { 0 } else { flags | own_flags(code) }
+}
+
+fn own_flags(code: u16) -> u64 {
+    match code {
+        VK_LEFT_ARROW | VK_RIGHT_ARROW | VK_DOWN_ARROW | VK_UP_ARROW => FLAG_FN | FLAG_NUMERIC_PAD,
+        VK_HOME | VK_END | VK_PAGE_UP | VK_PAGE_DOWN | VK_FORWARD_DELETE => FLAG_FN,
+        VK_F1 | VK_F2 | VK_F3 | VK_F4 | VK_F5 | VK_F6 | VK_F7 | VK_F8 | VK_F9 | VK_F10 | VK_F11 | VK_F12
+        | VK_F13 => FLAG_FN,
+        _ => 0,
+    }
+}
+
 /// One event of a keyboard: a key code, whether it goes down, and the flags it has.
 pub type Stroke = (u16, bool, u64);
 
@@ -602,7 +623,8 @@ pub fn tap_strokes(code: u16, flags: u64, held: u64) -> Vec<Stroke> {
         now |= flag;
         strokes.push((modifier, true, now));
     }
-    strokes.extend([(code, true, flags | held), (code, false, flags | held)]);
+    let with_key = with_own_flags(code, flags | held);
+    strokes.extend([(code, true, with_key), (code, false, with_key)]);
     for &(modifier, flag) in pressed.iter().rev() {
         now &= !flag;
         strokes.push((modifier, false, now));
@@ -618,7 +640,8 @@ pub const LET_GO_SHOWS_AFTER: Duration = Duration::from_millis(200);
 /// ago). macOS reads the modifiers off every event, so that one would be down again.
 pub fn mouse_flags(made: u64, held: u64, let_go: Option<(u64, Duration)>) -> u64 {
     let gone = let_go.filter(|(_, ago)| *ago < LET_GO_SHOWS_AFTER).map_or(0, |(flags, _)| flags);
-    (made & !gone) | held
+    // Those of a key such as an arrow ([`with_own_flags`]) are never a click's.
+    (made & !gone & !(FLAG_FN | FLAG_NUMERIC_PAD)) | held
 }
 
 /// The flags of the modifiers among `keys`.
@@ -1327,6 +1350,26 @@ mod tests {
             let key = resolve_held(name, &KeyLayout::us()).unwrap();
             assert_eq!(MacKey::of_code(key.code()), Some(key), "{name}");
         }
+    }
+
+    #[test]
+    fn an_arrow_has_the_flags_of_a_keyboards() {
+        let arrow = FLAG_FN | FLAG_NUMERIC_PAD;
+        assert_eq!(
+            tap_strokes(VK_UP_ARROW, FLAG_CONTROL, 0),
+            [
+                (VK_CONTROL, true, FLAG_CONTROL),
+                (VK_UP_ARROW, true, FLAG_CONTROL | arrow),
+                (VK_UP_ARROW, false, FLAG_CONTROL | arrow),
+                (VK_CONTROL, false, 0),
+            ]
+        );
+        assert_eq!(with_own_flags(VK_HOME, FLAG_SHIFT), FLAG_SHIFT | FLAG_FN);
+        assert_eq!(with_own_flags(VK_F3, FLAG_CONTROL), FLAG_CONTROL | FLAG_FN);
+        assert_eq!(with_own_flags(VK_ANSI_A, FLAG_CONTROL), FLAG_CONTROL);
+        // Nothing would end them after a key on its own, and no click has them.
+        assert_eq!(tap_strokes(VK_UP_ARROW, 0, 0), [(VK_UP_ARROW, true, 0), (VK_UP_ARROW, false, 0)]);
+        assert_eq!(mouse_flags(arrow | FLAG_CONTROL, FLAG_CONTROL, None), FLAG_CONTROL);
     }
 
     #[test]

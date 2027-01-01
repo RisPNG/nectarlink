@@ -17,7 +17,10 @@ Item {
     required property var device
 
     readonly property int level: Widget.level(device)
-    readonly property bool dropping: area.containsDrag || widget.dropTarget === device.id
+    readonly property bool dropping: (area.containsDrag && area.target === device.id) || widget.dropTarget === device.id
+    // Whether the pointer is on it, and whether the keyboard is on a button of it.
+    readonly property alias pointed: pointer.hovered
+    readonly property bool reached: ring.visualFocus || clipboard.visualFocus || files.visualFocus
     readonly property string note: widget.notes[device.id] || ""
 
     implicitWidth: Kirigami.Units.gridUnit * 16
@@ -26,6 +29,8 @@ Item {
     Accessible.role: Accessible.Grouping
     Accessible.name: device.name
     Accessible.description: widget.describe(device)
+
+    HoverHandler { id: pointer }
 
     // How Plasma shows what's under the pointer.
     PlasmaExtras.Highlight {
@@ -66,6 +71,7 @@ Item {
                 }
                 PlasmaComponents.Label {
                     Layout.fillWidth: true
+                    visible: text !== ""
                     text: item.dropping ? i18nc("@info while files are dragged over a device", "Drop to send here")
                         : item.note !== "" ? item.note : item.widget.connection(item.device)
                     textFormat: Text.PlainText
@@ -91,6 +97,7 @@ Item {
             visible: Plasmoid.configuration.showRing || Plasmoid.configuration.showClipboard || Plasmoid.configuration.showFiles
 
             PlasmaComponents.ToolButton {
+                id: ring
                 visible: Plasmoid.configuration.showRing
                 enabled: item.device.online
                 icon.name: item.device.ringing ? "notifications-disabled-symbolic" : "notifications-symbolic"
@@ -99,6 +106,7 @@ Item {
                 onClicked: item.widget.press(item.device.ringing ? "stop_ring" : "ring", item.device)
             }
             PlasmaComponents.ToolButton {
+                id: clipboard
                 visible: Plasmoid.configuration.showClipboard
                 enabled: item.device.online
                 icon.name: "edit-copy-symbolic"
@@ -107,6 +115,7 @@ Item {
                 onClicked: item.widget.press("send_clipboard", item.device)
             }
             PlasmaComponents.ToolButton {
+                id: files
                 visible: Plasmoid.configuration.showFiles
                 icon.name: "document-send-symbolic"
                 text: i18nc("@action:button", "Send files…")
@@ -118,15 +127,20 @@ Item {
 
     DropArea {
         id: area
+        // The device the files came over: this row can become another's meanwhile.
+        property string target: ""
         anchors.fill: parent
         onEntered: drag => {
             drag.accepted = drag.hasUrls
+            target = item.device.id
             if (drag.hasUrls)
                 item.widget.dragEntered()
         }
         onExited: item.widget.dragLeft(false)
         onDropped: drop => {
-            item.widget.sendFiles(item.device, drop.urls)
+            const device = Widget.withId(item.widget.devices, target)
+            if (device)
+                item.widget.sendFiles(device, drop.urls)
             item.widget.dragLeft(true)
             drop.accept(Qt.CopyAction)
         }

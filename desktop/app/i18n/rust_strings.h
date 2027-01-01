@@ -532,6 +532,7 @@ static const char *const nectarlink_rust_strings[] = {
     QT_TRANSLATE_NOOP("Doctor", "Needs the desktop portal (xdg-desktop-portal) or access to /dev/uinput."), // desktop/app/src/linux/doctor.rs
     QT_TRANSLATE_NOOP("Doctor", "No answer. The connection may have just dropped."), // desktop/app/src/doctor.rs
     QT_TRANSLATE_NOOP("Doctor", "No phone is connected"), // desktop/app/src/doctor.rs
+    QT_TRANSLATE_NOOP("Doctor", "No phone on a cable right now. If one is plugged in, turn on USB debugging on it, or try another cable."), // desktop/app/src/doctor.rs
     QT_TRANSLATE_NOOP("Doctor", "Normal while it's away. If it's here, this is slower than it needs to be: put both on the same Wi-Fi, not a guest network, and turn off any VPN."), // desktop/app/src/doctor.rs
     QT_TRANSLATE_NOOP("Doctor", "Not connected right now."), // desktop/app/src/doctor.rs
     QT_TRANSLATE_NOOP("Doctor", "Not reconnecting to %1"), // desktop/app/src/doctor.rs
@@ -570,6 +571,7 @@ static const char *const nectarlink_rust_strings[] = {
     QT_TRANSLATE_NOOP("Doctor", "The firewall is off for this network"), // desktop/app/src/doctor.rs
     QT_TRANSLATE_NOOP("Doctor", "The firewall lets LocalSend devices send to this PC"), // desktop/app/src/linux/doctor.rs
     QT_TRANSLATE_NOOP("Doctor", "The firewall lets your phone connect"), // desktop/app/src/doctor.rs
+    QT_TRANSLATE_NOOP("Doctor", "The phone on the USB cable isn't ready yet"), // desktop/app/src/doctor.rs
     QT_TRANSLATE_NOOP("Doctor", "The router keeps %1 and this PC apart"), // desktop/app/src/doctor.rs
     QT_TRANSLATE_NOOP("Doctor", "The speed test broke off. Try again."), // desktop/app/src/doctor.rs
     QT_TRANSLATE_NOOP("Doctor", "The test couldn't run. Try again."), // desktop/app/src/doctor.rs
@@ -579,6 +581,7 @@ static const char *const nectarlink_rust_strings[] = {
     QT_TRANSLATE_NOOP("Doctor", "This PC was removed on %1"), // desktop/app/src/doctor.rs
     QT_TRANSLATE_NOOP("Doctor", "This network"), // desktop/app/src/doctor.rs
     QT_TRANSLATE_NOOP("Doctor", "Turn it on in Settings › Connection, then restart NectarLink."), // desktop/app/src/doctor.rs
+    QT_TRANSLATE_NOOP("Doctor", "Unlock it and tap Allow when it asks about USB debugging. If it doesn't ask, unplug it and plug it in again."), // desktop/app/src/doctor.rs
     QT_TRANSLATE_NOOP("Doctor", "Update NectarLink on both. Until then, turn on Connect over mobile data on both, or use a USB cable."), // desktop/app/src/doctor.rs
     QT_TRANSLATE_NOOP("Doctor", "Use USB debugging is off"), // desktop/app/src/doctor.rs
     QT_TRANSLATE_NOOP("Doctor", "While away"), // desktop/app/src/doctor.rs
@@ -1010,6 +1013,9 @@ static const char *const nectarlink_rust_strings[] = {
     QT_TRANSLATE_NOOP("PhoneInstall", "The phone is out of space"), // desktop/app/src/bridge/phone_install.rs
     QT_TRANSLATE_NOOP("PhoneInstall", "The phone stopped answering"), // desktop/app/src/bridge/phone_install.rs
     QT_TRANSLATE_NOOP("PhoneInstall", "This phone's Android is too old"), // desktop/app/src/bridge/phone_install.rs
+    QT_TRANSLATE_NOOP("PhoneInstallPane", "%1 isn't answering. Unplug it and plug it back in."), // desktop/app/src/doctor.rs
+    QT_TRANSLATE_NOOP("PhoneInstallPane", "Linux needs Android's USB rules to reach %1. Install your distribution's android-udev-rules package (on Debian and Ubuntu: android-sdk-platform-tools-common), then plug the phone in again."), // desktop/app/src/doctor.rs
+    QT_TRANSLATE_NOOP("PhoneInstallPane", "Windows sees the phone but has no driver for its USB debugging. Install your phone maker's USB driver, then plug the phone in again."), // desktop/app/src/doctor.rs
     QT_TRANSLATE_NOOP("PhoneMic", "Tap Start on %1 to use its microphone."), // desktop/app/src/phone_mic.rs
     QT_TRANSLATE_NOOP("PhoneMic", "The microphone is turned off for this PC on %1."), // desktop/app/src/phone_mic.rs
     QT_TRANSLATE_NOOP("PhoneMic", "Update NectarLink on %1 to use its microphone."), // desktop/app/src/phone_mic.rs
@@ -1104,11 +1110,13 @@ static const char *const nectarlink_rust_strings[] = {
     QT_TRANSLATE_NOOP("Recordings", "Open"), // desktop/app/src/recordings/mod.rs
     QT_TRANSLATE_NOOP("Recordings", "Recording from %1 saved"), // desktop/app/src/recordings/mod.rs
     QT_TRANSLATE_NOOP("Recordings", "Show in folder"), // desktop/app/src/recordings/mod.rs
+    QT_TRANSLATE_NOOP("Remote", "Another device can't control this window"), // desktop/app/src/win/hidden_admin.rs
     QT_TRANSLATE_NOOP("Remote", "Another device tried to use this Mac's mouse or keyboard. In System Settings › Privacy & Security › System & App Protection Override, add NectarLink with + and choose Override System Protections."), // desktop/app/src/remote.rs
     QT_TRANSLATE_NOOP("Remote", "Another device tried to use this Mac's mouse or keyboard. Turn on NectarLink in System Settings › Privacy & Security › Accessibility."), // desktop/app/src/remote.rs
     QT_TRANSLATE_NOOP("Remote", "Another device tried to use this Mac's mouse or keyboard. Turn on NectarLink in System Settings › Privacy & Security › Device Control and Data Access."), // desktop/app/src/remote.rs
     QT_TRANSLATE_NOOP("Remote", "Let NectarLink use this Mac's mouse and keyboard"), // desktop/app/src/remote.rs
     QT_TRANSLATE_NOOP("Remote", "Open System Settings"), // desktop/app/src/remote.rs
+    QT_TRANSLATE_NOOP("Remote", "The program in front runs as administrator, so Windows only takes this PC's own mouse and keyboard there."), // desktop/app/src/win/hidden_admin.rs
     QT_TRANSLATE_NOOP("ReportRequests", "%1 asks for this PC's log"), // desktop/app/src/report_requests.rs
     QT_TRANSLATE_NOOP("ReportRequests", "Check the connection, then send it again from Your reports."), // desktop/app/src/report_requests.rs
     QT_TRANSLATE_NOOP("ReportRequests", "Don't share"), // desktop/app/src/report_requests.rs
@@ -1232,6 +1240,7 @@ static const char *const nectarlink_rust_strings[] = {
     QT_TRANSLATE_NOOP("Setup", "Updates here will ask for your permission each time."), // desktop/app/src/bridge/setup.rs
     QT_TRANSLATE_NOOP("Setup", "Waiting for permission"), // desktop/app/src/bridge/setup.rs
     QT_TRANSLATE_NOOP("Shortcuts", "%1 shows this PC's screen now, so the mouse can't go over to it."), // desktop/app/src/beside_shortcuts.rs
+    QT_TRANSLATE_NOOP("Shortcuts", "A password field on this Mac has the keyboard. Leave it first, or turn off Secure Keyboard Entry in Terminal."), // desktop/app/src/beside_shortcuts.rs
     QT_TRANSLATE_NOOP("Shortcuts", "Another PC's mouse is on this PC. Bring it back first."), // desktop/app/src/beside_shortcuts.rs
     QT_TRANSLATE_NOOP("Shortcuts", "Another mouse is there right now. Bring that one back first."), // desktop/app/src/beside_shortcuts.rs
     QT_TRANSLATE_NOOP("Shortcuts", "Lock phone"), // desktop/app/src/linux/tray/portal_shortcuts.rs

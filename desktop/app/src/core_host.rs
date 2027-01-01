@@ -1034,6 +1034,9 @@ async fn run(data_dir: PathBuf, platform: Arc<dyn Platform>) {
     host.started.notify_waiters();
     if has_online_device() {
         notify_online_waiters();
+        // One that connected before the events were listened to: nobody else tells the mouse.
+        #[cfg(any(windows, target_os = "macos"))]
+        crate::pointer_out::look_again();
     }
 
     host.runtime.spawn(async {
@@ -1215,7 +1218,7 @@ const FOLLOWERS: &[Follower] = &[
 /// Told after the link changes.
 const LATE_FOLLOWERS: &[Follower] = &[
     ("agents", crate::agents::on_event),
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     ("pointer_out", crate::pointer_out::on_event),
     #[cfg(windows)]
     ("edge_drop", crate::platform::edge_drop::on_event),

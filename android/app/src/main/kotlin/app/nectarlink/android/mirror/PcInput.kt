@@ -87,6 +87,9 @@ internal object PcInput {
     @Volatile private var mouseButtons = 0
     @Volatile private var padButtons = 0
 
+    /** The device whose input was taken last: what Assist still has to play is its. */
+    @Volatile private var playsFor: String? = null
+
     /** NectarLink's screens in front on the phone's own display. */
     private val ownScreens = java.util.Collections.newSetFromMap(java.util.WeakHashMap<Activity, Boolean>())
 
@@ -168,6 +171,7 @@ internal object PcInput {
         } else if (touch?.action == TouchPhase.DOWN && verdict == Verdict.TAKE) {
             fingersDown[touch.pointer] = pcId
         }
+        if (verdict == Verdict.TAKE) playsFor = pcId
         // A button of a controller acts as it's let go.
         val letGo = isAtRest(input) && padHeldBy != null
         val pad = (input as? MirrorInputEvent.Gamepad)?.buttons?.toInt()
@@ -185,6 +189,14 @@ internal object PcInput {
     }
 
     /**
+     * Whether Assist may play [input] now. It plays a tap once the finger lifts and types a
+     * moment after the text came, and one of NectarLink's screens may have come up since.
+     */
+    fun mayPlay(input: MirrorInputEvent? = null): Boolean =
+        !ownScreenInFront() || playsFor?.let(PcAdbAccess::holds) == true ||
+            (input is MirrorInputEvent.Key && input.key in LEAVING_KEYS) || (input != null && isAtRest(input))
+
+    /**
      * Whether [input] from another phone's touchpad page goes to this one now: as for a PC's
      * mouse, no click, key or text on NectarLink's own screens. The pointer moves there, a held
      * button is let go, and its Home key leaves them.
@@ -199,6 +211,51 @@ internal object PcInput {
         if (harmless || !ownScreenInFront()) return true
         sayOwnScreen(context)
         return false
+    }
+
+    /** Whether [key] only leaves the screen in front. */
+    fun leaves(key: MirrorInputEvent.Key): Boolean = key.key in LEAVING_KEYS
+
+    /** Whether Assist may play a gesture now: [mayPlay], and a viewer's not on Android's [GuardedScreens]. */
+    fun mayPlayGesture(): Boolean =
+        mayPlay() && !(playsFor?.let(PhoneScreenShare::shownTo) == true && InputService.guardedInFront())
+
+    /**
+     * Whether [input] from [peerId], a phone or tablet that sees this phone's screen, goes to it
+     * now: only where the question said it can use the screen, whatever came on since. As for a PC
+     * without USB debugging access: never on NectarLink's own screens, and a question answered
+     * right after its tap isn't answered. Nor on Android's [GuardedScreens].
+     */
+    fun takesFromViewer(context: Context, peerId: String, input: MirrorInputEvent): Boolean {
+        val touch = input as? MirrorInputEvent.Touch
+        val asked = verdict(
+            input,
+            shared = PhoneScreenShare.usedBy(peerId),
+            pointer = false,
+            typing = false,
+            ownScreen = ownScreenInFront(),
+            fingerDown = touch != null && touch.pointer in fingersDown,
+        )
+        val guarded = asked == Verdict.TAKE && GuardedScreens.matters(input) && InputService.guardedInFront()
+        val verdict = if (guarded) Verdict.OWN_SCREEN else asked
+        if (touch?.action == TouchPhase.UP) {
+            fingersDown -= touch.pointer
+        } else if (touch?.action == TouchPhase.DOWN && verdict == Verdict.TAKE) {
+            fingersDown[touch.pointer] = peerId
+        }
+        if (verdict == Verdict.TAKE) {
+            playsFor = peerId
+            ViewerTouches.viewer()
+            if (presses(input)) noteTap(peerId, goesOn = touch?.action == TouchPhase.MOVE)
+        }
+        if (verdict == Verdict.OWN_SCREEN) sayHere(context)
+        return verdict == Verdict.TAKE
+    }
+
+    /** Nobody sees this phone's screen any more: no finger from there stays down. */
+    fun viewerGone() {
+        if (fingersDown.isNotEmpty()) liftFingers()
+        Elevated.viewerGone()
     }
 
     /** Another phone clicked or typed here with its touchpad page. */
@@ -240,6 +297,7 @@ internal object PcInput {
         if (!goesOn) keepWhileLocked()
         lastTapMs = SystemClock.elapsedRealtime()
         lastTapFrom = pcId
+        ViewerTouches.played()
     }
 
     /**
@@ -341,11 +399,16 @@ internal object PcInput {
 
     private fun ownScreenInFront(): Boolean = synchronized(ownScreens) { ownScreens.isNotEmpty() }
 
-    private fun sayOwnScreen(context: Context) {
+    private fun sayOwnScreen(context: Context) = say(context, R.string.pc_input_own_screen)
+
+    /** A viewer tried to tap or type where only someone here may. */
+    fun sayHere(context: Context) = say(context, R.string.phone_screen_tap_here)
+
+    private fun say(context: Context, text: Int) {
         val now = SystemClock.elapsedRealtime()
         if (lastToastMs != 0L && now - lastToastMs < TOAST_EVERY_MS) return
         lastToastMs = now
-        toast(context, R.string.pc_input_own_screen)
+        toast(context, text)
     }
 
     private fun toast(context: Context, text: Int) {
@@ -364,6 +427,8 @@ internal object PcInput {
             closeInAppWindow(activity)
             if (displayOf(activity) != Display.DEFAULT_DISPLAY) return
             synchronized(ownScreens) { ownScreens += activity }
+            // A finger that went down on another app doesn't come up on this screen.
+            if (!mayPlay()) InputService.dropUnfinished()
             controllingPcs().forEach { PcAdbAccess.refresh(activity, it) }
         }
 

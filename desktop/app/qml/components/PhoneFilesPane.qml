@@ -94,7 +94,10 @@ Item {
         return true
     }
     function syncRows() {
-        const next = parse(PhoneFiles.rows)
+        // One that comes twice shows once, as the list has it: a file that arrives while a
+        // long folder loads moves the last one of a part into the next.
+        const seen = {}
+        const next = parse(PhoneFiles.rows).filter(row => seen[row.path] !== true && (seen[row.path] = true))
         const sameFolder = listedFolder === PhoneFiles.folder
         const y = listArea.fileList.contentY
         const cursorPath = listArea.fileList.currentIndex >= 0 && listArea.fileList.currentIndex < rows.length
@@ -489,6 +492,9 @@ Item {
         clearSelection()
         cancelMove()
         if (editingPath) leavePath()
+        // What was being named, or picked to send, was for the device before.
+        nameSheet.close()
+        filesPickedFor = ""
         load()
     }
     onAvailableChanged: load()
@@ -540,7 +546,16 @@ Item {
         id: addFilesPicker
         title: qsTr("Send files to the phone")
         fileMode: FileDialog.OpenFiles
-        onAccepted: PhoneFiles.upload(pane.urlStrings(selectedFiles))
+        onAccepted: pane.sendPicked(selectedFiles)
+    }
+    // The device the picker was opened for: "" once another one shows.
+    property string filesPickedFor: ""
+    function chooseFiles() {
+        filesPickedFor = deviceId
+        addFilesPicker.open()
+    }
+    function sendPicked(files) {
+        if (filesPickedFor.length > 0) PhoneFiles.upload(urlStrings(files))
     }
 
     component PlaceRow: Item {
@@ -701,7 +716,6 @@ Item {
             folderPane: folderPane
             fileList: listArea.fileList
             menu: menu
-            addFilesPicker: addFilesPicker
         }
 
         // The phone went away: what's shown is the folder as it was.

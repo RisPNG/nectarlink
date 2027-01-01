@@ -7,6 +7,8 @@ use std::path::{Path, PathBuf};
 
 use nectarlink_core::{DeviceId, NodeEvent};
 
+#[cfg(windows)]
+use super::moving;
 use crate::{core_host, platform};
 
 mod deleting;
@@ -487,7 +489,7 @@ pub(crate) fn in_trash(entry: &nectarlink_core::StorageEntry) -> bool {
 }
 
 /// Whether a file of this name is in the phone's trash ([`in_trash`]).
-fn is_trash_name(name: &str) -> bool {
+pub(crate) fn is_trash_name(name: &str) -> bool {
     const PREFIX: &str = ".trashed-";
     name.get(..PREFIX.len()).is_some_and(|start| start.eq_ignore_ascii_case(PREFIX))
         && name[PREFIX.len()..].split_once('-').is_some_and(|(when, name)| {

@@ -454,9 +454,10 @@ Item {
     // with the default app upon arrival.
     DropArea {
         id: drop
+        objectName: "homeDrop"
         anchors.fill: parent
         // Not while Home is arranged: a file dropped then does nothing.
-        enabled: page.currentCanReceive && !page.editing
+        enabled: page.currentCanReceive && !page.editing && DeviceList.count > 0
         onEntered: (drag) => drag.accepted = drag.hasUrls
         onDropped: (drag) => {
             if (drag.hasUrls) {
@@ -551,6 +552,7 @@ Item {
                        && home.feature("files.send").state !== "locked"
                        && home.feature("files.send").state !== "unsupported")
             when: home.visible
+            restoreMode: Binding.RestoreNone
         }
 
         // Re-read capabilities whenever any matrix changes.
@@ -1069,6 +1071,7 @@ Item {
                        && pcHome.feature("pc.files").state !== "locked"
                        && pcHome.feature("pc.files").state !== "unsupported")
             when: pcHome.visible
+            restoreMode: Binding.RestoreNone
         }
 
         function feature(id) {

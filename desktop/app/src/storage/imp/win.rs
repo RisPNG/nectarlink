@@ -74,6 +74,7 @@ use windows::{
                 FILE_SHARE_MODE, FILE_SHARE_NONE, FILE_SHARE_READ, FILE_SHARE_WRITE, FILE_WRITE_ATTRIBUTES,
                 FILE_WRITE_DATA, FileDispositionInfo, FindClose, FindFirstFileW, GetFileInformationByHandle,
                 OPEN_EXISTING, ReadDirectoryChangesW, SetFileInformationByHandle, WIN32_FIND_DATAW,
+                WRITE_DAC,
             },
         },
     },
@@ -171,6 +172,9 @@ pub(super) struct ActiveRoot {
     taken_back: Mutex<HashSet<String>>,
     /// Folders nobody opened that File Explorer is deleting.
     unopened: Mutex<HashSet<String>>,
+    /// Hidden files and folders that left the phone from here since the app started. Put
+    /// back with the folder they're in, they go to the phone again ([`hidden_from_phone`]).
+    hidden_left: Mutex<HashSet<String>>,
     /// The phone was connected at the last sync: its folder is re-read
     /// only when it comes back, not on every sync.
     online: AtomicBool,
@@ -802,6 +806,7 @@ fn register_and_connect(device: DeviceId, name: &str, root_path: &Path, online: 
         deletes: Arc::default(),
         taken_back: Mutex::default(),
         unopened: Mutex::default(),
+        hidden_left: Mutex::default(),
         online: AtomicBool::new(online),
         silent: Arc::default(),
     });
@@ -869,6 +874,31 @@ fn local_path(root_path: &Path, rel: &str) -> PathBuf {
 #[cfg(windows)]
 fn stays_here(name: &str) -> bool {
     name.starts_with('.') || name.starts_with("~$")
+}
+
+/// Whether the file or folder at `rel` stays here by its name or that of a folder it's in.
+#[cfg(windows)]
+fn is_hidden(rel: &str) -> bool {
+    rel.split('/').any(stays_here)
+}
+
+/// The hidden files among `items` that the phone had, with the hidden folders they're in.
+/// One made on the PC never went to the phone, and isn't among them, nor is what was in the
+/// phone's trash.
+#[cfg(windows)]
+fn hidden_from_phone(items: &[Item]) -> HashSet<String> {
+    let mut found = HashSet::new();
+    for item in items {
+        let name = item.rel.rsplit('/').next().unwrap_or(&item.rel);
+        if !matches!(item.kind, Kind::File(Some(_))) || is_trash_name(name) {
+            continue;
+        }
+        let mut rel = item.rel.as_str();
+        while is_hidden(rel) && found.insert(rel.to_owned()) {
+            rel = parent_of(rel);
+        }
+    }
+    found
 }
 
 #[cfg(windows)]
@@ -952,8 +982,15 @@ fn is_explorer(image: &str) -> bool {
 #[cfg(windows)]
 fn told(_what: &str, _rel: &str) {
     #[cfg(test)]
-    println!("      [{_what}] {_rel}");
+    {
+        println!("      [{_what}] {_rel}");
+        lock(&TOLD).push((_what.to_owned(), _rel.to_owned()));
+    }
 }
+
+/// All that [`told`] was given.
+#[cfg(all(windows, test))]
+static TOLD: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
 
 #[cfg(windows)]
 fn make_op_info(
@@ -1391,6 +1428,7 @@ unsafe extern "system" fn on_fetch_data(
                 if buf.is_empty() {
                     break;
                 }
+                moving::FOLDER.moved();
                 let len = buf.len() as u64;
                 let completed = (current_offset + len).min(total_size);
                 // SAFETY: valid connection_key and transfer_key during active fetch.
@@ -1669,7 +1707,7 @@ async fn leave_phone_folder(
 
     let walk = path.clone();
     let made_plain = tokio::task::spawn_blocking(move || {
-        make_files_plain(&walk, is_dir).map_err(|e| {
+        make_files_plain(&walk, is_dir, to_recycle_bin).map_err(|e| {
             tracing::warn!(error = %e, "couldn't turn files leaving the phone's folder into plain files");
             STATUS_CLOUD_UNSUCCESSFUL
         })
@@ -1682,7 +1720,7 @@ async fn leave_phone_folder(
     // Windows may report what's dropped well after.
     note_own_delete(root, rel);
     let ready = tokio::task::spawn_blocking(move || {
-        if is_dir {
+        if is_dir && to_recycle_bin {
             drop_cloud_only(&path)?;
         }
         revert_tree(&path, is_dir)
@@ -1758,6 +1796,7 @@ impl Left {
         let Left { leaving, deleting, items, .. } = self;
         let (root, rel) = (leaving.root.clone(), leaving.rel.clone());
         lock(&root.known).forget(&rel);
+        lock(&root.hidden_left).extend(hidden_from_phone(&items));
         root.deletes.none_in(&rel).await;
         delete_left(node, root.device, &root.deletes, items).await;
         drop(leaving);
@@ -2001,20 +2040,35 @@ fn never_opened(path: &Path) -> bool {
 /// where a file's data is, those already turned become placeholders
 /// again and this fails. A folder never opened holds only what's on the
 /// phone and isn't looked into: listing it would fetch it from the phone.
+/// On the way to the Recycle Bin what's only on the phone is passed over.
+/// Anywhere else it makes this fail: it was all here when the move was
+/// allowed, and the phone would delete what the move leaves out.
 #[cfg(windows)]
-fn make_files_plain(path: &Path, is_dir: bool) -> std::io::Result<Vec<MadePlain>> {
-    fn walk(path: &Path, is_dir: bool, made_plain: &mut Vec<MadePlain>) -> std::io::Result<()> {
+fn make_files_plain(path: &Path, is_dir: bool, to_recycle_bin: bool) -> std::io::Result<Vec<MadePlain>> {
+    fn walk(
+        path: &Path,
+        is_dir: bool,
+        to_recycle_bin: bool,
+        made_plain: &mut Vec<MadePlain>,
+    ) -> std::io::Result<()> {
+        let only_on_phone = || {
+            if to_recycle_bin {
+                Ok(())
+            } else {
+                Err(std::io::Error::other("something in it is only on the phone now"))
+            }
+        };
         let state = placeholder_state(path).unwrap_or(CF_PLACEHOLDER_STATE_INVALID);
         if state == CF_PLACEHOLDER_STATE_INVALID {
             return Err(std::io::Error::other("Windows can't say what's in a file or folder"));
         }
         if is_dir {
             if (state.0 & CF_PLACEHOLDER_STATE_PARTIAL.0) != 0 {
-                return Ok(());
+                return only_on_phone();
             }
             for child in std::fs::read_dir(path)? {
                 let child = child?;
-                walk(&child.path(), child.file_type()?.is_dir(), made_plain)?;
+                walk(&child.path(), child.file_type()?.is_dir(), to_recycle_bin, made_plain)?;
             }
             return Ok(());
         }
@@ -2029,12 +2083,13 @@ fn make_files_plain(path: &Path, is_dir: bool) -> std::io::Result<Vec<MadePlain>
                 }
                 Ok(())
             }
-            FileData::Here | FileData::OnPhone => Ok(()),
+            FileData::Here => Ok(()),
+            FileData::OnPhone => only_on_phone(),
             FileData::Unknown => Err(std::io::Error::other("Windows can't say where a file's data is")),
         }
     }
     let mut made_plain = Vec::new();
-    match walk(path, is_dir, &mut made_plain) {
+    match walk(path, is_dir, to_recycle_bin, &mut made_plain) {
         Ok(()) => Ok(made_plain),
         Err(e) => {
             restore_placeholders(&made_plain);
@@ -3439,8 +3494,9 @@ async fn upload_local_item(root: &Arc<ActiveRoot>, rel: &str, full_path: &Path) 
         // brings its files along, and Windows reports only the folder.
         if let Ok(children) = std::fs::read_dir(full_path) {
             for child in children.flatten() {
-                let name = child.file_name().to_string_lossy().into_owned();
-                if stays_here(&name) {
+                let child_rel = format!("{rel}/{}", child.file_name().to_string_lossy());
+                // Of what's hidden, only what the phone had before goes back to it.
+                if is_hidden(&child_rel) && !lock(&root.hidden_left).contains(&child_rel) {
                     continue;
                 }
                 let child_path = child.path();
@@ -3448,7 +3504,6 @@ async fn upload_local_item(root: &Arc<ActiveRoot>, rel: &str, full_path: &Path) 
                 if child_path.is_file() && needs_upload(&child_path) && being_written(&child_path) {
                     continue;
                 }
-                let child_rel = format!("{rel}/{name}");
                 if lock(&root.uploads).begin(&child_rel) {
                     send_begun_boxed(root, &child_rel).await;
                 }
@@ -3463,6 +3518,7 @@ async fn upload_local_item(root: &Arc<ActiveRoot>, rel: &str, full_path: &Path) 
     }
     // Never closed, so there's always a permit to wait for.
     let slot = root.upload_slots.acquire().await;
+    let _under_way = moving::FOLDER.begin();
     // The phone is asked for every file. One it has that nobody saw here, or
     // that was edited there since, never makes way for the one here.
     let base = match placeholder_version(full_path) {
@@ -3500,7 +3556,9 @@ async fn upload_local_item(root: &Arc<ActiveRoot>, rel: &str, full_path: &Path) 
     };
     // The phone looks again when it has it all. One from before 0.1.8 doesn't.
     let over: Vec<nectarlink_core::StorageVersion> = over.into_iter().map(Into::into).collect();
+    told("sending", rel);
     let result = node.storage_write_over(root.device, rel, full_path, over).await;
+    told("sent", rel);
     let done = match result {
         Ok(done) => done,
         // Saved again while it was read: that's what went wrong.
@@ -3528,6 +3586,8 @@ fn on_phone_now(
     before: FileStamp,
     version: Option<PhoneVersion>,
 ) -> Sent {
+    // The next one may take a moment to begin.
+    moving::FOLDER.moved();
     // Before it's marked: a program may put a new file in its place right after.
     match version {
         Some(version) => lock(&root.known).note(rel, version),
@@ -3576,6 +3636,7 @@ async fn keep_both(
         Ok(copy) => copy,
         Err(e) => return not_sent(root, &e),
     };
+    moving::FOLDER.moved();
     lock(&root.uncompared).remove(rel);
     // A placeholder shows the phone's version from now on. A plain file makes
     // way for one, which the reading below adds.
@@ -3745,22 +3806,38 @@ enum Marked {
 /// sent again and nothing takes it for a copy of the phone's.
 #[cfg(windows)]
 fn mark_sent(path: &Path, before: FileStamp, version: Option<PhoneVersion>) -> Marked {
-    let Ok(handle) = open_placeholder(path, false) else {
+    let placeholder = placeholder_state(path).is_some_and(is_placeholder);
+    let opened = if placeholder { open_unwritten(path) } else { open_placeholder(path, false).ok() };
+    let Some(handle) = opened else {
         return match file_stamp(path) {
             Some(now) if now != before => Marked::ChangedSince,
             _ => Marked::No,
         };
     };
-    let marked = mark_open_file_sent(handle, path, before, version);
+    let marked = mark_open_file_sent(handle, placeholder, before, version);
     // SAFETY: handle came from CreateFileW.
     let _ = unsafe { CloseHandle(handle) };
     marked
 }
 
+/// Opens a placeholder to mark it as sent, only while no program has it open to write to it. None
+/// can until this is closed, which is a moment later.
+///
+/// Every write is in the drive's journal once the program that wrote has closed the file. So a file
+/// opened like this and at the same place in the journal as before it was sent has no change that
+/// didn't go out, and gets none before it's marked. Only a write through a memory map can get into
+/// the journal a few seconds later.
+#[cfg(windows)]
+fn open_unwritten(path: &Path) -> Option<HANDLE> {
+    let access = FILE_READ_DATA.0 | FILE_WRITE_ATTRIBUTES.0 | WRITE_DAC.0;
+    open_file(path, access, FILE_SHARE_READ | FILE_SHARE_DELETE)
+}
+
+/// `placeholder`: whether it's one already, and then opened with [`open_unwritten`].
 #[cfg(windows)]
 fn mark_open_file_sent(
     handle: HANDLE,
-    path: &Path,
+    placeholder: bool,
     before: FileStamp,
     version: Option<PhoneVersion>,
 ) -> Marked {
@@ -3773,7 +3850,7 @@ fn mark_open_file_sent(
     // journal, so a save that lands in between counts as one.
     let mut usn = before.usn;
     let identity = identity_of(version);
-    if !placeholder_state(path).is_some_and(is_placeholder) {
+    if !placeholder {
         // SAFETY: handle is open with write access; identity and usn are valid for the call.
         let converted = unsafe {
             CfConvertToPlaceholder(
@@ -3802,12 +3879,19 @@ fn mark_open_file_sent(
             identity.len() as u32,
             None,
             CF_UPDATE_FLAG_MARK_IN_SYNC,
-            Some(&mut usn),
+            // For a file that was a placeholder before, Windows seems to refuse any number, and one
+            // edited in place went to the phone again every two seconds. Nobody can write to it
+            // now ([`open_unwritten`]), and it was at this place just before.
+            (!placeholder).then_some(std::ptr::from_mut(&mut usn)),
             None,
         )
     };
     match set {
         Ok(()) => Marked::Yes,
+        Err(error) if placeholder => {
+            tracing::debug!(%error, "Windows wouldn't mark a sent file as in sync");
+            Marked::No
+        }
         Err(_) if stamp_of(handle).is_some_and(|now| now.same_content(before) && now.usn == usn) => {
             Marked::No
         }
