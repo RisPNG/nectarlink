@@ -3,6 +3,8 @@
 
 use std::path::Path;
 
+use nectarlink_feed_signature::distribution::RELEASES;
+
 use crate::{download::*, feed::RELEASE_DOWNLOADS, offer::*, shared::*, version::Channel, *};
 
 /// A feed for 9.0.0 with every kind of file, as feed.rs leaves it.
@@ -25,7 +27,7 @@ fn feed9() -> feed::Feed {
         version: "9.0.0".into(),
         name: None,
         published: None,
-        notes: "https://github.com/thtbee/nectarlink/releases/tag/v9".into(),
+        notes: format!("{RELEASES}/tag/v9"),
         files: files
             .iter()
             .map(|(name, path)| feed::FeedFile {
@@ -78,12 +80,8 @@ const HELLO_SHA256: &str = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e7304
 
 #[test]
 fn notes_only_open_on_the_projects_page() {
-    for ok in [
-        "https://github.com/thtbee/nectarlink/releases/tag/v0.1.6",
-        "https://github.com/offhive/nectarlink/releases/tag/v0.1.9",
-    ] {
-        assert_eq!(notes_url(ok), ok);
-    }
+    let ok = format!("{RELEASES}/tag/v0.1.6");
+    assert_eq!(notes_url(&ok), ok);
     for bad in [
         "https://evil.example/thtbee/nectarlink",
         "https://github.com/thtbee/nectarlink.evil.example/x",
@@ -93,7 +91,7 @@ fn notes_only_open_on_the_projects_page() {
         "https://github.com/thtbee/nectarlink/releases\" onclick",
         "file:///C:/Windows/System32/calc.exe",
     ] {
-        assert_eq!(notes_url(bad), "https://github.com/offhive/nectarlink/releases", "{bad}");
+        assert_eq!(notes_url(bad), RELEASES, "{bad}");
     }
 }
 
@@ -114,15 +112,12 @@ fn a_feed_becomes_an_update_when_newer_with_a_file_for_this_install() {
     assert_eq!(x64.size, 47_240_305);
     assert_eq!(
         (x64.version.as_str(), x64.installer_url.as_str(), x64.sha256.as_str()),
-        ("9.0.0", "https://github.com/thtbee/nectarlink/releases/download/v9/setup", "a".repeat(64).as_str())
+        ("9.0.0", format!("{RELEASE_DOWNLOADS}v9/setup").as_str(), "a".repeat(64).as_str())
     );
     let arm64 = feed_update_for(&feed9(), "0.0.1", &["-arm64-setup.exe"]).unwrap();
     assert_eq!(
         (arm64.installer_name.as_str(), arm64.installer_url.as_str()),
-        (
-            "Nectarlink-9.0.0-arm64-setup.exe",
-            "https://github.com/thtbee/nectarlink/releases/download/v9/setup-arm64"
-        )
+        ("Nectarlink-9.0.0-arm64-setup.exe", format!("{RELEASE_DOWNLOADS}v9/setup-arm64").as_str())
     );
     assert!(feed_update_for(&feed9(), "9.0.0", &["-x64-setup.exe"]).is_none(), "not newer");
     assert!(feed_update_for(&feed9(), "0.0.1", &[".dmg"]).is_none(), "no file for this install");

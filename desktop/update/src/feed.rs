@@ -603,7 +603,7 @@ mod tests {
             version: version.into(),
             name: Some("Amber Clover".into()),
             published: None,
-            notes: "https://github.com/thtbee/nectarlink/releases/tag/v1".into(),
+            notes: format!("{PROJECT}releases/tag/v1"),
             files: vec![FeedFile {
                 version: None,
                 notes: None,
@@ -668,22 +668,24 @@ mod tests {
         f.notes = "https://evil.example/notes".into();
         let checked = validated(f, Channel::Nightly, false).unwrap();
         assert_eq!(checked.files.len(), 1);
-        assert_eq!(checked.notes, "https://github.com/offhive/nectarlink/releases");
+        assert_eq!(checked.notes, RELEASES);
     }
 
     #[test]
     fn a_feed_names_only_this_projects_releases() {
         assert!(is_release_download(&format!("{RELEASE_DOWNLOADS}v0.1.9/x-x64-setup.exe")));
-        for owner in ["thtbee", "offhive"] {
-            let project = format!("https://github.com/{owner}/nectarlink");
-            assert!(is_release_download(&format!("{project}/releases/download/v1/x")), "{owner}");
+        for project in PROJECTS.iter().map(|project| project.trim_end_matches('/')) {
+            assert!(is_release_download(&format!("{project}/releases/download/v1/x")), "{project}");
+            let owner = |as_if: &str| project.replacen("github.com/", as_if, 1);
             for url in [
-                format!("http://github.com/{owner}/nectarlink/releases/download/v1/x"),
-                format!("https://github.com.evil.example/{owner}/nectarlink/releases/download/v1/x"),
-                format!("https://github.com/an-owner/{owner}/nectarlink/releases/download/v1/x"),
-                format!("https://github.com/{owner}-x/nectarlink/releases/download/v1/x"),
-                format!("https://github.com/x{owner}/nectarlink/releases/download/v1/x"),
-                format!("https://github.com/{owner}/other/releases/download/v1/x"),
+                format!("{}/releases/download/v1/x", project.replacen("https", "http", 1)),
+                format!(
+                    "{}/releases/download/v1/x",
+                    project.replacen("github.com", "github.com.evil.example", 1)
+                ),
+                format!("{}/releases/download/v1/x", owner("github.com/an-owner/")),
+                format!("{}/releases/download/v1/x", owner("github.com/x")),
+                format!("{}-x/releases/download/v1/x", project),
                 format!("{project}.evil/releases/download/v1/x"),
                 format!("{project}/raw/main/x"),
                 format!("{project}/releases/download/../x"),
@@ -695,19 +697,18 @@ mod tests {
         let mut other = feed("stable", "0.1.5");
         other.notes = "https://github.com/an-owner/nectarlink/releases/tag/v0.1.5".into();
         let notes = validated(other, Channel::Stable, false).unwrap().notes;
-        assert_eq!(notes, "https://github.com/offhive/nectarlink/releases");
+        assert_eq!(notes, RELEASES);
     }
 
     #[test]
     fn a_feed_may_name_either_address_of_the_project() {
-        for owner in ["thtbee", "offhive"] {
+        for project in PROJECTS {
             let mut named = feed("stable", "0.1.9");
-            named.notes = format!("https://github.com/{owner}/nectarlink/releases/tag/v0.1.9");
-            named.files[0].url =
-                format!("https://github.com/{owner}/nectarlink/releases/download/v0.1.9/x.exe");
+            named.notes = format!("{project}releases/tag/v0.1.9");
+            named.files[0].url = format!("{project}releases/download/v0.1.9/x.exe");
             let checked = validated(named.clone(), Channel::Stable, false).unwrap();
             assert_eq!(checked.notes, named.notes);
-            assert_eq!(checked.files.len(), 1, "{owner}");
+            assert_eq!(checked.files.len(), 1, "{project}");
             assert_eq!(checked.files[0].url, named.files[0].url);
         }
     }
@@ -738,7 +739,7 @@ mod tests {
     fn feed_text(version: &str, seq: u64) -> String {
         format!(
             r#"{{"schema":1,"channel":"stable","version":"{version}","notes":"{}releases","files":[],"seq":{seq},"signed_at":{seq}}}"#,
-            PROJECTS[1]
+            PROJECT
         )
     }
 
@@ -1199,7 +1200,8 @@ mod tests {
             "files":[{"name":"Nectarlink-0.1.5-nightly.7-android.apk",
             "url":"https://github.com/thtbee/nectarlink/releases/download/v0.1.5-nightly.7/Nectarlink-0.1.5-nightly.7-android.apk",
             "sha256":"0000000000000000000000000000000000000000000000000000000000000000","size":12}],"later":"ignored"}"#;
-        let parsed: Feed = serde_json::from_slice(json).unwrap();
+        let json = String::from_utf8_lossy(json).replace("https://github.com/thtbee/nectarlink/", PROJECT);
+        let parsed: Feed = serde_json::from_str(&json).unwrap();
         assert_eq!(validated(parsed, Channel::Nightly, false).unwrap().files.len(), 1);
     }
 }
