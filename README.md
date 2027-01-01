@@ -1,12 +1,14 @@
+<p align="center"><img src="assets/brand/icon.svg" width="96" alt=""></p>
+<h1 align="center">NectarLink</h1>
+<p align="center">Use your Android phone from your computer to answer calls, share files and control audio playback.</p>
+
 <p align="center"><b>English</b> | <a href="docs/README.zh-CN.md">简体中文</a></p>
 
+For this fork's `canary` builds, [download the latest RisPNG release](https://github.com/RisPNG/nectarlink/releases/latest). Choose the package for your computer and the APK for your phone, then [pair the devices](#get-started). The [user guide](docs/guide/README.md) covers setup and permissions.
+
+The [downloads below](#download) and the introduction from Bee are for [the original NectarLink project](https://github.com/thtbee/nectarlink). If you're building this fork, see the [development guide](docs/development.md).
+
 <div align="center">
-
-<img src="assets/brand/icon.svg" alt="" width="96" height="96">
-
-# NectarLink
-
-**Your Android phone and your PC, working as one.**
 
 **[nectarlink.org](https://nectarlink.org)**
 
@@ -44,6 +46,8 @@ It covers what those three did for me, with one app on each side, plus a lot
 of new features I wanted that I think you'll enjoy having too.
 
 ## Download
+
+These packages come from the original project. For builds from this fork, use [RisPNG releases](https://github.com/RisPNG/nectarlink/releases/latest).
 
 | | Download | Needs |
 |---|---|---|
@@ -388,7 +392,7 @@ Run the exports in the same Terminal tab as the build: a new tab forgets them, a
 ```sh
 export PATH="$HOME/Qt/6.12.1/macos/bin:$PATH"
 export QT_ROOT_DIR="$HOME/Qt/6.12.1/macos"
-git clone https://github.com/thtbee/nectarlink.git
+git clone --branch canary https://github.com/RisPNG/nectarlink.git
 cd nectarlink
 cargo run -p nectarlink-desktop                # run it
 ./desktop/packaging/macos/build-dmg.sh         # dist/Nectarlink-<version>-macos-universal.dmg
@@ -442,7 +446,7 @@ bugs and agreed feature work. For quick help and chat, there's the
 
 ## Contributing
 
-Before working on this fork, read and follow the [fork development policy](dev/README.md).
+Before working on this fork, read and follow the [fork development policy](docs/development.md).
 
 Contributions are welcome. Please read [CONTRIBUTING.md](.github/CONTRIBUTING.md) first;
 for anything larger than a small fix, open an issue to agree on the approach.
@@ -463,7 +467,7 @@ Sponsored by **Exa**, the search engine for AI. [Try Exa Search →](<https://ex
 
 ## License
 
-- Desktop and Android apps, CLI, MCP server: [GPL-3.0-or-later](LICENSES/GPL-3.0-or-later.txt),
+- Desktop and Android apps, CLI, MCP server: [GPL-3.0-or-later](LICENSE),
   with an [app-store exception](LICENSES/APP-STORE-EXCEPTION.md)
 - Core libraries: [MPL-2.0](LICENSES/MPL-2.0.txt)
 - Protocol specification and documentation: [CC BY 4.0](LICENSES/CC-BY-4.0.txt)

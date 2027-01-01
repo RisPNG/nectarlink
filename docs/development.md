@@ -1,6 +1,18 @@
-# Fork development policy
+# Develop this fork of NectarLink
 
-This policy is required for everyone working on the RisPNG NectarLink fork, including automated contributors. Read it before starting work and follow it when creating, updating, and merging branches. If this file is absent from the checked-out branch, run `mise exec -- git show origin/canary:dev/README.md` to read it from the fork's integration branch.
+Read this guide before working on the fork. It applies to everyone who creates, updates or merges branches. If your branch doesn't include this file, run `git show origin/canary:docs/development.md`.
+
+## Set up the project
+
+```sh
+git clone --branch canary https://github.com/RisPNG/nectarlink.git
+cd nectarlink
+mise install
+```
+
+The [mise configuration](../mise.toml) covers Rust, Python, PowerShell, Java for Android and Node.js for the report worker. Follow [Building and testing](technical/building-and-testing.md) for the SDKs and tools specific to your platform. Keep the Rust version in sync with [rust-toolchain.toml](../rust-toolchain.toml).
+
+With mise active, run commands directly. If your shell picks a system installation over the project version, prefix that command with `mise exec --`.
 
 ## Branches
 
@@ -13,7 +25,7 @@ This policy is required for everyone working on the RisPNG NectarLink fork, incl
 When you clone the fork, `origin` is `RisPNG/nectarlink`. Add the original `thtbee/nectarlink` repository as `upstream` if the remote is missing.
 
 ```sh
-mise exec -- git remote add upstream https://github.com/thtbee/nectarlink.git
+git remote add upstream https://github.com/thtbee/nectarlink.git
 ```
 
 ## Prepare a contribution
@@ -33,8 +45,8 @@ For one contribution, set `topic` to its branch name and run the check and push 
 
 ```sh
 topic=feature/your-change
-mise exec -- git merge-base --is-ancestor "refs/heads/$topic" refs/heads/canary &&
-  mise exec -- git push --atomic origin "refs/heads/$topic:refs/heads/$topic" refs/heads/canary:refs/heads/canary
+git merge-base --is-ancestor "refs/heads/$topic" refs/heads/canary &&
+  git push --atomic origin "refs/heads/$topic:refs/heads/$topic" refs/heads/canary:refs/heads/canary
 ```
 
 ## Update and maintain canary
@@ -44,19 +56,19 @@ mise exec -- git merge-base --is-ancestor "refs/heads/$topic" refs/heads/canary 
 
 ## Publish an update
 
-The clients follow [the signed feed](https://github.com/RisPNG/nectarlink/blob/channels/stable.sig.json). The `channels` branch contains release metadata only. The initial feed describes the Windows x64 package from `v0.1.7-canary.3e45e272`. Build 1 of 0.1.7 is newer.
+The clients follow [the signed feed](https://github.com/RisPNG/nectarlink/blob/channels/stable.sig.json). The `channels` branch contains release metadata only. The first numbered build of 0.1.7 supersedes the original unnumbered Windows x64 package from `v0.1.7-canary.3e45e272`.
 
-1. Increase `build` in [distribution.properties](../distribution.properties) for each new release after build 1, even when the base version changes. Commit it in `canary` before building. Build every new package from the same commit. See [Signed distribution updates](../docs/technical/building-and-testing.md#7-signed-distribution-updates).
+1. Increase `build` in [distribution.properties](../distribution.properties) for each new release after build 1, even when the base version changes. Commit it in `canary` before building. Build every new package from the same commit. See [Signed distribution updates](technical/building-and-testing.md#7-signed-distribution-updates).
 2. Publish a full release on `RisPNG/nectarlink` tagged `v<version>-canary.<first eight commit digits>`. Use the base version in the package filenames. Include the checksums and installer script when publishing Linux packages. For Android, use the GitHub release variant with both supported architectures and the same release keystore every time. Never upload a debug-signed APK.
 3. Sign the trusted local files after upload, from the tagged checkout. The example below uses the signing identity on the maintainer's Windows profile. Replace the example tag and file list with the actual release. Include only the newly built packages. The publisher checks the uploaded hashes and keeps earlier offers for all other platforms. Use the command without `--publish` to preview the signed file in `target/stable.sig.json`.
 
 ```powershell
-mise exec -- cargo build --locked --release -p nectarlink-feed-signature
+cargo build --locked --release -p nectarlink-feed-signature
 $signing = Join-Path $env:LOCALAPPDATA 'RisPNG\NectarLink-signing'
 $secret = Get-Content -LiteralPath "$signing\feed-key.dpapi" | ConvertTo-SecureString
 try {
     $env:FEED_SIGNING_KEY = [Net.NetworkCredential]::new('', $secret).Password
-    mise exec -- python -B .github/scripts/distribution_feed.py --publish v0.1.7-canary.0123abcd target/package/Nectarlink-0.1.7-x64-setup.exe
+    python -B .github/scripts/distribution_feed.py --publish v0.1.7-canary.0123abcd target/package/Nectarlink-0.1.7-x64-setup.exe
 } finally {
     Remove-Item Env:FEED_SIGNING_KEY
     $secret.Dispose()
