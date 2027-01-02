@@ -450,6 +450,9 @@ public enum CapabilityID {
     /// (`MirrorStart.window`). Sent by pc/windows. Needed by mirror.windows: desktop.
     public static let mirrorWindows = "mirror.windows"
 
+    /// Streams selected apps' sound separately, without the screen. Sent by phone/android.
+    public static let mirroringSoundRoutes = "mirroring.sound.routes"
+
     /// Tells two chats of one name apart: a phone gives each conversation's ID, and refuses a reply
     /// or button meant for another chat than its notification shows now. Sent by phone/android,
     /// phone/ios, pc/windows, pc/linux, pc/macos.
@@ -848,6 +851,7 @@ public enum CapabilityID {
         mirrorVirtualDisplay,
         mirrorVolume,
         mirrorWindows,
+        mirroringSoundRoutes,
         notifyChatId,
         notifyHide,
         notifyLive,
