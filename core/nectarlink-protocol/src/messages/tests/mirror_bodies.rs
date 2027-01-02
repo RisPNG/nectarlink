@@ -401,7 +401,7 @@ mod tests {
         // The size changed and the app sent the format again.
         assert_eq!(MirrorRun::of(&MirrorRun::put(numbered, 8)), Some(8));
 
-        let sound = MirrorAudioConfig { codec: mirror::PCM.into(), rate: 48_000, channels: 2 };
+        let sound = MirrorAudioConfig { codec: mirror::PCM.into(), rate: 48_000, channels: 2, capture: None };
         let numbered = MirrorRun::put(sound.to_cbor(), u64::MAX);
         assert_eq!(MirrorRun::of(&numbered), Some(u64::MAX));
         assert_eq!(MirrorAudioConfig::from_cbor(&numbered).unwrap(), sound);
