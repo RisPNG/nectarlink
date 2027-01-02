@@ -510,7 +510,7 @@ class AppUpdater internal constructor(
             connection.disconnect()
         }
         val text = system.openFeed(envelope) ?: throw UnverifiedFeed()
-        return takeFeed(channel, checkedFeed(JSONObject(text), channel))
+        return takeFeed(channel, checkedFeed(JSONObject(text), channel, singleFeed))
     }
 
     /**
