@@ -59,6 +59,12 @@ git merge-base --is-ancestor "refs/heads/$topic" refs/heads/canary &&
 The clients follow [the signed feed](https://github.com/RisPNG/nectarlink/blob/channels/stable.sig.json). The `channels` branch contains release metadata only. The first numbered build of 0.1.7 supersedes the original unnumbered Windows x64 package from `v0.1.7-canary.3e45e272`.
 
 1. Increase `build` in [distribution.properties](../distribution.properties) for each new release after build 1, even when the base version changes. Commit it in `canary` before building. Build every new package from the same commit. See [Signed distribution updates](technical/building-and-testing.md#7-signed-distribution-updates).
+   Build the packages with the [Distribution workflow](../.github/workflows/distribution.yml), which runs only on `canary` and builds every platform side by side. Start it after pushing the build number, then download its artifacts into `target/package`. It signs the APK with the `ANDROID_KEYSTORE` (base64 of `android-release.p12`) and `ANDROID_KEYSTORE_PASSWORD` repository secrets. The feed signing key stays off GitHub.
+
+   ```powershell
+   gh workflow run distribution.yml -R RisPNG/nectarlink --ref canary
+   ```
+
 2. Publish a full release on `RisPNG/nectarlink` tagged `v<version>-canary.<first eight commit digits>`. Use the base version in the package filenames. Include the checksums and installer script when publishing Linux packages. For Android, use the GitHub release variant with both supported architectures and the same release keystore every time. Never upload a debug-signed APK.
 3. Sign the trusted local files after upload, from the tagged checkout. The example below uses the signing identity on the maintainer's Windows profile. Replace the example tag and file list with the actual release. Include only the newly built packages. The publisher checks the uploaded hashes and keeps earlier offers for all other platforms. Use the command without `--publish` to preview the signed file in `target/stable.sig.json`.
 
