@@ -1121,7 +1121,7 @@ class AppUpdater internal constructor(
          * as it was before it moved: a feed may name files and pages of nothing else. GitHub sends the
          * old address on, which is the one the feeds name, as versions up to 0.1.9-nightly.1 take no other.
          */
-        private val PROJECTS =
+        internal val PROJECTS =
             if (BuildConfig.SINGLE_FEED) listOf("${StoreLinks.REPO}/") else listOf("${StoreLinks.REPO}/", "https://github.com/thtbee/nectarlink/")
         private const val RELEASE_DOWNLOADS = "${StoreLinks.RELEASES}/download/"
         private const val RELEASE_NOTES = "${StoreLinks.RELEASES}/tag/"
@@ -1315,6 +1315,7 @@ class AppUpdater internal constructor(
                     }
                 } else {
                     if (!valid) continue
+                    file.put("version", version).put("notes", notes)
                 }
                 kept.put(file.put("sha256", hash))
             }
