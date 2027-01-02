@@ -54,12 +54,20 @@ git merge-base --is-ancestor "refs/heads/$topic" refs/heads/canary &&
 - To bring in upstream changes, fetch `upstream` and merge `upstream/main` into `canary`. Resolve conflicts in `canary`, verify the result, and push it to `origin`.
 - Keep fork maintenance, including this policy, in `canary`. Base any review branch for fork maintenance on `canary` and merge it back there.
 
+## Check branches on GitHub
+
+Lint and test with the [Checks workflow](../.github/workflows/checks.yml) instead of on the maintainer's PC. Push the branches first, then name them all in one run. It starts from `canary` only, so contribution branches carry no fork workflow.
+
+```powershell
+gh workflow run checks.yml -R RisPNG/nectarlink --ref canary -f refs="canary feature/your-change"
+```
+
 ## Publish an update
 
 The clients follow [the signed feed](https://github.com/RisPNG/nectarlink/blob/channels/stable.sig.json). The `channels` branch contains release metadata only. The first numbered build of 0.1.7 supersedes the original unnumbered Windows x64 package from `v0.1.7-canary.3e45e272`.
 
 1. Increase `build` in [distribution.properties](../distribution.properties) for each new release after build 1, even when the base version changes. Commit it in `canary` before building. Build every new package from the same commit. See [Signed distribution updates](technical/building-and-testing.md#7-signed-distribution-updates).
-   Build the packages with the [Distribution workflow](../.github/workflows/distribution.yml), which runs only on `canary` and builds every platform side by side. Start it after pushing the build number, then download its artifacts into `target/package`. It signs the APK with the `ANDROID_KEYSTORE` (base64 of `android-release.p12`) and `ANDROID_KEYSTORE_PASSWORD` repository secrets. The feed signing key stays off GitHub.
+   Build the packages with the [Distribution workflow](../.github/workflows/distribution.yml), which runs only on `canary` and builds every platform side by side. Start it after pushing the build number, then download its packages into `target/package` and its `feed-signer` artifact into `target/release`, so that signing the feed compiles nothing. It signs the APK with the `ANDROID_KEYSTORE` (base64 of `android-release.p12`) and `ANDROID_KEYSTORE_PASSWORD` repository secrets. The feed signing key stays off GitHub.
 
    ```powershell
    gh workflow run distribution.yml -R RisPNG/nectarlink --ref canary
@@ -69,7 +77,6 @@ The clients follow [the signed feed](https://github.com/RisPNG/nectarlink/blob/c
 3. Sign the trusted local files after upload, from the tagged checkout. The example below uses the signing identity on the maintainer's Windows profile. Replace the example tag and file list with the actual release. Include only the newly built packages. The publisher checks the uploaded hashes and keeps earlier offers for all other platforms. Use the command without `--publish` to preview the signed file in `target/stable.sig.json`.
 
 ```powershell
-cargo build --locked --release -p nectarlink-feed-signature
 $signing = Join-Path $env:LOCALAPPDATA 'RisPNG\NectarLink-signing'
 $secret = Get-Content -LiteralPath "$signing\feed-key.dpapi" | ConvertTo-SecureString
 try {
