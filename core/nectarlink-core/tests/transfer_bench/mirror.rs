@@ -301,7 +301,12 @@ fn bench_mirror() {
             std::thread::scope(|s| {
                 s.spawn(|| film(clock, &video, &stop, &dropped));
                 s.spawn(|| {
-                    let pcm = MirrorAudioConfig { codec: "pcm_s16le".into(), rate: 48_000, channels: 2 };
+                    let pcm = MirrorAudioConfig {
+                        codec: "pcm_s16le".into(),
+                        rate: 48_000,
+                        channels: 2,
+                        capture: None,
+                    };
                     sound.send(PacketKind::Config, 0, pcm.to_cbor());
                     every(clock, ms(10), &stop, |now| {
                         sound.send(PacketKind::Frame, now, vec![0; 1920]);
