@@ -665,6 +665,10 @@ public enum CapabilityID {
     /// Turns the flashlight on or off. Sent by phone/android. Needed by toggles.flashlight: phone.
     public static let togglesFlashlight = "toggles.flashlight"
 
+    /// Keeps playing its sound itself while a PC plays it, from the next session. Sent by
+    /// phone/android.
+    public static let togglesKeepSoundOnPhone = "toggles.keep_sound_on_phone"
+
     /// Turns location on or off. Sent by phone/android. Needed by toggles.location: phone.
     public static let togglesLocation = "toggles.location"
 
@@ -901,6 +905,7 @@ public enum CapabilityID {
         togglesBrightness,
         togglesDnd,
         togglesFlashlight,
+        togglesKeepSoundOnPhone,
         togglesLocation,
         togglesPcActiveOptIn,
         togglesPcActiveWant,
