@@ -22,10 +22,10 @@ With mise active, run commands directly. If your shell picks a system installati
 | `origin/main` | The fork's mirror of `upstream/main`. Update it only by fast-forwarding to upstream. |
 | `origin/canary` | The fork's default branch. It contains upstream updates, all active contributions, and fork maintenance. |
 
-When you clone the fork, `origin` is `RisPNG/nectarlink`. Add the original `thtbee/nectarlink` repository as `upstream` if the remote is missing.
+When you clone the fork, `origin` is `RisPNG/nectarlink`. Add the original `offhive/nectarlink` repository as `upstream` if the remote is missing.
 
 ```sh
-git remote add upstream https://github.com/thtbee/nectarlink.git
+git remote add upstream https://github.com/offhive/nectarlink.git
 ```
 
 ## Prepare a contribution

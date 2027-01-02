@@ -6,7 +6,7 @@
 
 For this fork's `canary` builds, [download the latest RisPNG release](https://github.com/RisPNG/nectarlink/releases/latest). Choose the package for your computer and the APK for your phone, then [pair the devices](#get-started). The [user guide](docs/guide/README.md) covers setup and permissions.
 
-The [downloads below](#download) and the introduction from Bee are for [the original NectarLink project](https://github.com/thtbee/nectarlink). If you're building this fork, see the [development guide](docs/development.md).
+The [downloads below](#download) and the introduction from Bee are for [the original NectarLink project](https://github.com/offhive/nectarlink). If you're building this fork, see the [development guide](docs/development.md).
 
 <div align="center">
 
