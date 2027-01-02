@@ -263,7 +263,7 @@ fn same_pictures_as_sent(sent: &mut HashMap<String, u64>, key: &str, hash: Optio
 }
 
 impl Feed {
-    fn is_holding(&self) -> bool {
+    pub(crate) fn is_holding(&self) -> bool {
         self.holding.load(std::sync::atomic::Ordering::Relaxed)
     }
 
@@ -746,6 +746,9 @@ impl Shared {
                 let _ = session.send(Envelope::empty(types::NOTIFY_SYNC)).await;
             }
         }
+        if !held {
+            self.bridges.list_all_again();
+        }
     }
 
     /// Tells a phone that just connected, while this PC is holding.
@@ -852,6 +855,7 @@ fn unchanged_repost(before: &Notification, now: &Notification) -> bool {
         silent: _,
         sounded: _,
         ongoing: b_ongoing,
+        lock_screen: b_lock_screen,
         icon: b_icon,
         image: b_image,
         live: b_live,
@@ -869,6 +873,7 @@ fn unchanged_repost(before: &Notification, now: &Notification) -> bool {
         silent: _,
         sounded: _,
         ongoing: n_ongoing,
+        lock_screen: n_lock_screen,
         icon: n_icon,
         image: n_image,
         live: n_live,
@@ -876,6 +881,7 @@ fn unchanged_repost(before: &Notification, now: &Notification) -> bool {
     } = now;
     b_when == n_when
         && b_ongoing == n_ongoing
+        && b_lock_screen == n_lock_screen
         && b_key == n_key
         && b_app == n_app
         && b_app_name == n_app_name
@@ -918,6 +924,8 @@ pub(crate) async fn handle(shared: &Arc<Shared>, session: &Arc<Session>, env: &E
     }
     match env.t.as_str() {
         // ---- On the PC ----
+        // This iPhone's come over Bluetooth: an empty list of its app's would take them away.
+        types::NOTIFY_SNAPSHOT if shared.has_bridge(&peer) => {}
         types::NOTIFY_SNAPSHOT => {
             if shared.notifications_allowed(&peer) && !shared.notifications.is_holding() {
                 let snapshot: NotifySnapshot = env.body()?;
@@ -1135,6 +1143,7 @@ mod tests {
             silent,
             ongoing: false,
             sounded: false,
+            lock_screen: Default::default(),
             icon: Some(vec![0x89, b'P', b'N', b'G']),
             image: None,
             live: None,

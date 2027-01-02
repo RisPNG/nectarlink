@@ -97,9 +97,11 @@ FDROID_REMOVED_COMPONENTS = [".update.AppUpdater$InstallResult"]
 
 # Text in the code: the update feeds and downloads (self-update), the donation
 # page, and for Play the repository's releases and issues.
+# The repository moved from the first to the second, and GitHub answers for both.
+PROJECTS = [b"thtbee/nectarlink", b"offhive/nectarlink"]
 distribution = (Path(__file__).resolve().parents[2] / "distribution.properties").read_bytes()
 repository = next(line.removeprefix(b"repository=") for line in distribution.splitlines() if line.startswith(b"repository="))
-repositories = {b"thtbee/nectarlink", repository}
+repositories = {*PROJECTS, repository}
 SELF_UPDATE_TEXT = [
     b"releases/download/",
     *(b"api.github.com/repos/" + repo + b"/releases" for repo in repositories),
@@ -113,7 +115,7 @@ STORE_FORBIDDEN_TEXT = SELF_UPDATE_TEXT + [b"backup.read", b"backup.contacts", b
 PLAY_FORBIDDEN_TEXT = STORE_FORBIDDEN_TEXT + [
     b"buymeacoffee.com",
     *(b"github.com/" + repo + b"/releases" for repo in repositories),
-    b"github.com/thtbee/nectarlink/issues/",
+    *(b"github.com/" + project + b"/issues/" for project in PROJECTS),
     # Elevated's self-grant of Android 15's sensitive-notification access (only
     # written out in branches the Play build doesn't have).
     b"RECEIVE_SENSITIVE_NOTIFICATIONS",

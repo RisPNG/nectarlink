@@ -219,6 +219,34 @@ pub trait Platform: Send + Sync {
     /// extensions). A photo in another one goes as a JPEG of it named
     /// `….jpg`, where the phone can make one; otherwise as it is.
     fn open_photo(&self, id: String, shows: Vec<String>) -> Option<FileToSend>;
+    /// Like `open_photo` for a PC that keeps the photo and asked for JPEG: a
+    /// HEIC or HEIF photo at its full size, with its date and place, named
+    /// `….jpg`; anything else, or one that can't be converted, as it is.
+    fn open_photo_as_jpeg(&self, id: String) -> Option<FileToSend>;
+    /// The video of the Live Photo `id`, for a PC's backup; `null` for any
+    /// other photo.
+    fn open_live_video(&self, id: String) -> Option<FileToSend>;
+    /// A PC reads a part of the photo or video `id` (`photos.read`): the file
+    /// `open_photo` gives without `shows`, as one that can be sought in and
+    /// opened anew each time. `null` when it's gone, an error when it's there
+    /// but can't be read now. A PC that plays a video asks for each MB of it,
+    /// so do what's costly once and keep it until a while after
+    /// `photo_read_over`. This may block for as long as it takes.
+    fn open_photo_to_read(&self, id: String) -> Result<Option<FileToSend>, ReadFailure>;
+    /// A read of `id` ended: once for each `open_photo_to_read`, also while
+    /// that still runs, when the PC doesn't wait for it any more. It comes from
+    /// another thread, so it can even be the first of the two. Must not block.
+    fn photo_read_over(&self, id: String);
+    /// Whether opening a photo can take long, as it may have to come from the
+    /// cloud first. The PC then hears at once that photos are coming, and
+    /// they're opened after that; otherwise it hears when they're open.
+    fn photos_open_slowly(&self) -> bool;
+    /// The transfer that `open_photo` or `open_photo_as_jpeg` gave the file at
+    /// `path` for is over: a copy made for it can go. Must not block.
+    fn photo_file_done(&self, path: String);
+    /// Whether the user chose which photos the app may see, so there are more
+    /// on the phone than `photo_list` gives. PCs say so.
+    fn photos_limited(&self) -> bool;
     /// Opens a persisted content URI (passed earlier via `FileToSend::Uri`) as
     /// a detached readable file descriptor, or `null` when it can no longer be
     /// opened. The core takes ownership and closes it.
@@ -290,6 +318,14 @@ pub trait Platform: Send + Sync {
     fn app_manage_requested(&self, pc_id: String, pkg: String, action: String) -> AppManageResult;
     /// The PC stopped watching the screen (session 0) or an app window.
     fn mirror_stop_requested(&self, pc_id: String, session: u32);
+    /// The same from a PC that numbers its mirrorings (`MirrorOptions.run`): it's for the one
+    /// numbered `run` and those before it. One started since, with a higher number, goes on, so
+    /// compare: a late stop comes here too, for a question about it that's still up. With
+    /// `asked_here` it's the PC's own screen, webcam or player that isn't shown here any more.
+    fn mirror_run_stopped(&self, pc_id: String, session: u32, run: u64, asked_here: bool);
+    /// This phone's user doesn't let the PC see it now: its switch went off, or the phone moved away
+    /// from a PC that may only while it's near. Nothing is kept for it to come back to.
+    fn mirror_forbidden(&self, pc_id: String);
     /// The PC needs a keyframe.
     fn mirror_keyframe_requested(&self, pc_id: String, session: u32);
     /// The PC clicked a notification (its key) of the app in its window
@@ -387,6 +423,21 @@ pub trait Platform: Send + Sync {
         before: Option<i64>,
         limit: u32,
     ) -> Result<Vec<SmsMessage>, ReadFailure>;
+    /// A PC asked for the conversations after `before`, newest first and, of one date, from the
+    /// higher number down; only when this phone offers `sms.history`.
+    fn sms_threads_before(&self, before: SmsPlace, limit: u32) -> Result<Vec<SmsThread>, ReadFailure>;
+    /// A PC asked for the conversations with exactly `people`, their numbers however they're
+    /// written; only when this phone offers `sms.history`.
+    fn sms_threads_with(&self, people: Vec<String>) -> Result<Vec<SmsThread>, ReadFailure>;
+    /// A PC looks for `text` in every message: those that have it, after `before`, newest first
+    /// and, of one date, picture messages before texts, then from the higher number down; and the
+    /// conversations they're in. Only when this phone offers `sms.history`.
+    fn sms_search(
+        &self,
+        text: String,
+        before: Option<SmsPlace>,
+        limit: u32,
+    ) -> Result<SmsResults, ReadFailure>;
     /// A PC asked to send a text (checked: 1-20 recipients, not empty).
     /// False if it couldn't be sent.
     fn sms_send(&self, to: Vec<String>, body: String) -> bool;
@@ -507,6 +558,11 @@ pub trait Platform: Send + Sync {
     fn linux_unlock_forget(&self, pc: String, uid: Option<u32>);
     /// A PC asked to list a folder in this phone's storage (`""` is root).
     fn storage_list(&self, path: String) -> Result<Vec<StorageEntry>, StorageFailure>;
+    /// What tells the storage `path` is on from another, such as an SD card's own ID, or
+    /// none when Android doesn't say.
+    fn storage_id(&self, path: String) -> Option<String>;
+    /// How much room the storage `path` is on has, or none when Android doesn't say.
+    fn storage_space(&self, path: String) -> Option<StorageSpace>;
     /// A PC asked to open a file in this phone's storage for ranged reading.
     fn storage_open_read(&self, path: String) -> Result<StorageReadFile, StorageFailure>;
     /// A folder on the same storage as `path` to keep an upload in until it's
@@ -539,7 +595,8 @@ pub trait Platform: Send + Sync {
     fn device_input(&self, peer: String, input: DeviceInput) -> bool;
 }
 
-/// Encrypts the device key at rest (Android: a Keystore key).
+/// Encrypts the device key at rest (Android: a Keystore key, iOS: one in the
+/// Keychain).
 #[uniffi::export(with_foreign)]
 pub trait KeyProtector: Send + Sync {
     fn protect(&self, plaintext: Vec<u8>) -> Result<Vec<u8>>;

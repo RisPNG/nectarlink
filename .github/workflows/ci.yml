@@ -29,7 +29,7 @@ env:
   CARGO_TERM_COLOR: always
   QT_VERSION: "6.12.0"
   # The crates that build without Qt or the Android NDK.
-  CORE_CRATES: -p nectarlink-protocol -p nectarlink-feed-signature -p nectarlink-core -p nectarlink-actions -p nectarlink-mcp -p nectarlink-ffi -p nectarlink-cli -p nectarlink-adb -p nectarlink-desktop-logic -p xtask
+  CORE_CRATES: -p nectarlink-protocol -p nectarlink-feed-signature -p nectarlink-core -p nectarlink-actions -p nectarlink-mcp -p nectarlink-ffi -p nectarlink-cli -p nectarlink-adb -p nectarlink-desktop-logic -p nectarlink-iphone-bt -p nectarlink-iphone-radio -p nectarlink-iphone-texts -p iphone-test -p xtask
 
 # GitHub keeps 10 GB of caches and drops the least used beyond that, which was
 # always something a job still wanted. So only what speeds up the slowest
@@ -192,7 +192,7 @@ jobs:
         timeout-minutes: 8
         env:
           NECTARLINK_LOOPBACK_ONLY: "0"
-          ARCHIVE: https://github.com/thtbee/nectarlink/releases/download/v0.1.7/Nectarlink-0.1.7-linux-x86_64-cli.tar.xz
+          ARCHIVE: https://github.com/offhive/nectarlink/releases/download/v0.1.7/Nectarlink-0.1.7-linux-x86_64-cli.tar.xz
           SHA256: 3789c5e95715d74416f23033d7dbad883ea63f9e89742df0e9c2be3c823ac843
         run: |
           set -euo pipefail
@@ -205,6 +205,13 @@ jobs:
             tee "$RUNNER_TEMP/released.log"
           grep -q "test result: ok. 3 passed" "$RUNNER_TEMP/released.log" ||
             { echo "::error::expected all 3 tests against 0.1.7 to run"; exit 1; }
+          # And as the PC of a device that sleeps, which turns it down (protocol §9.7).
+          NECTARLINK_0_1_7="$RUNNER_TEMP/0.1.7/nectarlink" \
+            cargo test --locked -p nectarlink-core --test two_devices -- --ignored --exact \
+            sleep::the_released_0_1_7_is_too_old_for_an_iphone_and_not_for_an_android_phone 2>&1 |
+            tee "$RUNNER_TEMP/old.log"
+          grep -q "test result: ok. 1 passed" "$RUNNER_TEMP/old.log" ||
+            { echo "::error::expected the test of a sleeping device against 0.1.7 to run"; exit 1; }
       # The Android app's Kotlin bindings change only when the ffi surface
       # does, on purpose (core/nectarlink-ffi/kotlin-bindings.sha256).
       - name: The ffi's Kotlin bindings are the recorded ones
@@ -216,8 +223,9 @@ jobs:
           version=$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)
           cargo build --locked --release -p nectarlink-cli
           bash desktop/packaging/linux/build-cli-tarball.sh "$version"
+      # Also when a step above failed: this one says something else.
       - name: Generated files are up to date
-        if: matrix.os == 'ubuntu-latest'
+        if: ${{ !cancelled() && matrix.os == 'ubuntu-latest' }}
         run: |
           cargo xtask tokens --check
           cargo xtask strings --check
@@ -264,21 +272,27 @@ jobs:
           arch: win64_msvc2022_64
           save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
       - name: Clippy
-        run: cargo clippy --locked -p nectarlink-desktop -p nectarlink-vcam -p nectarlink-credprov -p nectarlink-shellmenu -p nectarlink-thumbprov --all-targets -- -D warnings
+        run: cargo clippy --locked -p nectarlink-desktop -p nectarlink-vcam -p nectarlink-credprov -p nectarlink-shellmenu -p nectarlink-thumbprov -p nectarlink-update --all-targets -- -D warnings
       # Together, so the shared crates and the generated C++ compile once.
       - name: Build the tests and the app
-        run: cargo build --locked -p nectarlink-desktop -p nectarlink-vcam -p nectarlink-credprov -p nectarlink-shellmenu -p nectarlink-thumbprov --bins --tests
+        run: cargo build --locked -p nectarlink-desktop -p nectarlink-vcam -p nectarlink-credprov -p nectarlink-shellmenu -p nectarlink-thumbprov -p nectarlink-update --bins --tests
       - name: Tests
-        run: cargo test --locked -p nectarlink-desktop -p nectarlink-vcam -p nectarlink-credprov -p nectarlink-shellmenu -p nectarlink-thumbprov
+        run: cargo test --locked -p nectarlink-desktop -p nectarlink-vcam -p nectarlink-credprov -p nectarlink-shellmenu -p nectarlink-thumbprov -p nectarlink-update
       # Moves and deletes files as people do, in a sync root of its own that Windows really
       # serves. A process of its own: the app's core is one per process.
       - name: The phone's folder in File Explorer
         if: ${{ !cancelled() }}
-        # It takes two.
-        timeout-minutes: 10
+        # It takes eight, and up to fifteen more when a step before failed and it builds first.
+        timeout-minutes: 25
+        shell: bash
         env:
           NECTARLINK_TEST_SYNC_ROOT: "1"
-        run: cargo test --locked -p nectarlink-desktop -p nectarlink-vcam -p nectarlink-credprov -p nectarlink-shellmenu -p nectarlink-thumbprov --bin nectarlink-desktop -- --ignored --exact --nocapture storage::imp::win::explorer_tests::what_people_do_with_the_phones_folder
+        run: |
+          set -euo pipefail
+          cargo test --locked -p nectarlink-desktop -p nectarlink-vcam -p nectarlink-credprov -p nectarlink-shellmenu -p nectarlink-thumbprov -p nectarlink-update --bin nectarlink-desktop -- --ignored --exact --nocapture storage::imp::win::explorer_tests::what_people_do_with_the_phones_folder 2>&1 | tee "$RUNNER_TEMP/explorer.log"
+          # A renamed test would match nothing and pass quietly.
+          grep -q "test result: ok. 1 passed" "$RUNNER_TEMP/explorer.log" ||
+            { echo "::error::expected the test in File Explorer to run"; exit 1; }
       # The release jobs check their builds have none of it; this shows the check finds it.
       - name: The debug build has the dev-only QML loading
         run: python3 scripts/check-no-dev-qml.py --expect-present target/debug/nectarlink-desktop.exe
@@ -360,7 +374,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.desktop == 'true'
     runs-on: windows-latest
-    timeout-minutes: 75
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Install the pinned Rust toolchain
@@ -390,10 +404,20 @@ jobs:
           CARGO_PROFILE_RELEASE_DEBUG: limited
           CARGO_PROFILE_RELEASE_STRIP: none
         run: cargo build --locked --release ${{ needs.changes.outputs.fast_profile == 'true' && '--config profile.release.package.nectarlink-desktop.codegen-units=16' || '' }} -p nectarlink-desktop -p nectarlink-mcp -p nectarlink-vcam -p nectarlink-credprov -p nectarlink-shellmenu -p nectarlink-thumbprov
+      - name: Release build of the updater, with the C runtime in it
+        shell: pwsh
+        env:
+          CARGO_PROFILE_RELEASE_DEBUG: limited
+          CARGO_PROFILE_RELEASE_STRIP: none
+        run: ./scripts/build-updater.ps1
       - name: The release build has no dev-only QML loading
         run: python3 scripts/check-no-dev-qml.py target/release/nectarlink-desktop.exe
+      - name: The updater reads no feed but the project's
+        run: python3 scripts/check-no-test-feed.py target/updater/release/nectarlink-updater.exe
+      - name: The updater can tell that this version knows administrator prompts
+        run: python3 scripts/check-prompts-mark.py target/release/nectarlink-desktop.exe
       - name: The release build names no folder of this machine
-        run: python3 scripts/check-build-paths.py target/release/nectarlink-desktop.exe target/release/nectarlink-agent.exe target/release/nectarlink_vcam.dll target/release/nectarlink_credprov.dll target/release/nectarlink_shellmenu.dll target/release/nectarlink_thumbprov.dll
+        run: python3 scripts/check-build-paths.py target/release/nectarlink-desktop.exe target/release/nectarlink-agent.exe target/release/nectarlink_vcam.dll target/release/nectarlink_credprov.dll target/release/nectarlink_shellmenu.dll target/release/nectarlink_thumbprov.dll target/updater/release/nectarlink-updater.exe
       - name: Install NSIS
         shell: pwsh
         run: ./scripts/install-nsis.ps1
@@ -412,12 +436,6 @@ jobs:
       - name: Install, run and uninstall it
         shell: pwsh
         run: ./scripts/smoke-installer.ps1
-      - name: Check the upgrade from v0.1.7
-        timeout-minutes: 12
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: ./scripts/smoke-upgrade.ps1 -From v0.1.7
       # The only version with an updater program of its own.
       - name: Check the upgrade from v0.1.8-nightly.10
         timeout-minutes: 12
@@ -426,7 +444,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: ./scripts/smoke-upgrade.ps1 -From v0.1.8-nightly.10
       - name: Check upgrades from v0.1.6 and custom installation folders
-        timeout-minutes: 12
+        timeout-minutes: 25
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -468,6 +486,33 @@ jobs:
           path: target/package/*-setup.exe
           retention-days: 14
 
+  # From the versions most people have, side by side. Those above start from others, or do more.
+  desktop-upgrade:
+    name: Windows update from ${{ matrix.from }}
+    needs: desktop
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        from: [v0.1.7, v0.1.8]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: nectarlink-windows-x64
+          path: target/package
+      - name: Check the upgrade
+        timeout-minutes: 12
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FROM: ${{ matrix.from }}
+        run: ./scripts/smoke-upgrade.ps1 -From $env:FROM
+
   # Needs the published versions and their real feeds, so it can fail for reasons that aren't
   # this commit's. Not required.
   desktop-update:
@@ -481,7 +526,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        from: [GitHub, the second place]
+        from: [GitHub, our own address]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -493,7 +538,7 @@ jobs:
           path: target/package
       - name: Install this build and wait for the newest published version
         shell: pwsh
-        run: ./scripts/smoke-update-arrives.ps1 ${{ matrix.from != 'GitHub' && '-WithoutGitHub' || '' }}
+        run: ./scripts/smoke-update-arrives.ps1 ${{ matrix.from == 'GitHub' && '-WithoutOurs' || '-WithoutGitHub' }}
 
   desktop-arm64:
     name: Windows app (ARM64 cross build)
@@ -535,7 +580,7 @@ jobs:
       - name: The release build has no dev-only QML loading
         run: python3 scripts/check-no-dev-qml.py target/package/Nectarlink/nectarlink-desktop.exe
       - name: The release build names no folder of this machine
-        run: python3 scripts/check-build-paths.py target/package/Nectarlink/nectarlink-desktop.exe target/package/Nectarlink/nectarlink-agent.exe target/package/Nectarlink/nectarlink_vcam.dll target/package/Nectarlink/nectarlink_credprov.dll target/package/Nectarlink/nectarlink_shellmenu.dll target/package/Nectarlink/nectarlink_thumbprov.dll
+        run: python3 scripts/check-build-paths.py target/package/Nectarlink/nectarlink-desktop.exe target/package/Nectarlink/nectarlink-agent.exe target/package/Nectarlink/nectarlink_vcam.dll target/package/Nectarlink/nectarlink_credprov.dll target/package/Nectarlink/nectarlink_shellmenu.dll target/package/Nectarlink/nectarlink_thumbprov.dll (Get-Item target/package/updater/*.exe)
       - name: Check the packaged QML modules have what they import, and the notices Qt's code
         shell: pwsh
         run: |
@@ -710,7 +755,7 @@ jobs:
             libgstreamer-gl1.0-0 libpulse-dev libxcb-glx0 libxcb-icccm4 libxcb-image0 \
             libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-render0 libxcb-shape0 libxcb-shm0 \
             libxcb-sync1 libxcb-util1 libxcb-xfixes0 libxcb-xinerama0 libxcb1 libxkbcommon-x11-0 \
-            libxcb-xkb-dev libxcb-cursor0
+            libxcb-xkb-dev libxcb-cursor0 xvfb
           # cxx-qt links with mold, lld or gold, whichever it finds; on arm64
           # gold hits an internal error with the Cortex-A53 erratum fix, so
           # give it lld there.
@@ -733,9 +778,9 @@ jobs:
           arch: ${{ matrix.arch == 'arm64' && 'linux_gcc_arm64' || 'linux_gcc_64' }}
           save: ${{ matrix.arch == 'x64' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
       - name: Clippy
-        run: cargo clippy --locked -p nectarlink-desktop -p nectarlink-vcam -p nectarlink-credprov -p nectarlink-shellmenu -p nectarlink-thumbprov -p nectarlink-pam-unlock --all-targets -- -D warnings
+        run: cargo clippy --locked -p nectarlink-desktop -p nectarlink-vcam -p nectarlink-credprov -p nectarlink-shellmenu -p nectarlink-thumbprov -p nectarlink-update -p nectarlink-pam-unlock --all-targets -- -D warnings
       - name: Tests
-        run: cargo test --locked -p nectarlink-desktop -p nectarlink-vcam -p nectarlink-credprov -p nectarlink-shellmenu -p nectarlink-thumbprov -p nectarlink-pam-unlock
+        run: cargo test --locked -p nectarlink-desktop -p nectarlink-vcam -p nectarlink-credprov -p nectarlink-shellmenu -p nectarlink-thumbprov -p nectarlink-update -p nectarlink-pam-unlock
       - name: PAM authentication smoke test
         run: |
           cargo build --locked -p nectarlink-pam-unlock
@@ -836,7 +881,7 @@ jobs:
             libgstreamer-gl1.0-0 libpulse-dev libxcb-glx0 libxcb-icccm4 libxcb-image0 \
             libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-render0 libxcb-shape0 libxcb-shm0 \
             libxcb-sync1 libxcb-util1 libxcb-xfixes0 libxcb-xinerama0 libxcb1 libxkbcommon-x11-0 \
-            libxcb-xkb-dev libxcb-cursor0
+            libxcb-xkb-dev libxcb-cursor0 xvfb
           # cxx-qt links with mold, lld or gold, whichever it finds; on arm64
           # gold hits an internal error with the Cortex-A53 erratum fix, so
           # give it lld there.
@@ -919,7 +964,7 @@ jobs:
       - name: Check the portable download opens with only what install.sh installs
         timeout-minutes: 10
         run: |
-          command -v Xvfb >/dev/null || sudo apt-get install -y --no-install-recommends xvfb
+          sudo apt-get install -y --no-install-recommends xvfb x11-utils sway jq
           bash desktop/packaging/linux/check-portable.sh dist
 
   linux-install:
@@ -1220,5 +1265,8 @@ jobs:
       - name: License headers
         shell: pwsh
         run: ./scripts/check-headers.ps1
+      # Here, as this job also runs when only docs changed.
+      - name: No new links to the repository's old address
+        run: python3 .github/scripts/check_addresses.py
       - name: Dependency policy (licenses, advisories, sources)
         uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5

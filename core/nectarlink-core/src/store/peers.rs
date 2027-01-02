@@ -7,9 +7,34 @@ pub(super) fn notify_hidden_key(peer: &DeviceId) -> String {
     format!("notify_hidden:{peer}")
 }
 
+const SEND_HELPER: &str = "send_helper:";
+
+pub(super) fn send_helper_key(peer: &DeviceId) -> String {
+    format!("{SEND_HELPER}{peer}")
+}
+
+pub(super) fn own_send_helper_key(pc: &DeviceId) -> String {
+    format!("own_send_helper:{pc}")
+}
+
+/// PC side: this PC's adb reached that phone once ([`Store::adb_reached`]).
+pub(super) fn adb_reached_key(phone: &DeviceId) -> String {
+    format!("adb_reached:{phone}")
+}
+
+fn read_key(hex: &str) -> Option<DeviceId> {
+    data_encoding::HEXLOWER.decode(hex.as_bytes()).ok()?.try_into().ok().map(DeviceId)
+}
+
 /// Phone side: the beacon secret a PC gave (`crate::beacon`).
 pub(super) fn beacon_key_key(peer: &DeviceId) -> String {
     format!("beacon_key:{peer}")
+}
+
+/// Phone side: the host key of a PC's administrator-prompt helper, pinned
+/// when the user typed that PC's code (`crate::secure_desktop`).
+pub(super) fn sd_host_key_key(peer: &DeviceId) -> String {
+    format!("sd_host_key:{peer}")
 }
 
 /// Which account on its computer a peer is, as it told this device
@@ -17,6 +42,31 @@ pub(super) fn beacon_key_key(peer: &DeviceId) -> String {
 /// open the database.
 pub(super) fn account_key(peer: &DeviceId) -> String {
     format!("account:{peer}")
+}
+
+/// Which computer a peer runs on, as it told this device (`PairConfirmed::computer`).
+/// Here for the same reason as [`account_key`].
+pub(super) fn computer_key(peer: &DeviceId) -> String {
+    format!("computer:{peer}")
+}
+
+/// Where a peer's app runs, as far as it said: what tells it from another one with the
+/// same install ID. Nothing from a phone or an older version.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct Place {
+    /// `PairConfirmed::account`.
+    pub account: Option<String>,
+    /// `PairConfirmed::computer`.
+    pub computer: Option<String>,
+}
+
+impl Place {
+    /// What's known of it, each with where it's kept for `peer`.
+    fn known(&self, peer: &DeviceId) -> impl Iterator<Item = (String, &str)> {
+        [(account_key(peer), &self.account), (computer_key(peer), &self.computer)]
+            .into_iter()
+            .filter_map(|(key, value)| Some((key, value.as_deref()?)))
+    }
 }
 
 /// The identity a device has since it was paired again after a reinstall, by
@@ -91,18 +141,18 @@ impl Store {
 
     /// Adds or replaces a paired device.
     pub fn upsert_peer(&self, id: &DeviceId, info: &DeviceInfo, paired_at: i64) -> Result<()> {
-        self.upsert_peer_skipping(id, info, None, paired_at, &[]).map(drop)
+        self.upsert_peer_skipping(id, info, &Place::default(), paired_at, &[]).map(drop)
     }
 
     /// Adds or replaces a paired device, leaving any peer in `skip_ids` (such as
-    /// currently online peers) untouched during duplicate-install cleanup. `account`
-    /// tells accounts on one computer apart. Returns the older identities of the same
-    /// install it replaced.
+    /// currently online peers) untouched during duplicate-install cleanup. `place`
+    /// tells accounts on one computer, and computers with a copy of one system, apart.
+    /// Returns the older identities of the same install it replaced.
     pub fn upsert_peer_skipping(
         &self,
         id: &DeviceId,
         info: &DeviceInfo,
-        account: Option<&str>,
+        place: &Place,
         paired_at: i64,
         skip_ids: &[DeviceId],
     ) -> Result<Vec<DeviceId>> {
@@ -132,11 +182,11 @@ impl Store {
                     valid_install_id(info)
                 ],
             )?;
-            if let Some(account) = account {
+            for (key, value) in place.known(id) {
                 tx.execute(
                     "INSERT INTO meta (key, value) VALUES (?1, ?2)
                      ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-                    params![account_key(id), account],
+                    params![key, value],
                 )?;
             }
             let replaced = cleanup_peers_in_tx(&tx, Some(id), skip_ids)?;
@@ -150,17 +200,19 @@ impl Store {
         })
     }
 
-    /// Keeps which account on its computer a paired device is, when its pairing didn't
-    /// say. Once known it stays until the device is paired again, so a paired device
-    /// can't later claim to be another account.
-    pub fn learn_account(&self, id: &DeviceId, account: &str) -> Result<()> {
+    /// Keeps which account on which computer a paired device is, when its pairing didn't
+    /// say. Once known each stays until the device is paired again, so a paired device
+    /// can't later claim to be another one.
+    pub fn learn_place(&self, id: &DeviceId, place: &Place) -> Result<()> {
         self.with(|c| {
-            c.execute(
-                "INSERT OR IGNORE INTO meta (key, value)
-                 SELECT ?1, ?2 WHERE EXISTS (SELECT 1 FROM peers WHERE id = ?3)",
-                params![account_key(id), account, id.as_bytes().as_slice()],
-            )
-            .map(drop)
+            for (key, value) in place.known(id) {
+                c.execute(
+                    "INSERT OR IGNORE INTO meta (key, value)
+                     SELECT ?1, ?2 WHERE EXISTS (SELECT 1 FROM peers WHERE id = ?3)",
+                    params![key, value, id.as_bytes().as_slice()],
+                )?;
+            }
+            Ok(())
         })
     }
 
@@ -249,6 +301,18 @@ impl Store {
             c.execute(
                 "UPDATE peers SET last_seen = ?2, last_addrs = ?3 WHERE id = ?1",
                 params![id.as_bytes().as_slice(), at, addrs.join(",")],
+            )?;
+            self.refresh_cached_peer(c, id);
+            Ok(())
+        })
+    }
+
+    /// Records when a device that was connected was last here.
+    pub fn record_left(&self, id: &DeviceId, at: i64) -> Result<()> {
+        self.with(|c| {
+            c.execute(
+                "UPDATE peers SET last_seen = ?2 WHERE id = ?1",
+                params![id.as_bytes().as_slice(), at],
             )?;
             self.refresh_cached_peer(c, id);
             Ok(())
@@ -377,6 +441,97 @@ impl Store {
         self.set_meta_secret(&beacon_key_key(peer), key)
     }
 
+    /// Phone side: the pinned host key of `peer`'s administrator-prompt helper, if any.
+    pub fn peer_secure_desktop_host_key(&self, peer: &DeviceId) -> Result<Option<[u8; 32]>> {
+        self.meta_secret(&sd_host_key_key(peer))
+    }
+
+    /// Phone side: pins that key. Only for a paired device, so nothing
+    /// outlives its pairing.
+    pub fn set_peer_secure_desktop_host_key(&self, peer: &DeviceId, key: &[u8; 32]) -> Result<()> {
+        if !self.is_paired(peer)? {
+            return Ok(());
+        }
+        self.set_meta_secret(&sd_host_key_key(peer), key)
+    }
+
+    /// The share sheet's key a paired device has here (`crate::send_helper`), with when its
+    /// app last sent it (Unix seconds); `None` takes it away. Kept in `meta`, not in a table
+    /// of its own: an older version refuses a database with one it doesn't know.
+    pub(crate) fn set_send_helper(&self, peer: &DeviceId, key: Option<(&DeviceId, i64)>) -> Result<()> {
+        let value =
+            key.map(|(key, renewed)| format!("{} {renewed}", data_encoding::HEXLOWER.encode(key.as_bytes())));
+        self.set_meta(&send_helper_key(peer), value.as_deref())
+    }
+
+    /// Every share sheet's key: the device, the key, and when it was last sent.
+    pub(crate) fn send_helpers(&self) -> Result<Vec<(DeviceId, DeviceId, i64)>> {
+        let rows: Vec<(String, String)> = self.with(|c| {
+            let mut stmt = c.prepare("SELECT key, value FROM meta WHERE key GLOB 'send_helper:*'")?;
+            let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+            rows.collect()
+        })?;
+        let read = |(name, value): (String, String)| {
+            let peer = name.strip_prefix(SEND_HELPER)?.parse().ok()?;
+            let (key, renewed) = value.split_once(' ')?;
+            Some((peer, read_key(key)?, renewed.parse().ok()?))
+        };
+        Ok(rows.into_iter().filter_map(read).collect())
+    }
+
+    /// On an iPhone: the public half of the key its share sheet has for `pc`, `None` when
+    /// `pc` has to hear that there's none any more, and nothing when it never had one.
+    pub(crate) fn own_send_helper(&self, pc: &DeviceId) -> Result<Option<Option<DeviceId>>> {
+        let key = own_send_helper_key(pc);
+        let value: Option<String> = self
+            .with(|c| c.query_row("SELECT value FROM meta WHERE key = ?1", [key], |r| r.get(0)).optional())?;
+        Ok(value.map(|value| read_key(&value)))
+    }
+
+    pub(crate) fn set_own_send_helper(&self, pc: &DeviceId, key: Option<&DeviceId>) -> Result<()> {
+        let value = key.map_or_else(|| "none".into(), |key| data_encoding::HEXLOWER.encode(key.as_bytes()));
+        self.set_meta(&own_send_helper_key(pc), Some(&value))
+    }
+
+    /// `pc` heard that there's no key any more. One the app made meanwhile stays.
+    pub(crate) fn forget_own_send_helper(&self, pc: &DeviceId) -> Result<()> {
+        let key = own_send_helper_key(pc);
+        self.with(|c| c.execute("DELETE FROM meta WHERE key = ?1 AND value = 'none'", [key]).map(|_| ()))
+    }
+
+    /// PC side: whether this PC's adb ever reached the paired `phone`, which showed through
+    /// it who it is.
+    #[cfg_attr(not(feature = "adb"), allow(dead_code))]
+    pub(crate) fn adb_reached(&self, phone: &DeviceId) -> Result<bool> {
+        let key = adb_reached_key(phone);
+        let kept =
+            self.with(|c| c.query_row("SELECT 1 FROM meta WHERE key = ?1", [key], |_| Ok(())).optional())?;
+        Ok(kept.is_some())
+    }
+
+    /// Keeps that it did. Only for a paired device, so nothing outlives its pairing.
+    #[cfg_attr(not(feature = "adb"), allow(dead_code))]
+    pub(crate) fn note_adb_reached(&self, phone: &DeviceId) -> Result<()> {
+        if !self.is_paired(phone)? || self.adb_reached(phone)? {
+            return Ok(());
+        }
+        self.set_meta(&adb_reached_key(phone), Some("1"))
+    }
+
+    fn set_meta(&self, key: &str, value: Option<&str>) -> Result<()> {
+        self.with(|c| {
+            match value {
+                Some(value) => c.execute(
+                    "INSERT INTO meta (key, value) VALUES (?1, ?2)
+                     ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                    params![key, value],
+                )?,
+                None => c.execute("DELETE FROM meta WHERE key = ?1", [key])?,
+            };
+            Ok(())
+        })
+    }
+
     /// A 32-byte secret kept in `meta`, sealed like queued content.
     fn meta_secret(&self, key: &str) -> Result<Option<[u8; 32]>> {
         let stored: Option<String> = self
@@ -500,7 +655,13 @@ impl Store {
             let _ = give_up_notes(c, id);
             let _ = c.execute("DELETE FROM meta WHERE key = ?1", [notify_hidden_key(id)]);
             let _ = c.execute("DELETE FROM meta WHERE key = ?1", [beacon_key_key(id)]);
+            let _ = c.execute("DELETE FROM meta WHERE key = ?1", [send_helper_key(id)]);
+            let _ = c.execute("DELETE FROM meta WHERE key = ?1", [own_send_helper_key(id)]);
+            let _ = c.execute("DELETE FROM meta WHERE key = ?1", [adb_reached_key(id)]);
+            let _ = super::doorbell::forget(c, id);
+            let _ = c.execute("DELETE FROM meta WHERE key = ?1", [sd_host_key_key(id)]);
             let _ = c.execute("DELETE FROM meta WHERE key = ?1", [account_key(id)]);
+            let _ = c.execute("DELETE FROM meta WHERE key = ?1", [computer_key(id)]);
             let _ = c.execute("DELETE FROM meta WHERE key = ?1", [crate::proximity::settings_key(id)]);
             let _ = c.execute("DELETE FROM meta WHERE key = ?1", [crate::proximity::away_since_key(id)]);
             let removed = c.execute("DELETE FROM peers WHERE id = ?1", [id.as_bytes().as_slice()])? > 0;
@@ -533,7 +694,13 @@ impl Store {
             drop_unused_pictures(&tx)?;
             tx.execute("DELETE FROM meta WHERE key = ?1", [notify_hidden_key(id)])?;
             tx.execute("DELETE FROM meta WHERE key = ?1", [beacon_key_key(id)])?;
+            tx.execute("DELETE FROM meta WHERE key = ?1", [send_helper_key(id)])?;
+            tx.execute("DELETE FROM meta WHERE key = ?1", [own_send_helper_key(id)])?;
+            tx.execute("DELETE FROM meta WHERE key = ?1", [adb_reached_key(id)])?;
+            super::doorbell::forget(&tx, id)?;
+            tx.execute("DELETE FROM meta WHERE key = ?1", [sd_host_key_key(id)])?;
             tx.execute("DELETE FROM meta WHERE key = ?1", [account_key(id)])?;
+            tx.execute("DELETE FROM meta WHERE key = ?1", [computer_key(id)])?;
             tx.execute("DELETE FROM meta WHERE key = ?1", [crate::proximity::settings_key(id)])?;
             tx.execute("DELETE FROM meta WHERE key = ?1", [crate::proximity::away_since_key(id)])?;
             let existed = tx.execute("DELETE FROM peers WHERE id = ?1", [id.as_bytes().as_slice()])? > 0;

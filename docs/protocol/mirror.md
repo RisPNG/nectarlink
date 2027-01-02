@@ -4,7 +4,7 @@
 > allowed until v1. License: CC BY 4.0.
 
 A PC shows a phone's screen. The phone's user agrees each time (Android
-asks); the phone then streams its screen as H.264 or, when both sides support
+asks, and on an iPhone its user picks the screen); the phone then streams its screen as H.264 or, when both sides support
 it, H.265 on a stream of its own,
 and its sound, when the PC asks, on another (§5). The PC can also use the
 phone with its mouse and keyboard (§4), and open the phone's apps in
@@ -16,6 +16,7 @@ windows of their own (§6).
 |---|---|---|
 | `mirror.capture` | phone | Shares its screen when its user agrees |
 | `mirror.view` | PC | Shows a phone's screen |
+| `mirror.view.ask` | PC | Shows a phone's screen when the phone asks (`mirror.view.ask`, §2) |
 | `mirror.decode.hevc` | PC or phone | Decodes H.265 screen-mirroring streams |
 | `mirror.pace` | PC or phone | Reports video packets as they arrive, and paces what it sends by those reports (§3) |
 | `mirror.input` | phone | Takes the PC's mouse and keyboard while mirrored (Assist: an accessibility service the user turns on; Elevated: injected input) |
@@ -31,7 +32,12 @@ windows of their own (§6).
 | `mirror.apps.all` | phone | With `mirror.apps.manage`: lists every app of its main user when asked (`all`), and removes (keeping the data or not) and restores them (§6.1) |
 | `mirror.apps.icons` | phone | Sends sharper app icons a batch at a time (`mirror.apps.icons`), and marks each app in `mirror.apps` with its icon's `icon_rev` (§6) |
 | `mirror.touch.multi` | phone | Holds several of the PC's fingers down at once (`pointer` on `touch`, §4): Elevated through the shell helper, not the system service or Assist |
+| `mirror.input.mouse` | phone | Takes the PC's mouse as a mouse (`mouse`, §4): Elevated through the shell helper, while the phone doesn't refuse its input |
 | `mirror.screen.pickup` | phone | Lights its own screen, turned off while mirroring, when it's touched (or a volume key is pressed), and says so with `mirror.notice` `screen_lit_here`: Elevated through the shell helper, where it can read the phone's touchscreen |
+| `mirror.app_continue` | phone | With `mirror.virtual_display`: an app window can go on with what its app has open on the phone, and gives it back (`continue_open`, §6; Elevated through the shell helper, Android 12+) |
+| `mirror.desktop` | phone | With `mirror.virtual_display`: shows its whole desktop in a window (§6; Elevated through the shell helper, Android 16+, where the phone has one) |
+| `mirror.resume` | phone | Shows a PC again what it saw until the connection was lost, without asking anyone (`no_prompt`, §2), offered while Elevated can share the screen or run app windows |
+| `mirror.run` | PC or phone | Numbers each mirroring it asks for, and goes by the numbers (`run`, §2.2) |
 | `mirror.app_profiles` | phone and PC | Distinguishes owned secondary Android profile apps (`user_id`, `profile_kind`, and `app_user`) |
 | `mirror.listen` | PC | Plays a mirrored phone's sound |
 | `mirror.volume` | PC or phone | Plays the phone's sound at its own volume, and shares that volume both ways (`mirror.volume`) |
@@ -62,15 +68,15 @@ t = "mirror.start"     id = n   b = { max_size: uint, fps: uint, bitrate: uint, 
                                      ? stay_awake: bool, ? screen_off: bool, ? watch: text,
                                      ? sound_only: bool, ? display: uint, ? window: text,
                                      ? no_prompt: bool, ? notification_key: text, ? camera: bool,
-                                     ? monitor: { width: uint, height: uint },
-                                     ? audio_routes: { nonce: uint, apps: [text] } }
-t = "mirror.stop"      id = n   b = { ? session: uint, ? reason: text }
+                                     ? monitor: { width: uint, height: uint }, ? continue_open: bool,
+                                     ? run: uint, ? audio_routes: { nonce: uint, apps: [text] } }
+t = "mirror.stop"      id = n   b = { ? session: uint, ? reason: text, ? run: uint, ? shared: bool }
 t = "mirror.power"              b = { ? stay_awake: bool, ? screen_off: bool }
 t = "mirror.rotate"             b = { ? landscape: bool }
 t = "mirror.keyframe"           b = { ? session: uint }
 t = "mirror.resize"             b = { session: uint, width: uint, height: uint, ? zoom: uint, ? dpi: uint }
 t = "mirror.open_notification"  b = { session: uint, key: text }
-t = "mirror.notice"             b = { ? session: uint, code: text }
+t = "mirror.notice"             b = { ? session: uint, code: text, ? run: uint }
 t = "mirror.apps"      id = n   b = { ? off: bool, ? all: bool }
 t = "mirror.apps"      re = n   b = { apps: [{ pkg: text, label: text, ? icon: bytes, ? icon_rev: text, ? user_id: uint,
                                                 ? profile_kind: text, ? off: bool, ? system: bool, ? removed: bool,
@@ -112,6 +118,17 @@ means 0, so PCs and phones that predate sessions work as before.
   when the Elevated helper can't record) goes without it: it answers an
   error, or ends the sound stream before any sound. A phone from before it
   ignores it and may still ask.
+- `no_prompt` without `sound_only` (PC → phone, only to one that offers
+  `mirror.resume`): the connection was lost while the PC showed this, it's
+  back, and the PC asks by itself, with nobody there who clicked anything. The
+  phone asks nobody. It answers `ok` only if this PC saw the same thing until
+  the connection was lost, at most 60 seconds ago (the screen, or for an app
+  window the same `session`, `app` and `app_user`), nobody stopped it on the
+  phone since it began, and the PC needn't ask now. Otherwise it answers an
+  error, and only a `mirror.start` without `no_prompt`, from a click on the PC,
+  asks its user. An app that the unlocked phone has in front by then stays
+  there: the window ends with `mirror.stop`. The PC asks within 45 seconds of
+  losing the connection, and not once it was locked or the window was closed.
 - `audio` (phone → PC, viewing the PC's screen: `session` 0, no `watch`):
   Sound on phone. The PC sends its sound too, as Play on phone and Phone
   speaker send it, until the view stops. Sent only to a PC that offers
@@ -167,7 +184,14 @@ means 0, so PCs and phones that predate sessions work as before.
 - `mirror.listen.ask` (phone → PC): play my sound. Only to a PC offering
   `mirror.listen.ask`, with the phone's `mirroring` switch on there. The PC
   answers `ok` and starts a sound-only `mirror.start` as if its own user had,
-  so the phone's consent works as usual.
+  so the phone's consent works as usual; the phone ends it with `mirror.stop`.
+- `mirror.view.ask` (phone → PC): show my screen. Only to a PC offering
+  `mirror.view.ask`, with the phone's `mirroring` switch on there. No body. The
+  PC answers `ok` and sends an ordinary `mirror.start`, as if its own user had
+  asked, so everything from there on is the same whoever began: the phone's
+  consent, the stream, and `mirror.stop` from either side. A PC that's already
+  showing or asking for that phone's screen keeps what it has. A PC takes it
+  from a phone or tablet only.
 - `mirror.notice` reports a mirroring status to the viewer. A phone sends
   `input_blocked` when it refuses the PC's taps and keys (Xiaomi, Redmi and
   POCO phones do until **USB debugging (Security settings)** is on), and
@@ -187,7 +211,15 @@ means 0, so PCs and phones that predate sessions work as before.
   sharing its screen, `pc_secure_screen` when Windows switches to its secure
   desktop (such as a UAC prompt or Ctrl+Alt+Del), `pc_locked` when the lock
   screen holds the secure desktop, and `pc_desktop_back` once the user's own
-  desktop returns. When the phone's user explicitly stops standalone sound
+  desktop returns. From 0.1.9 on a PC also tells a phone, for session 0, how the
+  question ended that it answered `DENIED` for: `pc_refused` when its user said
+  no to its screen or webcam, when nobody answered, and at once when it doesn't
+  ask because of an answer less than a minute ago. A yes is the video stream.
+  `pc_capture_failed` follows a `DENIED` that asked nobody. An older PC sends
+  neither, so a phone gives up by itself after about a minute.
+  `webcam_in_use` and `mic_in_use` say why the PC reset the phone's camera or
+  microphone stream: another phone is its [webcam](webcam.md) or
+  [microphone](mic.md). When the phone's user explicitly stops standalone sound
   sharing, the phone sends `phone_sound_stopped` for session 0. The PC turns
   its phone-sound switch off. This is separate from the audio stream ending
   by itself, which can leave the PC ready to play calls.
@@ -246,6 +278,65 @@ means 0, so PCs and phones that predate sessions work as before.
 - `want_previews` requests PNG thumbnails up to 48 KiB each. Displays and
   windows can be listed without thumbnails when capture is unavailable.
 
+### 2.1 An iPhone's screen
+
+An iPhone offers `mirror.capture` where its app can record the whole screen
+(iOS 27 and later), and never `mirror.input`: the PC shows its screen and takes
+no taps or keys for it. It uses the messages and the stream of any other phone
+and nothing of its own.
+
+- Every start asks its user to pick the screen again. So the PC starts an
+  iPhone's screen only when someone asked for it, on either side, and doesn't
+  end a stream to start it again in another quality by itself.
+- It can't keep its screen on or turn it off for the PC: it ignores
+  `stay_awake`, `screen_off` and `mirror.power`.
+- If its system stops the app all the same, the connection ends as one of a
+  device that sleeps ([v0 §5.1](v0.md#51-devices-that-sleep)), and the mirroring
+  with it, on both sides. Waking doesn't bring it back: its user starts it again.
+
+### 2.2 Which one a stop is for
+
+`session` 0 is the phone's screen, its sound alone, its screen as webcam, a PC's
+screen, a PC's webcam and Play on phone, one after the other or both ways at
+once. A `mirror.stop` for it says none of that, so one that comes late would end
+the next one. Between two devices that both offer `mirror.run`, the side that
+asks numbers each `mirror.start` with `run`, for any session: always higher than
+every one it asked that device for before, also before its app was started again
+(the microseconds since 1970 do).
+
+- **The number comes back** in every config packet of the picture's and the
+  sound's stream (§3, §5), in `mirror.stop` in both directions, and in a
+  `mirror.notice` that is about one mirroring only. A stop from the device that
+  was asked, whose screen or sound it is, has `shared: true`: the number is then
+  the receiver's own.
+- **One rule for both sides.** A stop with a `run` ends the mirroring with that
+  number and those before it, in the direction it was asked in. What was asked
+  for since stays, and so does what goes the other way. The receiver remembers a
+  stop whose start it hasn't handled yet and doesn't begin that one any more; with
+  the connection it forgets the other side's numbers. A
+  notice about a number below the newest is dropped, and a stream whose number
+  isn't the one that's waited for is refused.
+- **Without a `run`**, a stop, a notice or a stream means whatever is on or
+  waited for as that session, in both directions, as with a device from before
+  this. A stop by a person at either device, for all that goes on between the
+  two, is sent like that.
+- **A number stands for one mirroring.** A `mirror.start` for something else under a
+  number that's known already begins nothing.
+- **It never allows anything.** Who may see what is decided as if it weren't
+  there. "Allow once" for a PC's screen or webcam ends with the view it was given
+  for: when that one's number is stopped, or when the other of the two or Play on
+  phone takes its place.
+- **It holds nothing back.** What a device's own user ends, a lock or a lost
+  connection ends everything, whatever its number. A question on either device
+  goes away with the number it was asked for.
+- A phone answers a stop for an app window with a `run` once the window is
+  closed, so the PC can open it again right then.
+- An app window keeps its `session` when it starts over or comes back after a
+  lost connection (`no_prompt`), and gets a new `run`. The phone compares the
+  session and the app then, not the number.
+
+Between two phones (§10) there are no numbers.
+
 ## 3. The video stream
 
 The phone opens a bidirectional stream with the header
@@ -268,7 +359,7 @@ u64 time      // capture time in microseconds, big-endian (only differences mean
 ```
 
 - **config**: the stream's format, CBOR `{ codec: "h264" | "h265", width: uint,
-  height: uint, ? session: uint, ? display: uint }`. First, and
+  height: uint, ? session: uint, ? display: uint, ? run: uint }`. First, and
   again whenever it changes (the phone turned). A PC sharing its screen puts in
   `display`, the screen it shows (an `id` from `mirror.displays`): after the
   phone asks for another screen, it drops frames whose format names a
@@ -295,6 +386,7 @@ t = "mirror.input"   b = { type: "touch", action: "down" | "move" | "up", x: flo
                    | { type: "key", key: text }
                    | { type: "text", text: text }
                    | { type: "gamepad", buttons: uint, lx: int, ly: int, rx: int, ry: int, lt: uint, rt: uint }
+                   | { type: "mouse", x: float, y: float, ? buttons: uint, ? dx: float, ? dy: float, ? away: bool }
 ```
 
 Sent by the PC, not answered (input is only worth it right away), and
@@ -327,6 +419,19 @@ bottom), so they hold at any size and rotation.
   the phone, over a slider that its accessibility service sees, in an app that says it's a game, while the PC holds a finger down
   and through the system service, it is Android's own mouse wheel event. The PC
   sends the same either way.
+- `mouse`: the PC's mouse as a mouse, for apps that know one (#1856). Only to
+  a phone that offers `mirror.input.mouse`; phones from before it can't read
+  the message. Always the whole mouse, never a change: where it is, every
+  button held (`buttons`: 1 left, 2 right, 4 middle, left out for none) and the
+  notches the wheel turned (`dx`, `dy`, positive: right or down, left out for
+  0). `away` says that it left the picture; it then holds and turns nothing.
+  The phone injects what Android makes of a mouse plugged into it: hover while
+  no button is down, one press from the first button down to the last one up,
+  each button with its own press and release inside it, and the wheel. When the
+  mirroring ends, or its helper's connection closes, the buttons come up. A
+  finger that goes down takes the mouse away, and a button that goes down lifts
+  the fingers, as Android takes one of the two at a time. Without this
+  capability, and by default, a PC sends `touch` and `scroll`.
 - `page` on a `scroll` (left out for false) is a whole page, down for a
   positive `dy` and up for a negative one (#1633). At Elevated the phone plays
   it as one finger's swipe, start to end, before any input after it: it starts
@@ -377,14 +482,14 @@ for the phone's screen, which it would end.
 
 While one of NectarLink's own screens is in front on the phone, only `back`,
 `home`, `recents`, `lock`, `keyboard_on` and `keyboard_off` go through, and
-`pointer.move` moves without its buttons. The phone says so on its screen. An
+`pointer.move` moves without its buttons, as a `mouse` that only moves does. The phone says so on its screen. An
 answer to one of the phone's questions within 2 s of that PC's own tap doesn't
 count. Neither holds for a PC that shows it has USB debugging access to the
 phone (`adb.prove`, [Elevated over USB](elevated-usb.md) §4): its taps and keys
 go through on those screens, and its answers count. Phones before 0.1.8 took input whenever mirroring was on for the PC.
 
-The Windows app maps the left button to a finger, right-click to Back,
-middle-click to Home, Ctrl+C to syncing the phone's clipboard back to the PC,
+The desktop app maps the left button to a finger, right-click to Back,
+middle-click to Home (unless **Real mouse in apps** is on and the phone takes a `mouse`), Ctrl+C to syncing the phone's clipboard back to the PC,
 and Ctrl+V to syncing the PC's clipboard (`clip.set`) and pasting/typing into
 the phone. Dragging and dropping files onto the mirror canvas sends them to
 the phone via the `files` service (`files.offer`). The app also offers a
@@ -440,8 +545,11 @@ t = "pointer.leave"          b = {}
   while the last one still works moves the link: the mouse stays, and its moves go on as
   `pointer.move`. A PC that lost the last one meanwhile sends `pointer.leave` first; the same PC may enter again. A PC whose own mouse is on another
   device, or on its way there, answers the same, so two PCs that reach for each
-  other never swap theirs, and a PC doesn't send its own mouse anywhere while
-  another one's is on it. Moves that software makes never count as a push. An
+  other never swap theirs, and a PC doesn't send its own mouse to a third device while
+  another one's is on it. To the PC whose mouse is on it, it may: since 0.1.9 a PC whose
+  mouse is on the very PC that sends `pointer.enter` brings it home first (`pointer.leave`)
+  and then lets the other in, so either mouse moves the one pointer. An older one answers
+  `POINTER_BUSY`, and both stay as they are. Moves that software makes never count as a push. An
   older PC reads the code as any failure and keeps its mouse. A PC from before
   this (0.1.7) lets a second mouse take over, and then answers the first one's
   `pointer.where` with `NOT_FOUND`: from a PC that means its mouse is gone, not that
@@ -575,7 +683,8 @@ When the PC asked for it, the phone opens a second stream with the header
 `{ svc: "mirror", op: "audio", v: 1 }`, with packets as in §3:
 
 - **config**: the sound's format, CBOR `{ codec: "pcm_s16le", rate: uint,
-  channels: uint, capture?: text }`: 16-bit little-endian PCM, channels
+- **config**: the sound's format, CBOR `{ codec: "pcm_s16le", rate: uint,
+  channels: uint, ? run: uint, capture?: text }`: 16-bit little-endian PCM, channels
   interleaved, 8 to 96 kHz, mono or stereo. First, and again if it changes.
   The optional `capture` field reports the backend for standalone phone sound.
   `copy` means Elevated playback copy, `media_only` means standard Android
@@ -702,6 +811,36 @@ window of its own, beside whatever the phone's screen shows:
   intent of the window's own app and user, on Android 12+, and never on the
   phone's own screen. When it can't (the notification is gone, or Android
   refuses), the app stays as it started.
+- `continue_open` on `mirror.start` with `app` (only to a phone offering
+  `mirror.app_continue`, which others ignore): when the app is open on the
+  phone's own screen, in full screen, the window takes that over instead of
+  starting the app beside it. When the window closes, the app goes back to the
+  phone, behind what the phone shows then. When there's nothing to take over,
+  the app starts as without it. `BAD_MESSAGE` without `app`.
+- `app` `app.nectarlink.desktop` (only to a phone offering `mirror.desktop`;
+  the core refuses it to any other with `Unsupported`) stands for the phone's
+  own desktop: Samsung DeX, or Android's desktop mode. The phone makes a display
+  with its bars and home screen on it, has apps open there as windows, and
+  streams it like an app window. Everything about app windows holds for it:
+  sessions, `mirror.resize` (always with `dpi`), input and the end. The PC sends
+  a `mouse`, which such a phone always takes. `BAD_MESSAGE` with `app_user`,
+  `continue_open` or `notification_key`. When the desktop doesn't come up,
+  the phone's `mirror.stop` has one of these as its `reason`, for the PC to say in
+  its own language; any other means only that it didn't open:
+
+  | `reason` | What happened |
+  |---|---|
+  | `desktop_no_display` | Android refused the display |
+  | `desktop_no_windows` | Android keeps apps full screen on it |
+  | `desktop_no_home` | Nothing showed on it within 8 seconds |
+  | `desktop_locked` | The same, on a locked phone |
+  | `desktop_closed` | It was there, and is gone with the apps on it |
+
+  When the connection is lost, the phone keeps the display and its apps for 60
+  seconds, sending nothing, and the PC's next `mirror.start` for the same
+  `session` goes on with them. With `no_prompt` it never makes a new desktop: it
+  answers an error when the one from before is gone. `mirror.stop` with that
+  window's `run` closes the desktop at once.
 - `mirror.open_notification` (PC → phone, only to a phone offering
   `mirror.notification_link`): the same for a window `session` that's
   already open. Not answered; ignored for a window that isn't open.
@@ -910,6 +1049,13 @@ size of that monitor in its own pixels (each side 320 to 16384):
   config is the chosen one. A viewer that comes back by itself without a list
   asks by the ID from before the loss, or not at all. On Linux the PC's user picks
   in the system's dialog instead.
+- **A monitor nobody looks at.** A PC on Windows can take a virtual monitor off its
+  desktop once no view of its screen has been open for a while (30 seconds), if it was
+  last shown with `monitor`. `mirror.displays` goes on listing it, with the size it had,
+  `virtual` and no `preview`, and `mirror.start` with its `display` ID puts it back first,
+  so the answer can take a few seconds longer. It keeps that ID when it's back, in the
+  list and in the stream's config, until the PC's app ends. While the PC is locked it
+  can't be put back, and isn't listed.
 - **Back after a lost connection.** A viewer whose connection was lost, with
   neither side having stopped the view, asks again by itself once the PC is
   there, with `no_prompt`. The PC then never asks its user: where it would have
@@ -1023,7 +1169,9 @@ phone_refused | phone_no_answer | phone_locked | phone_stopped
   The viewer leaves with `mirror.stop`.
 - **One at a time.** A phone shows its screen to one device, or sees one, never
   both. While it shows its screen to a phone, a PC's `mirror.start` for the
-  screen is `BUSY`.
+  screen is `BUSY`. A question nobody has answered yet keeps no PC out; if the
+  PC's mirroring has started by then, a yes to the question ends in
+  `phone_capture_failed`.
 - `mirror.input` takes `touch`, `text`, and the keys `back`, `home`, `recents`,
   `enter`, `backspace`, `delete`, `left`, `right`, `up`, `down` and `tab`. At
   most 800 a second; the viewer merges a finger's moves. A finger other than the

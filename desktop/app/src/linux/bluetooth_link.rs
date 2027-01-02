@@ -210,12 +210,15 @@ fn run(node: Node) {
     // Which BlueZ device turned out to be which phone.
     let mut known: HashMap<DeviceId, OwnedObjectPath> = HashMap::new();
     let mut pacer = Pacer::default();
+    let mut told = false;
     let mut phones: Vec<(OwnedObjectPath, String)> = Vec::new();
     loop {
         let poked = pace::sleep(pace::LOOK_EVERY);
-        if !ENABLED.load(Ordering::Relaxed) {
+        // A phone that's only reached this way needs the link whatever the setting says.
+        if !ENABLED.load(Ordering::Relaxed) && !node.any_bluetooth_only() {
             pacer.off();
             pace::report(LinkStatus::Off);
+            pace::tell_core(&node, LinkStatus::Off, &mut told);
             continue;
         }
         let wanted = node.bluetooth_wanted();
@@ -231,6 +234,7 @@ fn run(node: Node) {
             phone_offline: !wanted.is_empty(),
         });
         pace::report(status);
+        pace::tell_core(&node, status, &mut told);
         if !pacer.should_try(Instant::now(), status, poked) {
             continue;
         }
@@ -344,7 +348,10 @@ fn phones_in(objects: &ManagedObjects) -> Vec<(OwnedObjectPath, String)> {
             let device = interfaces.get("org.bluez.Device1")?;
             let paired = device.get("Paired").and_then(|v| bool::try_from(v.clone()).ok()).unwrap_or(false);
             let icon = text(device, "Icon");
-            (paired && (icon.is_empty() || icon.starts_with("phone")))
+            // One with a bridge of its own is an iPhone: it takes no such link.
+            let bridged = nectarlink_iphone_bt::radio::parse_address(&text(device, "Address"))
+                .is_some_and(crate::iphone_bridge::has_address);
+            (paired && !bridged && (icon.is_empty() || icon.starts_with("phone")))
                 .then(|| (path.clone(), text(device, "Alias")))
         })
         .collect()

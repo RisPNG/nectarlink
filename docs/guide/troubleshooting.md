@@ -9,27 +9,29 @@ NectarLink checks for what most often keeps devices apart, on Windows, Linux and
 1. On your PC, open **Settings › Connection**.
 2. Next to **Connection Doctor**, click **Check**.
 3. The `Connection Doctor` inspects these things and shows plain-language results with action buttons:
-   - **Windows or Linux Firewall**: Checks whether `nectarlink-desktop` is allowed to receive incoming UDP (QUIC) and mDNS packets (Windows Firewall on Windows, or `ufw` / `firewalld` on Linux). If a firewall rule is missing or blocked, click **Allow** to add the rule (requires Administrator / Polkit approval). On Windows the rule covers private and domain networks, never public ones. On Linux it lets in your local network only, and with `firewalld` it goes in the zone of the network you're on. When the firewall can't be read, as with rules of your own in `iptables`, or on a Mac, there's no row for it: check there yourself that NectarLink is let in.
-   - **Network Profile (`Public` vs. `Private` on Windows)**: Windows 11 often marks home Wi-Fi networks as **Public** by default, which blocks local device discovery and incoming connections. If your home Wi-Fi is set to **Public**, switch it to **Private** in **Windows Settings › Network & internet › Wi-Fi › `<Your Network>` properties › Network profile type**.
-   - **What features need (Linux)**: Whether your phone can control this PC, use its gamepad and pen, and show its screen, whether the virtual camera is set up, and whether `fusermount3` (phone storage) and the programs that play and record sound are installed. Each row says what's missing.
+   - **Windows or Linux Firewall**: Checks whether `nectarlink-desktop` is allowed to receive incoming UDP (QUIC) and mDNS packets (Windows Firewall on Windows, or `ufw` / `firewalld` on Linux). If a firewall rule is missing or blocked, click **Allow** to add the rule (requires Administrator / Polkit approval). On Windows the rule covers private and domain networks, never public ones. On Linux it lets in home networks only (`192.168.x.x`, `10.x.x.x` and `172.16.x.x` to `172.31.x.x`), and with `firewalld` it goes in the zone of the network you're on. On another network, as at many universities, the row says so and names the port: if you trust that network, open the port for it yourself with **Open settings**. When the firewall can't be read, as with rules of your own in `iptables`, or on a Mac, there's no row for it: check there yourself that NectarLink is let in.
+   - **Network Profile (`Public` vs. `Private` on Windows)**: Windows 11 often marks home Wi-Fi networks as **Public** by default, which blocks local device discovery and incoming connections. If your home Wi-Fi is set to **Public**, switch it to **Private** in **Windows Settings › Network & internet › Wi-Fi › `<Your Network>` properties › Network profile type**. The pairing screen has a button for it too: **Set to Private** names the network, asks you first, and then Windows asks for an administrator. It counts for every app on the PC, so leave a network you share with strangers as it is.
+   - **What features need (Linux)**: Whether your phone can control this PC, use its gamepad and pen, and show its screen, whether the virtual camera is set up, and whether phone storage can be mounted (`fusermount3`) and the programs that play and record sound are installed. Each row says what's missing.
+   - **Local Network (macOS)**: Whether macOS lets NectarLink find devices on your network. If it doesn't, no phone is found: click **Open settings** and turn on NectarLink under **Local Network**.
    - **Active VPN Interfaces**: Full-tunnel corporate or privacy VPNs often route local subnet traffic (`192.168.x.x` / `10.x.x.x`) into the VPN tunnel so your PC and phone cannot reach each other directly. Enable **Split tunneling** (or "Allow LAN traffic") in your VPN client's settings, or connect your phone over a USB cable (`On USB`), or turn on **Connect over mobile data** on both devices.
    - **Suspected Wi-Fi AP Isolation (Guest / Campus Wi-Fi)**: If your PC can hear your phone's multicast mDNS broadcasts (seen within the last 2 minutes) but every direct QUIC connection attempt times out, your Wi-Fi router has **AP Isolation** (Client Isolation) turned on. AP Isolation is common on hotel, campus, cafe, and "Guest" Wi-Fi networks. To connect on an isolated Wi-Fi network, either switch both devices to your main home Wi-Fi SSID, plug in a USB cable, or turn on **Connect over mobile data** on both devices.
    - **The phone stopped answering**: If the PC hears the phone on the network but can't connect, and it has been connected to the phone at that address before, the router isn't what's in the way. The Doctor shows **`<phone>` is on this network but stopped answering**: the phone has most likely put NectarLink to sleep. Open NectarLink on the phone, and let it run in the background in the phone's battery settings (the Doctor lists the steps for your phone's maker).
    - **Connected over the internet, not directly**: With **Connect over mobile data** on, a phone the PC can't reach directly connects through a relay on the internet, which is slower, the camera and mirroring most of all. That's normal while you're out. If the phone is beside the PC, connect both to the same Wi-Fi (not a guest network) and turn off any VPN on either one.
    - **On the phone's hotspot but can't reach it**: When the PC is on the phone's own hotspot, the phone is the router, so AP isolation can't be what keeps them apart, and the Doctor shows **This PC is on `<phone>`'s hotspot but can't reach it** instead. Another network on the PC can get in the way, such as Windows' **Mobile hotspot** sharing the PC's connection. Turn it off, or connect with a USB cable.
    - **Reconnecting turned off**: After **Disconnect** or **Stop reconnecting**, the two stay apart on purpose, and the network isn't what's in the way. If it was used on the PC, the Doctor shows **Not reconnecting to `<phone>`**: select **Reconnect** on Home. If it was used on the phone, the PC still reaches the phone but is turned away, and the Doctor shows **`<phone>` is turning this PC away**: on the phone, tap **Reconnect** for this PC.
+   - **Only over Bluetooth**: With **Bluetooth only** on for a phone, the Doctor shows **`<phone>` connects only over Bluetooth** while it's away, and checks nothing about the network for it. Keep it near with Bluetooth on, or turn **Bluetooth only** off: on the PC on its card in **Settings › Devices**, on the phone on the PC's page. If it's off on one and still on on the other, turn it off there too.
    - **Removed on the other device**: If you removed the PC on the phone (or the phone on the PC) while the two were apart, the other one shows **Removed on `<device>`. Pair again or remove it.** and stops trying to connect. Its settings and history stay until you pair again or remove it there too.
 
 ### Pairing says the PC can't be reached
 
-**On a Mac,** look first in **System Settings › Privacy & Security › Local Network**: NectarLink has to be on there. If macOS's question was answered with **Don't Allow**, no phone is found, and the Connection Doctor doesn't notice that yet.
+**On a Mac,** look first in **System Settings › Privacy & Security › Local Network**: NectarLink has to be on there. If macOS's question was answered with **Don't Allow**, no phone is found. The Connection Doctor says so, and **Open settings** beside it goes there. After you turn it on, quit NectarLink and open it again if no phone shows up.
 
 The phone keeps trying for about 25 seconds, by every address in the code and whatever it finds on the network. If nothing answers, it says what that points at, and **Try again** uses the same code, so there's nothing to scan again:
 
 - **This phone isn't on Wi-Fi**, or **on different networks**: tap **Wi-Fi settings** and connect the phone to the PC's network, not its guest network.
-- **The PC doesn't let this phone in**: the PC's firewall is in the way. The PC's pairing screen says so too, and **Allow** there fixes it. On Windows this usually means the network is set to **Public**, where NectarLink's firewall rule never lets devices in: if it's your home or work network, **Open settings** there and set it to **Private**.
+- **The PC doesn't let this phone in**: the PC's firewall is in the way. The PC's pairing screen says so too, and **Allow** there fixes it. On Windows this usually means the network is set to **Public**, where NectarLink's firewall rule never lets devices in: if it's your home or work network, click **Set to Private** there (or **Open settings**, and set it to **Private** yourself).
 - **The PC didn't answer**: check the firewall with the `Connection Doctor`. If it's fine, the router keeps devices apart (AP isolation), or a VPN is in the way. A USB cable works in both cases.
-- **Android is blocking NectarLink's network**: an always-on VPN is off while **Block connections without VPN** is on, so no app gets a network. GrapheneOS turns both on by default. Tap **VPN settings**, then turn the VPN on, or tap the gear beside it and turn **Block connections without VPN** off.
+- **Android blocks NectarLink's network**: an always-on VPN is off while **Block connections without VPN** is on, so no app gets a network. GrapheneOS turns both on by default. Tap **VPN settings**, then turn the VPN on, or tap the gear beside it and turn **Block connections without VPN** off.
 - **This phone doesn't let NectarLink use the network**: on GrapheneOS, the app's **Network** permission is off, which stops the USB cable too. Tap **App info** and allow **Network** under **Permissions**.
 - **Android asks before an app talks to devices on your network** (Android 17): tap **Allow**.
 
@@ -62,7 +64,7 @@ Several Android manufacturers add their own proprietary background task killers 
 | **Huawei / Honor (EMUI)** | Open **Phone Manager (or System Optimizer) › App launch**, turn **Off** **Manage automatically** for NectarLink, and keep all three toggles (**Auto-launch**, **Secondary launch**, and **Run in background**) turned **On**. |
 | **Infinix / Tecno / itel (XOS / HiOS / itel OS)** | 1. Open **Android Settings › Apps › NectarLink › Battery** and select **Unrestricted**.<br>2. Open **Android Settings › Battery › Power Consumption Ranking › NectarLink**, and under **Power Consumption Behavior Control** choose **No Restrictions** instead of **Intelligent Management**.<br>3. Turn on **Auto-start** in **Phone Master** if your phone has it (adding a NectarLink widget to your Home screen also keeps one of the phone's freezers away).<br>4. If it still disconnects with the screen off, set up `Elevated` (Step 3). |
 
-**On ColorOS 17, those switches may not be enough.** An Oppo phone with both on, unrestricted battery use and NectarLink's accessibility service on still stopped NectarLink about 3 seconds after its screen went off ([#1722](https://github.com/thtbee/nectarlink/issues/1722)). The phone's system log then has a line with `OplusHansManager`, `freeze` and `LcdOff`. We know of no setting, and no command `Elevated` could run, that reliably prevents it: ColorOS decides inside the system which apps it leaves alone. If NectarLink still shows as offline after you turn the screen on, open it on the phone.
+**On ColorOS 17, those switches may not be enough.** An Oppo phone with both on, unrestricted battery use and NectarLink's accessibility service on still stopped NectarLink about 3 seconds after its screen went off ([#1722](https://github.com/offhive/nectarlink/issues/1722)). The phone's system log then has a line with `OplusHansManager`, `freeze` and `LcdOff`. We know of no setting, and no command `Elevated` could run, that reliably prevents it: ColorOS decides inside the system which apps it leaves alone. If NectarLink still shows as offline after you turn the screen on, open it on the phone.
 
 If your phone closes NectarLink in the background three times in a week although it's **Unrestricted**, Home on the phone says **Your phone keeps closing NectarLink** and opens the maker's own setting. That's worked out on the phone and sent nowhere.
 
@@ -70,9 +72,9 @@ If your phone closes NectarLink in the background three times in a week although
 
 If your phone still closes NectarLink in the background after the battery settings above (common on ColorOS, OxygenOS, and HyperOS), `Elevated` can bring it back for you. While `Elevated` is set up and running (through Wireless debugging, Shizuku, or root) and **Run in the background** is on, its shell helper watches for NectarLink's connection service closing unexpectedly and starts it again, waiting longer each time (5 seconds, 30 seconds, 2 minutes, then every 10 minutes) and stopping after 10 tries in a row so it never drains your battery.
 
-You can turn this off in **NectarLink › Settings › Power and permissions › Elevated › Bring NectarLink back if the phone closes it** (on by default once `Elevated` is set up). Quitting NectarLink, turning off **Run in the background**, or using **Force stop** in Android Settings leaves NectarLink closed. So does **Stop** in Android's list of active apps (Android 13 and later), with or without `Elevated`: NectarLink then stays off until you open it, share something to it, or tap one of its tiles or widgets. Restarting the phone or plugging it into a PC doesn't start it. Without `Elevated`, NectarLink relies on Android's battery settings above.
+You can turn this off in **NectarLink › Settings › Power and permissions › Elevated › Bring NectarLink back if the phone closes it** (on by default once `Elevated` is set up). Quitting NectarLink, turning off **Run in the background**, or using **Force stop** in Android Settings leaves NectarLink closed. So does **Stop** in Android's list of active apps (Android 13 and later), with or without `Elevated`: NectarLink then stays off until you open it, share something to it, or tap one of its tiles or widgets. Restarting the phone or plugging it into a PC doesn't start it. Without `Elevated`, NectarLink relies on Android's battery settings above: with battery use set to **Unrestricted**, it also looks about every 15 minutes whether its connection still runs, and starts it again if the phone closed it. That never wakes the phone, so one that sleeps does it once its screen is on.
 
-**On Infinix, Tecno and itel phones with Android 14 or later, `Elevated` also keeps NectarLink from being frozen.** Some of them (HiOS 14.5 on a Tecno, for one) freeze it about 14 seconds after the screen goes off, even with a widget and battery use set to **Unrestricted**, and the PC then shows the phone as disconnected until you turn its screen on ([#1784](https://github.com/thtbee/nectarlink/issues/1784)). While `Elevated` is running, **Run in the background** is on and a device is paired, it puts NectarLink on the list of apps the phone's own freezer leaves alone, and checks that each time the screen goes off. If the phone doesn't take that, it asks Android every 10 seconds with the screen off to leave NectarLink unfrozen. It never wakes the phone for either. Quitting NectarLink, or turning off **Run in the background** or `Elevated`, takes it off that list again, unless you had put it there yourself. On Android 13 and earlier `Elevated` doesn't do this, so the settings in Step 2 are all there is.
+**On Infinix, Tecno and itel phones with Android 14 or later, `Elevated` also keeps NectarLink from being frozen.** Some of them (HiOS 14.5 on a Tecno, for one) freeze it about 14 seconds after the screen goes off, even with a widget and battery use set to **Unrestricted**, and the PC then shows the phone as disconnected until you turn its screen on ([#1784](https://github.com/offhive/nectarlink/issues/1784)). While `Elevated` is running, **Run in the background** is on and a device is paired, it puts NectarLink on the list of apps the phone's own freezer leaves alone, and checks that each time the screen goes off. If the phone doesn't take that, it asks Android every 10 seconds with the screen off to leave NectarLink unfrozen. It never wakes the phone for either. Quitting NectarLink, or turning off **Run in the background** or `Elevated`, takes it off that list again, unless you had put it there yourself. On Android 13 and earlier `Elevated` doesn't do this, so the settings in Step 2 are all there is.
 
 ## 3. Android Sideloading: Play Protect Blocks and Android 13+ "Restricted Settings"
 
@@ -99,7 +101,7 @@ On Android 13 and newer, if you install an APK downloaded from a browser or GitH
 
 The same files are on the project's own address, `downloads.nectarlink.org`. Pick yours under **GitHub slow or not opening?** on [nectarlink.org/download](https://nectarlink.org/download#mirror). They match the release's `SHA256SUMS.txt`, which is there too.
 
-From 0.1.8 on, the PC and phone apps get their updates from there by themselves when GitHub doesn't answer, and so does the install command for Linux. If its address on GitHub doesn't open either, run this one (from 0.1.8 on):
+The PC and phone apps get their updates from there first, and in 0.1.8 when GitHub doesn't answer. So does the install command for Linux. If its address on GitHub doesn't open either, run this one (from 0.1.8 on):
 
 ```bash
 curl -fsSL https://downloads.nectarlink.org/install.sh | sh
@@ -210,9 +212,9 @@ Windows N and KN editions (for example Windows 11 Pro N or Enterprise N LTSC) co
 ### `NectarLink Webcam` Does Not Appear in Zoom, Teams, Meet, or OBS
 
 1. Open NectarLink on your PC and go to **Settings › Camera**.
-2. Check the **Virtual camera add-on** row. If it shows **Set up** instead of **Ready**, click **Set up** and approve the Windows Administrator prompt.
+2. Check the **Virtual camera add-on** row. If it shows **Set up** instead of **Ready**, click **Set up** and approve the Windows Administrator prompt. If it says that NectarLink has to be installed for everyone, click **Install for everyone…** first.
 3. Close the app you want to use the camera in (Zoom, Teams, OBS or your browser) and open it again, so it reads its list of cameras again.
-4. On Windows 10, the camera only shows in 64-bit apps that find cameras through DirectShow. A 32-bit app, or one that only looks for Media Foundation cameras, won't list it.
+4. On Windows 10, the camera only shows in 64-bit apps that find cameras through DirectShow. A 32-bit app, or one that only looks for Media Foundation cameras, such as Windows' own Camera app, won't list it.
 
 ### Clicking "Start webcam" on the PC Stays on "Starting camera"
 
@@ -222,8 +224,15 @@ Windows N and KN editions (for example Windows 11 Pro N or Enterprise N LTSC) co
 
 1. In PC **Settings › Camera**, check that **Start when an app opens the camera** is on, **Source** is **Camera**, and the chosen phone is connected.
 2. Look at the phone: unless you let this PC start its camera without asking, it waits for a tap on the request.
-3. If you just updated NectarLink, restart your PC. Windows can keep the previous version's camera loaded while an app uses it, and one from before 0.1.8 can't tell NectarLink that it's in use. The camera itself still works when you start it by hand.
+3. If you updated NectarLink while an app had a camera open, restart your PC. Windows can keep the previous version's camera loaded then, and one from before 0.1.8 can't tell NectarLink that it's in use. The camera itself still works when you start it by hand.
 4. After you stop the webcam or decline the request, close the camera in the app and open it again.
+
+### The Phone's Microphone Doesn't Start When an App Opens It
+
+1. In PC **Settings › Sound and media**, check that **Start when an app opens the microphone** is on, and that **Output** is a virtual audio cable or virtual microphone.
+2. In the app, pick the microphone at the other end: **NectarLink Microphone** or **CABLE Output** with VB-CABLE, `NectarLink Phone Microphone` on Linux.
+3. Check that the phone is connected over a network or a cable, and look at it: unless you let this PC start its microphone without asking, it waits for a tap on the request.
+4. After you stop the microphone or decline the request, close it in the app and open it again.
 
 ## 8. NectarLink on the PC Says It Can't Open Its Key
 
@@ -240,9 +249,13 @@ The database holds your paired devices, their switches and the Timeline. If a po
 
 ### Going Back to an Older Version
 
-An update can change the database so that older versions can't open it. The PC app keeps a copy from before the last such update for 30 days, without the chats from your phone's apps. It's removed earlier when you unpair a device or use **Clear everything**.
+An update can change the database so that older versions can't use it. The PC app keeps a copy from before the last such update for 30 days, without the chats from your phone's apps. It's removed earlier when you unpair a device or use **Clear everything**.
 
-**Before you go back to 0.1.7**, if you use these:
+**On Windows, for 14 days after an update**, use **Settings › Updates › Go back**. A new version that fails to start three times goes back by itself. Both work from the first update after 0.1.9.
+
+**To 0.1.9 or later** there's nothing to do by hand otherwise: install the older version. If it can use the newer database, it does. Settings it doesn't know stay in its settings file and are back once you update again; new options inside a rule, a list or a device's settings can be lost. Otherwise it goes back to its copy and says so. What changed since the update isn't there then, and what was waiting to be sent is paused under **Waiting to send**, so nothing goes out twice. A device you unpaired and a switch you turned off since stay that way. The newer database stays in the data folder for 30 days as `nectarlink.db.newer-<number>`.
+
+**To 0.1.8 or 0.1.7**, by hand. If another PC uses a [virtual monitor](pc-to-pc.md#as-a-monitor) of this one, first turn off **Turn off the extra monitor when it isn't used** in **Settings › Screen**: these versions can't turn it on again. Going back to 0.1.7, first, if you use these:
 
 - **This PC's key** on Linux: turn it off and start NectarLink once more. 0.1.7 can't open the key while it's in the keyring, and doesn't connect.
 - Synced folders with **Ignore patterns**: turn them off. 0.1.7 doesn't know the patterns and copies those files too.
@@ -251,11 +264,13 @@ Then:
 
 1. Quit NectarLink from its tray icon.
 2. Open its data folder: `%LOCALAPPDATA%\Nectarlink` on Windows, `~/.local/share/Nectarlink` on Linux, `~/Library/Application Support/Nectarlink` on a Mac.
-3. Move `nectarlink.db`, `nectarlink.db-wal` and `nectarlink.db-shm` somewhere else (the last two may not be there). Going back to 0.1.7, also move `clipboard_history.enc` and the folder `clipboard_images`: 0.1.7 can't open them, and wouldn't keep new copies while they're there.
-4. Rename `nectarlink.db.v12` to `nectarlink.db`. The number is the older version's: 12 is 0.1.7.
+3. Move `nectarlink.db`, `nectarlink.db-wal` and `nectarlink.db-shm` somewhere else (the last two may not be there). Without a file `nectarlink.db.v18` beside them, 0.1.8 can use them as they are: leave them and go on with step 5. Going back to 0.1.7, also move `clipboard_history.enc` and the folder `clipboard_images`: 0.1.7 can't open them, and wouldn't keep new copies while they're there.
+4. Rename `nectarlink.db.v18` to `nectarlink.db` for 0.1.8, or `nectarlink.db.v12` for 0.1.7.
 5. Install the older version, and turn off automatic updates there.
 
-Devices you paired after the update have to be paired again.
+Devices you paired after the update have to be paired again. Conversations you archived, marked unread or deleted only on the PC show as if you hadn't, the numbers of new texts and notifications start over, and **Activity** doesn't say which numbers, links or files an agent's action was about. All of that is there again once you update.
+
+Back on 0.1.8 or 0.1.7, what's new in 0.1.9 is gone, also after you update again: app groups, the commands in lists of adb commands, which apps have **Pop-ups that stay**, and what you chose in settings that are new. On Linux, the phones' folders are in `~/Nectarlink` again. Files that were still being sent can end as **Cancelled**: before you go back, let them finish, or send them again afterwards.
 
 Back on 0.1.7:
 
@@ -293,3 +308,44 @@ PC used, in numbers only.
 On your PC, open **Settings › Help and about** and click **Report a problem** (also at the bottom of the `Connection Doctor`). Pick what it's about, say what happened, and NectarLink adds what helps us find the cause: app and system versions, the PC's graphics card and driver, what the Doctor checked, how features have been doing, recent crashes and the recent activity log. You see the whole report before anything leaves your PC, and you can leave any part out. **Send** files it as an issue for you and tells you its number, with no GitHub account needed; if the PC is offline, it goes out by itself later. **Open on GitHub** opens a new issue with the short parts filled in and copies the report to paste into it. Reports are public on GitHub.
 
 The report holds no names, messages, files, numbers or addresses from NectarLink: the log is written that way from the start ([privacy](privacy-and-security.md)). **Open logs**, next to the version in the same section, opens the log folder itself. For a problem that comes and goes, such as a phone on a USB cable that doesn't come back, turn on **Detailed log** and use **View the log** (both in **Settings › Connection**) to see each step as it happens, then include the log in the report.
+
+If NectarLink's window stops responding on Windows, leave it open for 20 seconds before you close it. NectarLink then notes in its log which part of the app or of Windows it waits for. Open it again and send a report.
+
+## 11. iPhone
+
+On the iPhone, **Settings › Connection Doctor** checks the usual causes and offers the fix.
+
+### The PC says the iPhone is asleep
+
+That's normal. iOS stops NectarLink a few seconds after you leave it. Open it on the iPhone, and it connects by itself. If you've just opened it and the PC still says so, wait a few seconds, then run the Connection Doctor.
+
+### Something I sent from the PC hasn't arrived
+
+Open NectarLink on the iPhone. Files and links wait on the PC for two weeks, copied text and pictures for a day. The PC has to be on and connected for them to go. After that time the PC says what ran out, with **Send again**.
+
+### The iPhone can't find or reach the PC
+
+- **"NectarLink can't see your network"**: open the iPhone's **Settings › Apps › NectarLink** and turn on **Local Network**.
+- **Another Wi-Fi**: both have to be on the same one, and not on a guest network, which keeps devices apart.
+- **The PC is there but doesn't let the iPhone in**: that's its firewall. Run the [Connection Doctor on the PC](#1-run-the-connection-doctor-first).
+- **A VPN**, on either one, can get in the way. Turn it off to try.
+
+### A large file stopped when I left the app
+
+Don't swipe NectarLink away in the app switcher: that ends the transfer. iOS can also stop it. Open NectarLink again and it goes on where it was. For something very large, keep the app open.
+
+### Send clipboard does nothing
+
+Tap **Paste** when iOS asks. If you chose **Don't Allow** once, open the iPhone's **Settings › Apps › NectarLink › Paste from Other Apps** and choose **Ask** or **Allow**.
+
+### Wake doesn't start the PC
+
+The iPhone has to be on the same network as the PC, and Wake-on-LAN has to be on in the PC's BIOS and for its network adapter. It works best over a cable ([more](known-limitations.md)).
+
+### Notifications over Bluetooth stopped
+
+On the iPhone, open **Settings › Bluetooth**, tap **ⓘ** next to the PC and check that **Share System Notifications** is on. If it is and nothing comes, choose **Forget This Device** there and pair again from the PC's **Settings › Devices**. If Phone Link runs on the PC, close it.
+
+### After moving to a new iPhone
+
+Pair the PC again. The keys stay on the old iPhone on purpose.

@@ -9,6 +9,8 @@ Rectangle {
     id: chip
     property var feature: ({})
     property real maxWidth: parent ? parent.width : 0
+    // Whose feature it is, when it's set up on this PC (an iPhone's Bluetooth).
+    property string deviceId
 
     readonly property string label: {
         const s = feature || {}
@@ -19,16 +21,19 @@ Rectangle {
                  : s.target === "dnd_access" ? qsTr("Do Not Disturb access")
                  : s.target === "write_settings" ? qsTr("System settings")
                                                        : qsTr("Permission needed")
-        case "enableAddon": return qsTr("Add-on")
+        case "enableAddon": return s.target === "pc_screen" ? qsTr("Not set up there") : qsTr("Add-on")
         case "enablePath": return qsTr("Connect over mobile data")
         case "enableToggle": return qsTr("Off")
         case "allowOnPhone": return qsTr("Allow on phone")
         case "updateApp": return qsTr("Update app")
+        case "setUpBluetooth": return qsTr("Set up Bluetooth")
         default: return s.state === "unsupported" ? unsupportedLabel(s.reason || "") : ""
         }
     }
-    // The core's UnsupportedReason, e.g. "windows:22000", "android:11", "harmonyos" or "headless".
+    // The core's UnsupportedReason, e.g. "windows:22000", "android:11", "harmonyos", "headless" or "iphone".
     function unsupportedLabel(reason) {
+        if (Iphone.out(feature))
+            return Iphone.label(feature)
         const [kind, needs] = reason.split(":")
         if (kind === "windows")
             return needs === "22000" ? qsTr("Needs Windows 11") : qsTr("Needs a newer Windows")
@@ -47,6 +52,9 @@ Rectangle {
             return s.target === "elevated" ? "elevated" : "assist"
         if (s.action === "grantPermission")
             return "permission"
+        // Something missing on the other PC: nothing in this one's Settings adds it.
+        if (s.action === "enableAddon" && s.target === "pc_screen")
+            return "otherPc"
         return s.action || ""
     }
 
@@ -65,6 +73,8 @@ Rectangle {
             if (s.target === "write_settings")
                 return qsTr("On your phone, open NectarLink and allow Modify system settings.")
             return qsTr("Open NectarLink on your phone and allow this in Settings.")
+        case "otherPc":
+            return qsTr("That PC can't show its screen yet. Settings › Connection Doctor there says why. Then restart NectarLink on it.")
         case "enableAddon":
             return qsTr("Set up the virtual camera in Settings › Camera.")
         case "enablePath":
@@ -73,8 +83,10 @@ Rectangle {
             return qsTr("It's off for this device. Turn it on in Settings.")
         case "allowOnPhone":
             return qsTr("Ask the phone to allow it in Settings › Permissions.")
+        case "setUpBluetooth":
+            return qsTr("An iPhone gives this to a PC over Bluetooth, with no app open. It takes about five minutes to set up.")
         default:
-            return label
+            return Iphone.out(s) ? Iphone.words(s) : label
         }
     }
 
@@ -124,6 +136,11 @@ Rectangle {
     // phone, how.
     function activate() {
         const s = feature || {}
+        if (lockKind === "setUpBluetooth") {
+            hideHelp()
+            Iphone.openBluetooth(deviceId)
+            return
+        }
         const page = lockKind === "enableAddon" ? "camera"
             : lockKind === "enableToggle" ? sectionForToggle(s.target || "")
             : lockKind === "allowOnPhone" ? "permissions"

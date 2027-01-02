@@ -12,7 +12,7 @@ use std::{
 };
 
 use nectarlink_core::{
-    AdbPhone, Battery, DeviceId, DeviceInfo, DeviceKind, Direction, Error, FeatureState, FileSource,
+    AdbLook, AdbPhone, Battery, DeviceId, DeviceInfo, DeviceKind, Direction, Error, FeatureState, FileSource,
     LinkState, MediaAction, MediaError, MediaPlayer, Node, NodeConfig, NodeEvent, Notification,
     NotificationAction, NotificationError, OutgoingFile, PairingEvent, PairingFailure, PairingUri,
     PlainKeyProtector, Platform, PowerAction, PowerLevel, Transfer, TransferFailure, TransferState,
@@ -28,18 +28,23 @@ const WAIT: Duration = Duration::from_secs(20);
 mod chaos;
 
 mod audio;
+mod bluetooth_only;
 mod chat;
 mod clipboard;
 mod communications;
 mod controls;
+mod doorbell;
 mod files;
 mod harness;
 mod history;
 mod input;
+mod iphone_bridge;
 mod links;
 mod localsend;
 mod media;
 mod mirror;
+mod mirror_iphone;
+mod mirror_pairs;
 mod notifications;
 #[cfg(unix)]
 mod open_files;
@@ -53,10 +58,14 @@ mod queue;
 mod reconnect;
 mod released;
 mod resume;
+mod send_helper;
+mod sleep;
 mod status;
 mod storage;
 mod unlock;
+mod unlock_iphone;
 mod usb;
+mod visit;
 mod wifi;
 
 use harness::*;

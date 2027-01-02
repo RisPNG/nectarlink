@@ -36,6 +36,7 @@ import app.nectarlink.android.mirror.PhoneScreenService
 import app.nectarlink.android.mirror.PhoneScreenShare
 import app.nectarlink.android.mirror.PcSoundVolume
 import app.nectarlink.android.mirror.PcTyping
+import app.nectarlink.android.mirror.LostViews
 import app.nectarlink.android.mirror.ScreenYes
 import app.nectarlink.android.mirror.ShareStops
 import app.nectarlink.android.mirror.SoundFallback
@@ -53,6 +54,8 @@ import app.nectarlink.core.Contact
 import app.nectarlink.core.SmsAttachment
 import app.nectarlink.core.SmsMessage
 import app.nectarlink.core.SmsPartData
+import app.nectarlink.core.SmsPlace
+import app.nectarlink.core.SmsResults
 import app.nectarlink.core.SmsThread
 import app.nectarlink.core.FileToSend
 import app.nectarlink.core.MediaAction
@@ -71,6 +74,7 @@ import app.nectarlink.core.PointerPosition
 import app.nectarlink.core.PointerScreen
 import app.nectarlink.core.StorageEntry
 import app.nectarlink.core.StorageReadFile
+import app.nectarlink.core.StorageSpace
 import app.nectarlink.core.StorageWriteDone
 import app.nectarlink.core.TaskNotify
 import app.nectarlink.core.TouchPhase
@@ -128,7 +132,7 @@ internal class PhonePlatform(
     /** Tells a PC that wants to type here that this phone asks first. */
     private val onKeyboardRefused: (String) -> Unit = {},
     /** Tells a PC that the app window it waits for won't open, and why if that helps. */
-    private val onAppWindowRefused: (String, UInt, AppWindowRequests.Unasked?) -> Unit = { _, _, _ -> },
+    private val onAppWindowRefused: (String, UInt, ULong?, AppWindowRequests.Unasked?) -> Unit = { _, _, _, _ -> },
     /** Notifies when a clip from a paired device was written to this phone's clipboard (#1315). */
     private val onClipboardSynced: () -> Unit = {},
     /** True while [Core.copyClipboardHistory] is re-copying an existing local history clip (#1361). */
@@ -211,6 +215,25 @@ internal class PhonePlatform(
     override fun taskNotify(fromId: String, task: TaskNotify): Boolean = onTask(fromId, task)
 
     override fun openPhoto(id: String, shows: List<String>): FileToSend? = RecentPhotos.open(context, id, shows)
+
+    // Only an iPhone is asked for this: the JPEG made here to show a photo is smaller and
+    // has lost its date and place, so one that's kept goes as it is.
+    override fun openPhotoAsJpeg(id: String): FileToSend? = RecentPhotos.open(context, id)
+
+    /** A motion photo's video is in the photo's own file. */
+    override fun openLiveVideo(id: String): FileToSend? = null
+
+    override fun openPhotoToRead(id: String): FileToSend? = RecentPhotos.open(context, id)
+
+    /** Each read opens the content URI anew: nothing is kept for the next one. */
+    override fun photoReadOver(id: String) = Unit
+
+    /** Photos open from their content URIs, without a copy. */
+    override fun photosOpenSlowly(): Boolean = false
+
+    override fun photoFileDone(path: String) = Unit
+
+    override fun photosLimited(): Boolean = RecentPhotos.hasPartialAccess(context)
 
     override fun openUri(uri: String): Int? = app.nectarlink.android.files.OutgoingFiles.openPersistedUri(context, uri)
 
@@ -301,7 +324,9 @@ internal class PhonePlatform(
         AppManage.run(context, pcId, pkg, action)
 
     override fun mirrorRequested(pcId: String, options: MirrorOptions): Boolean =
-        if (options.app != null) {
+        if (options.noPrompt && !options.soundOnly) {
+            comesBack(pcId, options)
+        } else if (options.app != null) {
             openAppWindow(pcId, options)
         } else {
             // Kept within what the encoder can take: a zero or huge value from
@@ -316,6 +341,7 @@ internal class PhonePlatform(
                 options.screenOff,
                 options.soundOnly,
                 noPrompt = options.soundOnly && options.noPrompt,
+                run = options.run,
                 audioRoutes = options.audioRoutes,
             )
             // Elevated shares at once, unless this PC has to ask each time. The stops are read first ([ShareStops]).
@@ -341,6 +367,33 @@ internal class PhonePlatform(
             }
         }
 
+    /**
+     * [pcId] is back after a lost connection and asks by itself for what it saw until then
+     * (#1877): it gets that without a question, or a no ([LostViews]).
+     */
+    private fun comesBack(pcId: String, options: MirrorOptions): Boolean {
+        val app = options.app
+        val view = if (app == null) LostViews.SCREEN else LostViews.View(options.session, app, options.appUser?.toInt() ?: 0)
+        // The stops are read first ([ShareStops]).
+        val stops = ShareStops.count(pcId, view.sight)
+        val open = if (app == null) MirrorService.sharesScreenWith(pcId) else appWindows.shows(pcId, view)
+        if (!LostViews.comesBack(context, pcId, view, open)) return false
+        // An app that somebody has in front on the phone by now stays with them.
+        if (app != null) return appWindows.open(pcId, options, stops, unlessInFront = !PhoneScreenShare.locked(context))
+        val request = MirrorRequest(
+            pcId,
+            options.maxSize.coerceIn(320u, 4096u).toInt(),
+            options.fps.coerceIn(1u, 120u).toInt(),
+            options.bitrate.coerceIn(500_000u, 50_000_000u).toInt(),
+            options.audio,
+            options.stayAwake,
+            options.screenOff,
+            noPrompt = true,
+            run = options.run,
+        )
+        return Elevated.running && MirrorService.startElevated(context, request, stops)
+    }
+
     /** An app in a window on [pcId]: at once, or after a tap when this PC has to ask for the screen. */
     private fun openAppWindow(pcId: String, options: MirrorOptions): Boolean {
         val stops = ShareStops.count(pcId, ScreenYes.Sight.APP_WINDOWS)
@@ -349,13 +402,17 @@ internal class PhonePlatform(
         if (!ask) return appWindows.open(pcId, options, stops)
         val pkg = options.app
         if (pkg == null || !appWindows.mayOpen(options)) return false
-        val label = runCatching {
-            val manager = context.packageManager
-            manager.getApplicationLabel(manager.getApplicationInfo(pkg, 0)).toString()
-        }.getOrDefault(pkg)
+        val label = if (pkg == app.nectarlink.android.elevated.DesktopMode.APP) {
+            context.getString(R.string.app_window_ask_desktop)
+        } else {
+            runCatching {
+                val manager = context.packageManager
+                manager.getApplicationLabel(manager.getApplicationInfo(pkg, 0)).toString()
+            }.getOrDefault(pkg)
+        }
         // The PC waits for a picture: it's told when there won't be one, and why.
-        val refused = { why: AppWindowRequests.Unasked? -> onAppWindowRefused(pcId, options.session, why) }
-        AppWindowRequests.ask(context, pcId, options.session, nameOf(pcId), label, refused) { stopsThen ->
+        val refused = { why: AppWindowRequests.Unasked? -> onAppWindowRefused(pcId, options.session, options.run, why) }
+        AppWindowRequests.ask(context, pcId, options.session, nameOf(pcId), label, refused, options.run) { stopsThen ->
             if (!appWindows.open(pcId, options, stopsThen)) refused(null)
         }
         return true
@@ -424,6 +481,33 @@ internal class PhonePlatform(
         if (!MirrorRequests.isLateStop(pcId)) MirrorRequests.dismiss(context, pcId)
         MirrorService.stop(pcId)
     }
+
+    /**
+     * A stop that says which one it's for, by its number ([app.nectarlink.android.mirror.endedBy]).
+     * What's newer goes on, and so does what goes the other way.
+     */
+    override fun mirrorRunStopped(pcId: String, session: UInt, run: ULong, askedHere: Boolean) {
+        // The PC's screen, webcam or player isn't shown here any more. What it sees of this phone is.
+        if (askedHere) return onPcScreenStopped(pcId)
+        if (session != SCREEN) {
+            AppWindowRequests.forget(context, pcId, session, run)
+            // A late stop: the window has started over since, and its typing and fingers are its own.
+            if (appWindows.outlives(pcId, session, run)) return
+            InputService.forgetTyping()
+            Elevated.forgetBlockedWindow(pcId, session)
+            appWindows.displayOf(pcId, session)?.let { Elevated.liftFingers(it) }
+            return appWindows.close(pcId, session, run)
+        }
+        if (!MirrorService.outlives(pcId, run)) {
+            InputService.forgetTyping()
+            PcInput.liftFingers()
+        }
+        MirrorRequests.stopped(context, pcId, run)
+        MirrorService.stop(pcId, run)
+    }
+
+    /** That PC may not see this phone now: a desktop that runs on for it ends, and nothing comes back by itself. */
+    override fun mirrorForbidden(pcId: String) = ShareStops.stopAll(pcId)
 
     override fun mirrorKeyframeRequested(pcId: String, session: UInt) =
         if (session == SCREEN) {
@@ -588,7 +672,8 @@ internal class PhonePlatform(
             if (input is MirrorInputEvent.Touch && input.pointer.toInt() != 0) return
             InputService.handle(input)
         } else if (input is MirrorInputEvent.Key || input is MirrorInputEvent.Text ||
-            (input is MirrorInputEvent.Touch && input.action == TouchPhase.DOWN)
+            (input is MirrorInputEvent.Touch && input.action == TouchPhase.DOWN) ||
+            (input is MirrorInputEvent.Mouse && input.buttons.toInt() != 0)
         ) {
             // Text the helper types never reaches Assist's typing cache, which
             // would otherwise write over it with the next accented letter.
@@ -750,6 +835,12 @@ internal class PhonePlatform(
 
     override fun smsThreads(limit: UInt): List<SmsThread> = sms().threads(limit.toInt())
 
+    override fun smsThreadsBefore(before: SmsPlace, limit: UInt): List<SmsThread> = sms().threadsBefore(before, limit.toInt())
+
+    override fun smsThreadsWith(people: List<String>): List<SmsThread> = sms().threadsWith(people)
+
+    override fun smsSearch(text: String, before: SmsPlace?, limit: UInt): SmsResults = sms().search(text, before, limit.toInt())
+
     override fun smsMessages(thread: String, before: Long?, limit: UInt): List<SmsMessage> =
         sms().messages(thread, before, limit.toInt())
 
@@ -864,6 +955,10 @@ internal class PhonePlatform(
         app.nectarlink.android.wallpaper.PhoneWallpaper.read(context)
 
     override fun storageList(path: String): List<StorageEntry> = storage().list(path)
+
+    override fun storageId(path: String): String? = storage().idOf(path)
+
+    override fun storageSpace(path: String): StorageSpace? = storage().spaceOf(path)
 
     override fun storageOpenRead(path: String): StorageReadFile = storage().openRead(path)
 

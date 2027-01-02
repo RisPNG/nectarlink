@@ -70,6 +70,17 @@ pub(super) struct State {
     pub(super) threads: Vec<SmsThread>,
     /// Which [`load_threads`] they're from.
     pub(super) threads_from: u64,
+    /// Older ones than the first [`THREADS`] were read too.
+    pub(super) paged: bool,
+    /// The phone has none after them: an older page brought nothing.
+    pub(super) threads_at_end: bool,
+    /// An older page is on its way, or couldn't be read since the list was last.
+    pub(super) loading_threads: bool,
+    pub(super) older_threads_failed: bool,
+    /// Conversations that aren't among them, asked for by who they're with or found by a search.
+    pub(super) aside: Vec<SmsThread>,
+    /// What's looked for in all messages, and what was found.
+    pub(super) search: Search,
     /// Why the phone's conversations couldn't be read last time.
     pub(super) threads_error: Option<Error>,
     pub(super) chat_threads: Vec<ChatThreadRecord>,
@@ -127,6 +138,8 @@ pub(super) struct State {
     pub(super) visit: u64,
     /// The people whose conversation is offered to the page once it's listed.
     pub(super) wanted: Option<Vec<String>>,
+    /// The contact's name, when it's one person and the page they were picked on knew it.
+    pub(super) wanted_name: String,
     /// That conversation, listed: the page opens it or, with something being written, doesn't.
     pub(super) arrived: Option<Arrived>,
     /// A text notification being opened.
@@ -146,7 +159,11 @@ pub(super) struct State {
     pub(super) unsent: Vec<(String, Kept)>,
     /// Those whose bubble just went: [`state`] keeps them.
     pub(super) left: Vec<Kept>,
-    /// The text a notification opened this conversation for, to show and
+    /// The found message the open conversation is being opened at, until it's read.
+    pub(super) at: Option<SmsFound>,
+    /// Its messages are those around one that was found: newer ones aren't here.
+    pub(super) window: bool,
+    /// The text a notification or a search opened this conversation for, to show and
     /// highlight (SMS threads only).
     pub(super) focus_message: Option<String>,
 }
@@ -175,6 +192,16 @@ impl State {
                 .any(|m| m.id == id && !messages_local::read(device).message_hidden(&m.thread, &m.id, m.date))
         };
         unsent.into_iter().filter(|(id, text)| here(id, text.device)).map(|(_, text)| text).collect()
+    }
+
+    /// The phone's text conversation `id`, listed or known otherwise.
+    pub(super) fn conversation(&self, id: &str) -> Option<&SmsThread> {
+        self.known_threads().find(|t| t.id == id)
+    }
+
+    /// Every text conversation known here.
+    pub(super) fn known_threads(&self) -> impl Iterator<Item = &SmsThread> + Clone {
+        self.threads.iter().chain(&self.aside)
     }
 
     /// Whether what the read with this `number` gave is news: not once a later one was here.
@@ -375,6 +402,11 @@ pub(crate) fn chat_app_visible(app: &str) -> bool {
     show_chat_apps() || SMS_APPS.contains(&app)
 }
 
+/// Whether Messages lists the chats of `app`, with the apps `hidden` on this PC.
+pub(crate) fn lists_chats_of(app: &str, hidden: &BTreeSet<String>) -> bool {
+    !hidden.contains(app) && chat_app_visible(app)
+}
+
 pub fn set_show_chat_apps(on: bool) {
     let prev = SHOW_CHAT_APPS.swap(on, Ordering::Relaxed);
     if prev == on {
@@ -422,8 +454,11 @@ pub(super) fn mark_open_read() {
         return;
     }
     let Some((device, thread, date)) = state(|s| {
+        if !s.shows_newest() {
+            return None;
+        }
         let thread = s.thread.clone().filter(|t| !t.starts_with("chat:"))?;
-        let t = s.threads.iter().find(|t| t.id == thread && t.unread > 0)?;
+        let t = s.conversation(&thread).filter(|t| t.unread > 0)?;
         Some((s.device?, thread, t.date))
     }) else {
         return;
@@ -462,7 +497,7 @@ pub(super) fn ask_phone_mark_read(device: DeviceId, threads: Vec<(String, i64)>)
             // Shown read here at once; the phone's own list follows.
             state(|s| {
                 if s.device == Some(device)
-                    && let Some(t) = s.threads.iter_mut().find(|t| t.id == *thread)
+                    && let Some(t) = s.threads.iter_mut().chain(&mut s.aside).find(|t| t.id == *thread)
                 {
                     t.unread = 0;
                 }
@@ -503,6 +538,13 @@ pub(super) fn state<T>(f: impl FnOnce(&mut State) -> T) -> T {
 
 pub(super) fn changed() {
     core_host::host().hub.changed(Changes::MESSAGES);
+}
+
+/// The badges read which of `device`'s messages are new: the list shows the same.
+pub(crate) fn news_changed(device: DeviceId) {
+    if state(|s| s.device == Some(device)) {
+        changed();
+    }
 }
 
 /// Drops in-memory SMS threads and messages while the window is closed to the
@@ -600,6 +642,18 @@ pub fn clear_files_at(data_dir: &Path) {
     }
 }
 
+/// Removes the plain copies of chats' pictures, which the lists show: the pictures are kept
+/// sealed in the database, and a list writes what it needs again. At the start and when
+/// quitting.
+pub fn clear_chat_pictures_at(data_dir: &Path) {
+    let Ok(entries) = std::fs::read_dir(data_dir.join("cache").join("images")) else { return };
+    for entry in entries.flatten() {
+        if entry.file_name().to_str().is_some_and(|n| n.starts_with("chat-avatar-")) {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+}
+
 /// `device` was unpaired. The files don't say which phone they came from, so all of them go and
 /// another open phone fetches its own again; what was read on the other phones stays known.
 pub(super) fn forget_device(device: DeviceId) {
@@ -627,8 +681,16 @@ fn clear_shown(seen_too: bool) {
         s.generation = s.generation.wrapping_add(1);
         s.left = s.take_unsent();
         s.threads.clear();
+        s.paged = false;
+        s.threads_at_end = false;
+        s.loading_threads = false;
+        s.older_threads_failed = false;
+        s.aside.clear();
+        s.search = Search::default();
         s.chat_threads.clear();
         s.messages.clear();
+        s.window = false;
+        s.at = None;
         s.chat_messages.clear();
         s.pictures.clear();
         s.photos.clear();
@@ -660,21 +722,34 @@ pub(crate) fn seen_for(device: DeviceId) -> HashMap<String, i64> {
         .unwrap_or_else(|| load_seen(device))
 }
 
-/// The conversation being read on `device`: open, and on screen.
+/// The conversation being read on `device`: open at its newest messages, and on screen.
 pub(crate) fn open_thread_of(device: DeviceId) -> Option<String> {
     if !on_screen() {
         return None;
     }
-    state(|s| if s.device == Some(device) { s.thread.clone() } else { None })
+    state(|s| if s.device == Some(device) && s.shows_newest() { s.thread.clone() } else { None })
 }
 
 /// Remembers reading the open conversation up to the latest message listed.
 pub(super) fn note_open_seen() -> Option<(DeviceId, HashMap<String, i64>)> {
     state(|s| {
+        if !s.shows_newest() {
+            return None;
+        }
         let thread = s.thread.clone()?;
-        let date = s.threads.iter().find(|t| t.id == thread)?.date;
+        let date = s.conversation(&thread)?.date;
         note_seen(s, &thread, date)
     })
+}
+
+/// The open conversation went from the messages around a found one to its newest: those are
+/// read now.
+pub(super) fn read_to_newest() {
+    if on_screen() {
+        save_noted(note_open_seen());
+        mark_open_read();
+    }
+    crate::badges::publish();
 }
 
 /// Saves what [`note_seen`] noted, away from the interface's thread.

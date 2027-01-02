@@ -21,17 +21,23 @@
 
 use std::{
     collections::HashMap,
-    path::PathBuf,
+    path::Path,
     sync::{
-        Mutex,
+        Arc, Mutex,
         atomic::{AtomicU64, Ordering},
     },
 };
 
-use nectarlink_core::{CapabilityMatrix, DeviceId, Error, FeatureState, LinkState, NodeEvent, state_file};
+use nectarlink_core::{CapabilityMatrix, DataKey, DeviceId, Error, FeatureState, LinkState, NodeEvent};
 use serde::{Deserialize, Serialize};
 
-use crate::core_host;
+use crate::{conversation_marks, core_host, notification_store::SealedList};
+
+/// What was looked at, by device: a map of [`Remembered`]. Sealed, because a
+/// notification's key can name a person ([`conversation_marks`]).
+pub(crate) const FILE: SealedList = SealedList { sealed: "badges.enc", plain: "badges.json" };
+/// How long after a file couldn't be read it's tried again.
+const TRY_AGAIN_AFTER: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// Calls read to count from. As many conversations as the page lists.
 const CALLS: u32 = 25;
@@ -63,7 +69,8 @@ struct Remembered {
     /// texts up to there don't count. `None` until read.
     #[serde(default)]
     texts: Option<HashMap<String, i64>>,
-    /// The same for the chats read from notifications.
+    /// `Some` once the chats read from notifications count. Empty: which there were doesn't
+    /// matter, and a chat's ID has its name in it.
     #[serde(default)]
     chats: Option<HashMap<String, i64>>,
     /// Missed calls up to here were looked at. `None` until read.
@@ -73,6 +80,16 @@ struct Remembered {
     /// was on the Notifications page or opened here. `None` until listed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     notifications: Option<Vec<SeenNote>>,
+}
+
+impl Remembered {
+    /// Drops what was looked at, but for the notifications `shown` says are still there.
+    fn forget(&mut self, shown: impl Fn(&str) -> bool) {
+        self.texts = None;
+        if let Some(notifications) = &mut self.notifications {
+            notifications.retain(|n| shown(&n.key));
+        }
+    }
 }
 
 /// A conversation of a phone, as last read.
@@ -156,7 +173,9 @@ struct Badges {
     notifications_open: bool,
     remembered: HashMap<DeviceId, Remembered>,
     /// Whether what was kept has been read, so it can be saved.
-    kept: state_file::Gate,
+    read: bool,
+    /// When that was tried last.
+    tried: Option<std::time::Instant>,
     /// Every device has been read once.
     started: bool,
     /// What the rail shows: texts, missed calls and active notifications, plus
@@ -210,12 +229,37 @@ fn state<T>(f: impl FnOnce(&mut Badges) -> T) -> T {
     f(badges)
 }
 
-fn file() -> Option<PathBuf> {
-    core_host::try_data_dir().map(|d| d.join("badges.json"))
+/// What the file holds, or `None` while it can't be read; see [`SealedList::read`].
+fn read_file(dir: &Path, seal: &DataKey, wait: bool, give_up: bool) -> Option<HashMap<String, Remembered>> {
+    let join = |mut sealed: HashMap<String, Remembered>, plain: HashMap<String, Remembered>| {
+        // The plain one is an earlier version's, which was used last.
+        sealed.extend(plain);
+        for remembered in sealed.values_mut() {
+            remembered.chats = remembered.chats.take().map(|_| HashMap::new());
+        }
+        sealed
+    };
+    FILE.read(dir, seal, wait, give_up, join)
+}
+
+/// Reads the file now, if it wasn't yet: what opens it is known, or has just become so.
+pub fn read_now() {
+    state(|b| {
+        b.tried = None;
+        load(b);
+    });
 }
 
 fn load(b: &mut Badges) {
-    let Some(read) = file().and_then(|f| b.kept.read::<HashMap<String, Remembered>>(&f)) else { return };
+    if b.read || b.tried.is_some_and(|at| at.elapsed() < TRY_AGAIN_AFTER) {
+        return;
+    }
+    // Until the platform's key store is known, the file can't be opened.
+    let (Some(dir), Some(seal)) = (core_host::try_data_dir(), conversation_marks::seal()) else { return };
+    let first = b.tried.is_none();
+    b.tried = Some(std::time::Instant::now());
+    let Some(read) = read_file(dir, &seal, first, conversation_marks::give_up()) else { return };
+    b.read = true;
     for (id, kept) in read {
         // What was looked at since the app started is newer.
         if let Ok(id) = id.parse() {
@@ -231,20 +275,49 @@ static SAVES: crate::worker::Worker = crate::worker::Worker::new("badges-save");
 /// Saves away from here: opening the Notifications page asks for it, and waiting
 /// for the disk would hold the page up.
 fn save(b: &Badges) {
-    let Some(file) = file().filter(|_| b.kept.may_save()) else { return };
-    let kept: HashMap<_, _> = b.remembered.iter().map(|(id, r)| (id.to_string(), r)).collect();
-    match serde_json::to_vec(&kept) {
-        Ok(json) => write_later(file, json),
-        Err(e) => tracing::debug!(error = %e, "can't save what was looked at"),
-    }
+    let Some(dir) = core_host::try_data_dir().filter(|_| b.read) else { return };
+    let Some(seal) = conversation_marks::seal() else { return };
+    write_later(dir, seal, b.remembered.iter().map(|(id, r)| (id.to_string(), r.clone())).collect());
 }
 
-fn write_later(file: PathBuf, json: Vec<u8>) {
+fn write_later(dir: &Path, seal: Arc<DataKey>, kept: HashMap<String, Remembered>) {
+    let dir = dir.to_owned();
     SAVES.run(move || {
-        if let Err(e) = state_file::write(&file, &json) {
+        if let Err(e) = FILE.save(&dir, &seal, &kept) {
             tracing::debug!(error = %e, "can't save what was looked at");
         }
     });
+}
+
+/// Forgets what was looked at on every phone, but for the notifications still shown and the
+/// date of the missed calls: what's there now is read again, and is old.
+pub fn clear() {
+    let shown: std::collections::HashSet<(DeviceId, String)> = core_host::try_host()
+        .map(|host| {
+            host.hub
+                .read(|s| s.notifications.iter().map(|n| (n.device, n.notification.key.clone())).collect())
+        })
+        .unwrap_or_default();
+    let devices: Vec<DeviceId> = state(|b| {
+        // What the file had isn't wanted any more, whether it could be read or not.
+        b.read = true;
+        for (device, r) in &mut b.remembered {
+            r.forget(|key| shown.contains(&(*device, key.to_owned())));
+        }
+        if let Some(dir) = core_host::try_data_dir() {
+            SAVES.run(move || {
+                if let Err(e) = FILE.erase(dir) {
+                    tracing::warn!(error = %e, "can't remove what was looked at");
+                }
+            });
+        }
+        save(b);
+        b.remembered.keys().copied().collect()
+    });
+    for device in devices {
+        refresh(device);
+    }
+    publish();
 }
 
 /// Waits until what was asked to be saved is on the disk, for `within` at most.
@@ -257,66 +330,121 @@ pub fn flush(within: std::time::Duration) -> bool {
     wait.recv_timeout(within).is_ok()
 }
 
-/// The texts of one conversation that came in and weren't read here: when it
-/// has something after what was there at first (`base`), what was read here
-/// (`seen`) and where it was deleted here (`cleared`), the received texts
-/// after all three, or the phone's count when it couldn't say which. A phone
-/// that says how many are new needs no `base`: its old unread ones aren't.
-fn new_texts(
-    c: &Conversation,
-    base: &HashMap<String, i64>,
-    seen: &HashMap<String, i64>,
-    cleared: Option<i64>,
-) -> u32 {
-    if c.fresh == Some(0) {
-        return 0;
-    }
-    let base = if c.fresh.is_some() { None } else { base.get(&c.id) };
-    let after = [base, seen.get(&c.id), cleared.as_ref()].into_iter().flatten().copied().max().unwrap_or(0);
-    if c.date <= after {
-        return 0;
-    }
-    match &c.incoming {
-        Some(dates) => dates.iter().filter(|d| **d > after).count() as u32,
-        // Back after a deletion here, the phone's count has the deleted texts too.
-        None if cleared.is_some() => c.unread.min(1),
-        None => c.unread,
+/// What says which messages of a phone's conversations are new: the list, the badges and the local
+/// API all ask this, so none shows another number than the others.
+#[derive(Debug, Default)]
+pub(crate) struct News {
+    /// Its text conversations, as last read from the phone.
+    texts: Vec<Conversation>,
+    /// What was there at first, `None` until the phone was read.
+    texts_base: Option<HashMap<String, i64>>,
+    /// The phone was read, so its chats from notifications count.
+    chats_read: bool,
+    seen: HashMap<String, i64>,
+    local: crate::messages_local::Local,
+    /// The conversation being read, which has nothing new.
+    open: Option<String>,
+}
+
+/// What's known of `device` now. Asks [`crate::messages`]: not with its lock held.
+pub(crate) fn news(device: DeviceId) -> News {
+    gather(device, true)
+}
+
+/// [`news`], or without `seen` only for what the badges read: the files of what was read here
+/// aren't read when nothing of that could count.
+fn gather(device: DeviceId, seen: bool) -> News {
+    let (texts, remembered) = state(|b| {
+        let texts = b.waiting.get(&device).map(|w| w.texts.clone()).unwrap_or_default();
+        (texts, b.remembered.get(&device).cloned().unwrap_or_default())
+    });
+    let seen = seen || texts.iter().any(|c| c.unread > 0 && c.fresh != Some(0));
+    News {
+        texts,
+        texts_base: remembered.texts,
+        chats_read: remembered.chats.is_some(),
+        seen: if seen { crate::messages::seen_for(device) } else { HashMap::new() },
+        local: crate::messages_local::read(device),
+        open: crate::messages::open_thread_of(device),
     }
 }
 
-/// What a phone's conversations add to its badge: one for each with new texts
-/// (or new chat messages), as the list shows them. Marked unread here adds nothing: that's only shown bold. Not the
-/// open conversation, which is being read, nor what was deleted here, nor the chats of apps hidden on the PC (#700). `texts_base` is
-/// what was there at first, `None` until the phone was read, as `chats_read` says for chats.
-#[allow(clippy::too_many_arguments)]
-fn total(
-    texts: &[Conversation],
-    texts_base: Option<&HashMap<String, i64>>,
-    seen: &HashMap<String, i64>,
-    chats: &[nectarlink_core::ChatThreadRecord],
-    chats_read: bool,
-    hidden: &std::collections::BTreeSet<String>,
-    open: Option<&str>,
-    local: &crate::messages_local::Local,
-) -> u32 {
-    let texts: u32 = texts
-        .iter()
-        .filter(|c| open != Some(c.id.as_str()))
-        .map(|c| {
-            let new = texts_base.map_or(0, |base| new_texts(c, base, seen, local.cleared_at(&c.id)));
-            local.counted_of(&c.id, c.date, new).min(1)
-        })
-        .sum();
-    let chats: u32 = chats
-        .iter()
-        .filter(|t| open != Some(t.thread_id.as_str()) && !hidden.contains(&t.app))
-        .map(|t| {
-            // Kept here, and cleared once read here: all the list shows count.
-            let new = if chats_read { t.unread } else { 0 };
-            local.counted_of(&t.thread_id, t.updated_ms, new).min(1)
-        })
-        .sum();
-    texts + chats
+impl News {
+    /// The new messages of a text conversation as the phone lists it.
+    pub(crate) fn in_texts(&self, t: &nectarlink_core::SmsThread) -> u32 {
+        // The badges asked for its texts, unless it has a newer one since.
+        match self.texts.iter().find(|c| c.id == t.id && c.date == t.date) {
+            Some(known) => self.in_conversation(known),
+            None => self.in_conversation(&Conversation {
+                id: t.id.clone(),
+                date: t.date,
+                unread: t.unread,
+                fresh: t.fresh,
+                incoming: None,
+            }),
+        }
+    }
+
+    /// The new messages of a chat read from its notifications. What's kept here is cleared once
+    /// it's read here, so all of the unread count.
+    pub(crate) fn in_chat(&self, t: &nectarlink_core::ChatThreadRecord) -> u32 {
+        if !self.chats_read || self.open.as_ref() == Some(&t.thread_id) {
+            return 0;
+        }
+        self.local.counted_of(&t.thread_id, t.updated_ms, t.unread)
+    }
+
+    /// The texts of one conversation that came in and weren't read here: when it
+    /// has something after what was there at first, what was read here and where it was deleted
+    /// here, the received texts after all three, or the phone's count when it couldn't say which.
+    /// A phone that says how many are new needs nothing of the first: its old unread ones aren't,
+    /// and it never has more new ones than it says. Marked unread here adds nothing: that's only
+    /// shown bold.
+    fn in_conversation(&self, c: &Conversation) -> u32 {
+        let base = match (&self.texts_base, c.fresh) {
+            (_, Some(0)) | (None, None) => return 0,
+            (_, Some(_)) => None,
+            (Some(base), None) => base.get(&c.id),
+        };
+        if self.open.as_ref() == Some(&c.id) {
+            return 0;
+        }
+        let cleared = self.local.cleared_at(&c.id);
+        let after =
+            [base, self.seen.get(&c.id), cleared.as_ref()].into_iter().flatten().copied().max().unwrap_or(0);
+        if c.date <= after {
+            return 0;
+        }
+        let new = match &c.incoming {
+            Some(dates) => dates.iter().filter(|d| **d > after).count() as u32,
+            // Back after a deletion here, the phone's count has the deleted texts too.
+            None if cleared.is_some() => c.unread.min(1),
+            None => c.unread,
+        };
+        self.local.counted_of(&c.id, c.date, new.min(c.fresh.unwrap_or(u32::MAX)))
+    }
+
+    /// What the conversations add to the phone's badge: one for each with something new, as the
+    /// list shows them. Not the chats of apps hidden on the PC (#700).
+    fn total(
+        &self,
+        chats: &[nectarlink_core::ChatThreadRecord],
+        hidden: &std::collections::BTreeSet<String>,
+    ) -> u32 {
+        let chats = chats.iter().filter(|t| !hidden.contains(&t.app)).filter(|t| self.in_chat(t) > 0);
+        self.with_texts() + chats.count() as u32
+    }
+
+    /// How many text conversations have something new.
+    fn with_texts(&self) -> u32 {
+        self.texts.iter().filter(|c| self.in_conversation(c) > 0).count() as u32
+    }
+}
+
+/// How many of `device`'s conversations have something new: the number on Messages in the rail,
+/// or without its `chats` read from notifications.
+pub(crate) fn conversations_with_news(device: DeviceId, chats: bool) -> u32 {
+    if chats { counts(device, false).0 } else { gather(device, false).with_texts() }
 }
 
 /// Missed calls after `seen`.
@@ -460,8 +588,6 @@ fn read(device: DeviceId, parts: Parts, known: bool) {
             entries.into_iter().filter(|e| e.direction == "missed").map(|e| e.date).collect::<Vec<_>>()
         });
         // The first time, what's there is old.
-        let chats: HashMap<String, i64> =
-            node.chat_threads(device).into_iter().map(|t| (t.thread_id, t.updated_ms)).collect();
         state(|b| {
             b.note_read(device, parts, no_texts.as_ref(), no_calls.as_ref());
             let r = b.remembered.entry(device).or_default();
@@ -476,7 +602,7 @@ fn read(device: DeviceId, parts: Parts, known: bool) {
                 r.calls_seen = Some(missed.iter().copied().max().unwrap_or(0));
             }
             if r.chats.is_none() {
-                r.chats = Some(chats);
+                r.chats = Some(HashMap::new());
             }
             save(b);
         });
@@ -495,6 +621,8 @@ fn read(device: DeviceId, parts: Parts, known: bool) {
         let texts = conversations(&node, device, &threads, known).await;
         state(|b| b.waiting.entry(device).or_default().take(number, Some(texts), None));
         publish();
+        // The list goes by the same.
+        crate::messages::news_changed(device);
         // Last: it can take many requests, one after the other. It has them counted again
         // when a chat turns out to be texts.
         crate::messages::compare_chats(&node, device, &threads).await;
@@ -657,43 +785,27 @@ pub fn on_event(event: &NodeEvent) {
 /// What's waiting on `device`: texts and chats, then missed calls, and whether
 /// any of the first are texts.
 fn counts(device: DeviceId, watched: bool) -> (u32, u32, bool) {
-    // What the open conversation and the texts read here say is kept by
-    // `messages`: asked outside this lock.
-    let Some((texts, missed, r)) = state(|b| {
-        let r = b.remembered.get(&device).cloned()?;
-        let w = b.waiting.get(&device)?;
-        Some((w.texts.clone(), w.missed.clone(), r))
-    }) else {
-        return (0, 0, false);
-    };
-    let open = crate::messages::open_thread_of(device);
+    let known = state(|b| {
+        b.remembered.get(&device)?;
+        Some(b.waiting.get(&device)?.missed.clone())
+    });
+    let Some(missed) = known else { return (0, 0, false) };
+    let news = gather(device, false);
     let hidden = core_host::try_host()
         .map(|host| host.hub.read(crate::state::AppState::hidden_apps))
         .unwrap_or_default();
-    let local = crate::messages_local::read(device);
     let chats: Vec<_> = core_host::node()
         .map(|node| {
-            let last = crate::messages::last_listed(texts.iter().map(|c| c.date));
-            crate::messages::chat_threads_to_count(&node, device, last, |id| texts.iter().any(|c| c.id == id))
+            let last = crate::messages::last_listed(news.texts.iter().map(|c| c.date));
+            let listed = |id: &str| news.texts.iter().any(|c| c.id == id);
+            crate::messages::chat_threads_to_count(&node, device, last, listed)
         })
         .unwrap_or_default()
         .into_iter()
         .filter(|ct| crate::messages::chat_app_visible(&ct.app))
         .collect();
-    // Reading the files of what was read here only when something could count.
-    let seen = match &r.texts {
-        Some(base)
-            if texts.iter().any(|c| {
-                c.unread > 0 && (c.fresh.is_some() || c.date > base.get(&c.id).copied().unwrap_or(0))
-            }) =>
-        {
-            crate::messages::seen_for(device)
-        }
-        _ => HashMap::new(),
-    };
-    let messages =
-        total(&texts, r.texts.as_ref(), &seen, &chats, r.chats.is_some(), &hidden, open.as_deref(), &local);
-    let any_text = total(&texts, r.texts.as_ref(), &seen, &[], false, &hidden, open.as_deref(), &local) > 0;
+    let messages = news.total(&chats, &hidden);
+    let any_text = news.with_texts() > 0;
     // On the Calls page what's missed is seen as it comes.
     let calls_seen = state(|b| {
         let seen = b.remembered.get(&device).and_then(|r| r.calls_seen)?;
@@ -824,12 +936,54 @@ mod tests {
     #[test]
     fn saves_are_written_in_order_and_quitting_waits_for_them() {
         let dir = tempfile::tempdir().unwrap();
-        let file = dir.path().join("badges.json");
         for n in 0..20 {
-            write_later(file.clone(), format!("{{\"n\":{n}}}").into_bytes());
+            let kept = Remembered { calls_seen: Some(n), ..Default::default() };
+            write_later(dir.path(), seal(dir.path()), HashMap::from([("aa".to_owned(), kept)]));
         }
         assert!(flush(std::time::Duration::from_secs(20)));
-        assert_eq!(std::fs::read_to_string(&file).unwrap(), r#"{"n":19}"#);
+        let kept = read_file(dir.path(), &seal(dir.path()), false, false).unwrap();
+        assert_eq!(kept["aa"].calls_seen, Some(19));
+    }
+
+    /// The file's key as a start has it.
+    fn seal(dir: &Path) -> Arc<DataKey> {
+        let store = Arc::new(nectarlink_core::PlainKeyProtector);
+        Arc::new(DataKey::new(dir, conversation_marks::KEY_FILE, store))
+    }
+
+    #[test]
+    fn a_plain_file_is_sealed_without_the_names_of_chats_and_then_gone() {
+        let dir = tempfile::tempdir().unwrap();
+        let plain = dir.path().join(FILE.plain);
+        let kept = r#"{"aa":{"texts":{"1":5},"chats":{"chat:wa:maya":9},"calls_seen":7,
+            "notifications":[{"key":"0|wa|1|maya","when":3}]}}"#;
+        std::fs::write(&plain, kept).unwrap();
+        for start in 0..2 {
+            let kept = read_file(dir.path(), &seal(dir.path()), false, false).unwrap();
+            let aa = &kept["aa"];
+            assert_eq!((aa.texts.as_ref().map(|t| t["1"]), aa.calls_seen), (Some(5), Some(7)), "{start}");
+            assert_eq!(aa.chats, Some(HashMap::new()), "they count, and none is named");
+            assert_eq!(aa.notifications, Some(vec![seen("0|wa|1|maya", 3)]));
+            assert!(!plain.exists());
+            for file in std::fs::read_dir(dir.path()).unwrap().flatten() {
+                let bytes = std::fs::read(file.path()).unwrap();
+                assert!(!bytes.windows(4).any(|w| w == b"maya"), "{:?}", file.file_name());
+            }
+        }
+    }
+
+    #[test]
+    fn clearing_forgets_all_but_what_is_still_shown() {
+        let mut r = Remembered {
+            texts: Some(HashMap::from([("1".into(), 5)])),
+            chats: Some(HashMap::new()),
+            calls_seen: Some(7),
+            notifications: Some(vec![seen("shown", 1), seen("gone", 2)]),
+        };
+        r.forget(|key| key == "shown");
+        assert_eq!(r.texts, None, "read again, all of them are old");
+        assert_eq!(r.notifications, Some(vec![seen("shown", 1)]));
+        assert_eq!((r.chats, r.calls_seen), (Some(HashMap::new()), Some(7)));
     }
 
     /// A connection's first read is still at it when a text or a missed call comes and is read.
@@ -861,6 +1015,7 @@ mod tests {
                 silent: false,
                 ongoing,
                 sounded: false,
+                lock_screen: Default::default(),
                 icon: None,
                 image: None,
                 live: None,
@@ -869,13 +1024,35 @@ mod tests {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
+    fn count(
+        texts: &[Conversation],
+        base: Option<&HashMap<String, i64>>,
+        seen: &HashMap<String, i64>,
+        chats: &[nectarlink_core::ChatThreadRecord],
+        chats_read: bool,
+        hidden: &BTreeSet<String>,
+        open: Option<&str>,
+        local: &Local,
+    ) -> u32 {
+        let news = News {
+            texts: texts.to_vec(),
+            texts_base: base.cloned(),
+            chats_read,
+            seen: seen.clone(),
+            local: local.clone(),
+            open: open.map(str::to_owned),
+        };
+        news.total(chats, hidden)
+    }
+
     fn unread_texts(
         texts: &[Conversation],
         base: &HashMap<String, i64>,
         seen: &HashMap<String, i64>,
         open: Option<&str>,
     ) -> u32 {
-        total(texts, Some(base), seen, &[], false, &BTreeSet::new(), open, &Local::default())
+        count(texts, Some(base), seen, &[], false, &BTreeSet::new(), open, &Local::default())
     }
 
     fn chat(id: &str, app: &str, updated_ms: i64, unread: u32) -> nectarlink_core::ChatThreadRecord {
@@ -992,16 +1169,14 @@ mod tests {
         local.mark_unread("chat:wa:maya");
         let texts = vec![conversation("1", 300, 2, Some(vec![300, 200]))];
         let chats = vec![chat("chat:wa:maya", "wa", 50, 3)];
-        let count =
-            |local: &Local| total(&texts, Some(&base), &none, &chats, true, &BTreeSet::new(), None, local);
         // Two conversations with something new: marked unread adds nothing on top.
-        assert_eq!(count(&local), 2);
+        assert_eq!(count(&texts, Some(&base), &none, &chats, true, &BTreeSet::new(), None, &local), 2);
         // With nothing new, marked ones don't count.
         let quiet = vec![conversation("1", 300, 0, Some(vec![]))];
         let read = vec![chat("chat:wa:maya", "wa", 50, 0)];
         let hidden = BTreeSet::new();
-        assert_eq!(total(&quiet, Some(&base), &none, &read, true, &hidden, None, &local), 0);
-        assert_eq!(total(&quiet, None, &none, &read, false, &hidden, None, &local), 0);
+        assert_eq!(count(&quiet, Some(&base), &none, &read, true, &hidden, None, &local), 0);
+        assert_eq!(count(&quiet, None, &none, &read, false, &hidden, None, &local), 0);
     }
 
     #[test]
@@ -1012,7 +1187,7 @@ mod tests {
         local.mark_unread("chat:wa:maya");
         let chats = vec![chat("chat:wa:maya", "wa", 50, 3), chat("chat:sig:ali", "sig", 60, 1)];
         let hidden = BTreeSet::from(["wa".to_owned()]);
-        assert_eq!(total(&[], Some(&base), &none, &chats, true, &hidden, None, &local), 1);
+        assert_eq!(count(&[], Some(&base), &none, &chats, true, &hidden, None, &local), 1);
     }
 
     #[test]
@@ -1024,13 +1199,13 @@ mod tests {
         local.delete_thread("1", 200);
         // Deleted: nothing, whatever the phone says.
         let texts = vec![conversation("1", 200, 4, Some(vec![200, 150, 100, 90]))];
-        assert_eq!(total(&texts, Some(&base), &none, &[], false, &hidden, None, &local), 0);
+        assert_eq!(count(&texts, Some(&base), &none, &[], false, &hidden, None, &local), 0);
         // Back with one new text: the conversation counts again.
         let texts = vec![conversation("1", 300, 5, Some(vec![300, 200, 150, 100, 90]))];
-        assert_eq!(total(&texts, Some(&base), &none, &[], false, &hidden, None, &local), 1);
+        assert_eq!(count(&texts, Some(&base), &none, &[], false, &hidden, None, &local), 1);
         // When the phone couldn't say which, one.
         let texts = vec![conversation("1", 300, 5, None)];
-        assert_eq!(total(&texts, Some(&base), &none, &[], false, &hidden, None, &local), 1);
+        assert_eq!(count(&texts, Some(&base), &none, &[], false, &hidden, None, &local), 1);
     }
 
     #[test]
@@ -1078,10 +1253,57 @@ mod tests {
         assert_eq!(unread_texts(&texts, &base, &seen, None), 2);
         // Chats count as they show too, from when the phone was first read.
         let chats = [chat("chat:wa:maya", "wa", 50, 3), chat("chat:wa:ali", "wa", 60, 0)];
-        let count = |read| {
-            total(&[], Some(&base), &HashMap::new(), &chats, read, &BTreeSet::new(), None, &Local::default())
+        let chats = |read| {
+            count(&[], Some(&base), &HashMap::new(), &chats, read, &BTreeSet::new(), None, &Local::default())
         };
-        assert_eq!((count(true), count(false)), (1, 0));
+        assert_eq!((chats(true), chats(false)), (1, 0));
+    }
+
+    /// The list, the badges and the local API ask the same for a conversation's number.
+    #[test]
+    fn a_conversations_number_is_the_same_wherever_it_shows() {
+        let listed = |id: &str, date, unread, fresh| nectarlink_core::SmsThread {
+            id: id.into(),
+            addresses: vec!["+15550100".into()],
+            names: Vec::new(),
+            snippet: String::new(),
+            date,
+            unread,
+            fresh,
+            photo: None,
+        };
+        let mut news = News {
+            texts: vec![conversation("1", 300, 4, Some(vec![300, 250, 90]))],
+            texts_base: Some(HashMap::from([("1".into(), 100), ("2".into(), 200)])),
+            chats_read: true,
+            ..News::default()
+        };
+        // The phone counts four; two came since it was first read, as the badges know.
+        assert_eq!(news.in_texts(&listed("1", 300, 4, None)), 2);
+        assert_eq!(news.with_texts(), 1);
+        // Left unread there from before: the list showed all of them, the badges none.
+        assert_eq!(news.in_texts(&listed("2", 200, 5, None)), 0);
+        // One the badges didn't ask about, further down the list.
+        assert_eq!(news.in_texts(&listed("70", 50, 3, None)), 3);
+        // A phone that says how many are new never has more, whatever else is unread.
+        assert_eq!(news.in_texts(&listed("3", 300, 3, Some(1))), 1);
+        assert_eq!(news.in_texts(&listed("3", 300, 3, Some(9))), 3);
+        assert_eq!(news.in_texts(&listed("3", 300, 3, Some(0))), 0);
+        // Read here, then open, then deleted here.
+        news.seen.insert("1".into(), 250);
+        assert_eq!(news.in_texts(&listed("1", 300, 4, None)), 1);
+        assert_eq!(news.in_chat(&chat("chat:wa:maya", "wa", 50, 3)), 3);
+        news.open = Some("1".into());
+        assert_eq!((news.in_texts(&listed("1", 300, 4, None)), news.with_texts()), (0, 0));
+        news.open = None;
+        news.local.delete_thread("1", 300);
+        news.local.delete_thread("chat:wa:maya", 50);
+        assert_eq!(news.in_texts(&listed("1", 300, 4, None)), 0);
+        assert_eq!(news.in_chat(&chat("chat:wa:maya", "wa", 50, 3)), 0);
+        // Never read: which are new isn't known, unless the phone says.
+        let unread = News::default();
+        assert_eq!(unread.in_texts(&listed("1", 300, 4, None)), 0);
+        assert_eq!(unread.in_texts(&listed("1", 300, 4, Some(2))), 2);
     }
 
     /// One notification of a chat costs no read from the phone, and what changed
@@ -1140,7 +1362,7 @@ mod tests {
         // Left unread on the phone long ago: never counted, so never read.
         let old = Conversation { fresh: Some(0), ..known.clone() };
         assert!(!could_count(&old, 0));
-        assert_eq!(new_texts(&old, &HashMap::new(), &HashMap::new(), None), 0);
+        assert_eq!(unread_texts(std::slice::from_ref(&old), &HashMap::new(), &HashMap::new(), None), 0);
         assert!(could_count(&conversation("1", 300, 2, None), 0), "the phone doesn't say which are new");
 
         let before = [known.clone()];

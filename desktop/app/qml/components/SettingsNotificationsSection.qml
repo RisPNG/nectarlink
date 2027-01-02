@@ -7,6 +7,7 @@ import app.nectarlink
 SettingsSection {
     required property Item page
     required property SettingsLogic settingsLogic
+    required property OnDemand ownPopupAppsSheet
 
     settingsSection: "notifications"
     iconPath: page.category("notifications").icon
@@ -74,6 +75,54 @@ SettingsSection {
                     }
                 }
                 Divider { width: parent.width }
+                // Discussion #1732: NectarLink's own pop-ups for the apps picked.
+                ListRow {
+                    id: ownPopupsRow
+                    // settings:notifications:own-popups
+                    objectName: "own-popups"
+                    readonly property bool can: OwnPopups.whyNot.length === 0
+                    readonly property bool some: {
+                        try { return JSON.parse(NotificationList.apps).some(a => a.ownPopups === true) } catch (e) { return false }
+                    }
+                    width: parent.width
+                    iconPath: StrokeIcons.window
+                    newKey: "own-popups"
+                    title: qsTranslate("SettingsPage", "Pop-ups that stay")
+                    description: qsTranslate("SettingsPage", "For the apps you pick, NectarLink shows a pop-up of its own instead of the system's.")
+                    reasonMuted: true
+                    reason: OwnPopups.whyNot === "layer"
+                        ? qsTranslate("SettingsPage", "This desktop doesn't let an app keep a pop-up in its place, so every app uses the system's.")
+                        : OwnPopups.whyNot === "mac"
+                            ? qsTranslate("SettingsPage", "macOS doesn't tell NectarLink when Do Not Disturb is on, so every app uses the system's. To make those stay, change NectarLink's alert style in System Settings › Notifications.")
+                            : ""
+                    dimmed: !can
+                    Button {
+                        objectName: "chooseOwnPopupApps"
+                        visible: ownPopupsRow.can
+                        variant: "tonal"
+                        size: "sm"
+                        text: qsTranslate("SettingsPage", "Choose apps")
+                        onClicked: ownPopupAppsSheet.open()
+                    }
+                }
+                ListRow {
+                    objectName: "ownPopupTime"
+                    visible: ownPopupsRow.can && ownPopupsRow.some
+                    width: parent.width
+                    subRow: true
+                    title: qsTranslate("SettingsPage", "How long they stay")
+                    Segmented {
+                        objectName: "ownPopupSeconds"
+                        options: [
+                            { value: "15", label: qsTranslate("SettingsPage", "15 seconds") },
+                            { value: "60", label: qsTranslate("SettingsPage", "1 minute") },
+                            { value: "0", label: qsTranslate("SettingsPage", "Until closed") }
+                        ]
+                        value: String(Preferences.ownPopupSeconds)
+                        onPicked: (val) => Preferences.ownPopupSeconds = Number(val)
+                    }
+                }
+                Divider { width: parent.width }
                 // #1090: what media here does while a phone notification sounds.
                 ListRow {
                     id: notificationMediaRow
@@ -84,8 +133,8 @@ SettingsSection {
                     newKey: "notification-media"
                     title: qsTranslate("SettingsPage", "Media during notification sounds")
                     description: page.onMac ? qsTranslate("SettingsPage", "On a Mac, NectarLink can lower the volume but can't pause playback.")
-                        : qsTranslate("SettingsPage", "What music and videos here do when a notification sounds on your phone. Needs Android 10 or later.")
-                    property string searchKeywords: qsTranslate("SettingsPage", "Pause media for notifications")
+                        : qsTranslate("SettingsPage", "Needs Android 10 or later.")
+                    property string searchKeywords: qsTranslate("SettingsPage", "Pause media for notifications") + " " + qsTranslate("SettingsPage", "music videos")
                     Segmented {
                         maxWidth: Math.max(180, notificationMediaRow.width - 32)
                         options: [
@@ -159,7 +208,6 @@ SettingsSection {
                     iconPath: StrokeIcons.pause
                     title: qsTranslate("SettingsPage", "Keep pop-ups paused after a restart")
                     newKey: "keep-popups-paused"
-                    description: qsTranslate("SettingsPage", "Pause pop-ups on Home stays on until you turn it off.")
                     Toggle {
                         label: qsTranslate("SettingsPage", "Keep pop-ups paused after a restart")
                         checked: Preferences.keepPopupsPaused
@@ -276,7 +324,7 @@ SettingsSection {
                     // Other apps' notifications are only read on Linux (#604).
                     description: Qt.platform.os === "linux"
                         ? qsTranslate("SettingsPage", "Show other apps' notifications from this PC on your phones.")
-                        : qsTranslate("SettingsPage", "Send your automations' alerts to the phone. Other apps' alerts are Linux only for now.")
+                        : qsTranslate("SettingsPage", "Only your automations' alerts for now.")
                     Toggle {
                         label: qsTranslate("SettingsPage", "Forward PC notifications")
                         checked: Preferences.forwardPcNotificationsToPhone

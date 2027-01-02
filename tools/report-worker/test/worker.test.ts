@@ -133,7 +133,7 @@ describe("reports", () => {
     const github = new FakeGitHub();
     const res = await post(github, report({ reply_hash: hex(await sha256(KEY)) }));
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ issue: 100, url: "https://github.com/thtbee/nectarlink/issues/100" });
+    expect(await res.json()).toEqual({ issue: 100, url: "https://github.com/offhive/nectarlink/issues/100" });
     const [issue] = github.issues;
     expect(issue.title).toBe("[Connection] The phone drops off every few minutes");
     expect(issue.labels).toEqual(["from-app", "needs-triage", "area:connection"]);
@@ -556,6 +556,15 @@ describe("crashes", () => {
     expect(tally).toContain("**3** times");
     expect(tally).toContain("0.1.6, 0.1.7");
     expect(tally).toContain("windows, android");
+  });
+
+  it("counts an iPhone as a platform of its own", async () => {
+    const github = new FakeGitHub();
+    const crash = (p: string[]) => report({ kind: "crash", sig: "b3af6c6e31db", summary: "", platforms: p });
+    expect((await post(github, crash(["ios", "windows"]))).status).toBeLessThan(300);
+    await post(github, crash(["android"]));
+    expect([...github.comments.values()][0].body).toContain("ios, windows, android");
+    expect((await post(github, report({ platforms: ["iphone"] }))).status).toBe(400);
   });
 
   it("opens a new issue once the old one is closed", async () => {

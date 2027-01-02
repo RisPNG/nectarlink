@@ -32,6 +32,14 @@ impl Settings {
         moved |= map(&mut self.pinned_apps, old, new);
         moved |= map(&mut self.hidden_apps, old, new);
         moved |= map(&mut self.beside_options, old, new);
+        if let Some(outputs) = self.phone_app_outputs.remove(old) {
+            self.phone_app_outputs.entry(new.to_owned()).or_insert(outputs);
+            moved = true;
+        }
+        for group in self.app_groups.iter_mut().filter(|g| g.device == old) {
+            new.clone_into(&mut group.device);
+            moved = true;
+        }
         if let Some(layout) = self.home_layouts.layouts.remove(old) {
             self.home_layouts.layouts.entry(new.to_owned()).or_insert(layout);
             moved = true;
@@ -40,9 +48,11 @@ impl Settings {
             self.shelf_device = Some(new.to_owned());
             moved = true;
         }
-        if self.webcam_phone.as_deref() == Some(old) {
-            self.webcam_phone = Some(new.to_owned());
-            moved = true;
+        for phone in [&mut self.webcam_phone, &mut self.phone_mic_phone] {
+            if phone.as_deref() == Some(old) {
+                *phone = Some(new.to_owned());
+                moved = true;
+            }
         }
         if self.beside_places.iter().any(|p| p.device == old) {
             // The place chosen for the new one stays.
@@ -105,6 +115,10 @@ impl Settings {
         gone |= self.pinned_apps.remove(device).is_some();
         gone |= self.hidden_apps.remove(device).is_some();
         gone |= self.beside_options.remove(device).is_some();
+        gone |= self.phone_app_outputs.remove(device).is_some();
+        let groups = self.app_groups.len();
+        self.app_groups.retain(|g| g.device != device);
+        gone |= self.app_groups.len() != groups;
         let places = self.beside_places.len();
         self.beside_places.retain(|p| p.device != device);
         gone |= self.beside_places.len() != places;
@@ -112,6 +126,7 @@ impl Settings {
         gone |= self.forget_speaker(device);
         gone |= one(&mut self.shelf_device, device);
         gone |= one(&mut self.webcam_phone, device);
+        gone |= one(&mut self.phone_mic_phone, device);
         for beside in [&mut self.phone_beside, &mut self.phone_beside_last] {
             if *beside == device {
                 beside.clear();
@@ -164,6 +179,7 @@ mod tests {
             rail_devices: vec!["other".into(), "old".into()],
             shelf_device: Some("old".into()),
             webcam_phone: Some("old".into()),
+            phone_mic_phone: Some("old".into()),
             stream_pc_audio_to_phone: true,
             pc_audio_phone: Some("old".into()),
             phone_beside: "old".into(),
@@ -175,6 +191,12 @@ mod tests {
             folder_sync_rules: vec![rule("a", "old"), rule("b", "other")],
             ..Settings::default()
         };
+        s.app_groups = vec![AppGroup {
+            id: "updates".into(),
+            device: "old".into(),
+            name: "Updates".into(),
+            apps: vec!["com.example.store".into()],
+        }];
         s.automation_rules = ["old", "other"]
             .into_iter()
             .filter_map(|phone| {
@@ -187,6 +209,8 @@ mod tests {
         s.device_nicknames = [("old".into(), "Mine".into()), ("other".into(), "Work".into())].into();
         s.pinned_apps = [("old".into(), vec!["a".into()]), ("new".into(), vec!["b".into()])].into();
         s.hidden_apps = [("old".into(), vec!["c".into()])].into();
+        s.phone_app_outputs =
+            [("old".into(), [("com.example.music".into(), "speaker".into())].into())].into();
         s.beside_options =
             [("old".into(), BesideDeviceOptions { dwell_ms: 500, ..Default::default() })].into();
         s.home_layouts.set("old", crate::home_layout::phone_catalog().default.clone());
@@ -208,6 +232,26 @@ mod tests {
         assert!(!json.contains("\"old\""), "{json}");
     }
 
+    /// Every setting that a settings file leaves out for naming devices is in the list above,
+    /// so the test below sees whether it moves.
+    #[test]
+    fn a_setting_that_names_devices_is_looked_at_when_one_moves() {
+        const NOT_BY_DEVICE: &[(&str, &str)] = &[
+            ("firstPhoneOff", "what happened to the first phone, not which it is"),
+            ("pcAudioPhones", "asks again before it plays this PC's sound"),
+            ("phoneBesideSide", "a side, for `phoneBeside`"),
+        ];
+        let saved = serde_json::to_value(with_old_everywhere()).unwrap();
+        let named =
+            crate::settings::transfer::EXCLUDED_KEYS.iter().filter(|(_, why)| why.contains("devices"));
+        let missing: Vec<&str> = named
+            .map(|(key, _)| *key)
+            .filter(|key| !NOT_BY_DEVICE.iter().any(|(other, _)| other == key))
+            .filter(|key| !saved.get(*key).is_some_and(|value| value.to_string().contains("\"old\"")))
+            .collect();
+        assert!(missing.is_empty(), "with_old_everywhere() has nothing for {missing:?}");
+    }
+
     #[test]
     fn everything_kept_for_a_device_moves_and_nothing_else_does() {
         let mut s = with_old_everywhere();
@@ -219,7 +263,7 @@ mod tests {
         assert_eq!(s.phone_beside_last, "new");
         let around: Vec<&str> = s.beside_places.iter().map(|p| p.device.as_str()).collect();
         assert_eq!(around, ["new", "other"]);
-        assert_eq!(s.webcam_phone.as_deref(), Some("new"));
+        assert_eq!((s.webcam_phone.as_deref(), s.phone_mic_phone.as_deref()), (Some("new"), Some("new")));
         assert_eq!((s.stream_pc_audio_to_phone, s.pc_audio_phone.as_deref()), (false, None), "it asks again");
         assert_eq!(s.device_nicknames["new"], "Mine");
         assert_eq!(s.pinned_apps["new"], ["b"], "chosen since: it stays");

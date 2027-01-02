@@ -26,6 +26,8 @@ Card {
     required property bool canNext
     required property bool canPrevious
     required property bool canSeek
+    // An iPhone's volume goes in steps, and it doesn't say how loud it is.
+    required property bool volumeSteps
 
     property bool embeddedInHero: false
     property bool hasMultipleSources: false
@@ -282,9 +284,12 @@ Card {
         card.send("open_app")
         card.sourceAppOpened()
     }
+    // Forward stops a second before the end, so it never becomes the next track (as media.rs).
     function skipBy(deltaMs) {
         if (!card.canSeek || card.duration <= 0) return
-        const target = Math.round(Math.max(0, Math.min(card.duration, card.shown + deltaMs)))
+        const last = Math.max(0, card.duration - 1000)
+        if (deltaMs > 0 && card.shown >= last) return
+        const target = Math.round(Math.max(0, Math.min(deltaMs > 0 ? last : card.duration, card.shown + deltaMs)))
         card.seekPlace.set(target)
         card.send("seek", target)
     }

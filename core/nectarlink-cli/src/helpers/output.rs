@@ -121,6 +121,11 @@ pub(crate) fn print_event(node: &Node, event: &NodeEvent) {
         NodeEvent::CallLogChanged { device } => say!("{}: call log changed", name(device)),
         NodeEvent::ContactsChanged { device } => say!("{}: contacts changed", name(device)),
         NodeEvent::PhotosChanged { device } => say!("{}: photo library changed", name(device)),
+        NodeEvent::PhotoBackupWanted { device } => say!("{}: wants its photos backed up", name(device)),
+        NodeEvent::PhotoBackup { device, state } => {
+            say!("{}: photo backup {:?}, {} left", name(device), state.step, state.left);
+        }
+        NodeEvent::PhotoBackupSending { .. } => {}
         NodeEvent::PhoneToggles { device, toggles } => {
             say!("{}: toggles {}", name(device), summarize_toggles(toggles));
         }
@@ -133,6 +138,9 @@ pub(crate) fn print_event(node: &Node, event: &NodeEvent) {
         }
         NodeEvent::PcOutputs { device, outputs } => {
             say!("{}: {} audio output(s)", name(device), outputs.len());
+        }
+        NodeEvent::PcBacklights { device, backlights } => {
+            say!("{}: {} screen(s) with a brightness to set", name(device), backlights.len());
         }
         NodeEvent::Proximity { device, view } => match view {
             Some(v) => say!(
@@ -421,6 +429,7 @@ fn describe_upgrade(upgrade: &Upgrade) -> String {
     let action = match upgrade.action {
         UpgradeAction::RaisePower(level) => format!("raise the phone to {}", power_name(level)),
         UpgradeAction::GrantPermission(p) => format!("grant the {} permission on the phone", p.as_str()),
+        UpgradeAction::EnableAddon("pc_screen") => "set up screen sharing on that PC".into(),
         UpgradeAction::EnableAddon(addon) => format!("install the {addon} add-on"),
         UpgradeAction::EnablePath(ConnectionPath::Relay) => "turn on Away mode".into(),
         UpgradeAction::EnablePath(path) => format!("enable the {path:?} connection"),
@@ -428,6 +437,7 @@ fn describe_upgrade(upgrade: &Upgrade) -> String {
         UpgradeAction::AllowOnPhone(t) => format!("allow {t} for this PC on the phone"),
         UpgradeAction::UpdateApp(Role::Phone) => "update the app on the phone".into(),
         UpgradeAction::UpdateApp(Role::Desktop) => "update the app on the PC".into(),
+        UpgradeAction::SetUpBluetooth => "set the iPhone up over Bluetooth in the PC's app".into(),
     };
     match upgrade.effort {
         Effort::Instant => action,
@@ -445,6 +455,8 @@ fn describe_reason(reason: &UnsupportedReason) -> String {
         UnsupportedReason::NotOnThisDevice => "not available on this phone".into(),
         UnsupportedReason::HarmonyOs => "HarmonyOS doesn't allow it on this phone".into(),
         UnsupportedReason::Headless => "not on a server without a screen".into(),
+        UnsupportedReason::NotOnIphone => "iPhone doesn't allow it".into(),
+        UnsupportedReason::NotYetOnIphone => "not on iPhone yet".into(),
     }
 }
 

@@ -200,6 +200,7 @@ fn migrates_from_every_historical_schema_version_v1_through_v6_to_v7() {
             silent: false,
             ongoing: false,
             sounded: false,
+            lock_screen: Default::default(),
             icon: None,
             image: None,
             live: None,
@@ -606,6 +607,11 @@ fn cleanup_peers_merges_only_the_same_install_id() {
             notify_hidden_key(&old_phone),
             beacon_key_key(&old_phone),
             crate::proximity::settings_key(&old_phone),
+            send_helper_key(&old_phone),
+            own_send_helper_key(&old_phone),
+            adb_reached_key(&old_phone),
+            format!("doorbell:{old_phone}"),
+            format!("doorbell_heard:{old_phone}"),
             notify_hidden_key(&new_phone),
         ] {
             conn.execute("INSERT INTO meta (key, value) VALUES (?1, 'x')", [key]).unwrap();
@@ -677,7 +683,7 @@ fn failed_peer_cleanup_rolls_back_without_deleting_stale_peer() {
     assert_eq!(page.entries[0].device_id, old);
 
     // Standalone cleanup_peers (used on startup after migrations) also rolls back completely.
-    store.upsert_peer_skipping(&new, &phone, None, 200, &[old]).unwrap();
+    store.upsert_peer_skipping(&new, &phone, &Place::default(), 200, &[old]).unwrap();
     store
         .with(|c| {
             assert!(cleanup_peers(c, None, &[]).is_err());

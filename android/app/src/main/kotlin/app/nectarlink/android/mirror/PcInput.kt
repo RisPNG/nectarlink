@@ -62,6 +62,7 @@ internal object PcInput {
     @Volatile private var lastTapMs = 0L
     @Volatile private var lastTapFrom: String? = null
     @Volatile private var lastToastMs = 0L
+    @Volatile private var lastToast = 0
 
     /** The app's own context, for what a tap means while the phone is locked; set once the core runs. */
     @Volatile var phone: Context? = null
@@ -86,6 +87,10 @@ internal object PcInput {
     /** Their buttons that are down, to tell a press from a move. */
     @Volatile private var mouseButtons = 0
     @Volatile private var padButtons = 0
+
+    /** The PC whose mouse, as a mouse in its mirror window (#1856), holds buttons down here, and which. */
+    @Volatile private var mirrorMouseHeldBy: String? = null
+    @Volatile private var mirrorMouseButtons = 0
 
     /** The device whose input was taken last: what Assist still has to play is its. */
     @Volatile private var playsFor: String? = null
@@ -141,6 +146,9 @@ internal object PcInput {
     fun liftFingers() {
         fingersDown.values.forEach(::tapped)
         fingersDown.clear()
+        mirrorMouseHeldBy?.let(::tapped)
+        mirrorMouseHeldBy = null
+        mirrorMouseButtons = 0
         Elevated.liftFingers(null)
     }
 
@@ -155,6 +163,8 @@ internal object PcInput {
     /** Whether [input] from [pcId] goes to the phone's screen now; [typing]: "Typing from" that PC shows. */
     fun takes(context: Context, pcId: String, input: MirrorInputEvent, typing: Boolean): Boolean {
         val touch = input as? MirrorInputEvent.Touch
+        val mouse = input as? MirrorInputEvent.Mouse
+        val mouseHeld = mirrorMouseHeldBy == pcId
         val control = mayControl(context, pcId)
         val hasAdb = PcAdbAccess.holds(pcId)
         val verdict = verdict(
@@ -164,7 +174,7 @@ internal object PcInput {
             typing = control && typing,
             ownScreen = ownScreenInFront(),
             hasAdb = hasAdb,
-            fingerDown = touch != null && touch.pointer in fingersDown,
+            fingerDown = (touch != null && touch.pointer in fingersDown) || (mouse != null && mouseHeld),
         )
         if (touch?.action == TouchPhase.UP) {
             fingersDown -= touch.pointer
@@ -173,14 +183,20 @@ internal object PcInput {
         }
         if (verdict == Verdict.TAKE) playsFor = pcId
         // A button of a controller acts as it's let go.
-        val letGo = isAtRest(input) && padHeldBy != null
+        val letGo = (isAtRest(input) && padHeldBy != null) || (mouse != null && mouseHeld && mouse.buttons.toInt() == 0)
+        // Dragging with the same buttons, as a finger that moves.
+        val drags = mouse != null && mouseHeld && mouse.buttons.toInt() == mirrorMouseButtons
         val pad = (input as? MirrorInputEvent.Gamepad)?.buttons?.toInt()
         val padMoves = pad != null && pad == padButtons && padHeldBy != null && !letGo
         if (pad != null) padButtons = pad
         if (input is MirrorInputEvent.Gamepad && verdict == Verdict.TAKE) padHeldBy = pcId.takeUnless { isAtRest(input) }
+        if (mouse != null && verdict == Verdict.TAKE) {
+            mirrorMouseButtons = mouse.buttons.toInt()
+            mirrorMouseHeldBy = pcId.takeIf { mirrorMouseButtons != 0 }
+        }
         when (verdict) {
             Verdict.TAKE -> if (presses(input) || letGo) {
-                pressed(context, pcId, hasAdb, moving = touch?.action == TouchPhase.MOVE, held = padMoves)
+                pressed(context, pcId, hasAdb, moving = touch?.action == TouchPhase.MOVE || drags, held = padMoves)
             }
             Verdict.OWN_SCREEN -> heldBack(context, pcId)
             Verdict.NOT_SHARED -> Unit
@@ -262,6 +278,12 @@ internal object PcInput {
     fun tappedFromTouchpad(peerId: String) = noteTap(peerId)
 
     /**
+     * [pcId] pressed something, or let it go, on this phone's desktop in its window. The desktop
+     * shows the phone's notifications, NectarLink's questions among them: a yes there is that PC's.
+     */
+    fun tappedOnDesktop(pcId: String) = tapped(pcId)
+
+    /**
      * The mouse [buttons] the pointer of [pcId] may press now: none on NectarLink's own screens,
      * unless that PC has USB debugging access to this phone. Letting a button go counts as a
      * press too, however long it was held: that's when Android clicks.
@@ -302,12 +324,13 @@ internal object PcInput {
 
     /**
      * [pcId] pressed something on one of NectarLink's screens and may not. If it hasn't shown
-     * whether it has USB debugging access, that is asked, and the phone says why only when it
-     * hasn't, or takes long to answer.
+     * whether it has USB debugging access, that is asked, and the phone says what's missing only
+     * when it hasn't, or takes long to answer.
      */
     private fun heldBack(context: Context, pcId: String) {
-        PcAdbAccess.refresh(context, pcId, blocked = true) { sayOwnScreen(context) }
-        if (!PcAdbAccess.justAsked(pcId, ASKING_MS)) sayOwnScreen(context)
+        val sayWhy = { say(context, PcAdbAccess.missing(context, pcId).message) }
+        PcAdbAccess.refresh(context, pcId, blocked = true, onRefused = sayWhy)
+        if (!PcAdbAccess.justAsked(pcId, ASKING_MS)) sayWhy()
     }
 
     internal fun verdict(
@@ -321,6 +344,8 @@ internal object PcInput {
     ): Verdict {
         // A finger that went down has to come up again, whatever changed meanwhile.
         if (input is MirrorInputEvent.Touch && input.action == TouchPhase.UP && fingerDown) return Verdict.TAKE
+        // The same for a mouse's button.
+        if (isIdle(input) && fingerDown) return Verdict.TAKE
         // A controller let go of: a stick held until now must not stay held.
         if (isAtRest(input)) return Verdict.TAKE
         // These say when typing starts and stops: "Typing from" shows or goes with them.
@@ -329,6 +354,8 @@ internal object PcInput {
         val allowed = shared || pointer || (typing && types(input))
         return when {
             !allowed -> Verdict.NOT_SHARED
+            // A mouse that only moves presses nothing, there either.
+            isIdle(input) -> Verdict.TAKE
             ownScreen && !hasAdb && !(input is MirrorInputEvent.Key && input.key in LEAVING_KEYS) -> Verdict.OWN_SCREEN
             else -> Verdict.TAKE
         }
@@ -345,12 +372,17 @@ internal object PcInput {
         input.buttons.toInt() == 0 && input.lt.toInt() == 0 && input.rt.toInt() == 0 &&
         listOf(input.lx, input.ly, input.rx, input.ry).all { it.toInt() == 0 }
 
+    /** A mouse with no button down and its wheel still. */
+    private fun isIdle(input: MirrorInputEvent): Boolean =
+        input is MirrorInputEvent.Mouse && input.buttons.toInt() == 0 && input.dx == 0f && input.dy == 0f
+
     /** Whether [input] can press a button on the phone. */
     internal fun presses(input: MirrorInputEvent): Boolean = when (input) {
         is MirrorInputEvent.Touch -> true
         is MirrorInputEvent.Key -> input.key == "enter" || input.key == "send"
         is MirrorInputEvent.Text -> input.text.any { it == '\n' || it == ' ' }
         is MirrorInputEvent.Gamepad -> !isAtRest(input)
+        is MirrorInputEvent.Mouse -> input.buttons.toInt() != 0
         else -> false
     }
 
@@ -406,8 +438,9 @@ internal object PcInput {
 
     private fun say(context: Context, text: Int) {
         val now = SystemClock.elapsedRealtime()
-        if (lastToastMs != 0L && now - lastToastMs < TOAST_EVERY_MS) return
+        if (text == lastToast && lastToastMs != 0L && now - lastToastMs < TOAST_EVERY_MS) return
         lastToastMs = now
+        lastToast = text
         toast(context, text)
     }
 

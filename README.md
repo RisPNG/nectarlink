@@ -22,11 +22,18 @@ Feedback, bugs or ideas? DM me directly, or come hang out in the
 [Hive on Discord](https://nectarlink.org/discord).
 
 [![Website: nectarlink.org](https://img.shields.io/badge/website-nectarlink.org-F5A623)](https://nectarlink.org)
-[![Latest release](https://img.shields.io/github/v/release/thtbee/nectarlink?label=download)](https://github.com/thtbee/nectarlink/releases/latest)
-[![CI](https://github.com/thtbee/nectarlink/actions/workflows/ci.yml/badge.svg)](https://github.com/thtbee/nectarlink/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/offhive/nectarlink?label=download)](https://github.com/offhive/nectarlink/releases/latest)
+[![CI](https://github.com/offhive/nectarlink/actions/workflows/ci.yml/badge.svg)](https://github.com/offhive/nectarlink/actions/workflows/ci.yml)
 [![Apps: GPL-3.0-or-later](https://img.shields.io/badge/apps-GPL--3.0--or--later-blue)](LICENSES/LICENSING.md)
 [![Core: MPL-2.0](https://img.shields.io/badge/core-MPL--2.0-blue)](LICENSES/LICENSING.md)
 [![Discord](https://img.shields.io/badge/Discord-the%20Hive-5865F2?logo=discord&logoColor=white)](https://nectarlink.org/discord)
+
+<a href="https://trendshift.io/repositories/312285?utm_source=repository-badge&amp;utm_medium=badge&amp;utm_campaign=badge-repository-312285">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://trendshift.io/api/badge/repositories/312285?theme=dark">
+    <img src="https://trendshift.io/api/badge/repositories/312285" alt="offhive/nectarlink | Trendshift" width="250" height="55">
+  </picture>
+</a>
 
 <a href="https://buymeacoffee.com/thtbee_"><img src="https://img.buymeacoffee.com/button-api/?text=Buy%20me%20some%20honey&emoji=%F0%9F%8D%AF&slug=thtbee_&button_colour=FFDD00&font_colour=000000&font_family=Cookie&outline_colour=000000&coffee_colour=ffffff&v=3" alt="Buy me some honey" height="40"></a>
 
@@ -51,15 +58,15 @@ These packages come from the original project. For builds from this fork, use [R
 
 | | Download | Needs |
 |---|---|---|
-| **Windows (x64)** | [Installer (.exe)](https://github.com/thtbee/nectarlink/releases/download/v0.1.8/Nectarlink-0.1.8-x64-setup.exe) | Windows 10 (2004+) or 11, 64-bit Intel or AMD |
-| **Windows (ARM64)** | [Installer (.exe)](https://github.com/thtbee/nectarlink/releases/download/v0.1.8/Nectarlink-0.1.8-arm64-setup.exe) | Windows 11 on ARM (Snapdragon) |
-| **Mac (preview)** | [Disk image (.dmg)](https://github.com/thtbee/nectarlink/releases/download/v0.1.8/Nectarlink-0.1.8-macos-universal.dmg) | macOS 14.4 or newer, Apple silicon or Intel. Not signed by Apple yet: see [Getting started](docs/guide/getting-started.md) to open it the first time |
-| **Linux (x86_64)** | [One command](#on-linux), or a [.deb](https://github.com/thtbee/nectarlink/releases/download/v0.1.8/nectarlink_0.1.8_amd64.deb), [.rpm](https://github.com/thtbee/nectarlink/releases/download/v0.1.8/nectarlink-0.1.8-1.x86_64.rpm), [AppImage](https://github.com/thtbee/nectarlink/releases/download/v0.1.8/Nectarlink-0.1.8-x86_64.AppImage) or [.tar.gz](https://github.com/thtbee/nectarlink/releases/download/v0.1.8/Nectarlink-0.1.8-linux-x86_64.tar.gz) | Ubuntu 24.04 or newer, Debian 13, Fedora 40 or newer, 64-bit Intel or AMD |
-| **Linux (ARM64)** | [One command](#on-linux), or a [.deb](https://github.com/thtbee/nectarlink/releases/download/v0.1.8/nectarlink_0.1.8_arm64.deb), [.rpm](https://github.com/thtbee/nectarlink/releases/download/v0.1.8/nectarlink-0.1.8-1.aarch64.rpm), [AppImage](https://github.com/thtbee/nectarlink/releases/download/v0.1.8/Nectarlink-0.1.8-aarch64.AppImage) or [.tar.gz](https://github.com/thtbee/nectarlink/releases/download/v0.1.8/Nectarlink-0.1.8-linux-aarch64.tar.gz) | Ubuntu 24.04 or newer, Debian 13, Fedora 40 or newer, 64-bit ARM |
-| **Android** | [App (.apk)](https://github.com/thtbee/nectarlink/releases/download/v0.1.8/Nectarlink-0.1.8-android.apk) | Android 8.0 or newer |
+| **Windows (x64)** | [Installer (.exe)](https://github.com/offhive/nectarlink/releases/download/v0.1.8/Nectarlink-0.1.8-x64-setup.exe) | Windows 10 (2004+) or 11, 64-bit Intel or AMD |
+| **Windows (ARM64)** | [Installer (.exe)](https://github.com/offhive/nectarlink/releases/download/v0.1.8/Nectarlink-0.1.8-arm64-setup.exe) | Windows 11 on ARM (Snapdragon) |
+| **Mac (preview)** | [Disk image (.dmg)](https://github.com/offhive/nectarlink/releases/download/v0.1.8/Nectarlink-0.1.8-macos-universal.dmg) | macOS 14.4 or newer, Apple silicon or Intel. Not signed by Apple yet: see [Getting started](docs/guide/getting-started.md) to open it the first time |
+| **Linux (x86_64)** | [One command](#on-linux), or a [.deb](https://github.com/offhive/nectarlink/releases/download/v0.1.8/nectarlink_0.1.8_amd64.deb), [.rpm](https://github.com/offhive/nectarlink/releases/download/v0.1.8/nectarlink-0.1.8-1.x86_64.rpm), [AppImage](https://github.com/offhive/nectarlink/releases/download/v0.1.8/Nectarlink-0.1.8-x86_64.AppImage) or [.tar.gz](https://github.com/offhive/nectarlink/releases/download/v0.1.8/Nectarlink-0.1.8-linux-x86_64.tar.gz) | Ubuntu 24.04 or newer, Debian 13, Fedora 40 or newer, 64-bit Intel or AMD |
+| **Linux (ARM64)** | [One command](#on-linux), or a [.deb](https://github.com/offhive/nectarlink/releases/download/v0.1.8/nectarlink_0.1.8_arm64.deb), [.rpm](https://github.com/offhive/nectarlink/releases/download/v0.1.8/nectarlink-0.1.8-1.aarch64.rpm), [AppImage](https://github.com/offhive/nectarlink/releases/download/v0.1.8/Nectarlink-0.1.8-aarch64.AppImage) or [.tar.gz](https://github.com/offhive/nectarlink/releases/download/v0.1.8/Nectarlink-0.1.8-linux-aarch64.tar.gz) | Ubuntu 24.04 or newer, Debian 13, Fedora 40 or newer, 64-bit ARM |
+| **Android** | [App (.apk)](https://github.com/offhive/nectarlink/releases/download/v0.1.8/Nectarlink-0.1.8-android.apk) | Android 8.0 or newer |
 
-The apps update themselves from GitHub Releases and check every download
-against its SHA-256 sums. The Mac app doesn't yet: install a new release over
+The apps update themselves from the project's own `downloads.nectarlink.org`, or
+from GitHub Releases, and check every download against its SHA-256 sums. The Mac app doesn't yet: install a new release over
 the old one.
 
 GitHub is slow or doesn't open for you? [nectarlink.org/download](https://nectarlink.org/download#mirror)
@@ -71,7 +78,7 @@ One command installs NectarLink with everything it needs, and shows each
 step as it goes:
 
 ```bash
-curl -fsSL https://github.com/thtbee/nectarlink/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/offhive/nectarlink/releases/latest/download/install.sh | sh
 ```
 
 It picks the package for your system (.deb with apt, .rpm with dnf or zypper,
@@ -103,7 +110,7 @@ its contributors, on 64-bit Intel and AMD PCs. The Nix flake is our own: see [Wi
 ### On Android with Obtainium
 
 If you keep your apps up to date with [Obtainium](https://github.com/ImranR98/Obtainium),
-[add NectarLink to it](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22app.nectarlink%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fthtbee%2Fnectarlink%22%2C%22author%22%3A%22thtbee%22%2C%22name%22%3A%22NectarLink%22%2C%22additionalSettings%22%3A%22%7B%5C%22apkFilterRegEx%5C%22%3A%5C%22%5ENectarlink-%5B0-9.%5D%2B-android%5B.%5Dapk%24%5C%22%7D%22%7D)
+[add NectarLink to it](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22app.nectarlink%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Foffhive%2Fnectarlink%22%2C%22author%22%3A%22offhive%22%2C%22name%22%3A%22NectarLink%22%2C%22additionalSettings%22%3A%22%7B%5C%22apkFilterRegEx%5C%22%3A%5C%22%5ENectarlink-%5B0-9.%5D%2B-android%5B.%5Dapk%24%5C%22%7D%22%7D)
 from your phone. It takes the same APK from GitHub Releases, without the Nightlies.
 
 > [!NOTE]
@@ -233,9 +240,12 @@ in light and dark. In English, German, Turkish, Simplified Chinese, Traditional 
   switches, and on the phone you choose what each PC can use: texts, calls,
   photos, the screen, the camera and more. Remote control of the PC, shell
   commands, the PC's folders and phone storage are off until you allow them.
-- **The only internet traffic** is the update check, which you can turn off (against
-  GitHub, or the project's own `downloads.nectarlink.org` when GitHub fails), a daily count you can turn off, problem reports you choose to send, and, if you turn it on,
-  **Connect over mobile data**, which relays encrypted traffic it can't read.
+- **What goes over the internet** is the update check, which you can turn off (against
+  the project's own `downloads.nectarlink.org`, and GitHub), a daily count you can turn off, problem reports you choose to send, and, if you turn it on,
+  **Connect over mobile data**, which relays encrypted traffic it can't read. A few
+  features fetch something when you use them, such as Android's USB tools or a virtual
+  microphone. [The whole list](docs/guide/privacy-and-security.md#network-connections-nectarlink-makes)
+  has each of them, and how to turn it off.
   Voice typing uses your phone's own speech recognizer, which may use its
   provider's servers.
 
@@ -414,7 +424,7 @@ nix develop                       # enter development environment
 Stable releases and recent nightlies are built for x86_64 Linux and kept in the
 [`nectarlink` Cachix cache](https://nectarlink.cachix.org), so Nix downloads them instead of
 building for about twenty minutes. Run a release by its tag, such as
-`nix run github:thtbee/nectarlink/v0.1.8`, and use the cache one of two ways:
+`nix run github:offhive/nectarlink/v0.1.8`, and use the cache one of two ways:
 
 - **Answer yes when Nix asks.** The flake names the cache in its `nixConfig`, and Nix asks once
   whether to trust it. Your user has to be in `trusted-users` for that, or pass
@@ -440,7 +450,7 @@ A build from a commit between nightlies isn't in the cache and still builds loca
 ## Questions and ideas
 
 Ask questions, share ideas and show your setup in
-[Discussions](https://github.com/thtbee/nectarlink/discussions). Issues are for
+[Discussions](https://github.com/offhive/nectarlink/discussions). Issues are for
 bugs and agreed feature work. For quick help and chat, there's the
 [Hive on Discord](https://nectarlink.org/discord).
 

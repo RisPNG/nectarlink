@@ -8,21 +8,27 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.text.format.DateUtils
 import android.util.Log
 import android.widget.RemoteViews
+import android.widget.Toast
 import androidx.core.content.edit
 import app.nectarlink.android.NectarlinkApplication
 import app.nectarlink.android.R
 import app.nectarlink.android.core.CoreState
 import app.nectarlink.android.core.CoreStatus
 import app.nectarlink.android.core.Device
+import app.nectarlink.android.core.movedId
+import app.nectarlink.android.media.PcMedia
 import app.nectarlink.android.ui.MainActivity
 import app.nectarlink.android.ui.Preferences
+import app.nectarlink.android.ui.theme.Appearance
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.StateFlow
 
 /**
  * Fades the view [id] to [alpha]. Before Android 12 a widget can't set a view's alpha: Android draws
@@ -43,11 +49,20 @@ internal fun RemoteViews.fade(id: Int, alpha: Float, picture: Boolean = false) {
  * they show changes.
  */
 abstract class BloomWidget : AppWidgetProvider() {
-    /** Widget [id] as it looks at the size [options] gives, for [state]. */
-    abstract fun render(context: Context, id: Int, options: Bundle, state: CoreState?): RemoteViews
+    /** Widget [id] as it looks at the size [options] gives, for [state], with what the user picked for it. */
+    internal abstract fun render(
+        context: Context,
+        id: Int,
+        options: Bundle,
+        state: CoreState?,
+        config: WidgetConfig = WidgetConfigs.of(context, id),
+    ): RemoteViews
 
     override fun onDeleted(context: Context, ids: IntArray) {
-        for (id in ids) Widgets.forgetPc(context, id)
+        for (id in ids) {
+            Widgets.forgetPc(context, id)
+            WidgetConfigs.forget(context, id)
+        }
     }
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
@@ -103,6 +118,36 @@ object Widgets {
         }
     }
 
+    /**
+     * Redraws the widgets for something that isn't in Core's state: the phone's night mode, its
+     * text size, language or colours. Without the devices, what's drawn stays.
+     */
+    fun redraw(context: Context) {
+        val state = (context.applicationContext as? NectarlinkApplication)?.coreIfInitialized()?.state?.value ?: return
+        if (state.status == CoreStatus.Starting && state.devices.isEmpty()) return
+        refreshAll(context, state)
+    }
+
+    /** Whether NectarLink is off after Quit, and says so if it is. [resumed]: the tap started it again. */
+    internal fun saysOff(context: Context, resumed: Boolean): Boolean {
+        if (resumed || !Preferences.isAppQuit(context)) return false
+        Toast.makeText(context.applicationContext, R.string.widget_app_off, Toast.LENGTH_LONG).show()
+        return true
+    }
+
+    /** The app's look, kept current: held here, so its listener lives as long as the process. */
+    @Volatile private var preferences: Preferences? = null
+
+    @Synchronized
+    private fun preferences(context: Context): Preferences =
+        preferences ?: Preferences(context.applicationContext).also { preferences = it }
+
+    fun appearance(context: Context): StateFlow<Appearance> = preferences(context).appearance
+
+    /** What [pcId] plays, if anything. */
+    internal fun media(context: Context, pcId: String): PcMedia.Summary? =
+        (context.applicationContext as? NectarlinkApplication)?.coreIfInitialized()?.pcMedia?.summaries?.value?.get(pcId)
+
     /** The paired PCs, the ones a widget can act on. */
     fun pcs(state: CoreState?): List<Device> = state?.devices.orEmpty().filter { !it.isAndroid }
 
@@ -112,13 +157,17 @@ object Widgets {
         return pcs.firstOrNull { it.online } ?: pcs.firstOrNull()
     }
 
-    private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    internal fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    /** The PC widget [widgetId] shows: the one picked for it while it's still paired, else [primaryPc]. */
+    /** The PC widget [widgetId] shows: the one picked for it and never another, or [primaryPc] while none was picked. */
     fun pcFor(context: Context, widgetId: Int, state: CoreState?): Device? {
-        val picked = pickedPc(context, widgetId)
-        return pcs(state).firstOrNull { it.id == picked } ?: primaryPc(state)
+        val picked = pickedPc(context, widgetId) ?: return primaryPc(state)
+        return pcs(state).firstOrNull { it.id == picked }
     }
+
+    /** Whether the PC picked for widget [widgetId] isn't paired any more, while others are: a tap picks one of those. */
+    fun pcIsGone(context: Context, widgetId: Int, state: CoreState?): Boolean =
+        pcs(state).isNotEmpty() && pcFor(context, widgetId, state) == null
 
     /** The PC picked for widget [widgetId], if one was; it may since have been unpaired. */
     fun pickedPc(context: Context, widgetId: Int): String? = prefs(context).getString(KEY_PC + widgetId, null)
@@ -130,6 +179,17 @@ object Widgets {
 
     fun forgetPc(context: Context, widgetId: Int) {
         prefs(context).edit { remove(KEY_PC + widgetId) }
+    }
+
+    /** The widgets of a PC that was paired again go along to its new ID. [replaced] is each old ID with the one after it. */
+    fun movePcs(context: Context, replaced: Map<String, String>) {
+        val prefs = prefs(context)
+        val moved = prefs.all.filterKeys { it.startsWith(KEY_PC) }
+            .mapNotNull { (key, pc) -> (pc as? String)?.let { key to it } }
+            .filter { (_, pc) -> movedId(pc, replaced) != pc }
+        if (moved.isEmpty()) return
+        prefs.edit { for ((key, pc) in moved) putString(key, movedId(pc, replaced)) }
+        redraw(context)
     }
 
     /** The PC's OS as a small logo, or a plain monitor for one that doesn't say. */
@@ -200,6 +260,21 @@ object Widgets {
             DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH
         }
         return DateUtils.formatDateTime(context, ms, flags)
+    }
+
+    /** The phone's text size, 1 for the usual one. */
+    internal fun fontScale(context: Context): Float = context.resources.configuration.fontScale
+
+    internal fun px(context: Context, dp: Int): Int = (dp * context.resources.displayMetrics.density).toInt()
+
+    /**
+     * How wide a name with an arrow after it may get, in pixels, on a widget with [taken] dp beside
+     * it: without this a long one pushes the arrow out.
+     */
+    internal fun nameWidth(context: Context, options: Bundle, taken: Int): Int {
+        val landscape = context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val width = if (landscape) options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH) else widthDp(options)
+        return if (width <= 0) Int.MAX_VALUE else px(context, (width - taken).coerceAtLeast(24))
     }
 
     /** The widget's width in dp upright, from its options; 0 where the launcher doesn't say. */

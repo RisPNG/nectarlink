@@ -29,6 +29,29 @@ pub fn flexible(window: &Window) -> bool {
         })
 }
 
+/// Whether `window` shows a phone's desktop rather than one app.
+pub fn is_desktop(window: &Window) -> bool {
+    state(|s| {
+        s.windows.get(window).and_then(|w| w.pkg.as_deref()) == Some(nectarlink_core::MIRROR_DESKTOP_APP)
+    })
+}
+
+/// Whether windows of `app_key` go on with what it has open on the phone.
+pub fn continues_open(device: &DeviceId, app_key: &str) -> bool {
+    state(|s| s.saved.continues.contains(&format!("{device}/{app_key}")))
+}
+
+/// Sets [`continues_open`], from the app's next window on.
+pub fn set_continues_open(device: &DeviceId, app_key: &str, on: bool) {
+    state(|s| {
+        let key = format!("{device}/{app_key}");
+        let changed = if on { s.saved.continues.insert(key) } else { s.saved.continues.remove(&key) };
+        if changed {
+            s.saved.save();
+        }
+    });
+}
+
 /// What a window's saved choices are kept under: its app, or the screen.
 fn saved_key(s: &State, window: &Window) -> Option<String> {
     if window.session == MIRROR_SCREEN {
@@ -85,8 +108,7 @@ pub fn set_flexible(window: Window, on: bool) {
 
 /// Starts an app window's app again on a new display. The phone takes the
 /// same session for the new one, so the old one is stopped first and the
-/// new asked for once it has ended (or after a while, if no end arrives):
-/// otherwise the old stream's end ended the new window.
+/// new asked for once it has ended ([`stop_then_ask`]).
 pub(super) fn restart(window: Window) {
     if pc::shows(&window) {
         pc::again(window.device);
@@ -106,10 +128,30 @@ pub(super) fn restart(window: Window) {
     clear_window_buffers(&window);
     ffi::video_clear(&window.key());
     core_host::host().hub.changed(Changes::MIRROR);
-    let Some(node) = core_host::node() else { return };
+    if let Some(node) = core_host::node() {
+        stop_then_ask(node, window, run_of(&window));
+    }
+}
+
+/// Whether `device` goes by the numbers of mirrorings, as this PC does.
+pub(super) fn numbers(device: &DeviceId) -> bool {
+    core_host::node().is_some_and(|node| node.peer_offers(*device, nectarlink_core::MIRROR_RUN))
+}
+
+/// Stops `run`, which `window`'s phone still shares, and then asks for the window again.
+///
+/// A phone that goes by numbers answers the stop once it has closed the old one, and nothing it
+/// says about that later reaches the new one. With any other, the old stream's end is the sign
+/// (`on_event`), as that would end the new window; it may not come, so not for long.
+pub(super) fn stop_then_ask(node: nectarlink_core::Node, window: Window, run: Option<u64>) {
     core_host::spawn(async move {
-        node.mirror_stop(window.device, window.session).await;
-        tokio::time::sleep(RESTART_FALLBACK).await;
+        if node.peer_offers(window.device, nectarlink_core::MIRROR_RUN) {
+            let stop = node.mirror_stop_run(window.device, window.session, run);
+            let _ = tokio::time::timeout(RESTART_FALLBACK, stop).await;
+        } else {
+            node.mirror_stop(window.device, window.session).await;
+            tokio::time::sleep(RESTART_FALLBACK).await;
+        }
         finish_restart(window);
     });
 }
@@ -119,7 +161,7 @@ pub(super) fn is_restarting(window: &Window) -> bool {
     state(|s| s.windows.get(window).is_some_and(|w| w.restarting))
 }
 
-/// How long a restart waits for the old stream's end before asking anyway.
+/// How long a restart waits for the old one's end before asking anyway.
 pub(super) const RESTART_FALLBACK: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// Asks for a restarting window again, once (its old stream ended, or the
@@ -203,6 +245,7 @@ pub fn reopen(window: Window) {
     }
     let app_key = state(|s| {
         s.reset_screen_off(&window.device);
+        s.returning.remove(&window);
         let shown = s.windows.get_mut(&window)?;
         let app_key = shown.pkg.clone()?;
         shown.phase = Phase::Asking;
@@ -222,6 +265,7 @@ pub fn reopen(window: Window) {
             session: window.session,
             app: Some(raw_pkg.to_owned()),
             app_user,
+            continue_open: continues_open(&window.device, &app_key),
             ..options
         },
     );

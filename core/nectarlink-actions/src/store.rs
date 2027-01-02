@@ -2,14 +2,17 @@
 //! Agent clients and their activity, in `agents.db` next to NectarLink's own
 //! data. A token is stored only as its SHA-256; the token itself lives in a
 //! file only its user can read, which the app writes when the client is made.
+//! What an activity row says of a call's arguments (numbers, links, paths) is
+//! sealed ([`Store::sealed_with`]).
 
 use std::{
     collections::BTreeSet,
     path::{Path, PathBuf},
-    sync::Mutex,
+    sync::{Arc, Mutex},
     time::{SystemTime, UNIX_EPOCH},
 };
 
+use nectarlink_core::{KeyProtector, PlainKeyProtector};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -27,6 +30,20 @@ pub const ACTIVITY_ROWS: i64 = 20_000;
 /// 3: agents always allowed to press Deck tiles ask again, for each tile.
 const VERSION: i64 = 3;
 
+/// The row of the tools that use the local automation API (docs/api.md). They share one token,
+/// which isn't in here, so to the gateway they're one client.
+pub const API_CLIENT: &str = "local_api";
+/// What it's called; the app shows it translated.
+pub const API_NAME: &str = "Local automation API";
+
+/// A program the user was asked about showing its status in Nectar Island ([`crate::island`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct IslandProgram {
+    /// As it was when the user was asked.
+    pub name: String,
+    pub allowed: bool,
+}
+
 /// One agent installation: "Claude Code", "Cursor", "my backup script".
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Client {
@@ -34,14 +51,18 @@ pub struct Client {
     /// Unique and user-visible; what `--agent` names.
     pub label: String,
     pub display_name: String,
-    /// `mcp-stdio`, `cli` or `http`.
+    /// `mcp-stdio`, `cli` or `http`; `api` for [`API_CLIENT`].
     pub kind: String,
     pub grants: BTreeSet<Grant>,
     /// Paired devices it may use; `None` means all of them.
     pub devices: Option<BTreeSet<String>>,
     /// Actions with a first-use confirmation the user allowed for good.
     pub remembered: BTreeSet<String>,
+    /// Paused by the user: nothing it asks for is done. Also an agent after three no's.
     pub paused: bool,
+    /// [`API_CLIENT`] after three no's: only what would ask the user is refused. The API's tools
+    /// are many, and one that asks too much doesn't stop another's buttons.
+    pub asks_paused: bool,
     pub created: i64,
     pub last_used: Option<i64>,
 }
@@ -56,6 +77,11 @@ impl Client {
         self.grants.iter().any(|g| {
             g.scope == want.scope && (g.access == want.access || g.access == crate::def::Access::Write)
         })
+    }
+
+    /// Whether this is the local automation API and not an agent.
+    pub fn is_api(&self) -> bool {
+        self.id == API_CLIENT
     }
 }
 
@@ -110,9 +136,14 @@ pub fn label_ok(label: &str) -> bool {
         && !label.starts_with('-')
 }
 
+/// What seals the activity's arguments, asked each time: `None` until the platform's key
+/// store is known.
+pub type Seal = fn() -> Option<Arc<dyn KeyProtector>>;
+
 #[derive(Debug)]
 pub struct Store {
     conn: Mutex<Connection>,
+    seal: Seal,
 }
 
 impl Store {
@@ -121,7 +152,14 @@ impl Store {
     }
 
     pub fn in_memory() -> Result<Store, StoreError> {
-        Store::with(Connection::open_in_memory()?)
+        // Nothing of it is on a disk.
+        Ok(Store::with(Connection::open_in_memory()?)?.sealed_with(|| Some(Arc::new(PlainKeyProtector))))
+    }
+
+    /// The store with what seals the activity's arguments. Without it they aren't kept.
+    pub fn sealed_with(mut self, seal: Seal) -> Store {
+        self.seal = seal;
+        self
     }
 
     fn with(conn: Connection) -> Result<Store, StoreError> {
@@ -130,6 +168,7 @@ impl Store {
         conn.execute_batch(
             "PRAGMA journal_mode = WAL;
              PRAGMA synchronous = NORMAL;
+             PRAGMA secure_delete = ON;
              CREATE TABLE IF NOT EXISTS agent_clients (
                id TEXT PRIMARY KEY,
                label TEXT NOT NULL UNIQUE,
@@ -157,16 +196,29 @@ impl Store {
                decision TEXT NOT NULL,
                confirm TEXT NOT NULL,
                error_code TEXT,
-               duration_ms INTEGER NOT NULL DEFAULT 0
+               duration_ms INTEGER NOT NULL DEFAULT 0,
+               sealed BLOB
              );
              CREATE TABLE IF NOT EXISTS agent_send_folders (
                path TEXT PRIMARY KEY,
                added INTEGER NOT NULL
              );
+             CREATE TABLE IF NOT EXISTS island_programs (
+               name TEXT PRIMARY KEY COLLATE NOCASE,
+               allowed INTEGER NOT NULL,
+               added INTEGER NOT NULL
+             );
              CREATE INDEX IF NOT EXISTS agent_activity_ts ON agent_activity(ts);
              CREATE INDEX IF NOT EXISTS agent_activity_client ON agent_activity(client_id, id);",
         )?;
-        let store = Store { conn: Mutex::new(conn) };
+        // The summary, sealed. An older version goes on writing the plain column.
+        let has_sealed = conn
+            .prepare("SELECT 1 FROM pragma_table_info('agent_activity') WHERE name = 'sealed'")?
+            .exists([])?;
+        if !has_sealed {
+            conn.execute("ALTER TABLE agent_activity ADD COLUMN sealed BLOB", [])?;
+        }
+        let store = Store { conn: Mutex::new(conn), seal: || None };
         store.upgrade()?;
         Ok(store)
     }
@@ -227,6 +279,32 @@ impl Store {
         )?;
         let client = self.client(&id)?.ok_or_else(|| StoreError("just made, now missing".into()))?;
         Ok((client, token))
+    }
+
+    /// The client the local automation API's tools are, made the first time it's needed. What
+    /// it may do is up to its own switches in the app, so it holds every permission here. It has
+    /// no token: only the app itself can call as this one.
+    pub fn api_client(&self) -> Result<Client, StoreError> {
+        let all: BTreeSet<Grant> = crate::def::Scope::ALL
+            .into_iter()
+            .map(|scope| Grant::new(scope, crate::def::Access::Write))
+            .collect();
+        if let Some(client) = self.client(API_CLIENT)? {
+            if client.grants == all {
+                return Ok(client);
+            }
+            // A permission area added since.
+            return self
+                .change_client(API_CLIENT, |c| c.grants = all)?
+                .ok_or_else(|| StoreError("the API's client is gone".into()));
+        }
+        // The label has a space, which no agent's can.
+        self.lock().execute(
+            "INSERT OR IGNORE INTO agent_clients (id, label, display_name, kind, token_sha256, grants, created)
+             VALUES (?1, 'local api', ?5, 'api', ?2, ?3, ?4)",
+            params![API_CLIENT, token_hash(&new_token()), join_grants(&all), now(), API_NAME],
+        )?;
+        self.client(API_CLIENT)?.ok_or_else(|| StoreError("just made, now missing".into()))
     }
 
     /// A new token for an existing client; the old one stops working.
@@ -353,16 +431,90 @@ impl Store {
         Ok(self.lock().execute("DELETE FROM agent_send_folders WHERE path = ?1", [path])? > 0)
     }
 
+    /// The programs the user was asked about for Nectar Island, oldest first.
+    pub fn island_programs(&self) -> Result<Vec<IslandProgram>, StoreError> {
+        let conn = self.lock();
+        let mut stmt = conn.prepare("SELECT name, allowed FROM island_programs ORDER BY added, name")?;
+        let programs = stmt
+            .query_map([], |r| Ok(IslandProgram { name: r.get(0)?, allowed: r.get(1)? }))?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(programs)
+    }
+
+    /// What the user said about `name`, in whatever case it's written.
+    pub fn island_program(&self, name: &str) -> Result<Option<IslandProgram>, StoreError> {
+        Ok(self
+            .lock()
+            .query_row("SELECT name, allowed FROM island_programs WHERE name = ?1", [name], |r| {
+                Ok(IslandProgram { name: r.get(0)?, allowed: r.get(1)? })
+            })
+            .optional()?)
+    }
+
+    /// Keeps what the user says about `name`.
+    pub fn set_island_program(&self, name: &str, allowed: bool) -> Result<(), StoreError> {
+        self.lock().execute(
+            "INSERT INTO island_programs (name, allowed, added) VALUES (?1, ?2, ?3)
+             ON CONFLICT(name) DO UPDATE SET allowed = excluded.allowed",
+            params![name, allowed, now()],
+        )?;
+        Ok(())
+    }
+
+    /// Forgets `name`: it's asked about again.
+    pub fn remove_island_program(&self, name: &str) -> Result<bool, StoreError> {
+        Ok(self.lock().execute("DELETE FROM island_programs WHERE name = ?1", [name])? > 0)
+    }
+
+    /// Seals the arguments an earlier version kept in plain text, and has the file hold no
+    /// trace of them. Does nothing when there are none, or while nothing can seal them.
+    pub fn seal_old(&self) -> Result<(), StoreError> {
+        let Some(seal) = (self.seal)() else { return Ok(()) };
+        let conn = self.lock();
+        let tx = conn.unchecked_transaction()?;
+        let old: Vec<(i64, String)> = tx
+            .prepare("SELECT id, summary FROM agent_activity WHERE summary != ''")?
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<Result<_, _>>()?;
+        if old.is_empty() {
+            return Ok(());
+        }
+        for (id, summary) in &old {
+            let sealed = seal.protect(summary.as_bytes()).map_err(|e| StoreError(e.to_string()))?;
+            tx.execute(
+                "UPDATE agent_activity SET summary = '', sealed = ?2 WHERE id = ?1",
+                params![id, sealed],
+            )?;
+        }
+        tx.commit()?;
+        conn.execute_batch("VACUUM; PRAGMA wal_checkpoint(TRUNCATE);")?;
+        Ok(())
+    }
+
+    fn sealed(&self, summary: &str) -> Option<Vec<u8>> {
+        if summary.is_empty() {
+            return None;
+        }
+        match (self.seal)()?.protect(summary.as_bytes()) {
+            Ok(sealed) => Some(sealed),
+            Err(e) => {
+                tracing::debug!(error = %e, "can't seal what an agent's call was about; left out");
+                None
+            }
+        }
+    }
+
     /// Appends an activity row, notes that its agent was here, and prunes that
     /// agent's old rows now and then.
     pub fn log_call(&self, a: &Activity) -> Result<(), StoreError> {
+        let sealed = self.sealed(&a.summary);
         let conn = self.lock();
         let conn = conn.unchecked_transaction()?;
         conn.execute("UPDATE agent_clients SET last_used = ?2 WHERE id = ?1", params![a.client_id, a.ts])?;
         conn.execute(
             "INSERT INTO agent_activity (ts, client_id, client_name, channel, action, device, summary,
-               decision, confirm, error_code, duration_ms)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+               sealed, decision, confirm, error_code, duration_ms)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, '', ?7, ?8, ?9, ?10, ?11)",
             params![
                 a.ts,
                 a.client_id,
@@ -370,7 +522,7 @@ impl Store {
                 a.channel,
                 a.action,
                 a.device,
-                a.summary,
+                sealed,
                 a.decision,
                 a.confirm,
                 a.error_code,
@@ -388,10 +540,15 @@ impl Store {
 
     /// Newest first; only `client_id`'s rows when given.
     pub fn activity(&self, client_id: Option<&str>, limit: usize) -> Result<Vec<Activity>, StoreError> {
+        let seal = (self.seal)();
+        let summary = |plain: String, sealed: Option<Vec<u8>>| {
+            let opened = sealed.zip(seal.as_ref()).and_then(|(sealed, seal)| seal.unprotect(&sealed).ok());
+            opened.and_then(|bytes| String::from_utf8(bytes).ok()).unwrap_or(plain)
+        };
         let conn = self.lock();
         let sql =
             "SELECT id, ts, client_id, client_name, channel, action, device, summary, decision, confirm,
-                     error_code, duration_ms FROM agent_activity
+                     error_code, duration_ms, sealed FROM agent_activity
                    WHERE (?1 IS NULL OR client_id = ?1) ORDER BY id DESC LIMIT ?2";
         let mut stmt = conn.prepare(sql)?;
         let rows = stmt
@@ -404,7 +561,7 @@ impl Store {
                     channel: r.get(4)?,
                     action: r.get(5)?,
                     device: r.get(6)?,
-                    summary: r.get(7)?,
+                    summary: summary(r.get(7)?, r.get(12)?),
                     decision: r.get(8)?,
                     confirm: r.get(9)?,
                     error_code: r.get(10)?,
@@ -416,7 +573,10 @@ impl Store {
     }
 
     pub fn clear_activity(&self) -> Result<(), StoreError> {
-        self.lock().execute("DELETE FROM agent_activity", [])?;
+        let conn = self.lock();
+        conn.execute("DELETE FROM agent_activity", [])?;
+        // What was written lately is in the log beside the file too.
+        conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")?;
         Ok(())
     }
 }
@@ -428,13 +588,21 @@ const COLUMNS: &str =
 const PRUNE: &str = "DELETE FROM agent_activity WHERE client_id = ?1 AND id <= (
        SELECT id FROM agent_activity WHERE client_id = ?1 ORDER BY id DESC LIMIT 1 OFFSET ?2)";
 
+/// The `paused` column when only what asks is paused. An older version takes it for a pause.
+const ASKS_PAUSED: i64 = 2;
+
 fn save_client(conn: &Connection, c: &Client) -> Result<(), StoreError> {
+    let paused = match (c.paused, c.asks_paused) {
+        (true, _) => 1,
+        (false, true) => ASKS_PAUSED,
+        (false, false) => 0,
+    };
     let devices = c.devices.as_ref().map(|d| d.iter().cloned().collect::<Vec<_>>().join(","));
     let remembered = c.remembered.iter().cloned().collect::<Vec<_>>().join(",");
     conn.execute(
         "UPDATE agent_clients SET display_name = ?2, grants = ?3, devices = ?4, remembered = ?5,
            paused = ?6 WHERE id = ?1",
-        params![c.id, c.display_name, join_grants(&c.grants), devices, remembered, c.paused],
+        params![c.id, c.display_name, join_grants(&c.grants), devices, remembered, paused],
     )?;
     Ok(())
 }
@@ -443,6 +611,7 @@ fn row_client(r: &rusqlite::Row<'_>) -> rusqlite::Result<Client> {
     let grants: String = r.get(4)?;
     let devices: Option<String> = r.get(5)?;
     let remembered: String = r.get(6)?;
+    let paused: i64 = r.get(7)?;
     Ok(Client {
         id: r.get(0)?,
         label: r.get(1)?,
@@ -451,7 +620,8 @@ fn row_client(r: &rusqlite::Row<'_>) -> rusqlite::Result<Client> {
         grants: grants.split(',').filter_map(Grant::parse).collect(),
         devices: devices.map(|d| d.split(',').filter(|s| !s.is_empty()).map(str::to_owned).collect()),
         remembered: remembered.split(',').filter(|s| !s.is_empty()).map(str::to_owned).collect(),
-        paused: r.get(7)?,
+        paused: paused != 0 && paused != ASKS_PAUSED,
+        asks_paused: paused == ASKS_PAUSED,
         created: r.get(8)?,
         last_used: r.get(9)?,
     })
@@ -465,6 +635,43 @@ fn join_grants(grants: &BTreeSet<Grant>) -> String {
 mod tests {
     use super::*;
     use crate::def::{Access, Scope};
+
+    #[test]
+    fn a_pause_of_what_asks_is_told_from_the_users_own() {
+        let store = Store::in_memory().unwrap();
+        store.api_client().unwrap();
+        let after = |paused, asks_paused| {
+            store
+                .change_client(API_CLIENT, |c| {
+                    c.paused = paused;
+                    c.asks_paused = asks_paused;
+                })
+                .unwrap();
+            let c = store.api_client().unwrap();
+            (c.paused, c.asks_paused)
+        };
+        assert_eq!(after(false, true), (false, true));
+        assert_eq!(after(true, true), (true, false), "the user's own is all there is to say");
+        assert_eq!(after(false, false), (false, false));
+    }
+
+    #[test]
+    fn the_api_has_one_row_with_every_permission_and_keeps_what_was_allowed() {
+        let store = Store::in_memory().unwrap();
+        let api = store.api_client().unwrap();
+        assert!(api.is_api() && !label_ok(&api.label), "no agent can have its name");
+        assert!(Scope::ALL.iter().all(|scope| api.holds(Grant::new(*scope, Access::Write))));
+        store
+            .change_client(API_CLIENT, |c| {
+                c.remembered.insert("link.open".into());
+                c.grants.clear();
+            })
+            .unwrap();
+        // A permission area from a newer version is added, and the rest stays.
+        let again = store.api_client().unwrap();
+        assert_eq!((again.grants, again.remembered), (api.grants, ["link.open".to_owned()].into()));
+        assert_eq!(store.clients().unwrap().len(), 1);
+    }
 
     fn grants(list: &[(Scope, Access)]) -> BTreeSet<Grant> {
         list.iter().map(|(s, a)| Grant::new(*s, *a)).collect()
@@ -493,6 +700,23 @@ mod tests {
         let new = store.rotate_token(&client.id).unwrap();
         assert!(store.client_by_token(&token).unwrap().is_none(), "the old token stops working");
         assert!(store.client_by_token(&new).unwrap().is_some());
+    }
+
+    #[test]
+    fn a_program_of_the_island_is_kept_by_its_name_in_any_case() {
+        let store = Store::in_memory().unwrap();
+        assert_eq!(store.island_program("CC Switch").unwrap(), None);
+        store.set_island_program("CC Switch", true).unwrap();
+        store.set_island_program("cc switch", false).unwrap();
+        let kept = IslandProgram { name: "CC Switch".into(), allowed: false };
+        assert_eq!(
+            store.island_programs().unwrap(),
+            std::slice::from_ref(&kept),
+            "one program, as first written"
+        );
+        assert_eq!(store.island_program("CC SWITCH").unwrap(), Some(kept));
+        assert!(store.remove_island_program("cc switch").unwrap());
+        assert!(store.island_programs().unwrap().is_empty());
     }
 
     #[test]
@@ -669,6 +893,69 @@ mod tests {
         // Fewer than are kept: nothing goes.
         store.lock().execute(PRUNE, params!["busy", 5]).unwrap();
         assert_eq!(store.activity(Some("busy"), 100).unwrap().len(), 5);
+    }
+
+    /// Stands in for the app's data key.
+    #[derive(Debug)]
+    struct Xor;
+
+    impl KeyProtector for Xor {
+        fn id(&self) -> u8 {
+            9
+        }
+        fn protect(&self, plaintext: &[u8]) -> std::io::Result<Vec<u8>> {
+            Ok(plaintext.iter().map(|b| b ^ 0x5a).collect())
+        }
+        fn unprotect(&self, sealed: &[u8]) -> std::io::Result<Vec<u8>> {
+            self.protect(sealed)
+        }
+    }
+
+    #[test]
+    fn what_a_call_was_about_is_never_on_the_disk_in_plain() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("agents.db");
+        let on_disk = |text: &str| {
+            std::fs::read_dir(dir.path()).unwrap().flatten().any(|e| {
+                // Windows doesn't let the index beside an open database be read; it holds no rows.
+                std::fs::read(e.path())
+                    .is_ok_and(|bytes| bytes.windows(text.len()).any(|w| w == text.as_bytes()))
+            })
+        };
+        let about = |summary: &str| Activity { summary: summary.into(), ..row("a", "sms.send") };
+        {
+            // As a version without the column left it.
+            let conn = Connection::open(&path).unwrap();
+            conn.execute_batch(
+                "CREATE TABLE agent_activity (id INTEGER PRIMARY KEY, ts INTEGER NOT NULL,
+                   client_id TEXT NOT NULL, client_name TEXT NOT NULL, channel TEXT NOT NULL,
+                   action TEXT NOT NULL, device TEXT, summary TEXT NOT NULL, decision TEXT NOT NULL,
+                   confirm TEXT NOT NULL, error_code TEXT, duration_ms INTEGER NOT NULL DEFAULT 0);
+                 INSERT INTO agent_activity (ts, client_id, client_name, channel, action, summary,
+                   decision, confirm) VALUES (1, 'a', 'a', 'cli', 'sms.send', 'to=+15550100', 'ok', 'pc');",
+            )
+            .unwrap();
+        }
+        // No key yet: nothing new is kept in plain, and nothing is lost.
+        let store = Store::open(&path).unwrap();
+        store.log_call(&about("to=+15550177")).unwrap();
+        store.seal_old().unwrap();
+        assert!(!on_disk("15550177") && on_disk("15550100"));
+        let summaries = |store: &Store| {
+            store.activity(None, 10).unwrap().into_iter().map(|a| a.summary).collect::<Vec<_>>()
+        };
+        assert_eq!(summaries(&store), ["", "to=+15550100"]);
+
+        let store = store.sealed_with(|| Some(Arc::new(Xor)));
+        store.seal_old().unwrap();
+        store.log_call(&about("url=https://example.com/x")).unwrap();
+        assert_eq!(summaries(&store), ["url=https://example.com/x", "", "to=+15550100"]);
+        assert!(!on_disk("15550100") && !on_disk("example.com"));
+
+        store.clear_activity().unwrap();
+        assert!(store.activity(None, 10).unwrap().is_empty());
+        let sealed = Xor.protect(b"example.com").unwrap();
+        assert!(!on_disk(std::str::from_utf8(&sealed).unwrap()), "nor sealed");
     }
 
     #[test]

@@ -19,6 +19,7 @@ pub(super) enum TunnelProof {
 /// Probes the phone through `shell` ([`ask_app`]) until one of its users' apps is `phone`.
 /// Only a phone whose app adb shows without the provider, at a version from before it,
 /// counts as an older app; nothing else vouches for a listener.
+#[cfg(feature = "adb")]
 pub(super) async fn prove_tunnel<F, Fut>(
     shell: F,
     pc: &DeviceId,
@@ -50,6 +51,7 @@ where
 /// `None`): who owns the provider, then the default user, then each other user, handing each
 /// answer to `enough` until it says so. Returns the owner; only for [`ProbeOwner::App`] was
 /// anything else asked.
+#[cfg(feature = "adb")]
 pub(super) async fn ask_app<F, Fut>(
     mut shell: F,
     pc: &DeviceId,
@@ -81,6 +83,7 @@ where
 }
 
 /// Gives the phone `nonce` through adb. Returns whether `am` says it went through.
+#[cfg(feature = "adb")]
 pub(super) async fn send_nonce(adb_addr: SocketAddr, serial: &str, nonce: &str) -> bool {
     match nectarlink_adb::shell_output(adb_addr, serial, &nonce_command(nonce), 1024).await {
         Ok(output) => {
@@ -281,6 +284,16 @@ pub(crate) fn start_phone_listener(shared: &Arc<Shared>, preferred_port: u16) ->
                     .nonce
                     .as_deref()
                     .is_some_and(|nonce| node.usb_nonces.take(&pc_id, nonce, Instant::now()));
+                if node.bluetooth_only.here(&pc_id) {
+                    let answered = tokio::time::timeout(
+                        HELLO_TIMEOUT,
+                        write_hello(&mut stream, &node.id, &local_name, node.usb_only(), None),
+                    );
+                    if matches!(answered.await, Ok(Ok(()))) {
+                        node.leave_cable_unused(&pc_id, stream, &node.cancel).await;
+                    }
+                    return;
+                }
                 let Some(iroh_port) = node.bound_v4_port() else { return };
                 let Ok(udp) = relay_socket().await else { return };
                 let Ok(bridge_addr) = udp.local_addr() else { return };
@@ -335,6 +348,9 @@ pub(crate) async fn connect_usb_tunnel(
         exchange_hello(&mut stream, &shared.id, &local_name, nonce).await?;
     if phone_id == shared.id {
         return Err(Error::Protocol("cannot connect USB tunnel to self".into()));
+    }
+    if shared.bluetooth_only.here(&phone_id) {
+        return Err(Error::Denied);
     }
     let iroh_port =
         shared.bound_v4_port().ok_or_else(|| Error::Internal("no local IPv4 QUIC port".into()))?;
@@ -427,6 +443,7 @@ impl TunnelPass {
 }
 
 /// Runs one tunnel until it ends. `pass` is what adb said before it opened.
+#[cfg(feature = "adb")]
 pub(super) async fn run_forwarded_session(
     shared: &Arc<Shared>,
     forwarded_tcp: SocketAddr,
@@ -452,6 +469,10 @@ pub(super) async fn run_forwarded_session(
     };
     tracing::info!(peer = %phone_id.short(), port = target.phone_port, "a USB tunnel is up");
     if phone_id == shared.id {
+        return Tunnel::Ended;
+    }
+    if shared.bluetooth_only.here(&phone_id) {
+        shared.leave_cable_unused(&phone_id, stream, cancel).await;
         return Tunnel::Ended;
     }
     let paired = shared.store.is_paired(&phone_id).unwrap_or(false);

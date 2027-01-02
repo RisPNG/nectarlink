@@ -61,6 +61,12 @@ pub struct DeviceFact {
     pub declined_by_peer: bool,
     /// It turned this PC away because this PC was removed there.
     pub removed_by_peer: bool,
+    /// Whether it's only reached over Bluetooth, here or as it's set there.
+    pub bluetooth_only: crate::state::BluetoothOnly,
+    /// Whether it sleeps whenever its app isn't open, as an iPhone does, and
+    /// whether it's asleep now.
+    pub sleeps: bool,
+    pub asleep: bool,
     /// It's this PC's router: the PC is on its hotspot, with no router in
     /// between that could keep the two apart.
     pub is_router: bool,
@@ -88,6 +94,9 @@ pub struct Facts {
     pub networks: Vec<(String, bool)>,
     /// See [`only_public_networks`].
     pub only_public: bool,
+    /// This PC's address on a network that NectarLink's own firewall rules aren't for, with
+    /// the port to open there. Only on Linux, whose rules go by address.
+    pub closed_elsewhere: Option<(String, u16)>,
     /// `None` when the firewall couldn't be read.
     pub firewall: Option<windows_checks::Firewall>,
     /// Paired devices: link and discovery diagnostics.
@@ -97,6 +106,8 @@ pub struct Facts {
     /// What the running adb sees on the cable; `None` when it didn't say.
     pub cable: Option<Cable>,
     pub usb_debugging_off: bool,
+    /// macOS doesn't let NectarLink reach the devices on its networks.
+    pub local_network_refused: bool,
     /// The graphics driver didn't work, and the processor draws the windows.
     pub graphics_failed: bool,
     /// Optional helper tools missing from `PATH` on Linux.
@@ -137,6 +148,9 @@ pub fn gather() -> Facts {
                     reconnect: d.reconnect,
                     declined_by_peer: diag.declined_by_peer,
                     removed_by_peer: d.removed_by_peer,
+                    bluetooth_only: d.bluetooth_only,
+                    sleeps: d.sleeps,
+                    asleep: d.asleep,
                     is_router: diag.is_router,
                     reached_here_before: diag.reached_here_before,
                 }
@@ -153,11 +167,16 @@ pub fn gather() -> Facts {
         vpn: adapters.vpn,
         networks,
         only_public: only_public_networks(),
+        closed_elsewhere: closed_elsewhere(),
         firewall,
         devices,
         adb,
         cable,
         usb_debugging_off: !crate::settings::usb_debugging(),
+        #[cfg(target_os = "macos")]
+        local_network_refused: windows_checks::local_network_refused(),
+        #[cfg(not(target_os = "macos"))]
+        local_network_refused: false,
         graphics_failed: crate::graphics::drawing() == crate::graphics::Drawing::DriverFailed,
         #[cfg(target_os = "linux")]
         missing_tools: windows_checks::missing_tools(),
@@ -176,6 +195,8 @@ pub enum PairingBlocker {
     /// The same, because Windows has the network as a public one, where
     /// NectarLink's rule doesn't count.
     PublicNetwork,
+    /// The same on Linux, on a network NectarLink's rules aren't for.
+    OtherNetwork,
 }
 
 impl PairingBlocker {
@@ -184,16 +205,47 @@ impl PairingBlocker {
             PairingBlocker::NoNetwork => "network",
             PairingBlocker::Firewall => "firewall",
             PairingBlocker::PublicNetwork => "public",
+            PairingBlocker::OtherNetwork => "elsewhere",
         }
     }
 }
 
-/// The blocker, if there's one, and the name of a VPN that's up (blocking;
-/// call on a worker thread).
-pub fn pairing_reach() -> (Option<PairingBlocker>, Option<String>) {
+/// What the pairing screen says about getting in.
+#[derive(Debug, Clone, Default)]
+pub struct Reach {
+    pub blocker: Option<PairingBlocker>,
+    /// The name of a VPN that's up.
+    pub vpn: Option<String>,
+    /// The network to set to Private, by its name and its ID for [`set_private`].
+    pub public_network: Option<(String, String)>,
+}
+
+/// Sets the network `id` ([`Reach::public_network`]) to Private (blocking: it waits for the
+/// administrator's question). Where that didn't work, Windows' settings open instead.
+pub fn set_private(id: &str) {
+    #[cfg(windows)]
+    if windows_checks::set_private(id) == Some(false) {
+        fix("network-settings");
+    }
+    #[cfg(not(windows))]
+    let _ = id;
+}
+
+/// What keeps a phone out, if anything does (blocking; call on a worker thread).
+pub fn pairing_reach() -> Reach {
     let adapters = windows_checks::adapters();
     let firewall = std::env::current_exe().ok().and_then(|exe| windows_checks::firewall(&exe).ok());
-    (pairing_blocker(adapters.local_address, firewall, only_public_networks()), adapters.vpn)
+    let kept_out = pairing_blocker(adapters.local_address, firewall, only_public_networks(), || {
+        closed_elsewhere().is_some()
+    });
+    #[cfg(windows)]
+    let public_network = (kept_out == Some(PairingBlocker::PublicNetwork))
+        .then(windows_checks::public_network)
+        .flatten()
+        .map(|(name, id)| (network_name(&name), id));
+    #[cfg(not(windows))]
+    let public_network = None;
+    Reach { blocker: kept_out, vpn: adapters.vpn, public_network }
 }
 
 /// What can't be read blocks nothing, as in [`diagnose`].
@@ -201,6 +253,7 @@ fn pairing_blocker(
     local_address: bool,
     firewall: Option<windows_checks::Firewall>,
     only_public: bool,
+    closed_elsewhere: impl FnOnce() -> bool,
 ) -> Option<PairingBlocker> {
     if !local_address {
         return Some(PairingBlocker::NoNetwork);
@@ -209,9 +262,34 @@ fn pairing_blocker(
     // A rule that blocks NectarLink goes first: it would on a private network too.
     Some(if only_public && !firewall.blocked {
         PairingBlocker::PublicNetwork
+    } else if !firewall.blocked && closed_elsewhere() {
+        PairingBlocker::OtherNetwork
     } else {
         PairingBlocker::Firewall
     })
+}
+
+/// See [`Facts::closed_elsewhere`].
+fn closed_elsewhere() -> Option<(String, u16)> {
+    #[cfg(target_os = "linux")]
+    {
+        windows_checks::closed_elsewhere().map(|(address, port)| (address.to_string(), port))
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        None
+    }
+}
+
+/// What to do on a network that NectarLink's rules aren't for.
+pub(crate) fn closed_network(address: &str, protocol: &str, port: u16) -> String {
+    tr!(
+        "Doctor",
+        "NectarLink only opens the firewall to home networks, and this PC's address, %1, isn't on one. If you trust this network, open %2 port %3 for it in the firewall's settings.",
+        address,
+        protocol,
+        port
+    )
 }
 
 /// Whether Windows has every network this PC is on as a public one, where
@@ -355,6 +433,15 @@ pub fn diagnose(facts: &Facts, now_secs: i64) -> Vec<Check> {
         };
         checks.push(check("network", Outcome::Ok, title, "", None));
     }
+    if facts.local_network_refused {
+        checks.push(check(
+            "local-network",
+            Outcome::Fail,
+            tr!("Doctor", "macOS doesn't let NectarLink find devices on your network"),
+            tr!("Doctor", "Turn on System Settings › Privacy & Security › Local Network › NectarLink."),
+            Some("local-network-settings"),
+        ));
+    }
     if let Some((name, _)) = facts.networks.iter().find(|(_, trusted)| !trusted) {
         #[cfg(target_os = "linux")]
         let profile_detail = tr!(
@@ -401,6 +488,16 @@ pub fn diagnose(facts: &Facts, now_secs: i64) -> Vec<Check> {
         // NectarLink's rule doesn't count on public networks, and the warning
         // about the network above says what to do.
         Some(f) if !f.allowed && facts.only_public => {}
+        Some(f) if !f.allowed && facts.closed_elsewhere.is_some() => {
+            let (address, port) = facts.closed_elsewhere.clone().unwrap_or_default();
+            checks.push(check(
+                "firewall",
+                Outcome::Warn,
+                tr!("Doctor", "NectarLink isn't allowed through the firewall"),
+                closed_network(&address, "UDP", port),
+                Some("firewall-settings"),
+            ));
+        }
         Some(f) if !f.allowed => {
             #[cfg(target_os = "linux")]
             let title = tr!("Doctor", "NectarLink isn't allowed through the firewall");
@@ -531,6 +628,21 @@ pub fn diagnose(facts: &Facts, now_secs: i64) -> Vec<Check> {
             ));
             continue;
         }
+        // The network isn't what's in the way here either.
+        if !online && d.reconnect && (d.bluetooth_only.on || d.bluetooth_only.there) {
+            checks.push(check(
+                &format!("bluetooth-only{suffix}"),
+                Outcome::Warn,
+                tr!("Doctor", "%1 connects only over Bluetooth", name),
+                if d.bluetooth_only.on {
+                    tr!("Doctor", "Keep it near, with Bluetooth on. Or turn off Bluetooth only under Settings › Devices.")
+                } else {
+                    tr!("Doctor", "Keep it near, with Bluetooth on. Or turn off Bluetooth only for this PC on the phone.")
+                },
+                None,
+            ));
+            continue;
+        }
         if phone_declined {
             checks.push(check(
                 &format!("phone-declined{suffix}"),
@@ -543,6 +655,37 @@ pub fn diagnose(facts: &Facts, now_secs: i64) -> Vec<Check> {
                 },
                 None,
             ));
+            continue;
+        }
+        // An iPhone's app only runs while it's open. Nothing is in the way, and
+        // no router or battery setting changes it.
+        if d.sleeps && matches!(d.link, LinkState::Offline { .. }) {
+            checks.push(if d.asleep {
+                check(
+                    &format!("device{i}"),
+                    Outcome::Info,
+                    tr!("Doctor", "%1 is asleep, which is normal", name),
+                    tr!(
+                        "Doctor",
+                        "It's only connected while NectarLink is open on it. What you send waits until then."
+                    ),
+                    None,
+                )
+            } else {
+                let seen = match &d.link {
+                    LinkState::Offline { last_seen: Some(at) } => {
+                        tr!("Doctor", "Last seen %1.", ago(now_secs - at))
+                    }
+                    _ => tr!("Doctor", "It hasn't connected yet."),
+                };
+                check(
+                    &format!("device{i}"),
+                    Outcome::Warn,
+                    tr!("Doctor", "%1 isn't connected", name),
+                    tr!("Doctor", "%1 Open NectarLink on it and keep both on the same network.", seen),
+                    Some("reconnect"),
+                )
+            });
             continue;
         }
         let relayed = matches!(d.link, LinkState::Online { path: ConnectionPath::Relay, .. });
@@ -868,6 +1011,8 @@ pub fn fix(id: &str) -> bool {
             true
         }
         "firewall-settings" => windows_checks::open_firewall_settings(),
+        #[cfg(target_os = "macos")]
+        "local-network-settings" => windows_checks::open_local_network_settings(),
         #[cfg(target_os = "linux")]
         "network-settings" => windows_checks::open_network_settings(),
         #[cfg(not(target_os = "linux"))]
@@ -909,6 +1054,9 @@ mod tests {
             reconnect: true,
             declined_by_peer: false,
             removed_by_peer: false,
+            bluetooth_only: Default::default(),
+            sleeps: false,
+            asleep: false,
             is_router: false,
             reached_here_before: false,
         }
@@ -920,11 +1068,13 @@ mod tests {
             vpn: None,
             networks: vec![("Home".into(), true)],
             only_public: false,
+            closed_elsewhere: None,
             firewall: Some(windows_checks::Firewall { on: true, allowed: true, blocked: false }),
             devices: vec![device_fact("Pixel", LinkState::Online { path: ConnectionPath::Lan, rtt_ms: 4 })],
             adb: None,
             cable: None,
             usb_debugging_off: false,
+            local_network_refused: false,
             graphics_failed: false,
             #[cfg(target_os = "linux")]
             missing_tools: Vec::new(),
@@ -1040,6 +1190,49 @@ mod tests {
         assert_eq!(checks[3].fix, Some("reconnect"));
     }
 
+    /// An iPhone leaves whenever its app isn't open: no fault, and nothing
+    /// about routers, batteries or background settings.
+    #[test]
+    fn a_phone_thats_asleep_is_fine() {
+        let mut f = facts();
+        let mut phone = device_fact("Anna's iPhone", LinkState::Offline { last_seen: Some(1_000) });
+        phone.os = "ios".into();
+        phone.model = Some("Samsung".into());
+        (phone.sleeps, phone.asleep, phone.dial_failures) = (true, true, 3);
+        f.devices = vec![phone];
+        let about = |checks: &[Check]| {
+            checks.iter().filter(|c| c.title.contains("Anna's iPhone")).cloned().collect::<Vec<_>>()
+        };
+        let asleep = about(&diagnose(&f, 1_000 + 3 * 3600));
+        assert_eq!(asleep.len(), 1, "{asleep:?}");
+        assert_eq!((asleep[0].id.as_str(), asleep[0].outcome), ("device0", Outcome::Info));
+        assert_eq!(asleep[0].title, "Anna's iPhone is asleep, which is normal");
+
+        // Not opened for half a day: not connected, still without a word on Android.
+        f.devices[0].asleep = false;
+        let gone = about(&diagnose(&f, 1_000 + 13 * 3600));
+        assert_eq!(gone.len(), 1, "{gone:?}");
+        assert_eq!(gone[0].outcome, Outcome::Warn);
+        assert!(gone[0].detail.starts_with("Last seen 13 hours ago."), "{}", gone[0].detail);
+        assert!(!gone[0].detail.contains("background"), "{}", gone[0].detail);
+
+        // Connected, it's like any other phone.
+        f.devices[0].link = LinkState::Online { path: ConnectionPath::Lan, rtt_ms: 4 };
+        assert_eq!(about(&diagnose(&f, 1_000))[0].title, "Anna's iPhone is connected");
+    }
+
+    #[test]
+    fn a_mac_that_keeps_nectarlink_from_the_network_says_so_first() {
+        let mut f = facts();
+        f.devices = vec![device_fact("Phone", LinkState::Offline { last_seen: None })];
+        assert!(diagnose(&f, 0).iter().all(|c| c.id != "local-network"));
+        f.local_network_refused = true;
+        let checks = diagnose(&f, 0);
+        assert_eq!((checks[0].id.as_str(), checks[0].outcome), ("local-network", Outcome::Fail));
+        assert_eq!(checks[0].fix, Some("local-network-settings"));
+        assert!(checks[0].detail.contains("Local Network"), "{}", checks[0].detail);
+    }
+
     #[test]
     fn a_graphics_driver_that_failed_has_a_row_and_a_working_one_none() {
         let mut f = facts();
@@ -1064,6 +1257,9 @@ mod tests {
             reconnect: true,
             declined_by_peer: false,
             removed_by_peer: false,
+            bluetooth_only: Default::default(),
+            sleeps: false,
+            asleep: false,
             is_router: false,
             reached_here_before: false,
         }];
@@ -1139,6 +1335,19 @@ mod tests {
         assert!(declined.detail.contains("tap Reconnect"), "{}", declined.detail);
         assert_eq!(about(&checks), 1, "{checks:?}");
         assert!(!checks.iter().any(|c| c.id == "reconnect-off"));
+
+        // Only over Bluetooth, here or as it's set on the phone: the network isn't asked about.
+        f.devices[0].declined_by_peer = false;
+        for (on, where_to) in [(true, "Settings › Devices"), (false, "on the phone")] {
+            f.devices[0].bluetooth_only = crate::state::BluetoothOnly { on, there: !on, possible: true };
+            let checks = diagnose(&f, 1_000);
+            let only =
+                checks.iter().find(|c| c.id == "bluetooth-only").expect("bluetooth-only check present");
+            assert_eq!(only.title, "Tab M8 connects only over Bluetooth");
+            assert!(only.detail.contains(where_to), "{}", only.detail);
+            assert_eq!(about(&checks), 1, "{checks:?}");
+        }
+        f.devices[0].bluetooth_only = Default::default();
 
         // Removed on the phone: that says it all.
         f.devices[0].removed_by_peer = true;
@@ -1333,6 +1542,9 @@ mod tests {
                 reconnect: true,
                 declined_by_peer: false,
                 removed_by_peer: false,
+                bluetooth_only: Default::default(),
+                sleeps: false,
+                asleep: false,
                 is_router: false,
                 reached_here_before: false,
             }];
@@ -1348,25 +1560,45 @@ mod tests {
     #[test]
     fn the_pairing_screen_says_what_keeps_phones_out() {
         let firewall = |on, allowed, blocked| Some(windows_checks::Firewall { on, allowed, blocked });
-        assert_eq!(pairing_blocker(true, firewall(true, true, false), false), None);
+        assert_eq!(pairing_blocker(true, firewall(true, true, false), false, || false), None);
         // No rule for this network's profile (setup's covers private ones), or
         // someone cancelled Windows' prompt, which wins over an allow rule.
         assert_eq!(
-            pairing_blocker(true, firewall(true, false, false), false),
+            pairing_blocker(true, firewall(true, false, false), false, || false),
             Some(PairingBlocker::Firewall)
         );
-        assert_eq!(pairing_blocker(true, firewall(true, true, true), false), Some(PairingBlocker::Firewall));
+        assert_eq!(
+            pairing_blocker(true, firewall(true, true, true), false, || false),
+            Some(PairingBlocker::Firewall)
+        );
         // Off, or unknown: nothing to blame.
-        assert_eq!(pairing_blocker(true, firewall(false, false, true), false), None);
-        assert_eq!(pairing_blocker(true, None, false), None);
-        assert_eq!(pairing_blocker(false, None, false), Some(PairingBlocker::NoNetwork));
+        assert_eq!(pairing_blocker(true, firewall(false, false, true), false, || false), None);
+        assert_eq!(pairing_blocker(true, None, false, || false), None);
+        assert_eq!(pairing_blocker(false, None, false, || false), Some(PairingBlocker::NoNetwork));
         // On a public network the rule never counts: allowing NectarLink again
         // wouldn't help, but taking away a rule that blocks it does.
-        let public = |firewall| pairing_blocker(true, firewall, true);
+        let public = |firewall| pairing_blocker(true, firewall, true, || false);
         assert_eq!(public(firewall(true, false, false)), Some(PairingBlocker::PublicNetwork));
         assert_eq!(public(firewall(true, false, true)), Some(PairingBlocker::Firewall));
         assert_eq!(public(firewall(false, false, false)), None);
         assert_eq!(public(firewall(true, true, false)), None, "a rule of the user's own");
+        // On Linux, a network its rules aren't for: allowing it again wouldn't help either.
+        let elsewhere = |firewall| pairing_blocker(true, firewall, false, || true);
+        assert_eq!(elsewhere(firewall(true, false, false)), Some(PairingBlocker::OtherNetwork));
+        assert_eq!(elsewhere(firewall(true, false, true)), Some(PairingBlocker::Firewall));
+        assert_eq!(elsewhere(firewall(true, true, false)), None);
+    }
+
+    #[test]
+    fn a_network_the_rules_arent_for_is_named_with_its_port() {
+        let mut f = facts();
+        f.closed_elsewhere = Some(("134.100.4.7".into(), 7718));
+        let find = |f: &Facts| diagnose(f, 0).into_iter().find(|c| c.id == "firewall").unwrap();
+        assert_eq!(find(&f).outcome, Outcome::Ok, "a rule of the user's own lets it in");
+        f.firewall = Some(windows_checks::Firewall { on: true, allowed: false, blocked: false });
+        let row = find(&f);
+        assert_eq!((row.outcome, row.fix), (Outcome::Warn, Some("firewall-settings")));
+        assert!(row.detail.contains("134.100.4.7") && row.detail.contains("UDP port 7718"), "{}", row.detail);
     }
 
     #[test]

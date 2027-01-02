@@ -363,6 +363,8 @@ handler!(devices_list, NoArgs, |ctx, _a| {
                     "os": clean(&d.info.os, 40),
                     "online": online,
                     "link": link,
+                    // An iPhone whose app isn't open: nothing is wrong, and what's sent waits.
+                    "asleep": d.asleep,
                 })
             })
             .collect::<Vec<_>>(),
@@ -378,6 +380,12 @@ handler!(device_get, DeviceOnly, |ctx, _a| {
     Ok(json!({
         "id": id.to_string(),
         "features": matrix.features.iter().map(|(k, v)| (k.to_string(), json!(feature_state(v)))).collect::<serde_json::Map<_, _>>(),
+        // Why the unsupported ones are: `iphone` means iOS never allows it,
+        // `iphoneLater` that the iPhone app doesn't do it yet.
+        "reasons": matrix.features.iter().filter_map(|(k, v)| match v {
+            nectarlink_core::FeatureState::Unsupported { reason } => Some((k.to_string(), json!(reason.describe()))),
+            _ => None,
+        }).collect::<serde_json::Map<_, _>>(),
         "permissions": toggles.iter().map(|(k, v)| (k.to_string(), json!(v))).collect::<serde_json::Map<_, _>>(),
     }))
 });
@@ -828,28 +836,10 @@ handler!(files_send, FilesSendArgs, |ctx, a| {
     let paths = a.paths.iter().map(|p| crate::paths::checked(p)).collect::<Result<Vec<PathBuf>, _>>()?;
     let paths = crate::folders::once(paths);
     ctx.check_sending(&paths)?;
-    // A folder is walked file by file: not on the runtime's own threads.
-    let files = tokio::task::spawn_blocking(move || nectarlink_core::outgoing_paths(&paths))
+    let files = tokio::task::spawn_blocking(move || crate::folders::outgoing(&paths))
         .await
-        .map_err(|e| ActionError::internal(e.to_string()))?
-        .map_err(ActionError::from)?;
-    crate::paths::check_contents(&files)?;
-    if files.is_empty() {
-        return Err(ActionError::invalid("Nothing to send there."));
-    }
+        .map_err(|e| ActionError::internal(e.to_string()))??;
     let count = files.len();
-    // They may wait long for the device: only these files go then, not what a link leads to.
-    let files: Vec<_> = files
-        .into_iter()
-        .map(|f| match f.source {
-            nectarlink_core::FileSource::Path(path) => nectarlink_core::OutgoingFile {
-                source: nectarlink_core::FileSource::Resolved(path),
-                name: f.name,
-                folder: f.folder,
-            },
-            source => nectarlink_core::OutgoingFile { source, name: f.name, folder: f.folder },
-        })
-        .collect();
     let id = ctx.node()?.send_files(ctx.device()?, files).await?;
     Ok(json!({ "transfer_id": id, "files": count }))
 });
@@ -1044,6 +1034,7 @@ mod notification_search_tests {
             silent: false,
             ongoing: false,
             sounded: false,
+            lock_screen: Default::default(),
             icon: None,
             image: None,
             live: None,

@@ -318,13 +318,15 @@ internal fun queueReason(why: FfiNotSent): String = when (why) {
     FfiNotSent.FilesUnreadable -> stringResource(R.string.queue_label_read_files)
     FfiNotSent.ShareAgain -> stringResource(R.string.transfer_share_again)
     FfiNotSent.NoRoomToKeep -> stringResource(R.string.transfer_no_space_to_wait)
-    FfiNotSent.GaveUp -> stringResource(R.string.transfer_failed)
+    // Only a PC goes back to an older version by itself.
+    FfiNotSent.GaveUp, FfiNotSent.PausedOlder -> stringResource(R.string.transfer_failed)
     FfiNotSent.Failed -> stringResource(R.string.queue_label_send)
     // A queued link that went out but got no answer: it may not have opened.
     FfiNotSent.NoAnswer -> stringResource(R.string.error_timed_out)
     FfiNotSent.ExpiredRequest -> stringResource(R.string.queue_label_camera_expiry)
     FfiNotSent.ExpiredDay -> stringResource(R.string.queue_label_day_expiry)
-    FfiNotSent.ExpiredWeek -> stringResource(R.string.queue_label_week_expiry)
+    // An iPhone gets two.
+    FfiNotSent.ExpiredWeek, FfiNotSent.ExpiredTwoWeeks -> stringResource(R.string.queue_label_week_expiry)
     is FfiNotSent.FileGone -> stringResource(R.string.queue_label_deleted, why.name)
     is FfiNotSent.FileChanged -> stringResource(R.string.queue_label_modified, why.name)
     is FfiNotSent.FileUnreadable -> stringResource(R.string.queue_label_read, why.name)

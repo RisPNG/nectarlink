@@ -118,7 +118,7 @@ SettingsSection {
                     iconPath: StrokeIcons.lock
                     title: qsTranslate("SettingsPage", "Clear copied codes")
                     description: Qt.platform.os === "linux"
-                        ? qsTranslate("SettingsPage", "Clears an automatically copied code after 45 seconds. Needs a Wayland desktop such as KDE Plasma or Sway.")
+                        ? qsTranslate("SettingsPage", "Clears an automatically copied code after 45 seconds. Needs a Wayland desktop such as GNOME, KDE Plasma or Sway.")
                         : qsTranslate("SettingsPage", "Clears an automatically copied code after 45 seconds.")
                     opacity: Preferences.autoCopyOtp ? 1.0 : 0.5
                     Toggle {
@@ -316,7 +316,7 @@ SettingsSection {
                     stackBelow: true
                     iconPath: StrokeIcons.history
                     title: qsTranslate("SettingsPage", "Close Shelf after leaving it")
-                    description: qsTranslate("SettingsPage", "How long it waits after you click away. A pinned Shelf stays open.")
+                    description: qsTranslate("SettingsPage", "How long it waits after you click away.")
                     Segmented {
                         objectName: "shelfAutoCloseDelay"
                         options: [

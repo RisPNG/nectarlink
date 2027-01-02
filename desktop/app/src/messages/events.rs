@@ -7,6 +7,8 @@ use super::*;
 /// conversation here when clicked.
 pub(super) const SMS_APPS: &[&str] = &[
     "com.google.android.apps.messaging",
+    // An iPhone's.
+    "com.apple.MobileSMS",
     "com.samsung.android.messaging",
     "com.android.messaging",
     "com.android.mms",
@@ -102,8 +104,12 @@ fn messages_available(device: DeviceId) -> bool {
 }
 
 pub(super) fn sms_available(s: &AppState, device: DeviceId) -> bool {
-    s.matrices.get(&device).and_then(|m| m.state("messages.sms"))
-        == Some(nectarlink_core::FeatureState::Available)
+    use nectarlink_core::FeatureState;
+    // An iPhone's, over Bluetooth, have their limits.
+    matches!(
+        s.matrices.get(&device).and_then(|m| m.state("messages.sms")),
+        Some(FeatureState::Available | FeatureState::Partial { .. })
+    )
 }
 
 /// The conversation a notification is from: the one with this title (a
@@ -206,10 +212,40 @@ pub(super) fn same_people(a: &[String], b: &[String]) -> bool {
     !a.is_empty() && all_in(a, b) && all_in(b, a)
 }
 
+/// Whether the conversation `t`, found by a number without its country, is with somebody else
+/// than `name`: both are contacts, with other names.
+fn is_another_persons(t: &SmsThread, number: &str, name: &str) -> bool {
+    let ([address], [theirs]) = (&t.addresses[..], &t.names[..]) else { return false };
+    let named = |name: &str| !name.trim().is_empty() && number_parts(name).is_none();
+    let written_alike = address.trim() == number.trim() || number_parts(address) == number_parts(number);
+    !written_alike
+        && named(theirs)
+        && named(name)
+        && theirs.trim().to_lowercase() != name.trim().to_lowercase()
+}
+
+/// [`conversation_with`] one person called `name` ("" when that's not known).
+pub(super) fn conversation_with_person<'a>(
+    threads: impl IntoIterator<Item = &'a SmsThread>,
+    number: &str,
+    name: &str,
+) -> Option<String> {
+    let may_be: Vec<SmsThread> = threads
+        .into_iter()
+        .filter(|t| t.addresses.len() == 1 && same_number(&t.addresses[0], number))
+        .filter(|t| !is_another_persons(t, number, name))
+        .cloned()
+        .collect();
+    conversation_with(&may_be, &[number.to_owned()])
+}
+
 /// The conversation with exactly `people`. Of several (a number without its country fits
 /// two), the one with the numbers as written, else none: guessing would text a stranger.
-pub(super) fn conversation_with(threads: &[SmsThread], people: &[String]) -> Option<String> {
-    let found: Vec<&SmsThread> = threads.iter().filter(|t| same_people(&t.addresses, people)).collect();
+pub(super) fn conversation_with<'a>(
+    threads: impl IntoIterator<Item = &'a SmsThread>,
+    people: &[String],
+) -> Option<String> {
+    let found: Vec<&SmsThread> = threads.into_iter().filter(|t| same_people(&t.addresses, people)).collect();
     match found[..] {
         [] => None,
         [one] => Some(one.id.clone()),
@@ -229,6 +265,16 @@ pub fn reload() {
     if state(|s| s.thread.is_some()) {
         load_messages(None);
     }
+}
+
+/// [`reload`], with every conversation listed, not only the first of them: the user asked, or
+/// the phone was away.
+pub fn refresh() {
+    refresh_threads();
+    if state(|s| s.thread.is_some()) {
+        load_messages(None);
+    }
+    search_again();
 }
 
 /// Closes the open conversation (for writing a new one).
@@ -317,7 +363,7 @@ pub fn on_event(event: &NodeEvent) {
         {
             // A SIM may have gone from it, or come.
             state(|s| s.sims_loaded = false);
-            READS.run(reload);
+            READS.run(refresh);
         }
         // Its texts were allowed, there or here.
         NodeEvent::Capabilities(matrix)
@@ -394,6 +440,7 @@ impl State {
     pub(super) fn moved(&mut self) {
         self.visit = self.visit.wrapping_add(1);
         self.wanted = None;
+        self.wanted_name.clear();
         self.arrived = None;
         self.notification = None;
         self.link_body = None;
@@ -402,6 +449,8 @@ impl State {
     /// Leaves the open conversation, or the new message: its texts are kept for when it's
     /// opened again, with those sent from here that the phone doesn't list; its picture isn't.
     pub(super) fn leave_thread(&mut self) {
+        self.leave_window();
+        self.at = None;
         let messages = std::mem::take(&mut self.messages);
         if let Some(left) = self.thread.take().filter(|t| !t.starts_with("chat:")) {
             remember_recent(self, left, messages);
@@ -421,9 +470,20 @@ impl State {
     pub(super) fn await_sent(&mut self, generation: u64, visit: u64, to: &[String]) -> bool {
         let still = self.generation == generation && self.visit == visit && self.thread.is_none();
         if still {
+            if self.wanted.as_deref() != Some(to) {
+                self.wanted_name.clear();
+            }
             self.wanted = Some(to.to_vec());
         }
         still
+    }
+
+    /// The conversation with those waited for, if it's known.
+    pub(super) fn wanted_thread(&self) -> Option<String> {
+        match self.wanted.as_deref()? {
+            [number] => conversation_with_person(self.known_threads(), number, &self.wanted_name),
+            to => conversation_with(self.known_threads(), to),
+        }
     }
 
     /// Offers the page the conversation waited for, when it's listed. It never opens here:
@@ -440,8 +500,7 @@ impl State {
             n.thread = Some(thread.clone());
             return Settled::Shown;
         }
-        let sent = || self.wanted.as_ref().and_then(|to| conversation_with(&self.threads, to));
-        let Some(thread) = noted.or_else(sent) else { return Settled::Nothing };
+        let Some(thread) = noted.or_else(|| self.wanted_thread()) else { return Settled::Nothing };
         if self.arrived.as_ref().is_some_and(|a| a.thread == thread) {
             return Settled::Nothing;
         }

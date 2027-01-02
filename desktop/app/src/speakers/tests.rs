@@ -360,8 +360,10 @@ fn closing_puts_everything_back_and_changes_nothing_after() {
 #[test]
 fn notes_of_earlier_versions_are_read_once() {
     let dir = tempfile::tempdir().unwrap();
+    assert!(!has_old_notes(dir.path()), "so nobody asks for the default output");
     assert_eq!(old_notes(dir.path(), "laptop".into()), None);
     std::fs::write(dir.path().join("speakers-muted-for-phone"), b"").unwrap();
+    assert!(has_old_notes(dir.path()));
     std::fs::write(dir.path().join("speakers-lowered-for-call"), "72 18").unwrap();
     let old = old_notes(dir.path(), "laptop".into()).unwrap();
     assert_eq!(old.volume, Some(Was { was: 72, set: 18 }));
@@ -376,4 +378,49 @@ fn notes_of_earlier_versions_are_read_once() {
     // One that makes no sense can't put anything back.
     std::fs::write(dir.path().join("speakers-lowered-for-call"), "300 18").unwrap();
     assert_eq!(old_notes(dir.path(), "laptop".into()), None);
+}
+
+#[test]
+fn a_phones_sound_is_heard_here_while_another_plays_this_pcs() {
+    let (speakers, note, mut keeper) = start(Fake::at(50));
+    keeper.quiet(&speakers, &note);
+    assert!(keeper.muted_for_phone());
+    keeper.set_audible(true, &speakers, &note);
+    assert_eq!(speakers.laptop(), (50, false));
+    assert!(!keeper.muted_for_phone());
+    assert!(note.blank());
+    keeper.set_audible(false, &speakers, &note);
+    assert_eq!(speakers.laptop(), (50, true));
+    // Turned on by the user: a phone's sound coming and going changes nothing.
+    speakers.put("laptop", Some((50, false)));
+    for audible in [true, false] {
+        keeper.set_audible(audible, &speakers, &note);
+        assert_eq!(speakers.laptop(), (50, false));
+    }
+    assert!(!keeper.muted_for_phone());
+    keeper.give_back(&speakers, &note);
+    assert_eq!(speakers.laptop(), (50, false));
+}
+
+#[test]
+fn a_mute_that_failed_is_tried_again() {
+    let (speakers, note, mut keeper) = start(Fake::at(70));
+    speakers.works.set(false);
+    keeper.quiet(&speakers, &note);
+    assert_eq!(speakers.laptop(), (70, false));
+    assert!(!keeper.muted_for_phone());
+    speakers.works.set(true);
+    keeper.quiet(&speakers, &note);
+    assert_eq!(speakers.laptop(), (70, true));
+    // One that worked and was undone isn't.
+    speakers.put("laptop", Some((70, false)));
+    keeper.quiet(&speakers, &note);
+    assert_eq!(speakers.laptop(), (70, false));
+}
+
+#[test]
+fn speakers_the_user_muted_arent_muted_for_a_phone() {
+    let (speakers, note, mut keeper) = start(Fake::new(&[("laptop", 50, true)]));
+    keeper.quiet(&speakers, &note);
+    assert!(!keeper.muted_for_phone(), "the volume buttons turn them on as always");
 }

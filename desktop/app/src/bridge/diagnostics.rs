@@ -46,6 +46,9 @@ pub mod qobject {
         /// "bt_off", "not_paired", "ready", "waiting", "connected", or ""
         /// before it's known.
         #[qproperty(QString, bluetooth_link_status)]
+        /// How "Bluetooth only" stands for each phone (#1905), as JSON by its ID:
+        /// { on, there, possible } (`bluetooth_link::only_json`).
+        #[qproperty(QString, bluetooth_only_phones)]
         /// Where this PC's key is kept, on Linux: "file", "afterRestart" (it moves to
         /// the keyring then), "keyring" or "leaving" (it comes out at the next start);
         /// "" where there's no keyring to switch on.
@@ -71,6 +74,10 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "recheckBluetoothLink"]
         fn recheck_bluetooth_link(self: &Diagnostics);
+        /// Reaches a phone over nothing but Bluetooth, or in every way again.
+        #[qinvokable]
+        #[cxx_name = "setBluetoothOnly"]
+        fn set_bluetooth_only(self: &Diagnostics, device: &QString, on: bool);
         /// Opens the Connection Doctor and checks the connection.
         #[qinvokable]
         fn run_doctor(self: Pin<&mut Diagnostics>);
@@ -114,6 +121,10 @@ pub mod qobject {
         /// Clears cached photo thumbnails and viewer files on disk (without touching phone photos).
         #[qinvokable]
         fn clear_photo_thumbnails(self: Pin<&mut Diagnostics>);
+        /// Gives back the space that opened files take in the phones' folders. They stay on
+        /// the phones.
+        #[qinvokable]
+        fn free_phone_copies(self: Pin<&mut Diagnostics>);
         /// Clears received file transfer history records (without deleting saved files in Downloads).
         #[qinvokable]
         fn clear_received_file_history(self: Pin<&mut Diagnostics>);
@@ -146,6 +157,7 @@ pub struct DiagnosticsRust {
     relay_check_task: Option<tokio::task::AbortHandle>,
     pc_beacon: QString,
     bluetooth_link_status: QString,
+    bluetooth_only_phones: QString,
     key_place: QString,
     wake_adapter: QString,
     wake_state: QString,
@@ -256,18 +268,21 @@ fn compute_data_retention_json() -> String {
         transfer_records,
         crate::messages::cache_stats(),
         crate::photos::cache_stats(),
+        crate::storage::copies_here(),
     )
 }
 
 /// What Storage and privacy lists, as QML reads it: the core's counts, then
 /// notification history (count, on, image bytes), finished transfers, cached
-/// texts (threads, messages, attachment bytes) and photo thumbnails (files, bytes).
+/// texts (threads, messages, attachment bytes), photo thumbnails (files, bytes) and the
+/// phones' files that are downloaded in their folders (files, bytes).
 fn data_retention_json(
     counts: &nectarlink_core::DataRetentionCounts,
     (notification_history, notification_history_enabled, notification_image_bytes): (usize, bool, u64),
     transfer_records: usize,
     (cached_sms_threads, cached_sms_messages, message_attachment_bytes): (usize, usize, u64),
     (photo_thumb_files, photo_thumb_bytes): (usize, u64),
+    (phone_copies, phone_copy_bytes): (usize, u64),
 ) -> String {
     serde_json::json!({
         "clipboardItems": counts.clipboard_items,
@@ -284,6 +299,8 @@ fn data_retention_json(
         "messageAttachmentBytes": message_attachment_bytes,
         "photoThumbFiles": photo_thumb_files,
         "photoThumbBytes": photo_thumb_bytes,
+        "phoneCopies": phone_copies,
+        "phoneCopyBytes": phone_copy_bytes,
         "receivedFileRecords": counts.received_file_records as usize + transfer_records,
     })
     .to_string()
@@ -291,6 +308,7 @@ fn data_retention_json(
 
 impl cxx_qt::Initialize for qobject::Diagnostics {
     fn initialize(mut self: Pin<&mut Self>) {
+        let _step = crate::open_steps::step("Diagnostics");
         // What's known now: QML may make this long after startup.
         self.as_mut().refresh();
         let qt = self.qt_thread();
@@ -354,6 +372,8 @@ impl qobject::Diagnostics {
         self.as_mut().set_pc_beacon(QString::from(pc_beacon));
         let bluetooth_link = hub.read(|s| s.bluetooth_link.map_or("", |b| b.as_str()));
         self.as_mut().set_bluetooth_link_status(QString::from(bluetooth_link));
+        let only = hub.read(crate::bluetooth_link::only_json);
+        self.as_mut().set_bluetooth_only_phones(QString::from(&only));
         self.as_mut().set_key_place(QString::from(core_host::key_place()));
         let (wake_adapter, wake_state) =
             hub.read(|s| (s.wake.primary().map(|a| a.label.clone()).unwrap_or_default(), s.wake.state_str()));
@@ -377,6 +397,15 @@ impl qobject::Diagnostics {
     }
 
     pub fn recheck_bluetooth_link(&self) {
+        crate::bluetooth_link::poke();
+    }
+
+    pub fn set_bluetooth_only(&self, device: &QString, on: bool) {
+        let (Some(id), Some(node)) = (super::parse_device(device), core_host::node()) else { return };
+        if let Err(e) = node.set_bluetooth_only(id, on) {
+            show_message(super::app::describe(&e));
+        }
+        // It's tried at once, not after the wait an earlier try left.
         crate::bluetooth_link::poke();
     }
 
@@ -569,6 +598,17 @@ impl qobject::Diagnostics {
         self.clear_away(crate::photos::clear_cache);
     }
 
+    pub fn free_phone_copies(self: Pin<&mut Self>) {
+        self.clear_away(|| {
+            if !crate::storage::free_copies() {
+                show_message(tr!(
+                    "App",
+                    "Some files keep their copy here for now: the phone isn't connected, or a program has them open."
+                ));
+            }
+        });
+    }
+
     pub fn clear_received_file_history(self: Pin<&mut Self>) {
         self.clear_away(|| {
             if let Some(Err(e)) = core_host::node().map(|node| node.clear_received_file_history()) {
@@ -599,6 +639,8 @@ impl qobject::Diagnostics {
                     | Changes::DATA_RETENTION
             });
             crate::notification_store::clear_disk();
+            crate::conversation_marks::clear(&core_host::host().data_dir);
+            crate::agents::clear_activity();
             crate::messages::clear_cache();
             crate::photos::clear_cache();
             crate::calls::clear_photos();
@@ -693,7 +735,7 @@ mod tests {
             received_file_records: 5,
         };
         assert_eq!(
-            parse(&data_retention_json(&counts, (7, true, 4096), 3, (6, 120, 8192), (10, 65536))),
+            parse(&data_retention_json(&counts, (7, true, 4096), 3, (6, 120, 8192), (10, 65536), (3, 70))),
             serde_json::json!({
                 "clipboardItems": 4,
                 "clipboardBytes": 2048,
@@ -709,6 +751,8 @@ mod tests {
                 "messageAttachmentBytes": 8192,
                 "photoThumbFiles": 10,
                 "photoThumbBytes": 65536,
+                "phoneCopies": 3,
+                "phoneCopyBytes": 70,
                 // The core's received files and the finished transfers here.
                 "receivedFileRecords": 8,
             })

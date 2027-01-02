@@ -120,6 +120,7 @@ EOF
               libx11
               libxkbcommon
               libxtst
+              libxi
               libxrandr
               libxscrnsaver
               ffmpeg_8
@@ -157,7 +158,7 @@ EOF
 
           meta = with pkgs.lib; {
             description = "Your Android phone and your PC, working as one";
-            homepage = "https://github.com/thtbee/nectarlink";
+            homepage = "https://github.com/offhive/nectarlink";
             license = licenses.gpl3Plus;
             maintainers = with maintainers; [ ];
             platforms = platforms.linux;

@@ -13,6 +13,10 @@ QtObject {
     property string sendFolders: "[]"
     function addSendFolder(path) { called(["addSendFolder", path]) }
     function removeSendFolder(path) { called(["removeSendFolder", path]) }
+    property string islandPrograms: "[]"
+    property string islandStatuses: "[]"
+    function allowIslandProgram(name, allowed) { called(["allowIslandProgram", name, allowed]) }
+    function removeIslandProgram(name) { called(["removeIslandProgram", name]) }
     property string confirmation: ""
     property var answers: []
     // What the page asked for, each as [function, arguments...].
@@ -25,7 +29,7 @@ QtObject {
     function prompt(label) { return "" }
     function remove(id) {}
     function setAccess(id, scope, level) { called(["setAccess", id, scope, level]) }
-    function setPaused(id, paused) {}
+    function setPaused(id, paused) { called(["setPaused", id, paused]) }
     function snippet(label, channel) { return "" }
     function showPage(shown) { called(["showPage", shown]) }
     function showActivity(id, count) { called(["showActivity", id, count]) }

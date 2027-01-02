@@ -81,6 +81,21 @@ the confirmation window; allowing and denying always stay in NectarLink. On macO
 whether notifications stay on screen is controlled in System Settings ›
 Notifications › NectarLink.
 
+## Scripts and tools
+
+Launchers, panels and scripts that use the [local automation API](../api.md) (**Settings ›
+Connection**) are asked about in the same window, as **Local automation API**. They send files
+without a question only from the folders you chose, which are one list for agents and tools, and
+what they do is under **Activity**. Once a tool has done something, the API is in the list of
+agents, where you can pause it or have it **Ask again**. After three no's in ten minutes only
+what would ask you is paused, until you click **Resume**: a widget's buttons go on. **Pause**
+stops everything tools do; they can still read what the API's switches allow. **Let AI agents use NectarLink** can stay
+off for this.
+
+A program can also ask to show its status in [Nectar Island](desktop-surfaces.md#other-programs-in-the-island). You're
+asked once for each program, and your answer is kept. Each one then has a switch under **Programs in Nectar Island**;
+**Remove from list** forgets it, and it asks again.
+
 ## What agents can never do
 
 Pair or unpair devices, change permissions, read keys or passwords, update or
@@ -98,7 +113,8 @@ NectarLink, no agent can read its texts either.
   has to ask again. A no counts all the same, and so do **Always allow** and **Always from
   this folder**.
 - **Activity** lists what each agent did or tried, and what you answered, for all of
-  them or one at a time. It records who and what, never the text of your messages. When
+  them or one at a time. It records who and what, never the text of your messages, encrypted on this PC, for 30
+  days. **Clear everything…** in **Settings › Storage and privacy** removes it too. When
   an agent keeps asking for things it may not do, those calls share one line.
 
 ## Good to know

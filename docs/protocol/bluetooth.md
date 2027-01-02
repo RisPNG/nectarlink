@@ -42,7 +42,7 @@ endpoint.
 - While on Bluetooth, only light messages go either way. No data streams, no
   QUIC datagrams, and none of the `mirror.`, `photos.`, `storage.`,
   `webcam.`, `camera.`, `pointer.`, `mic.`, `stream.`, `files.`, `audio.`,
-  `elevated.` or `wallpaper.` messages, `media.watch`, `media.file`,
+  `elevated.`, `wallpaper.` or `sd.` messages, `media.watch`, `media.file`,
   `call.audio.*` (the sound check's `call.audio.test.*` too) or `sms.part`.
   A request for one is answered with `unsupported` and the link stays up.
 - Files, a copied picture and a camera request wait for a network path
@@ -50,3 +50,116 @@ endpoint.
 - A network change on either device doesn't probe a Bluetooth session: the
   link doesn't run over a network, and its round trip can be longer than that
   probe's 2 seconds. The heartbeat watches it (#1220).
+
+## Bluetooth only
+
+Two devices can be set to reach each other over this link and no other way (0.1.9): a phone
+and a PC that both announce `link.bluetooth`, which each does while its link is on and its
+Bluetooth can be used. It's one setting for the pair, kept by each device for the other.
+
+While it's on for a device, this one:
+
+- **MUST NOT** dial it, or answer its dials, over a network, a relay or a cable, its USB
+  tethering included. It closes such a connection with application code 0 and the reason
+  `bluetooth only`, before it greets, and a session on another path ends at once. So does a
+  session that gets another path beside the link's.
+- **MUST NOT** look it up (mDNS, DNS, pkarr), hole punch to it, or tell it its own addresses
+  in a connection over the link.
+- leaves a USB tunnel to it unused: it answers the hello, and carries nothing.
+- sends it no Wake-on-LAN packets.
+
+Pairing is left out of all that: it needs a network or a cable, and ends the setting on both
+devices once it's done.
+
+**Agreeing on it.** In `hello.update`, `bluetooth_only` says how it's set on the sender, and
+with `changed` that its user changed it there and the receiver hasn't said yet that it knows.
+A device sends it as a session starts when it's on or changed, when it changes, and in
+answer to one that says `changed`. A receiver that has it set otherwise:
+
+- takes over what was `changed`, unless it has such a change of its own;
+- with none or two of them, takes over `on`;
+- **MUST NOT** take over `on` but in a session over the link, which shows that it works;
+- answers with its own, now the same.
+
+A device whose change comes back the same knows that the other one has it, and stops saying
+`changed`. If that turned it off, it closes the session over the link with the reason
+`bluetooth only is off`, and the next one looks for every path from the start.
+
+Until the two meet over the link, the setting is only on where it was turned on, so turning
+it off there is enough when Bluetooth doesn't work. A device that was turned away with
+`bluetooth only` **SHOULD** dial only through the link while there is one, and may show its
+user why. A device from before 0.1.9 never announces `link.bluetooth`; one that went back to
+such a version is turned away on every other path, and its sessions over the link end as soon
+as it moves them.
+
+## An iPhone's notifications
+
+An iPhone shows its notifications to no app, but it does to a computer it's
+bonded with over Bluetooth Low Energy, like to a watch or a car. A PC that
+offers `bridge.ios` (Windows, Linux) reads them there, with no NectarLink open
+on the iPhone. **None of it crosses this protocol**: the iPhone talks to the
+PC's Bluetooth, the PC feeds its own app.
+
+| Service | Gives |
+|---|---|
+| Apple Notification Center Service | notifications, one or two buttons each, incoming and ongoing calls |
+| Apple Media Service | what plays, and play, pause, next, previous and volume steps |
+| Battery Service (Bluetooth SIG) | the battery level |
+
+It's off until the user sets it up for one iPhone that is already paired with
+NectarLink, and says which Bluetooth device that iPhone is. As above, a
+Bluetooth bond never stands in for NectarLink's pairing.
+
+**Keys.** The iPhone numbers its notifications anew in every connection, and
+first sends what it still shows. The PC makes a key from the app, the date, the
+title and the text (`ancs:` and 32 hex digits of a BLAKE3 hash), so the same
+notification has the same key every time. What the iPhone sends first replaces
+the list and pops nothing up.
+
+**Clearing** a notification presses its second button, which is Clear on nearly
+all of them. When it's something else (Decline, Delete), the notification only
+goes on the PC. An incoming call is never in the list, since clearing it would
+decline it.
+
+### An iPhone's texts
+
+An iPhone also gives a computer what it gives a car, over classic Bluetooth:
+its recent texts, its contacts and its recent calls. That has a switch of its
+own on the same page, off until it's turned on.
+
+| Service | Gives |
+|---|---|
+| Message Access Profile (`0x1132`) | the texts in its inbox, with who sent them, and sends new ones |
+| Phone Book Access Profile (`0x112F`) | contacts with their numbers, and the last 200 calls |
+| Message Notification Service (`0x1133`), on the PC | the iPhone connects to it and says that a text came |
+
+It gives one conversation for each number, no groups, no pictures, and little
+from before the two were connected. The PC keeps texts in memory only. Contacts
+come this way only while the iPhone's app isn't connected: it has more to say
+about them. A text the user reads on the PC counts as read there. The iPhone is
+asked to count it as read too, and may not.
+
+### An iPhone's calls
+
+A PC that offers `bridge.ios.calls` (Linux, with PipeWire 1.4 or later) can be
+the iPhone's hands-free set (`0x111E`), as a car is. That too has a switch of
+its own, off until it's turned on. The iPhone's calls then ring on the PC and
+go through its speakers and microphone, and the PC can dial, answer, hang up,
+hold and send tones. Mute is the PC's own microphone.
+
+While the iPhone is connected that way, the calls its notifications tell of are
+left out, so none shows twice.
+
+**`bridge.state`** (PC to that iPhone; after `hello` and whenever it changes):
+
+```
+t = "bridge.state"   b = { ancs: text, ams: text, battery: text, ? map: text, ? pbap: text, ? hfp: text }
+```
+
+`map` is its texts, `pbap` its recent calls and contacts, `hfp` its calls
+through the PC.
+
+Each is `off` (not set up, and any word a device doesn't know), `setup` (nothing
+came yet), `blocked` (the iPhone doesn't allow it, or the bond has to be made
+again) or `on`. It stays `on` while the iPhone is out of reach. A phone takes it
+from a PC only.

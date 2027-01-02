@@ -29,6 +29,14 @@ Item {
         return null
     }
 
+    Window {
+        id: otherWindow
+        // Its own, as another app's is: a window that belongs to this one leaves this one active.
+        transientParent: null
+        width: 200
+        height: 100
+    }
+
     TestCase {
         name: "MessagesCompose"
         when: windowShown
@@ -56,6 +64,50 @@ Item {
             Messages.kept = "[]"
             page.seenKept = 0
             Messages.asked = []
+        }
+
+        // Letters such as those of Arabic and Persian reach below their line.
+        function test_the_box_has_room_below_the_line_in_arabic_and_persian() {
+            const input = root.find(page, "composeBodyInput")
+            const scroll = input.parent.parent
+            input.text = "x"
+            compare(scroll.height, input.contentHeight)
+            for (const language of ["ar", "fa"]) {
+                Preferences.uiLanguage = language
+                verify(scroll.height >= input.contentHeight + 0.21 * input.font.pixelSize, language)
+                compare(scroll.contentHeight, scroll.height, "nothing to scroll")
+            }
+            Preferences.uiLanguage = "en"
+            input.text = ""
+        }
+
+        // No colour of a box that's typed in while another window is in front (#1917): Qt takes the focus
+        // from the box then, and gives it back with the window.
+        function test_the_box_is_quiet_while_another_window_is_in_front() {
+            const input = root.find(page, "composeBodyInput")
+            let box = input
+            while (box && !(box.border && box.border.width > 0))
+                box = box.parent
+            verify(box)
+            root.Window.window.requestActivate()
+            tryVerify(() => root.Window.active)
+            input.forceActiveFocus()
+            compare(box.border.width, 2)
+            verify(Qt.colorEqual(box.border.color, Theme.primary))
+            try {
+                otherWindow.show()
+                otherWindow.requestActivate()
+                tryVerify(() => !root.Window.active)
+                verify(!input.activeFocus)
+                compare(box.border.width, 1)
+                verify(Qt.colorEqual(box.border.color, Theme.outlineVariant))
+            } finally {
+                otherWindow.close()
+                root.Window.window.requestActivate()
+            }
+            tryVerify(() => root.Window.active)
+            tryVerify(() => input.activeFocus, 1000, "typing goes on where it was")
+            compare(box.border.width, 2)
         }
 
         function kept(id, to, name, body, state) {

@@ -185,6 +185,19 @@ pub enum Event {
     PhotosChanged {
         id: String,
     },
+    /// How a paired PC's backup of this phone's photos is going.
+    PhotoBackup {
+        id: String,
+        backup: PhotoBackup,
+    },
+    /// A photo for a PC's backup is on its way, which isn't told as a transfer:
+    /// `sent` of `total` bytes. `over` when it ended, however it did.
+    PhotoBackupSending {
+        id: String,
+        sent: u64,
+        total: u64,
+        over: bool,
+    },
     /// A paired phone asked to control this PC while `remote_input` is off
     /// (PCs only).
     RemoteInputRequested {
@@ -217,11 +230,38 @@ pub enum Event {
         id: String,
         on: bool,
     },
+    /// A paired device is reached over nothing but Bluetooth now, or in every way again
+    /// (`set_bluetooth_only`). `there`: it's on over there though not here. `possible`:
+    /// it can be turned on here now.
+    BluetoothOnlyChanged {
+        id: String,
+        on: bool,
+        there: bool,
+        possible: bool,
+    },
     /// A paired device was found to have removed this one, or connected again after that.
     RemovedByPeer {
         id: String,
         removed: bool,
     },
+    /// iPhone: a paired PC turned out to be too old for a phone that sleeps, or was
+    /// updated since (`PairedDevice.too_old`). Also after a check that found it's still
+    /// too old.
+    TooOldChanged {
+        id: String,
+        too_old: bool,
+    },
+    /// iPhone: a paired PC ended the doorbell, or this iPhone did (`end_doorbell`).
+    /// Its key and its Bluetooth accessory can go.
+    DoorbellEnded {
+        id: String,
+    },
+    /// iPhone, after `resume`: the new sockets don't work. Shut the node down and start
+    /// it again.
+    NetworkStuck,
+    /// What Bonjour should announce for this device changed
+    /// (`NectarlinkNode::bonjour_announcement`).
+    LanAnnouncementChanged,
     /// A paired PC's Deck layout arrived or changed (phones only).
     DeckLayout {
         id: String,
@@ -237,6 +277,20 @@ pub enum Event {
     PcOutputs {
         id: String,
         outputs: Vec<PcOutput>,
+    },
+    /// How this phone's controller on a paired PC vibrates now, as a game there asked: 0 to
+    /// 255 for the heavy and the light motor. Repeated while either is above 0, so without one
+    /// for a second it's over (phones only).
+    PadRumble {
+        id: String,
+        strong: u8,
+        weak: u8,
+    },
+    /// The screens of a paired PC this phone looks at (`watch_pc_backlights`),
+    /// each with its brightness (phones only).
+    PcBacklights {
+        id: String,
+        backlights: Vec<PcBacklight>,
     },
     /// A paired phone's camera started or stopped streaming as a webcam
     /// (PCs only).
@@ -261,6 +315,13 @@ pub enum Event {
         id: String,
         note_id: String,
         text: String,
+    },
+    /// A paired device changed a note it had sent, to `text`, or a note in the chat
+    /// with it was deleted there (null).
+    ChatChanged {
+        id: String,
+        note_id: String,
+        text: Option<String>,
     },
     /// The LocalSend compatibility setting or discovered LocalSend peers changed.
     LocalSendChanged,
@@ -311,6 +372,17 @@ pub enum Event {
     PcMirrorCaptureFailed {
         id: String,
     },
+    /// The PC doesn't show this phone the screen or webcam it asked for: its user said
+    /// no, nobody answered, or it doesn't ask again yet. Not sent by a PC before 0.1.9.
+    PcMirrorRefused {
+        id: String,
+    },
+    /// The PC didn't take this phone's camera (`camera`) or microphone: another phone is
+    /// its webcam or microphone. Not sent by a PC before 0.1.9.
+    OtherPhoneInUse {
+        id: String,
+        camera: bool,
+    },
     /// Windows shows its secure desktop on the PC whose screen this phone
     /// views (`on`): a UAC prompt or Ctrl+Alt+Del, or with `locked` the lock
     /// screen. Its picture holds and input waits until it's answered on the
@@ -319,6 +391,54 @@ pub enum Event {
         id: String,
         on: bool,
         locked: bool,
+    },
+    /// A UAC consent prompt on a paired Windows PC started a live,
+    /// authenticated session. `yes_to_sign` is what this phone's answer key signs,
+    /// after the owner's finger, to say Yes to it (`answer_secure_desktop`).
+    SecureDesktopActive {
+        id: String,
+        session_id: Vec<u8>,
+        width: u32,
+        height: u32,
+        yes_to_sign: Vec<u8>,
+    },
+    /// One authenticated picture of that prompt (JPEG).
+    SecureDesktopFrame {
+        id: String,
+        session_id: Vec<u8>,
+        width: u32,
+        height: u32,
+        jpeg: Vec<u8>,
+    },
+    /// The PC went quiet (`live` false: the picture is stale, and no answer is
+    /// sent) or came back.
+    SecureDesktopLive {
+        id: String,
+        session_id: Vec<u8>,
+        live: bool,
+    },
+    /// The session ended.
+    SecureDesktopEnded {
+        id: String,
+        session_id: Vec<u8>,
+        reason: String,
+    },
+    /// A paired PC's setup step asks to enroll this phone for its admin
+    /// prompts and shows a code on its screen. Any paired PC can ask, so the code
+    /// box opens only once the owner says so (`open_secure_desktop_code`), and what's
+    /// typed goes to `submit_secure_desktop_code`. `replaces_pin` when this phone
+    /// trusts another key for that PC; `retry` after a code that didn't match.
+    SecureDesktopEnrollAsk {
+        id: String,
+        replaces_pin: bool,
+        retry: bool,
+    },
+    /// Enrollment finished (`enrolled`) or stopped, with a reason such as
+    /// `code_mismatch`, `cancelled`, `timeout` or `busy`.
+    SecureDesktopEnrollEnded {
+        id: String,
+        enrolled: bool,
+        reason: String,
     },
     /// Another phone's screen isn't shown here any more, or won't be: once
     /// for each `phone_screen_ask` that gave no reason itself.
@@ -351,7 +471,17 @@ macro_rules! private_debug {
     )*};
 }
 
-private_debug!(SmsThread, SmsMessage, SmsPartData, SmsAttachment, CallLogEntry, ContactNumber, Contact);
+private_debug!(
+    SmsThread,
+    SmsFound,
+    SmsResults,
+    SmsMessage,
+    SmsPartData,
+    SmsAttachment,
+    CallLogEntry,
+    ContactNumber,
+    Contact
+);
 
 private_debug!(
     PhotoAlbum,
@@ -452,6 +582,8 @@ pub enum PcUnlockRefusal {
     NotReady,
     /// The PC is already waiting on an unlock from a phone.
     Busy,
+    /// The PC was asked too often, and takes no more for some minutes.
+    TooOften,
 }
 
 impl From<core::unlock::PcUnlockRefusal> for PcUnlockRefusal {
@@ -465,6 +597,7 @@ impl From<core::unlock::PcUnlockRefusal> for PcUnlockRefusal {
             R::NotEnrolled => PcUnlockRefusal::NotEnrolled,
             R::NotReady => PcUnlockRefusal::NotReady,
             R::Busy => PcUnlockRefusal::Busy,
+            R::TooOften => PcUnlockRefusal::TooOften,
         }
     }
 }

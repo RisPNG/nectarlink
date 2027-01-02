@@ -318,15 +318,31 @@ fn ensure_worker() {
     }
 }
 
-/// The connected phones. Another PC isn't one: it would leave this PC muted and play nothing.
+/// The connected phones that play it. Another PC isn't one: it would leave this PC muted and play nothing.
 fn online_peers(node: &nectarlink_core::Node) -> Vec<nectarlink_core::DeviceId> {
     node.paired_devices()
         .unwrap_or_default()
         .into_iter()
         .map(crate::state::DeviceView::from)
-        .filter(|d| !d.is_pc() && d.is_online())
+        .filter(|d| !d.is_pc() && d.is_online() && !cant_play(&d.id))
         .map(|d| d.id)
         .collect()
+}
+
+/// Whether `peer` is still online, as far as the app knows; one it doesn't
+/// know (yet) counts as online.
+#[cfg(not(target_os = "macos"))]
+fn online(peer: &nectarlink_core::DeviceId) -> bool {
+    core_host::host().hub.read(|s| {
+        !s.devices
+            .iter()
+            .any(|d| d.id == *peer && !matches!(d.link, nectarlink_core::LinkState::Online { .. }))
+    })
+}
+
+/// An iPhone whose app plays no PC sound yet: it comes with its microphone.
+fn cant_play(device: &nectarlink_core::DeviceId) -> bool {
+    crate::core_host::try_host().is_some_and(|host| host.hub.read(|s| s.rules_out(device, "media.phone_mic")))
 }
 
 /// Watches for requested target changes and checks current online

@@ -41,89 +41,23 @@ Row {
     }
 
     property string _refusal
-    readonly property string notOne: qsTr("That isn't a shortcut. Hold Ctrl and Alt, then press a letter.")
+    readonly property string notOne: onMac ? qsTr("That isn't a shortcut. Hold Command and Option, then press a letter.")
+        : qsTr("That isn't a shortcut. Hold Ctrl and Alt, then press a letter.")
     function neededElsewhere(keys) {
-        return qsTr("Apps already use %1 for typing or editing. Add Ctrl+Alt to it.").arg(keys)
+        return onMac ? qsTr("Apps already use %1 for typing or editing. Add Command and Option to it.").arg(Format.macKeys(keys))
+            : qsTr("Apps already use %1 for typing or editing. Add Ctrl+Alt to it.").arg(keys)
     }
+    // A Mac's box has its own signs for the keys; `value` stays as the parser reads it.
+    property bool onMac: Qt.platform.os === "osx"
+    readonly property string written: onMac ? Format.macKeys(value) : value
     on_RefusalChanged: {
         if (_refusal.length > 0 && typeof input.Accessible.announce === "function")
             input.Accessible.announce(_refusal)
     }
 
-    // The keys of `event` as a shortcut, or "" for none (a modifier alone, a
-    // key without one, or a key shortcuts can't use).
-    function comboOf(event) {
-        const mods = []
-        if (event.modifiers & Qt.ControlModifier) mods.push("Ctrl")
-        if (event.modifiers & Qt.AltModifier) mods.push("Alt")
-        if (event.modifiers & Qt.ShiftModifier) mods.push("Shift")
-        if (event.modifiers & Qt.MetaModifier) mods.push(Qt.platform.os === "linux" ? "Super" : "Win")
-        const key = keyName(event.key)
-        return mods.length === 0 || key.length === 0 ? "" : mods.concat([key]).join("+")
-    }
-    function keyName(key) {
-        if (key === Qt.Key_Space)
-            return "Space"
-        if ((key >= Qt.Key_A && key <= Qt.Key_Z) || (key >= Qt.Key_0 && key <= Qt.Key_9))
-            return String.fromCharCode(key)
-        if (key >= Qt.Key_F1 && key <= Qt.Key_F12)
-            return "F" + (key - Qt.Key_F1 + 1)
-        return punctuationKeyName(key)
-    }
-    // A punctuation key by what it types on a US keyboard without Shift, as
-    // the PC's shortcut parser reads it (hotkey_keys.rs): Ctrl+` (#1281), and
-    // Ctrl+Shift+` rather than Ctrl+Shift+~. "" for any other key.
-    function punctuationKeyName(key) {
-        switch (key) {
-        case Qt.Key_QuoteLeft: case Qt.Key_AsciiTilde: return "`"
-        case Qt.Key_Minus: case Qt.Key_Underscore: return "-"
-        case Qt.Key_Equal: case Qt.Key_Plus: return "="
-        case Qt.Key_BracketLeft: case Qt.Key_BraceLeft: return "["
-        case Qt.Key_BracketRight: case Qt.Key_BraceRight: return "]"
-        case Qt.Key_Backslash: case Qt.Key_Bar: return "\\"
-        case Qt.Key_Semicolon: case Qt.Key_Colon: return ";"
-        case Qt.Key_Apostrophe: case Qt.Key_QuoteDbl: return "'"
-        case Qt.Key_Comma: case Qt.Key_Less: return ","
-        case Qt.Key_Period: case Qt.Key_Greater: return "."
-        case Qt.Key_Slash: case Qt.Key_Question: return "/"
-        default: return ""
-        }
-    }
-
-    // A written shortcut, for one that was pasted: { text, typing }, `text`
-    // as this box writes it and `typing` when apps need those keys themselves
-    // (hotkey_keys::needed_for_typing). null when it isn't one.
-    function parse(spec) {
-        const names = { ctrl: "Ctrl", control: "Ctrl", alt: "Alt", shift: "Shift", win: "Win", super: "Win", meta: "Win" }
-        const held = {}
-        let key = ""
-        for (const raw of spec.split("+")) {
-            const part = raw.trim()
-            const mod = names[part.toLowerCase()]
-            if (mod) {
-                held[mod] = true
-                continue
-            }
-            if (key.length > 0)
-                return null
-            if (/^[a-z0-9`\-=\[\]\\;',.\/]$/i.test(part) || /^f([1-9]|1[0-2])$/i.test(part))
-                key = part.toUpperCase()
-            else if (/^space(bar)?$/i.test(part))
-                key = "Space"
-            else
-                return null
-        }
-        const mods = ["Ctrl", "Alt", "Shift", "Win"].filter((m) => held[m])
-        if (mods.length === 0 || key.length === 0)
-            return null
-        const plain = key === "Space" || /^[A-Z0-9]$/.test(key)
-        const types = plain || key.length === 1
-        const text = mods.map((m) => m === "Win" && Qt.platform.os === "linux" ? "Super" : m).concat([key]).join("+")
-        return {
-            text: text,
-            typing: mods.length === 1 && ((mods[0] === "Ctrl" && plain) || (mods[0] === "Shift" && types))
-        }
-    }
+    // How a shortcut is written and read is in Format: the mirror window reads its own the same way.
+    function comboOf(event) { return Format.comboOf(event) }
+    function parse(spec) { return Format.parseKeys(spec) }
 
     // Saves `keys` if they can be a shortcut, or says why not and keeps the old one.
     function take(keys) {
@@ -139,7 +73,7 @@ Row {
             if (next !== value)
                 recorded(next)
         }
-        input.text = Qt.binding(() => field.value)
+        input.text = Qt.binding(() => field.written)
     }
 
     spacing: 6
@@ -179,7 +113,7 @@ Row {
             selectionColor: Theme.primaryContainer
             selectedTextColor: Theme.primaryContainerContent
             clip: true
-            text: field.value
+            text: field.written
             Accessible.name: field.label
             Accessible.description: field.problem || (noKey.visible ? noKey.text : "")
             // Pasted, cut, or typed with an input method.

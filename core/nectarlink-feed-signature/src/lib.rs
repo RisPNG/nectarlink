@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Signed update feeds.
 //!
-//! Each channel's feed (`desktop/app/src/feed.rs`) lists the files of the
+//! Each channel's feed (`desktop/update/src/feed.rs`) lists the files of the
 //! newest build with their SHA-256, so whoever can change the feed decides
 //! what the apps install. The release workflows therefore also publish the
 //! feed signed, as `<channel>.sig.json` beside it:
@@ -23,6 +23,20 @@
 //! The feed itself says when it was signed (see [`Stamp`]), so whoever
 //! serves it can't hand out an older one than an install already took, and
 //! one that has sat too long reads as "no update known" ([`freshness`]).
+
+/// A distribution publishes one signed feed with a version for each platform.
+pub mod distribution {
+    pub const SINGLE_FEED: bool = cfg!(distribution);
+    pub const VERSION: &str = env!("NECTARLINK_VERSION");
+    pub const FEEDS: &str =
+        concat!("https://raw.githubusercontent.com/", env!("NECTARLINK_REPOSITORY"), "/channels/");
+    pub const PROJECT: &str = concat!("https://github.com/", env!("NECTARLINK_REPOSITORY"), "/");
+    pub const RELEASES: &str = concat!("https://github.com/", env!("NECTARLINK_REPOSITORY"), "/releases");
+    pub const LATEST: &str =
+        concat!("https://github.com/", env!("NECTARLINK_REPOSITORY"), "/releases/latest");
+    pub const DOWNLOADS: &str =
+        concat!("https://github.com/", env!("NECTARLINK_REPOSITORY"), "/releases/download/");
+}
 
 use std::fmt;
 

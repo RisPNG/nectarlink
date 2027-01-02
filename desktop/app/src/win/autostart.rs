@@ -61,6 +61,20 @@ pub fn set(enabled: bool, exe: &Path) -> windows::core::Result<()> {
     result
 }
 
+/// Whether a copy of the app starts at sign-in, whichever it is.
+pub fn is_on() -> bool {
+    super::reg_string(HKEY_CURRENT_USER, RUN_KEY, VALUE).is_some()
+}
+
+/// The copy in `dir` starts at sign-in from now on, if one did.
+pub fn hand_over_to(dir: &Path) {
+    if is_on()
+        && let Err(e) = set(true, &dir.join(nectarlink_update::swap::APP_EXE))
+    {
+        tracing::warn!(error = %e, "this account's own copy won't start with Windows");
+    }
+}
+
 /// Whether the user turned NectarLink off in Task Manager or in Windows'
 /// Settings, so Windows skips its `Run` value.
 pub fn turned_off_in_windows() -> bool {
@@ -108,7 +122,7 @@ pub fn allow_in_windows() -> windows::core::Result<()> {
 }
 
 /// Whether an executable is an installed copy (under Program Files, or in
-/// the folder setup installed it to), as opposed to a build being run from
+/// the folder setup installed it to, for everyone or for this account only), as opposed to a build being run from
 /// its folder.
 pub fn is_installed(exe: &Path) -> bool {
     let installed_to = super::reg_string(
@@ -117,6 +131,7 @@ pub fn is_installed(exe: &Path) -> bool {
         "InstallDir",
     );
     is_installed_in(exe, installed_to.as_deref())
+        || super::scope::mine().is_some_and(|dir| super::scope::is_in(exe, &dir))
 }
 
 fn is_installed_in(exe: &Path, installed_to: Option<&str>) -> bool {

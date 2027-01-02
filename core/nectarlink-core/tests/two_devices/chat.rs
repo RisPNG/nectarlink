@@ -7,14 +7,14 @@ use nectarlink_core::{NoteState, QueueStatus, TimelineKind, TimelineQuery};
 use super::*;
 
 /// The notes in `dev`'s chat with `peer`, oldest first: the text and how far it got.
-fn notes(dev: &TestDevice, peer: DeviceId) -> Vec<(String, NoteState)> {
+pub(super) fn notes(dev: &TestDevice, peer: DeviceId) -> Vec<(String, NoteState)> {
     let query =
         TimelineQuery { kind: Some(TimelineKind::Message), device: Some(peer), ..TimelineQuery::default() };
     let page = dev.node.timeline_page(&query).unwrap();
     page.entries.into_iter().rev().map(|e| (e.detail.clone(), e.note_state())).collect()
 }
 
-fn texts(dev: &TestDevice, peer: DeviceId) -> Vec<String> {
+pub(super) fn texts(dev: &TestDevice, peer: DeviceId) -> Vec<String> {
     notes(dev, peer).into_iter().map(|(text, _)| text).collect()
 }
 
@@ -23,7 +23,7 @@ fn all(notes: &[(String, NoteState)], state: NoteState) -> bool {
 }
 
 /// How many notes `dev` was told came in, of the events so far.
-fn told(dev: &mut TestDevice) -> usize {
+pub(super) fn told(dev: &mut TestDevice) -> usize {
     use tokio::sync::broadcast::error::TryRecvError;
     let mut count = 0;
     loop {
@@ -88,6 +88,18 @@ async fn notes_written_apart_arrive_once_and_in_order() {
     phone.node.send_chat(pc_id, "five".into()).await.unwrap();
     eventually("it arrived", || texts(&pc, phone_id).last().is_some_and(|t| t == "five")).await;
     eventually("and is sent", || all(&notes(&phone, pc_id), NoteState::Sent)).await;
+
+    // Changed and deleted afterwards: the PC is told which one, for its notification.
+    phone.node.edit_chat(pc_id, ids[0].clone(), "one, changed".into()).await.unwrap();
+    phone.node.delete_chat(pc_id, ids[3].clone()).await.unwrap();
+    for (note, now) in [(&ids[0], Some("one, changed")), (&ids[3], None)] {
+        wait_for(&mut pc, "a note changed", |e| {
+            matches!(e, NodeEvent::ChatChanged { device, id, text }
+                if *device == phone_id && id == note && text.as_deref() == now)
+            .then_some(())
+        })
+        .await;
+    }
 
     pc.node.shutdown().await;
     phone.node.shutdown().await;

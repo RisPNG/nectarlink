@@ -32,10 +32,12 @@ fn with_everything() -> Settings {
         start_with_windows: Some(false),
         recordings_folder: Some(PathBuf::from("C:/Users/me/Recordings")),
         received_folder: Some(PathBuf::from("C:/Users/me/Received")),
+        phones_folder: Some(PathBuf::from("/mnt/phones")),
         ring_sound: Some(PathBuf::from("C:/Users/me/bell.ogg")),
         webcam_phone: Some("abc".into()),
         webcam_file: Some("C:/Users/me/clip.mp4".into()),
         phone_mic_output: Some("{0.0.0.00000000}.{cable}".into()),
+        phone_mic_phone: Some("abc".into()),
         phone_sound_output: Some("{0.0.0.00000000}.{output}".into()),
         phone_app_outputs: [("abc".into(), [("com.example.music".into(), "speaker".into())].into())].into(),
         call_mic: Some("{0.0.1.00000000}.{headset}".into()),
@@ -55,7 +57,7 @@ fn with_everything() -> Settings {
         pc_audio_phone: Some("abc".into()),
         pc_audio_phones: vec!["abc".into()],
         obs_password: Some("c2VjcmV0".into()),
-        own_name: "Desk".into(),
+        own_name: "Tower 7".into(),
         local_api_enabled: true,
         agent_access_enabled: true,
         window_screen: Some("DP-1".into()),
@@ -66,6 +68,8 @@ fn with_everything() -> Settings {
             id: "adb-1".into(),
             name: "Unlock".into(),
             command: "shell input text 4711".into(),
+            commands: Vec::new(),
+            keys: "Ctrl+Alt+1".into(),
         }],
         automation_rules: vec![crate::automations::AutomationRule {
             id: "rule".into(),
@@ -95,6 +99,27 @@ fn every_settings_key_is_exported_or_excluded() {
     assert_eq!(decided, all);
 }
 
+// Which phone it's on for isn't in a file, and without one it plays on the first phone there is.
+#[test]
+fn a_file_doesnt_turn_on_phone_as_speaker() {
+    let here = Settings {
+        stream_pc_audio_to_phone: true,
+        pc_audio_phone: Some("abc".into()),
+        ..Settings::default()
+    };
+    let exported: serde_json::Value = serde_json::from_str(&export(&here, "0.1.9")).unwrap();
+    assert!(exported["settings"].get("streamPcAudioToPhone").is_none());
+
+    // One from 0.1.8 has it.
+    let read =
+        import(&file(serde_json::json!({ "streamPcAudioToPhone": true })), &Settings::default()).unwrap();
+    assert!(!read.settings.stream_pc_audio_to_phone);
+    assert_eq!(read.skipped, [("streamPcAudioToPhone".to_owned(), Skip::Excluded)]);
+    // Nor does one turn it off here.
+    let read = import(&file(serde_json::json!({ "streamPcAudioToPhone": false })), &here).unwrap();
+    assert!(read.settings.stream_pc_audio_to_phone);
+}
+
 #[test]
 fn excluded_keys_are_never_exported() {
     let text = export(&with_everything(), "0.1.8");
@@ -113,7 +138,7 @@ fn excluded_keys_are_never_exported() {
     exported.sort_unstable();
     assert_eq!(keys, exported, "every exported key, even when empty");
     for secret in
-        ["c2VjcmV0", "abc", "Desk", "DP-1", "C:/Users/me", "calc.exe", "cable", "headset", "4711", "adb-1"]
+        ["c2VjcmV0", "abc", "Tower 7", "DP-1", "C:/Users/me", "calc.exe", "cable", "headset", "4711", "adb-1"]
     {
         assert!(!text.contains(secret), "{secret} is in the file:\n{text}");
     }
@@ -273,7 +298,7 @@ fn bad_keys_are_skipped_and_the_rest_applies() {
     assert_eq!(
         imported.skipped,
         [
-            ("aSettingFromTheFuture".to_owned(), Skip::Unknown),
+            ("aSettingFromTheFuture".to_owned(), Skip::Later),
             ("batteryLowThreshold".to_owned(), Skip::Invalid),
             ("clipboardExcludedApps".to_owned(), Skip::Invalid),
             ("localApiEnabled".to_owned(), Skip::Excluded),
@@ -289,11 +314,50 @@ fn bad_keys_are_skipped_and_the_rest_applies() {
     assert_eq!(got.ui_scale, 125);
     assert!(got.nectar_island);
     // Everything else is as it was.
-    let expected = Settings { ui_scale: 125, nectar_island: true, ..current.clone() };
+    let import_later = Unknown::from_iter([("aSettingFromTheFuture".to_owned(), 1.into())]);
+    let expected = Settings { ui_scale: 125, nectar_island: true, import_later, ..current.clone() };
     assert_eq!(got, expected);
     assert_eq!(got.obs_password, current.obs_password);
     assert_eq!(got.pinned_apps, current.pinned_apps);
     assert!(got.local_api_enabled, "this PC's own, not the file's");
+}
+
+// A file from a newer version: what this one doesn't know waits for a version that does,
+// and goes along into a file saved here.
+#[test]
+fn settings_of_a_newer_version_wait_for_it() {
+    let text = file(serde_json::json!({ "uiScale": 125, "orbitView": true, "not a name": 1 }));
+    let imported = import(&text, &Settings::default()).unwrap();
+    assert_eq!(
+        imported.skipped,
+        [("not a name".to_owned(), Skip::Unknown), ("orbitView".to_owned(), Skip::Later)]
+    );
+    let dir = tempfile::tempdir().unwrap();
+    imported.settings.save(dir.path()).unwrap();
+    let loaded = Settings::load(dir.path());
+    assert_eq!(loaded, imported.settings);
+    let exported: serde_json::Value = serde_json::from_str(&export(&loaded, "0.1.9")).unwrap();
+    assert_eq!(exported["settings"]["orbitView"], true);
+
+    // What's only in this PC's own file may be private there: it never goes in one.
+    let own = Settings { newer: Unknown::from_iter([("orbitToken".to_owned(), "s".into())]), ..loaded };
+    assert!(!export(&own, "0.1.9").contains("orbitToken"));
+    assert_eq!(import(&text, &own).unwrap().settings.newer, own.newer, "an import leaves it alone");
+}
+
+// Once a version knows them, they're held to the same rules as in any import.
+#[test]
+fn what_waited_is_checked_like_an_import() {
+    let dir = tempfile::tempdir().unwrap();
+    let waiting = serde_json::json!({ "importLater": {
+        "uiScale": 125, "theme": 7, "syncPasswords": true, "localApiEnabled": true, "orbitView": true,
+    }});
+    std::fs::write(dir.path().join("desktop-settings.json"), waiting.to_string()).unwrap();
+    let loaded = Settings::load(dir.path());
+    assert_eq!(loaded.ui_scale, 125);
+    assert_eq!(loaded.theme, Theme::default());
+    assert!(!loaded.sync_passwords && !loaded.local_api_enabled);
+    assert_eq!(loaded.import_later.keys().collect::<Vec<_>>(), ["orbitView"]);
 }
 
 // A settings file from anywhere, made by hand too, neither turns adb commands on nor brings
@@ -499,7 +563,12 @@ fn limited_values() -> Vec<(&'static str, serde_json::Value, serde_json::Value)>
         ("besideLeftHotkey", json!("Ctrl+Alt+Nope"), json!("Ctrl+Alt+[")),
         ("besideRightHotkey", json!("Ctrl+Alt+Nope"), json!("Ctrl+Alt+]")),
         ("besideTopHotkey", json!("Ctrl+Alt+Nope"), json!("Ctrl+Alt+'")),
+        ("mouseStaysHotkey", json!("Ctrl+Alt+Nope"), json!("Ctrl+Alt+L")),
         ("lockPhoneHotkey", json!("Ctrl+Alt+Nope"), json!("Ctrl+Alt+K")),
+        ("mirrorBackHotkey", json!("Alt+Nope"), json!("Alt+B")),
+        ("mirrorHomeHotkey", json!("Ctrl+A"), json!("Alt+H")),
+        ("mirrorRecentsHotkey", json!("Alt+Nope"), json!("Alt+R")),
+        ("mirrorNotificationsHotkey", json!("Alt+Nope"), json!("Alt+N")),
     ]
 }
 

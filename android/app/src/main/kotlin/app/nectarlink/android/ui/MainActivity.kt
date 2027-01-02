@@ -35,6 +35,7 @@ import app.nectarlink.android.mirror.AssistListing
 import app.nectarlink.android.service.ConnectionService
 import app.nectarlink.android.ui.guide.GuideHighlightTarget
 import app.nectarlink.android.ui.pairing.PairingLinkDialog
+import app.nectarlink.android.ui.remote.AdminPromptHost
 import app.nectarlink.android.ui.remote.LocalPhysicalGamepadHost
 import app.nectarlink.android.ui.remote.PhysicalGamepadEventHandler
 import app.nectarlink.android.ui.remote.PhysicalGamepadInputHost
@@ -45,6 +46,13 @@ import app.nectarlink.android.ui.theme.NectarlinkTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+/**
+ * Whether Recents opens the app again after Back closed it. Android then hands over the intent that
+ * once started it, such as a widget's Control PC or a chat's notification: that was answered already.
+ */
+internal fun reopenedFromRecents(intent: Intent?): Boolean =
+    intent != null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
 
 class MainActivity : ComponentActivity(), PhysicalGamepadInputHost {
     @Volatile
@@ -92,7 +100,7 @@ class MainActivity : ComponentActivity(), PhysicalGamepadInputHost {
 
         if (savedInstanceState != null) {
             pendingPairingLink = savedInstanceState.getString(STATE_PENDING_PAIRING_LINK)
-        } else {
+        } else if (!reopenedFromRecents(intent)) {
             handlePairingLink(intent)
             handleScreenIntent(intent)
             handleReportsIntent(intent)
@@ -178,6 +186,7 @@ class MainActivity : ComponentActivity(), PhysicalGamepadInputHost {
                     // What's shared, before Android's own prompt for it (Google Play build).
                     disclosure?.let { DisclosureHost(it) }
                     PermissionPromptHost(core::refreshNotificationAccess)
+                    AdminPromptHost(core) { pcId -> state.nameOf(pcId) ?: pcId.take(8) }
                     PhotoPlaceRequest(free = prompt == null, core::refreshNotificationAccess)
                     val askNotifications = prompt == StartupPrompt.Notifications
                     val requestNotifications = rememberNotificationRequest(hold = !askNotifications) {

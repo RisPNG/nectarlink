@@ -38,6 +38,8 @@ struct FakeHost {
     called: std::sync::atomic::AtomicUsize,
     /// The agents told that an approval came too late.
     late: Mutex<Vec<String>>,
+    /// The local automation API is off.
+    api_off: std::sync::atomic::AtomicBool,
     /// The confirmations taken off the screen.
     withdrawn: Mutex<Vec<String>>,
 }
@@ -81,6 +83,9 @@ impl ActionHost for FakeHost {
     }
     fn agent_called(&self) {
         self.called.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+    fn api_on(&self) -> bool {
+        !self.api_off.load(std::sync::atomic::Ordering::SeqCst)
     }
     fn allowed_late(&self, client: &str) {
         self.late.lock().unwrap().push(client.to_owned());
@@ -874,6 +879,7 @@ async fn notifications_history_filters_by_client_devices_and_redacts_codes() {
         silent: false,
         ongoing: false,
         sounded: false,
+        lock_screen: Default::default(),
         icon: None,
         image: None,
         live: None,
@@ -899,4 +905,230 @@ async fn notifications_history_filters_by_client_devices_and_redacts_codes() {
         let out = s.gw.invoke(&s.caller, "notifications.history", json!({ "query": query })).await.unwrap();
         assert_eq!(out["notifications"].as_array().unwrap().len(), found, "{query}");
     }
+}
+
+/// The local automation API has a switch of its own: neither agent access nor read-only for agents
+/// is about it.
+#[tokio::test(start_paused = true)]
+async fn the_local_api_passes_the_gateway_with_agent_access_off() {
+    use std::sync::atomic::Ordering::SeqCst;
+    let host =
+        FakeHost { answers: Mutex::new(vec![Decision::Deny, Decision::AllowAlways]), ..Default::default() };
+    let s = deck_setup(host, &[]);
+    s.gw.set_switches(Switches { enabled: false, read_only: true });
+    s.gw.api("clipboard.set", json!({ "text": "hi" })).await.unwrap().done(true);
+    // A tile is asked about until it's always allowed, one with a command or a restart as for agents.
+    for _ in 0..2 {
+        s.gw.api("deck.run", json!({ "tile": "play" })).await.unwrap().done(true);
+    }
+    assert_eq!(s.host.asked.lock().unwrap().len(), 1);
+    assert!(s.host.asked.lock().unwrap()[0].api);
+    assert_eq!(s.gw.api("deck.run", json!({ "tile": "restart" })).await.unwrap_err().code, Code::Unsupported);
+    assert_eq!(s.gw.api("deck.run", json!({ "tile": "night" })).await.unwrap_err().code, Code::ConfirmDenied);
+    // Without a phone that may run commands here: the user's yes is what counts.
+    assert_eq!(
+        s.gw.api("deck.run", json!({ "tile": "backup" })).await.unwrap_err().code,
+        Code::ConfirmDenied
+    );
+    assert!(s.host.pressed.lock().unwrap().is_empty(), "the app does it, not the gateway");
+    let rows = s.gw.store().activity(None, 10).unwrap();
+    let decisions: Vec<&str> = rows.iter().map(|row| row.decision.as_str()).collect();
+    assert_eq!(decisions, ["confirm_denied", "confirm_denied", "error", "ok", "ok", "ok"]);
+    assert!(!rows[5].summary.contains("hi"), "{}", rows[5].summary);
+
+    // Left without saying how it went, it's in the log as cut off.
+    drop(s.gw.api("deck.run", json!({ "tile": "play" })).await.unwrap());
+    assert_eq!(s.gw.store().activity(None, 1).unwrap()[0].decision, "timeout");
+
+    let api = nectarlink_actions::store::API_CLIENT;
+    s.gw.store().change_client(api, |c| c.paused = true).unwrap();
+    assert_eq!(s.gw.api("deck.run", json!({ "tile": "play" })).await.unwrap_err().code, Code::ClientPaused);
+    s.gw.store().change_client(api, |c| c.paused = false).unwrap();
+    s.host.api_off.store(true, SeqCst);
+    assert_eq!(s.gw.api("deck.run", json!({ "tile": "play" })).await.unwrap_err().code, Code::Denied);
+}
+
+/// Each side's switch ends its own questions and leaves the other's.
+#[tokio::test(start_paused = true)]
+async fn turning_one_off_leaves_the_others_questions() {
+    let s = deck_setup(FakeHost { silent: true, ..Default::default() }, &[(Scope::Deck, Access::Write)]);
+    let press = json!({ "tile": "play" });
+    assert_eq!(code(&s, "deck.run", press.clone()).await, Code::ConfirmationPending);
+    assert_eq!(s.gw.api("deck.run", press).await.unwrap_err().code, Code::ConfirmationPending);
+    let ids: Vec<String> = s.host.asked.lock().unwrap().iter().map(|r| r.id.clone()).collect();
+    assert_eq!(ids.len(), 2, "each asks for itself");
+    s.gw.set_switches(Switches { enabled: false, read_only: false });
+    assert_eq!(*s.host.withdrawn.lock().unwrap(), ids[..1]);
+    s.gw.api_off();
+    assert_eq!(*s.host.withdrawn.lock().unwrap(), ids);
+}
+
+/// Turned off while the user decides, a yes comes too late.
+#[tokio::test(start_paused = true)]
+async fn a_yes_after_the_api_went_off_does_nothing() {
+    let host = FakeHost {
+        answers: Mutex::new(vec![Decision::Allow]),
+        delay: Duration::from_secs(5),
+        ..Default::default()
+    };
+    let s = deck_setup(host, &[]);
+    let (asked, ()) = tokio::join!(s.gw.api("deck.run", json!({ "tile": "play" })), async {
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        s.host.api_off.store(true, std::sync::atomic::Ordering::SeqCst);
+    });
+    assert_eq!(asked.unwrap_err().code, Code::Denied);
+}
+
+/// A yes to one part of a request stays good while another part waits, and for one time only.
+#[tokio::test(start_paused = true)]
+async fn a_yes_isnt_asked_for_again_while_the_rest_waits() {
+    let host = FakeHost { answers: Mutex::new(vec![Decision::Allow]), ..Default::default() };
+    let s = deck_setup(host, &[]);
+    let ask = |action: &'static str| s.gw.api("pc.power", json!({ "action": action }));
+    let asked = || s.host.asked.lock().unwrap().len();
+    ask("lock").await.unwrap().waits();
+    let row = &s.gw.store().activity(None, 1).unwrap()[0];
+    assert_eq!(row.decision, "confirm_pending", "it isn't in the log as done or failed");
+    assert_eq!(ask("sleep").await.unwrap_err().code, Code::ConfirmDenied, "only for what was allowed");
+    assert_eq!(asked(), 2);
+    ask("lock").await.unwrap().done(true);
+    assert_eq!(asked(), 2, "not asked again");
+    assert_eq!(ask("lock").await.unwrap_err().code, Code::ConfirmDenied);
+    assert_eq!(asked(), 3, "done once, the next one is a new question");
+
+    // Left too long, it's over.
+    s.host.answers.lock().unwrap().push(Decision::Allow);
+    ask("hibernate").await.unwrap().waits();
+    tokio::time::sleep(Duration::from_secs(nectarlink_actions::gateway::CONFIRM_EXPIRES_S + 1)).await;
+    assert_eq!(ask("hibernate").await.unwrap_err().code, Code::ConfirmDenied);
+}
+
+/// What nobody is asked about isn't counted as a question: tries while it's paused, and a tool
+/// that comes back for the answer.
+#[tokio::test(start_paused = true)]
+async fn only_questions_count_towards_the_local_apis_limit() {
+    let api = nectarlink_actions::store::API_CLIENT;
+    let lock_pc = json!({ "action": "lock" });
+    let s = deck_setup(FakeHost::default(), &[]);
+    s.gw.store().api_client().unwrap();
+    s.gw.store().change_client(api, |c| c.asks_paused = true).unwrap();
+    for _ in 0..40 {
+        assert_eq!(s.gw.api("pc.power", lock_pc.clone()).await.unwrap_err().code, Code::ClientPaused);
+    }
+    s.gw.store().change_client(api, |c| c.asks_paused = false).unwrap();
+    assert_eq!(s.gw.api("pc.power", lock_pc.clone()).await.unwrap_err().code, Code::ConfirmDenied);
+    assert_eq!(s.host.asked.lock().unwrap().len(), 1, "resumed, it asks");
+
+    let s = deck_setup(FakeHost { silent: true, ..Default::default() }, &[]);
+    for _ in 0..8 {
+        let waits = s.gw.api("pc.power", lock_pc.clone()).await.unwrap_err();
+        assert_eq!(waits.code, Code::ConfirmationPending);
+    }
+    let asked = s.host.asked.lock().unwrap().len();
+    assert!((1..5).contains(&asked), "{asked} questions for eight tries");
+}
+
+/// A program is asked about once, whatever the answer, and the user's later word counts.
+#[tokio::test(start_paused = true)]
+async fn a_program_is_asked_about_once_for_the_island() {
+    // The last one is the first answer.
+    let answers = Mutex::new(vec![Decision::Deny, Decision::Allow]);
+    let s = deck_setup(FakeHost { answers, ..Default::default() }, &[]);
+    let asked = || s.host.asked.lock().unwrap().len();
+    for _ in 0..3 {
+        assert_eq!(s.gw.island("CC Switch").await.unwrap(), "CC Switch");
+    }
+    assert_eq!(asked(), 1);
+    {
+        let asked = s.host.asked.lock().unwrap();
+        assert!(asked[0].api && !asked[0].can_remember);
+        assert_eq!(asked[0].target, [("app".to_owned(), "CC Switch".to_owned())]);
+    }
+    assert_eq!(s.gw.island("Build").await.unwrap_err().code, Code::ConfirmDenied);
+    for _ in 0..3 {
+        assert_eq!(s.gw.island("Build").await.unwrap_err().code, Code::Denied);
+    }
+    assert_eq!(asked(), 2, "a no is kept too");
+    assert_eq!(s.gw.store().activity(None, 10).unwrap().len(), 2, "only the questions are in the log");
+
+    s.gw.store().set_island_program("Build", true).unwrap();
+    s.gw.store().set_island_program("CC Switch", false).unwrap();
+    assert_eq!(s.gw.island("build").await.unwrap(), "Build");
+    assert_eq!(s.gw.island("CC Switch").await.unwrap_err().code, Code::Denied);
+    assert_eq!(asked(), 2);
+
+    s.gw.store().change_client(nectarlink_actions::store::API_CLIENT, |c| c.paused = true).unwrap();
+    assert_eq!(s.gw.island("Build").await.unwrap_err().code, Code::ClientPaused);
+}
+
+/// The answer comes after the program stopped waiting: its next status shows, without a word.
+#[tokio::test(start_paused = true)]
+async fn a_late_answer_about_a_program_is_kept() {
+    let host = FakeHost {
+        answers: Mutex::new(vec![Decision::Allow]),
+        delay: Duration::from_secs(60),
+        ..Default::default()
+    };
+    let s = deck_setup(host, &[]);
+    assert_eq!(s.gw.island("CC Switch").await.unwrap_err().code, Code::ConfirmationPending);
+    tokio::time::sleep(Duration::from_secs(20)).await;
+    assert_eq!(s.gw.island("CC Switch").await.unwrap(), "CC Switch");
+    assert_eq!(s.host.asked.lock().unwrap().len(), 1);
+    assert!(s.host.late.lock().unwrap().is_empty());
+}
+
+/// However many names a program gives itself, the list ends somewhere.
+#[tokio::test(start_paused = true)]
+async fn only_so_many_programs_are_kept_for_the_island() {
+    let s = deck_setup(FakeHost::default(), &[]);
+    for n in 0..nectarlink_actions::island::MAX_PROGRAMS {
+        s.gw.store().set_island_program(&format!("Program {n}"), true).unwrap();
+    }
+    assert_eq!(s.gw.island("One more").await.unwrap_err().code, Code::RateLimited);
+    assert!(s.host.asked.lock().unwrap().is_empty());
+    assert!(s.gw.island("Program 3").await.is_ok());
+}
+
+/// Three no's to one tool stop what asks, and nothing else: a widget's buttons go on, and so
+/// does what the user allowed for good. The user's own pause stops all of it.
+#[tokio::test(start_paused = true)]
+async fn the_two_pauses_of_the_local_api() {
+    let api = nectarlink_actions::store::API_CLIENT;
+    let host = FakeHost { answers: Mutex::new(vec![Decision::AllowAlways]), ..Default::default() };
+    let s = deck_setup(host, &[(Scope::Deck, Access::Write)]);
+    let press = |tile: &'static str| s.gw.api("deck.run", json!({ "tile": tile }));
+    let copy = || s.gw.api("clipboard.set", json!({ "text": "hi" }));
+    press("play").await.unwrap().done(true);
+    for _ in 0..3 {
+        assert_eq!(press("night").await.unwrap_err().code, Code::ConfirmDenied);
+    }
+    let client = s.gw.store().api_client().unwrap();
+    assert!(client.asks_paused && !client.paused);
+
+    let asked = || s.host.asked.lock().unwrap().len();
+    assert_eq!(asked(), 4);
+    for _ in 0..20 {
+        assert_eq!(press("backup").await.unwrap_err().code, Code::ClientPaused);
+    }
+    assert_eq!(asked(), 4, "the user isn't asked");
+    let rows = s.gw.store().activity(Some(api), 50).unwrap();
+    assert_eq!(rows.iter().filter(|row| row.decision == "refused").count(), 5, "the rest share a row");
+    copy().await.unwrap().done(true);
+    press("play").await.unwrap().done(true);
+    // An agent has its own no's.
+    assert_eq!(code(&s, "deck.run", json!({ "tile": "restart" })).await, Code::Unsupported);
+
+    s.gw.store().change_client(api, |c| c.paused = true).unwrap();
+    assert_eq!(copy().await.unwrap_err().code, Code::ClientPaused);
+    assert_eq!(press("play").await.unwrap_err().code, Code::ClientPaused);
+
+    // Resumed, it asks again.
+    s.gw.store()
+        .change_client(api, |c| {
+            c.paused = false;
+            c.asks_paused = false;
+        })
+        .unwrap();
+    copy().await.unwrap().done(true);
+    assert_eq!(press("backup").await.unwrap_err().code, Code::ConfirmDenied);
 }

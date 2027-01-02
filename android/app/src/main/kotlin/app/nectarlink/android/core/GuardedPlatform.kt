@@ -30,10 +30,13 @@ import app.nectarlink.core.ReportDevice
 import app.nectarlink.core.SmsAttachment
 import app.nectarlink.core.SmsMessage
 import app.nectarlink.core.SmsPartData
+import app.nectarlink.core.SmsPlace
+import app.nectarlink.core.SmsResults
 import app.nectarlink.core.SmsThread
 import app.nectarlink.core.StorageEntry
 import app.nectarlink.core.StorageFailure
 import app.nectarlink.core.StorageReadFile
+import app.nectarlink.core.StorageSpace
 import app.nectarlink.core.StorageWriteDone
 import app.nectarlink.core.TaskNotify
 import app.nectarlink.core.UnlockRefusal
@@ -172,6 +175,21 @@ internal class GuardedPlatform internal constructor(
     override fun openPhoto(id: String, shows: List<String>): FileToSend? =
         guard("openPhoto", null) { inner.openPhoto(id, shows) }
 
+    override fun openPhotoAsJpeg(id: String): FileToSend? =
+        guard("openPhotoAsJpeg", null) { inner.openPhotoAsJpeg(id) }
+
+    override fun openLiveVideo(id: String): FileToSend? = guard("openLiveVideo", null) { inner.openLiveVideo(id) }
+
+    override fun openPhotoToRead(id: String): FileToSend? = guardRead("openPhotoToRead") { inner.openPhotoToRead(id) }
+
+    override fun photoReadOver(id: String) = guard("photoReadOver", Unit) { inner.photoReadOver(id) }
+
+    override fun photosOpenSlowly(): Boolean = guard("photosOpenSlowly", false) { inner.photosOpenSlowly() }
+
+    override fun photoFileDone(path: String) = guard("photoFileDone", Unit) { inner.photoFileDone(path) }
+
+    override fun photosLimited(): Boolean = guard("photosLimited", false) { inner.photosLimited() }
+
     override fun openUri(uri: String): Int? =
         guard("openUri", null) { inner.openUri(uri) }
 
@@ -218,6 +236,11 @@ internal class GuardedPlatform internal constructor(
     override fun phoneScreenInput(peerId: String, input: MirrorInputEvent) = guard("phoneScreenInput", Unit) { inner.phoneScreenInput(peerId, input) }
 
     override fun mirrorStopRequested(pcId: String, session: UInt) = guard("mirrorStopRequested", Unit) { inner.mirrorStopRequested(pcId, session) }
+
+    override fun mirrorRunStopped(pcId: String, session: UInt, run: ULong, askedHere: Boolean) =
+        guard("mirrorRunStopped", Unit) { inner.mirrorRunStopped(pcId, session, run, askedHere) }
+
+    override fun mirrorForbidden(pcId: String) = guard("mirrorForbidden", Unit) { inner.mirrorForbidden(pcId) }
 
     override fun mirrorKeyframeRequested(pcId: String, session: UInt) = guard("mirrorKeyframeRequested", Unit) { inner.mirrorKeyframeRequested(pcId, session) }
 
@@ -275,6 +298,12 @@ internal class GuardedPlatform internal constructor(
     override fun allPhoneApps(): List<PhoneApp> = guard("allPhoneApps", emptyList()) { inner.allPhoneApps() }
 
     override fun smsThreads(limit: UInt): List<SmsThread> = guardRead("smsThreads") { inner.smsThreads(limit) }
+
+    override fun smsThreadsBefore(before: SmsPlace, limit: UInt): List<SmsThread> = guardRead("smsThreadsBefore") { inner.smsThreadsBefore(before, limit) }
+
+    override fun smsThreadsWith(people: List<String>): List<SmsThread> = guardRead("smsThreadsWith") { inner.smsThreadsWith(people) }
+
+    override fun smsSearch(text: String, before: SmsPlace?, limit: UInt): SmsResults = guardRead("smsSearch") { inner.smsSearch(text, before, limit) }
 
     override fun smsMessages(thread: String, before: Long?, limit: UInt): List<SmsMessage> = guardRead("smsMessages") { inner.smsMessages(thread, before, limit) }
 
@@ -351,6 +380,10 @@ internal class GuardedPlatform internal constructor(
     override fun storageList(path: String): List<StorageEntry> = guardStorage("storageList") {
         inner.storageList(path)
     }
+
+    override fun storageId(path: String): String? = guard("storageId", null) { inner.storageId(path) }
+
+    override fun storageSpace(path: String): StorageSpace? = guard("storageSpace", null) { inner.storageSpace(path) }
 
     override fun storageOpenRead(path: String): StorageReadFile = guardStorage("storageOpenRead") {
         inner.storageOpenRead(path)

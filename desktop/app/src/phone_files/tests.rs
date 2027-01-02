@@ -17,6 +17,49 @@ fn a_disk_thumbnail_only_returns_to_the_same_visible_file() {
     assert!(!s.wants_thumb(0, 0, &key));
 }
 
+/// Files that keep arriving in the folder shown: it's listed once at a time, every answer
+/// counts, and what changed meanwhile is listed once more after a moment.
+#[test]
+fn a_folder_that_keeps_changing_is_listed_one_at_a_time() {
+    let start = Instant::now();
+    let mut folder = Folder { status: Status::Ready, ..Folder::default() };
+    assert!(folder.note_change(), "the first change lists it");
+    folder.ask(start);
+    folder.refreshing = true;
+    let visit = folder.visit;
+    for _ in 0..20 {
+        assert!(!folder.note_change(), "it's being listed");
+    }
+    assert_eq!(folder.visit, visit, "so the answer on its way still counts");
+
+    folder.refreshing = false;
+    let rest = folder.rest(start + Duration::from_secs(1));
+    assert_eq!(rest, Duration::from_secs(4), "longer than the listing took");
+    assert!(!folder.note_change(), "and it's left alone for that long");
+    assert!(folder.rested(visit), "then once more, for all of them");
+
+    folder.ask(start);
+    let visit = folder.visit;
+    folder.rest(start);
+    assert!(!folder.rested(visit), "nothing changed since");
+    assert!(folder.note_change(), "a later change lists it at once");
+
+    // Listed anew meanwhile, by hand say: the rest before that is over without a word.
+    folder.ask(start);
+    folder.rest(start);
+    assert!(!folder.note_change());
+    assert!(!folder.rested(visit));
+    assert!(folder.rested(folder.visit));
+    // A change while a folder opens isn't missed.
+    let mut opening = Folder { status: Status::Loading, ..Folder::default() };
+    assert!(!opening.note_change());
+    opening.status = Status::Ready;
+    assert!(opening.rested(0));
+    // One that can't be read isn't asked for again and again.
+    let mut failed = Folder { status: Status::Failed, ..Folder::default() };
+    assert!(!failed.note_change() && !failed.rested(0));
+}
+
 fn file(name: &str, size: u64, modified: i64) -> StorageEntry {
     StorageEntry { name: name.into(), size, modified, is_dir: false }
 }
@@ -319,7 +362,7 @@ fn one_job_at_a_time_with_its_progress() {
     assert!(s.advance(first, 2, 0, start + PROGRESS_EVERY), "the last file shows at once");
     let job = s.job.as_ref().unwrap();
     assert_eq!((job.files_done, job.bytes_done), (2, 20));
-    assert!(!stop.load(Ordering::Relaxed));
+    assert!(!stop.is_cancelled());
     assert!(!s.finish_job(first + 1));
     assert!(s.finish_job(first));
     assert!(!s.finish_job(first), "a job ends once");
@@ -735,4 +778,63 @@ fn read_only_copies_go_at_the_end_too() {
     assert!(std::fs::metadata(&copy).unwrap().permissions().readonly());
     clean_up_at(data.path());
     assert!(!data.path().join("cache").join("phone-files").exists());
+}
+
+/// Saving many files goes on after the Wi-Fi blinked, also when it did between two of them.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_save_waits_for_the_phone_and_stop_ends_the_wait() {
+    let two = crate::folder_sync::tests::Two::start().await;
+    let (pc_id, phone_id) = (two.pc.device_id(), two.phone_id);
+    let photo = vec![7u8; 300_000];
+    let there = two.phone_root.path().join("a.jpg");
+    std::fs::write(&there, &photo).unwrap();
+    let date = std::time::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+    std::fs::OpenOptions::new().write(true).open(&there).unwrap().set_modified(date).unwrap();
+
+    let here = tempfile::tempdir().unwrap();
+    let dest = here.path().join("Trip").join("a.jpg");
+    let read = async |stop: &CancellationToken| {
+        let reading = read_to_file(&two.pc, phone_id, "a.jpg".into(), here.path(), &dest, 0, stop);
+        tokio::time::timeout(Duration::from_secs(60), reading).await.expect("it ends")
+    };
+    let offline = async || {
+        two.phone.set_reconnect(pc_id, false).unwrap();
+        for _ in 0..2_000 {
+            if two.pc.session_epoch(&phone_id).is_none() {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("the phone stays connected");
+    };
+
+    offline().await;
+    let stop = CancellationToken::new();
+    let stopping = async {
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        assert!(dest.exists(), "it waits, with its place taken");
+        let at = Instant::now();
+        stop.cancel();
+        at
+    };
+    let (ended, stopped_at) = tokio::join!(read(&stop), stopping);
+    assert!(matches!(ended, Err(Failed::Stopped)), "{ended:?}");
+    assert!(stopped_at.elapsed() < Duration::from_secs(5), "at once");
+    assert!(!dest.exists(), "nothing is left of it");
+
+    let back = async {
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        two.phone.set_reconnect(pc_id, true).unwrap();
+    };
+    let going = CancellationToken::new();
+    let (ended, ()) = tokio::join!(read(&going), back);
+    ended.unwrap();
+    assert_eq!(std::fs::read(&dest).unwrap(), photo);
+    assert_eq!(std::fs::metadata(&dest).unwrap().modified().unwrap(), date);
+
+    // A file that's there already is neither replaced nor removed.
+    let taken = read(&CancellationToken::new()).await;
+    assert!(matches!(taken, Err(Failed::Error(Error::Io(_)))), "{taken:?}");
+    assert_eq!(std::fs::read(&dest).unwrap(), photo);
+    two.stop().await;
 }

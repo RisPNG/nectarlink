@@ -33,6 +33,7 @@ import app.nectarlink.android.BuildConfig
 import app.nectarlink.android.NectarlinkApplication
 import app.nectarlink.android.R
 import app.nectarlink.android.elevated.Elevated
+import app.nectarlink.android.notifications.ownGroup
 import app.nectarlink.android.notifications.questionUri
 import app.nectarlink.android.ui.finishOverlay
 import app.nectarlink.android.ui.systemDialog
@@ -51,12 +52,15 @@ data class MirrorRequest(
     val soundOnly: Boolean = false,
     /**
      * With [soundOnly]: the PC goes without the sound rather than this phone
-     * asking its user for it (its app windows, #1061). Never shown, so not in the intent.
+     * asking its user for it (its app windows, #1061). Without: the PC came back by itself
+     * after a lost connection ([LostViews]). Never shown, so not in the intent.
      */
     val noPrompt: Boolean = false,
-    val audioRoutes: MirrorAudioRoutes? = null,
+    /** Which one it is, by its PC's number ([endedBy]). It allows nothing. */
+    val run: ULong? = null,
     /** Leave local playback running during a sound-only session. */
     val keepSoundOnPhone: Boolean = false,
+    val audioRoutes: MirrorAudioRoutes? = null,
 ) {
     fun toIntent(intent: Intent): Intent = intent
         .putExtra("pc", pcId)
@@ -67,7 +71,9 @@ data class MirrorRequest(
         .putExtra("stayAwake", stayAwake)
         .putExtra("screenOff", screenOff)
         .putExtra("soundOnly", soundOnly)
+        .also { if (run != null) it.putExtra(EXTRA_RUN, run.toLong()) }
         .putExtra("keepSoundOnPhone", keepSoundOnPhone)
+
         .apply {
             audioRoutes?.let {
                 putExtra(EXTRA_ROUTE_NONCE, it.nonce.toLong())
@@ -85,6 +91,12 @@ data class MirrorRequest(
             return if (nonce != 0uL && apps.isNotEmpty()) MirrorAudioRoutes(nonce, apps) else null
         }
 
+        /** [run] in an intent. */
+        internal const val EXTRA_RUN = "run"
+
+        internal fun runOf(intent: Intent): ULong? =
+            if (intent.hasExtra(EXTRA_RUN)) intent.getLongExtra(EXTRA_RUN, 0).toULong() else null
+
         fun of(intent: Intent): MirrorRequest? = intent.getStringExtra("pc")?.let {
             MirrorRequest(
                 it,
@@ -95,8 +107,9 @@ data class MirrorRequest(
                 intent.getBooleanExtra("stayAwake", false),
                 intent.getBooleanExtra("screenOff", false),
                 intent.getBooleanExtra("soundOnly", false),
-                audioRoutes = audioRoutesOf(intent),
+                run = runOf(intent),
                 keepSoundOnPhone = intent.getBooleanExtra("keepSoundOnPhone", false),
+                audioRoutes = audioRoutesOf(intent),
             )
         }
     }
@@ -128,6 +141,28 @@ object MirrorRequests {
 
     /** Whether [pcId] waits for the screen. */
     internal fun waitsForScreen(pcId: String): Boolean = waiting[pcId]?.first?.soundOnly == false
+
+    /** The last number each PC asked with, for the screen and for the sound alone. */
+    private val newest = java.util.concurrent.ConcurrentHashMap<Pair<String, Boolean>, ULong>()
+
+    private fun note(request: MirrorRequest) {
+        request.run?.let { newest[request.pcId to request.soundOnly] = it }
+    }
+
+    /**
+     * [request] with the number its PC waits for now. A PC that asks again while the question is up,
+     * or while Android asks, waits for the newer one: a yes is for the same thing.
+     */
+    internal fun numbered(request: MirrorRequest): MirrorRequest {
+        if (request.run == null) return request
+        return request.copy(run = newest[request.pcId to request.soundOnly] ?: request.run)
+    }
+
+    /**
+     * What each PC's last question was about. [waiting] forgets that with the answer, while Android's
+     * own question may still be up.
+     */
+    private val lastQuestion = java.util.concurrent.ConcurrentHashMap<String, MirrorRequest>()
 
     /** When each PC last asked, whether or not it had to (elapsed realtime). */
     private val lastAsked = java.util.concurrent.ConcurrentHashMap<String, Long>()
@@ -165,6 +200,7 @@ object MirrorRequests {
      * no tap where the helper couldn't capture the screen itself (#1435).
      */
     fun show(context: Context, request: MirrorRequest, pcName: String): Boolean {
+        note(request)
         if (!request.soundOnly) lastAsked[request.pcId] = SystemClock.elapsedRealtime()
         val name = pcName.ifEmpty { context.getString(R.string.your_pc) }
         val byHelper = openByHelper(
@@ -204,6 +240,7 @@ object MirrorRequests {
         val asks = MirrorAsk.mustAsk(context, request.pcId)
         val asked = request to SystemClock.elapsedRealtime()
         waiting[pcId] = asked
+        lastQuestion[pcId] = request
         val text = text(context, request.soundOnly, asks)
         val notification = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
@@ -234,6 +271,7 @@ object MirrorRequests {
                 )
                 addAnswers(context, tapped, request.pcId.hashCode(), no)
             }
+            .setGroup(ownGroup(TAG, request.pcId))
             .build()
         val posted = notifications && runCatching {
             createChannel(context)
@@ -468,6 +506,11 @@ object MirrorRequests {
         return request.takeIf { SystemClock.elapsedRealtime() - askedAt < OpenQuestions.STAYS_MS }
     }
 
+    /** The PC stopped its request with number [run], or an earlier one: that one goes, and a newer one stays. */
+    internal fun stopped(context: Context, pcId: String, run: ULong) {
+        if (endedBy(lastQuestion[pcId]?.let(::numbered)?.run, run)) dismiss(context, pcId)
+    }
+
     /** [activity] has the request of [pcId] on the screen; false when its PC doesn't wait any more, or had its no. */
     internal fun opened(activity: MirrorConsentActivity, pcId: String): Boolean {
         val askedAt = activity.intent.getLongExtra(EXTRA_ASKED_AT, SystemClock.elapsedRealtime())
@@ -523,7 +566,7 @@ class MirrorConsentActivity : ComponentActivity() {
 
     private val prompt = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val data = result.data
-        val asked = request
+        val asked = request?.let(MirrorRequests::numbered)
         if (result.resultCode == Activity.RESULT_OK && data != null && asked != null) {
             // Android's own question may have taken longer than a yes lasts by itself.
             if (agreed) ScreenYes.give(asked.pcId)
@@ -621,7 +664,7 @@ class MirrorConsentActivity : ComponentActivity() {
         } else {
             AppWindowRequests.turnDown(this, asked.pcId, AppWindowRequests.Unasked.NO_ANSWER)
         }
-        if (asked.soundOnly || !Elevated.running || !MirrorService.startElevated(this, asked)) return false
+        if (asked.soundOnly || !Elevated.running || !MirrorService.startElevated(this, MirrorRequests.numbered(asked))) return false
         finishOverlay()
         return true
     }

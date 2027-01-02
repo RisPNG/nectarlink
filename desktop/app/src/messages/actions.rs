@@ -27,7 +27,7 @@ fn thread_date(s: &State, thread: &str) -> Option<i64> {
     if thread.starts_with("chat:") {
         return s.chat_threads.iter().find(|t| t.thread_id == thread).map(|t| t.updated_ms);
     }
-    let listed = s.threads.iter().find(|t| t.id == thread).map(|t| t.date);
+    let listed = s.conversation(thread).map(|t| t.date);
     let newest = (s.thread.as_deref() == Some(thread)).then(|| s.messages.first().map(|m| m.date)).flatten();
     listed.into_iter().chain(newest).max()
 }
@@ -399,7 +399,7 @@ fn delete_on_phone(device: DeviceId, requests: Vec<PhoneDelete>) {
             // The phone's list lost them.
             None => {
                 if state(|s| s.device == Some(device)) {
-                    load_threads();
+                    refresh_threads();
                 }
             }
         }
@@ -434,7 +434,8 @@ pub fn delete_messages(device: DeviceId, thread: String, ids: Vec<String>, on_ph
                 .is_some_and(|m| ids.contains(&m.id));
             let texts: Vec<(String, i64)> =
                 s.messages.iter().filter(|m| ids.contains(&m.id)).map(|m| (m.id.clone(), m.date)).collect();
-            Some((newest, texts, Vec::new(), date))
+            // Around a found message, the newest of these isn't the conversation's.
+            Some((newest && !s.window, texts, Vec::new(), date))
         }
     }) else {
         tracing::debug!("messages to delete aren't in the conversation open");
@@ -499,7 +500,8 @@ pub(crate) fn no_answer() -> String {
     tr!("Messages", "The phone didn't answer. Check there if your text went out before you send it again.")
 }
 
-fn chat_reply_problem(error: &Error) -> String {
+/// Why a reply to a chat wasn't sent.
+pub(crate) fn chat_reply_problem(error: &Error) -> String {
     match error {
         Error::Denied => tr!("Messages", "Notifications are turned off for this phone."),
         Error::Timeout => no_answer(),
@@ -573,7 +575,7 @@ fn send_chat_reply(device: DeviceId, thread_id: String, body: String) -> bool {
     }
     changed();
     core_host::spawn(async move {
-        let result = node.reply_chat_thread(device, &thread_id, text).await;
+        let result = node.reply_chat_thread(device, &thread_id, text.clone()).await;
         let refreshed_threads = chat_threads_of(&node, device);
         let refreshed_messages = node.chat_messages(device, &thread_id, PAGE);
         state(|s| {
@@ -603,7 +605,8 @@ fn send_chat_reply(device: DeviceId, thread_id: String, body: String) -> bool {
         });
         changed();
         if let Err(e) = result {
-            crate::bridge::app::show_message(chat_reply_problem(&e));
+            let unsure = matches!(e, Error::Timeout);
+            crate::unsent_replies::tell_if_unseen(chat_reply_problem(&e), unsure, text);
         }
     });
     true
@@ -639,6 +642,7 @@ fn send_text(device: DeviceId, thread: Option<String>, to: Vec<String>, name: St
         ));
         return false;
     }
+    let mut left_window = false;
     let Some((attachments, mut unsent, sim, started)) = state(|s| {
         // Again, under the lock that sends it.
         if !s.shows(device, thread.as_deref()) {
@@ -659,7 +663,9 @@ fn send_text(device: DeviceId, thread: Option<String>, to: Vec<String>, name: St
             // Who it's to now counts, not who the message was started with.
             s.moved();
         }
-        let name = match s.threads.iter().find(|t| Some(&t.id) == s.thread.as_ref()) {
+        // It shows after the newest.
+        left_window = s.leave_window();
+        let name = match s.thread.as_deref().and_then(|id| s.conversation(id)) {
             Some(t) if t.names.len() == 1 => t.names[0].clone(),
             _ => name.clone(),
         };
@@ -715,10 +721,15 @@ fn send_text(device: DeviceId, thread: Option<String>, to: Vec<String>, name: St
         return false;
     };
     changed();
+    if left_window {
+        load_messages(None);
+        read_to_newest();
+    }
     let is_new = thread.is_none();
     core_host::spawn(async move {
         let group = to.len() > 1;
         let on_sim = sim.is_some();
+        let text = body.clone();
         let result = if group {
             node.send_group_sms(device, to.clone(), body, attachments, sim).await
         } else {
@@ -773,7 +784,7 @@ fn send_text(device: DeviceId, thread: Option<String>, to: Vec<String>, name: St
                 reload();
             }
             Err(e) => {
-                crate::bridge::app::show_message(send_problem(&e, group));
+                crate::unsent_replies::tell_if_unseen(send_problem(&e, group), unsure, text);
                 // Still connected: its list says now. Else it's read when it's back.
                 if (unsure || on_sim) && node.session_epoch(&device).is_some() {
                     reload();
@@ -796,7 +807,7 @@ impl State {
         if !self.shows(device, Some(thread)) {
             return None;
         }
-        self.threads.iter().find(|t| t.id == thread).map(|t| t.addresses.clone())
+        self.conversation(thread).map(|t| t.addresses.clone())
     }
 
     /// Notes what became of a text sent from here, also when its conversation was left since.
@@ -891,6 +902,18 @@ pub(super) fn drop_sent_again(sent: &Kept) {
     kept(|all| all.retain(|k| k.kind == KeptKind::Draft || !k.is_same_as(sent)));
 }
 
+/// The texts not sent to the phone `old` yet are for `new`, the same one paired again.
+pub fn move_kept(old: DeviceId, new: DeviceId) -> bool {
+    kept(|all| {
+        let mut moved = false;
+        for text in all.iter_mut().filter(|text| text.device == old) {
+            text.device = new;
+            moved = true;
+        }
+        moved
+    })
+}
+
 pub(super) fn forget_kept(device: DeviceId) {
     kept(|all| all.retain(|k| k.device != device));
 }
@@ -931,8 +954,9 @@ pub(super) async fn drop_sent(node: &nectarlink_core::Node, device: DeviceId) {
             .collect()
     });
     for (id, to, body, sent) in unsure {
-        let thread =
-            state(|s| (s.device == Some(device)).then(|| conversation_with(&s.threads, &to)).flatten());
+        let thread = state(|s| {
+            (s.device == Some(device)).then(|| conversation_with(s.known_threads(), &to)).flatten()
+        });
         let Some(thread) = thread else { continue };
         let Ok(page) = node.sms_messages(device, thread, None, PAGE).await else { continue };
         if page.iter().any(|m| is_copy(m, &body, sent)) {

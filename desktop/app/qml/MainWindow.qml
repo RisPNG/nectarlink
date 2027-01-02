@@ -120,6 +120,8 @@ NativeWindow {
             item.deviceId = Qt.binding(() => window.currentDeviceId)
         if ("deviceName" in item)
             item.deviceName = Qt.binding(() => window.currentDeviceName)
+        if ("bottomRoom" in item)
+            item.bottomRoom = Qt.binding(() => starPrompt.visible || discordPrompt.visible ? 60 : 0)
         if ("externalDeviceBar" in item)
             item.externalDeviceBar = true
         if (key === "notifications" && "deviceFilter" in item) {
@@ -157,6 +159,10 @@ NativeWindow {
         try { list = JSON.parse(Preferences.hiddenRailPages || "[]") } catch (e) { list = [] }
         return Array.isArray(list) ? list : []
     }
+    // Pages an iPhone has nothing for, while one is shown. They open from the
+    // Command Palette and links as well, and say so.
+    readonly property string emptyRailKey: Iphone.emptyPages(window.currentDeviceId).join("\n")
+    readonly property var emptyRailPages: emptyRailKey.length > 0 ? emptyRailKey.split("\n") : []
     onPageChanged: {
         if (AppController.currentPage !== page) AppController.currentPage = page
         whatsNewLoader.hide()
@@ -650,6 +656,7 @@ NativeWindow {
             window.contentItem.forceActiveFocus()
     }
     darkFrame: Theme.dark
+    systemTitleBar: Preferences.systemTitleBar
     surfaceColor: Theme.surface
     captionHeight: Theme.topBarHeight
 
@@ -870,7 +877,7 @@ NativeWindow {
         anchors.left: parent.left
         height: parent.height
         page: window.page
-        hiddenPages: window.hiddenRailPages
+        hiddenPages: window.hiddenRailPages.concat(window.emptyRailPages)
         notificationsBadge: HomeDiscovery.notificationsBadge
         messagesBadge: HomeDiscovery.unreadMessagesBadge
         callsBadge: HomeDiscovery.missedCallsBadge
@@ -1030,9 +1037,13 @@ NativeWindow {
         eligible: AppController.status === "ready" && !window.showWalkthrough && window.visible
     }
 
+    // Both only on Home, which scrolls far enough to show what's under them (wirePage):
+    // on the other pages they lay over switches and buttons.
     StarPrompt {
-        eligible: !aside && AppController.status === "ready" && !window.showWalkthrough && window.active
-        aside: window.chatShown
+        id: starPrompt
+        // Time on the other pages is use too.
+        eligible: !window.chatShown && AppController.status === "ready" && !window.showWalkthrough && window.active
+        aside: window.page !== "home"
         onStarred: Links.open("repo")
         onSupported: Links.open("donate")
     }
@@ -1040,10 +1051,11 @@ NativeWindow {
     // Now and then after an update, an ask to come chat on Discord: never
     // while the star prompt or What's new is open, one ask at a time.
     DiscordPrompt {
+        id: discordPrompt
         eligible: !aside && AppController.status === "ready" && !window.showWalkthrough && window.active
             && Preferences.starPromptDone
             && !(whatsNewLoader.item && whatsNewLoader.item.opened)
-        aside: window.chatShown
+        aside: window.page !== "home"
         onJoined: Links.open("discord")
     }
 
@@ -1133,6 +1145,20 @@ NativeWindow {
     ShareToSheet {}
     WifiOfferSheet {}
     WifiShareSheet {}
+
+    // An iPhone's Bluetooth setup and status, from wherever it's asked for.
+    Loader {
+        anchors.fill: parent
+        active: IphoneBluetooth.shown.length > 0 || Boolean(item && item.visible)
+        source: active ? "qrc:/qt/qml/app/nectarlink/qml/components/IphoneBluetoothSheet.qml" : ""
+    }
+
+    // An iPhone that pairs so this PC can wake it: both show a number.
+    Loader {
+        anchors.fill: parent
+        active: IphoneBluetooth.pairing !== "null" || Boolean(item && item.visible)
+        source: active ? "qrc:/qt/qml/app/nectarlink/qml/components/DoorbellPairingSheet.qml" : ""
+    }
 
     // Accessible reorder dialog opened from the sidebar's context menu (#1062).
     OnDemand {

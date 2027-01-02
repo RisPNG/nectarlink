@@ -88,12 +88,17 @@ struct ActiveSession {
     camera: bool,
     /// Another PC uses the screen as a monitor.
     monitor: bool,
+    /// Which of the viewer's mirrorings it is, by its number (`MirrorStart::run`).
+    run: Option<u64>,
     video_ready: bool,
     /// The screen shown, when it isn't the main one (#442): taps land there.
     #[cfg(windows)]
     area: Option<RECT>,
     #[cfg(target_os = "linux")]
     input_portal: Option<Arc<platform::input::RemoteDesktopPortal>>,
+    /// The app's own pointer on the monitor shown, where the portal has no remote control.
+    #[cfg(target_os = "linux")]
+    output_pointer: Option<Arc<platform::input::OutputPointer>>,
     #[cfg(target_os = "linux")]
     wayland: Option<WaylandSelection>,
 }
@@ -411,7 +416,10 @@ pub fn start(peer: DeviceId, mut options: MirrorStart) -> Result<(), String> {
                 && let Some(wayland) =
                     active.wayland.as_mut().filter(|s| !s.closing && s.monitor == options.monitor.is_some())
             {
-                return wayland.replace_with(options);
+                let run = options.run;
+                wayland.replace_with(options)?;
+                active.run = run;
+                return Ok(());
             }
             if opens_dialog {
                 return Err("the system would ask which screen to share".into());
@@ -442,11 +450,14 @@ pub fn start(peer: DeviceId, mut options: MirrorStart) -> Result<(), String> {
             window: options.window.clone(),
             camera: options.camera,
             monitor: options.monitor.is_some(),
+            run: options.run,
             video_ready: false,
             #[cfg(windows)]
             area: None,
             #[cfg(target_os = "linux")]
             input_portal: None,
+            #[cfg(target_os = "linux")]
+            output_pointer: None,
             #[cfg(target_os = "linux")]
             wayland: use_portal.then(|| WaylandSelection {
                 monitor: options.monitor.is_some(),
@@ -526,18 +537,17 @@ pub fn start(peer: DeviceId, mut options: MirrorStart) -> Result<(), String> {
 
 /// Stops PC-to-phone mirroring if `peer` matches the active viewer.
 pub fn stop_for(peer: &DeviceId) {
-    let stopped = {
-        let mut guard = ACTIVE.lock().unwrap_or_else(|e| e.into_inner());
-        if guard.as_ref().is_some_and(|s| &s.peer == peer)
-            && let Some(s) = guard.take()
-        {
-            s.stop.store(true, Ordering::SeqCst);
-            true
-        } else {
-            false
-        }
-    };
-    if stopped {
+    stop_if(peer, |_| true);
+}
+
+/// `peer` stopped what it asked for with number `run`, and before that: the next one, which may
+/// have begun by now, goes on.
+pub fn stop_run(peer: &DeviceId, run: u64) {
+    stop_if(peer, |s| s.run.is_none_or(|own| own <= run));
+}
+
+fn stop_if(peer: &DeviceId, which: impl Fn(&ActiveSession) -> bool) {
+    if take_session(peer, which) {
         release_held_input(*peer);
         let _ = crate::input_share::leave_remote_for(*peer);
         core_host::host().hub.changed(crate::state::Changes::REMOTE);
@@ -642,7 +652,7 @@ pub fn handle_input(peer: &DeviceId, session: u32, input: MirrorInput) {
         return;
     }
     #[cfg(target_os = "linux")]
-    let (input_portal, scoped_pointer);
+    let (input_portal, scoped_pointer, output_pointer);
     {
         let guard = ACTIVE.lock().unwrap_or_else(|e| e.into_inner());
         let refused = input_refusal(guard.as_ref(), peer);
@@ -652,14 +662,25 @@ pub fn handle_input(peer: &DeviceId, session: u32, input: MirrorInput) {
         };
         #[cfg(target_os = "linux")]
         {
-            scoped_pointer = active.wayland.as_ref().is_some_and(|s| s.multiple_sources)
-                && matches!(&input, MirrorInput::Touch { .. } | MirrorInput::Scroll { .. });
+            let points = matches!(&input, MirrorInput::Touch { .. } | MirrorInput::Scroll { .. });
+            scoped_pointer = active.wayland.as_ref().is_some_and(|s| s.multiple_sources) && points;
             input_portal = active.input_portal.clone();
+            output_pointer = active.output_pointer.clone().filter(|_| points);
         }
         // Taps go to the screen this session shows, whatever another
         // session set before it.
         #[cfg(windows)]
         platform::input::set_absolute_area(active.area);
+    }
+    #[cfg(target_os = "linux")]
+    if let Some(pointer) = output_pointer {
+        if !remote_input_allowed(*peer) {
+            dropped(peer, "remote_input_off");
+            return;
+        }
+        let _ = crate::input_share::enter_remote(*peer);
+        pointer.finger(input, || output_still_here(peer, &pointer));
+        return;
     }
     #[cfg(target_os = "linux")]
     if scoped_pointer {
@@ -725,7 +746,8 @@ pub fn handle_input(peer: &DeviceId, session: u32, input: MirrorInput) {
             mirror_keys::NOTIFICATIONS => platform::input::press_key("n", &[KeyMod::Win]),
             _ => {}
         },
-        MirrorInput::Gamepad { .. } => {}
+        // Nor does it offer to take a mouse this way: phones have `remote.*`.
+        MirrorInput::Gamepad { .. } | MirrorInput::Mouse { .. } => {}
     };
     #[cfg(windows)]
     inject();
@@ -736,7 +758,7 @@ pub fn handle_input(peer: &DeviceId, session: u32, input: MirrorInput) {
 /// Another PC's mouse on the screen it sees here (`Platform::mirror_mouse`).
 pub fn handle_mouse(peer: &DeviceId, mouse: nectarlink_core::MirrorMouse) {
     #[cfg(target_os = "linux")]
-    let (input_portal, scoped_pointer);
+    let (input_portal, scoped_pointer, output_pointer);
     {
         let guard = ACTIVE.lock().unwrap_or_else(|e| e.into_inner());
         let refused = input_refusal(guard.as_ref(), peer);
@@ -748,6 +770,7 @@ pub fn handle_mouse(peer: &DeviceId, mouse: nectarlink_core::MirrorMouse) {
         {
             scoped_pointer = active.wayland.as_ref().is_some_and(|s| s.multiple_sources);
             input_portal = active.input_portal.clone();
+            output_pointer = active.output_pointer.clone();
         }
         // On the screen this session shows, as in `handle_input`.
         #[cfg(windows)]
@@ -783,8 +806,10 @@ pub fn handle_mouse(peer: &DeviceId, mouse: nectarlink_core::MirrorMouse) {
     }
     #[cfg(target_os = "linux")]
     {
-        // Several monitors shared: only the portal knows which one this is.
-        if scoped_pointer {
+        if let Some(pointer) = output_pointer {
+            pointer.mouse(mouse, || output_still_here(peer, &pointer));
+        } else if scoped_pointer {
+            // Several monitors shared: only the portal knows which one this is.
             if let Some(portal) = input_portal.as_ref() {
                 portal.screencast_mouse(mouse, || pointer_still_here(peer, portal));
             }
@@ -804,6 +829,16 @@ fn pointer_still_here(peer: &DeviceId, portal: &Arc<platform::input::RemoteDeskt
     remote_input_allowed(*peer)
         && ACTIVE.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|s| {
             s.input_portal.as_ref().is_some_and(|current| Arc::ptr_eq(current, portal))
+                && s.wayland.as_ref().is_some_and(|w| w.pending.is_none())
+        })
+}
+
+/// The same for the monitor that `pointer` is for.
+#[cfg(target_os = "linux")]
+fn output_still_here(peer: &DeviceId, pointer: &Arc<platform::input::OutputPointer>) -> bool {
+    remote_input_allowed(*peer)
+        && ACTIVE.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|s| {
+            s.output_pointer.as_ref().is_some_and(|current| Arc::ptr_eq(current, pointer))
                 && s.wayland.as_ref().is_some_and(|w| w.pending.is_none())
         })
 }
@@ -1311,10 +1346,15 @@ impl<'a> ScreenShare<'a> {
                 });
             let (w, h) = ask_size.or(source.size).unwrap_or((1920, 1080));
             let dims = dimensions_within(w, h, options.max_size, edge);
+            let output_pointer = source.output.and_then(platform::input::OutputPointer::on);
+            if let Some(pointer) = output_pointer.as_ref().filter(|_| remote_input_allowed(peer)) {
+                pointer.get_ready();
+            }
             {
                 let mut active = ACTIVE.lock().unwrap_or_else(|e| e.into_inner());
                 if let Some(active) = active.as_mut().filter(|s| Arc::ptr_eq(&s.stop, stop)) {
                     active.input_portal = portal.input_portal(source);
+                    active.output_pointer = output_pointer;
                 }
             }
             let target = pipewire_target(source, pipewire_source_property("target-object"));
@@ -1377,7 +1417,12 @@ impl<'a> ScreenShare<'a> {
         if portal.is_some() && wayland_replacement_pending(stop) {
             return Ok(None);
         }
-        let sender = match runtime.block_on(node.mirror_open(peer)) {
+        let sender = match runtime.block_on(node.mirror_open_run(
+            peer,
+            nectarlink_core::MIRROR_SCREEN,
+            false,
+            options.run,
+        )) {
             Ok(sender) => sender,
             Err(error) => {
                 tracing::warn!(peer = %peer.short(), %error, "couldn't open PC mirror stream to phone");
@@ -1393,10 +1438,13 @@ impl<'a> ScreenShare<'a> {
         #[cfg(windows)]
         let selected_display = if chosen_window.is_none() && options.watch.is_none() {
             platform::browser::use_physical_pixels();
-            let Some(display) = platform::displays::for_capture(options.display) else {
+            let Some(display) = platform::extra_monitor::for_capture(options.display, stop) else {
                 sender.close();
                 return Err("the selected screen is unavailable");
             };
+            if options.monitor.is_some() {
+                platform::extra_monitor::used(display);
+            }
             Some(display)
         } else {
             None
@@ -1778,10 +1826,12 @@ impl<'a> ScreenShare<'a> {
                         self.dxgi_capture = None;
                         self.dxgi_wait_started = None;
                         self.gpu_nv12 = None;
+                        let _ = crate::remote::show_prompt_on(&self.peer);
                     }
                     Some(platform::secure_desktop::Change::Gone) => {
                         tracing::info!(peer = %self.peer.short(), "the desktop is back; sharing it again");
                         self.told_locked = None;
+                        platform::secure_desktop_service::relay::desktop_is_back();
                         self.tell_viewer(nectarlink_core::MIRROR_NOTICE_PC_DESKTOP_BACK);
                         self.dxgi_capture = None;
                         self.dxgi_retry_after = None;
@@ -1791,7 +1841,10 @@ impl<'a> ScreenShare<'a> {
                     }
                     None => {}
                 }
-                if self.secure_desktop.shown() {
+                // While the phone sees the prompt itself, it needs no notice.
+                // It gets one as soon as that ends with the prompt still up.
+                let sees_prompt = platform::secure_desktop_service::relay::is_active_for(&self.peer);
+                if self.secure_desktop.shown() && !sees_prompt {
                     // Asked at each look: Windows can mark the session
                     // locked a moment after the lock screen shows.
                     let locked = platform::unlock::this_session_locked();
@@ -2144,7 +2197,7 @@ impl<'a> ScreenShare<'a> {
                         session: nectarlink_core::MIRROR_SCREEN,
                         // Which screen, so a phone that swiped on can drop it (#826).
                         #[cfg(windows)]
-                        display: self.selected_display.map(platform::displays::Display::id),
+                        display: self.selected_display.map(platform::extra_monitor::id_of),
                         #[cfg(not(windows))]
                         display: self.wayland_display,
                     });
@@ -2558,6 +2611,10 @@ fn screen_size(area: Option<RECT>) -> (u32, u32) {
 }
 
 fn finish_failed_capture(peer: DeviceId, stop: &Arc<AtomicBool>, error: &dyn std::fmt::Display) {
+    let run = {
+        let active = ACTIVE.lock().unwrap_or_else(|e| e.into_inner());
+        active.as_ref().filter(|s| Arc::ptr_eq(&s.stop, stop)).and_then(|s| s.run)
+    };
     if cleanup_session(stop) && !stop.load(Ordering::Acquire) {
         tracing::warn!(peer = %peer.short(), error = %format_args!("{error:#}"), "PC screen capture failed");
         if let Some(node) = core_host::node() {
@@ -2565,10 +2622,11 @@ fn finish_failed_capture(peer: DeviceId, stop: &Arc<AtomicBool>, error: &dyn std
                 // A retry can take over while resources from the old attempt close.
                 if active_peer() != Some(peer) {
                     let _ = node
-                        .mirror_notice(
+                        .mirror_notice_run(
                             peer,
                             nectarlink_core::MIRROR_SCREEN,
                             nectarlink_core::MIRROR_NOTICE_PC_CAPTURE_FAILED,
+                            run,
                         )
                         .await;
                 }
@@ -2587,8 +2645,8 @@ pub(crate) fn sends_sound(options: &MirrorStart) -> bool {
 /// The PC's sound going to a phone that watches one of its players, or
 /// views the screen with Sound on phone (as Phone speaker sends it), for
 /// as long as this lives; then as before. The PC's speakers go quiet
-/// meanwhile if the user wants (#1082): on Windows the sound to the phone
-/// mutes them, as for Phone speaker (`pc_audio_stream`); on Linux, this.
+/// meanwhile if the user wants (#1082), as for Phone speaker
+/// (`pc_audio_stream`).
 /// A restart starts a new one before the old one ends, so only the newest ends it.
 struct SoundToPhone {
     generation: u64,
@@ -2602,8 +2660,6 @@ impl SoundToPhone {
     fn start(peer: DeviceId) -> SoundToPhone {
         let mut newest = NEWEST.lock().unwrap_or_else(|e| e.into_inner());
         *newest += 1;
-        #[cfg(target_os = "linux")]
-        crate::pc_mute::hold();
         crate::pc_audio_stream::set_viewer(Some(peer));
         SoundToPhone { generation: *newest }
     }
@@ -2616,9 +2672,6 @@ impl Drop for SoundToPhone {
             return;
         }
         crate::pc_audio_stream::set_viewer(None);
-        // Unmuted only if this muted them.
-        #[cfg(target_os = "linux")]
-        crate::pc_mute::release();
     }
 }
 

@@ -32,7 +32,59 @@ const MAX_CANCELLED_TRANSFERS: usize = 4096;
 /// be told about come on top.
 pub(crate) const MAX_CANCELLED_PER_PEER: usize = 1024;
 
+/// Whether a row of `send_queue` is a paused send ([`Store::pause_send`]).
+pub(super) const IS_PAUSED: &str =
+    "EXISTS (SELECT 1 FROM meta WHERE meta.key = 'paused_send:' || send_queue.id)";
+
 impl Store {
+    /// Keeps that the queued send `id` of files is paused, or isn't any more. In `meta`, which
+    /// older versions leave alone: a column of its own would keep them from opening the
+    /// database. Whether that changed anything.
+    pub(crate) fn pause_send(&self, id: &str, on: bool) -> Result<bool> {
+        self.with(|c| {
+            let changed = if on {
+                c.execute(
+                    &format!(
+                        "INSERT OR IGNORE INTO meta (key, value)
+                         SELECT 'paused_send:' || id, '1' FROM send_queue
+                         WHERE id = ?1 AND status IN ('waiting', 'sending') AND {}",
+                        QueueLane::Files.kind_sql()
+                    ),
+                    [id],
+                )?
+            } else {
+                c.execute("DELETE FROM meta WHERE key = 'paused_send:' || ?1", [id])?
+            };
+            Ok(changed > 0)
+        })
+    }
+
+    pub(crate) fn is_send_paused(&self, id: &str) -> Result<bool> {
+        self.with(|c| {
+            c.query_row(
+                &format!("SELECT EXISTS (SELECT 1 FROM send_queue WHERE id = ?1 AND {IS_PAUSED})"),
+                [id],
+                |r| r.get(0),
+            )
+        })
+    }
+
+    /// The sends that were paused when the app ended. Forgets the pauses of those that are over.
+    pub(crate) fn paused_sends(&self) -> Result<Vec<String>> {
+        self.with(|c| {
+            c.execute(
+                "DELETE FROM meta WHERE key GLOB 'paused_send:*'
+                 AND substr(key, length('paused_send:') + 1) NOT IN (SELECT id FROM send_queue)",
+                [],
+            )?;
+            let mut stmt = c.prepare(&format!(
+                "SELECT id FROM send_queue WHERE status IN ('waiting', 'sending') AND {IS_PAUSED} ORDER BY seq ASC"
+            ))?;
+            let ids = stmt.query_map([], |r| r.get::<_, String>(0))?;
+            ids.collect()
+        })
+    }
+
     /// Seals queued content with `protector` from now on, and seals what
     /// earlier versions left in the queue unsealed. Call once, at startup.
     pub fn seal_queue_with(&self, protector: Arc<dyn crate::identity::KeyProtector>) -> Result<usize> {
@@ -457,7 +509,7 @@ impl Store {
                 ));
             }
         }
-        let ttl_ms = kind.ttl_ms();
+        let ttl_ms = kind.ttl_ms_for(self.peer(peer)?.is_some_and(|p| crate::node::peer_sleeps(&p)));
         let expires_at = custom_expires_at.unwrap_or_else(|| now_ms.saturating_add(ttl_ms));
         let (title, detail) = payload.title_and_detail();
         let (bytes_total, files_total) = payload.totals(payload_blob);
@@ -687,46 +739,59 @@ impl Store {
 
     /// Marks any `'waiting'` queue items whose `expires_at <= now_ms` as `'expired'`
     /// with the appropriate per-type expiry message and deletes any staged files.
-    /// Returns how many items expired.
-    pub fn expire_stale_queue_items(&self, now_ms: i64) -> Result<usize> {
+    /// Returns them as they were; one that can't be read is left out.
+    pub(crate) fn expire_queue_items(&self, now_ms: i64) -> Result<Vec<ExpiredItem>> {
         // Staged files stay, as for a failed item, so Retry still has them;
         // clearing finished items removes them.
-        let expired: Vec<String> = self.with(|c| {
-            let mut stmt = c.prepare_cached(
-                "SELECT id, kind FROM send_queue WHERE status = 'waiting' AND expires_at > 0 AND expires_at <= ?1",
-            )?;
-            let stale: Vec<(String, String)> = stmt
-                .query_map([now_ms], |r| Ok((r.get(0)?, r.get(1)?)))?
-                .collect::<rusqlite::Result<Vec<_>>>()?;
+        self.with(|c| {
+            let stale: Vec<RawQueueRow> = {
+                let mut stmt = c.prepare_cached(&format!(
+                    "{SELECT_SEND_QUEUE}
+                     WHERE status = 'waiting' AND expires_at > 0 AND expires_at <= ?1 ORDER BY seq ASC"
+                ))?;
+                stmt.query_map([now_ms], raw_queue_row)?.collect::<rusqlite::Result<Vec<_>>>()?
+            };
             if stale.is_empty() {
                 return Ok(Vec::new());
             }
             let tx = c.unchecked_transaction()?;
             let mut out = Vec::with_capacity(stale.len());
-            for (id, kind_str) in stale {
-                let kind = QueueKind::from_str_opt(&kind_str).unwrap_or(QueueKind::Files);
+            for mut raw in stale {
+                let kind = QueueKind::from_str_opt(raw.kind()).unwrap_or(QueueKind::Files);
+                let sleeps = peer_sleeps_conn(&tx, raw.peer())?;
+                let read = decode_queue_row(&tx, &self.queue_seal, &mut raw, false);
+                let link = match &read {
+                    Some((_, QueuePayload::Link { url, .. }, ..)) => Some(url.clone()),
+                    _ => None,
+                };
+                let item = read.map(|(item, ..)| item).or_else(|| plain_queue_item(&tx, &raw));
                 // Nothing keeps a clip or link past its deadline, not even for Retry.
-                if kind.is_sealed() {
-                    if tx.execute("DELETE FROM send_queue WHERE id = ?1", [&id])? > 0 {
-                        out.push(id);
-                    }
-                    continue;
-                }
-                let msg = kind.expired().to_string();
-                let updated = tx.execute(
-                    "UPDATE send_queue
-                     SET status = 'expired', next_retry_ms = 0, error_msg = ?2
-                     WHERE id = ?1 AND status = 'waiting'",
-                    params![id, msg],
-                )?;
-                if updated > 0 {
-                    out.push(id);
+                let gone = if kind.is_sealed() {
+                    tx.execute("DELETE FROM send_queue WHERE id = ?1", [raw.id()])?
+                } else {
+                    tx.execute(
+                        "UPDATE send_queue
+                         SET status = 'expired', next_retry_ms = 0, error_msg = ?2
+                         WHERE id = ?1 AND status = 'waiting'",
+                        params![raw.id(), kind.expired_for(sleeps).to_string()],
+                    )?
+                };
+                if gone > 0
+                    && let Some(mut item) = item
+                {
+                    item.status = QueueStatus::Expired { why: kind.expired_for(sleeps) };
+                    out.push(ExpiredItem { item, link, sleeps });
                 }
             }
             tx.commit()?;
             Ok(out)
-        })?;
-        Ok(expired.len())
+        })
+    }
+
+    /// [`Self::expire_queue_items`], returning how many expired.
+    #[cfg(test)]
+    pub fn expire_stale_queue_items(&self, now_ms: i64) -> Result<usize> {
+        Ok(self.expire_queue_items(now_ms)?.len())
     }
 
     /// Reapplies `policy` to waiting clipboard items in `send_queue` (#1300):
@@ -799,14 +864,14 @@ impl Store {
     }
 
     /// Whether files wait or are on their way to `peer`; with `before`, only those
-    /// that go before that item.
+    /// that go before that item. Paused ones hold up no other, so they don't count.
     pub(crate) fn has_active_files_for_peer(&self, peer: &DeviceId, before: Option<&str>) -> Result<bool> {
         let peer_str = peer.to_string();
         self.with(|c| {
             c.query_row(
                 &format!(
                     "SELECT EXISTS (SELECT 1 FROM send_queue WHERE peer_id = ?1 AND status IN ('waiting', 'sending') AND {}
-                     AND (?2 IS NULL OR seq < (SELECT seq FROM send_queue WHERE id = ?2)))",
+                     AND NOT {IS_PAUSED} AND (?2 IS NULL OR seq < (SELECT seq FROM send_queue WHERE id = ?2)))",
                     QueueLane::Files.kind_sql()
                 ),
                 params![&peer_str, before],
@@ -855,22 +920,25 @@ impl Store {
         peer: &DeviceId,
         lane: QueueLane,
         now_ms: i64,
+        aside: &std::collections::HashSet<String>,
     ) -> Result<Option<QueueHead>> {
         let peer_str = peer.to_string();
         self.with(|c| {
-            let raw = c
-                .query_row(
-                    &format!(
-                        "{SELECT_SEND_QUEUE_WITH_BLOB}
-                         WHERE peer_id = ?1 AND status = 'waiting' AND {}
-                           AND NOT (error_msg IS ?2 AND next_retry_ms > ?3)
-                         ORDER BY seq ASC LIMIT 1",
-                        lane.kind_sql()
-                    ),
-                    params![peer_str, UNREADABLE, now_ms],
-                    raw_queue_row_with_blob,
-                )
-                .optional()?;
+            let mut stmt = c.prepare_cached(&format!(
+                "{SELECT_SEND_QUEUE_WITH_BLOB}
+                 WHERE peer_id = ?1 AND status = 'waiting' AND {}
+                   AND NOT (error_msg IS ?2 AND next_retry_ms > ?3)
+                 ORDER BY seq ASC",
+                lane.kind_sql()
+            ))?;
+            let mut rows = stmt.query(params![peer_str, UNREADABLE, now_ms])?;
+            let mut raw = None;
+            while let Some(row) = rows.next()? {
+                if !aside.contains(&row.get::<_, String>("id")?) {
+                    raw = Some(raw_queue_row_with_blob(row)?);
+                    break;
+                }
+            }
             Ok(raw.map(|raw| raw.into_head(c, &self.queue_seal)))
         })
     }
@@ -913,19 +981,24 @@ impl Store {
 
     /// Each device and lane with an item waiting, unless it's only one that can't be
     /// read and isn't due yet.
-    pub(crate) fn lanes_with_waiting_items(&self, now_ms: i64) -> Result<Vec<(DeviceId, QueueLane)>> {
+    /// Those `aside` don't count: they're paused, and their own worker has them.
+    pub(crate) fn lanes_with_waiting_items(
+        &self,
+        now_ms: i64,
+        aside: &std::collections::HashSet<String>,
+    ) -> Result<Vec<(DeviceId, QueueLane)>> {
         self.with(|c| {
             let mut stmt = c.prepare_cached(
-                "SELECT DISTINCT peer_id, kind FROM send_queue
+                "SELECT peer_id, kind, id FROM send_queue
                  WHERE status = 'waiting' AND NOT (error_msg IS ?1 AND next_retry_ms > ?2)",
             )?;
             let rows = stmt
                 .query_map(params![UNREADABLE, now_ms], |r| {
-                    Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+                    Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?))
                 })?
                 .collect::<rusqlite::Result<Vec<_>>>()?;
             let mut lanes = Vec::new();
-            for (peer, kind) in rows {
+            for (peer, kind, _) in rows.into_iter().filter(|(_, _, id)| !aside.contains(id)) {
                 let (Ok(peer), Some(kind)) = (peer.parse::<DeviceId>(), QueueKind::from_str_opt(&kind))
                 else {
                     continue;
@@ -948,6 +1021,7 @@ impl Store {
         &self,
         online_peers: &[DeviceId],
         busy_lanes: &std::collections::HashSet<(DeviceId, QueueLane)>,
+        aside: &std::collections::HashSet<String>,
     ) -> Result<Option<i64>> {
         self.with(|c| {
             let min_expire: Option<i64> = c
@@ -962,15 +1036,19 @@ impl Store {
                 None
             } else {
                 let mut stmt = c.prepare_cached(
-                    "SELECT peer_id, kind, next_retry_ms FROM send_queue
+                    "SELECT peer_id, kind, next_retry_ms, id FROM send_queue
                      WHERE status = 'waiting' AND next_retry_ms > 0",
                 )?;
                 let rows = stmt.query_map([], |r| {
-                    Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?))
+                    let (peer, kind) = (r.get::<_, String>(0)?, r.get::<_, String>(1)?);
+                    Ok((peer, kind, r.get::<_, i64>(2)?, r.get::<_, String>(3)?))
                 })?;
                 let mut best: Option<i64> = None;
                 for row in rows {
-                    let (peer_str, kind, retry_ms) = row?;
+                    let (peer_str, kind, retry_ms, id) = row?;
+                    if aside.contains(&id) {
+                        continue;
+                    }
                     let Ok(peer) = peer_str.parse::<DeviceId>() else { continue };
                     if !online_peers.contains(&peer) {
                         continue;
@@ -998,11 +1076,13 @@ impl Store {
     /// ([`Self::drop_queued_file`]), so what's about to go isn't what's wanted any more.
     ///
     /// That it began is a byte in `payload_blob`, which no file kind uses otherwise: a
-    /// column of its own would keep older versions from opening the database.
+    /// column of its own would keep older versions from opening the database. After it comes
+    /// how often it began anew ([`Self::note_changed_files`]).
     pub(crate) fn mark_files_sending(&self, id: &str, files: usize) -> Result<bool> {
         self.with(|c| {
             c.execute(
-                "UPDATE send_queue SET status = 'sending', error_msg = NULL, payload_blob = x'01'
+                "UPDATE send_queue SET status = 'sending', error_msg = NULL,
+                     payload_blob = COALESCE(payload_blob, x'01')
                  WHERE id = ?1 AND status IN ('waiting', 'sending') AND files_total = ?2",
                 params![id, i64::try_from(files).unwrap_or(i64::MAX)],
             )
@@ -1085,32 +1165,46 @@ impl Store {
     }
 
     /// Files of a waiting send changed since they were queued: `payload` has them as they
-    /// are now. With `fresh_id` it goes on under that ID, as one that hasn't begun: the
-    /// other device may hold a part of the old files under the one it had. `false` when
-    /// it isn't waiting any more, or has another number of files by now.
-    pub(crate) fn note_changed_files(
-        &self,
-        id: &str,
-        payload: &QueuePayload,
-        fresh_id: Option<&str>,
-    ) -> Result<bool> {
+    /// are now. With `anew` it had begun, and does so once more: the other device may hold a
+    /// part of the old files, so it hears another ID from now on ([`Self::begun_anew`]).
+    /// `false` when it isn't waiting any more, or has another number of files by now.
+    pub(crate) fn note_changed_files(&self, id: &str, payload: &QueuePayload, anew: bool) -> Result<bool> {
         let json = serde_json::to_string(payload).map_err(|e| Error::Internal(e.to_string()))?;
         let (bytes_total, files_total) = payload.totals(None);
+        let begun = if anew { Some(vec![1, self.begun_anew(id)?.saturating_add(1)]) } else { None };
         self.with(|c| {
             c.execute(
                 "UPDATE send_queue
-                 SET id = COALESCE(?5, id), payload_json = ?2, bytes_total = ?3, bytes_done = 0,
-                     files_done = 0, payload_blob = CASE WHEN ?5 IS NULL THEN payload_blob END
+                 SET payload_json = ?2, bytes_total = ?3, bytes_done = 0,
+                     files_done = 0, payload_blob = COALESCE(?5, payload_blob)
                  WHERE id = ?1 AND files_total = ?4 AND status IN ('waiting', 'sending')",
                 params![
                     id,
                     json,
                     i64::try_from(bytes_total).unwrap_or(i64::MAX),
                     i64::from(files_total),
-                    fresh_id
+                    begun
                 ],
             )
             .map(|n| n > 0)
+        })
+    }
+
+    /// How often the send `id` of files began anew, as they had changed.
+    pub(crate) fn begun_anew(&self, id: &str) -> Result<u8> {
+        self.with(|c| {
+            let begun: Option<Option<Vec<u8>>> = c
+                .query_row(
+                    // Of the other kinds it's what they send.
+                    &format!(
+                        "SELECT payload_blob FROM send_queue WHERE id = ?1 AND {}",
+                        QueueLane::Files.kind_sql()
+                    ),
+                    [id],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            Ok(begun.flatten().and_then(|begun| begun.get(1).copied()).unwrap_or(0))
         })
     }
 
@@ -1239,7 +1333,7 @@ impl Store {
                 ));
             }
         }
-        let expires_at = now_ms.saturating_add(kind.ttl_ms());
+        let expires_at = now_ms.saturating_add(kind.ttl_ms_for(peer_sleeps_conn(&tx, &peer_str)?));
         let updated = tx.execute(
             "UPDATE send_queue
              SET status = 'waiting', attempts = 0, next_retry_ms = 0,
@@ -1247,6 +1341,7 @@ impl Store {
              WHERE id = ?1",
             params![id, expires_at],
         )?;
+        tx.execute("DELETE FROM meta WHERE key = 'paused_send:' || ?1", [id])?;
         tx.commit()?;
         Ok(updated > 0)
     }
@@ -1330,7 +1425,7 @@ impl Store {
                     continue;
                 }
             }
-            let expires_at = now_ms.saturating_add(kind.ttl_ms());
+            let expires_at = now_ms.saturating_add(kind.ttl_ms_for(peer_sleeps_conn(&tx, &peer_str)?));
             let updated = tx.execute(
                 "UPDATE send_queue
                  SET status = 'waiting', attempts = 0, next_retry_ms = 0,
@@ -1338,6 +1433,7 @@ impl Store {
                  WHERE id = ?1",
                 params![id, expires_at],
             )?;
+            tx.execute("DELETE FROM meta WHERE key = 'paused_send:' || ?1", [&id])?;
             count = count.saturating_add(u32::try_from(updated).unwrap_or(0));
         }
         tx.commit()?;

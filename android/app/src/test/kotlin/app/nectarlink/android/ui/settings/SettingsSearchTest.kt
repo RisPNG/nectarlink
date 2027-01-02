@@ -6,6 +6,7 @@ import app.nectarlink.android.BuildConfig
 import app.nectarlink.android.notifications.PermissionAsks
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -76,6 +77,7 @@ class SettingsSearchTest {
         // A device's name finds what that device may do.
         val studio = search("studio")
         assertTrue(studio.any { it.row == SettingRow.DEV_MIC })
+        assertTrue(search("bluetooth only").any { it.row == SettingRow.DEV_BLUETOOTH_ONLY })
         assertTrue(studio.none { it.row == SettingRow.DEV_CONTROL })
         assertTrue(search("pixel tablet").any { it.row == SettingRow.DEV_CONTROL })
     }
@@ -105,6 +107,12 @@ class SettingsSearchTest {
             "elevated" to SettingRow.DEV_MANAGE_APPS,
             "elevated" to SettingRow.DEV_AUTO_START,
             "assist" to SettingRow.HIDE_KEYBOARD,
+            "notification" to SettingRow.PERM_OVERLAY,
+            "mouse wheel" to SettingRow.WHEEL_FINGER,
+            "touchpad" to SettingRow.WHEEL_FINGER,
+            "speaker" to SettingRow.PAUSE_ON_PC_SOUND_STOP,
+            "wi-fi" to SettingRow.USB_ONLY,
+            "mobile data" to SettingRow.USB_ONLY,
         )
         for ((word, row) in words) assertTrue("$word finds ${row.key}", search(word).any { it.row == row })
     }
@@ -122,6 +130,27 @@ class SettingsSearchTest {
             SettingsLink(SettingsPage.Device("studio"), SettingRow.DEV_USE_MESSAGES.key),
             settingsLinkFor(PermissionAsks.targetFor(ask)!!, PermissionAsks.rowFor(ask), "studio"),
         )
+    }
+
+    /** The PC's Files page asks for `storage`, whose switch is far down the page. */
+    @Test
+    fun aPcsAskForAnotherSwitchLandsOnItToo() {
+        val rows = rowsOn(SettingsPage.Device(STUDIO.id), GITHUB)
+        val asks = mapOf(
+            "storage" to SettingRow.DEV_STORAGE,
+            "mic" to SettingRow.DEV_MIC,
+            "wifi_share" to SettingRow.DEV_WIFI,
+            "clipboard_receive" to SettingRow.DEV_CLIP_ACCEPT,
+            "links" to SettingRow.DEV_LINKS,
+            "backup" to SettingRow.DEV_BACKUP,
+            "contacts_backup" to SettingRow.DEV_BACKUP_CONTACTS,
+            "unlock" to SettingRow.DEV_UNLOCK,
+        )
+        for ((toggle, row) in asks) {
+            assertEquals(row.key, PermissionAsks.rowFor("allow:$toggle"))
+            assertTrue(toggle, row in rows)
+        }
+        assertNull(PermissionAsks.rowFor("allow:something_new"))
     }
 
     @Test

@@ -19,6 +19,9 @@ pub fn serve() {
         return;
     }
     UNUSED.store(false, Ordering::SeqCst);
+    if let Err(e) = unlock_users::set_mine(true) {
+        tracing::info!(error = %e, "couldn't note that this account unlocks with a phone");
+    }
     let started = std::thread::Builder::new().name("unlock-pipe".into()).spawn(|| {
         let ended = run_pipe();
         SERVING.store(false, Ordering::SeqCst);
@@ -296,7 +299,15 @@ fn answer(user: &str, requested: Option<DeviceId>) -> (wire::Status, Vec<u8>) {
     }
     for phone in phones {
         let asked = crate::core_host::host().runtime.block_on(async {
-            tokio::time::timeout(std::time::Duration::from_secs(35), node.unlock_password(phone, user)).await
+            tokio::time::timeout(std::time::Duration::from_secs(35), async {
+                // An iPhone whose app is closed is called over Bluetooth first.
+                // It needs its owner and an open app, so only a session counts.
+                if node.session_epoch(&phone).is_none() && node.doorbell_is_set(&phone) {
+                    crate::doorbell::call_for_unlock(&node, phone).await;
+                }
+                node.unlock_password(phone, user).await
+            })
+            .await
         });
         match asked {
             Ok(Ok(password)) => return (wire::Status::Ok, password.expose().to_vec()),

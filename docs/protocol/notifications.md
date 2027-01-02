@@ -46,6 +46,7 @@ Notification = {
   silent:   bool,        // Arrived without sound or pop-up on the phone; don't alert either
   sounded:  bool,        // The sender detected sound for this post; absent means false
   ongoing:  bool,        // The phone won't dismiss it (ongoing or no-clear); absent means false
+  lock_screen: text?,    // What the phone's lock screen shows of it: "private" without title and text, "secret" nothing; absent means all of it
   icon:     bytes?,      // The app's icon, PNG, at most 64 KiB (see §2.1)
   image:        bytes?,          // The picture it shows (a photo in a message, a big picture), JPEG, at most 160 KiB
   live:         Live?,           // Ongoing progress, timer, or Android 16 Live Update metadata (see §2.2)
@@ -63,6 +64,12 @@ Text fields are plain text. Senders **MUST** truncate `title` and `sub` to 256
 characters, `text` to 4,096 and action titles to 64; receivers **MUST**
 enforce the same limits. A notification with neither `title` nor `text` is
 not sent.
+
+`lock_screen` is for places that anyone passing the PC can see, such as a
+desktop widget: they leave out what the phone's lock screen would. The feed
+and pop-ups don't use it. A receiver reads a value it doesn't know as
+`"secret"`. It's what counted when the notification was sent: a change of the
+phone's settings shows with its next post or snapshot.
 
 `image` is sent with every post of a notification that shows a picture,
 scaled so its longest side is at most 512 pixels, except in a
@@ -173,7 +180,9 @@ t = "notify.removed"    b = { key: text }
   The PC **MUST NOT** alert for snapshot items.
 - **`notify.posted`** adds a notification, or replaces the one with the same
   `key` (an update, such as a new message in the same conversation). The PC
-  alerts unless `silent` is set.
+  alerts unless `silent` is set or the conversation's last message is
+  `self_sent`: that's the user's own, added by the messaging app. A phone sets
+  `silent` for those too.
 - **`notify.posted.same_pictures`** is a `notify.posted` whose `image`,
   conversation `avatar` and message `avatar`s are left out because they're
   the same, message for message, as in the last `notify.posted` or

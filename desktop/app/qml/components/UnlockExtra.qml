@@ -33,6 +33,10 @@ Column {
     readonly property string unavailableText: {
         switch (unavailable) {
         case "phone":
+            if (block !== null && block.iphone)
+                return block.text
+            if (Iphone.is(deviceId))
+                return qsTranslate("SettingsPage", "%1 can't unlock this PC: turn on Face ID or Touch ID on it first.").arg(deviceName)
             return qsTranslate("SettingsPage", "%1 can't unlock this PC: it needs Android 11 or later and a fingerprint that Android counts as strong, set up on the phone.").arg(deviceName)
         case "linux_setup":
             return qsTranslate("SettingsPage", "%1 can't unlock this PC yet: the screen-lock part isn't set up here. The Linux phone unlock guide has the steps.").arg(deviceName)
@@ -70,7 +74,9 @@ Column {
         reason: !deviceCard.blocked ? ""
             : deviceCard.logic.wasAsked(deviceCard.deviceId, deviceCard.block.ask) ? qsTranslate("SettingsPage", "Sent. Finish on %1.").arg(deviceCard.deviceName)
             : deviceCard.block.text
-        description: needsProgramFiles ? qsTranslate("SettingsPage", "Needs NectarLink in Program Files, its default folder. Reinstall it there; your settings and pairings stay.")
+        description: needsProgramFiles && Updater.onlyMe
+                                       ? qsTranslate("SettingsPage", "Needs NectarLink installed for everyone on this PC. Your settings and pairings stay.")
+                                       : needsProgramFiles ? qsTranslate("SettingsPage", "Needs NectarLink in Program Files, its default folder. Reinstall it there; your settings and pairings stay.")
                                        : deviceCard.unlockDescription
         Row {
             spacing: 8
@@ -84,6 +90,16 @@ Column {
                 size: "sm"
                 text: deviceCard.logic ? deviceCard.logic.askLabel(deviceCard.role) : ""
                 onClicked: deviceCard.logic.ask(deviceCard.deviceId, what)
+            }
+            Button {
+                objectName: "unlockForEveryone"
+                visible: unlockRow.needsProgramFiles && Updater.onlyMe
+                anchors.verticalCenter: parent.verticalCenter
+                variant: "tonal"
+                size: "sm"
+                enabled: !Updater.updateBusy
+                text: qsTranslate("SettingsPage", "Install for everyone…")
+                onClicked: Updater.installForEveryone()
             }
             Toggle {
                 id: unlockToggle

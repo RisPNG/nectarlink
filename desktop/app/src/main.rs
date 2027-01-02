@@ -33,7 +33,7 @@ mod call_audio_test;
 mod call_output;
 mod call_volume;
 mod calls;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 pub(crate) use nectarlink_desktop_logic::camera_demand;
 mod camera_window;
 mod chat;
@@ -42,6 +42,7 @@ mod clipboard;
 mod command_palette;
 mod contacts_backup;
 mod continuity_camera;
+mod conversation_marks;
 mod core_host;
 mod core_stop;
 mod crash_events;
@@ -55,10 +56,8 @@ mod device_gone;
 mod disconnect_alerts;
 mod discord_presence;
 mod doctor;
-#[cfg(not(target_os = "macos"))]
-mod download_tries;
+mod doorbell;
 mod drag_files;
-mod feed;
 mod folder_sync;
 pub(crate) use nectarlink_desktop_logic::fonts;
 mod gamepad;
@@ -73,6 +72,10 @@ mod hotspot;
 mod i18n;
 pub(crate) use nectarlink_desktop_logic::icons;
 mod input_share;
+mod iphone_bridge;
+mod iphone_calls;
+mod iphone_texts;
+mod island_status;
 mod keymap;
 mod last_private;
 mod launch;
@@ -104,7 +107,9 @@ pub(crate) use nectarlink_desktop_logic::new_settings;
 mod notification_store;
 mod notifications;
 mod obs;
+mod open_steps;
 mod otp;
+mod own_popups;
 pub(crate) use nectarlink_desktop_logic::palette;
 mod paste;
 mod pc_audio_stream;
@@ -138,6 +143,10 @@ mod pointer_out {
     }
 
     pub(crate) fn bring_back() {}
+
+    pub(crate) fn is_on(_: nectarlink_core::DeviceId) -> bool {
+        false
+    }
 }
 // The arithmetic builds and is tested everywhere; Linux has no hooks for it yet.
 #[cfg_attr(target_os = "linux", allow(dead_code))]
@@ -160,13 +169,13 @@ pub(crate) use nectarlink_desktop_logic::section_status;
 mod screen_icon;
 mod screen_on;
 mod second_phone;
-mod second_place;
 mod send_to;
 mod session_end;
 mod settings;
 mod settings_index;
 mod setup;
 mod sharing_sign;
+mod sleepers;
 mod speakers;
 mod startup;
 mod state;
@@ -176,13 +185,15 @@ mod stored_data;
 pub(crate) use nectarlink_desktop_logic::switch_worker;
 mod texts_backup;
 mod transfers;
+mod trial;
 // The macOS menu bar item doesn't use it (yet).
 #[cfg_attr(target_os = "macos", allow(dead_code))]
 mod tray_clicks;
+mod unsent_replies;
 mod update_relay;
 mod updater;
 mod video_player;
-pub(crate) use nectarlink_desktop_logic::version;
+pub(crate) use nectarlink_update::version;
 #[cfg(any(windows, test))]
 mod volume_keys;
 mod web_share;
@@ -244,10 +255,8 @@ fn run_setup_window(mode: setup::Mode) -> ExitCode {
         match setup::hand_over_removal(installed) {
             Ok(true) => return ExitCode::SUCCESS,
             Ok(false) => {}
-            Err(e) => {
-                eprintln!("nectarlink: {e}");
-                return ExitCode::FAILURE;
-            }
+            // The window says so, and can try again.
+            Err(e) => bridge::setup::not_handed_over(e),
         }
     }
     bridge::setup::set_mode(mode);
@@ -261,7 +270,8 @@ fn run_setup_window(mode: setup::Mode) -> ExitCode {
         app.as_mut().set_application_version(&QString::from(crate::version::CURRENT));
     }
     // Before any QML loads, so every string is right on the first pass.
-    let language = i18n::install("", "");
+    let (chosen, direction) = setup::chosen_language();
+    let language = i18n::install(&chosen, &direction);
     i18n::apply_text_rendering("auto", &language, "");
     bridge::native::ffi::load_bundled_fonts();
     for (size, rgba) in app_icons() {
@@ -299,6 +309,7 @@ pub extern "C" fn nectarlink_note_first_frame() {
         // Printed as `[PERF] cold_start_first_frame_ms=<ms>`.
         tracing::info!(cold_start_first_frame_ms = started.elapsed().as_millis(), "[PERF]");
     }
+    updater::is_on_screen();
 }
 
 /// When the main window was last asked for, and whether that was the start
@@ -311,6 +322,7 @@ pub(crate) fn note_main_asked() {
     let first = !OPENED.swap(true, Ordering::Relaxed) && !STARTED_MINIMIZED.load(Ordering::Relaxed);
     let asked = MAIN_STARTED.get().filter(|_| first).copied().unwrap_or_else(std::time::Instant::now);
     *MAIN_ASKED.lock().unwrap_or_else(|e| e.into_inner()) = Some((asked, first));
+    open_steps::main_window_asked(first);
 }
 
 /// How long ago the main window was asked for, in ms (`cpp/native_window.cpp`).
@@ -326,6 +338,8 @@ pub extern "C" fn nectarlink_main_open_ms() -> i64 {
 /// and still, which is left out when it never was. `main_open_bare_ms` is how
 /// long it was on screen with nothing in it. `forced`: something other than its
 /// first frame put it on screen. Once an opening, in debug and release builds.
+/// A cold one counts from the start of the app. One that took long says in
+/// `parts` which steps took it, in ms, and how many fonts are installed.
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
 pub extern "C" fn nectarlink_note_main_open(
@@ -337,6 +351,7 @@ pub extern "C" fn nectarlink_note_main_open(
     forced: bool,
 ) {
     let cold = MAIN_ASKED.lock().unwrap_or_else(|e| e.into_inner()).is_some_and(|(_, cold)| cold);
+    let parts = open_steps::of_long_opening(built_ms.max(shown_ms).max(frame_ms).max(visible_ms));
     tracing::info!(
         main_open_built_ms = built_ms,
         main_open_shown_ms = shown_ms,
@@ -346,6 +361,8 @@ pub extern "C" fn nectarlink_note_main_open(
         main_open_still_ms = (still_ms >= 0).then_some(still_ms),
         cold,
         forced,
+        parts = parts.as_deref(),
+        fonts = parts.as_ref().map(|_| open_steps::fonts()),
         "[PERF]"
     );
 }
@@ -374,6 +391,7 @@ static STARTED_MINIMIZED: AtomicBool = AtomicBool::new(false);
 /// a run, and only on such a start. Logged at info in debug and release
 /// builds, with nothing but the number.
 pub(crate) fn note_tray_ready() {
+    updater::is_on_screen();
     static NOTED: AtomicBool = AtomicBool::new(false);
     if STARTED_MINIMIZED.load(Ordering::Relaxed)
         && !NOTED.swap(true, Ordering::Relaxed)
@@ -410,13 +428,30 @@ fn set_environment_early(data_dir: &Path) {
 
 fn main() -> ExitCode {
     MAIN_STARTED.get_or_init(std::time::Instant::now);
+    let mut at = open_steps::InTurn::begin("starting");
     // First of all, before any other thread: a stack overflow on a thread
     // without thread-local storage must not crash inside std (#1614).
     #[cfg(windows)]
     platform::stack_overflow::install();
     #[cfg(windows)]
+    if let Some(code) = platform::mic_setup::handle_setup() {
+        // Its codes don't fit an `ExitCode`.
+        std::process::exit(code.cast_signed());
+    }
+    #[cfg(windows)]
     if std::env::args_os().skip(1).eq([std::ffi::OsString::from(platform::doctor::FIX_FIREWALL)]) {
         return if platform::doctor::allow_this_copy() { ExitCode::SUCCESS } else { ExitCode::FAILURE };
+    }
+    #[cfg(windows)]
+    if std::env::args_os().skip(1).eq([std::ffi::OsString::from(nectarlink_update::older::APP_ARG)]) {
+        return if setup::ask_older_for_setup() { ExitCode::SUCCESS } else { ExitCode::FAILURE };
+    }
+    #[cfg(windows)]
+    if let [arg, network] = std::env::args_os().skip(1).collect::<Vec<_>>().as_slice()
+        && arg == platform::doctor::SET_PRIVATE
+    {
+        let set = network.to_str().is_some_and(platform::doctor::set_network_private);
+        return if set { ExitCode::SUCCESS } else { ExitCode::FAILURE };
     }
     #[cfg(windows)]
     if let [arg, instance] = std::env::args_os().skip(1).collect::<Vec<_>>().as_slice()
@@ -429,6 +464,9 @@ fn main() -> ExitCode {
     // apartment (#1099).
     #[cfg(windows)]
     platform::keep_mta();
+    #[cfg(windows)]
+    platform::http::name_as(crate::version::CURRENT);
+    nectarlink_update::feed::keep_seq_in(|| core_host::try_data_dir().map(Path::to_path_buf));
     // Before any thread: programs started from here mustn't get this app's Qt.
     #[cfg(target_os = "linux")]
     // SAFETY: nothing above starts a thread on Linux.
@@ -464,6 +502,16 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
     #[cfg(target_os = "linux")]
+    if options.linux_unlock_wait {
+        return match platform::phone_unlock::run_wait() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("nectarlink: phone unlock: {error}");
+                ExitCode::FAILURE
+            }
+        };
+    }
+    #[cfg(target_os = "linux")]
     if let Some(request) = options.linux_unlock_request {
         let request = match request {
             Ok(request) => request,
@@ -493,7 +541,7 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
     if let Some(installer) = options.setup.clone().filter(|p| !p.as_os_str().is_empty()) {
-        return run_setup_window(setup::Mode::Install { installer });
+        return run_setup_window(setup::Mode::Install { installer, everyone: options.setup_everyone });
     }
     if options.remove {
         let installed = options
@@ -506,18 +554,25 @@ fn main() -> ExitCode {
     if options.update_service {
         return updater::run_service();
     }
-    if let Some(channel) = &options.update_elevated {
-        return updater::run_elevated(Some(channel.as_str()), options.open_after);
+    #[cfg(windows)]
+    if options.secure_desktop_broker {
+        return ExitCode::from(platform::secure_desktop_service::run_broker() as u8);
     }
     #[cfg(windows)]
-    if options.set_up_update_choices {
-        return match platform::update_off::set_up() {
-            Ok(()) => ExitCode::SUCCESS,
-            Err(e) => {
-                eprintln!("nectarlink: update choices: {e}");
-                ExitCode::FAILURE
-            }
-        };
+    if options.secure_desktop_helper {
+        return ExitCode::from(platform::secure_desktop_service::run_helper() as u8);
+    }
+    #[cfg(windows)]
+    if let Some((dev, pipe)) = &options.secure_desktop_enroll {
+        return ExitCode::from(platform::secure_desktop_service::run_enroll(dev, pipe) as u8);
+    }
+    #[cfg(windows)]
+    if let Some(dev) = &options.secure_desktop_disable {
+        return ExitCode::from(platform::secure_desktop_service::run_disable(dev) as u8);
+    }
+    #[cfg(windows)]
+    if options.secure_desktop_repair_task {
+        return ExitCode::from(platform::secure_desktop_service::run_repair_task() as u8);
     }
     if options.register_vcam {
         return match platform::vcam::register_hklm() {
@@ -556,9 +611,9 @@ fn main() -> ExitCode {
             }
         };
     }
-    // The check starts the whole app, so never on the user's own data.
-    if options.ui_check && options.data_dir.is_none() {
-        eprintln!("nectarlink: --ui-check needs --data-dir");
+    // The check starts the whole app, so never on the user's own data. Nor the trial, which upgrades it.
+    if (options.ui_check || options.trial) && options.data_dir.is_none() {
+        eprintln!("nectarlink: --ui-check and --trial need --data-dir");
         return ExitCode::FAILURE;
     }
     let data_dir = options.data_dir.clone().unwrap_or_else(default_data_dir);
@@ -578,6 +633,9 @@ fn main() -> ExitCode {
             return ExitCode::SUCCESS;
         }
     }
+    if options.can_use_data {
+        return can_use(&data_dir);
+    }
     if let Err(e) = std::fs::create_dir_all(&data_dir) {
         eprintln!("nectarlink: can't create {}: {e}", data_dir.display());
         return ExitCode::FAILURE;
@@ -592,6 +650,9 @@ fn main() -> ExitCode {
     // A thread Windows refused notes what the app held then (#1222).
     #[cfg(windows)]
     nectarlink_core::diag::crash::set_resource_probe(platform::resources::describe);
+    if options.trial {
+        return trial::run(&data_dir);
+    }
     // Home and the other phone pages only load with a paired phone, and a
     // page that fails to load must fail the check.
     if options.ui_check
@@ -609,6 +670,7 @@ fn main() -> ExitCode {
     if options.uninstall {
         uninstall();
     }
+    at.next("another copy");
     let share_payload =
         options.share.clone().or_else(|| platform::share_target::take_activated_share(&data_dir));
     let request = if options.quit || options.uninstall {
@@ -676,8 +738,15 @@ fn main() -> ExitCode {
         }
     };
 
+    if options.data_dir.is_none() {
+        updater::starting(&data_dir);
+    }
+    at.next("the last run");
     // Only the copy that runs marks the run: a second one would overwrite it.
     note_previous_run(&data_dir.join("diag"));
+    // Notes where the start is stuck, and the window after it, should one be.
+    #[cfg(windows)]
+    platform::window_stuck::start();
     // Before any window: toasts and the taskbar both go by this ID.
     platform::toast::set_process_id();
 
@@ -693,6 +762,7 @@ fn main() -> ExitCode {
     // Windows asks for nothing: it says so, and ends the app soon after.
     #[cfg(windows)]
     platform::session_end::watch();
+    at.next("settings and clean-up");
     // Takes a moment and nothing waits for it: the window icon is only
     // needed once Qt is up.
     let icons = nectarlink_core::threads::spawn("app-icons", app_icons);
@@ -708,6 +778,7 @@ fn main() -> ExitCode {
     // Before the history is read, which drops what's older than that.
     state::set_history_days(startup_settings.notification_history_days);
     settings::set_clear_photo_thumbnails_on_disconnect(startup_settings.clear_photo_thumbnails_on_disconnect);
+    settings::set_iphone_photos_as_jpeg(startup_settings.iphone_photos_as_jpeg);
     if startup_settings.clear_photo_thumbnails_on_disconnect {
         photos::clear_cache_at(&data_dir);
         storage_thumbs::clear_cache_at(&data_dir);
@@ -716,6 +787,7 @@ fn main() -> ExitCode {
     if settings::starts_without(&startup_settings.start_empty, "chats") {
         messages::clear_files_at(&data_dir);
     }
+    messages::clear_chat_pictures_at(&data_dir);
     // Before the core opens what's kept about notifications.
     if settings::starts_without(&startup_settings.start_empty, "notifications") {
         notification_store::start_empty_at(&data_dir);
@@ -739,6 +811,7 @@ fn main() -> ExitCode {
             options.reopened,
         );
     }
+    at.next("core");
     let started = core_stop::start_core(options.reopened.is_some(), options.minimized, || {
         core_host::start(data_dir.clone(), Arc::new(DesktopPlatform))
     });
@@ -755,11 +828,12 @@ fn main() -> ExitCode {
         if options.reopened.is_none() {
             not_started = Some(e.to_string());
         }
-        // It opens all the same, to say so.
+        // It opens all the same, to say so, and its updater goes on.
         if let Err(e) = core_host::start_without_core(data_dir.clone(), e.to_string()) {
             tracing::error!(error = %e, "can't open without the core either");
             return ExitCode::FAILURE;
         }
+        updater::core_cant_start();
     }
     #[cfg(debug_assertions)]
     if let Some(seconds) = options.stop_core_after {
@@ -780,10 +854,16 @@ fn main() -> ExitCode {
     // paired phone needs the beacon, and what it carries.
     core_host::spawn(async {
         if let Some(node) = core_host::wait_for_node().await {
+            updater::core_is_up();
             platform::ble_beacon::start(node.clone());
-            platform::bluetooth_link::start(node);
+            platform::bluetooth_link::start(node.clone());
+            iphone_bridge::start(&node, &core_host::host().data_dir);
+            iphone_texts::start(&node, &core_host::host().data_dir);
+            iphone_calls::start(&core_host::host().data_dir);
+            doorbell::start(&node);
         }
     });
+    at.next("notifications and services");
     notification_store::load(&data_dir);
     // Once the rules are loaded: the apps hidden here stay on the phones (#701).
     // Until then the core sends phones nothing, so they keep what they were told last.
@@ -803,11 +883,13 @@ fn main() -> ExitCode {
     platform::media_sessions::start(media::local_changed);
     deck::init(&data_dir);
     let settings = settings::saved(&data_dir);
+    at.next("sound");
     // Speakers muted for a phone (#1082) or lowered for a call (#1090) when
     // NectarLink last stopped go back as they were.
     speakers::recover();
     pc_mute::set_wanted(settings.mute_while_watched);
     pc_audio_stream::set_boost(settings.boost_phone_speaker);
+    at.next("features");
     settings.apply_runtime();
     clipboard::set_auto_send(settings.auto_clipboard);
     clipboard::set_history_enabled(settings.clipboard_history);
@@ -832,12 +914,15 @@ fn main() -> ExitCode {
     send_to::set_enabled(settings.send_to_menu);
     battery::set_enabled(settings.battery_alerts);
     disconnect_alerts::set_enabled(settings.disconnect_alerts);
+    at.next("phone folders");
     storage::start();
     folder_sync::start_poller();
     photo_backup::start();
     texts_backup::start();
     contacts_backup::start();
+    at.next("webcam");
     webcam::init(&settings);
+    at.next("more features");
     camera_window::init();
     phone_mic::init(&settings);
     call_audio::init(&settings);
@@ -853,6 +938,8 @@ fn main() -> ExitCode {
     );
     otp::set_type_shortcut(settings.type_otp_hotkey_on, &settings.type_otp_hotkey);
     platform::tray::set_beside_hotkeys(beside_shortcuts::Keys::of(&settings));
+    adb_commands::register_shortcuts();
+    at.next("updates");
     let updated_from = updater::note_running_version(&data_dir);
     nectarlink_core::whats_new::note_start(&data_dir, updated_from.is_some());
     // A new install has seen every new setting; an update shows them (#656).
@@ -928,6 +1015,7 @@ fn main() -> ExitCode {
             (None, false) => {}
         }
     }
+    at.next("Qt");
     if options.ui_check {
         bridge::native::ffi::prepare_qt_for_ui_check();
     } else {
@@ -944,6 +1032,7 @@ fn main() -> ExitCode {
     }
     // Before any window: Qt settles how it draws with the first one.
     graphics::choose_drawing(options.reopened == Some(core_stop::Why::CantDraw));
+    at.next("language");
     // Before any QML loads, so every string is right on the first pass.
     let language = i18n::install(&settings.language, &settings.layout_direction);
     // Before any window, so what doesn't follow the setting live still matches it.
@@ -959,17 +1048,23 @@ fn main() -> ExitCode {
     bridge::native::ffi::mac_install_app_menu(&i18n::tr!("App", "Quit NectarLink"));
     #[cfg(target_os = "macos")]
     platform::watch_system();
+    at.next("fonts");
     // Text falls back to system fonts if these are missing, so it's not fatal.
     let fonts = bridge::native::ffi::load_bundled_fonts();
     if fonts < BUNDLED_FONTS {
         tracing::warn!(loaded = fonts, expected = BUNDLED_FONTS, "some bundled fonts didn't load");
     }
+    // QML asks for the list of fonts first thing. Made here, its time has a name:
+    // it takes long with many fonts, or with Windows' font cache gone.
+    open_steps::set_fonts(bridge::native::ffi::installed_font_count());
+    at.next("icons");
     for (size, rgba) in icons.and_then(|icons| icons.join().ok()).unwrap_or_else(app_icons) {
         bridge::native::ffi::add_app_icon_image(size, &rgba);
     }
     bridge::native::ffi::apply_app_icon();
     bridge::native::ffi::stay_out_of_session_restore();
 
+    at.next("QML");
     let mut engine = QQmlApplicationEngine::new();
     if let Some(mut engine) = engine.as_mut() {
         bridge::native::ffi::register_qml_app_engine(engine.as_mut());
@@ -977,6 +1072,7 @@ fn main() -> ExitCode {
         dev_qml::install(engine.as_mut(), &data_dir.join("devqml"));
         engine.load(&QUrl::from("qrc:/qt/qml/app/nectarlink/qml/App.qml"));
     }
+    at.next("after the window");
     if options.reopened.is_some() {
         core_stop::interface_up();
     }
@@ -1061,6 +1157,9 @@ fn main() -> ExitCode {
             bridge::app::request_quit();
         });
     }
+    drop(at);
+    #[cfg(windows)]
+    platform::window_stuck::window_takes_over();
     let code = if bridge::app::is_quit_requested() { 0 } else { app.as_mut().map_or(1, |app| app.exec()) };
 
     SHUTTING_DOWN.store(true, Ordering::Release);
@@ -1090,11 +1189,15 @@ fn main() -> ExitCode {
     if !settings::flush(Duration::from_secs(2)) {
         tracing::warn!("settings changes weren't all saved before quitting");
     }
+    if !photo_backup::flush(Duration::from_secs(2)) {
+        tracing::warn!("photo backup's settings weren't all saved before quitting");
+    }
     if !badges::flush(Duration::from_secs(2)) {
         tracing::warn!("what was looked at wasn't saved before quitting");
     }
     if let Some(host) = core_host::try_host() {
         notification_store::flush(&host.data_dir);
+        messages::clear_chat_pictures_at(&host.data_dir);
     }
     quit.at(Step::Decoders);
     video_player::shut_down();
@@ -1131,6 +1234,8 @@ fn main() -> ExitCode {
     magnifier::reset();
     quit.at(Step::Webcam);
     webcam::shutdown();
+    phone_mic::shutdown();
+    iphone_calls::shutdown();
     quit.at(Step::Storage);
     storage::shutdown();
     quit.at(Step::Network);
@@ -1246,6 +1351,20 @@ mod tests {
     }
 
     #[test]
+    fn parse_options_recognizes_the_question_about_the_data() {
+        assert!(parse_options_from([CAN_USE_DATA_ARG].into_iter().map(OsString::from)).can_use_data);
+        assert!(!parse_options_from(["--trial"].into_iter().map(OsString::from)).can_use_data);
+    }
+
+    #[test]
+    fn parse_options_recognizes_a_trial() {
+        let opts = parse_options_from(["--trial", "--data-dir", "t"].into_iter().map(OsString::from));
+        assert!(opts.trial && opts.share.is_none());
+        assert_eq!(opts.data_dir, Some(PathBuf::from("t")));
+        assert!(!parse_options_from(["--updated"].into_iter().map(OsString::from)).trial);
+    }
+
+    #[test]
     fn parse_options_says_why_it_was_opened_again() {
         let parse = |args: &[&str]| parse_options_from(args.iter().map(OsString::from));
         let opts = parse(&["--reopened", "resources", "--minimized"]);
@@ -1280,28 +1399,6 @@ mod tests {
             assert!(opts.share.is_none() && !opts.minimized, "{args:?}");
         }
         assert_eq!(parse_options_from(["--minimized"].into_iter().map(OsString::from)).qml_from, None);
-    }
-
-    #[test]
-    fn parse_options_recognizes_the_elevated_update_flag() {
-        let opts = parse_options_from([updater::ELEVATED_ARG, "nightly"].into_iter().map(OsString::from));
-        assert_eq!(opts.update_elevated.as_deref(), Some("nightly"));
-        assert!(!opts.update_service && !opts.open_after);
-        let args = [updater::ELEVATED_ARG, "stable", updater::OPEN_AFTER_ARG];
-        let opts = parse_options_from(args.into_iter().map(OsString::from));
-        assert_eq!((opts.update_elevated.as_deref(), opts.open_after), (Some("stable"), true));
-        assert!(
-            parse_options_from(["--minimized"].into_iter().map(OsString::from)).update_elevated.is_none()
-        );
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn parse_options_recognizes_the_update_choices_step() {
-        let opts = parse_options_from([platform::update_off::SET_UP_ARG].into_iter().map(OsString::from));
-        assert!(opts.set_up_update_choices);
-        assert!(!opts.update_service);
-        assert!(!parse_options_from(["--minimized"].into_iter().map(OsString::from)).set_up_update_choices);
     }
 
     #[test]

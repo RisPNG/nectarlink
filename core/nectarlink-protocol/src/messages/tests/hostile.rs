@@ -44,6 +44,8 @@ mod tests {
             notification_key: Some("0|com.example.chat|7|alice|1000".into()),
             camera: false,
             monitor: None,
+            continue_open: false,
+            run: None,
             audio_routes: None,
         };
         let printed = format!("{start:?}");
@@ -223,6 +225,8 @@ mod tests {
                     CallDial,
                     CallSims,
                     SmsThreads,
+                    SmsSearch,
+                    SmsResults,
                     SmsMessages,
                     SmsSend,
                     ContactsListGet,

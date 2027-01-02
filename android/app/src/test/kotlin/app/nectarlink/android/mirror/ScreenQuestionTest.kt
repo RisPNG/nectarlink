@@ -87,6 +87,8 @@ class ScreenQuestionTest {
         PcInput.phone = null
         // The next test's clock starts over: this one's last tap would look recent to it.
         PcInput::class.java.getDeclaredField("lastTapMs").apply { isAccessible = true }.setLong(PcInput, 0L)
+        // The app notes each request's number before it asks. These tests ask without that.
+        (MirrorRequests::class.java.getDeclaredField("newest").apply { isAccessible = true }.get(MirrorRequests) as MutableMap<*, *>).clear()
     }
 
     private fun request(soundOnly: Boolean = false, audio: Boolean = soundOnly) =
@@ -94,7 +96,10 @@ class ScreenQuestionTest {
 
     private fun askForScreen(request: MirrorRequest = request()): Notification {
         assertTrue(MirrorRequests.ask(app, request, "Studio", open = false))
-        return shadowOf(manager).allNotifications.single { it.group == null }
+        // Beside it only silent ones, which NotificationCompat puts in a group: a sign that the screen is seen.
+        val question = shadowOf(manager).allNotifications.single { it.group != NotificationCompat.GROUP_KEY_SILENT }
+        assertNotNull("in Android's bundle of the app, a tap would open Home", question.group)
+        return question
     }
 
     private fun askForApp(session: UInt = 1u, label: String = "Maps") {
@@ -788,6 +793,59 @@ class ScreenQuestionTest {
     }
 
     @Test
+    fun `a stop with a number takes away its own question and no newer one`() {
+        askForScreen(request().copy(run = 5u))
+        MirrorRequests.stopped(app, PC, 4u)
+        assertTrue("the PC has asked again since", MirrorRequests.waitsForScreen(PC))
+        MirrorRequests.stopped(app, PC, 5u)
+        assertFalse(MirrorRequests.waitsForScreen(PC))
+        assertTrue(shadowOf(manager).allNotifications.isEmpty())
+        assertTrue("the PC knows", refused.isEmpty())
+
+        AppWindowRequests.ask(app, PC, 1u, "Studio", "Maps", {}, 7u) {}
+        AppWindowRequests.forget(app, PC, 1u, 6u)
+        assertEquals(1, shadowOf(manager).allNotifications.size)
+        AppWindowRequests.forget(app, PC, 1u, 7u)
+        assertTrue(shadowOf(manager).allNotifications.isEmpty())
+    }
+
+    @Test
+    fun `a stop also ends Android's own question, but not the one for a newer request`() {
+        fun androidAsks(run: ULong): MirrorConsentActivity {
+            val screen = tap<MirrorConsentActivity>(askForScreen(request().copy(run = run)).answer(R.string.action_allow))
+            assertNotNull(shadowOf(screen).nextStartedActivityForResult)
+            return screen
+        }
+        val screen = androidAsks(5u)
+        MirrorRequests.stopped(app, PC, 4u)
+        ShadowLooper.idleMainLooper()
+        assertFalse("a late stop of the one before", screen.isFinishing)
+        MirrorRequests.stopped(app, PC, 5u)
+        ShadowLooper.idleMainLooper()
+        assertTrue(screen.isFinishing)
+    }
+
+    @Test
+    fun `a yes is for what the PC asked last, also while the question was up`() {
+        val first = request().copy(run = 11u)
+        MirrorRequests.show(app, first, "Studio")
+        assertEquals(11uL, MirrorRequests.numbered(first).run)
+        MirrorRequests.show(app, first.copy(run = 12u), "Studio")
+        MirrorRequests.show(app, request(soundOnly = true).copy(run = 13u), "Studio")
+        assertEquals(12uL, MirrorRequests.numbered(first).run)
+        assertEquals("a PC without numbers", null, MirrorRequests.numbered(request()).run)
+        MirrorRequests.dismiss(app, PC)
+    }
+
+    @Test
+    fun `a request keeps its number up to the yes`() {
+        for (number in listOf(null, 1uL, ULong.MAX_VALUE)) {
+            val asked = request().copy(run = number)
+            assertEquals(asked, MirrorRequest.of(asked.toIntent(Intent())))
+        }
+    }
+
+    @Test
     fun `another phone's touchpad doesn't answer either`() {
         val asked = askForScreen()
         PcInput.tappedFromTouchpad("tablet")
@@ -822,7 +880,7 @@ class ScreenQuestionTest {
     }
 
     private val appWindows by lazy {
-        AppWindows(app, CoroutineScope(Dispatchers.Unconfined), open = { error("not here") }, ended = { _, _, _ -> }, nameOf = { "Studio" })
+        AppWindows(app, CoroutineScope(Dispatchers.Unconfined), open = { _, _, _ -> error("not here") }, ended = { _, _, _, _ -> }, nameOf = { "Studio" })
     }
 
     /** Opens window [session] of [pc] as if the helper had, with its first picture gone to the PC. */
@@ -858,13 +916,13 @@ class ScreenQuestionTest {
 
     private fun mapsWindow(session: UInt) = MirrorOptions(
         maxSize = 1920u, fps = 60u, bitrate = 8_000_000u, audio = false, session = session, app = "maps", stayAwake = false,
-        screenOff = false, soundOnly = false, appUser = null, noPrompt = false, notificationKey = null, audioRoutes = null,
+        screenOff = false, soundOnly = false, appUser = null, noPrompt = false, notificationKey = null, continueOpen = false, audioRoutes = null,
     )
 
     /** Opens a window through the helper, which takes long enough for [meanwhile]. */
     private fun openWhile(session: UInt, meanwhile: () -> Unit): Pair<Boolean, Still> {
         val stream = Still()
-        appWindows.launch = { _, _, _, _ ->
+        appWindows.launch = { _, _, _, _, _ ->
             meanwhile()
             stream
         }

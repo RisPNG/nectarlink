@@ -26,6 +26,12 @@ impl Shared {
         }
     }
 
+    /// This device's key, for what it signs beside the connection itself
+    /// (`crate::secure_desktop`).
+    pub(crate) fn secret_key(&self) -> &iroh::SecretKey {
+        &self.secret
+    }
+
     /// What this device and `peer` are to each other: a phone or a PC.
     fn roles(&self, peer: &DeviceId) -> (Option<features::Role>, Option<features::Role>) {
         let here = features::role_of(&self.local.read().unwrap_or_else(|e| e.into_inner()).device);
@@ -56,6 +62,17 @@ impl Shared {
     /// The capabilities this device offers right now.
     pub fn local_capabilities(&self) -> Vec<String> {
         self.local.read().unwrap_or_else(|e| e.into_inner()).capabilities()
+    }
+
+    /// What this device offers `peer` right now. That a lock screen waits for a phone only
+    /// concerns one that may unlock this device: any other would learn from it when its user
+    /// is away.
+    pub(crate) fn capabilities_for(&self, peer: &DeviceId) -> Vec<String> {
+        let mut caps = self.local_capabilities();
+        if !self.toggle_on(peer, crate::unlock::TOGGLE) {
+            caps.retain(|cap| cap != crate::linux_unlock::FROM_PHONE);
+        }
+        caps
     }
 
     /// Whether this device offers `cap` right now (checked per message, so it
@@ -276,20 +293,35 @@ impl Shared {
 
     /// Whether `conn` may stay, on the network as it is now. Waits for that to be read.
     pub(crate) async fn is_connection_allowed(&self, conn: &Connection) -> bool {
+        let peer = crate::device_id(&conn.remote_id());
+        if self.bluetooth_only.here(&peer) {
+            return self.connection_allowed_by(peer, conn, None).unwrap_or(false);
+        }
+        self.is_network_allowed(peer, conn).await
+    }
+
+    /// [`Self::is_connection_allowed`] for any device, whether or not it's only reached over
+    /// Bluetooth.
+    async fn is_network_allowed(&self, peer: DeviceId, conn: &Connection) -> bool {
         self.local_nets.settled().await;
-        if let Some(allowed) = self.connection_allowed_by(conn, None) {
+        if let Some(allowed) = self.network_allowed_by(peer, conn, None) {
             return allowed;
         }
         // Fresher: the hotspot check (`is_current_gateway`) admits a peer at
         // this router, and on a Mac nothing reports joining a new network.
         let live = self.local_nets.within(crate::usb_net::LIVE_FRESH).await;
-        self.connection_allowed_by(conn, Some(&live.gateways)).unwrap_or(false)
+        self.network_allowed_by(peer, conn, Some(&live.gateways)).unwrap_or(false)
     }
 
     /// [`Self::is_connection_allowed`] by the networks as last read, for right after that
     /// was asked.
     pub(crate) fn is_connection_still_allowed(&self, conn: &Connection) -> bool {
-        self.connection_allowed_by(conn, Some(&self.local_nets.recent().gateways)).unwrap_or(false)
+        self.is_connection_of_still_allowed(crate::device_id(&conn.remote_id()), conn)
+    }
+
+    /// The same for a connection of `peer` with a key that isn't its own: its share sheet's.
+    pub(crate) fn is_connection_of_still_allowed(&self, peer: DeviceId, conn: &Connection) -> bool {
+        self.connection_allowed_by(peer, conn, Some(&self.local_nets.recent().gateways)).unwrap_or(false)
     }
 
     /// Closes the sessions this device doesn't allow any more: at once where that's
@@ -300,7 +332,7 @@ impl Shared {
                 tracing::info!(peer = %session.peer.short(), why, "closing a session that isn't allowed any more");
                 session.close(CLOSE_NORMAL, reason);
             };
-            if self.connection_allowed_by(&session.conn, None) == Some(false) {
+            if self.connection_allowed_by(session.peer, &session.conn, None) == Some(false) {
                 close(&session);
                 continue;
             }
@@ -313,22 +345,37 @@ impl Shared {
         }
     }
 
-    /// Whether `conn` is allowed with `gateways` as this device's routers. `None` when it
-    /// depends on them and they weren't given.
+    /// Whether `conn`, one of `peer`'s, is allowed with `gateways` as this device's routers.
+    /// `None` when it depends on them and they weren't given.
     fn connection_allowed_by(
         &self,
+        peer: DeviceId,
+        conn: &Connection,
+        gateways: Option<&[crate::session::Gateway]>,
+    ) -> Option<bool> {
+        // With USB only on as well, nothing is left.
+        if self.bluetooth_only.here(&peer) {
+            return Some(!self.usb_only() && self.runs_on_bluetooth_of(&peer, conn));
+        }
+        self.network_allowed_by(peer, conn, gateways)
+    }
+
+    /// [`Self::connection_allowed_by`] for any device, whether or not it's only reached over
+    /// Bluetooth.
+    fn network_allowed_by(
+        &self,
+        peer: DeviceId,
         conn: &Connection,
         gateways: Option<&[crate::session::Gateway]>,
     ) -> Option<bool> {
         if self.usb_only() {
-            return Some(self.runs_on_cable(conn));
+            return Some(self.runs_on_cable_of(&peer, conn));
         }
         if self.away_mode() || self.is_usb_connection(conn) {
             return Some(true);
         }
         // Any direct LAN (or USB) path will do: a connection often reports its
         // relay path first while the direct one comes up.
-        let peer = crate::device_id(&conn.remote_id());
         let direct: Vec<SocketAddr> = conn
             .paths()
             .iter()
@@ -367,18 +414,36 @@ impl Shared {
     }
 
     pub(crate) async fn wait_connection_allowed(&self, conn: &Connection) -> bool {
-        if !self.usb_only() && (self.away_mode() || self.is_usb_connection(conn)) {
-            return true;
+        let peer = crate::device_id(&conn.remote_id());
+        if !self.bluetooth_only.here(&peer) {
+            return self.wait_pairing_allowed(conn).await;
         }
-        // Up to 200 ms for a direct path, not just for the first path of any kind; the
-        // cable's can come up a while after one over Wi-Fi (`path_choice`).
-        for _ in 0..if self.usb_only() { 200 } else { 20 } {
+        // Its path is there from the start, as no other is tried.
+        for _ in 0..20 {
             if self.is_connection_allowed(conn).await {
                 return true;
             }
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
         self.is_connection_allowed(conn).await
+    }
+
+    /// [`Self::wait_connection_allowed`] for a connection to pair, which needs a network or a
+    /// cable also with a device that's only reached over Bluetooth.
+    pub(crate) async fn wait_pairing_allowed(&self, conn: &Connection) -> bool {
+        if !self.usb_only() && (self.away_mode() || self.is_usb_connection(conn)) {
+            return true;
+        }
+        let peer = crate::device_id(&conn.remote_id());
+        // Up to 200 ms for a direct path, not just for the first path of any kind; the
+        // cable's can come up a while after one over Wi-Fi (`path_choice`).
+        for _ in 0..if self.usb_only() { 200 } else { 20 } {
+            if self.is_network_allowed(peer, conn).await {
+                return true;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        self.is_network_allowed(peer, conn).await
     }
 
     /// Our direct addresses, for pairing links. Waits briefly for the

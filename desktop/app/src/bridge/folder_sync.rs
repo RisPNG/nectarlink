@@ -73,6 +73,7 @@ pub struct FolderSyncRust {
 
 impl cxx_qt::Initialize for qobject::FolderSync {
     fn initialize(self: Pin<&mut Self>) {
+        let _step = crate::open_steps::step("FolderSync");
         super::subscribe(
             self.qt_thread(),
             Changes::FOLDER_SYNC | Changes::DEVICES | Changes::STATUS,
@@ -111,7 +112,7 @@ impl qobject::FolderSync {
         let phones: Vec<_> = core_host::host().hub.read(|s| {
             s.devices
                 .iter()
-                .filter(|d| !d.is_pc())
+                .filter(|d| !d.is_pc() && !s.rules_out(&d.id, "files.storage"))
                 .map(|d| serde_json::json!({ "id": d.id.to_string(), "name": s.name_of(&d.id) }))
                 .collect()
         });

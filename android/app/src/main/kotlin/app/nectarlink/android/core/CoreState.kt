@@ -2,6 +2,8 @@
 // Additional permission: LICENSES/APP-STORE-EXCEPTION.md
 package app.nectarlink.android.core
 
+import android.content.Context
+import app.nectarlink.android.ui.Preferences
 import app.nectarlink.android.webcam.WebcamRequest
 import app.nectarlink.core.ClipboardHistoryEntry
 import app.nectarlink.core.DeviceKind
@@ -174,6 +176,12 @@ data class Device(
     val reconnect: Boolean = true,
     /** It removed this phone over there: nothing dials it until they're paired again. */
     val removedByPeer: Boolean = false,
+    /** Whether it's reached over nothing but Bluetooth (#1905). */
+    val bluetoothOnly: Boolean = false,
+    /** Whether that's on over there though not here, so it turns this phone away on a network. */
+    val bluetoothOnlyThere: Boolean = false,
+    /** Whether it can be turned on here now: both keep a Bluetooth link up. */
+    val bluetoothOnlyPossible: Boolean = false,
     val battery: app.nectarlink.core.Battery? = null,
     val power: PowerLevel = PowerLevel.NOT_APPLICABLE,
     val features: List<Feature> = emptyList(),
@@ -551,12 +559,17 @@ data class CoreState(
         }
         is Event.ReconnectChanged -> update(event.id) { it.copy(reconnect = event.on) }
         is Event.RemovedByPeer -> update(event.id) { it.copy(removedByPeer = event.removed) }
+        is Event.BluetoothOnlyChanged -> update(event.id) {
+            it.copy(bluetoothOnly = event.on, bluetoothOnlyThere = event.there, bluetoothOnlyPossible = event.possible)
+        }
         is Event.Proximity -> {
             val view = event.view
             if (view == null) copy(proximity = proximity - event.id) else copy(proximity = proximity + (event.id to view))
         }
         // Core opens Settings at that PC's away limits.
         is Event.ProximityAsked -> this
+        // Only an iPhone's, whose app is stopped whenever it isn't open.
+        is Event.TooOldChanged, is Event.DoorbellEnded, is Event.NetworkStuck, is Event.LanAnnouncementChanged -> this
         is Event.Battery -> update(event.id) { it.copy(battery = event.battery) }
         is Event.Capabilities -> update(event.id) { it.copy(features = event.features) }
         is Event.DeckLayout -> update(event.id) { it.copy(deckLayout = event.layout) }
@@ -597,6 +610,7 @@ data class CoreState(
         is Event.TimelineChanged,
         // A notification while its chat isn't open (Core); the note itself is on the timeline.
         is Event.ChatReceived,
+        is Event.ChatChanged,
         is Event.LocalSendChanged,
         is Event.QueueChanged,
         is Event.QueueDroppedOnUnpair,
@@ -617,6 +631,8 @@ data class CoreState(
         // Live PC audio frames are played directly by PcSpeakerPlayer in Core.
         is Event.PhotoAdded,
         is Event.PhotosChanged,
+        is Event.PhotoBackup,
+        is Event.PhotoBackupSending,
         is Event.CallChanged,
         is Event.CallLogChanged,
         is Event.ContactsChanged,
@@ -631,6 +647,8 @@ data class CoreState(
         is Event.Mirroring,
         is Event.StorageChanged,
         is Event.PcOutputs,
+        is Event.PadRumble,
+        is Event.PcBacklights,
         is Event.Webcam,
         is Event.PcAudioFrame,
         is Event.CallAudioUplink,
@@ -640,9 +658,17 @@ data class CoreState(
         is Event.PcMirrorFrame,
         is Event.PcMirrorEnded,
         is Event.PcMirrorCaptureFailed,
+        is Event.PcMirrorRefused,
+        is Event.OtherPhoneInUse,
         is Event.PcMirrorSecureScreen,
         is Event.PhoneScreenOver,
         is Event.PhoneScreenTouchBlocked,
+        is Event.SecureDesktopActive,
+        is Event.SecureDesktopFrame,
+        is Event.SecureDesktopLive,
+        is Event.SecureDesktopEnded,
+        is Event.SecureDesktopEnrollAsk,
+        is Event.SecureDesktopEnrollEnded,
         -> this
     }
 
@@ -711,12 +737,15 @@ internal fun Event.affectsCoreState(): Boolean = when (this) {
     is Event.ClipboardHistoryChanged,
     is Event.TimelineChanged,
     is Event.ChatReceived,
+    is Event.ChatChanged,
     is Event.LocalSendChanged,
     is Event.QueueChanged,
     is Event.QueueDroppedOnUnpair,
     is Event.MediaChanged,
     is Event.PhotoAdded,
     is Event.PhotosChanged,
+    is Event.PhotoBackup,
+    is Event.PhotoBackupSending,
     is Event.CallChanged,
     is Event.CallLogChanged,
     is Event.ContactsChanged,
@@ -731,6 +760,8 @@ internal fun Event.affectsCoreState(): Boolean = when (this) {
     is Event.Mirroring,
     is Event.StorageChanged,
     is Event.PcOutputs,
+    is Event.PadRumble,
+    is Event.PcBacklights,
     is Event.Webcam,
     is Event.PcAudioFrame,
     is Event.CallAudioUplink,
@@ -740,10 +771,22 @@ internal fun Event.affectsCoreState(): Boolean = when (this) {
     is Event.PcMirrorFrame,
     is Event.PcMirrorEnded,
     is Event.PcMirrorCaptureFailed,
+    is Event.PcMirrorRefused,
+    is Event.OtherPhoneInUse,
     is Event.PcMirrorSecureScreen,
     is Event.PhoneScreenOver,
     is Event.PhoneScreenTouchBlocked,
+    is Event.SecureDesktopActive,
+    is Event.SecureDesktopFrame,
+    is Event.SecureDesktopLive,
+    is Event.SecureDesktopEnded,
+    is Event.SecureDesktopEnrollAsk,
+    is Event.SecureDesktopEnrollEnded,
     is Event.ProximityAsked,
+    is Event.TooOldChanged,
+    is Event.DoorbellEnded,
+    is Event.NetworkStuck,
+    is Event.LanAnnouncementChanged,
     -> false
     else -> true
 }
@@ -760,6 +803,16 @@ fun Transfer.isFinished(): Boolean =
 /** The transfers left on Home after Clear: the ones still going or waiting for an answer. */
 fun List<Transfer>.withoutFinished(): List<Transfer> = filterNot { it.isFinished() }
 
+/**
+ * The state with how PCs may reach this phone, as it's saved now: a tile or Settings can change
+ * it while the core still starts, so it isn't what the start began with.
+ */
+internal fun CoreState.withSavedReach(context: Context): CoreState = copy(
+    awayMode = Preferences.isAwayModeEnabled(context),
+    usbOnly = Preferences.isUsbOnlyEnabled(context),
+    bluetoothLink = Preferences.isBluetoothLinkEnabled(context),
+)
+
 internal fun PairedDevice.toDevice() = Device(
     id = id,
     name = info.name,
@@ -772,6 +825,9 @@ internal fun PairedDevice.toDevice() = Device(
     canWake = canWake,
     reconnect = reconnect,
     removedByPeer = removedByPeer,
+    bluetoothOnly = bluetoothOnly,
+    bluetoothOnlyThere = bluetoothOnlyThere,
+    bluetoothOnlyPossible = canBeBluetoothOnly,
 )
 
 /** Why the phone holds back from looking for its PCs on a network it has (#397). */

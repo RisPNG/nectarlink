@@ -246,6 +246,28 @@ async fn a_calls_sound_moves_to_the_pc_and_back() {
     phone.node.shutdown().await;
 }
 
+/// A sound test ends with its connection, also one that was only agreed on: over the next
+/// connection nobody asked for one.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_test_sound_isnt_carried_over_to_the_next_connection() {
+    let mut pc = device_with("Desktop", DeviceKind::Desktop, &[nectarlink_core::CALLS_SHOW]).await;
+    let mut phone = device_with("Pixel", DeviceKind::Phone, &[nectarlink_core::CALLS_AUDIO_TEST]).await;
+    pair_qr(&mut pc, &mut phone).await;
+    let (pc_id, phone_id) = (pc.node.device_id(), phone.node.device_id());
+    with_timeout("test start", pc.node.call_audio_test_start(phone_id)).await.unwrap();
+
+    let before = pc.node.session_epoch(&phone_id).expect("connected");
+    phone.node.set_reconnect(pc_id, false).unwrap();
+    eventually("the connection is over", || pc.node.session_epoch(&phone_id).is_none()).await;
+    phone.node.set_reconnect(pc_id, true).unwrap();
+    eventually("the next connection", || pc.node.session_epoch(&phone_id).is_some_and(|now| now != before))
+        .await;
+    assert!(matches!(pc.node.call_audio_test_open(phone_id).await, Err(Error::NotFound)));
+
+    pc.node.shutdown().await;
+    phone.node.shutdown().await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_test_sound_goes_to_the_phone_and_comes_back_with_no_call() {
     use nectarlink_core::{MirrorAudioConfig, MirrorSend, PacketKind};
@@ -535,15 +557,25 @@ async fn a_phone_can_start_its_microphone_for_a_pc_itself() {
         .unwrap();
     assert_eq!(sent, MirrorSend::Queued);
     let device = wait_for(&mut pc, "mic on", |e| match e {
-        NodeEvent::Mic { device, on: true } => Some(*device),
+        NodeEvent::Mic { device, on: true, .. } => Some(*device),
         _ => None,
     })
     .await;
     assert_eq!(device, phone_id);
     assert!(phone.platform.mic_asks.lock().unwrap().is_empty(), "nobody was asked");
 
-    pc.node.shutdown().await;
+    // The phone is gone in the middle of it: the PC hears that nobody stopped it.
     phone.node.shutdown().await;
+    wait_for(&mut pc, "the microphone lost", |e| {
+        matches!(
+            e,
+            NodeEvent::Mic { on: false, lost: true, .. }
+                | NodeEvent::LinkChanged { link: LinkState::Offline { .. }, .. }
+        )
+        .then_some(())
+    })
+    .await;
+    pc.node.shutdown().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -559,7 +591,8 @@ async fn a_pc_hears_when_the_phone_declines_its_microphone_request() {
     // The user taps Not now: no sound ever came, and the PC stops waiting.
     phone.node.mic_stop(pc_id).await;
     let device = wait_for(&mut pc, "mic off", |e| match e {
-        NodeEvent::Mic { device, on: false } => Some(*device),
+        // A no, not a connection that went.
+        NodeEvent::Mic { device, on: false, lost: false } => Some(*device),
         _ => None,
     })
     .await;
@@ -652,4 +685,84 @@ async fn pc_audio_that_waited_too_long_is_not_sent() {
     let oldest = got.iter().min().copied().expect("some sound arrives");
     assert!(oldest >= FRAMES - 80, "sound from {} ms before the end was sent", (FRAMES - oldest) * 5);
     assert!(got.iter().any(|n| *n >= FRAMES - 20), "the newest sound arrives: {got:?}");
+}
+
+/// The phone's Elevated helper may take its time to let a call's sound go: everything else goes
+/// on meanwhile, and a stop that comes then still runs after the start.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_slow_start_of_a_calls_sound_holds_nothing_up_and_is_stopped_after_it() {
+    use nectarlink_core::CallState;
+
+    let mut pc = device_with("Desktop", DeviceKind::Desktop, &[nectarlink_core::CALLS_SHOW]).await;
+    let mut phone = device_with("Pixel", DeviceKind::Phone, &[nectarlink_core::CALLS_AUDIO]).await;
+    pair_qr(&mut pc, &mut phone).await;
+    let (node, phone_id) = (pc.node.clone(), phone.node.device_id());
+    let call = CallState {
+        id: "c1".into(),
+        state: "active".into(),
+        incoming: true,
+        number: None,
+        name: None,
+        photo: None,
+        missed: false,
+        since: None,
+        controls: None,
+        app: None,
+        quiet: None,
+        silenced: false,
+    };
+    phone.node.call_changed(call.clone()).await.unwrap();
+
+    let held = |phone: &TestDevice| {
+        let barrier = Arc::new(std::sync::Barrier::new(2));
+        *phone.platform.held.lock().unwrap() = Some(("call_audio_requested", barrier.clone()));
+        barrier
+    };
+    let wait = |barrier: &Arc<std::sync::Barrier>| {
+        let barrier = barrier.clone();
+        async move { tokio::task::spawn_blocking(move || barrier.wait()).await.map(drop).unwrap() }
+    };
+    let barrier = held(&phone);
+    let asked = node.clone();
+    let start = tokio::spawn(async move { asked.call_audio_start(phone_id, "c1".into()).await });
+    with_timeout("the start under way", wait(&barrier)).await;
+    node.call_audio_stop(phone_id).await;
+    // Behind the stop on the control stream, so the phone has that too once it's answered.
+    let other = nectarlink_protocol::Envelope::empty("not.a.message");
+    let answer = node.request_for_test(phone_id, other).await;
+    let early = phone.platform.call_audio_asks.lock().unwrap().clone();
+    // Let go before anything is asserted, so its thread never hangs.
+    *phone.platform.held.lock().unwrap() = None;
+    wait(&barrier).await;
+    assert!(matches!(answer, Err(Error::Unsupported)), "nothing was answered meanwhile: {answer:?}");
+    assert!(early.is_empty(), "the stop waits for the start: {early:?}");
+    with_timeout("the start", start).await.unwrap().unwrap();
+    let asks = || phone.platform.call_audio_asks.lock().unwrap().clone();
+    eventually("the start, then the stop", || asks() == ["start c1", "stop"]).await;
+
+    // Hung up while the phone gets ready: the sound doesn't stay on the PC.
+    let barrier = held(&phone);
+    let start = tokio::spawn(async move { node.call_audio_start(phone_id, "c1".into()).await });
+    with_timeout("the start under way", wait(&barrier)).await;
+    phone.node.call_changed(CallState { state: "ended".into(), ..call }).await.unwrap();
+    *phone.platform.held.lock().unwrap() = None;
+    wait(&barrier).await;
+    let over = with_timeout("the start", start).await.unwrap();
+    assert!(matches!(over, Err(Error::NotFound)), "{over:?}");
+    assert_eq!(asks(), ["start c1", "stop", "start c1", "stop"]);
+}
+
+/// The phone's Elevated helper may take its time to say which apps are in a voice chat:
+/// everything else goes on meanwhile.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_slow_list_of_voice_chats_holds_nothing_up() {
+    let mut pc = device_with("Desktop", DeviceKind::Desktop, &[nectarlink_core::CALLS_SHOW]).await;
+    let mut phone = device_with("Pixel", DeviceKind::Phone, &[nectarlink_core::CALLS_AUDIO_APP]).await;
+    pair_qr(&mut pc, &mut phone).await;
+    let (node, phone_id) = (pc.node.clone(), phone.node.device_id());
+    let ask = async move { node.call_audio_apps(phone_id).await };
+    let (answers, chats) =
+        with_timeout("the voice chats", answers_during(&pc, &phone, "call_audio_apps", ask)).await;
+    assert!(answers, "the phone answered nothing while it looked for voice chats");
+    assert_eq!(chats.unwrap().apps[0].package, "com.example.party");
 }

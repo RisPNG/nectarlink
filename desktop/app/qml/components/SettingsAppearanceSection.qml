@@ -65,7 +65,7 @@ SettingsSection {
                     iconPath: Icons.resize
                     lightIcon: true
                     title: qsTranslate("SettingsPage", "App size")
-                    description: qsTranslate("SettingsPage", "Makes everything bigger, text included. Applies when you restart NectarLink.")
+                    description: qsTranslate("SettingsPage", "Applies when you restart NectarLink.")
                     Segmented {
                         options: [
                             { value: 100, label: "100%" },
@@ -192,6 +192,25 @@ SettingsSection {
                         label: qsTranslate("SettingsPage", "Match the screen's refresh rate")
                         checked: Preferences.smoothMotion
                         onToggled: (on) => Preferences.smoothMotion = on
+                    }
+                }
+                Divider { width: parent.width; visible: systemTitleBarRow.visible }
+                // #1847: Windows and macOS have one look for every window.
+                ListRow {
+                    id: systemTitleBarRow
+                    // settings:appearance:system-title-bar
+                    objectName: "system-title-bar"
+                    width: parent.width
+                    readonly property bool platformExcluded: Qt.platform.os !== "linux"
+                    visible: !platformExcluded
+                    iconPath: Icons.window
+                    lightIcon: true
+                    title: qsTranslate("SettingsPage", "System title bar")
+                    newKey: "system-title-bar"
+                    Toggle {
+                        label: qsTranslate("SettingsPage", "System title bar")
+                        checked: Preferences.systemTitleBar
+                        onToggled: (on) => Preferences.systemTitleBar = on
                     }
                 }
                 // Hive's colors are fixed, and Fluent follows Windows' accent: no seed to pick.
@@ -601,8 +620,8 @@ SettingsSection {
                 title: qsTranslate("SettingsPage", "Settings layout")
                 newKey: "settings-layout"
                 description: page.wideLayout
-                    ? qsTranslate("SettingsPage", "One section at a time, or all of them on one page.")
-                    : qsTranslate("SettingsPage", "One section at a time, or all of them on one page. A narrow window always shows one page.")
+                    ? ""
+                    : qsTranslate("SettingsPage", "A narrow window always shows one page.")
                 Segmented {
                     maxWidth: settingsLayoutRow.width
                     options: [

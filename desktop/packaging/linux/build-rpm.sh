@@ -90,7 +90,7 @@ Version:        ${PKG_VERSION}
 Release:        1
 Summary:        Connect your Android phone and Linux PC over LAN
 License:        GPL-3.0-or-later
-URL:            https://github.com/thtbee/nectarlink
+URL:            https://github.com/offhive/nectarlink
 BuildArch:      ${RPM_ARCH}
 AutoReqProv:    no
 ${REQUIRES}
@@ -100,6 +100,7 @@ Recommends:     xdg-utils
 Recommends:     wl-clipboard
 Recommends:     xclip
 Recommends:     libXtst
+Recommends:     libXi.so.6${LIB_SUFFIX}
 Recommends:     libXrandr.so.2${LIB_SUFFIX}
 Recommends:     libXss.so.1${LIB_SUFFIX}
 Recommends:     pulseaudio-utils

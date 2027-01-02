@@ -49,6 +49,10 @@ pub(crate) fn merge_recent_apps(
 }
 
 pub(super) fn record_recent(s: &mut State, device: &DeviceId, pkg: &str) {
+    // The phone's desktop is no app of its list.
+    if pkg == nectarlink_core::MIRROR_DESKTOP_APP {
+        return;
+    }
     let list = s.saved.recent.entry(device.to_string()).or_default();
     list.retain(|p| p != pkg);
     list.insert(0, pkg.to_owned());
@@ -488,6 +492,17 @@ pub fn forget_apps(device: DeviceId) {
     });
     crate::app_icons::remove_device(data_dir, &device.to_string());
     crate::app_shortcuts::remove_device_menu_icons(data_dir, device);
+}
+
+/// Goes on with what's kept for the windows of `old`, paired again as `new`.
+pub fn move_windows(old: DeviceId, new: DeviceId) -> bool {
+    state(|s| {
+        let moved = s.saved.move_device(&old, &new);
+        if moved {
+            s.saved.save();
+        }
+        moved
+    })
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]

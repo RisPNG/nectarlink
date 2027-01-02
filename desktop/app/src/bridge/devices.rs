@@ -248,6 +248,12 @@ fn changed_roles(old: &Row, new: &Row) -> QList<i32> {
     if old.removed_by_peer != new.removed_by_peer {
         push("removedByPeer");
     }
+    if old.asleep != new.asleep {
+        push("asleep");
+    }
+    if old.sleeps != new.sleeps {
+        push("sleeps");
+    }
     if old.proximity != new.proximity {
         let op = old.proximity.as_ref();
         let np = new.proximity.as_ref();
@@ -322,6 +328,10 @@ const ROLES: &[&str] = &[
     "reconnect",
     // It removed this PC: nothing dials it until they're paired again.
     "removedByPeer",
+    // Its app isn't open, so it can't be reached: an iPhone, most of the day.
+    "asleep",
+    // It sleeps like that whenever its app isn't open, connected or not.
+    "sleeps",
     // What the phone says about being near this PC (#862): "near", "away",
     // "unknown", or "" when it hasn't said.
     "proximity",
@@ -406,6 +416,8 @@ fn role_value(device: &Row, role: &str) -> QVariant {
         "pairedAt" => QVariant::from(&(device.paired_at as f64)),
         "reconnect" => QVariant::from(&device.reconnect),
         "removedByPeer" => QVariant::from(&device.removed_by_peer),
+        "asleep" => QVariant::from(&device.asleep),
+        "sleeps" => QVariant::from(&device.sleeps),
         "accent" => {
             text(&device.info.accent.map(|argb| format!("#{:06X}", argb & 0x00FF_FFFF)).unwrap_or_default())
         }
@@ -429,6 +441,7 @@ fn role_value(device: &Row, role: &str) -> QVariant {
 
 impl cxx_qt::Initialize for qobject::DeviceList {
     fn initialize(self: Pin<&mut Self>) {
+        let _step = crate::open_steps::step("DeviceList");
         super::subscribe(self.qt_thread(), Changes::DEVICES | Changes::DEVICE_METRICS, Self::refresh);
     }
 }
@@ -561,6 +574,7 @@ mod tests {
                 accent: None,
                 screen: None,
                 install_id: None,
+                app: None,
             },
             paired_at: i64::from(n),
             link: LinkState::Offline { last_seen: None },
@@ -568,6 +582,9 @@ mod tests {
             power: PowerLevel::Basic,
             reconnect: true,
             removed_by_peer: false,
+            bluetooth_only: Default::default(),
+            sleeps: false,
+            asleep: false,
             proximity: None,
         }
     }
@@ -720,6 +737,8 @@ mod tests {
             ("paired at", Box::new(|d: &mut DeviceView| d.paired_at += 1)),
             ("reconnect", Box::new(|d: &mut DeviceView| d.reconnect = false)),
             ("removed there", Box::new(|d: &mut DeviceView| d.removed_by_peer = true)),
+            ("asleep", Box::new(|d: &mut DeviceView| d.asleep = true)),
+            ("sleeps", Box::new(|d: &mut DeviceView| d.sleeps = true)),
         ];
         for (what, change) in &changes {
             let mut other = full.clone();

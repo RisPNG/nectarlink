@@ -15,6 +15,7 @@ Item {
         id: island
     }
 
+    Component { id: islandComponent; IslandWindow {} }
     SignalSpy { id: activateSpy; target: AppController; signalName: "activateRequested" }
 
     // Stands in for the main window: only its frames matter to the Island.
@@ -72,6 +73,25 @@ Item {
             TransferList.active = unfinished()
         }
 
+        // The area is read again when the scale changes, but not from within the
+        // first reading of the scale itself.
+        function test_making_it_with_a_work_area_is_no_binding_loop() {
+            failOnWarning(/Binding loop/)
+            const before = AppController.workAreaForTest
+            AppController.workAreaForTest = { x: 0, y: 40, width: 1920, height: 1000 }
+            const made = createTemporaryObject(islandComponent, root)
+            compare(made.areaY, 40 / made.dpr)
+            AppController.workAreaForTest = { x: 0, y: 80, width: 1920, height: 960 }
+            made.scheduleWorkAreaRefresh()
+            compare(made.areaY, 80 / made.dpr, "once it's there, a change counts")
+            AppController.workAreaForTest = before
+        }
+
+        // Windows draws a square shadow around a popup, past the menu's round corners.
+        function test_the_menu_has_no_shadow_of_the_systems() {
+            verify((island.contextMenuWindow.flags & Qt.NoDropShadowWindowHint) !== 0)
+        }
+
         function init() {
             island.contextMenuWindow.close()
             island.hideDurationMs = 60 * 60 * 1000
@@ -104,6 +124,9 @@ Item {
             island.dismissedMedia = ({})
             island.hiddenMediaTrack = null
             island.recomputeMedia()
+            Agents.islandStatuses = "[]"
+            Agents.calls = []
+            island.statusPick = 0
             Preferences.nectarIslandPcMedia = false
             Preferences.streamPcAudioToPhone = false
             NotificationList.reset()
@@ -169,6 +192,126 @@ Item {
             PhoneCall.app = ""
             AppController.menuBarLive = null
             AppController.islandHiddenForTray = false
+        }
+
+        // What programs show (#1506), the newest first as the app has them.
+        function programs(...list) {
+            Agents.islandStatuses = JSON.stringify(list.map((s, i) => Object.assign({
+                program: "CC Switch", start: 10 - i, icon: "sparkle", text: "62% left", value: 62,
+                endsAt: null, resetsAt: null, lines: []
+            }, s)))
+        }
+        function part(name) { return findByObjectName(island.contentItem, name) }
+
+        function test_a_programs_status_shows_after_everything_of_nectarlinks() {
+            programs({})
+            compare(island.mode, "status")
+            verify(island.visible)
+            MediaList.append({ deviceId: "a", playerId: "p", app: "Music", title: "Song", artist: "", art: "",
+                               playing: true, canPlay: true, canPause: true, canNext: true, canPrevious: true,
+                               duration: 0, position: 0, positionAt: 0 })
+            tryCompare(island, "mode", "media")
+            start("t", "holiday.mp4")
+            compare(island.mode, "transfer")
+            ring(true)
+            compare(island.mode, "call")
+            ring(false)
+            setStatus(0, "cancelled")
+            MediaList.clear()
+            tryCompare(island, "mode", "status")
+            TransferList.waitingCount = 2
+            compare(island.mode, "waiting")
+            TransferList.waitingCount = 0
+            programs()
+            Agents.islandStatuses = "[]"
+            compare(island.mode, "idle")
+        }
+
+        function test_a_program_is_always_named_with_what_it_says() {
+            failOnWarning(/Binding loop/)
+            programs({ text: "a long text that can't all fit in the pill beside the program's name" })
+            const name = part("compactTitleTxt")
+            const text = part("compactStatusText")
+            compare(name.text, "CC Switch")
+            verify(!name.truncated, "the text gives way")
+            verify(text.visible && text.truncated)
+            verify(!part("compactTitleClip").shouldMarquee, "nothing scrolls the name away")
+            compare(part("compactStatusValue").text, "62%")
+            Preferences.nectarIslandSmall = true
+            island.peeking = false
+            tryVerify(() => !text.visible)
+            compare(name.text, "CC Switch")
+            verify(!part("compactStatusValue").visible)
+        }
+
+        function test_what_a_program_says_is_drawn_as_its_written() {
+            programs({ program: "Build", text: "<a href='https://a.b'>Click</a>",
+                       lines: [{ label: "<b>x</b>", value: "<img src='file:///c:/a.png'>" }] })
+            const details = part("islandStatusDetails")
+            const all = []
+            const walk = item => {
+                if (item.textFormat !== undefined && item.text.length > 0) all.push(item)
+                for (const child of item.children) walk(child)
+            }
+            walk(details)
+            walk(part("compactTitleClip"))
+            verify(all.length >= 5)
+            for (const t of all) compare(t.textFormat, Text.PlainText, t.text)
+        }
+
+        function test_the_opened_island_has_a_programs_lines_and_time() {
+            const soon = new Date()
+            soon.setHours(23, 59, 59, 0)
+            programs({ resetsAt: Math.floor(soon.getTime() / 1000),
+                       lines: [{ label: "Session", value: "62%" }, { label: "Week", value: "80%" }] })
+            const details = part("islandStatusDetails")
+            compare(details.rows.length, 3)
+            verify(details.time.indexOf("Resets: ") === 0, details.time)
+            verify(!details.roomy && part("islandStatusBeside").text === "62% left")
+            verify(details.height <= 64, "it fits the pill: " + details.height)
+            const name = part("islandStatusName")
+            compare(name.x, 0)
+            island.LayoutMirroring.enabled = true
+            compare(Math.round(name.x + name.width), Math.round(details.width), "right-to-left, it starts at the right")
+            island.LayoutMirroring.enabled = false
+            programs({ endsAt: Math.floor(Date.now() / 1000) - 60 })
+            island.statusNow = Date.now()
+            compare(details.time, "", "over")
+            verify(details.roomy)
+        }
+
+        function test_programs_take_turns_and_can_be_hidden_until_they_start_again() {
+            programs({ program: "Build" }, { program: "CC Switch" })
+            compare(island.primaryLabel, "Build")
+            verify(part("statusNextButton").visible || !island.expanded)
+            island.nextStatus()
+            compare(island.primaryLabel, "CC Switch")
+            programs({ program: "Build" }, { program: "CC Switch", text: "61% left" })
+            compare(island.secondaryLabel, "61% left", "a change keeps the one picked")
+            island.dismissStatus()
+            compare(island.primaryLabel, "Build")
+            verify(island.canUnhide)
+            island.runMenuAction("status:hide")
+            compare(island.mode, "idle")
+            programs({ program: "Build", start: 11 }, { program: "Old", start: 10 }, { program: "CC Switch", start: 9 })
+            compare(island.primaryLabel, "Build", "started again, it shows")
+            island.unhideIsland()
+            compare(island.visibleStatuses.length, 3)
+        }
+
+        function test_a_program_can_be_turned_off_from_the_island() {
+            programs({})
+            const entries = island.menuEntries()
+            compare(entries.find(e => e.key === "status:off").label, "Turn off for CC Switch")
+            verify(!entries.some(e => e.key === "app:open"))
+            island.runMenuAction("status:off")
+            compare(Agents.calls, [["allowIslandProgram", "CC Switch", false]])
+        }
+
+        function test_in_the_menu_bar_programs_show_nothing() {
+            inTheMenuBar()
+            programs({})
+            compare(island.mode, "idle")
         }
 
         // The Island in the macOS menu bar: the item shows what's live, and
@@ -307,6 +450,8 @@ Item {
         function postAlert(app, title, alertCount, totalCount) {
             NotificationList.latestApp = app
             NotificationList.latestTitle = title
+            NotificationList.latestDevice = "phone"
+            NotificationList.latestKey = app
             const regular = alertCount !== undefined ? alertCount : Math.max(1, NotificationList.alertCount + 1)
             NotificationList.alertCount = regular
             NotificationList.count = totalCount !== undefined ? totalCount : Math.max(regular, NotificationList.count)
@@ -1567,6 +1712,45 @@ Item {
             }
         }
 
+        // The one that alerted goes at once (its conversation is open, or was read on the
+        // phone) while an older one stays: the older one never comes up as if it were new (#1917).
+        function test_an_older_notification_never_takes_the_place_of_the_one_that_alerted() {
+            island.notificationToastMs = 15000
+            postAlert("Photos", "An old one", 1, 1)
+            try {
+                NotificationList.latestKey = ""
+                compare(island.mode, "idle")
+
+                // Came and went before the Island heard of it.
+                NotificationList.latestApp = ""
+                NotificationList.latestTitle = ""
+                NotificationList.latestDevice = ""
+                NotificationList.alertRevision += 1
+                compare(island.mode, "idle", "nothing to show for it")
+
+                // Two right after each other: the second, then nothing when it goes.
+                postAlert("WhatsApp", "Alice", 2, 2)
+                postAlert("SMS", "Bob", 3, 3)
+                compare(island.mode, "notification")
+                compare(island.primaryLabel, "Bob")
+                island.runMenuAction("notification:dismiss")
+                compare(NotificationList.dismissCalls.length, 1)
+                compare(NotificationList.dismissCalls[0].key, "SMS", "what the button does is about the one shown")
+                postAlert("SMS", "Bob", 3, 3)
+                NotificationList.latestKey = ""
+                NotificationList.alertCount = 2
+                compare(island.mode, "idle")
+
+                // One that may show again later doesn't bring the toast back.
+                NotificationList.latestKey = "SMS"
+                compare(island.mode, "idle")
+            } finally {
+                NotificationList.latestKey = ""
+                NotificationList.alertCount = 0
+                NotificationList.count = 0
+            }
+        }
+
         function test_dismissing_the_last_regular_notification_clears_the_toast_while_a_live_update_remains() {
             NotificationList.count = 1
             postAlert("WhatsApp", "Alice", 1, 2)
@@ -2161,8 +2345,6 @@ Item {
         }
 
         function test_context_menu_entries_and_actions_in_notification_mode() {
-            NotificationList.latestDevice = "phone1"
-            NotificationList.latestKey = "notif-42"
             postAlert("Signal", "Lunch?", 1, 1)
             compare(island.mode, "notification")
             compare(entryKeys(island.menuEntries()), [
@@ -2174,7 +2356,7 @@ Item {
             ])
             island.runMenuAction("notification:open")
             compare(NotificationList.markSeenCalls.length, 1)
-            compare(NotificationList.markSeenCalls[0].key, "notif-42")
+            compare(NotificationList.markSeenCalls[0].key, "Signal")
             compare(AppController.highlightTarget, "notifications:main")
             compare(activateSpy.count, 1)
             compare(island.mode, "idle")
@@ -2184,8 +2366,8 @@ Item {
             compare(island.mode, "notification")
             island.runMenuAction("notification:dismiss")
             compare(NotificationList.dismissCalls.length, 1)
-            compare(NotificationList.dismissCalls[0].device, "phone1")
-            compare(NotificationList.dismissCalls[0].key, "notif-42")
+            compare(NotificationList.dismissCalls[0].device, "phone")
+            compare(NotificationList.dismissCalls[0].key, "Signal")
             compare(island.mode, "idle")
         }
 

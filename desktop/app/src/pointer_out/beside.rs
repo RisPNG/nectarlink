@@ -51,7 +51,7 @@ pub(crate) fn from_nearest_edge(x: i32, y: i32) -> i32 {
 /// ([`Edges::held_at`]).
 #[cfg(windows)]
 pub(crate) fn held_at(from: (i32, i32), x: i32, y: i32) -> Option<(i32, i32)> {
-    with_edges(|edges| edges.held_at(from, x, y))
+    with_edges(|edges| edges.held_at(from, x, y, super::EDGE_IN_USE.load(Ordering::Acquire)))
 }
 
 /// Asks this thread's copy of the list, taken again when it's old.
@@ -86,10 +86,21 @@ pub fn monitors() -> Vec<Monitor> {
     monitors
 }
 
+/// Keeps the mouse on this PC, bringing it back first, or lets it go over again.
+/// While it stays there's no edge to push against, and no hook for one.
+pub(crate) fn stay_here_changed(stays: bool) {
+    if stays {
+        queue(Event::StayHere);
+    }
+    look_again();
+}
+
 /// The shortcut that takes the mouse to a device beside the PC, or back.
 #[cfg(windows)]
 pub fn switch() {
-    if is_configured() {
+    if crate::settings::mouse_stays_here() {
+        crate::beside_shortcuts::tell_whether_it_stays(true);
+    } else if is_configured() {
         queue(Event::Switch);
     } else {
         crate::beside_shortcuts::say_beside_is_off();
@@ -176,6 +187,9 @@ pub fn configure(places: Vec<Place>) {
 fn refresh() {
     AROUND.work_out(
         |places| {
+            if crate::settings::mouse_stays_here() {
+                return Edges::default();
+            }
             // Nobody there: the system isn't asked.
             let there = places.iter().any(|place| place.on && device_is_there(place.device));
             let monitors = if there { monitors() } else { Vec::new() };
@@ -201,7 +215,10 @@ fn refresh() {
                 tracing::debug!("not watching the mouse any more");
             }
             #[cfg(target_os = "macos")]
-            if running.is_none() && somebody_is_there(&AROUND.places(), device_is_there) {
+            if running.is_none()
+                && !crate::settings::mouse_stays_here()
+                && somebody_is_there(&AROUND.places(), device_is_there)
+            {
                 try_again_later();
             }
         },
@@ -209,8 +226,8 @@ fn refresh() {
 }
 
 /// The system doesn't say which monitor is which while it asks for permission
-/// (UAC), which it does for two minutes at most. After the lock screen
-/// [`screens_changed`] looks again.
+/// (UAC), which it does for two minutes at most: one could be another by then.
+/// After the lock screen [`screens_changed`] looks again.
 fn look_until_known() {
     static LOOKING: AtomicBool = AtomicBool::new(false);
     if LOOKING.swap(true, Ordering::AcqRel) {

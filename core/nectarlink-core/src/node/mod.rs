@@ -42,7 +42,7 @@ use crate::{
         self, HomeRelay, RelayEdit, RelayEditError, RelayProbe, RelayRoute, RelaySettings, RelaySnapshot,
     },
     session::{self, CLOSE_DUPLICATE, CLOSE_NORMAL, REQUEST_TIMEOUT, Session},
-    store::Store,
+    store::{Place, Store},
     transfer,
 };
 
@@ -52,12 +52,22 @@ mod endpoint;
 mod lan;
 mod queue;
 mod shared;
+mod sleep;
+mod visit;
 
+pub(crate) use dial::closed_as_unpaired;
 use dial::*;
 pub(crate) use endpoint::NetworkChange;
 use endpoint::*;
 use lan::*;
 pub(crate) use queue::*;
+pub use sleep::LanAnnouncement;
+pub(crate) use sleep::peer_sleeps;
+use sleep::*;
+#[cfg(test)]
+pub(crate) use visit::visit_takes;
+pub(crate) use visit::{LATER, answer as answer_visit, enough as end_visit_soon};
+pub use visit::{VISIT_BYTES, Visit};
 
 const DIAL_TIMEOUT: Duration = Duration::from_secs(15);
 /// How long a peer has to confirm it read a transfer's cancel (see
@@ -77,6 +87,11 @@ const BACKOFF_MAX_SCREEN_OFF: Duration = Duration::from_secs(500);
 /// The per-device setting behind [`Node::set_reconnect`], on unless the user
 /// turned it off. Not one of the toggles the apps list.
 const RECONNECT_TOGGLE: &str = "reconnect";
+/// The per-device setting behind [`Node::set_bluetooth_only`], off unless the user turned it
+/// on here or on the other device.
+const BLUETOOTH_ONLY_TOGGLE: &str = "bluetooth_only";
+/// Whether that was changed here and the other device hasn't heard of it yet.
+const BLUETOOTH_ONLY_NEWS: &str = "bluetooth_only.news";
 /// How long the device with the higher ID waits before dialing (see `maintain`).
 const DEFER_DIAL: Duration = Duration::from_millis(750);
 /// How long a phone plugged into a PC waits for the PC to dial through the cable before
@@ -140,6 +155,7 @@ const BASE_CAPABILITIES: &[&str] = &[
     capabilities::NOTIFY_POSTED_SAME_PICTURES,
     capabilities::NOTIFY_CHAT_ID,
     capabilities::CHAT_MESSAGES,
+    capabilities::PRESENCE_KNOWS_SLEEP,
     capabilities::LINK_REST,
 ];
 
@@ -152,11 +168,13 @@ const HEADLESS_BASE_CAPABILITIES: &[&str] = &[
     capabilities::FILES_TRANSFER,
     capabilities::UPDATE_HINT,
     capabilities::DIAG_LINK,
+    capabilities::PRESENCE_KNOWS_SLEEP,
     capabilities::LINK_REST,
 ];
 
-/// Offered by every phone and tablet: proximity awareness (#862), judged by
-/// the PC's beacon in either form.
+/// Offered by every phone and tablet but an iPhone or iPad, whose app doesn't run
+/// while it could tell: proximity awareness (#862), judged by the PC's beacon in
+/// either form.
 const PHONE_PROXIMITY: &[&str] = &[
     capabilities::PROXIMITY,
     capabilities::BEACON_PROXIMITY,
@@ -175,12 +193,16 @@ pub(crate) struct LocalState {
     pub install_key: Option<crate::identity::InstallKey>,
     /// The account this app runs in, on a computer.
     pub account: Option<crate::identity::Account>,
+    /// The computer this app runs on, by its hardware.
+    pub computer: Option<crate::identity::Computer>,
     pub power: PowerLevel,
     pub extra_capabilities: Vec<String>,
     pub battery: Option<Battery>,
     /// Watching adb for USB phones: can start a phone's Elevated helper over USB, and show a
     /// phone that this PC has debugging access to it.
     pub adb: bool,
+    /// The app keeps a Bluetooth link up with paired devices ([`Node::set_bluetooth_link`]).
+    pub bluetooth_link: bool,
 }
 
 impl LocalState {
@@ -192,6 +214,11 @@ impl LocalState {
     /// The account this app runs in as `peer` sees it, if the app named one.
     pub fn account_for(&self, peer: &DeviceId) -> Option<String> {
         Some(self.install_key.as_ref()?.account_for(peer, self.account.as_ref()?))
+    }
+
+    /// The computer this app runs on as `peer` sees it, if the app named one.
+    pub fn computer_for(&self, peer: &DeviceId) -> Option<String> {
+        Some(self.install_key.as_ref()?.computer_for(peer, self.computer.as_ref()?))
     }
 
     /// The capabilities every build of this kind of device offers.
@@ -206,8 +233,13 @@ impl LocalState {
         } else if matches!(self.device.kind, DeviceKind::Phone | DeviceKind::Tablet) {
             // Takes a PC's beacon secret (`crate::beacon`).
             caps.push(capabilities::BEACON_ROTATING.to_owned());
-            // Judges nearness by it, in either form (`crate::proximity`).
-            caps.extend(PHONE_PROXIMITY.iter().map(|c| (*c).to_owned()));
+            if is_iphone(&self.device) {
+                // Its app is stopped whenever it isn't open (`sleep.rs`).
+                caps.push(capabilities::PRESENCE_SLEEPS.to_owned());
+            } else {
+                // Judges nearness by it, in either form (`crate::proximity`).
+                caps.extend(PHONE_PROXIMITY.iter().map(|c| (*c).to_owned()));
+            }
         } else {
             caps.push(capabilities::CAMERA_CONTINUITY.to_owned());
             caps.push(capabilities::PROXIMITY.to_owned());
@@ -221,19 +253,26 @@ impl LocalState {
             caps.push(capabilities::ELEVATED_USB.to_owned());
             caps.push(capabilities::ADB_PROOF.to_owned());
         }
+        if self.bluetooth_link {
+            caps.push(capabilities::LINK_BLUETOOTH.to_owned());
+        }
         caps
     }
 
     /// Whether this device offers `cap`: `capabilities()` without building the list.
     pub fn offers(&self, cap: &str) -> bool {
         let pc = matches!(self.device.kind, DeviceKind::Desktop | DeviceKind::Laptop | DeviceKind::Unknown);
+        let phone = matches!(self.device.kind, DeviceKind::Phone | DeviceKind::Tablet);
+        let iphone = is_iphone(&self.device);
         self.base_capabilities().contains(&cap)
             || (cap == capabilities::CAMERA_CONTINUITY && pc)
-            || ((cap == capabilities::BEACON_ROTATING || PHONE_PROXIMITY.contains(&cap))
-                && matches!(self.device.kind, DeviceKind::Phone | DeviceKind::Tablet))
+            || (cap == capabilities::BEACON_ROTATING && phone)
+            || (PHONE_PROXIMITY.contains(&cap) && phone && !iphone)
+            || (cap == capabilities::PRESENCE_SLEEPS && iphone)
             || (cap == capabilities::PROXIMITY && pc)
             || self.extra_capabilities.iter().any(|c| c == cap)
             || (self.adb && (cap == capabilities::ELEVATED_USB || cap == capabilities::ADB_PROOF))
+            || (self.bluetooth_link && cap == capabilities::LINK_BLUETOOTH)
     }
 }
 
@@ -245,9 +284,28 @@ struct Supervisor {
     /// ([`Shared::wake_supervisor_for_reconnect_on`]): the wait for a redial
     /// ends at once and the backoff starts over.
     reconnect_on: Arc<std::sync::atomic::AtomicBool>,
+    /// Set with a wake when a dial under way can't get through any more: this
+    /// device's sockets are other ones now, or the other device moved.
+    give_up_dial: Arc<std::sync::atomic::AtomicBool>,
     /// Set when that Reconnect came with a pairing ([`DialSignals::by_pairing`]).
     by_pairing: Arc<std::sync::atomic::AtomicBool>,
     cancel: CancellationToken,
+}
+
+impl Supervisor {
+    /// Has the reconnect loop look again: with `now` it dials at once if there's no
+    /// session, and with `give_up` it leaves the dial under way for that.
+    fn restart(&self, now: bool, give_up: bool) {
+        use std::sync::atomic::Ordering::Relaxed;
+        if now {
+            self.own_change.store(true, Relaxed);
+            self.reconnect_on.store(true, Relaxed);
+        }
+        if give_up {
+            self.give_up_dial.store(true, Relaxed);
+        }
+        self.wake.notify_one();
+    }
 }
 
 /// See [`Node::set_waits_for_disconnect`].
@@ -277,11 +335,14 @@ pub(crate) struct Shared {
     /// What an app that fell behind the events needs again (see [`crate::Resync`]).
     latest: Mutex<crate::resync::LatestState>,
     sessions: Mutex<HashMap<DeviceId, Arc<Session>>>,
+    /// Held all through [`Shared::register_session`]: new sessions come in one after another.
+    /// Taken before `sessions`, never while holding that.
+    registering: Mutex<()>,
     links: Mutex<HashMap<DeviceId, LinkState>>,
     supervisors: Mutex<HashMap<DeviceId, Supervisor>>,
     discovered: Mutex<HashMap<DeviceId, DiscoveredDevice>>,
     /// Last LAN mDNS sighting per peer (timestamp and announced socket addresses).
-    lan_seen: Mutex<HashMap<DeviceId, (std::time::Instant, Vec<SocketAddr>)>>,
+    lan_seen: Arc<Mutex<crate::hotspot::Sightings>>,
     /// When each peer was last heard on the network itself: any mDNS
     /// announcement (`DiscoveryEvent::Heard`, even an unchanged one) or a
     /// LocalSend sighting. Unlike `lan_seen`, a lookup answered from mDNS's
@@ -344,10 +405,18 @@ pub(crate) struct Shared {
     /// them (`hello.update.allows`). Kept while it's away; unknown for
     /// peers before 0.1.7.
     peer_allows: Mutex<HashMap<DeviceId, std::collections::BTreeSet<String>>>,
+    /// A PC's Bluetooth bridges to its iPhones (`crate::iphone_bridge`).
+    pub(crate) bridges: crate::iphone_bridge::Bridges,
+    pub(crate) iphone_texts: crate::iphone_texts::State,
+    pub(crate) doorbell: crate::doorbell::State,
     pub(crate) away_mode: std::sync::atomic::AtomicBool,
     /// Only USB connections are allowed: nothing is dialed, accepted,
     /// announced or looked up over any network.
     usb_only: Arc<std::sync::atomic::AtomicBool>,
+    /// The devices that are only reached over Bluetooth ([`Node::set_bluetooth_only`]).
+    pub(crate) bluetooth_only: Arc<crate::path_choice::OverBluetooth>,
+    /// This device's own hotspot, and which devices are reached over one.
+    pub(crate) hotspots: Arc<crate::hotspot::Hotspots>,
     /// Whether this device has a network a paired device could be on: Wi-Fi,
     /// Ethernet, a VPN or its own hotspot (#397). True unless the platform
     /// says otherwise.
@@ -402,7 +471,9 @@ pub(crate) struct Shared {
     /// This PC's Deck layout and live state, and connected PCs' Decks (docs/protocol/deck.md).
     pub(crate) deck: crate::deck::Current,
     /// Stop signals for phone screens shown here, by phone.
-    pub(crate) mirror_stops: Mutex<HashMap<MirrorStop, Arc<tokio::sync::Notify>>>,
+    pub(crate) mirror_stops: Mutex<HashMap<MirrorStop, crate::mirror::Reader>>,
+    /// Which mirrorings are the newest with each device (`run`).
+    pub(crate) mirror_runs: Mutex<crate::mirror::MirrorRuns>,
     /// Active outgoing mirror session IDs requested by peers (`(peer, session)`),
     /// each with the generation token of its newest start so an older stream
     /// closing cannot clear a replacement share.
@@ -458,12 +529,17 @@ pub(crate) struct Shared {
     pub(crate) link_tests: Mutex<std::collections::HashSet<DeviceId>>,
     /// Per-peer rate limiters and prompt state for remote input.
     pub(crate) remote: Mutex<crate::remote::RemoteState>,
+    /// What the requests being handled hold, over all sessions.
+    pub(crate) message_memory: crate::session::MessageMemory,
     /// Pens going to PCs and coming in from phones (`crate::pen`).
     pub(crate) pens: Mutex<crate::pen::Pens>,
+    /// Phone side: administrator prompts of PCs shown here (`crate::secure_desktop`).
+    pub(crate) secure_desktop: crate::secure_desktop::State,
     /// This PC's unlock requests to phones and its record of failures (ADR 0009).
     pub(crate) unlock_requests: Mutex<crate::unlock::Requests>,
     /// Phone side: each PC's declined or unanswered unlock prompts, so a PC can't
-    /// keep asking this phone's owner.
+    /// keep asking this phone's owner. Kept when it's unpaired: a PC can end the pairing by
+    /// itself, and paired again it would ask anew at once.
     pub(crate) unlock_prompts: Mutex<HashMap<DeviceId, crate::unlock::Requests>>,
     pub(crate) linux_unlock_activity: crate::linux_unlock::Activity,
     /// Wi-Fi networks on their way to and from peers (`crate::wifi_share`).
@@ -500,6 +576,7 @@ pub(crate) struct Shared {
     /// The adb serial, adb server, and local UDP bridge port each USB-tunnelled phone is on.
     pub(crate) usb_serials: Mutex<HashMap<DeviceId, (String, SocketAddr, u16)>>,
     /// PC: the adb server it uses, if any (`NodeConfig::adb_server`).
+    #[cfg(feature = "adb")]
     pub(crate) adb_server: Option<SocketAddr>,
     /// Online wireless adb serials (`adb connect`, Wireless debugging) seen by the adb
     /// watcher, paired with their adb server address. Used only to start Elevated without
@@ -524,6 +601,7 @@ pub(crate) struct Shared {
     pub(crate) usb_poke: Arc<tokio::sync::watch::Sender<u64>>,
     /// The adb forwards the port workers have open, removed when this node stops: adb's
     /// server keeps them otherwise, until the phone is unplugged.
+    #[cfg(feature = "adb")]
     pub(crate) usb_forwards: Mutex<std::collections::HashSet<(SocketAddr, String, u16)>>,
     /// The ports of the tunnel probes that are running ([`Shared::probe_usb_tunnel`]):
     /// besides this node's own port, only they talk to a tunnel.
@@ -550,9 +628,16 @@ pub(crate) struct Shared {
     pub(crate) clipboard_expiry: Arc<Notify>,
     /// Each device and lane whose queue is being worked through now.
     pub(crate) queue_active_peers: Mutex<std::collections::HashSet<(DeviceId, crate::store::QueueLane)>>,
+    /// Paused sends, which let the ones after them go ([`LaneTurn`]).
+    queue_aside: Mutex<std::collections::HashSet<String>>,
+    /// The lanes whose next turn is for sends that were paused and go on, with how many.
+    queue_going_on: Mutex<HashMap<(DeviceId, crate::store::QueueLane), usize>>,
     /// The devices whose waiting notes are being sent now, and whether to look for more
     /// once that's done (`crate::chat::send_waiting`).
     pub(crate) chat_senders: Mutex<HashMap<DeviceId, bool>>,
+    /// Held while a note that came in is looked for and kept: the same one can come over a
+    /// visit that just ends and the session after it.
+    pub(crate) chat_keeping: Mutex<()>,
     /// Number of wake-up ticks executed by `run_queue_coordinator`.
     pub(crate) queue_coordinator_ticks: std::sync::atomic::AtomicUsize,
     /// Files being sent straight from what another app opened for this one, by
@@ -596,10 +681,25 @@ pub(crate) struct Shared {
     /// checked under `transfers` -> `cancelled_transfers` lock order so a cancel
     /// and a new offer/delivery can never race past each other.
     cancelled_transfers: Mutex<std::collections::HashSet<(DeviceId, String)>>,
+    /// Sends that began anew, as their files had changed, and how often
+    /// ([`Shared::id_over_there`]).
+    begun_anew: Mutex<HashMap<String, u8>>,
     /// The node's runtime, for work started from non-async callers.
     pub(crate) runtime: tokio::runtime::Handle,
     /// One Away mode change at a time.
     away_switch: tokio::sync::Mutex<()>,
+    /// Devices that sleep, this one or others (`sleep.rs`).
+    pub(crate) sleep: sleep::State,
+    /// The keys paired devices' share sheets have.
+    pub(crate) send_helpers: crate::send_helper::State,
+    /// Short visits of iPhones whose doorbell rang ([`visit`]).
+    visits: visit::State,
+    /// What ran out of time for a device that sleeps before anyone listened to this
+    /// node's events: told to the first who does ([`Node::events`]).
+    dropped_unheard: Mutex<Vec<crate::store::ExpiredItem>>,
+    /// The sends that were paused when the app ended last, told the same way: with their device
+    /// away nothing else would show that they don't just wait.
+    paused_unheard: Mutex<Vec<String>>,
     /// Tests only (`test-support`): lets a test unpin a connection that started
     /// pinned to its initial path.
     #[cfg(feature = "test-support")]
@@ -733,11 +833,20 @@ const RECONNECT_OFF: &[u8] = b"reconnect off";
 /// The reason a device with USB only on gives for closing what isn't on the cable. The
 /// other device, which has no other word of the switch, then keeps to the cable too.
 pub(crate) const USB_ONLY: &[u8] = b"usb only";
+/// The reason a device gives for closing what isn't over Bluetooth when it only reaches the
+/// other one that way ([`Node::set_bluetooth_only`]).
+pub(crate) const BLUETOOTH_ONLY: &[u8] = b"bluetooth only";
+/// The reason for closing a session over Bluetooth once both know that other ways are allowed
+/// again: the next one looks for them from the start.
+const BLUETOOTH_ONLY_OVER: &[u8] = b"bluetooth only is off";
 /// A session this old isn't kept over one its own device greets with. A device greets only
 /// while it has no session, so the old one is over on its side (its app died without a
 /// word). Longer than a dial takes: one that began before the session came up can greet
 /// late.
 const KEPT_OVER_A_GREETING: Duration = Duration::from_secs(20);
+/// The same for a device that sleeps: someone can open its app, close it and open it again
+/// in less. Only two greetings that cross are settled as between any two devices.
+const KEPT_OVER_A_SLEEPERS_GREETING: Duration = Duration::from_secs(2);
 /// This many dials in a row turned away as unpaired mean the other device removed this
 /// one. Not the first: just after pairing, one device can dial before the other has
 /// stored it.
@@ -745,6 +854,11 @@ const REMOVED_AFTER: u32 = 3;
 /// The reason a device shutting down gives for a connection it turns away:
 /// the same as for the sessions it closes ([`Node::shutdown`]).
 const SHUTTING_DOWN: &[u8] = b"shutdown";
+/// The reason a device gives for closing a session over the internet as connecting
+/// over mobile data is turned off on it.
+const AWAY_OFF: &[u8] = b"away mode disabled";
+/// The reason a device gives to one it isn't paired with, or not any more.
+const UNPAIRED: &[u8] = b"unpaired";
 
 /// A session handshake under way with a peer ([`Shared::begin_handshake`]);
 /// dropped once the session is registered or the handshake failed.
@@ -772,7 +886,7 @@ struct SessionProtocol(Weak<Shared>);
 
 /// Finishes the handshake of an incoming connection, which may not take as long as a
 /// connection that rests may be silent.
-async fn accept_in_time(accepting: Accepting) -> Result<Connection, AcceptError> {
+pub(crate) async fn accept_in_time(accepting: Accepting) -> Result<Connection, AcceptError> {
     match tokio::time::timeout(IDLE_TIMEOUT_SHORT, accepting).await {
         Ok(conn) => Ok(conn?),
         Err(_) => Err(AcceptError::from_err(Error::Timeout)),
@@ -790,12 +904,14 @@ impl ProtocolHandler for SessionProtocol {
         if !shared.verify_usb_connection(&conn).await {
             tracing::debug!(peer = %peer.short(), "refusing session: USB hello identity mismatch");
             conn.close(VarInt::from_u32(ErrorCode::Denied.close_code()), b"usb identity mismatch");
-            return Err(AcceptError::from_err(Error::Denied));
+            return Ok(());
         }
         if !shared.store.is_paired(&peer).unwrap_or(false) {
             tracing::debug!(peer = %peer.short(), "refusing session from unpaired device");
-            conn.close(VarInt::from_u32(ErrorCode::Unpaired.close_code()), b"unpaired");
-            return Err(AcceptError::from_err(Error::NotPaired));
+            conn.close(VarInt::from_u32(ErrorCode::Unpaired.close_code()), UNPAIRED);
+            // Not as an error: iroh's router writes a warning for each, and anyone can
+            // cause as many as they like.
+            return Ok(());
         }
         // "Stop reconnecting": refused before the handshake, so the device
         // dialing never registers the session and shows this one online for a
@@ -807,11 +923,12 @@ impl ProtocolHandler for SessionProtocol {
         };
         if !shared.wait_connection_allowed(&conn).await {
             tracing::debug!(peer = %peer.short(), "refusing incoming session on non-LAN path while away_mode is off");
-            conn.close(VarInt::from_u32(CLOSE_NORMAL), shared.path_refusal());
+            conn.close(VarInt::from_u32(CLOSE_NORMAL), shared.path_refusal(&peer));
             return Err(AcceptError::from_err(Error::Offline));
         }
         let hello = session::local_hello(&shared, &peer);
-        match session::handshake_listener(&conn, &hello).await {
+        let takes = |remote: &nectarlink_protocol::messages::Hello| shared.takes_hello(&peer, &conn, remote);
+        match session::handshake_listener(&conn, &hello, takes).await {
             Ok((send, recv, remote)) => {
                 // Asked anew, as the greeting took a while; `register_session` refuses it.
                 shared.is_connection_allowed(&conn).await;
@@ -838,13 +955,15 @@ impl ProtocolHandler for PairProtocol {
     async fn accept(&self, conn: Connection) -> Result<(), AcceptError> {
         let Some(shared) = self.0.upgrade() else { return Err(AcceptError::from_err(Error::Offline)) };
         if !shared.verify_usb_connection(&conn).await {
+            tracing::debug!("refusing incoming pairing: USB hello identity mismatch");
             conn.close(VarInt::from_u32(ErrorCode::Denied.close_code()), b"usb identity mismatch");
-            return Err(AcceptError::from_err(Error::Denied));
+            return Ok(());
         }
-        if !shared.wait_connection_allowed(&conn).await {
+        if !shared.wait_pairing_allowed(&conn).await {
             tracing::debug!("refusing incoming pairing on non-LAN path while away_mode is off");
-            conn.close(VarInt::from_u32(CLOSE_NORMAL), shared.path_refusal());
-            return Err(AcceptError::from_err(Error::Offline));
+            conn.close(VarInt::from_u32(CLOSE_NORMAL), shared.network_refusal());
+            // Not an error either, as above.
+            return Ok(());
         }
         pairing::accept(shared, conn).await;
         Ok(())

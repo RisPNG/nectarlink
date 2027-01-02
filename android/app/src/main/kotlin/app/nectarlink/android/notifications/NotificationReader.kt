@@ -3,6 +3,7 @@
 package app.nectarlink.android.notifications
 
 import android.Manifest
+import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
@@ -17,6 +18,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
+import android.provider.Settings
 import android.provider.Telephony
 import android.service.notification.NotificationListenerService.Ranking
 import android.service.notification.NotificationListenerService.RankingMap
@@ -32,6 +34,7 @@ import java.io.ByteArrayOutputStream
 import app.nectarlink.android.sms.PhoneSms
 import app.nectarlink.core.LivePoint
 import app.nectarlink.core.LiveSegment
+import app.nectarlink.core.LockScreen
 import app.nectarlink.core.Notification as Mirrored
 import app.nectarlink.core.NotificationAction as MirroredAction
 import app.nectarlink.core.NotificationChatMessage
@@ -65,11 +68,16 @@ internal class NotificationReader(private val context: Context) {
             NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(n)
         }.getOrNull()
         val content = content(n, messaging) ?: return null
+        // What the user wrote, added by the messaging app to the conversation: no news (#1917).
+        val ownMessage = messaging != null && messaging.messages.lastOrNull()?.let { isOwn(it, messaging) } == true
         val rank = Ranking().takeIf { ranking?.getRanking(sbn.key, it) == true }
-        val silent = (rank != null && rank.importance < NotificationManager.IMPORTANCE_DEFAULT) ||
+        val silent = ownMessage || (rank != null && rank.importance < NotificationManager.IMPORTANCE_DEFAULT) ||
             (update && (n.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0 || live != null))
         val whenMs = notificationWhenMs(n.`when`, sbn.postTime, chronometer = live?.chronometer == true)
         val conversation = extractConversation(sbn, n, content.title, messaging)
+        // Nor does one come up just for that. An app's chat goes on, for Messages on the PC,
+        // which sees whose message it is; a text is there already.
+        if (ownMessage && livePost && !update && conversation == null) return null
         return Mirrored(
             key = sbn.key,
             app = sbn.packageName,
@@ -83,6 +91,7 @@ internal class NotificationReader(private val context: Context) {
             sounded = livePost && !silent && sounded(sbn, rank),
             // Android won't let a listener dismiss these, so a PC's Clear all leaves them.
             ongoing = !sbn.isClearable,
+            lockScreen = onLockScreen(n.visibility, rank?.let(::chosenVisibility), lockScreenHidesSensitive(context), lockScreenShowsNone(context)),
             icon = icon(sbn.packageName),
             image = image(sbn.key, postingUid(sbn), n, content.title, content.text, messaging),
             live = live,
@@ -174,6 +183,10 @@ internal class NotificationReader(private val context: Context) {
         )
     }
 
+    /** What the user picked for the lock screen. Before Android 12 only the channel says it, which is where Android took it from. */
+    private fun chosenVisibility(rank: Ranking): Int? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) rank.lockscreenVisibilityOverride else rank.channel?.lockscreenVisibility
+
     private fun sounded(sbn: StatusBarNotification, rank: Ranking?): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || rank == null ||
             !rank.matchesInterruptionFilter()
@@ -189,6 +202,18 @@ internal class NotificationReader(private val context: Context) {
         return audio.ringerMode == AudioManager.RINGER_MODE_NORMAL &&
             !audio.isStreamMute(AudioManager.STREAM_NOTIFICATION) &&
             audio.getStreamVolume(AudioManager.STREAM_NOTIFICATION) > 0
+    }
+
+    /** Whether the user wrote [message]: by Android's rule one without a person, or with [style]'s own. */
+    private fun isOwn(
+        message: NotificationCompat.MessagingStyle.Message,
+        style: NotificationCompat.MessagingStyle,
+    ): Boolean {
+        val person = message.person ?: return true
+        val userKey = style.user.key
+        val userName = style.user.name?.toString()?.trim()
+        return (userKey != null && person.key == userKey) ||
+            (!userName.isNullOrEmpty() && person.name?.toString()?.trim() == userName)
     }
 
     private data class Content(val title: String?, val text: String?, val sub: String?)
@@ -444,17 +469,13 @@ internal class NotificationReader(private val context: Context) {
     ): NotificationConversation? = runCatching {
         val style = messaging ?: return null
         val isGroup = style.isGroupConversation
-        val userName = style.user.name?.toString()?.trim()
-        val userKey = style.user.key
         val personAvatars = HashMap<String, ByteArray?>()
 
         val rawMessages = style.messages.mapNotNull { m ->
             val text = m.text?.toString()?.trim().orEmpty()
             if (text.isEmpty()) return@mapNotNull null
             val person = m.person
-            val selfSent = person == null ||
-                (userKey != null && person.key == userKey) ||
-                (!userName.isNullOrEmpty() && person.name?.toString()?.trim() == userName)
+            val selfSent = person == null || isOwn(m, style)
             val sender = if (selfSent) {
                 null
             } else {
@@ -757,6 +778,37 @@ internal class NotificationReader(private val context: Context) {
         private const val WHEN_SLACK_MS = 60_000L
     }
 }
+
+/**
+ * What the lock screen shows of a notification, as Android's own works it out: [visibility] is what
+ * its app asked for, [chosen] what the user picked for its channel (`VISIBILITY_NO_OVERRIDE` for
+ * nothing, null when Android doesn't say), [hidesSensitive] whether they hide sensitive content of
+ * all apps, and [showsNone] whether the lock screen shows no notifications at all.
+ */
+internal fun onLockScreen(visibility: Int, chosen: Int?, hidesSensitive: Boolean, showsNone: Boolean): LockScreen = when {
+    showsNone -> LockScreen.SECRET
+    chosen == Notification.VISIBILITY_SECRET || visibility == Notification.VISIBILITY_SECRET -> LockScreen.SECRET
+    chosen == Notification.VISIBILITY_PRIVATE || chosen == null -> LockScreen.PRIVATE
+    hidesSensitive && visibility == Notification.VISIBILITY_PRIVATE -> LockScreen.PRIVATE
+    else -> LockScreen.SHOWN
+}
+
+/** The lock screen shows no notifications at all. Android shows them until the user says so; when it can't be read, it doesn't. */
+internal fun lockScreenShowsNone(context: Context): Boolean = runCatching {
+    Settings.Secure.getInt(context.contentResolver, "lock_screen_show_notifications", 1) == 0
+}.getOrDefault(true)
+
+/**
+ * Android's "Show sensitive content" for the lock screen is off. When it can't be read, it counts
+ * as off, and so does a phone with a screen lock that has no answer to it yet.
+ */
+internal fun lockScreenHidesSensitive(context: Context): Boolean = runCatching {
+    when (Settings.Secure.getInt(context.contentResolver, "lock_screen_allow_private_notifications", -1)) {
+        0 -> true
+        -1 -> context.getSystemService(KeyguardManager::class.java)?.isDeviceSecure != false
+        else -> false
+    }
+}.getOrDefault(true)
 
 /** All its text [whole]: one notification with half an emoji would keep the whole list from PCs. */
 private fun Mirrored.whole(): Mirrored = copy(

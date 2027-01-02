@@ -182,6 +182,8 @@ async fn link_test_measures_round_trip_and_both_directions() {
     pair_qr(&mut pc, &mut phone).await;
     let (pc_id, phone_id) = (pc.node.device_id(), phone.node.device_id());
 
+    assert_eq!(pc.node.is_near(&phone_id), Some(true));
+    assert_eq!(phone.node.is_near(&pc_id), Some(true));
     let test = tokio::time::timeout(Duration::from_secs(30), pc.node.link_test(phone_id, false))
         .await
         .expect("a link test takes seconds")
@@ -205,6 +207,7 @@ async fn link_test_measures_round_trip_and_both_directions() {
 
     let stranger = nectarlink_core::DeviceId([7; 32]);
     assert!(matches!(pc.node.link_test(stranger, false).await, Err(Error::Offline)));
+    assert_eq!(pc.node.is_near(&stranger), None);
 }
 
 /// USB only is a switch on the phone: its open LAN session closes, the PC's
@@ -709,9 +712,11 @@ async fn a_dropped_bluetooth_link_ends_the_session_instead_of_calling_it_the_lan
 async fn a_cable_plugged_in_under_a_bluetooth_link_moves_the_session_onto_it() {
     use nectarlink_core::ConnectionPath;
     // The session runs only over a Bluetooth link, then a USB tunnel opens.
-    // The Bluetooth link closes for the cable, so the session on it is closed
-    // at once and reconnects over the cable; it used to stay on the dead link,
-    // reported online over USB, until the heartbeat gave up.
+    // The Bluetooth link closes for the cable, so the session goes on over the
+    // cable at once; it used to stay on the dead link, reported online over USB,
+    // until the heartbeat gave up. How it gets there isn't asked: closed and
+    // dialed again, replaced by a new one without a word of being offline, or
+    // moved as it is.
     let mut pc = start_usb_device("Desktop BT USB", DeviceKind::Desktop, None, &[]).await;
     let mut phone = start_usb_device("Pixel BT USB", DeviceKind::Phone, None, &[]).await;
     pair_qr(&mut pc, &mut phone).await;
@@ -743,30 +748,25 @@ async fn a_cable_plugged_in_under_a_bluetooth_link_moves_the_session_onto_it() {
     assert_eq!(path, ConnectionPath::Bluetooth, "the session runs over the Bluetooth link");
 
     assert_eq!(usb_tunnel_from_adb(&pc, &phone).await, phone_id);
-    // Well under the heartbeat's timeout, so only closing the session gets here.
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
-    loop {
-        let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
-        match tokio::time::timeout(remaining, pc.events.recv()).await {
-            Err(_) => panic!("the session on the replaced Bluetooth link stayed up"),
-            Ok(Ok(NodeEvent::LinkChanged {
-                device,
-                link: LinkState::Offline { .. } | LinkState::Connecting,
-            })) if device == phone_id => {
-                break;
-            }
-            Ok(Ok(_) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_))) => {}
-            Ok(Err(e)) => panic!("event stream ended: {e}"),
-        }
-    }
-    let path = wait_for(&mut pc, "the phone back online", |e| match e {
-        NodeEvent::LinkChanged { device, link: LinkState::Online { path, .. } } if *device == phone_id => {
-            Some(*path)
+    // The tunnel is checked first, which can take a busy machine a while. The Bluetooth link
+    // still carries the session then, and closes only once this is said.
+    wait_for(&mut pc, "the phone online over USB", |e| match e {
+        NodeEvent::LinkChanged { device, link: LinkState::Online { path: ConnectionPath::Usb, .. } }
+            if *device == phone_id =>
+        {
+            Some(())
         }
         _ => None,
     })
     .await;
-    assert_eq!(path, ConnectionPath::Usb, "the new session runs over the cable");
+    // Under the heartbeat's timeout. Over the dead link there'd be no answer until then.
+    let answered = async {
+        while pc.node.ring(phone_id, false).await.is_err() {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    };
+    let answered = tokio::time::timeout(Duration::from_secs(10), answered).await;
+    assert!(answered.is_ok(), "the session on the replaced Bluetooth link stayed up");
 
     pc.node.shutdown().await;
     phone.node.shutdown().await;
@@ -1338,6 +1338,30 @@ async fn a_cable_put_back_at_once_keeps_the_session() {
     }
 }
 
+/// A cable that answers too slowly for the first tries is used once it's quick enough, and not
+/// only after it was pulled and put back.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_cable_that_is_slow_at_first_is_used_later() {
+    let (pc, phone) = wifi_pair(true).await;
+    let before = sessions(&pc, &phone);
+    let cable = plug_in(&pc, &phone).await;
+    // Once its check is through, there and back takes longer than any of the quick tries, for
+    // longer than a path that was begun meanwhile is waited for.
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    cable.set_delay(Duration::from_secs(8));
+    tokio::time::sleep(Duration::from_secs(45)).await;
+    assert!(!both_on_cable(&pc, &phone), "too slow for it");
+    cable.set_delay(Duration::from_millis(30));
+    let until = tokio::time::Instant::now() + Duration::from_secs(40);
+    while !both_on_cable(&pc, &phone) {
+        assert!(tokio::time::Instant::now() < until, "still not on the cable");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert_eq!(sessions(&pc, &phone), before, "on the same session");
+    pc.node.shutdown().await;
+    phone.node.shutdown().await;
+}
+
 /// In and out again and again, faster than an address that doesn't answer is given up: the
 /// session stays the same, and answers in the end. A second apart: what a new path needs is
 /// handed out ahead of time, and must not always be on the cable that's just being pulled.
@@ -1881,6 +1905,8 @@ async fn a_link_doesnt_rest_while_the_phones_screen_is_shown() {
         notification_key: None,
         camera: false,
         monitor: None,
+        continue_open: false,
+        run: None,
     };
     with_timeout("start", pc.node.mirror_start(phone_id, screen)).await.unwrap();
     phone.node.set_screen_interactive(false);
@@ -1929,6 +1955,8 @@ async fn a_link_rests_after_a_webcam_view_that_outlived_screen_sharing() {
         notification_key: None,
         camera: true,
         monitor: None,
+        continue_open: false,
+        run: None,
     };
     with_timeout("view the webcam", phone.node.mirror_start(pc_id, webcam)).await.unwrap();
     let stream = Arc::new(with_timeout("open", pc.node.mirror_open(phone_id)).await.unwrap());
@@ -2009,4 +2037,97 @@ async fn a_phone_the_pc_keeps_quiet_doesnt_rest_its_side() {
     until("the phone's end is lively", || !phone.node.link_rests(&pc_id)).await;
     set(false).await;
     eventually("the phone's end rests again", || phone.node.link_rests(&pc_id)).await;
+}
+
+/// Another address of the device at `target`, 40 ms slower there and back than its own, and the
+/// one that device sees instead of the other's.
+async fn slower_address(target: SocketAddr) -> (SocketAddr, SocketAddr) {
+    use tokio::net::UdpSocket;
+    let front = Arc::new(UdpSocket::bind("127.0.0.1:0").await.unwrap());
+    let back = Arc::new(UdpSocket::bind("127.0.0.1:0").await.unwrap());
+    let addrs = (front.local_addr().unwrap(), back.local_addr().unwrap());
+    let asker: Arc<Mutex<Option<SocketAddr>>> = Arc::default();
+    for inwards in [true, false] {
+        let (from, to) = if inwards { (front.clone(), back.clone()) } else { (back.clone(), front.clone()) };
+        let asker = asker.clone();
+        tokio::spawn(async move {
+            let mut buf = vec![0u8; 64 * 1024];
+            loop {
+                // Windows reports here that an earlier packet wasn't taken.
+                let Ok((n, sender)) = from.recv_from(&mut buf).await else { continue };
+                if inwards {
+                    *asker.lock().unwrap() = Some(sender);
+                }
+                let there = if inwards { Some(target) } else { *asker.lock().unwrap() };
+                let Some(there) = there else { continue };
+                let (to, packet) = (to.clone(), buf[..n].to_vec());
+                tokio::spawn(async move {
+                    tokio::time::sleep(Duration::from_millis(20)).await;
+                    let _ = to.send_to(&packet, there).await;
+                });
+            }
+        });
+    }
+    addrs
+}
+
+/// A session that runs over the other device's public address goes to the hotspot's own,
+/// whichever of the two dialed it, and stays there though the other is faster (#1919). One over
+/// a network the two share stays where it is: it was left for USB tethering, whose cable can be
+/// pulled. It's the same session all along.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn on_a_hotspot_only_a_session_over_a_public_address_moves() {
+    for pc_dials in [true, false] {
+        let case = format!("(the PC dials: {pc_dials})");
+        let (pc, phone) = wifi_pair(pc_dials).await;
+        let before = sessions(&pc, &phone);
+        let (dialer, other) = if pc_dials { (&pc, &phone) } else { (&phone, &pc) };
+        let (dialer_id, other_id) = (dialer.node.device_id(), other.node.device_id());
+        let at = || dialer.node.link_addr(&other_id);
+        let own = other.node.direct_addrs().await[0];
+        let (hotspot, seen_from) = slower_address(own).await;
+        other.node.name_addr(hotspot).await;
+        // Time for iroh to try it.
+        tokio::time::sleep(Duration::from_millis(1500)).await;
+        assert_eq!(at().map(|a| a.port()), Some(own.port()), "{case}");
+
+        // Over a hotspot as well as over the network they share.
+        dialer.node.take_for_hotspot(hotspot.port());
+        dialer.node.network_changed().await;
+        for _ in 0..80 {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            assert_eq!(at().map(|a| a.port()), Some(own.port()), "it stays {case}");
+        }
+
+        // The address in use is a public one. The device that didn't dial waits before an
+        // unlock, but only once it has reason to take the other for one on a hotspot.
+        let waits = async || {
+            let from = std::time::Instant::now();
+            other.node.wait_for_hotspot(&dialer_id).await;
+            from.elapsed()
+        };
+        let dialer_port = other.node.link_addr(&dialer_id).expect("connected").port();
+        other.node.take_for_public(dialer_port);
+        let waited = waits().await;
+        assert!(waited < Duration::from_secs(1), "{waited:?} for nothing {case}");
+        other.node.take_for_hotspot(seen_from.port());
+        other.node.record_lan_sighting(dialer_id, vec![seen_from]);
+        let waited = waits().await;
+        assert!(waited > Duration::from_millis(1900), "only {waited:?} {case}");
+
+        dialer.node.take_for_public(own.port());
+        dialer.node.network_changed().await;
+        until("the hotspot's own address", || at() == Some(hotspot)).await;
+        until("the same on the other device", || other.node.link_addr(&dialer_id) == Some(seen_from)).await;
+        let waited = waits().await;
+        assert!(waited < Duration::from_secs(1), "{waited:?} though it's there {case}");
+        for _ in 0..60 {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            assert_eq!(at(), Some(hotspot), "it stays {case}");
+        }
+        assert_eq!(sessions(&pc, &phone), before, "{case}");
+        with_timeout("a ring", pc.node.ring(phone.node.device_id(), true)).await.expect("it answers");
+        pc.node.shutdown().await;
+        phone.node.shutdown().await;
+    }
 }

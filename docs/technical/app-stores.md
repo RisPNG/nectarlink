@@ -186,11 +186,11 @@ shape these:
   [app-store permission](../../LICENSES/APP-STORE-EXCEPTION.md) asks that people who
   get the app from a store are told where its source is. The repository also has the
   APKs and a donation link, so this build doesn't link it: Settings › Help and about ›
-  Licenses says `github.com/thtbee/nectarlink` as plain text (`SOURCE_ADDRESS`), and
+  Licenses says `github.com/offhive/nectarlink` as plain text (`SOURCE_ADDRESS`), and
   nothing there can be tapped. The listing's description has to end with:
 
   > NectarLink is free software under the GNU General Public License, version 3 or
-  > later. Its source code is at github.com/thtbee/nectarlink
+  > later. Its source code is at github.com/offhive/nectarlink
 
 The fallbacks the review planned, in the order to use them: build the bundle
 without Assist on demand and Pause for banking apps
@@ -259,7 +259,7 @@ lint and builds the bundle without banking pause. The script checks:
   writing SMS, outgoing calls, device admin), what it needs is there, and the
   app isn't debuggable;
 - Assist's accessibility service config doesn't set `isAccessibilityTool`;
-- the code: no update feed, release download (at GitHub or the second place), donation page or GitHub release
+- the code: no update feed, release download (at GitHub or `downloads.nectarlink.org`), donation page or GitHub release
   or issue addresses, no self-updater classes, and no `WRITE_SMS` (the shell
   writing the phone's messages);
 - the native libraries: `arm64-v8a` ones are there, and every 64-bit one has

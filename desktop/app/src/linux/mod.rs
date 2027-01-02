@@ -12,6 +12,7 @@ mod autostart_session;
 pub mod badge;
 pub mod ble_beacon;
 pub mod bluetooth_link;
+pub mod brightness;
 pub mod browser;
 pub mod bt_hfp;
 pub mod clipboard;
@@ -38,12 +39,16 @@ pub mod magnifier;
 pub mod media_sessions;
 pub mod media_sni;
 pub mod media_tray;
+pub mod mic_use;
 pub mod mp4;
 pub mod net;
+pub(crate) mod niri;
 pub mod pc_camera;
 pub mod pen;
+pub mod phone_output;
 pub mod phone_unlock;
 pub mod programs;
+pub mod quiet;
 pub mod radios;
 pub(crate) mod screen_portal;
 pub mod share;
@@ -74,6 +79,7 @@ pub mod wifi;
 pub mod wifi_share;
 pub mod window_capture;
 pub mod wol;
+mod x11_clipboard;
 
 use std::{fs, io::Read, process::Command};
 
@@ -193,6 +199,12 @@ pub fn machine_guid() -> Option<String> {
 pub fn account_id() -> Option<String> {
     // SAFETY: takes nothing and never fails.
     Some(unsafe { libc::getuid() }.to_string())
+}
+
+/// This PC by its hardware: only root may read that here, so a copy of this system on
+/// another PC can't be told from it.
+pub fn computer_id() -> Option<String> {
+    None
 }
 
 /// Human-readable Linux distribution and kernel version (e.g. `"Ubuntu 24.04 LTS (6.8.0)"`).

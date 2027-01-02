@@ -178,6 +178,10 @@ pub(super) struct SavedWindows {
     /// swapped, for apps with no dark mode of their own.
     #[serde(default)]
     pub(super) dark: HashSet<String>,
+    /// `<device>/<pkg>` of apps whose windows go on with what's open on the
+    /// phone, instead of starting the app anew.
+    #[serde(default, skip_serializing_if = "HashSet::is_empty")]
+    pub(super) continues: HashSet<String>,
     /// Keyed by `<device>`: the PCs whose screen is a monitor of this one's.
     #[serde(default)]
     pub(super) monitors: HashMap<String, SavedMonitor>,
@@ -217,6 +221,60 @@ impl SavedWindows {
         }
     }
 
+    /// Moves everything of the phone or PC `old` to `new`, the same one paired again. What was
+    /// already chosen for `new` stays. Whether anything moved. Each field is named here, so one
+    /// that's added has to be moved too.
+    pub(super) fn move_device(&mut self, old: &DeviceId, new: &DeviceId) -> bool {
+        fn map<T>(map: &mut HashMap<String, T>, moved: impl Fn(&str) -> Option<String>) -> bool {
+            let keys: Vec<(String, String)> =
+                map.keys().filter_map(|key| Some((key.clone(), moved(key)?))).collect();
+            for (from, to) in &keys {
+                if let Some(value) = map.remove(from) {
+                    map.entry(to.clone()).or_insert(value);
+                }
+            }
+            !keys.is_empty()
+        }
+        fn set(set: &mut HashSet<String>, moved: impl Fn(&str) -> Option<String>) -> bool {
+            let keys: Vec<(String, String)> =
+                set.iter().filter_map(|key| Some((key.clone(), moved(key)?))).collect();
+            for (from, to) in &keys {
+                set.remove(from);
+                set.insert(to.clone());
+            }
+            !keys.is_empty()
+        }
+        let Self {
+            geometry,
+            recent,
+            fixed,
+            zoom,
+            fixed_zoom,
+            dark,
+            continues,
+            monitors,
+            copy_hints,
+            last_screen,
+        } = self;
+        let (id, theirs, now) = (old.to_string(), format!("{old}/"), new.to_string());
+        let app = |key: &str| key.strip_prefix(theirs.as_str()).map(|pkg| format!("{now}/{pkg}"));
+        let device = |key: &str| (key == id).then(|| now.clone());
+        let mut moved = map(geometry, app);
+        moved |= map(zoom, app);
+        moved |= map(fixed_zoom, app);
+        moved |= set(fixed, app);
+        moved |= set(dark, app);
+        moved |= set(continues, app);
+        moved |= map(recent, device);
+        moved |= map(monitors, device);
+        moved |= set(copy_hints, device);
+        if last_screen.as_deref() == Some(id.as_str()) {
+            *last_screen = Some(now.clone());
+            moved = true;
+        }
+        moved
+    }
+
     /// Drops everything of `device`; whether there was anything.
     pub(super) fn forget(&mut self, device: &DeviceId) -> bool {
         let before = self.len();
@@ -229,6 +287,7 @@ impl SavedWindows {
         self.fixed_zoom.retain(|key, _| !key.starts_with(&theirs));
         self.fixed.retain(|key| !key.starts_with(&theirs));
         self.dark.retain(|key| !key.starts_with(&theirs));
+        self.continues.retain(|key| !key.starts_with(&theirs));
         self.last_screen.take_if(|last| *last == id);
         self.len() != before
     }
@@ -240,6 +299,7 @@ impl SavedWindows {
             + self.fixed_zoom.len()
             + self.fixed.len()
             + self.dark.len()
+            + self.continues.len()
             + self.monitors.len()
             + self.copy_hints.len()
             + usize::from(self.last_screen.is_some())
@@ -322,6 +382,10 @@ pub(super) struct State {
     pub(super) notices: HashMap<Window, (String, Instant, u64)>,
     /// Why the phone ended a window (`NodeEvent::MirrorEnded`), shown once it ends.
     pub(super) end_reasons: HashMap<Window, String>,
+    /// Windows whose connection was lost, until their end is here: nobody ended them.
+    pub(super) lost: HashSet<Window>,
+    /// Windows that come back by themselves, and since when they wait ([`back`]).
+    pub(super) returning: HashMap<Window, back::Lost>,
     pub(super) apps: AppCache<Apps>,
     /// Every app of a phone, once System apps was turned on for it (#762).
     pub(super) all_apps: AppCache<AllApps>,
@@ -398,6 +462,19 @@ impl State {
         self.screen_off.remove(device)
     }
 
+    /// The app `key` of `device` was clicked: a window of it that waits to come back by
+    /// itself waits no longer, and is asked for as any other that ended.
+    pub(super) fn asked_by_hand(&mut self, device: &DeviceId, key: &str) {
+        for (window, shown) in &mut self.windows {
+            if window.device == *device
+                && shown.pkg.as_deref() == Some(key)
+                && self.returning.remove(window).is_some()
+            {
+                shown.phase = Phase::Ended(None);
+            }
+        }
+    }
+
     /// `window` comes to the front if it shows a picture; false if it doesn't.
     pub(super) fn bring_to_front(&mut self, window: Window) -> bool {
         let shows = self.windows.get(&window).is_some_and(|shown| shown.phase == Phase::Showing);
@@ -405,6 +482,12 @@ impl State {
             self.focus_requested = Some(window);
         }
         shows
+    }
+
+    /// Whether `window` ends now, with a `reason` or without. The core tells of an end twice,
+    /// for the phone's stop and for its stream: only the first has the reason, which stays.
+    pub(super) fn ends(&self, window: &Window, reason: bool) -> bool {
+        self.windows.get(window).is_some_and(|shown| reason || !matches!(shown.phase, Phase::Ended(_)))
     }
 
     /// Whether `device` has a window open or opening (the screen or an app).
@@ -446,6 +529,8 @@ impl Default for State {
             keyboard_device: None,
             notices: HashMap::new(),
             end_reasons: HashMap::new(),
+            lost: HashSet::new(),
+            returning: HashMap::new(),
             apps: AppCache::default(),
             all_apps: AppCache::default(),
             app_icons: HashMap::new(),
@@ -474,6 +559,9 @@ pub(super) fn set_phase(window: Window, phase: Phase) {
         // Not a share with no window here (the phone's sound on its own, or
         // the webcam's).
         let showing = showing && s.windows.contains_key(&window);
+        if !matches!(phase, Phase::Asking) {
+            s.returning.remove(&window);
+        }
         let pending = s.windows.get_mut(&window).and_then(|shown| {
             shown.phase = phase;
             shown.pending_notification.take()

@@ -78,12 +78,16 @@ pub(crate) const CLOSE_NORMAL: u32 = 0;
 
 mod dispatch;
 mod handshake;
+mod intake;
 mod paths;
 mod rest;
+pub(crate) mod rules;
 mod streams;
 
 use dispatch::*;
 pub(crate) use handshake::*;
+pub(crate) use intake::MessageMemory;
+use intake::{Pace, is_live};
 pub use paths::*;
 pub(crate) use rest::*;
 pub(crate) use streams::*;
@@ -135,6 +139,10 @@ pub(crate) struct Session {
     pub(crate) carries_on: AtomicBool,
     /// See [`Session::note_goes_along`].
     goes_along: AtomicBool,
+    /// See [`Session::goes_on_trying`].
+    tries_cable: Mutex<Option<std::net::SocketAddr>>,
+    /// See [`Shared::look_for_hotspot`].
+    pub(crate) hotspot_look: crate::hotspot::Look,
     /// See [`Session::network_addr`].
     network_addr: Mutex<Option<std::net::SocketAddr>>,
     /// Within [`CABLE_SETTLES_WITHIN`] of its start, or of a cable going in.
@@ -185,19 +193,21 @@ pub(crate) struct Session {
     /// This PC's mouse on that device, and that PC's on this one.
     pub(crate) pointer_out: crate::pointer::Outgoing,
     pub(crate) pointer_in: Mutex<Option<Arc<crate::pointer::Incoming>>>,
+    /// How late what that device types gets here ([`crate::typed_late`]).
+    pub(crate) typed: Mutex<nectarlink_protocol::typed_late::Arrivals>,
     /// What the control stream carried, by message type ([`crate::traffic`]).
     pub(crate) traffic: crate::traffic::Traffic,
     /// Lets the session's task run ([`Session::start`]).
     registered: tokio::sync::Notify,
     pub(crate) cancel: CancellationToken,
+    /// The short visit of a sleeping iPhone, not a session.
+    visit: AtomicBool,
     /// What this device said it holds on the peer ([`crate::remote::hold`]).
     pub(crate) hold: crate::remote::HoldSent,
     /// This side closed it because the connection had gone ([`Session::was_cut`]).
     lost: AtomicBool,
-    /// Tests only (`test-support`): the first code and reason this side closed
-    /// the session with ([`Session::close`]), which QUIC doesn't keep for a
-    /// local close.
-    #[cfg(feature = "test-support")]
+    /// The first code and reason this side closed the session with
+    /// ([`Session::close`]), which QUIC doesn't keep for a local close.
     closed_with: Mutex<Option<(u32, String)>>,
 }
 
@@ -292,6 +302,8 @@ impl Session {
             epoch: NEXT_EPOCH.fetch_add(1, Ordering::Relaxed),
             carries_on: AtomicBool::new(false),
             goes_along: AtomicBool::new(false),
+            tries_cable: Mutex::new(None),
+            hotspot_look: Default::default(),
             network_addr: Mutex::new(None),
             settling: AtomicBool::new(true),
             cable_went_in: Default::default(),
@@ -320,12 +332,13 @@ impl Session {
             proximity_held: Default::default(),
             pointer_out: Default::default(),
             pointer_in: Default::default(),
+            typed: Default::default(),
             traffic: Default::default(),
             registered: tokio::sync::Notify::new(),
             cancel: shared.cancel.child_token(),
+            visit: AtomicBool::new(false),
             hold: Default::default(),
             lost: AtomicBool::new(false),
-            #[cfg(feature = "test-support")]
             closed_with: Mutex::new(None),
         });
 
@@ -350,7 +363,7 @@ impl Session {
                     _ = heartbeat(&s, &weak) => {}
                     _ = watch_paths(&s, &weak) => {}
                     _ = streams(&s, &weak) => {}
-                    _ = datagrams(&s, &weak) => {}
+                    _ = datagrams(&s, &weak), if !s.is_visit() => {}
                     _ = s.conn.closed() => {}
                 }
             }
@@ -366,6 +379,17 @@ impl Session {
     /// an app waiting for that would miss them.
     pub(crate) fn start(&self) {
         self.registered.notify_one();
+    }
+
+    /// [`Session::start`] for the short visit of a sleeping iPhone (`node/visit.rs`), which
+    /// takes only what that's for.
+    pub(crate) fn start_visit(&self) {
+        self.visit.store(true, Ordering::Release);
+        self.start();
+    }
+
+    pub(crate) fn is_visit(&self) -> bool {
+        self.visit.load(Ordering::Acquire)
     }
 
     pub fn rtt_ms(&self) -> u32 {
@@ -463,11 +487,36 @@ impl Session {
         paths_use_tunnel(paths.iter().map(|p| (is_tunnel_path(p.remote_addr(), tunnel), p.is_selected())))
     }
 
+    /// Whether it runs over the cable's tunnel at `tunnel`, or over USB tethering.
+    pub(crate) fn is_on_cable(&self, tunnel: std::net::SocketAddr) -> bool {
+        self.selected_path_uses(tunnel) || self.path() == ConnectionPath::UsbNetwork
+    }
+
+    /// Notes that one goes on trying to get this session onto the cable at `tunnel`. False when
+    /// another does already.
+    pub(crate) fn goes_on_trying(&self, tunnel: std::net::SocketAddr) -> bool {
+        self.tries_cable.lock().unwrap_or_else(|e| e.into_inner()).replace(tunnel) != Some(tunnel)
+    }
+
+    pub(crate) fn stops_trying(&self, tunnel: std::net::SocketAddr) {
+        self.tries_cable.lock().unwrap_or_else(|e| e.into_inner()).take_if(|its| *its == tunnel);
+    }
+
+    /// Whether this device dialed the session, so it's the one that opens paths.
+    pub(crate) fn dialed(&self) -> bool {
+        self.conn.side().is_client()
+    }
+
     /// Opens a path to `addr` beside the ones the session has. Only the side that dialed
     /// can; [`crate::path_choice`] then says which one is used. Returns whether it opened.
     pub(crate) async fn open_path(&self, addr: std::net::SocketAddr, within: Duration) -> bool {
-        self.conn.side().is_client()
-            && tokio::time::timeout(within, self.conn.open_path(addr)).await.unwrap_or(false)
+        self.dialed() && tokio::time::timeout(within, self.conn.open_path(addr)).await.unwrap_or(false)
+    }
+
+    /// The addresses the peer gives for itself, over the connection. Only the side that
+    /// dialed hears them: none on the other.
+    pub(crate) fn addrs_it_named(&self) -> Vec<std::net::SocketAddr> {
+        self.conn.addrs_remote_named()
     }
 
     /// The peer said on this session that it takes it along when a cable goes in or out
@@ -877,9 +926,28 @@ impl Session {
         self.lost.load(Ordering::Relaxed) || self.conn.close_reason().is_some_and(|reason| is_cut(&reason))
     }
 
+    /// Whether either side closed it with `reason`.
+    pub(crate) fn closed_because(&self, reason: &[u8]) -> bool {
+        use iroh::endpoint::ConnectionError;
+        match self.conn.close_reason() {
+            Some(ConnectionError::ApplicationClosed(close)) => close.reason.as_ref() == reason,
+            // Closed here, or not at all: QUIC doesn't keep what this side said.
+            Some(ConnectionError::LocallyClosed) | None => {
+                let said = self.closed_with.lock().unwrap_or_else(|e| e.into_inner());
+                said.as_ref().is_some_and(|(_, said)| said.as_bytes() == reason)
+            }
+            Some(_) => false,
+        }
+    }
+
+    /// Whether a message is still to be written, or an answer to come.
+    pub(crate) fn has_unsent(&self) -> bool {
+        self.outbox.capacity() < self.outbox.max_capacity()
+            || !self.pending.lock().unwrap_or_else(|e| e.into_inner()).is_empty()
+    }
+
     /// Closes the connection with an application code.
     pub fn close(&self, code: u32, reason: &[u8]) {
-        #[cfg(feature = "test-support")]
         self.closed_with
             .lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -979,5 +1047,7 @@ fn known_wake_info(shared: &Shared, mac: &[u8; 6]) -> Option<nectarlink_protocol
         .find(|w| w.macs.iter().any(|m| m.eq_ignore_ascii_case(&mac)))
 }
 
+#[cfg(test)]
+mod pinned;
 #[cfg(test)]
 mod tests;

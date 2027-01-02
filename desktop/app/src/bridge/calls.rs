@@ -54,6 +54,9 @@ pub mod qobject {
         #[qproperty(bool, can_end, cxx_name = "canEnd")]
         /// The phone controls the call for the PC: mute, speaker, hold, keypad.
         #[qproperty(bool, controls)]
+        /// An iPhone's call goes through this PC: it has no speaker of the
+        /// phone's to choose.
+        #[qproperty(bool, hands_free, cxx_name = "handsFree")]
         #[qproperty(bool, muted)]
         #[qproperty(bool, speaker)]
         #[qproperty(bool, held)]
@@ -268,6 +271,7 @@ pub struct PhoneCallRust {
     speaker: bool,
     held: bool,
     can_hold: bool,
+    hands_free: bool,
     log_status: QString,
     call_log: QString,
     more_log: bool,
@@ -303,6 +307,7 @@ pub struct PhoneCallRust {
 
 impl cxx_qt::Initialize for qobject::PhoneCall {
     fn initialize(mut self: Pin<&mut Self>) {
+        let _step = crate::open_steps::step("PhoneCall");
         self.as_mut().set_log_status(QString::from("idle"));
         self.as_mut().set_call_log(QString::from("[]"));
         self.as_mut().set_contacts_status(QString::from("idle"));
@@ -430,6 +435,10 @@ impl qobject::PhoneCall {
         self.as_mut().set_speaker(controls.speaker);
         self.as_mut().set_held(controls.held);
         self.as_mut().set_can_hold(controls.can_hold);
+        self.as_mut().set_hands_free(
+            call.as_ref()
+                .is_some_and(|c| c.id.starts_with(nectarlink_core::iphone_bridge::HANDS_FREE_PREFIX)),
+        );
         self.as_mut().set_ringing(is_ringing);
         self.as_mut().set_silenced(is_ringing && call.as_ref().is_some_and(|c| c.silenced));
         self.as_mut().set_active(call.is_some());

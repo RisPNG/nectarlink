@@ -9,7 +9,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Mutex, MutexGuard,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
     time::{Duration, Instant, SystemTime},
 };
@@ -25,6 +25,9 @@ const FILE_NAME: &str = "deck.json";
 /// How often Wi-Fi and Bluetooth are looked at for a change made on the PC.
 #[cfg(not(target_os = "macos"))]
 const RADIO_CHECK: Duration = Duration::from_secs(5);
+/// How often the screens' brightness is looked at for a change made on the PC,
+/// while a phone shows it.
+const BRIGHTNESS_CHECK: Duration = Duration::from_secs(2);
 /// How often the session's lock state is looked at while a phone is connected.
 const LOCK_CHECK: Duration = Duration::from_secs(5);
 /// Follow-up interval after a lock/unlock notification or lock command.
@@ -217,6 +220,8 @@ pub fn init(data_dir: &Path) {
             #[cfg(not(target_os = "macos"))]
             crate::speakers::devices_changed();
             crate::call_audio::outputs_changed();
+            #[cfg(windows)]
+            crate::phone_mic::devices_changed();
             core_host::spawn(refresh_live_state());
             // A phone that looks at the outputs hears of it too (#1731).
             if let Some(node) = core_host::node() {
@@ -574,6 +579,11 @@ pub fn handle_set_audio_by_keys(
     volume: Option<u8>,
     muted: Option<bool>,
 ) -> Result<(), String> {
+    // Turning it up would unmute the PC too, and it's muted because the phone
+    // plays its sound: only the level changes. Mute by itself still does.
+    if volume.is_some() && crate::speakers::muted_for_phone() {
+        return handle_set_audio(peer, volume, None);
+    }
     #[cfg(windows)]
     if crate::volume_keys::press(volume, muted) {
         // Windows' own volume watch tells the phone where it ends up.
@@ -665,6 +675,30 @@ pub fn handle_set_output_level(id: &str, volume: Option<u8>, muted: Option<bool>
     Ok(())
 }
 
+/// A phone shows the brightness of this PC's screens now (`on`), or none does any
+/// more. Nothing tells of a change, so it's looked for, and only meanwhile.
+pub fn watch_brightness(on: bool) {
+    static WATCH: AtomicU64 = AtomicU64::new(0);
+    // Each call ends the loop of the one before.
+    let watch = WATCH.fetch_add(1, Ordering::AcqRel) + 1;
+    if !on {
+        return;
+    }
+    // What a monitor said the last time a phone looked can be long ago.
+    platform::brightness::forget();
+    core_host::spawn(async move {
+        loop {
+            tokio::time::sleep(BRIGHTNESS_CHECK).await;
+            if WATCH.load(Ordering::Acquire) != watch {
+                break;
+            }
+            if let Some(node) = core_host::node() {
+                node.pc_backlights_changed();
+            }
+        }
+    });
+}
+
 /// Executes a tile on the PC (including the Deck editor's "Test" button and automations).
 pub fn execute_tile(tile_id: &str) -> Result<(), String> {
     run_tile(tile_id, None)
@@ -738,6 +772,11 @@ fn execute_action(action: &DeckAction, peer: Option<DeviceId>) -> Result<(), Str
             platform::input::press_key("prev_track", &[]);
             Ok(())
         }
+        // As with the phone's volume buttons ([`handle_set_audio_by_keys`]).
+        DeckAction::VolumeUp if crate::speakers::muted_for_phone() => {
+            let (level, _) = platform::audio::speaker_state().ok_or("no speaker device")?;
+            platform::audio::set_speaker_volume(level.saturating_add(2).min(100))
+        }
         DeckAction::VolumeUp => platform::audio::speaker_volume_up().map(|_| ()),
         DeckAction::VolumeDown => platform::audio::speaker_volume_down().map(|_| ()),
         DeckAction::VolumeMute => platform::audio::toggle_speaker_mute().map(|_| ()),
@@ -792,6 +831,7 @@ fn execute_action(action: &DeckAction, peer: Option<DeviceId>) -> Result<(), Str
                 platform::shell::run_command(command)
             }
         }
+        DeckAction::AppGroup { group } => crate::mirror::open_group(group),
         DeckAction::RestartPc => platform::shell::restart(),
         DeckAction::ShutDownPc => platform::shell::shutdown(),
         // Runs through its tile, which knows whether it's on (execute_tile).
@@ -1030,15 +1070,29 @@ pub fn build_action(
         deck_kinds::LAUNCH_APP => {
             let unquoted = p.trim_matches('"');
             if unquoted.is_empty() {
-                return Err(tr!("Deck", "Choose an application (.exe or .lnk) on this PC."));
+                return Err(if cfg!(target_os = "macos") {
+                    tr!("Deck", "Choose an app on this Mac.")
+                } else {
+                    tr!("Deck", "Choose an application (.exe or .lnk) on this PC.")
+                });
             }
             DeckAction::LaunchApp { path: unquoted.to_owned() }
         }
         deck_kinds::RUN_COMMAND => {
             if p.is_empty() {
-                return Err(tr!("Deck", "Enter a command to run on this PC."));
+                return Err(if cfg!(target_os = "macos") {
+                    tr!("Deck", "Enter a command to run on this Mac.")
+                } else {
+                    tr!("Deck", "Enter a command to run on this PC.")
+                });
             }
             DeckAction::RunCommand { command: p.to_owned() }
+        }
+        deck_kinds::APP_GROUP => {
+            if p.is_empty() {
+                return Err(tr!("Deck", "Choose an app group."));
+            }
+            DeckAction::AppGroup { group: p.to_owned() }
         }
         deck_kinds::RESTART_PC => DeckAction::RestartPc,
         deck_kinds::SHUT_DOWN_PC => DeckAction::ShutDownPc,
@@ -1282,6 +1336,10 @@ mod tests {
                 .unwrap();
         assert_eq!(app, DeckAction::LaunchApp { path: "C:\\Windows\\System32\\calc.exe".into() });
         assert!(build_action("launch_app", "C:\\script.bat", false, false, false, false).is_err());
+
+        let group = build_action("app_group", "g-1", false, false, false, false).unwrap();
+        assert_eq!(group, DeckAction::AppGroup { group: "g-1".into() });
+        assert!(build_action("app_group", "", false, false, false, false).is_err());
 
         let linux_bin = build_action("launch_app", "/usr/bin/firefox", false, false, false, false).unwrap();
         assert_eq!(linux_bin, DeckAction::LaunchApp { path: "/usr/bin/firefox".into() });

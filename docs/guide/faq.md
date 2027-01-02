@@ -14,6 +14,10 @@ Yes. The desktop and Android apps, the CLI and the MCP server are licensed under
 
 No. NectarLink works with any Android phone or tablet running Android 8.0 (API 26) or newer, regardless of manufacturer (Samsung, Google Pixel, Xiaomi, OnePlus, Motorola, Sony, Nothing, Asus, Oppo, Realme, Vivo, Huawei, and others).
 
+### Does NectarLink work with an iPhone?
+
+An iPhone app is being built and isn't out yet. It sends files, photos, links and text both ways, controls the PC, and unlocks it with Face ID. iOS stops an app when you leave it, so the PC keeps what you send until you open NectarLink on the iPhone. [NectarLink on iPhone](iphone.md) has the details.
+
 ## Networking and Connectivity
 
 ### Do my phone and PC have to be on the same Wi-Fi network?
@@ -22,7 +26,7 @@ By default, yes: NectarLink connects directly over your local network (Wi-Fi or 
 
 ### Does my data pass through a server when I use **Connect over mobile data**?
 
-When **Connect over mobile data** is turned on and a direct peer-to-peer UDP path cannot be established between your networks, encrypted QUIC packets are forwarded through an `iroh` relay. Because the TLS 1.3 session is encrypted end to end between your phone's key and your PC's key, the relay only forwards opaque encrypted packets and can never read your notifications, messages, clipboard, or files. When your devices are on the same local network or connected by USB, all device-to-device traffic goes straight between them without leaving your local network (by default, installed copies also check GitHub Releases over HTTPS for app updates, which you can turn off on the PC in **Settings › Updates**, and most send a daily count, which you can turn off too; see [Privacy and Security](privacy-and-security.md)).
+When **Connect over mobile data** is turned on and a direct peer-to-peer UDP path cannot be established between your networks, encrypted QUIC packets are forwarded through an `iroh` relay. Because the TLS 1.3 session is encrypted end to end between your phone's key and your PC's key, the relay only forwards opaque encrypted packets and can never read your notifications, messages, clipboard, or files. When your devices are on the same local network or connected by USB, all device-to-device traffic goes straight between them without leaving your local network (by default, installed copies also check `downloads.nectarlink.org`, with GitHub behind it, over HTTPS for app updates, which you can turn off on the PC in **Settings › Updates**, and most send a daily count, which you can turn off too; see [Privacy and Security](privacy-and-security.md)).
 
 ### Can I use NectarLink without Wi-Fi at all, using only a USB cable?
 
@@ -49,6 +53,8 @@ No. Every everyday feature works at the default `Standard` power level using nor
 If your phone is already rooted (Magisk, KernelSU or APatch), you can pick **Root** under **Start it with** when setting up Elevated, then tap **Set up**. NectarLink then starts the same helper through root, still as the shell user with the same permissions, so it needs no pairing and comes back by itself after a restart or away from Wi-Fi. NectarLink never asks for root unless you choose this. Magisk needs version 26 or newer: older versions start the helper without the shell user's groups, so it can't open its connection, and NectarLink says so.
 
 If you already use [Shizuku](https://shizuku.rikka.app/), you can pick **Shizuku** under **Start it with** instead (it shows when Shizuku's app is installed). Shizuku asks once whether NectarLink may use it; after that Elevated starts through Shizuku whenever it runs, with no pairing of its own, and keeps working away from Wi-Fi. The helper is the same and runs as the shell user. That also holds when Shizuku itself was started with root: the helper runs as the shell user, with that user's groups only. If your phone gives NectarLink no way to switch to the shell user, it says so: start Shizuku through Wireless debugging then, or pick **Root**. After a restart, start Shizuku again, then open NectarLink once: Shizuku only tells apps it's running when they come to the front, and Elevated starts as soon as it hears. If Android closes NectarLink in the background, Shizuku keeps the helper running and NectarLink picks it back up when it starts again, without waiting to be opened. Turning Elevated off stops the helper too.
+
+[Shevery](https://github.com/HmnDev-Tech/shevery) works the same way from 0.1.9: with it on the phone, **Start it with** offers **Shevery**. It needs no Compatibility Stubs for that. NectarLink offers it only when the app is signed with Shevery's own certificate. A copy under another name, such as its Stealth version, is offered as **Shizuku**, and only while it runs.
 
 ### Why does Android 13+ gray out the Notification access or Accessibility switch ("Restricted settings")?
 

@@ -45,6 +45,9 @@ Item {
             return []
         try { return JSON.parse(Mirror.apps) } catch (e) { return [] }
     }
+    // The phone's own desktop in a window: turned on in Settings, and only where the phone has one.
+    readonly property bool canDesktop: Preferences.phoneDesktop && canOpen && AppController.capsRevision >= 0
+        && Mirror.offersDesktop(deviceId)
     readonly property var allApps: {
         if (Mirror.appsDevice !== deviceId)
             return []
@@ -121,6 +124,11 @@ Item {
     signal pinnedFocusRequested(string key)
     // A pinned app is being dragged, over whatever is below its row.
     property bool draggingPin: false
+    // This phone's groups of apps that open together (#1085).
+    readonly property var appGroups: {
+        Preferences.pinsRevision
+        try { return JSON.parse(Preferences.appGroups()).filter(g => g.device === deviceId) } catch (e) { return [] }
+    }
     // Apps hidden from the page (#1606), kept for each phone.
     readonly property var hiddenKeys: {
         Preferences.pinsRevision
@@ -257,6 +265,8 @@ Item {
     // Why apps don't open in windows now, in a line (#528).
     readonly property string whyNoWindows: {
         const f = feature || {}
+        if (Iphone.out(f))
+            return Iphone.words(f, "mirroring.app_windows")
         if (f.reason === "notOnThisDevice")
             return qsTr("Opening apps in windows isn't supported on this phone.")
         if (String(f.reason || "").startsWith("android:"))
@@ -295,6 +305,10 @@ Item {
     property string confirming: ""
     // Uninstalling or removing the app in the sheet keeps its data on the phone (#762).
     property bool keepData: false
+    // Whether windows of the app in the sheet go on with what it has open on the phone, where the phone can do that.
+    property bool actionContinues: false
+    readonly property bool canContinue: AppController.capsRevision >= 0 && deviceId.length > 0
+        && Mirror.canContinueOpen(deviceId)
     readonly property var uninstallFeature: AppController.capsRevision >= 0 && deviceId.length > 0
         ? AppController.featureState(deviceId, "mirroring.app_uninstall") : ({})
     readonly property bool canUninstall: uninstallFeature.state === "available"
@@ -310,6 +324,7 @@ Item {
         actionApp = app
         actionByKeyboard = byKeyboard === true
         actionHasShortcut = canOpen && Mirror.appShortcutsSupported() && Mirror.hasAppShortcut(deviceId, appKey(app))
+        actionContinues = Mirror.continuesOpen(deviceId, appKey(app))
         confirming = ""
         keepData = false
         appActions.open()
@@ -358,6 +373,7 @@ Item {
     onDeviceIdChanged: {
         // An app's menu was about the phone before: what's pressed in it would go to this one.
         appActions.close()
+        groupSheet.close()
         confirming = ""
         search.text = ""
         showAll = false
@@ -389,10 +405,16 @@ Item {
         if (Mirror.appShortcutsSupported())
             list.push({ key: "screen", label: Qt.platform.os === "windows" ? qsTr("Phone screen on the desktop") : qsTr("Phone screen in the app menu"),
                         icon: Icons.mirror, checked: Mirror.hasAppShortcut(deviceId, "#screen") })
+        if (canOpen) {
+            list.push({ separator: true })
+            list.push({ key: "newGroup", label: qsTr("New app group…"), icon: Icons.plus, enabled: apps.length > 0 })
+        }
         return list
     }
     function pickView(key) {
-        if (key === "off")
+        if (key === "newGroup")
+            groupSheet.openFor(null)
+        else if (key === "off")
             Preferences.setHideOffApps(deviceId, !hideOff)
         else if (key === "hidden")
             showHidden = !showHidden
@@ -426,6 +448,7 @@ Item {
         visible: page.deviceId.length === 0 || !page.available
         iconPath: Icons.apps
         title: page.deviceId.length === 0 ? qsTr("Phone apps")
+            : Iphone.out(page.feature) ? qsTr("%1's apps stay on it").arg(page.deviceName)
             : qsTr("Open %1's apps here").arg(page.deviceName)
         body: page.deviceId.length === 0
             ? qsTr("Pair your phone to open its apps here.")
@@ -434,7 +457,7 @@ Item {
         onAction: page.getAdb()
         LockChip {
             anchors.horizontalCenter: parent.horizontalCenter
-            visible: page.deviceId.length > 0 && label.length > 0
+            visible: page.deviceId.length > 0 && label.length > 0 && !Iphone.out(page.feature)
             maxWidth: 360
             feature: page.feature
         }
@@ -458,6 +481,7 @@ Item {
             Rectangle {
                 width: parent.width - refresh.width - installApk.width - viewMenuButton.width - parent.spacing * 3
                     - (allChip.visible ? allChip.width + parent.spacing : 0)
+                    - (openDesktop.visible ? openDesktop.width + parent.spacing : 0)
                 height: parent.height
                 radius: Theme.graphite ? Theme.radiusSm : height / 2
                 color: Theme.graphite ? "transparent" : Theme.pageFill(Theme.surfaceContainerHighest)
@@ -502,6 +526,15 @@ Item {
                 Accessible.checkable: true
                 Accessible.checked: page.showAll
                 onClicked: page.showAll = !page.showAll
+            }
+            IconButton {
+                id: openDesktop
+                objectName: "openDesktop"
+                anchors.verticalCenter: parent.verticalCenter
+                visible: page.canDesktop
+                iconPath: Icons.desktop
+                label: qsTr("Open the desktop of %1").arg(page.deviceName)
+                onClicked: Mirror.startDesktop(page.deviceId)
             }
             IconButton {
                 id: installApk
@@ -671,7 +704,8 @@ Item {
                 // What the rows show, not whether they're seen: the page or the
                 // grid being hidden mustn't fold them away (#1627).
                 readonly property bool rows: page.query.length === 0
-                    && (page.recentShown.length > 0 || page.pinned.length > 0)
+                    && (page.recentShown.length > 0 || page.pinned.length > 0 || groupsShown)
+                readonly property bool groupsShown: page.query.length === 0 && page.canOpen && page.appGroups.length > 0
                 // The grid starts with hidden or turned-off apps, which always
                 // have their heading (#1745).
                 readonly property bool shown: rows || page.leadKey.length > 0
@@ -682,7 +716,26 @@ Item {
                 bottomPadding: 8
 
                 Txt {
+                    visible: head.groupsShown
+                    width: parent.width
+                    role: "label"
+                    muted: true
+                    text: qsTr("Groups")
+                }
+                Flow {
+                    objectName: "appGroupsRow"
+                    visible: head.groupsShown
+                    width: parent.width
+                    spacing: 8
+                    Repeater {
+                        model: head.groupsShown ? page.appGroups : []
+                        delegate: GroupCard {}
+                    }
+                }
+                Divider { width: grid.width; visible: head.groupsShown && (page.pinned.length > 0 || page.recentShown.length > 0) }
+                Txt {
                     visible: head.rows && page.pinned.length > 0
+                    width: parent.width
                     role: "label"
                     muted: true
                     text: qsTr("Pinned")
@@ -695,6 +748,7 @@ Item {
                 Divider { width: grid.width; visible: head.rows && page.pinned.length > 0 && page.recentShown.length > 0 }
                 Txt {
                     visible: head.rows && page.recentShown.length > 0
+                    width: parent.width
                     role: "label"
                     muted: true
                     text: qsTr("Recent")
@@ -717,6 +771,7 @@ Item {
                 Divider { width: grid.width; visible: head.rows }
                 Txt {
                     objectName: "leadHeading"
+                    width: parent.width
                     topPadding: 4
                     role: "label"
                     muted: true
@@ -843,6 +898,89 @@ Item {
                 }
             }
         }
+    }
+
+    // A group of apps (#1085): a click opens them all; the pencil, a right-click
+    // or the Menu key changes it.
+    component GroupCard: Item {
+        id: card
+        required property var modelData
+        readonly property var firstApps: modelData.apps.slice(0, 4)
+            .map(key => page.apps.find(a => page.appKey(a) === key) || { key: key, label: key, icon: "" })
+        objectName: "appGroup_" + modelData.id
+        width: Math.min(grid.width, cardRow.implicitWidth + 16)
+        height: 48
+        activeFocusOnTab: true
+        Accessible.role: Accessible.Button
+        Accessible.name: qsTr("Open the group %1").arg(modelData.name)
+        Accessible.onPressAction: Mirror.openAppGroup(modelData.id)
+        Keys.onPressed: (event) => {
+            if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) {
+                if (!event.isAutoRepeat)
+                    Mirror.openAppGroup(modelData.id)
+                event.accepted = true
+            } else if (event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier))) {
+                groupSheet.openFor(modelData)
+                event.accepted = true
+            }
+        }
+        Rectangle {
+            anchors.fill: parent
+            radius: Theme.radiusMd
+            color: Theme.graphite ? "transparent" : Theme.pageFill(Theme.surfaceContainerHigh)
+            border.width: Theme.focusVisible(card) ? 2 : (Theme.graphite ? 1 : 0)
+            border.color: Theme.focusVisible(card) ? Theme.primary : Theme.outlineVariant
+        }
+        Rectangle {
+            anchors.fill: parent
+            radius: Theme.radiusMd
+            color: Theme.surfaceContent
+            opacity: cardTap.pressed ? 0.12 : (cardHover.hovered ? 0.06 : 0)
+        }
+        Row {
+            id: cardRow
+            x: 8
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 10
+            Row {
+                id: cardIcons
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 4
+                Repeater {
+                    model: card.firstApps
+                    delegate: AppIcon {
+                        required property var modelData
+                        width: 28; height: 28
+                        sourcePixels: 56
+                        base: modelData.icon || ""
+                        sharp: page.hdIcons[page.appKey(modelData)] || ""
+                        name: modelData.label || ""
+                        device: page.iconDevice
+                        appKey: page.appKey(modelData)
+                    }
+                }
+            }
+            Txt {
+                anchors.verticalCenter: parent.verticalCenter
+                width: Math.min(implicitWidth, Math.max(60, grid.width - cardIcons.width - editGroup.width - 36))
+                role: "body"
+                text: card.modelData.name
+                elide: Text.ElideRight
+                Accessible.ignored: true
+            }
+            IconButton {
+                id: editGroup
+                objectName: "editAppGroup_" + card.modelData.id
+                anchors.verticalCenter: parent.verticalCenter
+                compact: true
+                iconPath: Icons.edit
+                label: qsTr("Edit %1").arg(card.modelData.name)
+                onClicked: groupSheet.openFor(card.modelData)
+            }
+        }
+        HoverHandler { id: cardHover; cursorShape: Qt.PointingHandCursor }
+        TapHandler { id: cardTap; onTapped: Mirror.openAppGroup(card.modelData.id); onLongPressed: groupSheet.openFor(card.modelData) }
+        TapHandler { acceptedButtons: Qt.RightButton; onTapped: groupSheet.openFor(card.modelData) }
     }
 
     // The pinned apps, in rows as wide as the grid's (#1623). A mouse, pen or
@@ -1362,6 +1500,24 @@ Item {
                     page.launch(page.actionApp)
                 }
             }
+            // Which copy of the app its windows show, kept for the app on this phone.
+            ListRow {
+                objectName: "continueRow"
+                width: parent.width
+                visible: page.canContinue && page.opens(page.actionApp)
+                title: qsTr("Continue what's open on the phone")
+                description: qsTr("It's back on the phone when you close the window.")
+                Toggle {
+                    objectName: "continueToggle"
+                    checked: page.actionContinues
+                    label: qsTr("Continue what's open on the phone")
+                    confirmTimeout: 0
+                    onToggled: (on) => {
+                        page.actionContinues = on
+                        Mirror.setContinuesOpen(page.deviceId, page.appKey(page.actionApp), on)
+                    }
+                }
+            }
             Button {
                 objectName: "pinButton"
                 width: parent.width
@@ -1603,6 +1759,12 @@ Item {
                 onClicked: page.manage("restore", false)
             }
         }
+    }
+
+    AppGroupSheet {
+        id: groupSheet
+        objectName: "appGroupSheet"
+        page: page
     }
 
     ContextMenu {

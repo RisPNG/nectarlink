@@ -39,6 +39,11 @@ pub(super) fn by_hand() {
     demand(CameraDemand::by_hand);
 }
 
+/// The phone went away while its camera ran, or was asked for.
+pub(super) fn lost() {
+    demand(CameraDemand::lost);
+}
+
 /// The user started the webcam: with the switch on, something may have kept it from
 /// starting by itself, and an old camera file says nothing at all.
 pub(super) fn started_by_hand() {
@@ -147,7 +152,7 @@ fn run(watch: &Arc<CameraWatch>, directshow: bool) {
         match (act, phone) {
             (Act::Start, Ok(phone)) => {
                 tracing::info!("an app opened the virtual camera: starting the phone's camera");
-                start_source(Some(phone));
+                start_source(Some(phone), true);
             }
             (Act::Stop, _) => {
                 tracing::info!("no app uses the virtual camera any more: stopping the webcam");
@@ -237,6 +242,7 @@ mod tests {
                     accent: None,
                     screen: None,
                     install_id: None,
+                    app: None,
                 },
                 paired_at: i64::from(n),
                 link: if online {
@@ -247,6 +253,12 @@ mod tests {
                 can_wake: false,
                 reconnect: true,
                 removed_by_peer: false,
+                bluetooth_only: false,
+                bluetooth_only_there: false,
+                can_be_bluetooth_only: false,
+                sleeps: false,
+                asleep: false,
+                too_old: false,
             })
         };
         let pc = device(1, DeviceKind::Desktop, true);

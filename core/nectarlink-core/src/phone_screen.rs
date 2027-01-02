@@ -440,6 +440,8 @@ fn start_options(max_size: u32) -> MirrorStart {
         notification_key: None,
         camera: false,
         monitor: None,
+        continue_open: false,
+        run: None,
         audio_routes: None,
     }
 }
@@ -464,11 +466,13 @@ fn is_plain(options: &MirrorStart) -> bool {
         notification_key,
         camera,
         monitor,
+        continue_open,
+        run: _,
         audio_routes,
     } = options;
     options.is_valid()
         && *session == mirror::SCREEN
-        && !(*audio || *stay_awake || *screen_off || *sound_only || *no_prompt || *camera)
+        && !(*audio || *stay_awake || *screen_off || *sound_only || *no_prompt || *camera || *continue_open)
         && app.is_none()
         && watch.is_none()
         && display.is_none()
@@ -485,7 +489,7 @@ fn is_viewer_input(input: &MirrorInput) -> bool {
         && match input {
             MirrorInput::Touch { .. } | MirrorInput::Text { .. } => true,
             MirrorInput::Key { key } => KEYS.contains(&key.as_str()),
-            MirrorInput::Scroll { .. } | MirrorInput::Gamepad { .. } => false,
+            MirrorInput::Scroll { .. } | MirrorInput::Gamepad { .. } | MirrorInput::Mouse { .. } => false,
         }
 }
 
@@ -542,9 +546,10 @@ impl Shared {
         lock(&self.phone_screens).waits_for(peer)
     }
 
-    /// Whether this phone's screen is shown to another phone, or somebody is asked about it.
+    /// Whether this phone's screen is shown to another phone, or its user just allowed that. A
+    /// question nobody answered keeps no PC out: anyone could hold it up for a minute that way.
     pub(crate) fn phone_screen_shown(&self) -> bool {
-        lock(&self.phone_screens).shown.is_some()
+        lock(&self.phone_screens).shown.as_ref().is_some_and(|s| s.step != Step::Asked)
     }
 
     /// Whether `peer` may be sent this phone's screen now.
@@ -567,7 +572,7 @@ impl Shared {
             && let Some(session) = self.session(&peer)
         {
             self.runtime.spawn(async move {
-                let _ = crate::mirror::notice(&session, mirror::SCREEN, code).await;
+                let _ = crate::mirror::notice(&session, mirror::SCREEN, code, None).await;
             });
         }
         true
@@ -736,6 +741,7 @@ async fn asked(shared: &Arc<Shared>, session: &Arc<Session>, env: &Envelope) -> 
         return Envelope::error(ErrorCode::BadMessage, "only the screen itself, without sound");
     };
     let offers = shared.store.peer_has_cap(&peer, mirror::VIEW_PHONE).unwrap_or(false);
+    shared.prefer_hotspot(session).await;
     let refused = if !offers || !shared.we_offer(mirror::CAPTURE_PHONE) {
         Some(PhoneScreenEnd::TooOld)
     } else if !shared.toggle_on(&peer, TOGGLE) {
@@ -885,7 +891,7 @@ pub(crate) async fn open(shared: &Arc<Shared>, ask: u64) -> Result<MirrorStream>
         return Err(Error::Denied);
     }
     let session = shared.session(&peer).filter(|s| s.conn.stable_id() == conn).ok_or(Error::Offline)?;
-    let stream = crate::mirror::open(shared, &session, false, false).await?;
+    let stream = crate::mirror::open(shared, &session, false, None, false).await?;
     if !lock(&shared.phone_screens).step(ask, Step::Allowed, Step::Shown, Instant::now()) {
         stream.close();
         return Err(Error::Denied);
@@ -911,6 +917,7 @@ pub(crate) async fn ask(
     if !shared.store.peer_has_cap(&peer, mirror::CAPTURE_PHONE)? {
         return Ok(Some(PhoneScreenEnd::TooOld));
     }
+    shared.prefer_hotspot(session).await;
     if !is_local(shared, session).await {
         return Ok(Some(PhoneScreenEnd::NotLocal));
     }
@@ -1175,6 +1182,7 @@ mod tests {
             MirrorStart { display: Some(1), ..plain.clone() },
             MirrorStart { window: Some("1:2:3".into()), ..plain.clone() },
             MirrorStart { camera: true, ..plain.clone() },
+            MirrorStart { continue_open: true, ..plain.clone() },
         ] {
             assert!(!is_plain(&other), "{other:?}");
         }

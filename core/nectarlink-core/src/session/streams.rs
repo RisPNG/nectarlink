@@ -159,7 +159,9 @@ pub(super) async fn datagrams(session: &Arc<Session>, shared: &Weak<Shared>) {
                     let sample_rate = u32::from_le_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]);
                     let channels = bytes[8];
                     let pcm = bytes[10..].to_vec();
-                    if shared.toggle_on(&session.peer, crate::media::TOGGLE)
+                    // The same sound as `audio.pcm`, with its rules.
+                    if shared.takes_message(&session.peer, types::AUDIO_PCM)
+                        && shared.toggle_on(&session.peer, crate::media::TOGGLE)
                         && pcm_frame_ok(sample_rate, channels, pcm.len())
                     {
                         shared.emit(NodeEvent::PcAudioFrame {
@@ -169,10 +171,13 @@ pub(super) async fn datagrams(session: &Arc<Session>, shared: &Weak<Shared>) {
                             pcm,
                         });
                     }
+                } else if bytes.first() == Some(&nectarlink_protocol::pointer::DATAGRAM_TAG) {
+                    // Held back where it's done, during a prompt: it has to be counted.
+                    crate::pointer::handle_datagram(session, &bytes);
+                } else if shared.secure_desktop.holds_input() {
+                    // As `State::refuses` does for messages.
                 } else if bytes.first() == Some(&nectarlink_protocol::pen::DATAGRAM_TAG) {
                     crate::pen::handle_datagram(&shared, session, &bytes);
-                } else if bytes.first() == Some(&nectarlink_protocol::pointer::DATAGRAM_TAG) {
-                    crate::pointer::handle_datagram(session, &bytes);
                 } else {
                     crate::remote::handle_datagram(&shared, session.peer, &bytes);
                 }
@@ -208,7 +213,7 @@ pub(crate) async fn probe_after_network_change(
             paths = %shared.path_kinds(&session.conn),
             "closing non-LAN session after network change"
         );
-        session.close(CLOSE_NORMAL, shared.path_refusal());
+        session.close(CLOSE_NORMAL, shared.path_refusal(&session.peer));
         return;
     }
     // A network change doesn't touch a Bluetooth link, and its round trip
@@ -334,7 +339,7 @@ pub(super) async fn heartbeat(session: &Arc<Session>, shared: &Weak<Shared>) {
                 paths = %shared_arc.path_kinds(&session.conn),
                 "closing session on disallowed non-LAN path"
             );
-            session.close(CLOSE_NORMAL, shared_arc.path_refusal());
+            session.close(CLOSE_NORMAL, shared_arc.path_refusal(&session.peer));
             return;
         }
         if session.may_be_stuck() && !answers(session, started).await {
@@ -471,14 +476,22 @@ pub(super) async fn watch_paths(session: &Arc<Session>, shared: &Weak<Shared>) {
                 };
                 session.note_network_addr();
                 session.settle_ways(&shared_arc);
+                shared_arc.look_for_hotspot(session, false);
                 // The other device took it off the cable before it knew that only that's
                 // wanted here. An older one does so on its own account: the heartbeat looks.
                 if shared_arc.usb_only()
                     && session.goes_along()
                     && paths.iter().any(|p| p.is_selected())
-                    && !shared_arc.runs_on_cable(&session.conn)
+                    && !shared_arc.runs_on_cable_of(&session.peer, &session.conn)
                 {
                     session.close(CLOSE_NORMAL, crate::node::USB_ONLY);
+                    continue;
+                }
+                // The other device opened another way, as one that doesn't know of this does.
+                if shared_arc.bluetooth_only.here(&session.peer)
+                    && !shared_arc.runs_on_bluetooth_of(&session.peer, &session.conn)
+                {
+                    session.close(CLOSE_NORMAL, crate::node::BLUETOOTH_ONLY);
                     continue;
                 }
                 let shown = shared_arc.link(&session.peer, None);

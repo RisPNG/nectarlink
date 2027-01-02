@@ -101,7 +101,8 @@ impl Node {
             tracing::warn!(error = %e, "can't clear the text of deleted chat messages");
         }
         let _ = store.reset_interrupted_sending();
-        let _ = store.expire_stale_queue_items(crate::now_unix_ms());
+        let dropped_unheard = store.expire_queue_items(crate::now_unix_ms()).unwrap_or_default();
+        let paused_unheard = store.paused_sends().unwrap_or_default();
         let _ = store.prune_cancelled_transfers(
             crate::now_unix().saturating_sub(crate::store::CANCELLED_TRANSFER_RETENTION_SECS),
         );
@@ -209,20 +210,23 @@ impl Node {
                 device,
                 install_key,
                 account: config.account.as_deref().and_then(crate::identity::Account::new),
+                computer: config.computer.as_deref().and_then(crate::identity::Computer::new),
                 power: config.power,
                 extra_capabilities: config.capabilities.clone(),
                 battery: None,
-                adb: config.adb_server.is_some(),
+                adb: cfg!(feature = "adb") && config.adb_server.is_some(),
+                bluetooth_link: false,
             }),
             pairing: PairingState::new(config.pair_other_devices_only),
             cancel: CancellationToken::new(),
             events,
             latest: Mutex::default(),
             sessions: Mutex::new(HashMap::new()),
+            registering: Mutex::new(()),
             links: Mutex::new(HashMap::new()),
             supervisors: Mutex::new(HashMap::new()),
             discovered: Mutex::new(HashMap::new()),
-            lan_seen: Mutex::new(HashMap::new()),
+            lan_seen: path_choice.hotspots.lan_seen.clone(),
             lan_heard: Mutex::new(HashMap::new()),
             mdns_retried: Mutex::new(std::collections::HashSet::new()),
             networks_seen: Mutex::new(Some(networks)),
@@ -243,8 +247,13 @@ impl Node {
             handshakes: Mutex::new(HashMap::new()),
             matrices: Mutex::new(HashMap::new()),
             peer_allows: Mutex::new(HashMap::new()),
+            bridges: Default::default(),
+            iphone_texts: Default::default(),
+            doorbell: Default::default(),
             away_mode: std::sync::atomic::AtomicBool::new(config.away_mode),
             usb_only: path_choice.usb_only,
+            bluetooth_only: path_choice.bluetooth_only,
+            hotspots: path_choice.hotspots,
             local_network: std::sync::atomic::AtomicBool::new(true),
             mdns_addresses: Arc::default(),
             local_nets,
@@ -269,6 +278,7 @@ impl Node {
             tasks: Default::default(),
             deck: Default::default(),
             mirror_stops: Mutex::new(HashMap::new()),
+            mirror_runs: Mutex::default(),
             outgoing_mirror_sessions: Mutex::new(HashMap::new()),
             mirror_sends: Mutex::new(HashMap::new()),
             pc_mirror_sessions: Mutex::new(std::collections::HashSet::new()),
@@ -290,7 +300,9 @@ impl Node {
             call_audio_tests: Mutex::new(HashMap::new()),
             link_tests: Mutex::new(std::collections::HashSet::new()),
             remote: Mutex::new(Default::default()),
+            message_memory: Default::default(),
             pens: Mutex::new(Default::default()),
+            secure_desktop: crate::secure_desktop::State::default(),
             unlock_requests: Mutex::new(crate::unlock::Requests::new()),
             unlock_prompts: Mutex::new(HashMap::new()),
             linux_unlock_activity: crate::linux_unlock::Activity::default(),
@@ -314,6 +326,7 @@ impl Node {
             go_along: path_choice.go_along,
             bt_listener_port: std::sync::atomic::AtomicU16::new(0),
             usb_serials: Mutex::new(HashMap::new()),
+            #[cfg(feature = "adb")]
             adb_server: config.adb_server,
             wireless_adb_serials: Mutex::new(HashMap::new()),
             usb_helpers: Mutex::new(HashMap::new()),
@@ -322,6 +335,7 @@ impl Node {
             usb_nonces: crate::usb::UsbNonces::default(),
             usb_adb_ports: Mutex::new(std::collections::HashSet::new()),
             usb_poke: Arc::new(tokio::sync::watch::Sender::new(0)),
+            #[cfg(feature = "adb")]
             usb_forwards: Mutex::default(),
             usb_probe_ports: Mutex::default(),
             ignored_greetings: tokio::sync::watch::Sender::new(0),
@@ -331,7 +345,10 @@ impl Node {
             ),
             clipboard_expiry: Arc::new(Notify::new()),
             queue_active_peers: Mutex::new(std::collections::HashSet::new()),
+            queue_aside: Mutex::default(),
+            queue_going_on: Mutex::default(),
             chat_senders: Mutex::new(HashMap::new()),
+            chat_keeping: Mutex::new(()),
             queue_coordinator_ticks: std::sync::atomic::AtomicUsize::new(0),
             open_sources: Default::default(),
             data_dir: config.data_dir.clone(),
@@ -352,8 +369,14 @@ impl Node {
             prior_downloads_dirs: Mutex::new(Vec::new()),
             transfers: Mutex::new(HashMap::new()),
             cancelled_transfers: Mutex::new(cancelled_transfers),
+            begun_anew: Mutex::default(),
             runtime: tokio::runtime::Handle::current(),
             away_switch: tokio::sync::Mutex::new(()),
+            sleep: Default::default(),
+            send_helpers: Default::default(),
+            visits: Default::default(),
+            dropped_unheard: Mutex::new(dropped_unheard),
+            paused_unheard: Mutex::new(paused_unheard),
             #[cfg(feature = "test-support")]
             pin_first_path,
             #[cfg(feature = "test-support")]
@@ -361,6 +384,14 @@ impl Node {
             #[cfg(feature = "test-support")]
             session_ends: Default::default(),
         });
+
+        shared.sleep.keep_sockets(&endpoint);
+        shared.load_send_helpers()?;
+        // Before anything is dialed or accepted.
+        shared.load_bluetooth_only();
+        if config.asleep {
+            shared.sleep.start_asleep();
+        }
 
         // Clean local app-data `incoming/` synchronously before accepting
         // sessions. Clean `downloads_dir/.nectarlink-incoming` with a bounded
@@ -429,13 +460,15 @@ impl Node {
                 retry_lan_discovery(&shared);
             }
         }
-        if shared.localsend.enabled() && !config.usb_only {
+        if shared.localsend.enabled() && !config.usb_only && !config.asleep {
             shared.localsend.start(&shared);
         }
 
         let router = Router::builder(endpoint)
             .accept(ALPN_SESSION, SessionProtocol(Arc::downgrade(&shared)))
             .accept(ALPN_PAIR, PairProtocol(Arc::downgrade(&shared)))
+            .accept(nectarlink_protocol::ALPN_SEND, crate::send_helper::SendProtocol(Arc::downgrade(&shared)))
+            .accept(nectarlink_protocol::ALPN_VISIT, visit::VisitProtocol(Arc::downgrade(&shared)))
             .incoming_filter(incoming_filter(
                 Arc::downgrade(&shared),
                 #[cfg(feature = "test-support")]
@@ -446,6 +479,7 @@ impl Node {
         if let Some(preferred_port) = config.usb_port {
             crate::usb::start_phone_listener(&shared, preferred_port);
         }
+        #[cfg(feature = "adb")]
         if let Some(adb_addr) = config.adb_server {
             crate::usb::start_adb_watcher(&shared, adb_addr);
         }
@@ -464,6 +498,7 @@ impl Node {
             shared.cancel.child_token(),
         );
         watch_relay_scope(&shared);
+        watch_long_sleeps(&shared);
         seal_chats(Arc::downgrade(&shared));
         crate::proximity::start(&shared);
         tracing::info!(device = %id.short(), lan = config.lan_discovery, away = config.away_mode, "node started");
@@ -641,6 +676,13 @@ impl Node {
         }
     }
 
+    /// Names this device's own IPv4 addresses on the hotspot and tethering links it shares
+    /// (Android), none without one: a device on them is reached there rather than over its
+    /// address on the internet (#1919). Call [`Node::network_changed`] after.
+    pub fn set_hotspot_addresses(&self, addresses: impl IntoIterator<Item = std::net::Ipv4Addr>) {
+        self.shared.hotspots.set_own(addresses.into_iter().collect());
+    }
+
     /// Enables or disables connecting over mobile data / non-LAN paths at runtime.
     pub fn set_away_mode(&self, enabled: bool) {
         let was = self.shared.away_mode.swap(enabled, std::sync::atomic::Ordering::Relaxed);
@@ -653,7 +695,7 @@ impl Node {
             }
         }
         if !enabled {
-            self.shared.close_disallowed(b"away mode disabled", "away mode was turned off");
+            self.shared.close_disallowed(AWAY_OFF, "away mode was turned off");
             // Only what's dialled changes (remember_addrs keeps LAN addresses
             // now); the stored list keeps the others for turning it back on.
             if let Ok(peers) = self.shared.store.list_peers() {
@@ -691,6 +733,8 @@ impl Node {
         }
         if enabled {
             self.shared.close_disallowed(USB_ONLY, "USB only was turned on");
+            self.shared.recheck_send_helpers();
+            self.shared.recheck_visits();
             // A LAN-only server and announcer, which the cable doesn't need.
             self.shared.localsend.stop(&self.shared);
         } else if self.shared.localsend.enabled() {
@@ -709,12 +753,15 @@ impl Node {
                 }
             }
             shared.refresh_all_capabilities();
+            shared.say_all_bluetooth_only_changed();
             shared.nudge_reconnect();
         });
     }
 
-    /// Stops all sessions and networking.
+    /// Stops all sessions and networking. Connected devices are told: that this one quit,
+    /// or, for a device that sleeps, that it's asleep ([`Node::suspend`]).
     pub async fn shutdown(&self) {
+        self.shared.say_asleep_before_stopping().await;
         self.shared.cancel.cancel();
         // No new sessions from here on: a handshake started before is closed, and
         // later ones are refused (`Shared::begin_handshake`, `register_session`).
@@ -724,10 +771,11 @@ impl Node {
         self.stop_ringing().await;
         crate::elevated_usb::stop_all(&self.shared);
         self.shared.localsend.stop(&self.shared);
+        #[cfg(feature = "adb")]
         crate::usb::remove_forwards(&self.shared).await;
         let sessions: Vec<_> = lock(&self.shared.sessions).drain().map(|(_, s)| s).collect();
         for session in sessions {
-            session.close(CLOSE_NORMAL, SHUTTING_DOWN);
+            session.close(CLOSE_NORMAL, self.shared.stopping_reason());
         }
         #[cfg(feature = "test-support")]
         self.shared.holds.pass("shutdown.sessions_closed").await;
@@ -747,7 +795,10 @@ impl Node {
 
     /// Subscribes to node events. Each subscriber gets its own stream.
     pub fn events(&self) -> broadcast::Receiver<NodeEvent> {
-        self.shared.events.subscribe()
+        let events = self.shared.events.subscribe();
+        self.shared.tell_unheard_drops();
+        self.shared.tell_unheard_pauses();
+        events
     }
 
     /// The latest transfer states, rings and pairing step, as events: for an
@@ -820,6 +871,29 @@ impl Node {
     /// that's already connected, or one on a cable.
     pub async fn connect_bluetooth(&self, forwarded_tcp: SocketAddr) -> Result<DeviceId> {
         crate::bluetooth::connect(&self.shared, forwarded_tcp).await
+    }
+
+    /// Says whether the app keeps a Bluetooth link up with paired devices now: its setting is
+    /// on and this device's Bluetooth can be used. Other devices are told, and only then can
+    /// one be reached over nothing else ([`Node::set_bluetooth_only`]).
+    pub async fn set_bluetooth_link(&self, on: bool) {
+        {
+            let mut local = self.shared.local.write().unwrap_or_else(|e| e.into_inner());
+            if local.bluetooth_link == on {
+                return;
+            }
+            local.bluetooth_link = on;
+        }
+        for session in self.shared.live_sessions() {
+            self.shared.send_capabilities(&session, None).await;
+        }
+        self.shared.say_all_bluetooth_only_changed();
+    }
+
+    /// Whether a device is only reached over Bluetooth ([`Node::set_bluetooth_only`]): the
+    /// link is kept up for it, whatever the app's own setting says.
+    pub fn any_bluetooth_only(&self) -> bool {
+        self.shared.bluetooth_only.any()
     }
 
     /// PC: the paired phones a Bluetooth link would help now, with their

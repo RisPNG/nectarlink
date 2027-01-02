@@ -681,6 +681,34 @@ async fn gamepad_goes_to_pcs_that_offer_it_reliably_or_by_datagram() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_games_rumble_reaches_a_phone_that_takes_it() {
+    use nectarlink_core::{INPUT_RUMBLE, PadRumble};
+
+    let mut pc = device("Desktop", DeviceKind::Desktop).await;
+    let mut phone = device("Pixel", DeviceKind::Phone).await;
+    pair_qr(&mut pc, &mut phone).await;
+    let (pc_id, phone_id) = (pc.node.device_id(), phone.node.device_id());
+    let rumble = PadRumble { strong: 200, weak: 30 };
+
+    // A phone from before it is never sent one.
+    assert!(matches!(pc.node.remote_rumble(phone_id, rumble), Err(Error::Unsupported)));
+
+    phone.node.update_power(PowerLevel::Basic, vec![INPUT_RUMBLE.into()]).await;
+    eventually("the PC knows that the phone vibrates", || pc.node.remote_rumble(phone_id, rumble).is_ok())
+        .await;
+    let felt = |e: &NodeEvent| match e {
+        NodeEvent::PadRumble { device, strong, weak } if *device == pc_id => Some((*strong, *weak)),
+        _ => None,
+    };
+    assert_eq!(wait_for(&mut phone, "the rumble", felt).await, (200, 30));
+    pc.node.remote_rumble(phone_id, PadRumble::default()).unwrap();
+    wait_for(&mut phone, "its end", |e| felt(e).filter(|motors| *motors == (0, 0))).await;
+
+    // It goes from a PC to a phone only.
+    assert!(matches!(phone.node.remote_rumble(pc_id, rumble), Err(Error::Unsupported)));
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn phone_stylus_reaches_a_pc_that_takes_its_pen() {
     use nectarlink_core::{MIRROR_CAPTURE, MIRROR_PEN, PC_MIRROR_TOGGLE, PenContact, PenSample, PenTool};
     use std::sync::atomic::Ordering;
@@ -876,6 +904,50 @@ async fn the_mouse_goes_over_at_a_level_edge_to_a_device_that_takes_it_there() {
     );
 }
 
+/// While the phone takes the code for administrator prompts, a PC's mouse on it does nothing
+/// but let go. Clicks made meanwhile are gone, and it goes on as soon as the box is closed.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_mouse_on_the_phone_goes_on_after_the_administrator_code() {
+    use nectarlink_core::{
+        INPUT_SECURE_DESKTOP, MIRROR_POINTER, MIRROR_POINTER_MOTION, MIRROR_VIEW, PointerEdge, PointerMove,
+        SdEnrollStart,
+    };
+    use nectarlink_protocol::{Envelope, messages::types};
+    let mut pc = device_with("Desktop", DeviceKind::Desktop, &[MIRROR_VIEW]).await;
+    let caps = [MIRROR_POINTER, MIRROR_POINTER_MOTION, INPUT_SECURE_DESKTOP];
+    let mut phone = device_with("Pixel", DeviceKind::Phone, &caps).await;
+    pair_qr(&mut pc, &mut phone).await;
+    let (pc_id, phone_id) = (pc.node.device_id(), phone.node.device_id());
+    let go = |dx, buttons, wheel| PointerMove { dx, dy: 0, buttons, wheel };
+    let done = || std::mem::take(&mut *phone.platform.mirror_asks.lock().unwrap());
+
+    pc.node.pointer_enter(phone_id, PointerEdge::Left, 0.25).await.unwrap();
+    pc.node.pointer_move(phone_id, go(0, 1, 0)).await.unwrap();
+    pc.node.pointer_where(phone_id).await.unwrap();
+    assert_eq!(done(), ["pointer in Left 0.25", "pointer 0,0 b1 w0"]);
+
+    let start = SdEnrollStart { session: [1; 16], host_key: *pc_id.as_bytes() };
+    let start = Envelope::new(types::SD_ENROLL_START, &start).unwrap();
+    pc.node.relay_secure_desktop(phone_id, start).await.unwrap();
+    wait_for(&mut phone, "the PC's ask", |e| match e {
+        NodeEvent::SecureDesktopEnrollAsk { device, .. } if *device == pc_id => Some(()),
+        _ => None,
+    })
+    .await;
+    phone.node.open_secure_desktop_code(pc_id).await.unwrap();
+    let done = || std::mem::take(&mut *phone.platform.mirror_asks.lock().unwrap());
+    for moved in [go(0, 0, 0), go(40, 0, 0), go(0, 1, 0), go(0, 0, 0), go(0, 0, 1)] {
+        pc.node.pointer_move(phone_id, moved).await.unwrap();
+    }
+    pc.node.pointer_where(phone_id).await.unwrap();
+    assert_eq!(done(), ["pointer 0,0 b0 w0"], "the button that was down is up, and nothing else");
+
+    phone.node.cancel_secure_desktop_enroll(pc_id).await.unwrap();
+    pc.node.pointer_move(phone_id, go(7, 0, 0)).await.unwrap();
+    pc.node.pointer_where(phone_id).await.unwrap();
+    assert_eq!(done(), ["pointer 7,0 b0 w0"]);
+}
+
 /// With a mouse here already another PC's is refused, and says why, rather than
 /// take over from the first without a word. Once the first is gone, on its own
 /// or with its connection, the next one gets in.
@@ -949,6 +1021,31 @@ async fn a_key_goes_by_its_position_only_to_a_pc_that_offers_it() {
             assert!(other.platform.remote_inputs.lock().unwrap().is_empty());
         }
     }
+}
+
+/// What was pressed too long ago is answered but not typed, and the next key is. Without its
+/// time, as from a phone's remote, it's typed however long it took.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_key_that_comes_too_late_isnt_typed_and_the_next_one_is() {
+    use nectarlink_core::{INPUT_INJECT, RemoteInput, TYPED_TOO_LATE};
+    let mut pc = device_with("Laptop", DeviceKind::Desktop, &[nectarlink_core::MIRROR_VIEW]).await;
+    let mut other = device_with("Desktop", DeviceKind::Desktop, &[INPUT_INJECT]).await;
+    pair_qr(&mut pc, &mut other).await;
+    let other_id = other.node.device_id();
+    other.node.set_device_toggle(pc.node.device_id(), "remote_input", true).unwrap();
+    let text = |text: &str| RemoteInput::Text { text: text.into() };
+    let started = std::time::Instant::now();
+    with_timeout("in time", pc.node.remote_typed(other_id, text("a"), std::time::Instant::now()))
+        .await
+        .unwrap();
+    // Pressed as the first was, and held up on the way since.
+    tokio::time::sleep(TYPED_TOO_LATE + Duration::from_millis(300)).await;
+    with_timeout("too late", pc.node.remote_typed(other_id, text("b"), started)).await.unwrap();
+    with_timeout("in time again", pc.node.remote_typed(other_id, text("c"), std::time::Instant::now()))
+        .await
+        .unwrap();
+    with_timeout("no time", pc.node.remote_input(other_id, text("d"))).await.unwrap();
+    assert_eq!(*other.platform.remote_inputs.lock().unwrap(), [text("a"), text("c"), text("d")]);
 }
 
 /// What a phone holds (`input.hold`) reaches a PC that offers it, whole, numbered

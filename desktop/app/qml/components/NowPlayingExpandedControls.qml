@@ -26,10 +26,11 @@ Column {
             width: 36; height: 36
             iconSize: Theme.iconMd
             iconFilled: true
+            objectName: "rewindButton"
             iconPath: Icons.rewind10
-            label: qsTranslate("NowPlaying", "Rewind 10 seconds")
+            label: qsTranslate("NowPlaying", "Rewind %1 seconds").arg(Preferences.skipSeconds)
             enabled: card.canSeek && card.duration > 0
-            onClicked: card.skipBy(-10000)
+            onClicked: card.skipBy(-Preferences.skipSeconds * 1000)
         }
         IconButton {
             anchors.verticalCenter: parent.verticalCenter
@@ -69,10 +70,36 @@ Column {
             width: 36; height: 36
             iconSize: Theme.iconMd
             iconFilled: true
+            objectName: "forwardButton"
             iconPath: Icons.forward10
-            label: qsTranslate("NowPlaying", "Forward 10 seconds")
+            label: qsTranslate("NowPlaying", "Forward %1 seconds").arg(Preferences.skipSeconds)
             enabled: card.canSeek && card.duration > 0
-            onClicked: card.skipBy(10000)
+            onClicked: card.skipBy(Preferences.skipSeconds * 1000)
+        }
+    }
+
+    Row {
+        objectName: "volumeSteps"
+        visible: card.volumeSteps
+        anchors.horizontalCenter: parent.horizontalCenter
+        spacing: 10
+        IconButton {
+            objectName: "volumeDown"
+            anchors.verticalCenter: parent.verticalCenter
+            width: 32; height: 32
+            iconSize: Theme.iconMd
+            iconPath: Icons.volumeDown
+            label: qsTranslate("NowPlaying", "Softer")
+            onClicked: card.send("volume_down")
+        }
+        IconButton {
+            objectName: "volumeUp"
+            anchors.verticalCenter: parent.verticalCenter
+            width: 32; height: 32
+            iconSize: Theme.iconMd
+            iconPath: Icons.volumeUp
+            label: qsTranslate("NowPlaying", "Louder")
+            onClicked: card.send("volume_up")
         }
     }
 

@@ -10,10 +10,12 @@ pub mod autostart;
 pub mod badge;
 pub mod ble_beacon;
 pub mod bluetooth_link;
+pub mod brightness;
 pub mod browser;
 pub mod bt_hfp;
 pub mod clipboard;
 pub mod doctor;
+pub mod doorbell;
 pub mod elevated;
 pub mod h264;
 pub mod http;
@@ -28,6 +30,7 @@ pub mod mp4;
 pub mod net;
 pub mod pointer_hooks;
 pub mod programs;
+pub mod quiet;
 pub mod radios;
 pub mod share;
 pub mod share_target;
@@ -79,6 +82,11 @@ pub fn machine_guid() -> Option<String> {
 pub fn account_id() -> Option<String> {
     // SAFETY: takes nothing and never fails.
     Some(unsafe { libc::getuid() }.to_string())
+}
+
+/// This Mac by its hardware: [`machine_guid`] is its serial number already.
+pub fn computer_id() -> Option<String> {
+    None
 }
 
 /// How long this Mac has been running, in seconds, sleep included.

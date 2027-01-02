@@ -371,6 +371,9 @@ pub enum FromPhoneRefusal {
     /// A request from a phone is already waiting on the lock screen.
     #[error("busy")]
     Busy,
+    /// Phones asked too often: none is taken for some minutes.
+    #[error("too often")]
+    TooOften,
 }
 
 /// Phone side: why a PC won't start an unlock this phone asked for, or why
@@ -398,6 +401,9 @@ pub enum PcUnlockRefusal {
     /// The PC is already waiting on an unlock from a phone.
     #[error("the PC is already unlocking")]
     Busy,
+    /// The PC was asked too often, and takes no more for some minutes.
+    #[error("asked to unlock too often")]
+    TooOften,
 }
 
 impl PcUnlockRefusal {
@@ -411,6 +417,7 @@ impl PcUnlockRefusal {
             PcUnlockRefusal::NotEnrolled => unlock::FROM_PHONE_NOT_ENROLLED,
             PcUnlockRefusal::NotReady => unlock::FROM_PHONE_NOT_READY,
             PcUnlockRefusal::Busy => unlock::FROM_PHONE_BUSY,
+            PcUnlockRefusal::TooOften => unlock::FROM_PHONE_TOO_OFTEN,
         }
     }
 
@@ -425,6 +432,7 @@ impl PcUnlockRefusal {
             PcUnlockRefusal::NotEnrolled,
             PcUnlockRefusal::NotReady,
             PcUnlockRefusal::Busy,
+            PcUnlockRefusal::TooOften,
         ]
         .into_iter()
         .find(|r| r.wire() == msg)
@@ -439,6 +447,7 @@ impl From<FromPhoneRefusal> for PcUnlockRefusal {
             FromPhoneRefusal::PasswordFirst => PcUnlockRefusal::PasswordFirst,
             FromPhoneRefusal::NotEnrolled => PcUnlockRefusal::NotEnrolled,
             FromPhoneRefusal::Busy => PcUnlockRefusal::Busy,
+            FromPhoneRefusal::TooOften => PcUnlockRefusal::TooOften,
         }
     }
 }
@@ -459,7 +468,7 @@ fn not_allowed_because(shared: &Shared, session: &Session) -> Option<PcUnlockRef
 /// Phone side: what the PC's error answer to `unlock.from-phone` means here.
 /// `DENIED` with one of our messages says why; any other `DENIED` (a PC before
 /// 0.1.7) stays [`Error::Denied`].
-fn from_phone_refusal(error: ProtocolError) -> Error {
+pub(crate) fn from_phone_refusal(error: ProtocolError) -> Error {
     if let ProtocolError::Remote { code: ErrorCode::Denied, msg } = &error
         && let Some(refusal) = PcUnlockRefusal::from_wire(msg)
     {
@@ -526,6 +535,7 @@ pub(crate) async fn handle(shared: &Arc<Shared>, session: &Arc<Session>, env: &E
         types::UNLOCK_ENROLL => match env.body::<UnlockEnroll>() {
             Ok(enroll) if enroll.is_valid() => {
                 session.wait_for_selected_path(PATH_SETTLE).await;
+                shared.prefer_hotspot(session).await;
                 // Unsupported, not Denied: the PC then says to turn it on here,
                 // rather than that the phone's owner said no (#579).
                 if !shared.toggle_on(&session.peer, TOGGLE) {
@@ -579,6 +589,7 @@ pub(crate) async fn handle(shared: &Arc<Shared>, session: &Arc<Session>, env: &E
         types::UNLOCK_REQUEST => match env.body::<UnlockRequest>() {
             Ok(request) if request.is_valid() => {
                 session.wait_for_selected_path(PATH_SETTLE).await;
+                shared.prefer_hotspot(session).await;
                 if !allowed(shared, session) {
                     not_allowed(shared, session)
                 } else {
@@ -645,6 +656,7 @@ pub(crate) async fn handle(shared: &Arc<Shared>, session: &Arc<Session>, env: &E
                 // Still DENIED, so phones before 0.1.7 show what they always did;
                 // the message says which check failed.
                 session.wait_for_selected_path(PATH_SETTLE).await;
+                shared.prefer_hotspot(session).await;
                 let started = match not_allowed_because(shared, session) {
                     Some(refusal) => Err(refusal),
                     None => shared.platform.unlock_from_phone(session.peer).map_err(PcUnlockRefusal::from),
@@ -691,6 +703,7 @@ pub(crate) async fn handle(shared: &Arc<Shared>, session: &Arc<Session>, env: &E
 /// refusal is [`Error::Denied`].
 pub(crate) async fn request_from_phone(shared: &Shared, session: &Session) -> Result<()> {
     session.wait_for_selected_path(PATH_SETTLE).await;
+    shared.prefer_hotspot(session).await;
     if let Some(refusal) = not_allowed_because(shared, session) {
         return Err(Error::PcUnlockRefused(refusal));
     }
@@ -719,6 +732,7 @@ pub(crate) async fn enroll(
         return Err(Error::Denied);
     }
     session.wait_for_selected_path(PATH_SETTLE).await;
+    shared.prefer_hotspot(session).await;
     if !on_local_network(shared, session) {
         return Err(Error::Offline);
     }
@@ -768,6 +782,7 @@ pub(crate) async fn password(shared: &Arc<Shared>, session: &Arc<Session>, user:
         return Err(Error::Unsupported);
     }
     session.wait_for_selected_path(PATH_SETTLE).await;
+    shared.prefer_hotspot(session).await;
     if !on_local_network(shared, session) {
         return Err(Error::Offline);
     }
@@ -1114,7 +1129,7 @@ mod tests {
         assert!(matches!(refusal(error), Error::Denied));
     }
 
-    const PC_REFUSALS: [PcUnlockRefusal; 7] = [
+    const PC_REFUSALS: [PcUnlockRefusal; 8] = [
         PcUnlockRefusal::Off,
         PcUnlockRefusal::Away,
         PcUnlockRefusal::NotLocked,
@@ -1122,6 +1137,7 @@ mod tests {
         PcUnlockRefusal::NotEnrolled,
         PcUnlockRefusal::NotReady,
         PcUnlockRefusal::Busy,
+        PcUnlockRefusal::TooOften,
     ];
 
     #[test]
@@ -1146,6 +1162,7 @@ mod tests {
         assert_eq!(PcUnlockRefusal::NotEnrolled.wire(), "from-phone: not enrolled");
         assert_eq!(PcUnlockRefusal::NotReady.wire(), "from-phone: not ready");
         assert_eq!(PcUnlockRefusal::Busy.wire(), "from-phone: busy");
+        assert_eq!(PcUnlockRefusal::TooOften.wire(), "from-phone: too often");
     }
 
     #[test]
@@ -1178,6 +1195,7 @@ mod tests {
             (FromPhoneRefusal::PasswordFirst, PcUnlockRefusal::PasswordFirst),
             (FromPhoneRefusal::NotEnrolled, PcUnlockRefusal::NotEnrolled),
             (FromPhoneRefusal::Busy, PcUnlockRefusal::Busy),
+            (FromPhoneRefusal::TooOften, PcUnlockRefusal::TooOften),
         ];
         for (platform, phone) in pairs {
             assert_eq!(PcUnlockRefusal::from(platform), phone);

@@ -22,10 +22,15 @@
 //! keep in step ([`COUPLED_KEYS`]) are applied together or not at all. A value
 //! that opens something sensitive ([`BY_HAND_KEYS`]) is left to the user. What's
 //! left is applied over the current settings; nothing else changes.
+//!
+//! An unknown key is one of a newer version. It's kept ([`Settings::import_later`]), goes
+//! into a file exported here, and is imported like any other once a version knows it
+//! ([`take_kept`]). What a newer version left in this PC's own settings file
+//! ([`Settings::newer`]) is never exported: it may be one of the [`EXCLUDED_KEYS`] there.
 
 use serde_json::{Map, Value};
 
-use super::Settings;
+use super::{Settings, within_limits};
 
 /// The file format this build writes and reads. A file from a newer one is
 /// refused whole: its keys may mean something else.
@@ -52,6 +57,7 @@ pub const EXPORTED_KEYS: &[&str] = &[
     "seed",
     "settingsLayout",
     "smoothMotion",
+    "systemTitleBar",
     "textRendering",
     "textSize",
     "theme",
@@ -67,6 +73,7 @@ pub const EXPORTED_KEYS: &[&str] = &[
     "mediaTrayLeftClick",
     "mediaTrayMiddleClick",
     "mediaTrayMiddleDoubleClick",
+    "mediaTrayWheel",
     "menuBarStatus",
     "skipSeconds",
     "startWithWindows",
@@ -126,6 +133,7 @@ pub const EXPORTED_KEYS: &[&str] = &[
     "notificationMedia",
     "notificationSound",
     "openNotificationsInApp",
+    "ownPopupSeconds",
     "quietWhenLocked",
     "showChatAppsInMessages",
     "syncDnd",
@@ -143,15 +151,17 @@ pub const EXPORTED_KEYS: &[&str] = &[
     "mediaTime",
     "mediaView",
     "muteWhileWatched",
+    "phoneMicAutoStart",
     "phoneMicGain",
     "phoneSoundBufferMs",
     "phoneSoundVolume",
-    "streamPcAudioToPhone",
     // Mirroring, control and the camera
     "enterSends",
+    "extraMonitorFollows",
     "hideCursorOnPhone",
     "hideMirrorToolbar",
     "mirrorFps",
+    "mirrorMouse",
     "mirrorQuality",
     "mirrorToolbarBottom",
     "mirrorToolbarLayout",
@@ -159,6 +169,7 @@ pub const EXPORTED_KEYS: &[&str] = &[
     "mirrorToolbarOutside",
     "pcScreenFps",
     "pcScreenResolution",
+    "phoneDesktop",
     "rightClickLongPress",
     "webcamAutoStart",
     "webcamCamera",
@@ -175,6 +186,11 @@ pub const EXPORTED_KEYS: &[&str] = &[
     "continuityPhotoHotkey",
     "continuityScanHotkey",
     "lockPhoneHotkey",
+    "mirrorBackHotkey",
+    "mirrorHomeHotkey",
+    "mirrorNotificationsHotkey",
+    "mirrorRecentsHotkey",
+    "mouseStaysHotkey",
     "shelfHotkey",
     "typeOtpHotkey",
     "typeOtpHotkeyOn",
@@ -185,6 +201,7 @@ pub const EXPORTED_KEYS: &[&str] = &[
     "clearPhotoThumbnailsOnDisconnect",
     "folderSyncIntervalSecs",
     "forwardPcNotificationsToPhone",
+    "iphonePhotosAsJpeg",
     "obsPort",
     "openSharedFiles",
     "recordingsFormat",
@@ -205,6 +222,7 @@ pub const EXPORTED_KEYS: &[&str] = &[
 pub const EXCLUDED_KEYS: &[(&str, &str)] = &[
     // This PC's phones and other devices, by their device IDs, which another
     // PC or a new pairing doesn't share.
+    ("appGroups", "devices"),
     ("appsHideOff", "devices"),
     ("besideOptions", "devices"),
     ("besidePlaces", "devices"),
@@ -222,10 +240,12 @@ pub const EXCLUDED_KEYS: &[(&str, &str)] = &[
     ("phoneBesideLast", "devices"),
     ("phoneBesideSide", "devices"),
     ("phoneAppOutputs", "devices"),
+    ("phoneMicPhone", "devices"),
     ("pinnedApps", "devices"),
     ("sharedPinnedApps", "goes with pinnedApps"),
     ("railDevices", "devices"),
     ("shelfDevice", "devices"),
+    ("streamPcAudioToPhone", "goes with pcAudioPhone: alone it's on for any phone"),
     ("webcamPhone", "devices"),
     // This PC: its name, folders, files, sound devices, network and screens.
     ("callMic", "this PC's microphone"),
@@ -234,6 +254,7 @@ pub const EXCLUDED_KEYS: &[(&str, &str)] = &[
     ("ownName", "this PC's name"),
     ("phoneMicOutput", "this PC's sound output"),
     ("phoneSoundOutput", "this PC's sound output"),
+    ("phonesFolder", "a folder on this PC"),
     ("receivedFolder", "a folder on this PC"),
     ("recordingsFolder", "a folder on this PC"),
     ("ringSound", "a file on this PC"),
@@ -264,7 +285,9 @@ pub const EXCLUDED_KEYS: &[(&str, &str)] = &[
     ("communityPromptDue", "state"),
     ("enterSendsAsked", "state"),
     ("hiveInviteDismissed", "state"),
+    ("importLater", "state"),
     ("incognitoUntil", "state"),
+    ("mouseStaysHere", "state"),
     ("pauseMediaOnCall", "follows callMedia"),
     ("popupsPaused", "state"),
     ("seenNewSettings", "state"),
@@ -341,8 +364,13 @@ pub const CHECKED_KEYS: &[&str] = &[
     "language",
     "lockPhoneHotkey",
     "mediaTime",
+    "mirrorBackHotkey",
     "mirrorFps",
+    "mirrorHomeHotkey",
+    "mirrorNotificationsHotkey",
     "mirrorQuality",
+    "mirrorRecentsHotkey",
+    "mouseStaysHotkey",
     "nectarIslandLook",
     "nectarIslandPosition",
     "notificationHistoryDays",
@@ -375,6 +403,11 @@ fn app_takes(key: &str, settings: &Settings) -> bool {
         "continuityScanHotkey" => hotkey_works(&s.continuity_scan_hotkey),
         "language" => crate::i18n::is_known(&s.language),
         "lockPhoneHotkey" => hotkey_works(&s.lock_phone_hotkey),
+        "mirrorBackHotkey" => hotkey_works(&s.mirror_back_hotkey),
+        "mirrorHomeHotkey" => hotkey_works(&s.mirror_home_hotkey),
+        "mirrorRecentsHotkey" => hotkey_works(&s.mirror_recents_hotkey),
+        "mirrorNotificationsHotkey" => hotkey_works(&s.mirror_notifications_hotkey),
+        "mouseStaysHotkey" => hotkey_works(&s.mouse_stays_hotkey),
         "mediaTime" => super::MEDIA_TIMES.contains(&s.media_time.as_str()),
         "mirrorFps" => super::sane_mirror_fps(s.mirror_fps) == s.mirror_fps,
         "mirrorQuality" => {
@@ -472,6 +505,9 @@ pub fn export(settings: &Settings, version: &str) -> String {
     for key in EXPORTED_KEYS {
         out.insert((*key).to_owned(), portable(key, saved.get(*key).cloned().unwrap_or(Value::Null)));
     }
+    for (key, value) in settings.import_later.iter().filter(|(key, _)| !is_known(key)) {
+        out.insert(key.clone(), value.clone());
+    }
     let file = serde_json::json!({
         "format": FORMAT,
         "app": "NectarLink",
@@ -498,8 +534,10 @@ pub enum ImportError {
 /// Why one key of a file was skipped.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Skip {
-    /// Not a setting this build knows.
+    /// Not a setting this build knows, nor one it can keep.
     Unknown,
+    /// A setting of a newer version, kept for it ([`Settings::import_later`]).
+    Later,
     /// A setting a settings file never holds ([`EXCLUDED_KEYS`]).
     Excluded,
     /// The wrong type, or a value the setting doesn't take.
@@ -599,6 +637,9 @@ pub fn import(text: &str, current: &Settings) -> Result<Imported, ImportError> {
 
     let base = settings_object(current);
     let mut skipped: Vec<(String, Skip)> = Vec::new();
+    // From this file and from ones before it. What's known by now isn't kept any longer.
+    let mut later = current.import_later.clone();
+    later.retain(|key, _| !is_known(key));
     // Each key alone over the current settings first: its type.
     let mut candidates: Vec<(&String, &Value)> = Vec::new();
     for (key, value) in incoming {
@@ -607,6 +648,7 @@ pub fn import(text: &str, current: &Settings) -> Result<Imported, ImportError> {
             continue;
         }
         if !is_exported(key) {
+            later.insert(key.clone(), value.clone());
             skipped.push((key.clone(), Skip::Unknown));
             continue;
         }
@@ -623,7 +665,7 @@ pub fn import(text: &str, current: &Settings) -> Result<Imported, ImportError> {
     // ones: each must be kept as given and taken by the app as it is. One
     // that isn't is skipped, with the keys coupled to it, until the rest
     // agree.
-    let (settings, applied) = loop {
+    let (mut settings, applied) = loop {
         let mut merged = base.clone();
         for (key, value) in &candidates {
             set_key(&mut merged, key, value);
@@ -668,6 +710,12 @@ pub fn import(text: &str, current: &Settings) -> Result<Imported, ImportError> {
         skipped.extend(off.iter().map(|(key, _)| ((*key).clone(), Skip::Invalid)));
         candidates = fine;
     };
+    settings.import_later = within_limits(later);
+    for (key, why) in &mut skipped {
+        if *why == Skip::Unknown && settings.import_later.contains_key(key.as_str()) {
+            *why = Skip::Later;
+        }
+    }
     let now = settings_object(&settings);
     let changed = applied.iter().filter(|(key, _)| base.get(key.as_str()) != now.get(key.as_str())).count();
     let mut applied: Vec<String> = applied.into_iter().map(|(key, _)| key.clone()).collect();
@@ -675,6 +723,24 @@ pub fn import(text: &str, current: &Settings) -> Result<Imported, ImportError> {
     skipped.sort_by(|a, b| a.0.cmp(&b.0));
     let shortened = shortened(current, &settings);
     Ok(Imported { settings, applied, changed, skipped, shortened })
+}
+
+fn is_known(key: &str) -> bool {
+    is_exported(key) || is_excluded(key)
+}
+
+/// `settings` with what was kept of imported files that this version knows, checked as when
+/// a file is imported.
+pub(super) fn take_kept(settings: Settings) -> Settings {
+    if !settings.import_later.keys().any(|key| is_known(key)) {
+        return settings;
+    }
+    let file =
+        serde_json::json!({ "format": FORMAT, "app": "NectarLink", "settings": &settings.import_later });
+    match import(&file.to_string(), &settings) {
+        Ok(imported) => imported.settings,
+        Err(_) => settings,
+    }
 }
 
 /// Sets `key` to `value` in a settings object; `null` leaves it to its

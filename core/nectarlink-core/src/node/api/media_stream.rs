@@ -53,8 +53,108 @@ impl Node {
             lock(&self.shared.pc_camera_views).remove(&peer);
             lock(&self.shared.pc_views).remove(&peer);
         }
+        lock(&self.shared.mirror_runs).stop_all(&peer, mirroring);
         if let Ok(session) = self.connected(&peer) {
             let _ = crate::mirror::stop(&session, mirroring, reason).await;
+        }
+    }
+
+    // Between two devices that number their mirrorings (`MIRROR_RUN`), these name one of them.
+    // Everything above is for all that's on as that session, in both directions, whatever its
+    // number: what a user here ends, say.
+
+    /// Numbers what's asked of `peer` next as `mirroring`, for
+    /// [`MirrorStart::run`](crate::MirrorStart): from now on a stop of an earlier one doesn't
+    /// touch it, and stopping it before [`Self::mirror_start`] keeps that from going out.
+    /// `None` with a device that doesn't go by numbers. Without this the core numbers it itself.
+    pub fn mirror_new_run(&self, peer: DeviceId, mirroring: u32) -> Option<u64> {
+        self.shared.numbers_runs(&peer).then(|| lock(&self.shared.mirror_runs).ask(&peer, mirroring))
+    }
+
+    /// The number of the newest that was asked of `peer` as `mirroring`, until it's stopped.
+    /// Take it before a stop that's sent later, or that may meet the next start.
+    pub fn mirror_run(&self, peer: DeviceId, mirroring: u32) -> Option<u64> {
+        lock(&self.shared.mirror_runs).asked(&peer, mirroring)
+    }
+
+    /// The number of the newest that `peer` asked for as `mirroring` and that this device took,
+    /// or asks its user about.
+    pub fn mirror_given(&self, peer: DeviceId, mirroring: u32) -> Option<u64> {
+        lock(&self.shared.mirror_runs).given(&peer, mirroring)
+    }
+
+    /// Whether `peer` has stopped `run`, which it asked for: a question about it is over.
+    pub fn mirror_run_is_over(&self, peer: DeviceId, mirroring: u32, run: u64) -> bool {
+        lock(&self.shared.mirror_runs).is_over(&peer, mirroring, run)
+    }
+
+    /// Stops what this device asked for with number `run`, and what it asked for before that. One
+    /// asked for since goes on, and so does what `peer` sees of this device. Without a number it's
+    /// [`Self::mirror_stop`]. Returns once a phone has closed its app window.
+    pub async fn mirror_stop_run(&self, peer: DeviceId, mirroring: u32, run: Option<u64>) {
+        let Some(run) = run else { return self.mirror_stop(peer, mirroring).await };
+        self.shared.stop_showing_up_to(&peer, mirroring, Some(run));
+        let newest = lock(&self.shared.mirror_runs).stop_asked(&peer, mirroring, run);
+        if newest && mirroring == crate::MIRROR_SCREEN {
+            lock(&self.shared.pc_views).remove(&peer);
+        }
+        self.send_stop(peer, mirroring, None, run, false).await;
+    }
+
+    /// Stops the newest that this device asked of `peer` as `mirroring`, and with a device that goes
+    /// by numbers nothing else. When there's none any more, as after a stop there, `peer` isn't told:
+    /// a stop without a number would end what it sees of this device.
+    pub async fn mirror_stop_asked(&self, peer: DeviceId, mirroring: u32) {
+        let run = self.mirror_run(peer, mirroring);
+        if run.is_some() || !self.shared.numbers_runs(&peer) {
+            self.mirror_stop_run(peer, mirroring, run).await;
+        } else {
+            self.shared.stop_showing(&peer, mirroring);
+        }
+    }
+
+    /// The other way round: `peer` stops waiting for the newest it asked of this device, or seeing
+    /// it. When there's none, a device that goes by numbers isn't told anything.
+    pub async fn mirror_end_given(&self, peer: DeviceId, mirroring: u32) {
+        let run = self.mirror_given(peer, mirroring);
+        if run.is_some() || !self.shared.numbers_runs(&peer) {
+            self.mirror_end_run(peer, mirroring, run, None).await;
+        }
+    }
+
+    /// What this device showed `peer` for its number `run` is over, or never began: `peer` stops
+    /// waiting for that one, and for no newer one. Without a number it's [`Self::mirror_end`].
+    pub async fn mirror_end_run(
+        &self,
+        peer: DeviceId,
+        mirroring: u32,
+        run: Option<u64>,
+        reason: Option<String>,
+    ) {
+        let Some(run) = run else { return self.mirror_end(peer, mirroring, reason).await };
+        let newest = lock(&self.shared.mirror_runs).stop_given(&peer, mirroring, run);
+        if newest {
+            self.shared.remove_outgoing_mirror_session(&peer, mirroring);
+            if mirroring == crate::MIRROR_SCREEN {
+                lock(&self.shared.pc_camera_views).remove(&peer);
+            }
+        }
+        self.send_stop(peer, mirroring, reason, run, true).await;
+    }
+
+    async fn send_stop(
+        &self,
+        peer: DeviceId,
+        mirroring: u32,
+        reason: Option<String>,
+        run: u64,
+        shared: bool,
+    ) {
+        let reason = reason.map(|r| crate::mirror::cap_reason(&r)).filter(|r| !r.is_empty());
+        let stop =
+            nectarlink_protocol::messages::MirrorStop { session: mirroring, reason, run: Some(run), shared };
+        if let Ok(session) = self.connected(&peer) {
+            let _ = crate::mirror::send_stop(&session, stop).await;
         }
     }
 
@@ -121,7 +221,21 @@ impl Node {
     ) -> Result<()> {
         let session = self.connected(&peer)?;
         crate::pointer::before_other_input(&session).await?;
-        crate::mirror::input(&self.shared, &session, mirroring, input).await
+        crate::mirror::input(&self.shared, &session, mirroring, input, None).await
+    }
+
+    /// The same for a key or text pressed at `typed` for the phone's own screen: the
+    /// phone doesn't type it any more when it comes more than
+    /// [`TYPED_TOO_LATE`](crate::TYPED_TOO_LATE) late.
+    pub async fn mirror_typed(
+        &self,
+        peer: DeviceId,
+        input: crate::MirrorInput,
+        typed: std::time::Instant,
+    ) -> Result<()> {
+        let session = self.connected(&peer)?;
+        crate::pointer::before_other_input(&session).await?;
+        crate::mirror::input(&self.shared, &session, crate::MIRROR_SCREEN, input, Some(typed)).await
     }
 
     /// This PC's mouse on the screen of another PC it sees. Not answered: the
@@ -155,13 +269,42 @@ impl Node {
         Ok(())
     }
 
+    /// Asks a paired PC to show this phone's screen; only one that offers
+    /// `mirror.view.ask`. The PC then asks for it as usual, with
+    /// [`Platform::mirror_requested`](crate::Platform::mirror_requested) here.
+    pub async fn ask_pc_to_show_screen(&self, pc: DeviceId) -> Result<()> {
+        let session = self.connected(&pc)?;
+        if !self.shared.offers(&pc, nectarlink_protocol::messages::mirror::VIEW_ASK)? {
+            return Err(Error::Unsupported);
+        }
+        let env = Envelope::empty(types::MIRROR_VIEW_ASK);
+        session.request(env, crate::session::REQUEST_TIMEOUT).await?.expect(types::OK)?;
+        Ok(())
+    }
+
     /// Sends a mirroring status to the viewer, by `code` (`mirror.notice`).
     pub async fn mirror_notice(&self, peer: DeviceId, mirroring: u32, code: &str) -> Result<()> {
         if !self.shared.is_phone() && code == crate::MIRROR_NOTICE_PC_CAPTURE_FAILED {
             self.shared.remove_outgoing_mirror_session(&peer, mirroring);
         }
         let session = self.connected(&peer)?;
-        crate::mirror::notice(&session, mirroring, code).await
+        crate::mirror::notice(&session, mirroring, code, None).await
+    }
+
+    /// The same about the one `peer` asked for with number `run`: it's dropped there when `peer`
+    /// has asked for another since.
+    pub async fn mirror_notice_run(
+        &self,
+        peer: DeviceId,
+        mirroring: u32,
+        code: &str,
+        run: Option<u64>,
+    ) -> Result<()> {
+        if !self.shared.is_phone() && code == crate::MIRROR_NOTICE_PC_CAPTURE_FAILED {
+            self.shared.remove_outgoing_mirror_session(&peer, mirroring);
+        }
+        let session = self.connected(&peer)?;
+        crate::mirror::notice(&session, mirroring, code, run).await
     }
 
     /// A paired PC's open windows, if that PC allows screen sharing.
@@ -312,18 +455,42 @@ impl Node {
     /// Opens this phone's video stream to a PC that asked for the screen
     /// or an app window.
     pub async fn mirror_open(&self, peer: DeviceId) -> Result<crate::MirrorStream> {
-        self.open_mirror_stream(peer, false, false).await
+        self.open_mirror_stream(peer, false, None, false).await
     }
 
     /// Opens this phone's sound stream to a PC that asked for the screen
     /// with its sound.
     pub async fn mirror_open_audio(&self, peer: DeviceId) -> Result<crate::MirrorStream> {
-        self.open_mirror_stream(peer, true, false).await
+        self.open_mirror_stream(peer, true, None, false).await
     }
 
-    /// Opens this phone's app-routed sound stream to the PC that requested it.
-    pub async fn mirror_open_routed_audio(&self, peer: DeviceId) -> Result<crate::MirrorStream> {
-        self.open_mirror_stream(peer, true, true).await
+    /// Opens the picture's or (`audio`) the sound's stream for what `peer` asked for as
+    /// `mirroring` with number `run`. The stream carries the number, so `peer` never takes it for
+    /// another one, and `Denied` when `peer` has stopped that one meanwhile. Without a number it's
+    /// [`Self::mirror_open`] or [`Self::mirror_open_audio`].
+    pub async fn mirror_open_run(
+        &self,
+        peer: DeviceId,
+        mirroring: u32,
+        audio: bool,
+        run: Option<u64>,
+    ) -> Result<crate::MirrorStream> {
+        self.open_mirror_stream(peer, audio, run.map(|run| (mirroring, run)), false).await
+    }
+
+    /// Opens this phone's app-routed sound stream to the PC that requested it with number `run`.
+    pub async fn mirror_open_routed_audio(
+        &self,
+        peer: DeviceId,
+        run: Option<u64>,
+    ) -> Result<crate::MirrorStream> {
+        self.open_mirror_stream(
+            peer,
+            true,
+            run.map(|run| (nectarlink_protocol::messages::mirror::SCREEN, run)),
+            true,
+        )
+        .await
     }
 
     /// The PC asked for the stream a moment ago, but the connection it asked
@@ -334,19 +501,20 @@ impl Node {
         &self,
         peer: DeviceId,
         audio: bool,
+        of: Option<(u32, u64)>,
         routed: bool,
     ) -> Result<crate::MirrorStream> {
         if self.shared.both_phones(&peer) {
             return Err(Error::Denied);
         }
         let first = self.connected_soon(&peer).await?;
-        match crate::mirror::open(&self.shared, &first, audio, routed).await {
+        match crate::mirror::open(&self.shared, &first, audio, of, routed).await {
             Err(err @ (Error::Offline | Error::Network(_))) => {
                 let next = self.connected_soon(&peer).await?;
                 if Arc::ptr_eq(&next, &first) {
                     return Err(err);
                 }
-                crate::mirror::open(&self.shared, &next, audio, routed).await
+                crate::mirror::open(&self.shared, &next, audio, of, routed).await
             }
             other => other,
         }
@@ -417,6 +585,29 @@ impl Node {
     pub async fn unasked_mirror_stream(&self, peer: DeviceId, audio: bool) -> Result<crate::MirrorStream> {
         let session = self.connected(&peer)?;
         crate::mirror::open_unchecked(&session, audio).await
+    }
+
+    /// Tests only (`test-support`): asks `peer` with `options` as they are, its number too, as a
+    /// changed app or one whose messages changed places could.
+    #[cfg(feature = "test-support")]
+    pub async fn mirror_start_as(&self, peer: DeviceId, options: crate::MirrorStart) -> Result<()> {
+        let session = self.connected(&peer)?;
+        let env = Envelope::new(types::MIRROR_START, &options)?;
+        session.request(env, crate::session::REQUEST_TIMEOUT).await?.expect(types::OK)?;
+        Ok(())
+    }
+
+    /// Tests only (`test-support`): stops what `peer` was asked for with any number.
+    #[cfg(feature = "test-support")]
+    pub async fn mirror_stop_as(&self, peer: DeviceId, mirroring: u32, run: u64) -> Result<()> {
+        let session = self.connected(&peer)?;
+        let stop = nectarlink_protocol::messages::MirrorStop {
+            session: mirroring,
+            reason: None,
+            run: Some(run),
+            shared: false,
+        };
+        crate::mirror::send_stop(&session, stop).await
     }
 
     // ---- Webcam (docs/protocol/webcam.md) ----
@@ -498,9 +689,11 @@ impl Node {
     /// Phone: whether `pc` has debugging access to this phone over adb right now, by asking
     /// it to hand a one-time code back through this phone's shell
     /// (`docs/protocol/elevated-usb.md` §4). `false` for a PC that can't show it.
-    pub async fn has_adb_access(&self, pc: DeviceId) -> Result<bool> {
+    /// `wireless_port`: where this phone's own Wireless debugging listens, for a PC whose adb
+    /// has reached this phone before and lost it.
+    pub async fn has_adb_access(&self, pc: DeviceId, wireless_port: Option<u16>) -> Result<bool> {
         let session = self.connected(&pc)?;
-        crate::adb_proof::ask(&self.shared, &session).await
+        crate::adb_proof::ask(&self.shared, &session, wireless_port).await
     }
 
     /// Asks a paired phone to stream its microphone; the phone asks its

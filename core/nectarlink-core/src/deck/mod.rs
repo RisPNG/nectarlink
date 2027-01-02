@@ -110,6 +110,11 @@ pub enum DeckAction {
     RunCommand {
         command: String,
     },
+    /// Opens the phone's apps in the PC's app group of this ID, each in a
+    /// window on the PC (#1085).
+    AppGroup {
+        group: String,
+    },
     RestartPc,
     ShutDownPc,
     /// Its steps in order (#490). Not nested, and no restart or shut down
@@ -134,7 +139,16 @@ impl std::fmt::Debug for DeckAction {
 }
 
 impl DeckAction {
-    /// The wire action kind (`docs/protocol/deck.md` §2.4).
+    /// The kind phones get for it (`docs/protocol/deck.md` §2.4).
+    pub fn wire_kind(&self) -> &'static str {
+        match self {
+            // To a phone it starts something on the PC, as every version knows.
+            Self::AppGroup { .. } => deck_kinds::LAUNCH_APP,
+            _ => self.kind(),
+        }
+    }
+
+    /// The action's kind on this PC.
     pub fn kind(&self) -> &'static str {
         match self {
             Self::MediaPlayPause => deck_kinds::MEDIA_PLAY_PAUSE,
@@ -158,6 +172,7 @@ impl DeckAction {
             Self::TypeText { .. } => deck_kinds::TYPE_TEXT,
             Self::LaunchApp { .. } => deck_kinds::LAUNCH_APP,
             Self::RunCommand { .. } => deck_kinds::RUN_COMMAND,
+            Self::AppGroup { .. } => deck_kinds::APP_GROUP,
             Self::RestartPc => deck_kinds::RESTART_PC,
             Self::ShutDownPc => deck_kinds::SHUT_DOWN_PC,
             Self::Macro { .. } => deck_kinds::MACRO,
@@ -219,6 +234,7 @@ impl DeckAction {
             Self::TypeText { text } => is_valid_snippet(text),
             Self::LaunchApp { path } => is_valid_app_path(path),
             Self::RunCommand { command } => is_valid_command(command),
+            Self::AppGroup { group } => is_valid_deck_id(group),
         }
     }
 
@@ -249,6 +265,7 @@ impl DeckAction {
             Self::Toggle { on, off } => format!("On: {}. Off: {}", on.summary(), off.summary()),
             Self::Shortcut { key, mods } => format_shortcut(key, mods),
             Self::OpenUrl { url } => url.clone(),
+            Self::AppGroup { .. } => "Open an app group".into(),
             Self::TypeText { text } => {
                 let single: String =
                     text.chars().map(|c| if c == '\n' || c == '\t' { ' ' } else { c }).collect();
@@ -270,10 +287,13 @@ impl DeckAction {
     }
 }
 
+pub(crate) mod backlights;
 mod layout;
 pub(crate) mod outputs;
 mod validate;
+pub(crate) mod watched;
 
+pub use backlights::{PC_BRIGHTNESS, PcBacklight};
 pub use layout::*;
 pub use outputs::{PC_AUDIO_OUTPUTS, PcOutput};
 pub use validate::*;
@@ -296,7 +316,9 @@ pub(crate) struct Current {
     /// fetch each, which takes on what a newer layout names.
     fetching: Mutex<HashMap<DeviceId, u64>>,
     /// This PC's audio outputs with their volumes, for the phones that look (#1731).
-    pub(crate) outputs: Arc<outputs::State>,
+    pub(crate) outputs: Arc<watched::State<outputs::Outputs>>,
+    /// This PC's screens with their brightness, for the phones that look.
+    pub(crate) backlights: Arc<watched::State<backlights::Backlights>>,
 }
 
 impl Default for Current {
@@ -310,6 +332,7 @@ impl Default for Current {
             peer_images: Mutex::new(HashMap::new()),
             fetching: Mutex::new(HashMap::new()),
             outputs: Arc::default(),
+            backlights: Arc::default(),
         }
     }
 }
@@ -431,6 +454,7 @@ impl Current {
         self.peer_layouts.lock().unwrap_or_else(|e| e.into_inner()).remove(peer);
         self.peer_states.lock().unwrap_or_else(|e| e.into_inner()).remove(peer);
         self.outputs.remove_peer(peer);
+        self.backlights.remove_peer(peer);
     }
 
     /// `peer` isn't paired any more: its tile pictures go too, which are kept for the next
@@ -631,6 +655,9 @@ async fn send_pc_audio(shared: &Arc<Shared>, session: &Arc<Session>, req: PcAudi
     Ok(())
 }
 
+/// How long a PC may take to switch a radio: an adapter that was off comes back slowly.
+const RADIO_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+
 /// Asks a paired PC to turn its Wi-Fi and/or Bluetooth on or off (`pc.radio.set`, #636).
 pub(crate) async fn set_pc_radio(
     shared: &Arc<Shared>,
@@ -647,7 +674,7 @@ pub(crate) async fn set_pc_radio(
         return Err(Error::Unsupported);
     }
     let env = Envelope::new(types::PC_RADIO_SET, &req)?;
-    session.request(env, REQUEST_TIMEOUT).await?.expect(types::OK)?;
+    session.request(env, RADIO_TIMEOUT).await?.expect(types::OK)?;
     Ok(())
 }
 
@@ -700,7 +727,10 @@ pub(crate) async fn handle(shared: &Arc<Shared>, session: &Arc<Session>, env: &E
             };
             session.send(reply.reply_to(env.id)).await?;
         }
-        _ => return outputs::handle(shared, session, env).await,
+        _ => {
+            return Ok(outputs::handle(shared, session, env).await?
+                || backlights::handle(shared, session, env).await?);
+        }
     }
     Ok(true)
 }

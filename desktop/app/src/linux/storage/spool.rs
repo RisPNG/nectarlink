@@ -293,24 +293,33 @@ impl Link {
             return Err(-libc::ENOTCONN);
         };
         let mut spool = self.new_spool()?;
-        let version = self.ask(End::Stopping, async {
-            let (meta, mut recv) = node
-                .storage_read_stream(self.device, rel_path, 0, None)
-                .await
-                .map_err(|e| storage_errno(&e))?;
-            while let Some(chunk) = in_time(READ_TIMEOUT, recv.read_chunk(STREAM_READ_CHUNK_BYTES)).await? {
-                // One that sends without end would fill this PC's disk.
-                if spool.len + chunk.len() as u64 > meta.length {
-                    tracing::debug!("the phone sent more than it said");
-                    return Err(-libc::EIO);
-                }
-                spool.write_at(spool.len, &chunk).map_err(|e| io_errno(&e))?;
-            }
-            all_arrived(spool.len, meta.length)?;
-            Ok(PhoneVersion { size: meta.size, modified: meta.modified.max(0) })
-        })?;
+        let version = self.ask(End::Stopping, fetch_into(&node, self.device, rel_path, &mut spool))?;
         Ok((spool, version))
     }
+}
+
+/// How long a program that opens a file waits for a phone that went away in the middle of
+/// it. The kernel holds the program meanwhile, and a file manager that hangs is worse than
+/// an error.
+const PHONE_BACK_WITHIN: Duration = Duration::from_secs(10);
+
+/// Brings the phone's file `rel_path` into `spool`, an empty one, and says which version it is.
+pub(super) async fn fetch_into(
+    node: &nectarlink_core::Node,
+    device: DeviceId,
+    rel_path: &str,
+    spool: &mut Spool,
+) -> Result<PhoneVersion, i32> {
+    // The spool reads and writes at offsets, so it doesn't mind where this handle is.
+    let file = spool.file.try_clone().map_err(|e| io_errno(&e))?;
+    let options = StorageFetchOptions::new(PHONE_BACK_WITHIN);
+    let fetched = node
+        .storage_fetch(device, rel_path, tokio::fs::File::from_std(file), spool.path.clone(), options)
+        .await
+        .map_err(|e| storage_errno(&e))?;
+    let StorageVersion { size, modified } = fetched.version;
+    spool.len = size;
+    Ok(PhoneVersion { size, modified: modified.max(0) })
 }
 
 /// How long files with unsaved writes get to reach the phone when the mount
@@ -337,7 +346,8 @@ struct Request {
 /// Requests are answered one at a time, except that one which copies a whole
 /// file from or to the phone runs on a thread of its own, or the whole folder
 /// would hang for as long. Changes to that file wait their turn behind it, and
-/// so does renaming or deleting it, or a folder it's in.
+/// so does renaming or deleting it, or a folder it's in. Removing a folder has a
+/// thread too, and so what's done to that folder waits behind it.
 ///
 /// Reading a part of a file from the phone has a thread for each file too: a
 /// phone that stops halfway holds up that file, not the folder.
@@ -357,7 +367,7 @@ enum Lane {
     Reading,
 }
 
-/// Each file with a thread at work (by inode), and what waits for that.
+/// Each file or folder with a thread at work (by inode), and what waits for that.
 #[derive(Default)]
 struct Busy {
     copying: HashMap<u64, VecDeque<Request>>,
@@ -386,9 +396,11 @@ impl FuseMount {
             self.queue(Lane::Reading, hdr.nodeid, Request { hdr, body: body.to_vec() });
             return true;
         }
-        let file = self
-            .waits_for(&hdr, body, None)
-            .or_else(|| copies_a_file(&lock(&self.state), &hdr, body).then_some(hdr.nodeid));
+        let file = self.waits_for(&hdr, body, None).or_else(|| {
+            let state = lock(&self.state);
+            let copies = copies_a_file(&state, &hdr, body).then_some(hdr.nodeid);
+            copies.or_else(|| removes_a_folder(&state, &hdr, body))
+        });
         match file {
             Some(file) => {
                 self.queue(Lane::Copying, file, Request { hdr, body: body.to_vec() });
@@ -398,21 +410,38 @@ impl FuseMount {
         }
     }
 
-    /// The file being copied that a request has to wait for, other than `mine`.
-    fn waits_for(&self, hdr: &FuseInHeader, body: &[u8], mine: Option<u64>) -> Option<u64> {
+    /// Has `file` count as being copied or removed.
+    #[cfg(test)]
+    pub(super) fn pretend_busy(&self, file: u64) {
+        lock(&self.busy).copying.insert(file, VecDeque::new());
+    }
+
+    /// The file or folder at work that a request has to wait for, other than `mine`.
+    pub(super) fn waits_for(&self, hdr: &FuseInHeader, body: &[u8], mine: Option<u64>) -> Option<u64> {
         let copying: Vec<u64> =
             lock(&self.busy).copying.keys().copied().filter(|file| Some(*file) != mine).collect();
         if copying.is_empty() {
             return None;
         }
         match hdr.opcode {
+            // Also behind the removal of a folder it's in: a phone from before 0.1.8 deletes a
+            // folder with what's in it, so a save has to come after that, not in between.
             FUSE_WRITE | FUSE_FLUSH | FUSE_FSYNC | FUSE_RELEASE | FUSE_SETATTR => {
-                copying.into_iter().find(|file| *file == hdr.nodeid)
+                let state = lock(&self.state);
+                let changed = state.ino_to_path.get(&hdr.nodeid);
+                copying.into_iter().find(|file| {
+                    *file == hdr.nodeid
+                        || state.ino_to_path.get(file).zip(changed).is_some_and(|(folder, path)| {
+                            path.strip_prefix(folder.as_str()).is_some_and(|rest| rest.starts_with('/'))
+                        })
+                })
             }
             // Emptying it changes what's being copied.
             FUSE_OPEN if read_struct::<FuseOpenIn>(body).is_some_and(|open| empties(&open)) => {
                 copying.into_iter().find(|file| *file == hdr.nodeid)
             }
+            // Something new in a folder that's being removed.
+            FUSE_CREATE | FUSE_MKNOD | FUSE_MKDIR => copying.into_iter().find(|file| *file == hdr.nodeid),
             FUSE_UNLINK | FUSE_RMDIR | FUSE_RENAME | FUSE_RENAME2 => {
                 let state = lock(&self.state);
                 let changed = paths_changed(&state, hdr, body);

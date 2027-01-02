@@ -13,9 +13,22 @@ pub(super) enum RemoteStop {
 
 impl RemoteStop {
     pub(super) async fn send(self, node: &nectarlink_core::Node) {
+        self.send_for(node, self.run(node)).await;
+    }
+
+    /// The number of the screen share that's on now. What's asked for next as session 0, a mirror
+    /// window's screen say, isn't what this stops.
+    fn run(self, node: &nectarlink_core::Node) -> Option<u64> {
+        match self {
+            RemoteStop::Camera(_) => None,
+            RemoteStop::Screen(device) => node.mirror_run(device, MIRROR_SCREEN),
+        }
+    }
+
+    async fn send_for(self, node: &nectarlink_core::Node, run: Option<u64>) {
         match self {
             RemoteStop::Camera(device) => node.webcam_stop(device).await,
-            RemoteStop::Screen(device) => node.mirror_stop(device, MIRROR_SCREEN).await,
+            RemoteStop::Screen(device) => node.mirror_stop_run(device, MIRROR_SCREEN, run).await,
         }
     }
 }
@@ -39,13 +52,36 @@ pub(super) fn take_active(s: &mut State) -> (Option<RemoteStop>, Option<Arc<Stop
     s.phase = Phase::Idle;
     s.owns_mirror = false;
     sync_mirror_tap(s);
-    (remote, s.local_stop.take())
+    (remote, take_local(s))
+}
+
+/// The local source's worker, to be stopped. It ends a moment later, and what the webcam does by
+/// then isn't its to change ([`local_over`]).
+fn take_local(s: &mut State) -> Option<Arc<StopSignal>> {
+    s.local_gen = 0;
+    s.local_stop.take()
+}
+
+/// The local source's worker with the number `gen_id` ended with `result`. Whether the webcam
+/// was still its own, and is off now.
+pub(super) fn local_over(s: &mut State, gen_id: u64, stopped: bool, result: Result<(), String>) -> bool {
+    if s.local_gen != gen_id {
+        return false;
+    }
+    s.local_stop = None;
+    s.phase = match result {
+        Err(reason) if !stopped => Phase::Ended { reason },
+        _ => Phase::Idle,
+    };
+    sync_mirror_tap(s);
+    true
 }
 
 /// Tells the phone to stop, on its own (nothing waits for it).
 pub(super) fn spawn_remote_stop(remote: Option<RemoteStop>) {
     if let (Some(remote), Some(node)) = (remote, core_host::node()) {
-        core_host::spawn(async move { remote.send(&node).await });
+        let run = remote.run(&node);
+        core_host::spawn(async move { remote.send_for(&node, run).await });
     }
 }
 
@@ -56,11 +92,11 @@ pub(super) fn spawn_remote_stop(remote: Option<RemoteStop>) {
 pub fn start(device: Option<DeviceId>) {
     #[cfg(windows)]
     auto_start::started_by_hand();
-    start_source(device);
+    start_source(device, false);
 }
 
-/// [`start`], for the user or for an app that opened the virtual camera.
-pub(super) fn start_source(device: Option<DeviceId>) {
+/// [`start`], for the user or, with `by_itself`, for an app that opened the virtual camera.
+pub(super) fn start_source(device: Option<DeviceId>, by_itself: bool) {
     let source = match effective_source() {
         chosen if device.is_some() && !chosen.uses_phone() => Source::Camera,
         chosen => chosen,
@@ -78,7 +114,7 @@ pub(super) fn start_source(device: Option<DeviceId>) {
         });
     if running {
         if source == Source::Camera {
-            start_phone_camera(target, None);
+            start_phone_camera(target, None, by_itself);
         }
         return;
     }
@@ -88,7 +124,7 @@ pub(super) fn start_source(device: Option<DeviceId>) {
     }
     match source {
         // The phone hears the old stop before the new start.
-        Source::Camera => start_phone_camera(target, remote),
+        Source::Camera => start_phone_camera(target, remote, by_itself),
         Source::PhoneScreen => start_phone_screen(target, remote),
         Source::VideoFile => {
             spawn_remote_stop(remote);
@@ -108,7 +144,7 @@ static ASKS: AtomicU64 = AtomicU64::new(0);
 /// A phone shows the request for two minutes. One before 0.1.7 doesn't say when it's over.
 const ASK_TIMEOUT: Duration = Duration::from_secs(130);
 
-fn start_phone_camera(device: Option<DeviceId>, before: Option<RemoteStop>) {
+fn start_phone_camera(device: Option<DeviceId>, before: Option<RemoteStop>, by_itself: bool) {
     let Some(device) = device else {
         spawn_remote_stop(before);
         return;
@@ -117,6 +153,7 @@ fn start_phone_camera(device: Option<DeviceId>, before: Option<RemoteStop>) {
     let already_on = state(|s| {
         let on = matches!(s.phase, Phase::Streaming { source: Source::Camera, device: Some(d), .. } if d == device);
         s.phase = Phase::Asking { source: Source::Camera, device: Some(device) };
+        s.asked_by_itself = by_itself;
         s.owns_mirror = false;
         sync_mirror_tap(s);
         on
@@ -168,9 +205,7 @@ fn start_phone_camera(device: Option<DeviceId>, before: Option<RemoteStop>) {
 async fn give_up_unanswered(ask: u64, source: Source, device: DeviceId) {
     tokio::time::sleep(ASK_TIMEOUT).await;
     let gave_up = state(|s| {
-        let waiting = ASKS.load(Ordering::Relaxed) == ask
-            && s.phase == (Phase::Asking { source, device: Some(device) })
-            && (source != Source::PhoneScreen || s.owns_mirror);
+        let waiting = ASKS.load(Ordering::Relaxed) == ask && asks_for(s, source, device);
         if waiting {
             s.phase = Phase::Ended { reason: describe(&Error::Timeout) };
             s.owns_mirror = false;
@@ -182,6 +217,12 @@ async fn give_up_unanswered(ask: u64, source: Source, device: DeviceId) {
         refresh_idle_frame();
         core_host::host().hub.changed(Changes::WEBCAM);
     }
+}
+
+/// Whether the webcam in `s` waits for `device`'s camera, or for a share of its screen of its own.
+pub(super) fn asks_for(s: &State, source: Source, device: DeviceId) -> bool {
+    s.phase == (Phase::Asking { source, device: Some(device) })
+        && (source != Source::PhoneScreen || s.owns_mirror)
 }
 
 fn start_phone_screen(device: Option<DeviceId>, before: Option<RemoteStop>) {
@@ -228,15 +269,23 @@ fn start_phone_screen(device: Option<DeviceId>, before: Option<RemoteStop>) {
     core_host::host().hub.changed(Changes::WEBCAM);
 
     let Some(node) = core_host::node() else { return };
-    let options = current_phone_screen_start();
+    // Numbered before anything waits, so a stop clicked meanwhile is for this one. What was on
+    // before keeps its own number.
+    let before = before.map(|stop| (stop, stop.run(&node)));
+    let mut options = current_phone_screen_start();
+    options.run = node.mirror_new_run(device, MIRROR_SCREEN);
     // The phone's sound on its own shares the same session: it ends first (#893).
     let sound_stop = crate::phone_sound::stop_before_screen(device);
     core_host::spawn(async move {
-        if let Some(stop) = before {
-            stop.send(&node).await;
+        if let Some((stop, run)) = before {
+            stop.send_for(&node, run).await;
         }
         if let Some(stop) = sound_stop {
             stop.await;
+        }
+        // Stopped while that took a moment: the phone needn't ask for a webcam that's off.
+        if ASKS.load(Ordering::Relaxed) != ask || !state(|s| asks_for(s, Source::PhoneScreen, device)) {
+            return;
         }
         if let Err(e) = node.mirror_start(device, options).await {
             let reason = match e {
@@ -312,21 +361,10 @@ where
             publish_bgrx_frame(&label_for_cb, w, h, time_us, bgrx);
         });
         let result = worker(stop.clone(), cb);
-        let stopped_by_user = stop.is_stopped();
-        let changed = state(|s| {
-            if s.local_gen != gen_id {
-                return false;
-            }
-            s.local_stop = None;
-            s.phase = match result {
-                Err(reason) if !stopped_by_user => Phase::Ended { reason },
-                _ => Phase::Idle,
-            };
-            sync_mirror_tap(s);
-            true
-        });
+        let changed = state(|s| local_over(s, gen_id, stop.is_stopped(), result));
+        // Its last picture can have come after it was stopped.
+        refresh_idle_frame();
         if changed {
-            refresh_idle_frame();
             core_host::host().hub.changed(Changes::WEBCAM);
         }
     });
@@ -401,13 +439,15 @@ pub(super) fn stop_source() {
     core_host::host().hub.changed(Changes::WEBCAM);
 }
 
-/// Whether another phone than `device` is the webcam now, or was asked to be.
-/// It stays that until the user picks another one here.
+/// Whether another phone than `device` is the webcam now, or its user was asked for it.
+/// It stays that until the user picks another one here. A phone that was only asked because
+/// an app opened the camera gives way: nobody picked it, and it may lie in another room.
 pub(super) fn another_phone_is_on(s: &State, device: DeviceId) -> bool {
-    matches!(
-        s.phase,
-        Phase::Asking { device: Some(d), .. } | Phase::Streaming { device: Some(d), .. } if d != device
-    )
+    match s.phase {
+        Phase::Asking { source: Source::Camera, device: Some(d) } => d != device && !s.asked_by_itself,
+        Phase::Asking { device: Some(d), .. } | Phase::Streaming { device: Some(d), .. } => d != device,
+        _ => false,
+    }
 }
 
 /// Goes from the phone that's the webcam now to `device`'s camera: the user said so.
@@ -418,14 +458,21 @@ pub fn switch_to(device: DeviceId) {
     if let Some(sig) = local {
         sig.stop();
     }
-    start_phone_camera(Some(device), remote);
+    start_phone_camera(Some(device), remote, false);
 }
 
 /// `device`'s camera stream started: a local source's worker or the webcam's
-/// own share of the phone's screen ends, so only one feeds the camera.
-/// Another phone's never comes to this ([`another_phone_is_on`]).
-pub(super) fn yield_to_camera(s: &mut State) -> (Option<RemoteStop>, Option<Arc<StopSignal>>) {
+/// own share of the phone's screen ends, so only one feeds the camera, and so does
+/// the request on another phone that gives way. Any other phone's never comes to this
+/// ([`another_phone_is_on`]).
+pub(super) fn yield_to_camera(
+    s: &mut State,
+    device: DeviceId,
+) -> (Option<RemoteStop>, Option<Arc<StopSignal>>) {
     let other = match s.phase {
+        Phase::Asking { source: Source::Camera, device: Some(d) } if d != device => {
+            Some(RemoteStop::Camera(d))
+        }
         Phase::Asking { source: Source::PhoneScreen, device: Some(d) }
         | Phase::Streaming { source: Source::PhoneScreen, device: Some(d), .. }
             if s.owns_mirror =>
@@ -435,7 +482,18 @@ pub(super) fn yield_to_camera(s: &mut State) -> (Option<RemoteStop>, Option<Arc<
         _ => None,
     };
     s.owns_mirror = false;
-    (other, s.local_stop.take())
+    (other, take_local(s))
+}
+
+/// Stops what [`yield_to_camera`] ended on a phone.
+pub(super) fn spawn_yielded(before: Option<RemoteStop>) {
+    // Somebody started this phone's camera in place of the one an app asked for: it's
+    // theirs, and doesn't stop with that app.
+    #[cfg(windows)]
+    if matches!(before, Some(RemoteStop::Camera(_))) {
+        auto_start::by_hand();
+    }
+    spawn_remote_stop(before);
 }
 
 /// `device`'s video from `source` can't be decoded here: the session ends with
@@ -461,16 +519,34 @@ pub(super) fn end_undecodable(
     (source == Source::Camera).then_some(RemoteStop::Camera(device))
 }
 
+/// Whether the phone's camera ends by `event` only because its connection went. The end of its
+/// stream and that of the connection come in either order.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(super) fn goes_with_the_connection(phase: &Phase, event: &NodeEvent) -> bool {
+    let (Phase::Asking { source: Source::Camera, device: Some(ours) }
+    | Phase::Streaming { source: Source::Camera, device: Some(ours), .. }) = phase
+    else {
+        return false;
+    };
+    matches!(event, NodeEvent::LinkChanged { device, link: nectarlink_core::LinkState::Offline { .. } }
+        | NodeEvent::Webcam { device, on: false, lost: true } if device == ours)
+}
+
 pub fn on_event(event: &NodeEvent) {
+    // Before the webcam is off, so it isn't taken for one that was stopped.
+    #[cfg(windows)]
+    if goes_with_the_connection(&phase(), event) {
+        auto_start::lost();
+    }
     match event {
-        NodeEvent::Webcam { device, on: true } => {
+        NodeEvent::Webcam { device, on: true, .. } => {
             let yielded = state(|s| {
                 // Its sink stops it.
                 if another_phone_is_on(s, *device) {
                     return None;
                 }
                 s.preferred_phone = Some(*device);
-                let yielded = yield_to_camera(s);
+                let yielded = yield_to_camera(s, *device);
                 if !matches!(
                     s.phase,
                     Phase::Streaming { source: Source::Camera, device: Some(d), .. } if d == *device
@@ -486,14 +562,14 @@ pub fn on_event(event: &NodeEvent) {
                 sync_mirror_tap(s);
                 Some(yielded)
             });
-            let Some((screen, local_stop)) = yielded else { return };
+            let Some((before, local_stop)) = yielded else { return };
             if let Some(sig) = local_stop {
                 sig.stop();
             }
-            spawn_remote_stop(screen);
+            spawn_yielded(before);
             core_host::host().hub.changed(Changes::WEBCAM);
         }
-        NodeEvent::Webcam { device, on: false } => {
+        NodeEvent::Webcam { device, on: false, .. } => {
             let changed = state(|s| {
                 if matches!(
                     s.phase,
@@ -585,12 +661,10 @@ pub fn on_event(event: &NodeEvent) {
         }
         NodeEvent::LinkChanged { device, link: nectarlink_core::LinkState::Offline { .. } }
         | NodeEvent::DeviceRemoved(device) => {
+            let window_open =
+                matches!(event, NodeEvent::LinkChanged { .. }) && crate::mirror::is_showing_screen(*device);
             let changed = state(|s| {
-                if matches!(
-                    s.phase,
-                    Phase::Asking { device: Some(d), .. } | Phase::Streaming { device: Some(d), .. }
-                        if d == *device
-                ) {
+                if ends_with_link(s, *device, window_open) {
                     s.phase = Phase::Idle;
                     s.owns_mirror = false;
                     sync_mirror_tap(s);
@@ -610,6 +684,19 @@ pub fn on_event(event: &NodeEvent) {
             core_host::host().hub.changed(Changes::WEBCAM);
         }
         _ => {}
+    }
+}
+
+/// Whether the webcam ends as the connection to `device` goes. Not one that takes the pictures of
+/// a mirror window: with `window_open` that may come back by itself, and ends the webcam if it doesn't
+/// ([`on_mirror_stream_ended`]).
+pub(super) fn ends_with_link(s: &State, device: DeviceId, window_open: bool) -> bool {
+    match s.phase {
+        Phase::Asking { source, device: Some(d) } | Phase::Streaming { source, device: Some(d), .. } => {
+            let from_window = source == Source::PhoneScreen && !s.owns_mirror;
+            d == device && !(from_window && window_open)
+        }
+        _ => false,
     }
 }
 

@@ -22,7 +22,7 @@ NectarLink mirrors your phone's notifications to your PC in real time. You can r
 1. Open **Notifications** in the left navigation rail (right after **Home**), or click **See all** on the **Notifications** card on **Home**. Active notifications from your paired phones appear newest first, displaying each app's icon, title, body text, timestamp, and any attached photo or big picture. The rail icon shows a badge with the number of notifications that came since you last looked: opening **Notifications**, or opening a notification here or from its pop-up, counts as looking, and it stays that way after a restart. To count everything still on the phone instead, set **Badge counts** to **Everything on the phone** in **Settings › Notifications**.
 2. When you have more than one phone paired, each item shows its phone's name, and filter chips at the top let you view all phones together or pick one phone. Use the search box (`Ctrl+F`) to filter by app, title, text, or phone name.
 3. When an app posts multiple notifications, NectarLink groups them under a collapsible app header showing the count. Click **+N more** or **Show less** to expand or collapse that app's alerts, or click **Clear N** to dismiss all notifications from that app at once.
-4. Click the `x` button on any notification (or focus it with Tab or the Up and Down arrow keys and press `Delete`) to clear it. Click the copy icon to copy a notification's text, or click **Clear all** at the top of the page to clear every notification (or every notification from the phone you filtered to). It asks first, and it stays hidden while you search. Dismissals synchronize both ways: clearing a notification on your PC removes it from your phone's notification shade, and swiping it away on your phone removes it from your PC. After you dismiss a notification, group, or feed on the PC, a brief **Undo** bar lets you restore it locally if you clicked by mistake. A download you dismiss while it runs stays away until it ends, instead of coming back with each step of its progress; when it's done or fails, that shows once.
+4. Click the `x` button on any notification (or focus it with Tab or the Up and Down arrow keys and press `Delete`) to clear it. Click the copy icon to copy a notification's text, or click **Clear all** at the top of the page to clear every notification (or every notification from the phone you filtered to). It asks first, and it stays hidden while you search. **Clear phone notifications…** in the tray icon's menu (on a Mac, the menu bar icon's) opens this page with that question, about every phone. Dismissals synchronize both ways: clearing a notification on your PC removes it from your phone's notification shade, and swiping it away on your phone removes it from your PC. After you dismiss a notification, group, or feed on the PC, a brief **Undo** bar lets you restore it locally if you clicked by mistake. A download you dismiss while it runs stays away until it ends, instead of coming back with each step of its progress; when it's done or fails, that shows once.
 5. Click a notification card on your PC while `Elevated` is active (on Android 11+) to open that phone app directly on your PC in its own `app window`. On Android 12 or newer, the window opens on the notification's own conversation or screen, as tapping it on the phone would, and a notification that a tap would clear is cleared from the phone. If that app's window is already open, the notification opens in it and the window comes to the front. When the app can't open it in the window (the notification is gone from the phone, or Android doesn't allow it), the window shows the app's start screen.
 
 ### Badge on the App Icon
@@ -38,7 +38,7 @@ It counts the same texts and calls as the rail's badges, and clears as you read 
 ### Replying Inline and Running Notification Actions
 
 1. When a notification supports direct reply (such as a chat message or email), click **Reply** on the notification card in the app or type directly into the Windows notification popup.
-2. Type your response and press **Enter** or click **Send**. Your phone sends the reply through the original app's `RemoteInput` handler immediately.
+2. Type your response and press **Enter** or click **Send**. Your phone sends the reply through the original app's `RemoteInput` handler immediately. If it doesn't reach the phone, a notification on the PC says so, with your text and **Copy text**, and it stays under the phone's notification as **Not sent** while that's there.
 3. Action buttons attached to the notification on your phone (such as **Mark as read**, **Archive**, **Remind me**, or **Snooze**) appear as buttons on both the Windows popup and the card in NectarLink. Click any action button to run it on the phone.
 
 ### Live Updates, Progress Bars, and Timers
@@ -48,6 +48,21 @@ Notifications that report ongoing progress or live time stay pinned at the top o
 - **Android 16 Live Updates (`ProgressStyle`)**: Ride-share, food delivery, navigation, and flight tracker notifications display their multi-segment progress bar, current milestone point, and tracker icon live on your PC.
 - **Ongoing Progress Bars**: Downloads, uploads, and system tasks update their percentage bar in place.
 - **Chronometers and Countdowns**: Active kitchen timers, stopwatches, and ongoing workout timers tick every second in the feed (and in `Nectar Island` when enabled).
+
+### Pop-ups That Stay
+
+For the apps you pick, NectarLink shows a pop-up of its own instead of the system's, and it stays for as long as you choose. It's off until you pick an app; every other app keeps the system's pop-ups.
+
+1. Open **Settings › Notifications › Pop-ups that stay**, click **Choose apps** and turn on the ones you don't want to miss. You can also right-click a notification in the feed and turn on **Pop-ups that stay** for its app.
+2. Under **How long they stay**, choose **15 seconds**, **1 minute** or **Until closed** (the default). The time runs only while a pop-up can be seen, and stands still while the pointer is on the pop-ups or you write a reply.
+
+- The pop-up has what the notification has: its action buttons, **Reply**, **Copy code** for a one-time code, its picture and its progress. Clicking it opens the notification, as with the system's. Closing it with the cross clears the notification on the phone too. When its time is up it just goes, and the notification stays in the feed. If the notification goes while you write a reply, the pop-up stays with your text, so you can copy it, until you close it.
+- Up to four show at a time, the newest first, in a corner of the main screen where the system doesn't show its own. More wait and are counted below, next to **Clear all**, which clears them all here and on the phone, with **Undo** in the feed.
+- They wait, unseen, while the PC is locked, while its Do Not Disturb (Focus assist on Windows 10) is on, while a game, film or presentation is full screen, and while pop-ups are paused. They show afterwards.
+- An app's rule, **Quiet while this PC is locked**, **Follow the phone's Do Not Disturb**, **Notification sound** and **Hide from screen sharing** apply to them as to the system's. Nothing of them shows on the lock screen. A notification that's silent on the phone goes to the system's list without a pop-up.
+- They never take the keyboard from what you're typing in. To go to them without a mouse, open the Command palette and run **Go to the pop-ups**: `Tab` moves between them, `Enter` opens, `Delete` clears and `Esc` goes back. Screen readers read each new one out.
+- On Linux they work on X11 and on Wayland desktops with layer-shell, such as KDE Plasma, Sway, Hyprland and Niri. GNOME on Wayland doesn't let an app place a window, so the system's are used there and Settings says so. On Wayland only Hyprland says when an app is full screen. Elsewhere a full-screen window covers the pop-ups: you hear their sound, their time stands still and they show afterwards. NectarLink reads Do Not Disturb from KDE Plasma, GNOME, Xfce, dunst, mako (a mode called `do-not-disturb` or `dnd`) and SwayNotificationCenter; another notification program's isn't noticed.
+- They aren't on macOS, which doesn't tell NectarLink when Do Not Disturb is on. To make the system's stay there, change NectarLink's alert style in **System Settings › Notifications**.
 
 ### Notifications on a Mac
 
@@ -89,6 +104,36 @@ To get alerts from your PC on your phone, open **Settings › Notifications** on
 
 They arrive on connected phones in the **PC notifications** channel.
 
+### An iPhone's Notifications
+
+An iPhone lets no app read its notifications, but it gives them to a computer it's paired with over
+Bluetooth. **iPhone over Bluetooth (Preview)** uses that on Windows and Linux, with no app open on
+the iPhone. It's off until you set it up, which takes about five minutes:
+
+1. On the PC, open **Settings › Devices** and press **Set up** under your iPhone.
+2. On the iPhone, open **Settings › Bluetooth** and leave that page open. Press **Find the iPhone** on
+   the PC, choose it, and check that both show the same number.
+3. On the iPhone, tap the **ⓘ** next to the PC and turn on **Share System Notifications**.
+4. In the iPhone's **Settings › Notifications**, set **Show Previews** to **Always**. Otherwise a locked
+   iPhone keeps the words to itself.
+
+You then see its notifications, clear them on both sides, answer or decline a call, control what
+plays and see the battery level. The rules for each app, pop-ups, codes and history work as with any
+phone.
+
+**Texts, contacts and recent calls** has a switch of its own on the same page, off until you turn it
+on. The iPhone's recent texts are then in **Messages**, where you can answer them or write a new one,
+and its calls and contacts in **Calls**. On the iPhone, turn on what it shows for this PC under
+**Settings › Bluetooth › ⓘ**. Group texts, pictures and older texts stay on the iPhone.
+
+On Linux with PipeWire 1.4 or later there's **Calls through this PC** as well, off until you turn it
+on: dial, answer and talk through the PC's speakers and microphone. The iPhone's calls then sound on
+the PC whenever it's in range.
+
+What Bluetooth doesn't give: replies to notifications, pictures, and a call's sound elsewhere, which stays on
+the iPhone. It reaches about a room or two. What came and went while the iPhone was away is never
+seen. If Phone Link is running, it may interrupt the connection: the setup page says so.
+
 ### Holding Notifications While You're Away from the PC
 
 Your phone can keep its notifications from a PC while you're away from it, so they don't pop up on a screen nobody is watching. It's set on the phone, for each PC:
@@ -123,9 +168,9 @@ All notification settings live in **Settings › Notifications** (and **Settings
   - **Not when open on PC**: No pop-up and no sound while that app is also open on this PC, in the tray included, so you don't get each message twice. When it isn't open, its notifications pop up as with **Show**. They're in the feed and the history either way, and calls and one-time codes still come through. It's there for apps NectarLink can recognize on this kind of PC: WhatsApp, Telegram, Signal, Discord, Slack, Teams, Outlook, Thunderbird, Zoom, WeChat, QQ, LINE, KakaoTalk, Viber and Element. On Linux that leaves out WhatsApp, Outlook, LINE and KakaoTalk, and on a Mac KakaoTalk. NectarLink can't tell when you use an app's website in a browser, such as WhatsApp Web, so its notifications pop up then.
   - **Hide**: Completely blocks notifications from that app on your PC. The phone keeps them to itself: they aren't sent to this PC at all, nor are that app's chats.
   - Each app shows its icon from the last notification it sent, kept on the PC between runs, or its first letter until one arrives.
-  - To take an app off the list (one you uninstalled, say), right-click it, or press and hold on a touch screen, and choose **Remove from list**. From the keyboard, Tab to the app and press the Menu key or `Shift+F10`. Its rule goes with it. If it sends a notification again, it comes back as a new entry set to **Show**.
+  - To take an app off the list (one you uninstalled, say), right-click it, or press and hold on a touch screen, and choose **Remove from list**. From the keyboard, Tab to the app and press the Menu key or `Shift+F10`. Its rule goes with it. If it sends a notification again, it comes back as a new entry set to **Show**. Unpairing a phone takes the apps only that phone sent off the list by itself; one you set to anything but **Show** stays, so your choice also counts for your next phone.
 - **Copy one-time codes** (`Settings › Clipboard`, default: **Off**): Automatically copies detected verification codes from incoming notifications and SMS messages to the PC clipboard.
-- **Clear copied codes** (`Settings › Clipboard`, default: **On**): Takes an automatically copied code off the clipboard after 45 seconds, if nothing was copied since. On Linux this needs a Wayland desktop that lets apps use the clipboard in the background, such as KDE Plasma or Sway; elsewhere the code stays.
+- **Clear copied codes** (`Settings › Clipboard`, default: **On**): Takes an automatically copied code off the clipboard after 45 seconds, if nothing was copied since. On Linux this needs a Wayland desktop that lets apps use the clipboard in the background, such as GNOME, KDE Plasma or Sway; elsewhere the code stays.
 - **Type latest code** (`Settings › Shortcuts and rules`, default: **Off**, Windows): A shortcut that types the newest code from the last 2 minutes into the focused field.
 - **Notification history** (`Settings › Storage and privacy`, default: **On**): Keeps dismissed phone notifications on the PC. Includes a one-click **Clear** button.
 - **Keep notification history for** (`Settings › Storage and privacy`, default: **1 day**): 1 day, 3 days, 1 week or 30 days. Up to 300 alerts a day are kept, at most 3,000.

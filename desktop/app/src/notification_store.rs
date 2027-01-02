@@ -23,7 +23,7 @@ use std::{
 };
 
 use nectarlink_core::{
-    DataKey, KeyProtector,
+    DataKey, DeviceId, KeyProtector,
     state_file::{self, Kept, beside},
 };
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
@@ -62,6 +62,8 @@ static KEY_STORE_OPENS: AtomicBool = AtomicBool::new(false);
 /// The user starts without history (#1810), and the last run's couldn't be deleted yet: it
 /// isn't read either, and goes as soon as it can.
 static HISTORY_LEFT: AtomicBool = AtomicBool::new(false);
+/// This run started without the history of the last one, so what's missing in it says nothing.
+static STARTED_EMPTY: AtomicBool = AtomicBool::new(false);
 /// A save is waiting for its [`SAVE_DELAY`] to pass.
 static RULES_PENDING: AtomicBool = AtomicBool::new(false);
 static CLEARED_PENDING: AtomicBool = AtomicBool::new(false);
@@ -79,15 +81,15 @@ fn unread() -> MutexGuard<'static, Unread> {
     UNREAD.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// A list kept sealed, and the plain file 0.1.7 and earlier kept it in.
-struct SealedList {
-    sealed: &'static str,
-    plain: &'static str,
+/// A list or a map kept sealed, and the plain file an earlier version kept it in.
+pub(crate) struct SealedList {
+    pub(crate) sealed: &'static str,
+    pub(crate) plain: &'static str,
 }
 
 /// What reading a sealed file found.
 enum Opened<T> {
-    List(Vec<T>),
+    List(T),
     Missing,
     /// Something holds the file: it can be read later.
     Held,
@@ -99,25 +101,25 @@ impl SealedList {
     /// What's kept, or `None` while that can't be known. A plain file an earlier
     /// version left is `join`ed to it (the sealed list, then the plain one) and
     /// sealed. `give_up`: a file the key doesn't open is set aside.
-    fn read<T: Serialize + DeserializeOwned>(
+    pub(crate) fn read<T: Default + Serialize + DeserializeOwned, P: DeserializeOwned>(
         &self,
         dir: &Path,
         seal: &DataKey,
         wait: bool,
         give_up: bool,
-        join: impl FnOnce(Vec<T>, Vec<T>) -> Vec<T>,
-    ) -> Option<Vec<T>> {
+        join: impl FnOnce(T, P) -> T,
+    ) -> Option<T> {
         let path = dir.join(self.sealed);
         let sealed = match open_list(&path, seal, wait) {
             Opened::List(list) => list,
-            Opened::Missing => Vec::new(),
+            Opened::Missing => T::default(),
             Opened::Locked if give_up => {
                 tracing::warn!(file = self.sealed, "can't open this here; set aside, starting empty");
                 state_file::set_aside(&path);
                 if path.exists() {
                     return None;
                 }
-                Vec::new()
+                T::default()
             }
             Opened::Held => return None,
             Opened::Locked => {
@@ -129,7 +131,8 @@ impl SealedList {
             }
         };
         let plain_path = dir.join(self.plain);
-        let plain = if wait { state_file::read(&plain_path) } else { state_file::read_once(&plain_path) };
+        let plain: Kept<P> =
+            if wait { state_file::read(&plain_path) } else { state_file::read_once(&plain_path) };
         let plain = match plain {
             Kept::Read(plain) => plain,
             Kept::Missing | Kept::Corrupt => {
@@ -150,12 +153,12 @@ impl SealedList {
 
     /// Keeps `list`, or nothing when it's empty. A plain file goes once the
     /// sealed one was read back.
-    fn save<T: Serialize>(&self, dir: &Path, seal: &DataKey, list: &[T]) -> std::io::Result<()> {
-        if list.is_empty() {
+    pub(crate) fn save(&self, dir: &Path, seal: &DataKey, list: &impl Serialize) -> std::io::Result<()> {
+        let json = serde_json::to_vec(list).map_err(std::io::Error::other)?;
+        if json == b"[]" || json == b"{}" {
             return self.remove(dir);
         }
         let path = dir.join(self.sealed);
-        let json = serde_json::to_vec(list).map_err(std::io::Error::other)?;
         state_file::write_private(&path, &seal.protect(&json)?)?;
         let plain = dir.join(self.plain);
         if plain.exists() {
@@ -179,7 +182,7 @@ impl SealedList {
     }
 
     /// Removes the list and every copy of it, also those set aside.
-    fn erase(&self, dir: &Path) -> std::io::Result<()> {
+    pub(crate) fn erase(&self, dir: &Path) -> std::io::Result<()> {
         let removed = self.remove(dir);
         for name in [self.sealed, self.plain] {
             remove(&beside(&dir.join(name), ".bad"))?;
@@ -236,11 +239,27 @@ struct AppEntry {
     name: String,
     rule: serde_json::Value,
     expanded: bool,
+    /// Its notifications pop up as NectarLink's own.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    own_popups: bool,
+    /// The devices that sent its notifications. Versions before 0.1.9 didn't keep them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    phones: Option<Vec<String>>,
+    /// What a newer version keeps for it.
+    #[serde(flatten)]
+    newer: crate::settings::Unknown,
 }
 
 impl Default for AppEntry {
     fn default() -> Self {
-        AppEntry { name: String::new(), rule: serde_json::json!(AppRule::Show), expanded: false }
+        AppEntry {
+            name: String::new(),
+            rule: serde_json::json!(AppRule::Show),
+            expanded: false,
+            own_popups: false,
+            phones: None,
+            newer: Default::default(),
+        }
     }
 }
 
@@ -275,6 +294,7 @@ fn cleared_snapshot(state: &AppState) -> Vec<Cleared> {
 /// they'd come back otherwise. Their pictures go at every start.
 pub fn start_empty_at(dir: &Path) {
     HISTORY_LEFT.store(true, Ordering::Release);
+    STARTED_EMPTY.store(true, Ordering::Release);
     may_read_history(dir, &unread(), &HISTORY_LEFT);
 }
 
@@ -346,8 +366,12 @@ fn read_rest(dir: &Path, wait: bool) {
     let give_up = KEY_STORE_OPENS.load(Ordering::Acquire);
     // Not while the state is locked: a key store can take its time.
     let found = Found::read(dir, seal, &mut unread, keeps_history, wait, give_up);
-    if !found.history.is_empty() || !found.cleared.is_empty() {
-        hub.update(|s| found.add_to(s));
+    let whole = keeps_history == Some(true) && !unread.history && !STARTED_EMPTY.load(Ordering::Acquire);
+    if whole || !found.history.is_empty() || !found.cleared.is_empty() {
+        hub.update(|s| {
+            s.history_whole |= whole;
+            found.add_to(s)
+        });
     }
 }
 
@@ -430,6 +454,7 @@ impl Found {
     fn add_to(self, state: &mut AppState) -> Changes {
         if !self.history.is_empty() && state.history_enabled {
             state.history = join_history(std::mem::take(&mut state.history), self.history);
+            state.note_senders_from_history();
             state.prune_history(unix_ms(SystemTime::now()));
         }
         for c in self.cleared {
@@ -466,11 +491,31 @@ fn join_history(newer: Vec<HistoryEntry>, older: Vec<HistoryEntry>) -> Vec<Histo
 fn add_rules(dir: &Path, state: &mut AppState, rules: Rules) {
     state.history_enabled = rules.history;
     for (app, entry) in rules.apps {
+        let newer = crate::settings::within_limits(entry.newer);
+        if !newer.is_empty() {
+            state.newer_app_fields.insert(app.clone(), newer);
+        }
+        match entry.phones {
+            // A bad ID is skipped.
+            Some(phones) => state
+                .app_senders
+                .entry(app.clone())
+                .or_default()
+                .extend(phones.iter().filter_map(|id| id.parse::<DeviceId>().ok())),
+            None => {
+                if let Some(at) = icon_saved(dir, &app) {
+                    state.old_app_icons.insert(app.clone(), at);
+                }
+            }
+        }
         if !entry.name.is_empty() {
             state.app_names.entry(app.clone()).or_insert(entry.name);
         }
         if entry.expanded {
             state.expanded_apps.insert(app.clone());
+        }
+        if entry.own_popups {
+            state.own_popup_apps.insert(app.clone());
         }
         if state.app_rules.contains_key(&app) {
             continue;
@@ -496,6 +541,13 @@ fn add_rules(dir: &Path, state: &mut AppState, rules: Rules) {
     }
 }
 
+/// When `app`'s icon was saved, in Unix seconds. The same icon sent again isn't written
+/// again, so that's when it first came, or last looked different.
+fn icon_saved(dir: &Path, app: &str) -> Option<i64> {
+    let saved = fs::metadata(crate::icons::existing(dir, app)?).ok()?.modified().ok()?;
+    Some(unix_ms(saved) / 1000)
+}
+
 /// Immediately removes the notification history and the list of cleared
 /// notifications from the disk, with every copy of them, and the cached
 /// notification pictures.
@@ -519,30 +571,39 @@ fn clear_disk_in(data_dir: &Path, seal: Option<&DataKey>) {
             *saved = Some(Vec::new());
         }
     }
-    let _ = remove(&beside(&data_dir.join(KEY_FILE), ".bad"));
+    remove_aside(data_dir, KEY_FILE);
     // Nothing is sealed with it any more, so an unreadable one can go.
     if let Some(seal) = seal {
         seal.replace_unreadable();
     }
 }
 
-/// Lets go of what was set aside so long ago that nothing in it would still be
-/// shown.
+/// Removes what was set aside from `name`.
+pub(crate) fn remove_aside(dir: &Path, name: &str) {
+    let _ = remove(&beside(&dir.join(name), ".bad"));
+}
+
 fn remove_old_copies(dir: &Path) {
+    remove_old(dir, &[&HISTORY, &CLEARED], KEY_FILE);
+}
+
+/// Lets go of what was set aside from `lists`, sealed with the key in `key_file`, so long
+/// ago that nothing in it would still be shown.
+pub(crate) fn remove_old(dir: &Path, lists: &[&SealedList], key_file: &str) {
     let aside = |name: &str| beside(&dir.join(name), ".bad");
     let old = |path: &Path| {
         fs::metadata(path)
             .and_then(|m| m.modified())
             .is_ok_and(|t| t.elapsed().is_ok_and(|age| age > KEEP_ASIDE))
     };
-    for copy in [HISTORY.sealed, HISTORY.plain, CLEARED.sealed, CLEARED.plain].map(aside) {
+    for copy in lists.iter().flat_map(|list| [list.sealed, list.plain]).map(aside) {
         if old(&copy) {
             let _ = remove(&copy);
         }
     }
     // The key stays as long as something it may open.
-    if !aside(HISTORY.sealed).exists() && !aside(CLEARED.sealed).exists() {
-        let _ = remove(&aside(KEY_FILE));
+    if !lists.iter().any(|list| aside(list.sealed).exists()) {
+        let _ = remove(&aside(key_file));
     }
 }
 
@@ -589,6 +650,8 @@ fn snapshot(state: &AppState) -> (Rules, Vec<HistoryEntry>) {
     let mut keys: std::collections::BTreeSet<&String> = state.app_names.keys().collect();
     keys.extend(state.app_rules.keys());
     keys.extend(state.expanded_apps.iter());
+    keys.extend(state.own_popup_apps.iter());
+    keys.extend(state.newer_app_fields.keys());
     let apps = keys
         .into_iter()
         .map(|app| {
@@ -602,6 +665,12 @@ fn snapshot(state: &AppState) -> (Rules, Vec<HistoryEntry>) {
                         .cloned()
                         .unwrap_or_else(|| serde_json::json!(state.app_rule(app))),
                     expanded: state.is_app_expanded(app),
+                    own_popups: state.own_popup_apps.contains(app),
+                    phones: state
+                        .app_senders
+                        .get(app)
+                        .map(|senders| senders.iter().map(ToString::to_string).collect()),
+                    newer: state.newer_app_fields.get(app).cloned().unwrap_or_default(),
                 },
             )
         })
@@ -640,6 +709,7 @@ pub fn start(dir: PathBuf) {
     let pruner = std::thread::Builder::new().name("prune-history".into()).spawn(move || {
         loop {
             remove_old_copies(&copies);
+            crate::conversation_marks::remove_old_copies(&copies);
             std::thread::sleep(Duration::from_secs(600));
             core_host::host().hub.update(|s| s.prune_history(unix_ms(SystemTime::now())));
             // Their pictures too: an always-on PC otherwise keeps them until a restart.
@@ -696,7 +766,7 @@ fn remove(path: &Path) -> std::io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use nectarlink_core::{DeviceId, Notification};
+    use nectarlink_core::Notification;
 
     use super::*;
 
@@ -985,6 +1055,7 @@ mod tests {
             silent: false,
             ongoing: false,
             sounded: false,
+            lock_screen: Default::default(),
             icon: None,
             image: None,
             live: None,
@@ -1001,6 +1072,7 @@ mod tests {
         state.set_app_rule("com.game", AppRule::Hidden);
         state.set_app_rule("com.both", AppRule::NotWhenOpen);
         state.set_app_expanded("com.chat", true);
+        state.set_own_popups("com.bank", true);
         let now = unix_ms(SystemTime::now());
         state.history.push(HistoryEntry {
             device: DeviceId([1; 32]),
@@ -1025,6 +1097,7 @@ mod tests {
         assert_eq!(rules.apps["com.both"].rule, "notWhenOpen", "the name in the file");
         assert_eq!(loaded.app_rule("com.other"), AppRule::Show);
         assert!(loaded.is_app_expanded("com.chat"));
+        assert_eq!(loaded.own_popup_apps.iter().collect::<Vec<_>>(), ["com.bank"]);
         assert!(!loaded.is_app_expanded("com.other"));
         assert_eq!(loaded.app_names.get("com.chat").map(String::as_str), Some("Chat"));
         assert_eq!(loaded.history.len(), 1, "a day old is gone");
@@ -1077,6 +1150,45 @@ mod tests {
         assert_eq!(loaded.app_icons.get("com.chat"), Some(&kept));
         assert!(!loaded.app_icons.contains_key("com.new"), "no icon kept: the letter shows");
         assert!(!loaded.app_icons.contains_key("com.removed"), "only apps on the list");
+    }
+
+    #[test]
+    fn which_phones_sent_an_app_is_kept_and_an_older_file_still_reads() {
+        let dir = tempfile::tempdir().unwrap();
+        let png = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x08\0\0\0\x08icon";
+        crate::icons::save(dir.path(), "com.old", png).unwrap();
+        crate::icons::save(dir.path(), "com.chat", png).unwrap();
+        let phone = DeviceId([1; 32]);
+        let raw = serde_json::json!({ "history": true, "apps": {
+            "com.old": { "name": "Old", "rule": "show", "expanded": false },
+            "com.chat": { "name": "Chat", "rule": "quiet", "phones": [phone.to_string(), "nope"] },
+        }});
+        state_file::write_json(&dir.path().join(RULES_FILE), &raw).unwrap();
+        let key = seal(dir.path(), 1);
+        let (loaded, _) = started(dir.path(), &key, false);
+        assert_eq!(loaded.app_senders.keys().collect::<Vec<_>>(), ["com.chat"]);
+        assert!(loaded.app_senders["com.chat"].iter().eq([&phone]), "a bad ID is skipped");
+        assert_eq!(loaded.old_app_icons.keys().collect::<Vec<_>>(), ["com.old"]);
+
+        // Saved again, the old one still says that nobody knows.
+        let saved = serde_json::to_value(snapshot(&loaded).0).unwrap();
+        assert!(saved["apps"]["com.old"].get("phones").is_none());
+        assert_eq!(saved["apps"]["com.chat"]["phones"], serde_json::json!([phone.to_string()]));
+
+        // The history knows about it.
+        HISTORY
+            .save(
+                dir.path(),
+                &key,
+                &[HistoryEntry {
+                    device: phone,
+                    notification: note("a", "com.old"),
+                    removed_at: unix_ms(SystemTime::now()),
+                }],
+            )
+            .unwrap();
+        let (loaded, _) = started(dir.path(), &seal(dir.path(), 1), false);
+        assert!(loaded.app_senders["com.old"].contains(&phone));
     }
 
     #[test]
@@ -1140,14 +1252,19 @@ mod tests {
     #[test]
     fn newer_rules_are_quiet_and_survive_other_edits() {
         let dir = tempfile::tempdir().unwrap();
-        let raw = serde_json::json!({"history":false,"apps":{"a":{"rule":"future"},"b":{"rule":"quiet"}}});
+        let raw = serde_json::json!({"history":false,"apps":{
+            "a":{"rule":"future"},"b":{"rule":"quiet","ring_tone":"bell"}}});
         state_file::write_json(&dir.path().join(RULES_FILE), &raw).unwrap();
         let (mut state, _) = started(dir.path(), &seal(dir.path(), 1), false);
         assert!(!state.history_enabled);
         assert_eq!(state.app_rule("a"), AppRule::Quiet);
         assert_eq!(state.app_rule("b"), AppRule::Quiet);
         state.set_app_rule("b", AppRule::Show);
-        assert_eq!(snapshot(&state).0.apps["a"].rule, "future");
+        let saved = serde_json::to_value(snapshot(&state).0).unwrap();
+        assert_eq!(saved["apps"]["a"]["rule"], "future");
+        assert_eq!(saved["apps"]["b"]["ring_tone"], "bell", "what a newer version keeps for an app");
+        state.forget_app("b");
+        assert!(!snapshot(&state).0.apps.contains_key("b"));
     }
 
     #[test]

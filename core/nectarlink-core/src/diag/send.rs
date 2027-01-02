@@ -239,7 +239,7 @@ impl Answer {
 
 /// The issue's page, built here rather than taken from the answer.
 pub fn issue_url(issue: u64) -> String {
-    format!("https://github.com/thtbee/nectarlink/issues/{issue}")
+    format!("https://github.com/offhive/nectarlink/issues/{issue}")
 }
 
 /// Finds `n` so that SHA-256 of `<body hash>|<t>|<n>` starts with `bits`
@@ -289,7 +289,10 @@ fn is_version(v: &str) -> bool {
 
 fn platform(role: &str, os: &str) -> &'static str {
     let os = os.to_ascii_lowercase();
-    if os.contains("android") || role.eq_ignore_ascii_case("phone") {
+    // Before "a phone is an Android": an iPhone is one too.
+    if os.starts_with("ios") || os.starts_with("ipados") {
+        "ios"
+    } else if os.contains("android") || role.eq_ignore_ascii_case("phone") {
         "android"
     } else if os.contains("windows") {
         "windows"
@@ -878,6 +881,22 @@ mod tests {
     }
 
     #[test]
+    fn an_iphone_is_reported_as_one() {
+        for (role, os, expected) in [
+            ("Phone", "iOS 26.2", "ios"),
+            ("Phone", "ios 26.2", "ios"),
+            ("Tablet", "iPadOS 26.1", "ios"),
+            ("Phone", "Android 16", "android"),
+            ("Phone", "", "android"),
+            ("PC", "macOS 26.1", "macos"),
+            ("PC", "Windows 11 26100", "windows"),
+            ("PC", "Fedora Linux 43", "linux"),
+        ] {
+            assert_eq!(platform(role, os), expected, "{role} {os}");
+        }
+    }
+
+    #[test]
     fn crash_signatures_and_versions_are_checked_before_sending() {
         let mut r = report();
         r.devices[0].facts.app_version = "dev build".into();
@@ -915,7 +934,7 @@ mod tests {
         assert_eq!(Answer::read(400, b""), Answer::Refused);
         assert_eq!(Answer::read(403, b""), Answer::Later);
         assert_eq!(Answer::read(503, b""), Answer::Later);
-        assert_eq!(issue_url(412), "https://github.com/thtbee/nectarlink/issues/412");
+        assert_eq!(issue_url(412), "https://github.com/offhive/nectarlink/issues/412");
         assert_eq!(issue_api_url(412), "https://api.github.com/repositories/1404840859/issues/412");
         assert_eq!(
             comments_api_url(412),

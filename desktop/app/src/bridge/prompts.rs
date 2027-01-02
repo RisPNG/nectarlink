@@ -58,6 +58,10 @@ pub mod qobject {
         #[qproperty(bool, pc_mirror_active)]
         #[qproperty(QString, pc_mirror_device_name)]
         #[qproperty(bool, pc_mirror_camera)]
+        /// Whether this system's own dialog chooses the screens to share
+        /// (Linux with Wayland), and whether that choice is kept.
+        #[qproperty(bool, screens_asked)]
+        #[qproperty(bool, screens_chosen)]
         type Prompts = super::PromptsRust;
 
         /// Asks a paired device to ring (or stop).
@@ -100,6 +104,10 @@ pub mod qobject {
         /// Immediately stops sharing this PC's screen with any phone.
         #[qinvokable]
         fn stop_pc_mirror(self: Pin<&mut Prompts>);
+        /// Forgets that choice, so the dialog comes the next time. Who looks
+        /// now goes on.
+        #[qinvokable]
+        fn forget_screens(self: Pin<&mut Prompts>);
     }
 
     impl cxx_qt::Threading for Prompts {}
@@ -124,10 +132,13 @@ pub struct PromptsRust {
     pc_mirror_active: bool,
     pc_mirror_device_name: QString,
     pc_mirror_camera: bool,
+    screens_asked: bool,
+    screens_chosen: bool,
 }
 
 impl cxx_qt::Initialize for qobject::Prompts {
     fn initialize(self: Pin<&mut Self>) {
+        let _step = crate::open_steps::step("Prompts");
         // What AppController's refresh listened to when it set these.
         // Subscribing queues the first refresh: a ring or an ask already
         // waiting at startup shows once App.qml's Connections on Prompts,
@@ -210,7 +221,7 @@ impl qobject::Prompts {
                     unanswered = open;
                     Changes::REMOTE
                 });
-                if let Some((device, AskKind::Screen)) = unanswered {
+                if let Some((device, AskKind::Screen | AskKind::Webcam)) = unanswered {
                     crate::pc_viewers::refused(device);
                 }
             });
@@ -218,6 +229,13 @@ impl qobject::Prompts {
         self.as_mut().set_pc_mirror_active(pc_mirror_peer_name.is_some());
         self.as_mut().set_pc_mirror_device_name(QString::from(&pc_mirror_peer_name.unwrap_or_default()));
         self.as_mut().set_pc_mirror_camera(crate::pc_mirror::is_camera_active());
+        self.show_screens_choice();
+    }
+
+    fn show_screens_choice(mut self: Pin<&mut Self>) {
+        let choice = crate::pc_mirror::screens_choice();
+        self.as_mut().set_screens_asked(choice.is_some());
+        self.as_mut().set_screens_chosen(choice == Some(true));
     }
 
     pub fn ring(self: Pin<&mut Self>, device: &QString, on: bool) {
@@ -287,6 +305,11 @@ impl qobject::Prompts {
     pub fn stop_pc_mirror(self: Pin<&mut Self>) {
         crate::pc_mirror::stop_all();
     }
+
+    pub fn forget_screens(self: Pin<&mut Self>) {
+        crate::pc_mirror::forget_screens();
+        self.show_screens_choice();
+    }
 }
 
 /// Tells the core which questions to control this PC nobody answered, so that they can
@@ -335,7 +358,7 @@ fn refuse(kinds: &[AskKind]) {
         turned_down = open;
         Changes::REMOTE
     });
-    if let Some((device, AskKind::Screen)) = turned_down {
+    if let Some((device, AskKind::Screen | AskKind::Webcam)) = turned_down {
         crate::pc_viewers::refused(device);
     }
 }
@@ -344,6 +367,11 @@ fn refuse(kinds: &[AskKind]) {
 /// allowed apart.
 fn show_this_pc(ask: Ask, camera: bool) {
     if let Some(node) = core_host::node() {
+        let run = ask.options.as_ref().and_then(|options| options.run);
+        if run.is_some_and(|run| node.mirror_run_is_over(ask.device, nectarlink_core::MIRROR_SCREEN, run)) {
+            tracing::info!(peer = %ask.device.short(), "it stopped waiting for this PC's screen meanwhile");
+            return;
+        }
         if camera {
             node.set_pc_camera_session_allowed(ask.device, true);
         } else {

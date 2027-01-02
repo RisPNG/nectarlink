@@ -86,14 +86,17 @@ pub fn displays(peer: &DeviceId) -> Vec<nectarlink_core::MirrorDisplay> {
 
 #[cfg(target_os = "linux")]
 pub(crate) fn release_screencast_pointer(peer: &DeviceId) {
-    let portal = ACTIVE
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .as_ref()
-        .filter(|s| s.peer == *peer && s.wayland.as_ref().is_some_and(|w| w.multiple_sources))
-        .and_then(|s| s.input_portal.clone());
+    let (portal, output) = {
+        let active = ACTIVE.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(s) = active.as_ref().filter(|s| s.peer == *peer) else { return };
+        let several = s.wayland.as_ref().is_some_and(|w| w.multiple_sources);
+        (s.input_portal.clone().filter(|_| several), s.output_pointer.clone())
+    };
     if let Some(portal) = portal {
         portal.reset_screencast_pointer(false);
+    }
+    if let Some(output) = output {
+        output.let_go();
     }
 }
 
@@ -962,6 +965,19 @@ pub(crate) fn wayland_session() -> bool {
     std::env::var_os("WAYLAND_DISPLAY").is_some_and(|v| !v.is_empty())
 }
 
+/// Whether the system's dialog chose the screens to share and that's kept, so it doesn't ask
+/// again. `None` where there's no such dialog: on X11, and in Gamescope's session.
+pub fn screens_choice() -> Option<bool> {
+    (wayland_session() && !platform::gamescope::session_by_name())
+        .then(|| platform::screen_portal::monitors_are_kept(&core_host::host().data_dir))
+}
+
+/// Has the system ask again which screens to share, the next time a device looks at them.
+/// Whoever looks now keeps the picture.
+pub fn forget_screens() {
+    platform::screen_portal::forget_monitors(&core_host::host().data_dir);
+}
+
 /// Whether the screen is shared from PipeWire rather than X11: through the
 /// portal on Wayland, or from Gamescope's own node in its session (Steam's
 /// Game Mode), where the X11 root is black but for the cursor.
@@ -1650,6 +1666,8 @@ pub(super) fn run_wayland_session(
             || stop.load(Ordering::Acquire),
         ))?,
     };
+    // Settings shows whether a choice is kept, and it may be by now.
+    core_host::host().hub.changed(crate::state::Changes::REMOTE);
     let result = share_wayland(node, peer, options, stop, force_keyframe, &mut portal);
     runtime.block_on(portal.close());
     result
@@ -1686,15 +1704,20 @@ fn share_wayland(
             // Don't reuse a portal session that may still have the button held down.
             result = Err(anyhow::anyhow!("couldn't release the Wayland screen sharing pointer"));
         }
-        let next = {
+        let (next, pointer) = {
             let mut guard = ACTIVE.lock().unwrap_or_else(|e| e.into_inner());
             let Some(active) = guard.as_mut().filter(|s| Arc::ptr_eq(&s.stop, stop)) else {
                 return Ok(());
             };
             active.video_ready = false;
             active.input_portal = None;
-            active.wayland.as_mut().and_then(|s| s.finish_capture(result.is_err()))
+            let pointer = active.output_pointer.take();
+            (active.wayland.as_mut().and_then(|s| s.finish_capture(result.is_err())), pointer)
         };
+        // A tap that's under way ends on the screen where it began.
+        if let Some(pointer) = pointer {
+            pointer.retire();
+        }
         result?;
         let Some(next) = next else { break };
         if portal.sources.len() == 1 && !portal.view_only {

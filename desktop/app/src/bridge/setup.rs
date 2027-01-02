@@ -13,7 +13,7 @@ use cxx_qt::Threading;
 use cxx_qt_lib::QString;
 
 use crate::i18n::tr;
-use crate::setup::{self, Event, Kind, Mode, Outcome};
+use crate::setup::{self, Event, Kind, Mode, Outcome, Who};
 
 #[cxx_qt::bridge]
 pub mod qobject {
@@ -30,7 +30,8 @@ pub mod qobject {
         #[qproperty(QString, mode)]
         /// "welcome", "working", "done" or "failed".
         #[qproperty(QString, phase)]
-        /// For installs: "fresh", "update", "reinstall" or "older".
+        /// For installs: "fresh", "update", "reinstall", "older" or "move" (from the other kind of
+        /// install, see `onlyMe`).
         #[qproperty(QString, kind)]
         #[qproperty(QString, version)]
         #[qproperty(QString, android_url, cxx_name = "androidUrl")]
@@ -44,6 +45,12 @@ pub mod qobject {
         #[qproperty(QString, qr_url, cxx_name = "qrUrl")]
         /// Windows: whether setup adds a desktop shortcut.
         #[qproperty(bool, desktop_shortcut, cxx_name = "desktopShortcut")]
+        /// Windows: it installs for this account only, without an administrator (#901).
+        #[qproperty(bool, only_me, cxx_name = "onlyMe")]
+        /// Whether that can be chosen.
+        #[qproperty(bool, can_choose_who, cxx_name = "canChooseWho")]
+        /// Uninstalls: this account has another copy, which goes on using its data.
+        #[qproperty(bool, other_copy_stays, cxx_name = "otherCopyStays")]
         /// Windows, first installs: whether the user can pick the folder.
         #[qproperty(bool, can_choose_dir, cxx_name = "canChooseDir")]
         /// Where the app goes.
@@ -66,6 +73,10 @@ pub mod qobject {
         /// Install, or remove, depending on the mode.
         #[qinvokable]
         fn start(self: Pin<&mut Setup>);
+        /// Installs for this account only (`only_me`), or for everyone on this PC.
+        #[qinvokable]
+        #[cxx_name = "chooseWho"]
+        fn choose_who(self: Pin<&mut Setup>, only_me: bool);
         /// Checks a folder the user picked (a `file:` URL) and uses it if it's fine.
         #[qinvokable]
         #[cxx_name = "chooseDir"]
@@ -98,6 +109,9 @@ pub struct SetupRust {
     icon_url: QString,
     qr_url: QString,
     desktop_shortcut: bool,
+    only_me: bool,
+    can_choose_who: bool,
+    other_copy_stays: bool,
     can_choose_dir: bool,
     install_dir: QString,
     dir_note: QString,
@@ -112,6 +126,14 @@ static INSTALLED_DIR: Mutex<Option<PathBuf>> = Mutex::new(None);
 /// The folder the user picked, when not Program Files.
 static PLACEMENT: Mutex<Option<setup::Placement>> = Mutex::new(None);
 
+/// Why the uninstall window runs from the installed folder, which it couldn't leave.
+static NOT_HANDED_OVER: OnceLock<std::io::Error> = OnceLock::new();
+
+/// The uninstall window opens with why it can't go on, before QML loads.
+pub fn not_handed_over(error: std::io::Error) {
+    let _ = NOT_HANDED_OVER.set(error);
+}
+
 /// Sets what the window is for, before QML loads.
 pub fn set_mode(mode: Mode) {
     let _ = MODE.set(mode);
@@ -123,13 +145,10 @@ fn mode() -> Option<&'static Mode> {
 
 impl cxx_qt::Initialize for qobject::Setup {
     fn initialize(mut self: Pin<&mut Self>) {
+        let _step = crate::open_steps::step("Setup");
         let this_version = crate::version::CURRENT;
-        let installed = setup::installed();
         self.as_mut().set_version(QString::from(this_version));
         self.as_mut().set_android_url(QString::from(setup::ANDROID_URL));
-        self.as_mut().set_installed_version(QString::from(
-            installed.as_ref().map(|i| i.version.as_str()).unwrap_or_default(),
-        ));
         self.as_mut().set_dark(crate::platform::system_dark());
         self.as_mut().set_reduce_motion(crate::platform::reduce_motion());
         self.as_mut().set_phase(QString::from("welcome"));
@@ -140,27 +159,22 @@ impl cxx_qt::Initialize for qobject::Setup {
                 *INSTALLED_DIR.lock().unwrap_or_else(|e| e.into_inner()) = Some(installed.clone());
                 self.as_mut().set_received_folder(QString::from(&setup::received_folder_label()));
                 self.as_mut().set_has_texts_backup(setup::has_texts_backup());
+                self.as_mut().set_other_copy_stays(setup::other_copy_stays(installed));
                 self.as_mut().set_mode(QString::from("remove"));
-            }
-            _ => {
-                let kind = match setup::kind(installed.as_ref().map(|i| i.version.as_str()), this_version) {
-                    Kind::Fresh => "fresh",
-                    Kind::Update => "update",
-                    Kind::Reinstall => "reinstall",
-                    Kind::Older => "older",
-                };
-                self.as_mut().set_kind(QString::from(kind));
-                // A first install adds it; otherwise it stays as the user left it.
-                self.as_mut().set_desktop_shortcut(kind == "fresh" || setup::has_desktop_shortcut());
-                // An installed copy is updated where it is.
-                #[cfg(windows)]
-                {
-                    let dir = installed
-                        .as_ref()
-                        .map_or_else(crate::platform::install_dir::default_dir, |i| i.dir.clone());
-                    self.as_mut().set_install_dir(QString::from(&dir.display().to_string()));
-                    self.as_mut().set_can_choose_dir(kind == "fresh");
+                if let Some(error) = NOT_HANDED_OVER.get() {
+                    self.as_mut().set_message(QString::from(&setup::why_not_handed_over(error)));
+                    self.as_mut().set_phase(QString::from("failed"));
                 }
+            }
+            mode => {
+                let (everyones, mine) = (setup::installed(), setup::installed_for_me());
+                let asked = matches!(mode, Some(Mode::Install { everyone: true, .. }));
+                self.as_mut().set_can_choose_who(setup::can_choose_who());
+                let first = setup::first_choice(everyones.is_some(), mine.is_some(), asked);
+                self.as_mut().show_choice(first);
+                // A first install adds it; otherwise it stays as the user left it.
+                let fresh = everyones.is_none() && mine.is_none();
+                self.as_mut().set_desktop_shortcut(fresh || setup::has_desktop_shortcut());
                 self.as_mut().set_mode(QString::from("install"));
             }
         }
@@ -170,6 +184,10 @@ impl cxx_qt::Initialize for qobject::Setup {
         {
             if let Ok(theme) = std::env::var("NECTARLINK_SETUP_THEME") {
                 self.as_mut().set_dark(theme == "dark");
+            }
+            if let Ok(who) = std::env::var("NECTARLINK_SETUP_WHO") {
+                self.as_mut().set_can_choose_who(true);
+                self.as_mut().set_only_me(who == "me");
             }
             if let Ok(kind) = std::env::var("NECTARLINK_SETUP_KIND") {
                 self.as_mut().set_can_choose_dir(cfg!(windows) && kind == "fresh");
@@ -197,6 +215,51 @@ impl cxx_qt::Initialize for qobject::Setup {
 }
 
 impl qobject::Setup {
+    /// What the window says about installing for `who`.
+    fn show_choice(mut self: Pin<&mut Self>, who: Who) {
+        let (everyones, mine) = (setup::installed(), setup::installed_for_me());
+        let version = |copy: &Option<setup::Installed>| copy.as_ref().map(|copy| copy.version.clone());
+        let (everyones_version, mines_version) = (version(&everyones), version(&mine));
+        let (kind, about) = setup::kind_for(
+            who,
+            everyones_version.as_deref(),
+            mines_version.as_deref(),
+            matches!(mode(), Some(Mode::Install { everyone: true, .. })),
+            crate::version::CURRENT,
+        );
+        self.as_mut().set_only_me(who == Who::OnlyMe);
+        self.as_mut().set_installed_version(QString::from(about.unwrap_or_default()));
+        self.as_mut().set_kind(QString::from(match kind {
+            Kind::Fresh => "fresh",
+            Kind::Update => "update",
+            Kind::Reinstall => "reinstall",
+            Kind::Older => "older",
+            Kind::Move => "move",
+        }));
+        self.as_mut().set_message(QString::default());
+        // An installed copy is updated where it is, and one's own is always in the same folder.
+        #[cfg(windows)]
+        {
+            use crate::platform::install_dir::{default_dir, own_dir};
+            let dir = match who {
+                Who::Everyone => everyones.as_ref().map_or_else(default_dir, |copy| copy.dir.clone()),
+                Who::OnlyMe => own_dir().unwrap_or_default(),
+            };
+            self.as_mut().set_install_dir(QString::from(&dir.display().to_string()));
+            self.as_mut().set_can_choose_dir(who == Who::Everyone && everyones.is_none());
+            self.as_mut().set_dir_note(QString::default());
+            self.as_mut().set_dir_refused(false);
+            *PLACEMENT.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        }
+    }
+
+    pub fn choose_who(self: Pin<&mut Self>, only_me: bool) {
+        if !*self.can_choose_who() || self.phase().to_string() == "working" || *self.only_me() == only_me {
+            return;
+        }
+        self.show_choice(if only_me { Who::OnlyMe } else { Who::Everyone });
+    }
+
     pub fn start(mut self: Pin<&mut Self>) {
         if self.phase().to_string() == "working" {
             return;
@@ -207,8 +270,18 @@ impl qobject::Setup {
         self.as_mut().set_progress(0.02);
         let removing = matches!(mode, Mode::Remove { .. });
         let desktop_shortcut = *self.desktop_shortcut();
+        let who = if *self.only_me() { Who::OnlyMe } else { Who::Everyone };
         let placement = PLACEMENT.lock().unwrap_or_else(|e| e.into_inner()).clone();
-        self.as_mut().set_step(QString::from(&tr!("Setup", "Waiting for permission")));
+        // A copy of one's own is installed without asking anybody.
+        let asks = match &mode {
+            Mode::Install { .. } => who == Who::Everyone,
+            Mode::Remove { installed } => !setup::is_mine(installed),
+        };
+        self.as_mut().set_step(QString::from(&if asks {
+            tr!("Setup", "Waiting for permission")
+        } else {
+            setup::Step::Closing.label()
+        }));
         let qt = self.qt_thread();
         let spawned = std::thread::Builder::new().name("setup".into()).spawn(move || {
             let report = |event: Event| {
@@ -221,13 +294,27 @@ impl qobject::Setup {
                 }
             };
             let outcome = match &mode {
-                Mode::Install { installer } => {
-                    setup::install(installer, desktop_shortcut, placement.as_ref(), report)
-                }
-                Mode::Remove { installed } => setup::remove(installed, report),
+                Mode::Install { installer, everyone } => setup::install_for(
+                    who,
+                    *everyone,
+                    installer,
+                    desktop_shortcut,
+                    placement.as_ref(),
+                    report,
+                ),
+                // From the installed folder only when that couldn't be left at the start.
+                Mode::Remove { installed } => match setup::hand_over_removal(installed) {
+                    Ok(true) => std::process::exit(0),
+                    Ok(false) => setup::remove(installed, report),
+                    Err(e) => Outcome::Failed(setup::why_not_handed_over(&e)),
+                },
             };
             if outcome == Outcome::Done && !removing {
-                *INSTALLED_DIR.lock().unwrap_or_else(|e| e.into_inner()) = setup::installed().map(|i| i.dir);
+                let copy = match who {
+                    Who::Everyone => setup::installed(),
+                    Who::OnlyMe => setup::installed_for_me(),
+                };
+                *INSTALLED_DIR.lock().unwrap_or_else(|e| e.into_inner()) = copy.map(|copy| copy.dir);
             }
             let _ = qt.queue(move |mut o| match outcome {
                 Outcome::Done => {

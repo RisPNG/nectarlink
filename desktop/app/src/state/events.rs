@@ -6,8 +6,12 @@ use super::*;
 impl AppState {
     /// Folds one core event into the state.
     pub fn apply(&mut self, event: &NodeEvent) -> Changes {
-        let changes = self.apply_event(event);
+        let mut changes = self.apply_event(event);
+        if let NodeEvent::NotificationsReset { device, items } = event {
+            changes |= self.note_list(*device, items);
+        }
         if changes.intersects(Changes::NOTIFICATIONS) {
+            self.note_alerted(event);
             self.prune_replies();
         }
         changes
@@ -67,6 +71,10 @@ impl AppState {
                 }
                 // Nothing of an unpaired phone's stays, nor comes back with Undo.
                 let kept = (self.history.len(), self.last_dismissed.len(), self.cleared.len());
+                // Before its history goes: an empty one says nothing about older apps.
+                if self.devices.len() != before {
+                    changes |= self.forget_apps_of(*id);
+                }
                 self.history.retain(|h| h.device != *id);
                 self.last_dismissed.retain(|n| n.device != *id);
                 self.notification_images.retain(|(device, _), _| device != id);
@@ -94,6 +102,15 @@ impl AppState {
             NodeEvent::RemovedByPeer { device, removed } => {
                 self.update_device(device, |d| d.removed_by_peer = *removed)
             }
+            NodeEvent::BluetoothOnlyChanged { device, on, there, possible } => {
+                let now = super::BluetoothOnly { on: *on, there: *there, possible: *possible };
+                self.update_device(device, |d| d.bluetooth_only = now)
+            }
+            NodeEvent::AsleepChanged { device, asleep } => self.update_device(device, |d| {
+                d.asleep = *asleep;
+                // Only a device that sleeps is ever asleep.
+                d.sleeps |= *asleep;
+            }),
             NodeEvent::LinkChanged { device, link } => {
                 let tier_or_path_changed = self.device(device).is_some_and(|d| {
                     !matches!(
@@ -115,7 +132,12 @@ impl AppState {
                 // A device that comes back sends what plays and its toggles then.
                 if matches!(link, LinkState::Offline { .. }) {
                     changes |= self.set_toggles(*device, None);
-                    changes |= self.set_media(*device, Vec::new());
+                    // What plays on an iPhone comes over Bluetooth, with its app closed or not.
+                    let stays = self.media.iter().filter(|p| {
+                        p.device == *device && p.player.id == nectarlink_core::iphone_bridge::PLAYER
+                    });
+                    let stays: Vec<PlayerView> = stays.cloned().collect();
+                    changes |= self.set_media(*device, stays);
                     changes |= self.update_device_metrics(device, |d| d.proximity = None);
                     if self.laser.is_some_and(|(d, _, _)| d == *device) {
                         self.laser = None;
@@ -206,7 +228,12 @@ impl AppState {
                     .cloned()
                     .collect();
                 self.notifications.retain(|n| n.device != *device);
-                if self.last_alert_notification.as_ref().is_some_and(|(d, _)| d == device) {
+                // One that's still on the phone stays the one that alerted.
+                if self
+                    .last_alert_notification
+                    .as_ref()
+                    .is_some_and(|(d, key)| d == device && !items.iter().any(|i| i.key == *key))
+                {
                     self.last_alert_notification = None;
                 }
                 if before == self.notifications.len() && items.is_empty() && !cleared_pruned {
@@ -225,7 +252,8 @@ impl AppState {
                     return Changes::NONE;
                 }
                 self.cleared.remove(&(*device, notification.key.clone()));
-                let alertable = self.is_alertable_notification(notification);
+                // The user's own message: it's no news, and whatever alerted before it is answered.
+                let alertable = self.is_alertable_notification(notification) && !is_own_message(notification);
                 let existing_present = self
                     .notifications
                     .iter()
@@ -283,6 +311,10 @@ impl AppState {
             NodeEvent::ClipboardReceived { .. }
             | NodeEvent::PhotoAdded { .. }
             | NodeEvent::PhotosChanged { .. }
+            // crate::photo_backup
+            | NodeEvent::PhotoBackupWanted { .. }
+            | NodeEvent::PhotoBackup { .. }
+            | NodeEvent::PhotoBackupSending { .. }
             | NodeEvent::Call { .. }
             | NodeEvent::CallLogChanged { .. }
             | NodeEvent::ContactsChanged { .. }
@@ -300,6 +332,9 @@ impl AppState {
             | NodeEvent::DeckState { .. }
             // Another PC's outputs: only a phone looks at them.
             | NodeEvent::PcOutputs { .. }
+            // Only a phone gets it.
+            | NodeEvent::PadRumble { .. }
+            | NodeEvent::PcBacklights { .. }
             | NodeEvent::StorageRequested { .. }
             | NodeEvent::StorageChanged { .. }
             | NodeEvent::Webcam { .. }
@@ -318,6 +353,19 @@ impl AppState {
             | NodeEvent::PhoneWalked { .. }
             // Only a phone gets it.
             | NodeEvent::ProximityAsked { .. }
+            // crate::doorbell acts on them.
+            | NodeEvent::DoorbellChanged { .. }
+            | NodeEvent::Visited { .. }
+            // Only a phone that sleeps gets them.
+            | NodeEvent::TooOldChanged { .. }
+            | NodeEvent::NetworkStuck
+            | NodeEvent::LanAnnouncementChanged
+            | NodeEvent::SecureDesktopActive { .. }
+            | NodeEvent::SecureDesktopFrame { .. }
+            | NodeEvent::SecureDesktopLive { .. }
+            | NodeEvent::SecureDesktopEnded { .. }
+            | NodeEvent::SecureDesktopEnrollAsk { .. }
+            | NodeEvent::SecureDesktopEnrollEnded { .. }
             // crate::wifi_share
             | NodeEvent::WifiOffered { .. }
             | NodeEvent::WifiOfferEnded { .. }
@@ -328,9 +376,9 @@ impl AppState {
             NodeEvent::ClipboardHistoryChanged => Changes::CLIPBOARD | Changes::TIMELINE,
             NodeEvent::TimelineChanged => Changes::TIMELINE,
             // The note is on the timeline already (TimelineChanged).
-            NodeEvent::ChatReceived { .. } => Changes::NONE,
+            NodeEvent::ChatReceived { .. } | NodeEvent::ChatChanged { .. } => Changes::NONE,
             NodeEvent::LocalSendChanged => Changes::LOCALSEND,
-            NodeEvent::QueueChanged | NodeEvent::QueueDroppedOnUnpair { .. } => {
+            NodeEvent::QueueChanged | NodeEvent::QueueDropped { .. } | NodeEvent::QueueDroppedOnUnpair { .. } => {
                 Changes::QUEUE | Changes::TRANSFERS
             }
             // The gallery's own downloads (for its viewer, or the clipboard)

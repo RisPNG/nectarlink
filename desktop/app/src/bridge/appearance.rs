@@ -108,9 +108,10 @@ pub(crate) fn motion_changed() {
 
 impl cxx_qt::Initialize for qobject::Appearance {
     fn initialize(mut self: Pin<&mut Self>) {
+        let _step = crate::open_steps::step("Appearance");
         let initial_phone_colors = core_host::host().hub.read(|s| phone_colors_json(&s.devices));
         self.as_mut().set_phone_colors(QString::from(&initial_phone_colors));
-        // On Linux, whether notifications show is asked off this thread:
+        // On Linux and Windows, whether notifications show is asked off this thread:
         // until it's answered, they're taken to, so no warning flashes up.
         self.as_mut().set_toasts_enabled(true);
         self.as_mut().set_without_card(crate::graphics::drawing() != crate::graphics::Drawing::Card);
@@ -141,6 +142,8 @@ impl qobject::Appearance {
                 .unwrap_or_default(),
         ));
         self.as_mut().refresh_motion();
+        // On Linux refresh_toasts_enabled does it.
+        #[cfg(not(target_os = "linux"))]
         refresh_wallpaper_colors(self.qt_thread());
         self.refresh_toasts_enabled();
     }
@@ -177,12 +180,25 @@ impl qobject::Appearance {
         self.as_mut().set_remote_session(platform::remote_session());
         #[cfg(target_os = "linux")]
         {
+            // No desktop there says that the wallpaper changed: it's looked at when
+            // the window comes back to the front.
+            refresh_wallpaper_colors(self.qt_thread());
             let qt = self.qt_thread();
             platform::toast::refresh_enabled(move |enabled| {
                 let _ = qt.queue(move |object| object.set_toasts_enabled(enabled));
             });
         }
-        #[cfg(not(target_os = "linux"))]
+        // Another program answers this (Windows' notification service), and the window
+        // mustn't wait for it each time it comes to the front.
+        #[cfg(windows)]
+        {
+            static TOASTS: crate::worker::Latest = crate::worker::Latest::new("toasts-enabled");
+            let qt = self.qt_thread();
+            TOASTS.ask(platform::toast::enabled, move |enabled| {
+                let _ = qt.queue(move |object| object.set_toasts_enabled(enabled));
+            });
+        }
+        #[cfg(target_os = "macos")]
         self.set_toasts_enabled(platform::toast::enabled());
         core_host::spawn(core_host::refresh_wake());
     }
@@ -245,22 +261,32 @@ fn contrast_json([window, text, highlight, highlight_text, link]: [[u8; 3]; 5]) 
 }
 
 /// Works out the wallpaper's colors on a worker thread (decoding a photo
-/// takes a moment) and hands them to QML.
+/// takes a moment) and hands them to QML. On Plasma it looks a second time:
+/// that saves a new wallpaper up to ten seconds after it shows it.
 fn refresh_wallpaper_colors(qt: CxxQtThread<qobject::Appearance>) {
     let generation = WALLPAPER_GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
+    #[cfg(target_os = "linux")]
+    let looks = if platform::desktop_is(&["kde"]) { 2 } else { 1 };
+    #[cfg(not(target_os = "linux"))]
+    let looks = 1;
     let spawned = std::thread::Builder::new().name("wallpaper-colors".into()).spawn(move || {
-        let seed = platform::wallpaper::seed();
-        tracing::debug!(seed = ?seed.map(|s| format!("#{:06X}", s.as_u32())), "wallpaper colors");
-        let json = seed.map(|seed| crate::palette::scheme_json(seed).to_string());
-        if WALLPAPER_GENERATION.load(Ordering::SeqCst) != generation {
-            return;
-        }
-        let _ = qt.queue(move |object| {
-            // Checked again here: a newer one may have finished in between.
-            if WALLPAPER_GENERATION.load(Ordering::SeqCst) == generation {
-                object.set_wallpaper_colors(QString::from(json.as_deref().unwrap_or_default()));
+        for look in 0..looks {
+            if look > 0 {
+                std::thread::sleep(std::time::Duration::from_secs(12));
             }
-        });
+            if WALLPAPER_GENERATION.load(Ordering::SeqCst) != generation {
+                return;
+            }
+            let seed = platform::wallpaper::seed();
+            tracing::debug!(seed = ?seed.map(|s| format!("#{:06X}", s.as_u32())), "wallpaper colors");
+            let json = seed.map(|seed| crate::palette::scheme_json(seed).to_string());
+            let _ = qt.queue(move |object| {
+                // Only here: a newer one may have finished in between.
+                if WALLPAPER_GENERATION.load(Ordering::SeqCst) == generation {
+                    object.set_wallpaper_colors(QString::from(json.as_deref().unwrap_or_default()));
+                }
+            });
+        }
     });
     if let Err(e) = spawned {
         tracing::warn!(error = %e, "can't start reading the wallpaper's colors");
@@ -358,8 +384,17 @@ fn cached_scheme(argb: u32) -> serde_json::Value {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::bridge::pins::{parse, shape};
+    use crate::bridge::pins::{fn_body, parse, shape, sources};
     use nectarlink_core::DeviceId;
+
+    /// Runs each time the window comes to the front.
+    #[test]
+    fn the_window_doesnt_wait_for_windows_notification_service() {
+        let source = sources(&["src/bridge/appearance.rs"]);
+        let body = fn_body(&source, "impl qobject::Appearance {", "refresh_toasts_enabled");
+        assert!(body.contains("TOASTS.ask(platform::toast::enabled,"), "{body}");
+        assert_eq!(body.matches("platform::toast::enabled()").count(), 1, "only on a Mac:\n{body}");
+    }
 
     #[test]
     fn phone_colors_come_from_the_connected_phone_when_an_old_pairing_shares_its_name() {
@@ -374,6 +409,7 @@ mod tests {
                 accent: Some(accent),
                 screen: None,
                 install_id: None,
+                app: None,
             },
             paired_at: i64::from(n),
             link: if online {
@@ -385,6 +421,9 @@ mod tests {
             power: nectarlink_core::PowerLevel::Basic,
             reconnect: true,
             removed_by_peer: false,
+            bluetooth_only: Default::default(),
+            sleeps: false,
+            asleep: false,
             proximity: None,
         };
         // The stale pairing is listed first and has its own (old) color.
@@ -478,6 +517,7 @@ mod tests {
                 accent,
                 screen: None,
                 install_id: None,
+                app: None,
             },
             paired_at: i64::from(n),
             link: if online {
@@ -489,6 +529,9 @@ mod tests {
             power: nectarlink_core::PowerLevel::Basic,
             reconnect: true,
             removed_by_peer: false,
+            bluetooth_only: Default::default(),
+            sleeps: false,
+            asleep: false,
             proximity: None,
         }
     }

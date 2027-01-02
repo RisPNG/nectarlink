@@ -7,6 +7,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
+import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.InputStream
 
@@ -208,7 +209,7 @@ class PickedFolderSwapTest {
         val long = "x".repeat(70) + ".txt"
         folder.put("p", ".nectarlink-part-$before-film.mp4", "half")
         folder.put("p", ".nectarlink-old-$before-notes.txt", "the only copy")
-        // The new one is in place: which of the two the user wants, nobody can say.
+        // Something has its name: the new one, or one the user made since.
         folder.put("p", ".nectarlink-old-$before-list.txt", "old list")
         folder.put("p", "List.txt", "new list")
         folder.put("p", ".nectarlink-old-$before-${long.takeLast(60)}", "a name cut short")
@@ -217,11 +218,31 @@ class PickedFolderSwapTest {
 
         assertTrue(swap.tidy(children()))
         assertEquals("the only copy", folder.text("p", "notes.txt"))
+        // Nothing stays hidden, and neither of two is taken for the other.
+        assertEquals("old list", folder.text("p", "list (1).txt"))
+        assertEquals("new list", folder.text("p", "List.txt"))
+        assertEquals("a name cut short", folder.text("p", long.takeLast(60)))
         assertEquals(
-            setOf("notes.txt", ".nectarlink-old-$before-list.txt", "List.txt", ".nectarlink-old-$before-${long.takeLast(60)}", ".nectarlink-staging"),
+            setOf("notes.txt", "list (1).txt", "List.txt", long.takeLast(60), ".nectarlink-staging"),
             folder.names("p").toSet(),
         )
         assertEquals(false, swap.tidy(children()))
+
+        // Two of one name, and a cut that begins with a dot.
+        val other = "1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed"
+        val dotted = "." + "y".repeat(55) + ".txt"
+        folder.put("q", ".nectarlink-old-$before-.profile", "one")
+        folder.put("q", ".nectarlink-old-$other-.profile", "two")
+        folder.put("q", ".nectarlink-old-$before-$dotted", "cut")
+        assertTrue(swap.tidy(folder.files.filterValues { it.parent == "q" }.map { (id, doc) -> id to doc.name }))
+        assertEquals(setOf(".profile", ".profile (1)", dotted.drop(1)), folder.names("q").toSet())
+
+        // A folder that can't rename keeps it as it is, and nothing goes.
+        folder.canRename = false
+        folder.put("r", ".nectarlink-old-$before-list.txt", "old list")
+        assertEquals(false, swap.tidy(folder.files.filterValues { it.parent == "r" }.map { (id, doc) -> id to doc.name }))
+        assertEquals("old list", folder.text("r", ".nectarlink-old-$before-list.txt"))
+        folder.canRename = true
 
         // A save that's going on keeps its files.
         val now = "7c9e6679-7425-40de-944b-e07fc1f90ae7"
@@ -231,5 +252,18 @@ class PickedFolderSwapTest {
         saving.save("p", "new.txt", null, 3) { ByteArrayInputStream("new".toByteArray()) }
         assertEquals(false, during)
         assertEquals("new", folder.text("p", "new.txt"))
+    }
+
+    @Test
+    fun aFolderAppsOwnWordsNeverReachTheMessage() {
+        val named = "Missing file for primary:Private/Dr Smith.pdf"
+        for (thrown in listOf(FileNotFoundException(named), SecurityException(named), IllegalStateException(named))) {
+            val said = assertThrows(IOException::class.java) { askFolderApp<Unit>("can't rename") { throw thrown } }
+            assertEquals("can't rename: ${thrown.javaClass.simpleName}", said.message)
+        }
+        // NectarLink's own words stay.
+        val own = assertThrows(IOException::class.java) { askFolderApp<Unit>("can't write") { throw IOException("a full disk") } }
+        assertEquals("a full disk", own.message)
+        assertEquals(3, askFolderApp("can't count") { 3 })
     }
 }

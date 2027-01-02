@@ -119,11 +119,14 @@ pub(super) fn open_uinput() -> Option<c_int> {
 mod held;
 mod idle;
 mod keys;
+pub(crate) mod output_pointer;
 mod pointer;
 mod portal;
 mod positions;
 mod randr;
+mod screen_pointer;
 mod uinput;
+mod xwayland;
 
 use super::{
     dbus_name_has_owner, gamescope, gamescope_pointer, keymap, non_tokio, portal_response, portal_responses,
@@ -132,12 +135,14 @@ use super::{
 pub use held::*;
 pub use idle::*;
 pub use keys::*;
+pub(crate) use output_pointer::OutputPointer;
 pub use pointer::*;
 pub(crate) use portal::*;
 pub use positions::*;
 use randr::x11_screens;
 pub use uinput::prepare;
 pub(crate) use uinput::*;
+pub use xwayland::{pointer_refused, with_its_buttons};
 
 /// Converts a Unicode character to its X11 keysym (`XK_*` or `0x0100_0000 | codepoint`).
 pub(crate) fn char_to_x11_keysym(ch: char) -> u32 {
@@ -297,7 +302,8 @@ pub fn is_available() -> bool {
         return true;
     }
     if has_wayland_display()
-        && (has_executable_in_path("ydotool")
+        && (output_pointer::here()
+            || has_executable_in_path("ydotool")
             || has_executable_in_path("wtype")
             || has_remote_desktop_portal())
     {

@@ -5,9 +5,11 @@
 
 pub mod adb_command;
 pub mod app_icons;
+pub mod brightness;
 pub mod camera_demand;
 pub mod decode_place;
 pub mod decoder_watch;
+pub mod extra_monitor;
 pub mod first_unlock;
 pub mod fonts;
 pub mod held_input;
@@ -31,9 +33,10 @@ pub mod rows;
 pub mod search;
 pub mod section_status;
 pub mod settings_search;
+pub mod smbios;
 pub mod switch_worker;
-pub mod version;
 pub mod video_colors;
 pub mod video_file;
 pub mod video_tracks;
 pub mod wifi_profile;
+pub mod window_watch;

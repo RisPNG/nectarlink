@@ -19,6 +19,7 @@ async fn node(dir: &tempfile::TempDir) -> Node {
         accent: None,
         screen: None,
         install_id: None,
+        app: None,
     };
     let mut config = NodeConfig::new(dir.path().to_path_buf(), info, "0.0.0-test");
     config.lan_discovery = false;
@@ -98,5 +99,50 @@ async fn a_copy_the_last_run_left_half_made_goes() {
     assert!(!left.exists());
     let (item, ..) = node.shared.store.get_queue_item("lost").unwrap().unwrap();
     assert!(matches!(item.status, crate::QueueStatus::Failed { .. }), "{:?}", item.status);
+    node.shutdown().await;
+}
+
+/// A send that began anew has another name on the other device, which only its row knows after a
+/// restart: cancelled then, with the device away, that name is what's told later.
+#[tokio::test]
+async fn a_send_that_began_anew_is_cancelled_by_its_name_over_there() {
+    let dir = tempfile::tempdir().unwrap();
+    let node = node(&dir).await;
+    let store = &node.shared.store;
+    for id in ["anew", "as-it-was"] {
+        let files = queue(&node, id, b"0123456789");
+        let payload = crate::QueuePayload::Files { share_on_arrival: false, files };
+        assert!(store.note_changed_files(id, &payload, id == "anew").unwrap());
+        assert!(node.cancel_queue_item(id).unwrap());
+    }
+    let mut owed = store.pending_cancel_notifications(&PEER).unwrap();
+    owed.sort();
+    assert_eq!(owed, ["anew-r1", "as-it-was"]);
+    assert!(node.shared.is_transfer_cancelled(PEER, "anew"), "and it doesn't come back here");
+    node.shutdown().await;
+}
+
+/// One that ran out while it was paused says so when it's resumed, instead of waiting for nothing.
+#[tokio::test]
+async fn a_paused_send_that_ran_out_says_so_once_resumed() {
+    let dir = tempfile::tempdir().unwrap();
+    let node = node(&dir).await;
+    queue(&node, "old", b"0123456789");
+    let mut events = node.events();
+    let mut next = || {
+        std::iter::from_fn(|| events.try_recv().ok()).find_map(|event| match event {
+            NodeEvent::Transfer(t) if t.id == "old" => Some(t.state),
+            _ => None,
+        })
+    };
+    node.pause_transfer("old");
+    assert_eq!(next(), Some(TransferState::Paused));
+    node.shared.expire_queue(crate::now_unix_ms() + 30 * 24 * 60 * 60 * 1000).unwrap();
+    node.resume_transfer("old");
+    assert!(matches!(next(), Some(TransferState::Failed(_))));
+
+    // Tried again, it isn't paused any more.
+    assert!(node.retry_queue_item("old").unwrap());
+    assert!(!node.shared.store.is_send_paused("old").unwrap());
     node.shutdown().await;
 }

@@ -521,6 +521,8 @@ async fn usb_transport_carries_features_when_wifi_unavailable() {
         notification_key: None,
         camera: false,
         monitor: None,
+        continue_open: false,
+        run: None,
         audio_routes: None,
     };
     with_timeout("start mirror over USB", pc.node.mirror_start(phone_id, options)).await.unwrap();
@@ -705,6 +707,7 @@ impl MockAdbServer {
         let helper_closed = Arc::new(tokio::sync::Notify::new());
         let helper_closed_srv = helper_closed.clone();
         let probe = Arc::new(probe);
+        let connecting = devices_tx.clone();
 
         let task = tokio::spawn(async move {
             loop {
@@ -713,6 +716,7 @@ impl MockAdbServer {
                 let mut rx = devices_rx.clone();
                 let helper_closed = helper_closed_srv.clone();
                 let probe = probe.clone();
+                let connecting = connecting.clone();
                 tokio::spawn(async move {
                     let Some(cmd) = read_frame(&mut socket).await else { return };
                     commands.lock().unwrap().push(cmd.clone());
@@ -736,6 +740,28 @@ impl MockAdbServer {
                         let body = rx.borrow().clone();
                         let frame = format!("OKAY{:04x}{body}", body.len());
                         let _ = socket.write_all(frame.as_bytes()).await;
+                    } else if let Some(at) = cmd.strip_prefix("host:connect:") {
+                        // Ports 5555 and 41009 answer, each time as a new connection.
+                        let said = if at.ends_with(":5555") || at.ends_with(":41009") {
+                            connecting.send_modify(|list| {
+                                let number = 100 + list.len();
+                                list.push_str(&format!("{at} device transport_id:{number}\n"));
+                            });
+                            format!("connected to {at}")
+                        } else {
+                            format!("failed to connect to {at}")
+                        };
+                        let frame = format!("OKAY{:04x}{said}", said.len());
+                        let _ = socket.write_all(frame.as_bytes()).await;
+                    } else if let Some(at) = cmd.strip_prefix("host:disconnect:") {
+                        connecting.send_modify(|list| {
+                            *list = list
+                                .lines()
+                                .filter(|l| !l.starts_with(at))
+                                .map(|l| format!("{l}\n"))
+                                .collect();
+                        });
+                        let _ = socket.write_all(b"OKAY0000").await;
                     } else if cmd.starts_with("host:transport") {
                         if socket.write_all(b"OKAY").await.is_err() {
                             return;
@@ -894,7 +920,7 @@ async fn a_pc_whose_adb_reaches_the_phone_shows_it() {
     pair_qr(&mut pc, &mut phone).await;
     let pc_id = pc.node.device_id();
 
-    let shown = with_timeout("proof", phone.node.has_adb_access(pc_id)).await;
+    let shown = with_timeout("proof", phone.node.has_adb_access(pc_id, None)).await;
     assert!(matches!(shown, Ok(true)), "{shown:?}");
     let asked = |of: &str| {
         let recorded = adb.commands.lock().unwrap().clone();
@@ -905,14 +931,14 @@ async fn a_pc_whose_adb_reaches_the_phone_shows_it() {
     assert!(asked("host:transport:OTHER1").is_empty(), "adb isn't allowed on that one");
 
     // A new code each time.
-    assert!(matches!(phone.node.has_adb_access(pc_id).await, Ok(true)));
+    assert!(matches!(phone.node.has_adb_access(pc_id, None).await, Ok(true)));
     let again = asked("shell:content query ");
     assert_eq!(again.len(), first.len() * 2);
     assert!(!first.contains(again.last().unwrap()));
 
     // Nothing is asked while no computer could be on this phone's adb.
     phone.platform.adb_off.store(true, std::sync::atomic::Ordering::SeqCst);
-    assert!(matches!(phone.node.has_adb_access(pc_id).await, Ok(false)));
+    assert!(matches!(phone.node.has_adb_access(pc_id, None).await, Ok(false)));
     assert_eq!(asked("shell:content query ").len(), again.len());
 
     pc.node.shutdown().await;
@@ -928,7 +954,7 @@ async fn what_a_pc_says_about_its_adb_isnt_believed() {
     let mut pc = start_pc_with_adb(adb.addr).await;
     pair_qr(&mut pc, &mut phone).await;
     let pc_id = pc.node.device_id();
-    let shown = with_timeout("proof", phone.node.has_adb_access(pc_id)).await;
+    let shown = with_timeout("proof", phone.node.has_adb_access(pc_id, None)).await;
     assert!(matches!(shown, Ok(false)), "{shown:?}");
 
     // A code made out to another PC doesn't count for this one.
@@ -940,7 +966,7 @@ async fn what_a_pc_says_about_its_adb_isnt_believed() {
     .await;
     let mut second = start_pc_with_adb(elsewhere.addr).await;
     pair_qr(&mut second, &mut phone).await;
-    let shown = with_timeout("proof", phone.node.has_adb_access(second.node.device_id())).await;
+    let shown = with_timeout("proof", phone.node.has_adb_access(second.node.device_id(), None)).await;
     assert!(matches!(shown, Ok(false)), "{shown:?}");
 
     pc.node.shutdown().await;
@@ -955,18 +981,93 @@ async fn a_pc_without_the_phone_in_its_adb_shows_nothing() {
     let adb = MockAdbServer::answering("PIXEL9\tdevice\n", phones_provider(&other)).await;
     let mut pc = start_pc_with_adb(adb.addr).await;
     pair_qr(&mut pc, &mut phone).await;
-    let shown = with_timeout("proof", phone.node.has_adb_access(pc.node.device_id())).await;
+    let shown = with_timeout("proof", phone.node.has_adb_access(pc.node.device_id(), None)).await;
     assert!(matches!(shown, Ok(false)), "{shown:?}");
 
     // A PC that doesn't use adb, or is older, isn't even asked.
     let mut plain = device("pc", DeviceKind::Desktop).await;
     pair_qr(&mut plain, &mut phone).await;
-    assert!(matches!(phone.node.has_adb_access(plain.node.device_id()).await, Ok(false)));
+    assert!(matches!(phone.node.has_adb_access(plain.node.device_id(), None).await, Ok(false)));
 
     pc.node.shutdown().await;
     plain.node.shutdown().await;
     phone.node.shutdown().await;
     other.node.shutdown().await;
+}
+
+/// #1857: adb on the PC lists the phone under a name with a space, or doesn't list it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pc_whose_adb_lost_the_phone_connects_again_where_it_says() {
+    let mut phone = device("phone", DeviceKind::Phone).await;
+    let adb = MockAdbServer::answering("", phones_provider(&phone)).await;
+    let mut pc = start_pc_with_adb(adb.addr).await;
+    pair_qr(&mut pc, &mut phone).await;
+    let (pc_id, phone_id) = (pc.node.device_id(), phone.node.device_id());
+    pc.node.add_known_addrs(phone_id, &["192.168.77.40:1".parse().unwrap()]);
+    let connects = || adb.commands.lock().unwrap().iter().filter(|c| c.starts_with("host:connect:")).count();
+    let shows = async |port: Option<u16>| {
+        let shown = with_timeout("proof", phone.node.has_adb_access(pc_id, port)).await;
+        shown.expect("the PC answers")
+    };
+
+    // Its adb never reached this phone: it doesn't start now because the phone says so.
+    assert!(!shows(Some(41009)).await);
+    assert_eq!(connects(), 0);
+
+    // Wireless debugging was turned off and on: Android numbered its name.
+    let named = "adb-X1-abc (2)._adb-tls-connect._tcp device product:p model:m device:d transport_id:7\n";
+    adb.devices_tx.send(named.to_owned()).unwrap();
+    assert!(shows(None).await);
+    assert!(adb.commands.lock().unwrap().iter().any(|c| c == "host:transport-id:7"));
+    assert_eq!(connects(), 0);
+
+    // Gone from adb: without a port there's nowhere to look, and with it adb gets it back.
+    adb.devices_tx.send(String::new()).unwrap();
+    assert!(!shows(None).await);
+    assert_eq!(connects(), 0);
+    assert!(shows(Some(41009)).await);
+    let after = connects();
+    assert!(after > 0);
+    // It's in the list now, and isn't connected to twice.
+    assert!(shows(Some(41009)).await);
+    assert_eq!(connects(), after);
+
+    adb.devices_tx.send(String::new()).unwrap();
+    assert!(!shows(Some(40000)).await, "nothing listens there");
+
+    pc.node.shutdown().await;
+    phone.node.shutdown().await;
+}
+
+/// Another device at the phone's address doesn't stay in everybody's adb list.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_connection_that_isnt_the_phone_is_let_go_again() {
+    let mut phone = device("phone", DeviceKind::Phone).await;
+    let right = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let (provider, is_right) = (phones_provider(&phone), right.clone());
+    let adb = MockAdbServer::answering("PIXEL9 device transport_id:4\n", move |uri| {
+        if is_right.load(std::sync::atomic::Ordering::SeqCst) {
+            provider(uri)
+        } else {
+            Some(nectarlink_core::DeviceId([0x5a; 32]).to_string())
+        }
+    })
+    .await;
+    let mut pc = start_pc_with_adb(adb.addr).await;
+    pair_qr(&mut pc, &mut phone).await;
+    let pc_id = pc.node.device_id();
+    pc.node.add_known_addrs(phone.node.device_id(), &["192.168.77.40:1".parse().unwrap()]);
+    assert!(matches!(phone.node.has_adb_access(pc_id, None).await, Ok(true)));
+
+    right.store(false, std::sync::atomic::Ordering::SeqCst);
+    adb.devices_tx.send(String::new()).unwrap();
+    let shown = with_timeout("proof", phone.node.has_adb_access(pc_id, Some(41009))).await;
+    assert!(matches!(shown, Ok(false)), "{shown:?}");
+    assert!(adb.commands.lock().unwrap().iter().any(|c| c.starts_with("host:connect:")));
+    assert_eq!(*adb.devices_tx.borrow(), "");
+
+    pc.node.shutdown().await;
+    phone.node.shutdown().await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -1106,6 +1207,58 @@ async fn only_the_phone_itself_is_found_in_adb_for_the_users_commands() {
     adb.devices_tx.send(String::new()).unwrap();
     assert_eq!(pc.node.adb_phone(phone_id, Some(&proved), false).await, AdbPhone::NotThere);
 
+    pc.node.shutdown().await;
+    phone.node.shutdown().await;
+}
+
+/// Where the user says the phone is, and where it was before the connection dropped.
+#[tokio::test(flavor = "multi_thread")]
+async fn adb_connects_where_its_told_and_keeps_only_the_phone_itself() {
+    let mut phone = device("phone", DeviceKind::Phone).await;
+    let phone_id = phone.node.device_id();
+    let adb =
+        MockAdbServer::answering("192.168.1.40:5555 offline transport_id:3\n", phones_provider(&phone)).await;
+    let mut pc = start_pc_with_adb(adb.addr).await;
+    pair_qr(&mut pc, &mut phone).await;
+    let at = |addr: &str| AdbLook { addrs: vec![addr.parse().unwrap()], ..Default::default() };
+    let asked = |what: &str| adb.commands.lock().unwrap().iter().any(|c| c == what);
+
+    assert_eq!(pc.node.adb_phone_by(phone_id, at("192.168.1.40:4000")).await, AdbPhone::Offline);
+    let found = with_timeout("proof", pc.node.adb_phone_by(phone_id, at("192.168.1.40:5555"))).await;
+    let AdbPhone::Ready(proved) = found else { panic!("{found:?}") };
+    assert!(proved.wireless && proved.transport != 3);
+    // The dead one is let go first, or adb would say it's connected.
+    assert!(asked("host:disconnect:192.168.1.40:5555"));
+
+    // On a cable too: the one that's wanted is taken, and the other is known.
+    adb.devices_tx.send_modify(|list| list.push_str("PIXEL9 device transport_id:7\n"));
+    for wireless in [true, false] {
+        let look = AdbLook { wireless: Some(wireless), ..Default::default() };
+        let found = with_timeout("proof", pc.node.adb_phone_by(phone_id, look)).await;
+        let AdbPhone::Ready(proved) = found else { panic!("{found:?}") };
+        assert_eq!(proved.wireless, wireless);
+        let other = with_timeout("proof", pc.node.adb_other_way(phone_id, &proved)).await;
+        assert_eq!(other.map(|other| other.wireless), Some(!wireless));
+    }
+    adb.devices_tx.send("PIXEL9 device transport_id:7\n".to_owned()).unwrap();
+    let AdbPhone::Ready(cable) = pc.node.adb_phone(phone_id, None, false).await else { panic!("the cable") };
+    assert_eq!(pc.node.adb_other_way(phone_id, &cable).await, None);
+
+    pc.node.shutdown().await;
+    phone.node.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn another_device_at_the_phones_address_isnt_kept() {
+    let mut phone = device("phone", DeviceKind::Phone).await;
+    let adb = MockAdbServer::start("", nectarlink_core::DeviceId([0x5a; 32])).await;
+    let mut pc = start_pc_with_adb(adb.addr).await;
+    pair_qr(&mut pc, &mut phone).await;
+    let look = AdbLook { addrs: vec!["192.168.1.40:5555".parse().unwrap()], ..Default::default() };
+    let found = with_timeout("proof", pc.node.adb_phone_by(phone.node.device_id(), look)).await;
+    assert_eq!(found, AdbPhone::NotThere);
+    let asked = adb.commands.lock().unwrap().clone();
+    assert!(asked.iter().any(|c| c == "host:disconnect:192.168.1.40:5555"), "{asked:?}");
     pc.node.shutdown().await;
     phone.node.shutdown().await;
 }

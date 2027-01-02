@@ -277,6 +277,7 @@ pub fn compute_capabilities(node: Option<&Node>) -> Vec<String> {
         // Another PC's clipboard lands here (#432); phones already send theirs.
         cap::CLIP_WRITE.into(),
         cap::PHOTOS_SHOW.into(),
+        cap::PHOTOS_BACKUP.into(),
         cap::CAMERA_CONTINUITY.into(),
         cap::CALL_SHOW.into(),
         cap::CALL_SILENCED.into(),
@@ -290,6 +291,9 @@ pub fn compute_capabilities(node: Option<&Node>) -> Vec<String> {
         cap::WIFI_JOIN.into(),
         cap::TOGGLES_SHOW.into(),
         cap::MIRROR_VIEW.into(),
+        cap::MIRROR_VIEW_ASK.into(),
+        // Names the mirroring it stops, and hears which one a phone or PC means.
+        cap::MIRROR_RUN.into(),
         cap::MIRROR_APP_PROFILES.into(),
         cap::MIRROR_LISTEN.into(),
         // The phone's sound may come as Opus, about a tenth of PCM's data (#1043);
@@ -304,6 +308,14 @@ pub fn compute_capabilities(node: Option<&Node>) -> Vec<String> {
     if crate::platform::shell::can_screen_off() {
         caps.push(cap::PC_POWER_SCREEN_OFF.into());
     }
+    // Takes an iPhone's notifications over Bluetooth. A Mac doesn't: its system does.
+    #[cfg(not(target_os = "macos"))]
+    caps.push(cap::BRIDGE_IOS.into());
+    // Is an iPhone's hands-free set, with PipeWire.
+    #[cfg(target_os = "linux")]
+    caps.push(cap::BRIDGE_IOS_CALLS.into());
+    // Wakes an iPhone over Bluetooth. Whether this PC's can, it says when asked.
+    caps.push(cap::DOORBELL.into());
     // Plays a phone app's voice chat (call.audio.app), as it plays a call's sound.
     #[cfg(any(windows, target_os = "macos"))]
     caps.push(cap::CALL_AUDIO_APP.into());
@@ -325,6 +337,7 @@ pub fn compute_capabilities(node: Option<&Node>) -> Vec<String> {
         caps.push(cap::DECK_ACTIONS.into());
         caps.push(cap::PC_AUDIO.into());
         caps.push(cap::PC_AUDIO_OUTPUTS.into());
+        caps.push(cap::PC_BRIGHTNESS.into());
         // Wi-Fi and Bluetooth for phones, where there are any (#636).
         if crate::platform::radios::available() {
             caps.push(cap::PC_RADIOS.into());
@@ -377,6 +390,8 @@ pub fn compute_capabilities(node: Option<&Node>) -> Vec<String> {
     #[cfg(any(windows, target_os = "linux"))]
     // A phone viewing only the webcam doesn't make the screen on offer.
     let mut pc_mirror_enabled = crate::pc_mirror::is_active() && !crate::pc_mirror::is_camera_active();
+    #[cfg(windows)]
+    let mut answers_prompts = false;
     let mut remote_input_enabled = false;
     if let Some(node) = node
         && let Ok(devices) = node.paired_devices()
@@ -390,6 +405,10 @@ pub fn compute_capabilities(node: Option<&Node>) -> Vec<String> {
                     }
                     if on && name == "remote_input" {
                         remote_input_enabled = true;
+                        #[cfg(windows)]
+                        if crate::platform::secure_desktop_service::may_answer(&d.id) {
+                            answers_prompts = true;
+                        }
                     }
                 }
             }
@@ -415,6 +434,12 @@ pub fn compute_capabilities(node: Option<&Node>) -> Vec<String> {
     if crate::platform::vcam::is_registered() {
         caps.push(cap::ADDON_VCAM.into());
     }
+    // Administrator prompts on a phone: only while one was let in with the
+    // code and may control this PC.
+    #[cfg(windows)]
+    if answers_prompts {
+        caps.push(cap::INPUT_SECURE_DESKTOP.into());
+    }
     // Unlock with phone: only once the credential provider is in place.
     #[cfg(windows)]
     if crate::platform::unlock::is_registered() {
@@ -422,9 +447,18 @@ pub fn compute_capabilities(node: Option<&Node>) -> Vec<String> {
         caps.push(cap::UNLOCK_PC_FROM_PHONE.into());
         crate::platform::unlock::serve();
     }
+    // Not in any release until it's proven on real iPhones: only a debug build has it, and
+    // only for who asks for it by name.
+    #[cfg(debug_assertions)]
+    if std::env::var_os("NECTARLINK_SEND_HELPER").is_some_and(|on| on == "1") {
+        caps.push(cap::SEND_HELPER.into());
+    }
     #[cfg(target_os = "linux")]
     if crate::platform::phone_unlock::available() {
         caps.push(cap::UNLOCK_LINUX_PC.into());
+        if crate::platform::phone_unlock::lock_screen_waits() {
+            caps.push(cap::UNLOCK_LINUX_FROM_PHONE.into());
+        }
     }
     caps
 }
@@ -564,8 +598,11 @@ fn push_switch_capabilities(
 /// Recomputes and broadcasts this PC's advertised capabilities when feature toggles
 /// (`pc_mirror`, `remote_input`) or active sessions change.
 pub fn refresh_capabilities() {
+    /// One after another, so what was worked out last is also what's announced last.
+    static ORDER: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
     let Some(node) = node() else { return };
     spawn(async move {
+        let _order = ORDER.lock().await;
         let caps = compute_capabilities(Some(&node));
         node.update_power(nectarlink_core::PowerLevel::Basic, caps).await;
     });
@@ -711,6 +748,10 @@ pub fn keep_key_in_keyring(on: bool) {
                     (true, Problem::Locked) => {
                         tr!("Keyring", "Your keyring is still locked, so nothing changed.")
                     }
+                    (true, Problem::NoStore) => tr!(
+                        "Keyring",
+                        "You have no wallet or keyring yet. Make one in KWalletManager or Passwords and Keys, then turn this on again."
+                    ),
                     (true, _) => tr!("Keyring", "Your keyring didn't keep the key, so nothing changed."),
                     (false, _) => tr!("Keyring", "This couldn't be turned off. Try again."),
                 });
@@ -780,7 +821,7 @@ async fn choose_key_store(data_dir: &Path) {
             Problem::Locked => {
                 tr!("Keyring", "Unlock your keyring to go on. This PC's NectarLink key is in it.")
             }
-            Problem::Missing => tr!(
+            Problem::Missing | Problem::NoStore => tr!(
                 "Keyring",
                 "Your keyring doesn't have this PC's NectarLink key. If you use another keyring app too, open it and try again."
             ),
@@ -882,9 +923,11 @@ async fn run(data_dir: PathBuf, platform: Arc<dyn Platform>) {
         // The core can start before the settings are applied: its name is read here.
         crate::settings::set_own_name(settings.own_name.clone());
         crate::settings::set_received_folder(settings.received_folder.clone());
+        crate::settings::set_phones_folder(settings.phones_folder.clone());
         use_received_folder();
         let mut config = NodeConfig::new(&data_dir, this_device(), crate::version::CURRENT);
         config.account = this_account(&data_dir);
+        config.computer = crate::platform::computer_id();
         config.key_protector = Some(protector.clone());
         config.downloads_dir = Some(downloads_dir());
         config.adb_server = adb_enabled().then(nectarlink_core::configured_adb_server);
@@ -900,7 +943,12 @@ async fn run(data_dir: PathBuf, platform: Arc<dyn Platform>) {
         config
     };
     let (dir, store) = (data_dir.clone(), protector.clone());
-    let _ = tokio::task::spawn_blocking(move || crate::notification_store::open(&dir, store)).await;
+    let _ = tokio::task::spawn_blocking(move || {
+        crate::notification_store::open(&dir, store.clone());
+        crate::conversation_marks::open(&dir, store, start_empty.chats);
+    })
+    .await;
+    let _ = tokio::task::spawn_blocking(crate::photo_backup::read_files).await;
     let first = config();
     let initial_caps = first.capabilities.clone();
     #[cfg(windows)]
@@ -915,6 +963,7 @@ async fn run(data_dir: PathBuf, platform: Arc<dyn Platform>) {
             s.status = Some(CoreStatus::KeyLocked(why));
             Changes::STATUS
         });
+        crate::updater::core_cant_start();
         KEY_WAKE.notified().await;
         host.hub.update(|s| {
             s.status = Some(CoreStatus::Starting);
@@ -926,16 +975,25 @@ async fn run(data_dir: PathBuf, platform: Arc<dyn Platform>) {
         Ok(node) => node,
         Err(e) => {
             tracing::error!(error = %e, "core failed to start");
+            // Another account on this PC went back to this version, and here there's no copy to go
+            // back to. The updater goes on, so the next version brings the devices back.
+            let newer = matches!(nectarlink_core::data_fit(&data_dir), Ok(nectarlink_core::DataFit::No));
+            let why = if newer { crate::stored_data::tell_its_newer() } else { e.to_string() };
             host.hub.update(|s| {
-                s.status = Some(CoreStatus::Failed(e.to_string()));
+                s.status = Some(CoreStatus::Failed(why));
                 Changes::STATUS
             });
+            crate::updater::core_cant_start();
             host.started.notify_waiters();
             return;
         }
     };
     let dir = data_dir.clone();
-    host.runtime.spawn_blocking(move || crate::notification_store::key_store_opens(&dir));
+    host.runtime.spawn_blocking(move || {
+        crate::notification_store::key_store_opens(&dir);
+        crate::conversation_marks::key_store_opens();
+        crate::agents::key_store_opens();
+    });
     crate::stored_data::tell_about_database(node.clone());
     if node.take_start_empty_failed() || crate::notification_store::history_left() {
         crate::stored_data::tell_about_start_empty();
@@ -1118,6 +1176,7 @@ async fn run(data_dir: PathBuf, platform: Arc<dyn Platform>) {
     if let Some(node) = host.node.get() {
         crate::replaced::move_kept(node);
     }
+    keep_apps_of_paired(host);
     // What the UI was given, so after a lag it gets only what it missed.
     let mut given = nectarlink_core::Resync::new();
     // What the app last saw of each device's link (see `dispatch`).
@@ -1157,6 +1216,8 @@ async fn run(data_dir: PathBuf, platform: Arc<dyn Platform>) {
                     changes |= s.set_send_queue(send_queue);
                     changes
                 });
+                // One of them may have been unpaired.
+                keep_apps_of_paired(host);
                 for event in links_missed {
                     dispatch(host, &mut links, &event, true);
                 }
@@ -1169,6 +1230,15 @@ async fn run(data_dir: PathBuf, platform: Arc<dyn Platform>) {
             }
             Err(RecvError::Closed) => return,
         }
+    }
+}
+
+/// Apps of devices that aren't paired any more leave the notification settings. Not when the
+/// devices can't be read, which looks like there are none.
+fn keep_apps_of_paired(host: &CoreHost) {
+    if let Some(Ok(devices)) = host.node.get().map(|node| node.paired_devices()) {
+        let paired: Vec<_> = devices.iter().map(|d| d.id).collect();
+        host.hub.update(|s| s.keep_apps_of(&paired));
     }
 }
 
@@ -1203,6 +1273,9 @@ const FOLLOWERS: &[Follower] = &[
     ("send_to", crate::send_to::on_event),
     ("battery", crate::battery::on_event),
     ("disconnect_alerts", crate::disconnect_alerts::on_event),
+    ("sleepers", crate::sleepers::on_event),
+    ("iphone_bridge", crate::iphone_bridge::on_event),
+    ("doorbell", crate::doorbell::on_event),
     ("update_relay", crate::update_relay::on_event),
     ("storage", crate::storage::on_event),
     ("pc_storage", crate::pc_storage::on_event),
@@ -1278,7 +1351,9 @@ fn dispatch(host: &CoreHost, links: &mut LinkTracker, event: &nectarlink_core::N
     };
     if matches!(
         event,
-        nectarlink_core::NodeEvent::QueueChanged | nectarlink_core::NodeEvent::QueueDroppedOnUnpair { .. }
+        nectarlink_core::NodeEvent::QueueChanged
+            | nectarlink_core::NodeEvent::QueueDropped { .. }
+            | nectarlink_core::NodeEvent::QueueDroppedOnUnpair { .. }
     ) && let Some(node) = self::node()
     {
         let items = node.send_queue(None).unwrap_or_default();
@@ -1517,6 +1592,7 @@ fn this_device() -> DeviceInfo {
         accent: None,
         screen: None,
         install_id: crate::platform::machine_guid().as_deref().and_then(nectarlink_core::install_id_from),
+        app: None,
     }
 }
 
@@ -1903,10 +1979,11 @@ mod capability_tests {
     use super::*;
 
     /// Advertised first, in this order, on every OS.
-    const EVERY_OS: [&str; 20] = [
+    const EVERY_OS: [&str; 23] = [
         "pc.power",
         "clip.write",
         "photos.show",
+        "photos.backup",
         "camera.continuity",
         "call.show",
         "call.silenced",
@@ -1917,6 +1994,8 @@ mod capability_tests {
         "wifi.join",
         "toggles.show",
         "mirror.view",
+        "mirror.view.ask",
+        "mirror.run",
         "mirror.app_profiles",
         "mirror.listen",
         "mirror.audio.opus",
@@ -1934,6 +2013,11 @@ mod capability_tests {
         if crate::platform::shell::can_screen_off() {
             caps.push("pc.power.screen-off");
         }
+        #[cfg(not(target_os = "macos"))]
+        caps.push("bridge.ios");
+        #[cfg(target_os = "linux")]
+        caps.push("bridge.ios.calls");
+        caps.push("doorbell");
         #[cfg(any(windows, target_os = "macos"))]
         caps.push("call.audio.app");
         #[cfg(target_os = "macos")]
@@ -1955,6 +2039,7 @@ mod capability_tests {
                 "deck.actions",
                 "pc.audio",
                 "pc.audio.outputs",
+                "pc.brightness",
             ]);
             if crate::platform::radios::available() {
                 caps.push("pc.radios");
@@ -2023,6 +2108,9 @@ mod capability_tests {
         #[cfg(target_os = "linux")]
         if crate::platform::phone_unlock::available() {
             caps.push("unlock.linux.pc");
+            if crate::platform::phone_unlock::lock_screen_waits() {
+                caps.push("unlock.linux.from-phone");
+            }
         }
         caps.into_iter().map(str::to_owned).collect()
     }
@@ -2085,6 +2173,8 @@ mod capability_tests {
             (nectarlink_core::INPUT_HOLD, "input.hold"),
             (nectarlink_core::INPUT_MAGNIFIER, "input.magnifier"),
             (nectarlink_core::MIRROR_PEN, "mirror.pen"),
+            // Windows, once a phone was let in with the code.
+            (nectarlink_core::INPUT_SECURE_DESKTOP, "input.secure_desktop"),
         ];
         for (id, pinned) in ids {
             assert_eq!(id, pinned);

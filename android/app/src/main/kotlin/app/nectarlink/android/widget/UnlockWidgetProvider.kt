@@ -4,6 +4,7 @@ package app.nectarlink.android.widget
 
 import android.content.Context
 import android.os.Bundle
+import android.view.View
 import android.widget.RemoteViews
 import app.nectarlink.android.R
 import app.nectarlink.android.core.CoreState
@@ -15,8 +16,18 @@ import app.nectarlink.android.core.CoreState
  */
 class UnlockWidgetProvider : BloomWidget() {
 
-    override fun render(context: Context, id: Int, options: Bundle, state: CoreState?): RemoteViews {
+    override fun render(context: Context, id: Int, options: Bundle, state: CoreState?, config: WidgetConfig): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_unlock)
+        val paint = WidgetPaint.of(context, config.look, state?.activeMediaColor)
+        paint.card(views)
+        paint.picture(views, R.id.unlock_fill, WidgetPalette::primaryContainer)
+        paint.picture(views, R.id.unlock_icon, WidgetPalette::onPrimaryContainer)
+        paint.text(views, R.id.unlock_label, WidgetPalette::onPrimaryContainer)
+        // Large text on a small tile: the lock alone, rather than half a word. It still says what it is.
+        val text = Widgets.fontScale(context)
+        val height = Widgets.heightDp(options)
+        val named = text <= 1f || height <= 0 || height >= LABEL_ABOVE_DP + LABEL_SP * text
+        views.setViewVisibility(R.id.unlock_label, if (named) View.VISIBLE else View.GONE)
         val pcs = Widgets.pcs(state)
         val label = context.getString(R.string.action_unlock_pc)
         when (val target = UnlockWidget.target(pcs, Widgets.pickedPc(context, id))) {
@@ -27,10 +38,13 @@ class UnlockWidgetProvider : BloomWidget() {
                 views.setContentDescription(R.id.unlock_tile, "$label. ${context.getString(R.string.widget_pc_tap_to_pair)}")
             }
             UnlockTarget.Choose -> {
-                views.setTextViewText(R.id.unlock_label, label)
+                val choose = context.getString(R.string.widget_choose_pc)
+                val gone = Widgets.pcIsGone(context, id, state)
+                views.setTextViewText(R.id.unlock_label, if (gone) choose else label)
                 views.fade(R.id.unlock_tile, 1f)
                 views.setOnClickPendingIntent(R.id.unlock_tile, Widgets.pcPicker(context, id, thenUnlock = true))
-                views.setContentDescription(R.id.unlock_tile, "$label. ${context.getString(R.string.widget_choose_pc)}")
+                val why = if (gone) context.getString(R.string.widget_pc_gone) else label
+                views.setContentDescription(R.id.unlock_tile, "$why. $choose")
             }
             is UnlockTarget.Pc -> {
                 val pc = target.pc
@@ -48,5 +62,9 @@ class UnlockWidgetProvider : BloomWidget() {
 
     private companion object {
         const val DIM = 0.38f
+
+        /** The tile's edges, the lock and the gap under it, and the label's line. */
+        const val LABEL_ABOVE_DP = 48
+        const val LABEL_SP = 15
     }
 }

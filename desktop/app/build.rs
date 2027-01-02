@@ -33,12 +33,15 @@ const QML: &[&str] = &[
     "qml/MirrorWindow.qml",
     "qml/PcScreenWindow.qml",
     "qml/ShelfWindow.qml",
+    "qml/components/AdbConnectPanel.qml",
+    "qml/components/AdbListSheet.qml",
     "qml/components/AgentConfirmSheet.qml",
     "qml/components/AgentLimits.qml",
     "qml/components/AgentRequestLine.qml",
     "qml/components/AgentWords.qml",
     "qml/components/AskSheet.qml",
     "qml/components/AgentsSection.qml",
+    "qml/components/AppGroupSheet.qml",
     "qml/components/AppIcon.qml",
     "qml/components/AppsSheet.qml",
     "qml/components/AutomationRuleEditor.qml",
@@ -73,15 +76,19 @@ const QML: &[&str] = &[
     "qml/components/DeckBadge.qml",
     "qml/components/Divider.qml",
     "qml/components/GlassRim.qml",
+    "qml/components/GoBackSheet.qml",
     "qml/components/HdcControl.qml",
     "qml/components/PageColumn.qml",
     "qml/components/HeldValue.qml",
     "qml/components/HotkeyField.qml",
     "qml/components/ShortcutRow.qml",
+    "qml/components/AdbShortcutRows.qml",
     "qml/components/PageHost.qml",
     "qml/components/QuietCollect.qml",
     "qml/components/DoctorSheet.qml",
     "qml/components/WebShareSheet.qml",
+    "qml/components/DoorbellPairingSheet.qml",
+    "qml/components/IphoneBluetoothSheet.qml",
     "qml/components/ShareToSheet.qml",
     "qml/components/WhatsNewPanel.qml",
     "qml/components/PairingNotice.qml",
@@ -131,6 +138,9 @@ const QML: &[&str] = &[
     "qml/components/NowPlaying.qml",
     "qml/components/NowPlayingSelection.qml",
     "qml/components/OpenLinkSheet.qml",
+    "qml/components/OwnPopupAppsSheet.qml",
+    "qml/components/OwnPopupCard.qml",
+    "qml/components/OwnPopupsWindow.qml",
     "qml/components/PhoneFilesPane.qml",
     "qml/components/PhoneFolderBrowser.qml",
     "qml/components/PhoneFront.qml",
@@ -167,6 +177,7 @@ const QML: &[&str] = &[
     "qml/components/RailPlace.qml",
     "qml/components/RailTip.qml",
     "qml/components/RoundedImage.qml",
+    "qml/components/SeenFrames.qml",
     "qml/components/Segmented.qml",
     "qml/components/ScrollRail.qml",
     "qml/components/Selection.qml",
@@ -222,6 +233,7 @@ const QML: &[&str] = &[
     "qml/components/SettingsSection.qml",
     "qml/components/SettingsBody.qml",
     "qml/components/OnDemand.qml",
+    "qml/components/SecureDesktopControlRow.qml",
     "qml/components/StatusChip.qml",
     "qml/components/UnlockExtra.qml",
     "qml/components/DeckEditorSheet.qml",
@@ -264,6 +276,8 @@ const QML: &[&str] = &[
     "qml/components/WalkthroughWelcomeStep.qml",
     "qml/components/IslandCompactView.qml",
     "qml/components/IslandExpandedView.qml",
+    "qml/components/IslandStatusDetails.qml",
+    "qml/components/IslandStatusMark.qml",
     "qml/components/MessagesAttachMenu.qml",
     "qml/components/MessagesBubble.qml",
     "qml/components/MessagesKeptRow.qml",
@@ -271,6 +285,8 @@ const QML: &[&str] = &[
     "qml/components/MessagesComposer.qml",
     "qml/components/MessagesContactSuggestions.qml",
     "qml/components/MessagesDeleteSheet.qml",
+    "qml/components/MessagesFound.qml",
+    "qml/components/MessagesFoundRow.qml",
     "qml/components/MessagesImagePreviewSheet.qml",
     "qml/components/MessagesThreadRow.qml",
     "qml/components/MirrorHintBanner.qml",
@@ -368,6 +384,7 @@ const QML: &[&str] = &[
     "qml/setup/SadBee.qml",
     "qml/setup/SetupButton.qml",
     "qml/setup/SetupWindow.qml",
+    "qml/setup/WhoChoices.qml",
 ];
 
 /// QML singletons.
@@ -376,6 +393,7 @@ const QML_SINGLETONS: &[&str] = &[
     "qml/Theme.qml",
     "qml/Format.qml",
     "qml/Icons.qml",
+    "qml/Iphone.qml",
     "qml/StrokeIcons.qml",
     "qml/Links.qml",
     "qml/NotificationList.qml",
@@ -927,6 +945,7 @@ fn main() {
             "cpp/quit_watch.cpp",
             "cpp/closing_click.cpp",
             "cpp/drawing.cpp",
+            "cpp/trial.cpp",
             "cpp/input_region.h",
             "cpp/input_region.cpp",
             "cpp/native_window.h",
@@ -956,12 +975,14 @@ fn main() {
             "src/bridge/devices.rs",
             "src/bridge/folder_sync.rs",
             "src/bridge/history.rs",
+            "src/bridge/iphone_bluetooth.rs",
             "src/bridge/keymap.rs",
             "src/bridge/media.rs",
             "src/bridge/messages.rs",
             "src/bridge/mirror.rs",
             "src/bridge/mirror_drag.rs",
             "src/bridge/notifications.rs",
+            "src/bridge/own_popups.rs",
             "src/bridge/palette_results.rs",
             "src/bridge/pairing.rs",
             "src/bridge/phone_files.rs",
@@ -1032,6 +1053,7 @@ fn main() {
         build_macos_status_item();
         build_macos_notify();
         build_macos_beacon();
+        build_macos_doorbell();
         build_macos_sysext();
         build_macos_vcam();
         build_macos_video_player();
@@ -1074,6 +1096,7 @@ fn main() {
     println!("cargo:rerun-if-changed=cpp/quit_watch.cpp");
     println!("cargo:rerun-if-changed=cpp/closing_click.cpp");
     println!("cargo:rerun-if-changed=cpp/drawing.cpp");
+    println!("cargo:rerun-if-changed=cpp/trial.cpp");
     println!("cargo:rerun-if-changed=cpp/frame_stats.h");
     println!("cargo:rerun-if-changed=cpp/input_region.h");
     println!("cargo:rerun-if-changed=cpp/input_region.cpp");
@@ -1179,6 +1202,15 @@ fn build_macos_beacon() {
         .flag("-fobjc-arc")
         .flag("-std=c++17")
         .compile("nectarlink_mac_beacon");
+}
+
+fn build_macos_doorbell() {
+    println!("cargo::rerun-if-changed=cpp/mac_doorbell.mm");
+    cc::Build::new()
+        .file("cpp/mac_doorbell.mm")
+        .flag("-fobjc-arc")
+        .flag("-std=c++17")
+        .compile("nectarlink_mac_doorbell");
 }
 
 fn build_macos_sysext() {

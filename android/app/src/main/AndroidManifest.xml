@@ -34,6 +34,9 @@
     <uses-permission
         android:name="android.permission.WRITE_SECURE_SETTINGS"
         tools:ignore="ProtectedPermissions" />
+    <!-- Elevated through Shevery (#1865), a Shizuku under names of its own: it answers the
+         apps that ask for this one. Shizuku's own comes with its library. -->
+    <uses-permission android:name="com.hamondev.shevery.permission.PRIVILEGED_API" />
     <!-- Pause for banking apps: which app is in front (usage access, granted
          by Elevated or in Settings › Usage access). -->
     <uses-permission
@@ -61,6 +64,9 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Unlock a PC with this phone: the fingerprint prompt (ADR 0009). Granted at install. -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <!-- Answering a PC's administrator prompt with a finger and never a face (unlock/FingerCheck.kt).
+         Granted at install. -->
+    <uses-permission android:name="android.permission.USE_FINGERPRINT" />
     <!-- Asking to run unrestricted in the background: phones such as Samsung's
          otherwise freeze the app, and PCs can't reach it. -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
@@ -344,6 +350,11 @@
             </intent-filter>
         </receiver>
 
+        <!-- Looks now and then whether the connection still runs. -->
+        <receiver
+            android:name=".service.ComeBackReceiver"
+            android:exported="false" />
+
         <!-- The PC media notification's buttons (Android 12 and earlier). -->
         <receiver
             android:name=".media.PcMedia$CommandReceiver"
@@ -351,7 +362,7 @@
 
         <!-- Shizuku hands NectarLink its Binder through this (Elevated through
              Shizuku, #110). Only callers that may act across users (Shizuku,
-             the system) can reach it. -->
+             the system) can reach it. Shevery (#1865) uses it too. -->
         <provider
             android:name="rikka.shizuku.ShizukuProvider"
             android:authorities="${applicationId}.shizuku"
@@ -769,6 +780,17 @@
             android:exported="false"
             android:taskAffinity=""
             android:theme="@style/Theme.Nectarlink.Overlay" />
+        <!-- A widget's colors, actions and PC. Exported: some launchers open it themselves. It only
+             opens for one of NectarLink's own widgets, and only the user's taps change anything. -->
+        <activity
+            android:name=".widget.WidgetSetupActivity"
+            android:exported="true"
+            android:label="@string/widget_settings_title"
+            android:theme="@style/Theme.Nectarlink">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
         <receiver
             android:name=".widget.PcWidgetProvider$ActionReceiver"
             android:exported="false" />

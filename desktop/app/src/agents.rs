@@ -20,9 +20,9 @@ use nectarlink_actions::{
     Store, Switches,
     deck::{DeckTile, TileEffects},
     host::BoxFuture,
-    store::label_ok,
+    store::{IslandProgram, label_ok},
 };
-use nectarlink_core::{DeviceId, MediaPlayer, NodeEvent, Notification, PowerAction};
+use nectarlink_core::{DataKey, DeviceId, KeyProtector, MediaPlayer, NodeEvent, Notification, PowerAction};
 use serde_json::{Value, json};
 use tokio::{
     net::TcpListener,
@@ -114,6 +114,46 @@ const PREVIEWS_WAIT: Duration = Duration::from_secs(10);
 
 static AGENTS: OnceLock<Option<Agents>> = OnceLock::new();
 
+/// In the data folder: the key the activity's arguments are sealed with, itself sealed by
+/// the platform's key store.
+pub const ACTIVITY_KEY_FILE: &str = "agents/activity.key";
+
+fn activity_key() -> Option<Arc<DataKey>> {
+    static KEY: OnceLock<Arc<DataKey>> = OnceLock::new();
+    if let Some(key) = KEY.get() {
+        return Some(key.clone());
+    }
+    let store = core_host::key_protector()?;
+    let data_dir = &core_host::try_host()?.data_dir;
+    Some(KEY.get_or_init(|| Arc::new(DataKey::new(data_dir, ACTIVITY_KEY_FILE, store))).clone())
+}
+
+fn activity_seal() -> Option<Arc<dyn KeyProtector>> {
+    let key: Arc<dyn KeyProtector> = activity_key()?;
+    Some(key)
+}
+
+/// Whether there's a database: without agents and tools there's none, and none is made
+/// just to look.
+fn has_database() -> bool {
+    agents_dir(&core_host::host().data_dir).join("agents.db").exists()
+}
+
+/// The key store opened this PC's own key: an activity key it still can't open is set
+/// aside, and arguments an earlier version kept in plain text are sealed.
+pub fn key_store_opens() {
+    if let Some(Err(e)) = activity_key().map(|key| key.set_aside_unreadable()) {
+        tracing::warn!(error = %e, "can't read the agents' activity key yet");
+        return;
+    }
+    if has_database()
+        && let Some(a) = agents()
+        && let Err(e) = a.gateway.store().seal_old()
+    {
+        tracing::warn!(error = %e, "can't seal the agents' activity yet");
+    }
+}
+
 fn agents() -> Option<&'static Agents> {
     AGENTS
         .get_or_init(|| {
@@ -122,7 +162,7 @@ fn agents() -> Option<&'static Agents> {
                 tracing::warn!(error = %e, "can't make the agents folder");
             }
             let store = match Store::open(&dir.join("agents.db")) {
-                Ok(s) => Arc::new(s),
+                Ok(s) => Arc::new(s.sealed_with(activity_seal)),
                 Err(e) => {
                     tracing::warn!(error = %e, "agent access unavailable");
                     return None;
@@ -144,6 +184,22 @@ fn agents() -> Option<&'static Agents> {
 /// when Settings shows them.
 fn running() -> Option<&'static Agents> {
     AGENTS.get().and_then(Option::as_ref)
+}
+
+/// The gateway, for what tools do over the local automation API (`local_api/leave.rs`).
+#[cfg(not(test))]
+pub fn gateway() -> Option<Arc<Gateway>> {
+    let gateway = &agents()?.gateway;
+    gateway.set_node(core_host::node().map(Arc::new));
+    Some(gateway.clone())
+}
+
+/// The local automation API was turned off.
+#[cfg(not(test))]
+pub fn api_off() {
+    if let Some(a) = running() {
+        a.gateway.api_off();
+    }
 }
 
 /// Keeps what agents may follow with `events.wait`, while agent access is on.
@@ -241,8 +297,7 @@ fn apply(settings: &Settings) {
     if !settings.agent_access_enabled {
         *server = None;
         write_server_file(&dir, &Gate::Off);
-        drop(server);
-        close_all(a);
+        // Their questions went with the switch above.
         return;
     }
     if server.is_some() {
@@ -528,6 +583,10 @@ impl std::fmt::Debug for Pending {
 }
 
 impl ActionHost for DesktopHost {
+    fn api_on(&self) -> bool {
+        crate::local_api::is_on()
+    }
+
     fn agent_called(&self) {
         // Settings > AI agents shows "last used", "Connected" and Activity.
         core_host::host().hub.changed(Changes::AGENTS);
@@ -537,7 +596,7 @@ impl ActionHost for DesktopHost {
         crate::bridge::app::show_message(crate::i18n::tr!(
             "Agents",
             "Allowed. It happens if %1 asks again soon.",
-            client
+            shown_name(client)
         ));
     }
 
@@ -546,7 +605,8 @@ impl ActionHost for DesktopHost {
         core_host::host().hub.changed(Changes::AGENTS);
     }
 
-    fn confirm(&self, request: ConfirmRequest, expires_s: u64) -> BoxFuture<Decision> {
+    fn confirm(&self, mut request: ConfirmRequest, expires_s: u64) -> BoxFuture<Decision> {
+        request.client = shown_name(&request.client);
         let (tx, rx) = oneshot::channel();
         let id = request.id.clone();
         let title = request.title.clone();
@@ -730,6 +790,16 @@ impl ActionHost for DesktopHost {
     }
 }
 
+/// An agent's name as the user gave it; the local automation API goes by the name it has in
+/// Settings.
+pub fn shown_name(name: &str) -> String {
+    if name == nectarlink_actions::store::API_NAME {
+        crate::i18n::tr!("SettingsPage", "Local automation API")
+    } else {
+        name.to_owned()
+    }
+}
+
 /// The toast group of agent confirmations. A device ID is 52 characters, so
 /// it can't be one.
 pub const TOAST_GROUP: &str = "agents";
@@ -824,8 +894,8 @@ pub fn answer(id: &str, decision: Decision) {
     core_host::host().hub.changed(Changes::AGENTS);
 }
 
-/// Closes every waiting request when agent access goes off or the app quits.
-/// Nobody said no, so they end as unanswered: a denial would tell the agent
+/// Closes every waiting request when the app quits. Nobody said no, so they
+/// end as unanswered: a denial would tell the agent
 /// the user refused, and three of them pause it.
 fn close_all(a: &Agents) {
     end_unanswered(&a.pending, |_| true);
@@ -847,7 +917,7 @@ fn end_unanswered(pending: &Mutex<Vec<Pending>>, which: impl Fn(&Pending) -> boo
 /// Lets agents kept to the device `old` use `new`, the same one paired again.
 /// Without agents there's no database, and none is made for this.
 pub fn move_device(old: DeviceId, new: DeviceId) -> bool {
-    if !agents_dir(&core_host::host().data_dir).join("agents.db").exists() {
+    if !has_database() {
         return false;
     }
     let Some(a) = agents() else { return false };
@@ -908,10 +978,40 @@ pub fn remove_client(id: &str) {
 /// Changes a client's settings with `f`.
 pub fn update_client(id: &str, f: impl FnOnce(&mut Client)) {
     let Some(a) = agents() else { return };
-    if let Err(e) = a.gateway.store().change_client(id, f) {
-        tracing::warn!(error = %e, "can't save an agent's settings");
+    match a.gateway.store().change_client(id, f) {
+        // Paused, its tools show nothing either.
+        Ok(Some(client)) if client.is_api() && client.paused => crate::island_status::clear(),
+        Ok(_) => {}
+        Err(e) => tracing::warn!(error = %e, "can't save an agent's settings"),
     }
     a.gateway.client_changed(id);
+    core_host::host().hub.changed(Changes::AGENTS);
+}
+
+/// The programs the user was asked about for Nectar Island.
+pub fn island_programs() -> Vec<IslandProgram> {
+    agents().and_then(|a| a.gateway.store().island_programs().ok()).unwrap_or_default()
+}
+
+/// Turns `program` on or off in Nectar Island. Off, what it shows goes at once.
+pub fn allow_island_program(program: &str, allowed: bool) {
+    let Some(a) = agents() else { return };
+    if let Err(e) = a.gateway.store().set_island_program(program, allowed) {
+        tracing::warn!(error = %e, "can't save a program in Nectar Island");
+    }
+    if !allowed {
+        crate::island_status::take_away(program);
+    }
+    core_host::host().hub.changed(Changes::AGENTS);
+}
+
+/// Forgets `program`: it's asked about when it comes again.
+pub fn remove_island_program(program: &str) {
+    let Some(a) = agents() else { return };
+    if let Err(e) = a.gateway.store().remove_island_program(program) {
+        tracing::warn!(error = %e, "can't remove a program in Nectar Island");
+    }
+    crate::island_status::take_away(program);
     core_host::host().hub.changed(Changes::AGENTS);
 }
 
@@ -963,8 +1063,19 @@ pub fn activity(client: Option<&str>, limit: usize) -> Vec<nectarlink_actions::A
 }
 
 pub fn clear_activity() {
-    if let Some(a) = agents() {
-        let _ = a.gateway.store().clear_activity();
+    if has_database()
+        && let Some(a) = agents()
+    {
+        match a.gateway.store().clear_activity() {
+            Ok(()) => {
+                // Nothing is sealed with it any more, so an unreadable one can go.
+                if let Some(key) = activity_key() {
+                    key.replace_unreadable();
+                }
+                crate::notification_store::remove_aside(&core_host::host().data_dir, ACTIVITY_KEY_FILE);
+            }
+            Err(e) => tracing::warn!(error = %e, "can't clear the agents' activity"),
+        }
     }
     core_host::host().hub.changed(Changes::AGENTS);
 }
@@ -1083,6 +1194,7 @@ fn tile_details(tile: &DeckTile) -> Vec<(String, String)> {
             Does::RunsCommand => crate::i18n::tr!("Agents", "Runs a command"),
             Does::RunsSteps => crate::i18n::tr!("Agents", "Runs steps that include a command"),
             Does::TypesText => crate::i18n::tr!("Agents", "Types text"),
+            Does::OpensPhoneApps => crate::i18n::tr!("Agents", "Opens apps from the phone"),
             Does::Opens(what) => crate::i18n::tr!("Agents", "Opens %1", what),
             Does::Presses(keys) => crate::i18n::tr!("Agents", "Presses %1", keys),
         };
@@ -1219,6 +1331,7 @@ mod tests {
             silent: false,
             ongoing: false,
             sounded: false,
+            lock_screen: Default::default(),
             icon: None,
             image: None,
             live: None,
@@ -1261,6 +1374,7 @@ mod tests {
             silent: false,
             ongoing: false,
             sounded: false,
+            lock_screen: Default::default(),
             icon: None,
             image: None,
             live: None,

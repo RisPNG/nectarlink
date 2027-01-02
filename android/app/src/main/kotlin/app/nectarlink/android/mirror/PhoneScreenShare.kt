@@ -21,6 +21,7 @@ import androidx.core.app.NotificationManagerCompat
 import app.nectarlink.android.BuildConfig
 import app.nectarlink.android.NectarlinkApplication
 import app.nectarlink.android.R
+import app.nectarlink.android.notifications.ownGroup
 import app.nectarlink.core.PhoneScreenAsk
 import app.nectarlink.core.PhoneScreenLook
 import app.nectarlink.core.PhoneScreenQuestion
@@ -28,6 +29,7 @@ import app.nectarlink.core.PhoneScreenStop
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.updateAndGet
 
 /**
  * This phone's screen on another phone or tablet (#1775, docs/protocol/mirror.md §10), as the
@@ -71,9 +73,9 @@ object PhoneScreenShare {
         val bitrate: Int,
     )
 
-    /** At most one of the two: the question that waits, or what's shared [since] then. */
+    /** At most one of the two: the question that waits, or what's shared [since] then, [sent] once its picture can go out. */
     @androidx.compose.runtime.Immutable
-    data class State(val question: Question? = null, val shown: Question? = null, val since: Long = 0)
+    data class State(val question: Question? = null, val shown: Question? = null, val since: Long = 0, val sent: Boolean = false)
 
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state.asStateFlow()
@@ -159,7 +161,7 @@ object PhoneScreenShare {
         PhoneScreenService.stop(ask)
         now.shown?.let {
             ViewerTouches.viewEnds()
-            tellAfter(context, it, ViewerTouches.used, now.since, clock())
+            if (now.sent) tellAfter(context, it, ViewerTouches.used, now.since, clock())
             synchronized(kept) { prefs(context).edit().clear().apply() }
         }
     }
@@ -174,8 +176,13 @@ object PhoneScreenShare {
     internal fun started(context: Context, question: Question) {
         _state.value = State(shown = question, since = clock())
         ViewerTouches.viewStarts(context)
-        keep(context, now = true)
         dismissQuestion(context)
+    }
+
+    /** The stream for the view [ask] is open: from here on the other device may have seen the screen. */
+    internal fun sending(context: Context, ask: Long) {
+        val now = _state.updateAndGet { if (it.shown?.ask == ask) it.copy(sent = true) else it }
+        if (now.sent) keep(context, now = true)
     }
 
     /** Says that [seen] saw this screen, or [used] it, from [since] to [until], for whoever has the phone afterwards. */
@@ -200,7 +207,7 @@ object PhoneScreenShare {
      */
     private fun keep(context: Context, now: Boolean = false) = synchronized(kept) {
         val state = _state.value
-        val shown = state.shown ?: return@synchronized
+        val shown = state.shown?.takeIf { state.sent } ?: return@synchronized
         val at = clock()
         val used = ViewerTouches.used
         if (!now && used == kept.used && at - kept.at in 0 until KEEP_EVERY_MS) return@synchronized
@@ -353,6 +360,7 @@ object PhoneScreenShare {
                     .setAuthenticationRequired(true).build(),
             )
             .addAction(0, context.getString(R.string.action_not_now), broadcast(context, ACTION_NOT_NOW, question.ask))
+            .setGroup(ownGroup(ASK_TAG))
             .build()
     }
 

@@ -183,6 +183,7 @@ pub struct ReportRust {
 
 impl cxx_qt::Initialize for qobject::Report {
     fn initialize(self: Pin<&mut Self>) {
+        let _step = crate::open_steps::step("Report");
         // For a notification about a report, which opens Your reports.
         *OBJECT.lock().unwrap_or_else(|e| e.into_inner()) = Some(self.qt_thread());
     }
@@ -859,6 +860,7 @@ fn build(area: Area, other: &str, text: &str, just_now: bool, parts: Parts, ask:
         let link = match device.link {
             LinkState::Online { path, .. } => format!("online ({path:?})").to_ascii_lowercase(),
             LinkState::Connecting => "connecting".into(),
+            LinkState::Offline { .. } if device.asleep => "asleep".into(),
             LinkState::Offline { .. } => "offline".into(),
         };
         let facts = DeviceFacts {
@@ -866,7 +868,7 @@ fn build(area: Area, other: &str, text: &str, just_now: bool, parts: Parts, ask:
             app_version: String::new(),
             channel: String::new(),
             install: String::new(),
-            os: format!("{} {}", device.info.os, device.info.os_ver),
+            os: format!("{} {}", system_name(device.info.kind, &device.info.os), device.info.os_ver),
             arch: String::new(),
             hardware: device.info.model.into_iter().collect(),
             extra: vec![("link".into(), link)],
@@ -874,6 +876,15 @@ fn build(area: Area, other: &str, text: &str, just_now: bool, parts: Parts, ask:
         made.devices.push(DevicePart { facts, ..DevicePart::default() });
     }
     made
+}
+
+/// A paired device's system as a report names it.
+fn system_name(kind: nectarlink_core::DeviceKind, os: &str) -> &str {
+    match os {
+        "ios" if kind == nectarlink_core::DeviceKind::Tablet => "iPadOS",
+        "ios" => "iOS",
+        other => other,
+    }
 }
 
 /// The parts paired devices sent for the report being made.
@@ -931,12 +942,16 @@ fn doctor_checks() -> Vec<(String, String)> {
 }
 
 /// What this PC says about itself in a report: [`pc_facts`], its graphics
-/// cards, and whether they draw the app. The daily count doesn't carry those.
+/// cards, whether they draw the app, and how the last update went. The daily count doesn't carry those.
 fn facts_for_a_report() -> DeviceFacts {
+    let last_update = crate::updater::last().map(|last| crate::updater::for_report(&last, now()));
     let drawing = crate::graphics::for_report(crate::graphics::drawing()).map(str::to_owned);
     DeviceFacts {
         hardware: crate::graphics::cards(),
-        extra: drawing.map(|line| ("drawing".into(), line)).into_iter().collect(),
+        extra: [("drawing", drawing), ("last_update", last_update)]
+            .into_iter()
+            .filter_map(|(name, line)| Some((name.into(), line?)))
+            .collect(),
         ..pc_facts()
     }
 }
@@ -983,7 +998,7 @@ mod tests {
 
     use super::{
         ANSWER_WITHIN, Ask, DeviceId, Instant, PeerLogEntry, SharedLog, classify_http, daily_count_allowed,
-        note_log,
+        note_log, system_name,
     };
 
     fn entry(log: SharedLog) -> PeerLogEntry {
@@ -1022,6 +1037,14 @@ mod tests {
         assert_eq!((logs.len(), &logs[0].log), (1, &SharedLog::Waiting));
         note_log(&mut logs, entry(SharedLog::Busy));
         assert_eq!(logs[0].log, SharedLog::Busy);
+    }
+
+    #[test]
+    fn a_report_names_an_iphones_system() {
+        use nectarlink_core::DeviceKind;
+        assert_eq!(system_name(DeviceKind::Phone, "ios"), "iOS");
+        assert_eq!(system_name(DeviceKind::Tablet, "ios"), "iPadOS");
+        assert_eq!(system_name(DeviceKind::Phone, "android"), "android");
     }
 
     #[test]

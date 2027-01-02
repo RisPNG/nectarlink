@@ -40,6 +40,18 @@ pub fn set_pc_screen_quality(resolution: i32, fps: i32) {
     });
 }
 
+/// Whether a virtual monitor goes off the desktop when nobody looks at it.
+#[cfg(any(windows, test))]
+pub fn extra_monitor_follows() -> bool {
+    read_runtime(|s| s.extra_monitor_follows)
+}
+
+pub fn set_extra_monitor_follows(on: bool) {
+    change_runtime(|s| s.extra_monitor_follows = on);
+    #[cfg(windows)]
+    crate::platform::extra_monitor::set_follows(on);
+}
+
 pub fn set_mirror_quality(quality: &str) {
     change_runtime(|s| quality.clone_into(&mut s.mirror_quality));
 }
@@ -173,6 +185,16 @@ pub fn set_received_folder(folder: Option<PathBuf>) {
     let folder = folder.filter(|p| !p.as_os_str().is_empty());
     change_runtime(|s| s.received_folder = folder);
     crate::core_host::wake_received_folder();
+}
+
+/// The folder the user chose for the phones' folders on Linux (`None` = `~/Nectarlink`).
+pub fn phones_folder() -> Option<PathBuf> {
+    read_runtime(|s| s.phones_folder.clone())
+}
+
+pub fn set_phones_folder(folder: Option<PathBuf>) {
+    let folder = folder.filter(|p| !p.as_os_str().is_empty());
+    change_runtime(|s| s.phones_folder = folder);
 }
 
 /// Whether files can be saved in `dir`: it's a folder that's there, and a
@@ -328,8 +350,8 @@ pub fn set_flow_follow_clipboard(on: bool) {
 
 /// "Hide the PC pointer while it's on the phone": the cursor held on the PC
 /// while its mouse is on the phone beside it (#107) isn't shown (#1329).
-/// Only Windows has the phone beside it so far.
-#[cfg_attr(not(windows), allow(dead_code))]
+/// A Mac keeps it at the edge of the display, all but out of sight.
+#[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
 pub fn hide_cursor_on_phone() -> bool {
     read_runtime(|s| s.hide_cursor_on_phone)
 }
@@ -460,6 +482,38 @@ pub fn beside_mac_keys(device: &nectarlink_core::DeviceId) -> crate::pointer_flo
     beside_options_for(&device.to_string()).mac_keys()
 }
 
+/// What this Mac's Command, Control and Option are on the PC `device`.
+#[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
+pub fn beside_pc_keys(device: &nectarlink_core::DeviceId) -> crate::pointer_flow::PcKeys {
+    beside_options_for(&device.to_string()).pc_keys()
+}
+
+/// The keys that turn that on and off, or empty.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn mouse_stays_keys() -> String {
+    read_runtime(|s| s.mouse_stays_hotkey.clone())
+}
+
+pub fn set_mouse_stays_keys(keys: &str) {
+    change_runtime(|s| keys.clone_into(&mut s.mouse_stays_hotkey));
+}
+
+/// "Keep the mouse on this PC": it goes over to no device until it's off again.
+pub fn mouse_stays_here() -> bool {
+    read_runtime(|s| s.mouse_stays_here)
+}
+
+pub fn set_mouse_stays_here(on: bool) {
+    let was = mouse_stays_here();
+    change_runtime(|s| s.mouse_stays_here = on);
+    #[cfg(any(windows, target_os = "macos"))]
+    if was != on {
+        crate::pointer_out::stay_here_changed(on);
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
+    let _ = was;
+}
+
 pub fn normalize_beside_options(
     options: std::collections::HashMap<String, BesideDeviceOptions>,
 ) -> std::collections::HashMap<String, BesideDeviceOptions> {
@@ -532,6 +586,14 @@ pub fn set_clear_photo_thumbnails_on_disconnect(on: bool) {
     crate::automations::sync_disconnect_waits();
 }
 
+/// Whether an iPhone's HEIC photos are saved as JPEG.
+pub fn iphone_photos_as_jpeg() -> bool {
+    read_runtime(|s| s.iphone_photos_as_jpeg)
+}
+
+pub fn set_iphone_photos_as_jpeg(on: bool) {
+    change_runtime(|s| s.iphone_photos_as_jpeg = on);
+}
 /// The output a phone's sound plays on, told to what's playing when it changes.
 #[cfg(any(windows, target_os = "linux"))]
 pub(crate) static PHONE_SOUND_OUTPUT: std::sync::LazyLock<tokio::sync::watch::Sender<Option<String>>> =
@@ -809,6 +871,85 @@ pub fn normalize_hidden_apps(
             (!kept.is_empty()).then_some((device, kept))
         })
         .collect()
+}
+
+/// Apps of one phone that open together (#1085).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct AppGroup {
+    /// What a Deck tile names it by (`nectarlink_core::deck`'s IDs).
+    pub id: String,
+    /// The phone, by device ID.
+    pub device: String,
+    pub name: String,
+    /// App keys, in the order they open.
+    pub apps: Vec<String>,
+}
+
+/// Most apps in one group: as many windows as a phone runs for one PC.
+pub const MAX_GROUP_APPS: usize = 10;
+/// Most groups in all.
+pub const MAX_APP_GROUPS: usize = 100;
+/// Longest name of a group, in characters.
+const MAX_GROUP_NAME: usize = 40;
+
+/// A group's name as it may be kept: one line, not too long.
+fn group_name(name: &str) -> String {
+    let line: String = name.chars().filter(|c| !c.is_control()).collect();
+    line.trim().chars().take(MAX_GROUP_NAME).collect::<String>().trim_end().to_owned()
+}
+
+/// Groups as they may be kept: each ID once, with a phone, a name and apps.
+pub fn normalize_app_groups(groups: Vec<AppGroup>) -> Vec<AppGroup> {
+    let mut kept: Vec<AppGroup> = Vec::new();
+    for mut group in groups {
+        group.name = group_name(&group.name);
+        group.apps = normalize_app_keys(std::mem::take(&mut group.apps));
+        group.apps.retain(|key| nectarlink_core::is_app_key(key));
+        group.apps.truncate(MAX_GROUP_APPS);
+        let whole = nectarlink_core::deck::is_valid_deck_id(&group.id)
+            && !group.device.trim().is_empty()
+            && !group.name.is_empty()
+            && !group.apps.is_empty();
+        if whole && kept.len() < MAX_APP_GROUPS && !kept.iter().any(|g| g.id == group.id) {
+            kept.push(group);
+        }
+    }
+    kept
+}
+
+/// Every phone's groups of apps.
+pub fn app_groups_all() -> Vec<AppGroup> {
+    read_runtime(|s| s.app_groups.clone())
+}
+
+pub fn set_app_groups_all(groups: Vec<AppGroup>) {
+    change_runtime(|s| s.app_groups = groups);
+}
+
+/// The group called `id` by a Deck tile.
+pub fn app_group(id: &str) -> Option<AppGroup> {
+    read_runtime(|s| s.app_groups.iter().find(|g| g.id == id).cloned())
+}
+
+/// Saves a group: the one with its ID changes, any other is new and goes last.
+/// Whether it was kept.
+pub fn save_app_group(group: AppGroup) -> bool {
+    let Some(group) = normalize_app_groups(vec![group]).pop() else { return false };
+    change_runtime(|s| {
+        if let Some(old) = s.app_groups.iter_mut().find(|g| g.id == group.id) {
+            *old = group;
+            return true;
+        }
+        if s.app_groups.len() >= MAX_APP_GROUPS {
+            return false;
+        }
+        s.app_groups.push(group);
+        true
+    })
+}
+
+pub fn remove_app_group(id: &str) {
+    change_runtime(|s| s.app_groups.retain(|g| g.id != id));
 }
 
 /// A list of device IDs as it may be kept: no blanks, each once.
@@ -1272,11 +1413,13 @@ impl Settings {
         set_tray_wheel(&self.tray_wheel);
         set_tray_hover(&self.tray_hover);
         set_media_tray_hover(&self.media_tray_hover);
+        set_media_tray_wheel(&self.media_tray_wheel);
         set_media_tray(self.media_tray, self.media_tray_keep);
         set_clipboard_auto_copy_received_files(self.clipboard_auto_copy_received_files);
         set_open_shared_files(self.open_shared_files);
         set_enter_sends(self.enter_sends);
         set_received_folder(self.received_folder.clone());
+        set_phones_folder(self.phones_folder.clone());
         crate::platform::toast::set_sound(self.notification_sound);
         set_screen_edge_drop(self.screen_edge_drop, &self.screen_edge_drop_side);
         set_sync_wifi_only(self.sync_wifi_only);
@@ -1297,8 +1440,11 @@ impl Settings {
         set_mirror_quality(&self.mirror_quality);
         set_mirror_fps(self.mirror_fps);
         set_pc_screen_quality(self.pc_screen_resolution, self.pc_screen_fps);
+        set_extra_monitor_follows(self.extra_monitor_follows);
         set_flow_follow_clipboard(self.flow_follow_clipboard);
         set_hide_cursor_on_phone(self.hide_cursor_on_phone);
+        set_mouse_stays_here(self.mouse_stays_here);
+        set_mouse_stays_keys(&self.mouse_stays_hotkey);
         set_beside_options_all(self.beside_options.clone());
         change_runtime(|s| s.phone_beside_last.clone_from(&self.phone_beside_last));
         change_runtime(|s| s.beside_left_out.clone_from(&self.beside_left_out));
@@ -1332,6 +1478,7 @@ impl Settings {
         set_shared_pinned_apps(self.shared_pinned_apps.clone());
         set_hidden_apps_all(self.hidden_apps.clone());
         set_shared_hidden_apps(self.shared_hidden_apps.clone());
+        set_app_groups_all(self.app_groups.clone());
         set_incognito_until(self.incognito_until);
         set_apps_hide_off_phones(self.apps_hide_off.clone());
         set_home_layouts_all(self.home_layouts.clone());
@@ -1350,5 +1497,6 @@ impl Settings {
         crate::bridge::native::ffi::set_hide_from_screen_capture(self.hide_from_screen_capture);
         set_ring_sound(self.ring_sound.clone());
         set_clear_photo_thumbnails_on_disconnect(self.clear_photo_thumbnails_on_disconnect);
+        set_iphone_photos_as_jpeg(self.iphone_photos_as_jpeg);
     }
 }

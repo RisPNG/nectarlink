@@ -70,6 +70,13 @@ impl Platform for DesktopPlatform {
     ) -> Result<(), nectarlink_core::unlock::FromPhoneRefusal> {
         platform::unlock::request_from_phone(phone)
     }
+    #[cfg(target_os = "linux")]
+    fn linux_unlock_from_phone(
+        &self,
+        phone: nectarlink_core::DeviceId,
+    ) -> Result<(), nectarlink_core::unlock::FromPhoneRefusal> {
+        platform::phone_unlock::start_from_phone(phone)
+    }
 
     fn power(&self, action: PowerAction) -> Result<(), String> {
         links::power(action)
@@ -122,21 +129,48 @@ impl Platform for DesktopPlatform {
         platform::browser::use_physical_pixels();
         let displays = platform::displays::list();
         let labels = platform::displays::labels(&displays);
-        displays
+        // One that nobody looked at is off the desktop, and comes back when it's asked for.
+        let away = platform::extra_monitor::away(&displays);
+        // Numbers for all or for none, as for those that are there.
+        let last = labels.iter().map(|label| label.number).max().flatten();
+        let place = |primary: bool, left: i32, top: i32| (!primary, left, top);
+        let mut all: Vec<_> = displays
             .into_iter()
             .zip(labels)
-            .take(nectarlink_protocol::messages::mirror::MAX_DISPLAYS)
-            .map(|(d, label)| nectarlink_core::MirrorDisplay {
-                id: d.id(),
-                width: d.width(),
-                height: d.height(),
-                primary: d.primary,
-                preview: if capture.is_some() { pc_mirror::display_thumbnail(d) } else { Vec::new() },
-                number: label.number,
-                name: label.name,
-                is_virtual: label.is_virtual,
+            .map(|(d, label)| {
+                let display = nectarlink_core::MirrorDisplay {
+                    id: platform::extra_monitor::id_of(d),
+                    width: d.width(),
+                    height: d.height(),
+                    primary: d.primary,
+                    preview: if capture.is_some() { pc_mirror::display_thumbnail(d) } else { Vec::new() },
+                    number: label.number,
+                    name: label.name,
+                    is_virtual: label.is_virtual,
+                };
+                (place(d.primary, d.rect.left, d.rect.top), display)
             })
-            .collect()
+            .collect();
+        all.extend(away.into_iter().zip(1..).filter_map(|(extra, further)| {
+            let area = extra.away?.area;
+            let display = nectarlink_core::MirrorDisplay {
+                id: extra.id,
+                width: area.width,
+                height: area.height,
+                primary: false,
+                preview: Vec::new(),
+                number: last
+                    .map(|last| last + further)
+                    .filter(|number| *number <= nectarlink_core::MirrorDisplay::MAX_NUMBER),
+                name: extra.name,
+                is_virtual: Some(true),
+            };
+            Some((place(false, area.left, area.top), display))
+        }));
+        // Each where it was before: of two alike, a viewer goes by that.
+        all.sort_by_key(|(place, _)| *place);
+        let most = nectarlink_protocol::messages::mirror::MAX_DISPLAYS;
+        all.into_iter().take(most).map(|(_, display)| display).collect()
     }
     /// Only the monitors this phone's Wayland portal session was granted, and
     /// without previews: the portal offers no way to look at them first.
@@ -151,6 +185,13 @@ impl Platform for DesktopPlatform {
     fn mirror_stop_requested(&self, peer: &nectarlink_core::DeviceId, session: u32) {
         if session == nectarlink_core::MIRROR_SCREEN {
             pc_mirror::stop_for(peer);
+        }
+    }
+    fn mirror_run_stopped(&self, peer: &nectarlink_core::DeviceId, session: u32, run: u64, asked_here: bool) {
+        // What `peer` stopped sharing says so with its stream. What it sees of this PC goes on.
+        if session == nectarlink_core::MIRROR_SCREEN && !asked_here {
+            crate::pc_viewers::took_back(*peer, run);
+            pc_mirror::stop_run(peer, run);
         }
     }
     fn mirror_keyframe_requested(&self, peer: &nectarlink_core::DeviceId, session: u32) {
@@ -211,6 +252,10 @@ impl Platform for DesktopPlatform {
         tracing::info!(peer = %peer.short(), "the phone asked to play its sound here");
         phone_sound::set_on(*peer, true);
     }
+    fn phone_offers_screen(&self, peer: &nectarlink_core::DeviceId) {
+        tracing::info!(peer = %peer.short(), "the phone asked to show its screen here");
+        mirror::start_from_phone(*peer);
+    }
     fn phone_sound_stopped(&self, peer: &nectarlink_core::DeviceId) {
         phone_sound::stop_from_phone(*peer);
     }
@@ -244,6 +289,18 @@ impl Platform for DesktopPlatform {
                 Ok(())
             }
         }
+    }
+    #[cfg(windows)]
+    fn remote_checked(&self, peer: &nectarlink_core::DeviceId) {
+        remote::on_checked(peer);
+    }
+    #[cfg(windows)]
+    fn secure_desktop_message(&self, peer: &nectarlink_core::DeviceId, env: nectarlink_protocol::Envelope) {
+        platform::secure_desktop_service::relay::on_message(peer, env);
+    }
+    #[cfg(windows)]
+    fn secure_desktop_peer_gone(&self, peer: &nectarlink_core::DeviceId) {
+        platform::secure_desktop_service::relay::on_peer_gone(peer);
     }
     fn remote_hold(
         &self,
@@ -288,6 +345,20 @@ impl Platform for DesktopPlatform {
     }
     fn watch_pc_outputs(&self, on: bool) {
         platform::audio::watch_outputs(on);
+    }
+    fn pc_backlights(&self) -> Vec<nectarlink_core::PcBacklight> {
+        platform::brightness::displays()
+    }
+    fn set_pc_backlight(
+        &self,
+        _peer: &nectarlink_core::DeviceId,
+        id: &str,
+        brightness: u8,
+    ) -> Result<(), String> {
+        platform::brightness::set(id, brightness)
+    }
+    fn watch_pc_backlights(&self, on: bool) {
+        deck::watch_brightness(on);
     }
     fn set_pc_radio(
         &self,
@@ -378,6 +449,15 @@ pub(crate) fn uninstall() {
 }
 
 pub(crate) fn remove_user_entries() {
+    // This account goes on with its own copy, which uses the same entries.
+    #[cfg(windows)]
+    if let Some(own) = platform::scope::own_copy_beside() {
+        platform::autostart::hand_over_to(&own);
+        return;
+    }
+    // First: the uninstaller doesn't wait long for this, and a full phone's folder takes a while.
+    #[cfg(windows)]
+    platform::extra_monitor::give_back_uninstalled(&default_data_dir());
     if let Err(e) = send_to::remove_all() {
         tracing::warn!(error = %e, "can't remove the Send to entries");
     }

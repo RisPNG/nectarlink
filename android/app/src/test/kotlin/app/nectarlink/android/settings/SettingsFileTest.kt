@@ -9,6 +9,7 @@ import app.nectarlink.android.core.CoreState
 import app.nectarlink.android.core.Device
 import app.nectarlink.android.ui.home.HomeDeviceKind
 import app.nectarlink.android.ui.home.HomeLayoutRules
+import app.nectarlink.android.ui.remote.GamepadPrefs
 import app.nectarlink.android.ui.remote.pages.Act
 import app.nectarlink.android.ui.remote.pages.ButtonRow
 import app.nectarlink.android.ui.remote.pages.PageButton
@@ -188,7 +189,7 @@ class SettingsFileTest {
             ),
             "the apps on that phone" to listOf(SettingRow.BANKING, SettingRow.BANKING_CHOOSE, SettingRow.BANKING_SERVICES, SettingRow.RECEIVED_FOLDER),
             "files and folders of that phone" to listOf(SettingRow.FOLDERS, SettingRow.SAVE_FOLDER, SettingRow.RING_SOUND),
-            "how that phone reaches its PCs now" to listOf(SettingRow.USB_ONLY, SettingRow.RELAY, SettingRow.RELAY_CHECK, SettingRow.RELAY_ADD),
+            "how that phone reaches its PCs now" to listOf(SettingRow.USB_ONLY, SettingRow.RELAY, SettingRow.RELAY_CHECK, SettingRow.RELAY_ADD, SettingRow.DEV_BLUETOOTH_ONLY),
             "lets a PC or phone in, so it's turned on by hand for each" to listOf(
                 SettingRow.DEV_STORAGE, SettingRow.DEV_CONTROL, SettingRow.DEV_SCREEN_ASKS, SettingRow.DEV_MANAGE_APPS, SettingRow.DEV_AUTO_START,
                 SettingRow.DEV_BACKUP, SettingRow.DEV_BACKUP_CONTACTS, SettingRow.DEV_UNLOCK,
@@ -203,7 +204,7 @@ class SettingsFileTest {
             "a button, page or link, not a setting" to listOf(
                 SettingRow.STYLUS, SettingRow.RESET_HOME, SettingRow.EXPORT_SETTINGS, SettingRow.IMPORT_SETTINGS, SettingRow.PRIVACY_POLICY,
                 SettingRow.REPORT, SettingRow.YOUR_REPORTS, SettingRow.GUIDE, SettingRow.WALKTHROUGH, SettingRow.UPDATE_CHECK,
-                SettingRow.LICENSES, SettingRow.DEV_WIFI_SHARE,
+                SettingRow.LICENSES, SettingRow.DEV_WIFI_SHARE, SettingRow.WIDGETS,
                 SettingRow.DISCORD, SettingRow.X, SettingRow.GITHUB, SettingRow.SUPPORT, SettingRow.QUIT,
             ),
         ).flatMap { it.second }
@@ -298,10 +299,50 @@ class SettingsFileTest {
                 setting("screen.gamepadSize") to 110,
                 setting("screen.gamepadVibration") to false,
                 setting("screen.gamepadTriggersPartway") to true,
+                setting("screen.gamepadRumble") to false,
+                setting("screen.gamepadVisibility") to 54,
             ),
-            found(file("screen.gamepadSize" to 110, "screen.gamepadVibration" to false, "screen.gamepadTriggersPartway" to true)).changes,
+            found(
+                file(
+                    "screen.gamepadSize" to 110, "screen.gamepadVibration" to false, "screen.gamepadTriggersPartway" to true,
+                    "screen.gamepadRumble" to false, "screen.gamepadVisibility" to 54,
+                ),
+            ).changes,
         )
-        assertTrue(found(file("screen.gamepadSize" to 300, "screen.gamepadVibration" to "no")).changes.isEmpty())
+        // As the app writes it, without what it doesn't know. What isn't an arrangement is left out.
+        val mine = """{"parts":{"rb":{"hidden":true}}}"""
+        assertEquals(
+            mapOf(setting("screen.gamepadArrangement") to mine, setting("screen.gamepadArrangementOverPicture") to mine),
+            found(
+                file(
+                    "screen.gamepadArrangement" to mine,
+                    "screen.gamepadArrangementOverPicture" to """{"parts":{"rb":{"hidden":true,"glow":1},"paddle":{}}}""",
+                ),
+            ).changes,
+        )
+        assertTrue(found(file("screen.gamepadArrangement" to "[]", "screen.gamepadArrangementOverPicture" to 5)).changes.isEmpty())
+        assertTrue(found(file("screen.gamepadSize" to 300, "screen.gamepadVisibility" to 1, "screen.gamepadVibration" to "no")).changes.isEmpty())
+    }
+
+    /** Rumble goes by Vibration until it's set: the file says what the app shows, and the other phone ends up with it. */
+    @Test
+    fun `Rumble comes over as it was, also from and to a phone where it was never set`() {
+        val prefs = context.getSharedPreferences(GamepadPrefs.PREFS, 0)
+        val now = SettingsNow(context, CoreState())
+        val rumble = setting("screen.gamepadRumble")
+        val vibration = setting("screen.gamepadVibration")
+        fun exported() = JSONObject(SettingsFile.export(context, CoreState()))
+        // Vibration was turned off before there was Rumble: the app has it off too.
+        prefs.edit().putBoolean(GamepadPrefs.VIBRATION, false).commit()
+        assertEquals(false, now.value(rumble))
+        assertFalse(exported().getJSONObject("settings").getBoolean(rumble.key))
+        // Turned on by itself, it goes in the import with Vibration, though a new phone has it on already.
+        prefs.edit().putBoolean(GamepadPrefs.RUMBLE, true).commit()
+        val file = exported()
+        prefs.edit().clear().commit()
+        assertEquals(mapOf(vibration to false, rumble to true), found(file, now = now::value).changes)
+        // A file from before Rumble says nothing about it.
+        assertEquals(mapOf(vibration to false), found(file(vibration.key to false), now = now::value).changes)
     }
 
     @Test

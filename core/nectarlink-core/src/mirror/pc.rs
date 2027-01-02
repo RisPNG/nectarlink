@@ -31,6 +31,12 @@ pub(super) fn without_unoffered_notification(options: MirrorStart, offered: bool
     if offered { options } else { MirrorStart { notification_key: None, ..options } }
 }
 
+/// Going on with what the app has open goes only to a phone that gives it
+/// back afterwards ([`mirror::APP_CONTINUE`]); without it the app starts anew.
+pub(super) fn without_unoffered_continue(options: MirrorStart, offered: bool) -> MirrorStart {
+    if offered { options } else { MirrorStart { continue_open: false, ..options } }
+}
+
 /// The size of the viewer's monitor goes only to a PC whose screen can serve
 /// as one ([`mirror::MONITOR`]); any other shows its screen as it always did.
 pub(super) fn without_unoffered_monitor(options: MirrorStart, offered: bool) -> MirrorStart {
@@ -49,6 +55,25 @@ pub(crate) async fn start(shared: &Shared, session: &Session, options: MirrorSta
             PcViewAnswer::ViewsThisPc | PcViewAnswer::Stopped | PcViewAnswer::InUse => Err(Error::Denied),
         };
     }
+    let mut options = options;
+    if !shared.number(&session.peer, &mut options) {
+        // Stopped, or asked for anew, before it went out: there's nothing to ask any more.
+        return Ok(());
+    }
+    let (mirroring, run) = (options.session, options.run);
+    let answer = ask(shared, session, options, desktop).await;
+    if let (Some(run), Err(error)) = (run, &answer) {
+        // A PC that asks its user says no at first, and may still show it.
+        let may_come = !desktop && matches!(error, Error::Denied);
+        if !may_come {
+            shared.mirror_runs().not_taken(&session.peer, mirroring, run);
+        }
+    }
+    answer
+}
+
+/// The rest of [`start`]: checks `options` against what the other device offers, and sends them.
+async fn ask(shared: &Shared, session: &Session, options: MirrorStart, desktop: bool) -> Result<()> {
     // A phone asking a PC for its screen: with its sound only if the PC sends it.
     let options = if desktop {
         options
@@ -60,6 +85,8 @@ pub(crate) async fn start(shared: &Shared, session: &Session, options: MirrorSta
         options,
         peer_offers(shared, &session.peer, mirror::NOTIFICATION_LINK),
     );
+    let options =
+        without_unoffered_continue(options, peer_offers(shared, &session.peer, mirror::APP_CONTINUE));
     // Only another PC serves as a monitor, and that went to `view_pc`.
     let options = without_unoffered_monitor(options, false);
     let allowed = if desktop {
@@ -86,10 +113,18 @@ pub(crate) async fn start(shared: &Shared, session: &Session, options: MirrorSta
     if options.window.is_some() && !peer_offers(shared, &session.peer, mirror::WINDOWS) {
         return Err(Error::Unsupported);
     }
+    // Any other phone would ask its user, and nobody here clicked anything.
+    if options.no_prompt && !options.sound_only && !peer_offers(shared, &session.peer, mirror::RESUME) {
+        return Err(Error::Unsupported);
+    }
     if options.camera && !peer_offers(shared, &session.peer, mirror::CAMERA) {
         return Err(Error::Unsupported);
     }
     if options.app_user.is_some() && !peer_offers(shared, &session.peer, mirror::APP_PROFILES) {
+        return Err(Error::Unsupported);
+    }
+    // Any other phone would look for an app of that name.
+    if options.shows_desktop() && !peer_offers(shared, &session.peer, mirror::DESKTOP) {
         return Err(Error::Unsupported);
     }
     if options.audio_routes.is_some() && !peer_offers(shared, &session.peer, mirror::SOUND_ROUTES) {
@@ -106,7 +141,7 @@ pub(crate) async fn start(shared: &Shared, session: &Session, options: MirrorSta
 pub(crate) async fn view_pc(
     shared: &Shared,
     session: &Session,
-    options: MirrorStart,
+    mut options: MirrorStart,
 ) -> Result<PcViewAnswer> {
     if !is_local_desktop(shared)
         || !shared.is_desktop(&session.peer)
@@ -123,6 +158,10 @@ pub(crate) async fn view_pc(
     if options.no_prompt && !serves {
         return Err(Error::Denied);
     }
+    if !shared.number(&session.peer, &mut options) {
+        return Ok(PcViewAnswer::Starting);
+    }
+    let run = options.run;
     let options = without_unoffered_monitor(options, serves);
     let view = shared.pc_view_asked(&session.peer);
     let answer = async {
@@ -155,6 +194,9 @@ pub(crate) async fn view_pc(
     .await;
     if !matches!(answer, Ok(PcViewAnswer::Starting | PcViewAnswer::Asking)) {
         shared.pc_view_ended(&session.peer, Some(view));
+        if let Some(run) = run {
+            shared.mirror_runs().not_taken(&session.peer, mirror::SCREEN, run);
+        }
     }
     answer
 }
@@ -171,9 +213,10 @@ fn shows_from(shared: &Shared, peer: &DeviceId) -> bool {
     }
 }
 
-/// Tells the viewer something about its mirroring (`mirror.notice`), by `code`.
-pub(crate) async fn notice(session: &Session, mirroring: u32, code: &str) -> Result<()> {
-    let body = MirrorNotice { session: mirroring, code: code.to_owned() };
+/// Tells the viewer something about its mirroring (`mirror.notice`), by `code`. `run`: which one
+/// it's about, by the viewer's number.
+pub(crate) async fn notice(session: &Session, mirroring: u32, code: &str, run: Option<u64>) -> Result<()> {
+    let body = MirrorNotice { session: mirroring, code: code.to_owned(), run };
     if !body.is_valid() {
         return Err(Error::Protocol("invalid mirror notice".into()));
     }
@@ -190,9 +233,13 @@ pub(crate) fn cap_reason(reason: &str) -> String {
     reason[..end].trim_end().to_owned()
 }
 
-/// Ends a mirroring (`mirror.stop`); a phone may say why (`reason`).
+/// Ends whatever is on as `mirroring` (`mirror.stop`); a phone may say why (`reason`).
 pub(crate) async fn stop(session: &Session, mirroring: u32, reason: Option<String>) -> Result<()> {
-    let body = MirrorStop { session: mirroring, reason };
+    send_stop(session, MirrorStop { session: mirroring, reason, run: None, shared: false }).await
+}
+
+/// Ends the mirroring that `body` names.
+pub(crate) async fn send_stop(session: &Session, body: MirrorStop) -> Result<()> {
     if !body.is_valid() {
         return Err(Error::Protocol("invalid mirror stop".into()));
     }
@@ -202,12 +249,14 @@ pub(crate) async fn stop(session: &Session, mirroring: u32, reason: Option<Strin
 }
 
 /// Mouse and keyboard on a phone's mirrored screen or app window (not
-/// answered: input is only worth it right away).
+/// answered: input is only worth it right away). `typed`: when it was pressed,
+/// for the phone to drop it when that's long ago ([`crate::typed_late`]).
 pub(crate) async fn input(
     shared: &Shared,
     session: &Session,
     mirroring: u32,
     input: MirrorInput,
+    typed: Option<std::time::Instant>,
 ) -> Result<()> {
     if shared.both_phones(&session.peer) {
         return Err(Error::Unsupported);
@@ -232,7 +281,15 @@ pub(crate) async fn input(
     {
         return Err(Error::Unsupported);
     }
-    session.send(input_envelope(&input, mirroring)?).await
+    // Nor can one before #1856 read the mouse as a mouse.
+    if matches!(input, MirrorInput::Mouse { .. }) && !shared.offers(&session.peer, mirror::INPUT_MOUSE)? {
+        return Err(Error::Unsupported);
+    }
+    let mut env = input_envelope(&input, mirroring)?;
+    if let Some(typed) = typed {
+        crate::typed_late::stamp(&mut env, typed);
+    }
+    session.send(env).await
 }
 
 /// This PC's mouse on the screen of another PC it sees (`mirror.mouse`).
@@ -581,9 +638,12 @@ pub(crate) async fn receive(shared: Arc<Shared>, peer: DeviceId, mut send: SendS
         return refuse(send, recv);
     }
     let mut recv = tokio::io::BufReader::with_capacity(64 * 1024, recv);
+    // Which one it is, by this device's number.
+    let mut run = None;
     let first = match read_video_packet(&mut recv).await {
         Ok(Some(p)) if p.kind == PacketKind::Config => {
             let config = MirrorConfig::from_cbor(&p.data).ok().filter(|c| c.is_valid());
+            run = MirrorRun::of(&p.data);
             if config.is_none() {
                 tracing::warn!("a phone sent a video format this PC can't show");
             }
@@ -605,6 +665,11 @@ pub(crate) async fn receive(shared: Arc<Shared>, peer: DeviceId, mut send: SendS
     if from_phone.is_some() && mirroring != mirror::SCREEN {
         return refuse(send, recv.into_inner());
     }
+    let run = run.filter(|_| from_phone.is_none() && shared.numbers_runs(&peer));
+    if !shared.mirror_runs().waits_for(&peer, mirroring, run) {
+        tracing::info!(peer = %peer.short(), session = mirroring, "a stream came for a mirroring that's over");
+        return refuse(send, recv.into_inner());
+    }
     let Some(sink) = shared.platform.mirror_sink(&peer, mirroring) else {
         return refuse(send, recv.into_inner());
     };
@@ -612,7 +677,7 @@ pub(crate) async fn receive(shared: Arc<Shared>, peer: DeviceId, mut send: SendS
     let view = shared.pc_view(&peer).filter(|_| mirroring == mirror::SCREEN);
     // Ready to be stopped before anyone hears it's showing: a stop sent the
     // moment it appears must not be lost.
-    let stopped = shared.new_mirror_stop(&peer, mirroring, mirror::OP_VIDEO);
+    let stopped = shared.new_mirror_stop(&peer, mirroring, mirror::OP_VIDEO, run);
     let started_at = std::time::Instant::now();
     let (title, target) = if from_phone.is_some() {
         (crate::phone_screen::SEEN_TITLE.to_owned(), crate::phone_screen::TIMELINE_TARGET)
@@ -691,10 +756,15 @@ pub(crate) async fn receive(shared: Arc<Shared>, peer: DeviceId, mut send: SendS
         shared.pc_view_ended(&peer, view);
         sink.ended();
         if matches!(end, ShowEnd::ConnectionLost(_)) {
-            let code = CONNECTION_LOST.to_owned();
+            let code = if shared.sleeps(&peer) { PHONE_ASLEEP } else { CONNECTION_LOST }.to_owned();
             shared.emit(NodeEvent::MirrorNotice { device: peer, session: mirroring, code });
         }
-        shared.emit(NodeEvent::Mirroring { device: peer, session: mirroring, on: false });
+        // Asked for anew meanwhile: that one isn't over because this one is. A lost
+        // connection ends both.
+        let lost = matches!(end, ShowEnd::ConnectionLost(_));
+        if lost || !shared.mirror_runs().asked_since(&peer, mirroring, run) {
+            shared.emit(NodeEvent::Mirroring { device: peer, session: mirroring, on: false });
+        }
     }
 }
 
@@ -703,45 +773,50 @@ pub(crate) async fn receive_audio(
     shared: Arc<Shared>,
     peer: DeviceId,
     mut send: SendStream,
-    mut recv: RecvStream,
+    recv: RecvStream,
     routed: bool,
 ) {
     // Sound comes with the screen, or on its own (`MirrorStart::sound_only`);
     // the app gives a sink for either.
-    let listens = shared.we_offer(mirror::LISTEN) && !shared.both_phones(&peer);
+    let listens = shared.we_offer(mirror::LISTEN) && !shared.both_phones(&peer) && shows_from(&shared, &peer);
     let routed_allowed =
         !routed || (is_local_desktop(&shared) && shared.offers(&peer, mirror::SOUND_ROUTES).unwrap_or(false));
-    let sink = (listens && shows_from(&shared, &peer) && routed_allowed)
-        .then(|| shared.platform.mirror_sink(&peer, mirror::SCREEN))
-        .flatten()
-        .filter(|sink| sink.accepts_audio_stream(routed));
-    let Some(sink) = sink else {
+    let refuse = |mut send: SendStream, mut recv: RecvStream| {
         let _ = send.reset(VarInt::from_u32(mirror::STOPPED));
         let _ = recv.stop(VarInt::from_u32(mirror::STOPPED));
-        return;
     };
+    if !listens || !routed_allowed {
+        return refuse(send, recv);
+    }
     let mut recv = tokio::io::BufReader::with_capacity(16 * 1024, recv);
-    // Inspect the config before taking over this peer's audio stream. A stale
-    // request can finish opening after a new request or after playback stopped.
-    let first = tokio::time::timeout(crate::session::REQUEST_TIMEOUT, read_sound_packet(&mut recv)).await;
-    let config = match first {
-        Ok(Ok(Some(packet))) if packet.kind == PacketKind::Config => {
-            MirrorAudioConfig::from_cbor(&packet.data).ok()
-        }
-        _ => None,
+    // The config comes before taking over this peer's audio stream: it says which mirroring this is
+    // of, and a stale request can finish opening after a new request or after playback stopped.
+    let first =
+        match tokio::time::timeout(crate::session::REQUEST_TIMEOUT, read_sound_packet(&mut recv)).await {
+            Ok(Ok(Some(packet))) if packet.kind == PacketKind::Config => packet,
+            _ => return refuse(send, recv.into_inner()),
+        };
+    let run = shared.numbers_runs(&peer).then(|| MirrorRun::of(&first.data)).flatten();
+    if shared.numbers_runs(&peer) && !shared.mirror_runs().waits_for(&peer, mirror::SCREEN, run) {
+        return refuse(send, recv.into_inner());
+    }
+    // The app gives a sink for what it plays now.
+    let sink =
+        shared.platform.mirror_sink(&peer, mirror::SCREEN).filter(|sink| sink.accepts_audio_stream(routed));
+    let Some(sink) = sink else {
+        return refuse(send, recv.into_inner());
     };
     // The inner `None` is a format this PC can't play: it ends the sound, and the app hears it did.
-    let format = config
-        .filter(|config| config.routes.is_some() == routed && sink.accepts_audio_stream(routed))
+    let format = MirrorAudioConfig::from_cbor(&first.data)
+        .ok()
+        .filter(|config| config.routes.is_some() == routed)
         .map(|config| SoundDecoder::for_config(&config, shared.we_offer(mirror::AUDIO_OPUS)))
         .filter(|format| format.as_ref().is_none_or(|(_, plays)| sink.accepts_audio_config(plays)));
     let Some(format) = format else {
         tracing::debug!(routed, "ignoring an unexpected or invalid mirrored sound config");
-        let _ = send.reset(VarInt::from_u32(mirror::STOPPED));
-        let _ = recv.into_inner().stop(VarInt::from_u32(mirror::STOPPED));
-        return;
+        return refuse(send, recv.into_inner());
     };
-    let stopped = shared.new_mirror_stop(&peer, mirror::SCREEN, mirror::OP_AUDIO);
+    let stopped = shared.new_mirror_stop(&peer, mirror::SCREEN, mirror::OP_AUDIO, run);
     let started_at = std::time::Instant::now();
     let end = 'sound: {
         let Some((mut decoder, config)) = format else {

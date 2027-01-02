@@ -162,6 +162,43 @@ class AppUpdaterTest {
     }
 
     @Test
+    fun aFeedNamesOnlyThisProjectsReleases() {
+        fun checked(url: String) =
+            AppUpdater.checkedFeed(feed("stable", "0.1.5", apk("0.1.5", url)), AppUpdater.Channel.Stable, singleFeed = false)
+        for (project in AppUpdater.PROJECTS.map { it.removeSuffix("/") }) {
+            val ours = "$project/releases/download/v0.1.5/Nectarlink-0.1.5-android.apk"
+            assertEquals(ours, AppUpdater.feedUpdate(checked(ours), "0.1.4")?.apkUrl)
+            for (bad in listOf(
+                "${project.replaceFirst("https", "http")}/releases/download/v0.1.5/x.apk",
+                "${project.replaceFirst("github.com", "github.com.evil.example")}/releases/download/v0.1.5/x.apk",
+                "${project.replaceFirst("github.com/", "github.com/an-owner/")}/releases/download/v0.1.5/x.apk",
+                "${project.replaceFirst("github.com/", "github.com/x")}/releases/download/v0.1.5/x.apk",
+                "$project-x/releases/download/v0.1.5/x.apk",
+                "$project.evil/releases/download/v0.1.5/x.apk",
+                "$project/releases/download/../x.apk",
+                "$project/raw/main/x.apk",
+            )) {
+                assertEquals(bad, 0, checked(bad).getJSONArray("files").length())
+            }
+        }
+        val other = "https://github.com/an-owner/nectarlink/releases/download/v0.1.5/x.apk"
+        assertEquals(0, checked(other).getJSONArray("files").length())
+    }
+
+    @Test
+    fun theNotesOpenAtEitherAddressOfTheProjectAndNowhereElse() {
+        fun notes(given: String) =
+            AppUpdater.checkedFeed(feed("stable", "0.1.5", "").put("notes", given), AppUpdater.Channel.Stable, singleFeed = false).getString("notes")
+        for (project in AppUpdater.PROJECTS) {
+            val ours = "${project}releases/tag/v0.1.5"
+            assertEquals(ours, notes(ours))
+        }
+        for (bad in listOf("", "https://github.com/an-owner/nectarlink/releases", "https://github.com/offhive/nectarlink.evil/x")) {
+            assertEquals("${AppUpdater.PROJECTS[0]}releases", notes(bad))
+        }
+    }
+
+    @Test
     fun scheduledChecksFollowTheChannelAndStopWhenTurnedOff() {
         val minute = 60L * 1000
         val hour = 60 * minute

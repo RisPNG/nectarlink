@@ -10,7 +10,7 @@ internal object StoreLinks {
     const val REPO = "https://github.com/${BuildConfig.REPOSITORY}"
     const val RELEASES = "$REPO/releases"
     /** A filed report's issue: this, then its number. */
-    const val ISSUES = "https://github.com/thtbee/nectarlink/issues/"
+    const val ISSUES = "https://github.com/offhive/nectarlink/issues/"
     /** Settings links the repository's privacy page from the guide instead. */
     const val PRIVACY = ""
     /** The hosts these point at. */

@@ -20,7 +20,7 @@ This is a review by the project, not an independent audit. It says what the code
 ### What isn't protected
 
 - **After turning off Connect over mobile data, one idle relay connection stays until the next restart.** Nothing is published, looked up or relayed by then, and non-LAN sessions are closed. iroh 1.3 only lets go of its home relay when the endpoint closes.
-- **On Linux the device key, clipboard history and notification history are sealed only if the user turns it on.** From 0.1.8 a key in the Secret Service (GNOME Keyring, KWallet, KeePassXC) can seal them, by [@TheGeekyM](https://github.com/TheGeekyM) ([#189](https://github.com/thtbee/nectarlink/pull/189)). It's off at first because the keyring then has to be unlocked at each start. Otherwise, and for `nectarlink daemon`, `identity.key` is stored with `0600` permissions and no platform protection, and the core logs that it is: anything running as your user can read it, and so can anyone who reads the disk without full-disk encryption. An unlocked keyring gives its items to any program of the same user, so it protects against someone who has the disk or a copy of the folder, not against malware in your session.
+- **On Linux the device key, clipboard history and notification history are sealed only if the user turns it on.** From 0.1.8 a key in the Secret Service (GNOME Keyring, KWallet, KeePassXC) can seal them, by [@TheGeekyM](https://github.com/TheGeekyM) ([#189](https://github.com/offhive/nectarlink/pull/189)). It's off at first because the keyring then has to be unlocked at each start. Otherwise, and for `nectarlink daemon`, `identity.key` is stored with `0600` permissions and no platform protection, and the core logs that it is: anything running as your user can read it, and so can anyone who reads the disk without full-disk encryption. An unlocked keyring gives its items to any program of the same user, so it protects against someone who has the disk or a copy of the folder, not against malware in your session.
 - **Windows DPAPI and the macOS Keychain protect against other accounts and offline disks, not against programs running as you.** The same goes for anything else a program running as you can read.
 - **Release binaries aren't code-signed (Authenticode).** Trust in downloads rests on HTTPS to GitHub and the published checksums. Android APKs are signed, and updates must carry the same signature.
 - **LocalSend is an open LAN protocol.** Any device on the network can offer a file. It's off by default, and nothing is written until you accept.
@@ -100,7 +100,7 @@ Anything running as your user can read `api-token.json`, so this API doesn't sep
 
 ## Surface 5: Elevated helper
 
-**Code:** `android/app/src/main/kotlin/app/nectarlink/android/elevated/{InputServer,Elevated,ShizukuShell}.kt`, `core/nectarlink-core/src/elevated_usb.rs`, `docs/protocol/elevated-usb.md`
+**Code:** `android/app/src/main/kotlin/app/nectarlink/android/elevated/{InputServer,HelperAllowedCommands,HelperApps,HelperClipboard,HelperGamepad,HelperPointer,HelperSms,HelperSound,Elevated,ShizukuShell}.kt`, `core/nectarlink-core/src/elevated_usb.rs`, `docs/protocol/elevated-usb.md`
 
 **What it is:** `InputServer`, from NectarLink's own APK, run through `app_process` as Android's `shell` user (UID 2000), started over Wireless Debugging, USB `adb` or Shizuku.
 
@@ -110,7 +110,7 @@ Anything running as your user can read `api-token.json`, so this API doesn't sep
 
 1. **Loopback and a token.** Android's SELinux blocks regular apps from `shell`'s Unix sockets, so the helper listens on `127.0.0.1:<ephemeral port>`. Every connection must send a 24-byte (48 hex characters) `SecureRandom` token as its first line, compared with `MessageDigest.isEqual`, or it's closed before any command is read. The helper ends when the shell that started it goes.
 2. **Fixed commands.** Lines are parsed as fixed verbs dispatched to Android APIs: finger and wheel events, keys, text, clipboard, gamepad, display power, app windows and device audio.
-3. **A short list of shell commands.** The `C` verb runs only what's in `allowed`: expanding the notification shade, Wi-Fi, Bluetooth, hotspot, brightness `0..255`, and the grants NectarLink needs for itself, each named exactly. Anything else is rejected.
+3. **A short list of shell commands.** The `C` verb runs only what `HelperAllowedCommands` allows: expanding the notification shade, Wi-Fi, Bluetooth, hotspot, brightness `0..255`, and the grants NectarLink needs for itself, each named exactly. Anything else is rejected.
 4. **Shizuku.** `ShizukuShell` answers only NectarLink's UID and Shizuku's, and runs only its checked grants and `InputServer`. When Shizuku runs as root, `RootToShell` starts `InputServer` as the shell user, only after a trial command ran as UID 2000 with none but the shell's groups, in the shell's SELinux context where the phone allows it, and the root process ends once the app has reached the helper.
 5. **Sensitive clips stay.** A clip marked `EXTRA_IS_SENSITIVE`, as password managers do, isn't read or sent.
 
@@ -148,7 +148,7 @@ Anything running as your user can read `api-token.json`, so this API doesn't sep
 1. **Path validation.** `is_valid_storage_path` accepts relative paths only: at most 1,024 bytes and 32 segments, each at most 255 bytes, with no leading `/`, `.` or `..` segments, `\`, or control characters.
 2. **Canonical paths on the phone.** `PhoneStorage` resolves paths canonically, so symlinks can't leave the storage root. It never exposes `/data`, `Android/data`, `Android/obb` or NectarLink's own folders.
 3. **Names on the PC.** A phone entry whose name Windows couldn't store safely isn't surfaced as it is (`storable_name` in `storage.rs`).
-4. **Linux mount.** The FUSE mount at `~/Nectarlink/<Phone name>` uses `nosuid,nodev,default_permissions` and only your user can reach it.
+4. **Linux mount.** The FUSE mount at `~/Nectarlink/<Phone name>`, or in the folder the user chose, uses `nosuid,nodev,default_permissions` and only your user can reach it.
 5. **Toggles.** Storage needs the `storage` toggle (off by default). Over a relay it also needs `remote_files` (off by default).
 6. **Photos.** A paired PC with the `photos` toggle on can move photos to the phone's trash (`photos.delete`), without a prompt on the phone, when the phone has All files access. It can't delete anything for good.
 7. **PC folders on the phone.** `pc_storage.rs` exposes only `Downloads`, `Documents`, `Desktop` and `Pictures`, only when **share_pc_storage** is turned on, only to devices whose `pc_folders` toggle is on (off by default), and rejects `.` and `..` segments. The folders are read only: a PC doesn't offer `storage.write`, and refuses writing, new folders, renaming and deleting.

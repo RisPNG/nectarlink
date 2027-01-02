@@ -71,6 +71,9 @@ class NativeWindow : public QQuickWindow
     Q_PROPERTY(bool readyToShow READ readyToShow WRITE setReadyToShow NOTIFY readyToShowChanged)
     // How long a hold may last, in ms. Changed during one, it starts anew, once.
     Q_PROPERTY(int holdLimit READ holdLimit WRITE setHoldLimit NOTIFY holdLimitChanged)
+    // Linux: the desktop draws the title bar and the frame, in place of the app's
+    // own buttons, dragging and resizing. Nothing elsewhere.
+    Q_PROPERTY(bool systemTitleBar READ systemTitleBar WRITE setSystemTitleBar NOTIFY systemTitleBarChanged)
     // The window is held that way now.
     Q_PROPERTY(bool held READ held NOTIFY heldChanged)
 
@@ -84,6 +87,8 @@ public:
     int holdLimit() const { return m_holdLimit; }
     void setHoldLimit(int ms);
     bool held() const { return m_held; }
+    bool systemTitleBar() const { return m_systemTitleBar; }
+    void setSystemTitleBar(bool on);
     bool softwareRendering() const { return m_softwareRendering; }
     bool closeGuard() const { return m_closeGuard; }
     void setCloseGuard(bool on);
@@ -145,6 +150,7 @@ signals:
     void readyToShowChanged();
     void holdLimitChanged();
     void heldChanged();
+    void systemTitleBarChanged();
 
 protected:
     bool event(QEvent *event) override;
@@ -156,6 +162,12 @@ private:
     bool m_closeGuard = false;
     bool m_adapterChecked = false;
     void applyFrame();
+#ifdef __linux__
+    void followTitleBar();
+    // Its size when it's neither maximized nor full screen.
+    QSize m_normalSize;
+#endif
+    bool m_systemTitleBar = false;
 #ifndef _WIN32
     QColor frameColor() const;
 #endif
@@ -179,6 +191,7 @@ private:
     void startHold();
     void endHold(bool forced);
     void dropHold();
+    void nextFrameStep(const char *name);
     void noteOpening();
     void noteShown();
     void framePresented(qint64 ms, bool ready);
@@ -199,6 +212,8 @@ private:
     // The next frame is one framePresented() waits for. Set here, read where
     // frames are presented.
     std::atomic<bool> m_awaitFrame { false };
+    // What the first frame is at, while it's drawn: a name for open_steps.rs.
+    const char *m_frameStep = nullptr;
     // How opening it went, in ms since it was asked for; below zero, not yet.
     struct Opening {
         qint64 built = -1;

@@ -10,7 +10,8 @@ This guide walks you through installing NectarLink on Windows, Linux, macOS and 
 | **Linux PC** | Ubuntu 24.04 or newer, Debian 13, Fedora 40 or newer, or another distribution from 2024 on (glibc 2.39 or newer), 64-bit Intel or AMD, or 64-bit ARM from 0.1.7 | X11 or Wayland. The phone as a webcam needs the `v4l2loopback` driver, which the install command sets up. |
 | **Mac (preview)** | macOS 14.4 or newer, Apple silicon or Intel | A preview: mirroring, recording, the phone's sound and microphone, the menu bar icon, the Mac's sound on the phone (macOS asks for Screen Recording permission the first time), the phone's storage in Finder and the rest of the shared features work. The phone as a webcam needs NectarLink signed with an Apple Developer ID, which the preview isn't yet. |
 | **Android Phone or Tablet** | Android 8.0 (API 26) or newer | Android 10+ required for internal audio capture during mirroring; Android 11+ required for on-device Wireless Debugging (`Elevated`) and `app window` streaming; Android 12+ required for `Elevated` in-call mute/hold/speaker controls. |
-| **Network** | Shared Wi-Fi / LAN, USB cable, or **Connect over mobile data** | By default, all device-to-device traffic travels directly over your local network or a USB data cable without leaving your LAN (installed copies also check GitHub Releases over HTTPS for app updates and most send a daily count you can turn off; see [Privacy and Security](privacy-and-security.md)). |
+| **iPhone** | iOS 26 | Not out yet. See [NectarLink on iPhone](iphone.md). |
+| **Network** | Shared Wi-Fi / LAN, USB cable, or **Connect over mobile data** | By default, all device-to-device traffic travels directly over your local network or a USB data cable without leaving your LAN (installed copies also check `downloads.nectarlink.org` and GitHub over HTTPS for app updates and most send a daily count you can turn off; see [Privacy and Security](privacy-and-security.md)). |
 
 ## Installing NectarLink
 
@@ -18,15 +19,34 @@ This guide walks you through installing NectarLink on Windows, Linux, macOS and 
 
 1. Download the latest Windows installer (`Nectarlink-<version>-x64-setup.exe` for Intel/AMD PCs or `Nectarlink-<version>-arm64-setup.exe` for Snapdragon/ARM64 PCs) from the project's GitHub Releases page.
 2. Run the installer. The installer isn't code-signed yet, so Windows SmartScreen may show **Windows protected your PC**: choose **More info**, then **Run anyway**.
-3. Click **Install** and allow the administrator prompt. Setup installs NectarLink in Program Files; to put it somewhere else, such as another drive, click **Change** next to **Installs in** first (Unlock with phone then can't be turned on: Windows loads its sign-in part only from Program Files). It goes into a new `Nectarlink` folder inside the one you pick, on a drive inside the PC (not USB or network). Updates install without asking in Program Files or at the top of a drive. In a folder that people without administrator rights can change, such as one you made yourself, updates ask for your permission instead, so nothing else can slip in its own files to run with full rights. Setup also registers the required Windows Firewall rule for local QUIC discovery and connections, adds a Start Menu shortcut (and a desktop one, unless you untick **Add a desktop shortcut**), and sets NectarLink to start in the system tray when you sign in (turn this off with **Start with Windows** in **Settings › General**). **What this installs** on the first screen lists everything it adds.
+3. Click **Install** and allow the administrator prompt. Setup installs NectarLink in Program Files; to put it somewhere else, such as another drive, click **Change** next to **Installs in** first (in a folder others can change, as on most second drives, updates then ask for an administrator, and Unlock with phone and the webcam can't be turned on). It goes into a new `Nectarlink` folder inside the one you pick, on a drive inside the PC (not USB or network). Updates install without asking in Program Files or at the top of a drive. In a folder that people without administrator rights can change, such as one you made yourself, updates ask for your permission instead, so nothing else can slip in its own files to run with full rights. Setup also registers the required Windows Firewall rule for local QUIC discovery and connections, adds a Start Menu shortcut (and a desktop one, unless you untick **Add a desktop shortcut**), and sets NectarLink to start in the system tray when you sign in (turn this off with **Start with Windows** in **Settings › General**). **What this installs** on the first screen lists everything it adds.
+
+   **Without an administrator:** choose **Only for me** above **Install**. Setup then puts NectarLink into your own user folder, `%LOCALAPPDATA%\Programs\Nectarlink`, for your Windows account only, and asks nobody. See [Only for me](#only-for-me).
 4. The last screen shows a QR code for the Android app's download page. Scan it with your phone's camera, then click **Open NectarLink**.
+
+#### Only for me
+
+For a work or school PC, or whenever you don't want to give administrator rights. NectarLink updates by itself without asking, goes back to the version before like any other copy, and uninstalls from **Settings › Apps** without an administrator. Other accounts on the PC don't see it.
+
+Windows keeps a few things for programs that only an administrator can change, so these need NectarLink installed for everyone:
+
+| What | With **Only for me** |
+|---|---|
+| **Unlock this PC with the phone** | Not available. Its switch says so and offers **Install for everyone…** |
+| **NectarLink Webcam** in Zoom, Teams, Meet and OBS | Not available, and **Settings › Camera** offers the same. The phone's camera still shows in NectarLink |
+| **Answer administrator prompts from the phone** | Not available, says so and offers the same |
+| **Windows Firewall** | Setup can't let NectarLink in. Windows may ask when it first starts, and **Connection Doctor** has **Allow**; both need an administrator once. To set a network to Private, Windows' settings open. A USB cable works without |
+| Thumbnails in the phone's folder in File Explorer | File icons instead of previews |
+| [Sharing a saved Wi-Fi network](wifi.md) | You type its password: NectarLink doesn't ask Windows for it |
+
+**From one to the other:** click **Install for everyone…** in **Settings › Updates**, or run the installer again and choose **Install for everyone instead** or **Install only for me instead**. Your settings, pairings and messages stay. Going from everyone to only you uninstalls NectarLink for the other accounts too, so Windows asks for an administrator; if you say no, everything stays as it was. When the PC has both, each account that has its own copy uses one at a time, and updating or uninstalling one leaves the other alone.
 
 ### On Linux
 
 Open a terminal and run:
 
 ```bash
-curl -fsSL https://github.com/thtbee/nectarlink/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/offhive/nectarlink/releases/latest/download/install.sh | sh
 ```
 
 It shows each step as it runs, and `sudo` asks for your password once. It:
@@ -82,7 +102,7 @@ After an update, macOS asks for your Mac's password before NectarLink may use it
 
 ### On Android
 
-1. Download `Nectarlink-<version>-android.apk` from the GitHub Releases page (or scan the QR code shown when Windows setup finishes, or in the PC walkthrough). It runs on every supported phone. `Nectarlink-<version>-android-arm64-v8a.apk` is the same app at about half the size, for phones with a 64-bit processor (nearly all since 2017); later updates pick the right one by themselves. With [Obtainium](https://github.com/ImranR98/Obtainium), you can [add NectarLink to it](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22app.nectarlink%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fthtbee%2Fnectarlink%22%2C%22author%22%3A%22thtbee%22%2C%22name%22%3A%22NectarLink%22%2C%22additionalSettings%22%3A%22%7B%5C%22apkFilterRegEx%5C%22%3A%5C%22%5ENectarlink-%5B0-9.%5D%2B-android%5B.%5Dapk%24%5C%22%7D%22%7D) from your phone instead; it takes the same APK.
+1. Download `Nectarlink-<version>-android.apk` from the GitHub Releases page (or scan the QR code shown when Windows setup finishes, or in the PC walkthrough). It runs on every supported phone. `Nectarlink-<version>-android-arm64-v8a.apk` is the same app at about half the size, for phones with a 64-bit processor (nearly all since 2017); later updates pick the right one by themselves. With [Obtainium](https://github.com/ImranR98/Obtainium), you can [add NectarLink to it](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22app.nectarlink%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Foffhive%2Fnectarlink%22%2C%22author%22%3A%22offhive%22%2C%22name%22%3A%22NectarLink%22%2C%22additionalSettings%22%3A%22%7B%5C%22apkFilterRegEx%5C%22%3A%5C%22%5ENectarlink-%5B0-9.%5D%2B-android%5B.%5Dapk%24%5C%22%7D%22%7D) from your phone instead; it takes the same APK.
 2. Open the downloaded APK and allow installation if Android prompts you. Because NectarLink supports full SMS/MMS messaging, call logs, notification actions, accessibility input, and optional `All files access` for mounting phone storage in File Explorer (permissions that Google Play restricts), the full app is distributed directly as a signed APK with built-in SHA-256 verified updates:
    - If Google Play Protect shows an unrecognized-developer prompt, tap **More details › Install anyway**.
    - Where Google Play Protect's **Enhanced Fraud Protection** is on (185 markets, including India), it blocks browser-sideloaded APKs that declare `READ_SMS`, `BIND_NOTIFICATION_LISTENER_SERVICE`, or `BIND_ACCESSIBILITY_SERVICE` without showing an **Install anyway** button. Install it from the PC over USB instead (below), or temporarily pause **Scan apps with Play Protect** in **Google Play Store › Profile icon › Play Protect › Settings (gear)** while installing the APK, then turn it back on.
@@ -94,12 +114,12 @@ On the PC, open **Settings › Install on a phone**. It checks three things, liv
 
 1. **Android's USB tools** (`adb`). NectarLink uses the ones already on the PC (Android Studio, a package manager or `PATH`). If there are none, **Download from Google** gets Google's platform-tools (about 8 MB), checks them against the SHA-1 Google publishes, and keeps only `adb` in NectarLink's own folder. Phones on a cable then connect through it too. Linux on ARM has no build from Google: install your distribution's `adb` package.
 2. **The phone.** Plug it in with a data cable and turn on USB debugging (the page walks you through it), then tap **Allow** on the phone's **Allow USB debugging?** prompt. On Windows, the page says when the phone needs its maker's USB driver; on Linux, when it needs Android's udev rules.
-3. **The app.** **Install** downloads the newest phone app on the PC's update channel from NectarLink's GitHub releases (or its [second address](privacy-and-security.md#automatic-update-checks) when GitHub fails), checks its SHA-256, sends it straight to the phone and opens it. If the phone refuses (installs over USB turned off on Xiaomi phones, another build of NectarLink signed differently, no space, Play Protect), the page says why and what to do.
+3. **The app.** **Install** downloads the newest phone app on the PC's update channel from NectarLink's [own address](privacy-and-security.md#automatic-update-checks) (or its GitHub releases when that fails), checks its SHA-256, sends it straight to the phone and opens it. If the phone refuses (installs over USB turned off on Xiaomi phones, another build of NectarLink signed differently, no space, Play Protect), the page says why and what to do.
 
 ### Uninstalling
 
-- **Windows:** open **Settings › Apps › Installed apps**, choose **NectarLink**, then **Uninstall**. This removes the app, its firewall rule, update task, shortcuts and Share sheet entry, and deletes its settings and pairings on this PC. Files you received and voice recordings stay where they were saved. A [backup of texts and calls](messages.md#backing-up-texts-and-calls) is deleted too: to keep it, choose **Save as file** in **Settings › Messages** before you uninstall.
-- **Linux:** run `curl -fsSL https://github.com/thtbee/nectarlink/releases/latest/download/install.sh | sh -s -- --uninstall`. This removes the app however it was installed, its webcam, input and firewall settings, its menu entry and starting with your computer. Your settings and pairings stay in `~/.local/share/Nectarlink`; delete that folder to remove them too, but look first whether it has an **Unsaved files** folder: those never reached your phone. An AppImage is removed by deleting the file.
+- **Windows:** open **Settings › Apps › Installed apps**, choose **NectarLink**, then **Uninstall**. This removes the app, its firewall rule, update task, shortcuts and Share sheet entry, and deletes its settings and pairings on this PC. A copy installed [only for you](#only-for-me) goes without an administrator; if you clicked **Allow** for the firewall, that one rule stays, as only an administrator can remove it. Files you received and voice recordings stay where they were saved. A [backup of texts and calls](messages.md#backing-up-texts-and-calls) is deleted too: to keep it, choose **Save as file** in **Settings › Messages** before you uninstall.
+- **Linux:** run `curl -fsSL https://github.com/offhive/nectarlink/releases/latest/download/install.sh | sh -s -- --uninstall`. This removes the app however it was installed, its webcam, input and firewall settings, its menu entry and starting with your computer. Your settings and pairings stay in `~/.local/share/Nectarlink`; delete that folder to remove them too, but look first whether it has an **Unsaved files** folder: those never reached your phone. An AppImage is removed by deleting the file.
 - **macOS:** turn off **Start at login** in **Settings**, quit NectarLink and move it from Applications to the Trash. Your settings and pairings stay in `~/Library/Application Support/Nectarlink`; delete that folder to remove them too. A cache in `~/Library/Caches/Nectarlink` and the key `app.nectarlink.identity` in **Keychain Access** stay as well, and can go once that folder is gone.
 - **Android:** uninstall it like any other app.
 
@@ -219,6 +239,20 @@ A phone and PC that are already paired in NectarLink can keep notifications, tex
 2. If the line under the switch says the devices aren't paired over Bluetooth yet, pair them once: tap **Pair over Bluetooth** on the phone and keep that screen open, then click **Pair over Bluetooth** on the PC, add a Bluetooth device there and pick your phone. Confirm the same code on both.
 
 The line under each switch then says where the link stands: **Ready for when there's no network** while the devices are connected another way, **Waiting for the PC** on the phone or **Waiting for the phone** on the PC while the other one is out of reach, or **Connected over Bluetooth**. When something's missing it says what, with a button to fix it. After the link drops, or Bluetooth comes back on, the PC tries again within a few seconds, then less often while the phone stays away. NectarLink has to be running on the phone: if you quit it from its notification, the PC can't reach it until you open it again.
+
+### Only Bluetooth
+
+Where a phone and PC may not use Wi-Fi together, as in some offices, they can do with Bluetooth alone. First set up the link above, on both devices. Then turn on **Bluetooth only** on one of them: on the PC on the phone's card in **Settings › Devices**, or on the phone on the PC's page in **Settings**.
+
+- From then on that phone and that PC connect over Bluetooth and no other way: no Wi-Fi, mobile data, relay or USB cable, also when one is there. Your other devices connect as before.
+- It carries what the link above does. Files and copied pictures wait, and photos, mirroring, the webcam and waking the PC from the phone don't work until you turn it off.
+- It's one setting for the two: once they're connected over Bluetooth, the other device has it on as well, and you can turn it off on either.
+- If Bluetooth doesn't connect them after all, turn it off where you turned it on. When it's already on for both and they can't meet over Bluetooth any more, turn it off on each. Until then, the one where it's off says that it's still on for the other.
+- **USB only** on the phone and **Bluetooth only** exclude each other, and **Bluetooth when there's no network** stays on while a device needs it.
+- Pairing goes over a network or a cable, never over Bluetooth. Pairing the two again turns **Bluetooth only** off.
+- It needs NectarLink 0.1.9 or newer on both. A Mac, an iPhone and a second PC have no such link.
+
+While the phone is out of reach the PC looks for it less and less often, at most every five minutes, and the phone only listens.
 
 ## Choosing an Android Power Level
 

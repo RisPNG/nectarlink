@@ -32,6 +32,16 @@ pub enum CoreStatus {
     },
 }
 
+/// How "Bluetooth only" stands for a device (`PairedDevice::bluetooth_only`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize)]
+pub struct BluetoothOnly {
+    pub on: bool,
+    /// It's on over there though not here.
+    pub there: bool,
+    /// It can be turned on here now.
+    pub possible: bool,
+}
+
 /// A paired device as the UI shows it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DeviceView {
@@ -45,6 +55,13 @@ pub struct DeviceView {
     pub reconnect: bool,
     /// Whether it removed this PC over there (`PairedDevice::removed_by_peer`).
     pub removed_by_peer: bool,
+    /// Whether it's only reached over Bluetooth, and whether it can be.
+    pub bluetooth_only: BluetoothOnly,
+    /// Whether it sleeps whenever its app isn't open, connected or not
+    /// (`PairedDevice::sleeps`): an iPhone does.
+    pub sleeps: bool,
+    /// Whether it's asleep now, which is no fault (`PairedDevice::asleep`).
+    pub asleep: bool,
     /// What the phone last said about being near this PC (#862), while
     /// connected.
     pub proximity: Option<nectarlink_core::ProximityView>,
@@ -60,6 +77,11 @@ impl DeviceView {
             DeviceKind::Phone | DeviceKind::Tablet => false,
             DeviceKind::Unknown => matches!(self.info.os.as_str(), "windows" | "macos" | "linux"),
         }
+    }
+
+    /// An iPhone or iPad.
+    pub fn is_iphone(&self) -> bool {
+        self.info.os == "ios"
     }
 
     /// Whether copies here stop going to this phone by themselves: it limits
@@ -83,6 +105,13 @@ impl From<PairedDevice> for DeviceView {
             power: PowerLevel::Unknown,
             reconnect: d.reconnect,
             removed_by_peer: d.removed_by_peer,
+            bluetooth_only: BluetoothOnly {
+                on: d.bluetooth_only,
+                there: d.bluetooth_only_there,
+                possible: d.can_be_bluetooth_only,
+            },
+            sleeps: d.sleeps,
+            asleep: d.asleep,
             proximity: None,
         }
     }
@@ -184,8 +213,19 @@ pub struct HistoryEntry {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SentReply {
     pub text: String,
+    pub state: ReplyState,
+}
+
+/// What became of a reply.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReplyState {
     /// Still on its way to the phone.
-    pub pending: bool,
+    Pending,
+    Sent,
+    /// It didn't go out.
+    Failed,
+    /// The phone got it and never answered: it may have gone out.
+    Unsure,
 }
 
 /// A file transfer as the UI shows it.

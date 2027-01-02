@@ -50,6 +50,34 @@ fn a_burst_of_changes_reads_a_folder_now_and_once_more() {
     assert!(rereads.0.is_empty(), "nothing left behind");
 }
 
+/// Files that go into a folder one after the other, for a minute.
+#[tokio::test(start_paused = true)]
+async fn a_folder_that_keeps_changing_is_left_alone_between_two_reads() {
+    use std::{cell::Cell, sync::Mutex, time::Duration};
+    let phone = DeviceId([1; 32]);
+    let rereads = Mutex::new(Rereads::default());
+    let start = tokio::time::Instant::now();
+    let (reads, last) = (Cell::new(0), Cell::new(start));
+    let changed = || {
+        reread(&rereads, phone, "DCIM", || async {
+            last.set(tokio::time::Instant::now());
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            reads.set(reads.get() + 1);
+        })
+    };
+    let changes = async {
+        while start.elapsed() < Duration::from_secs(60) {
+            tokio::time::sleep(Duration::from_millis(250)).await;
+            // Being read, or just was: noted, which takes no time.
+            changed().await;
+        }
+    };
+    tokio::join!(changed(), changes);
+    assert!((10..=14).contains(&reads.get()), "a second of every five: {}", reads.get());
+    assert!(last.get().duration_since(start) >= Duration::from_secs(60), "and once after the last change");
+    assert!(rereads.lock().unwrap().0.is_empty());
+}
+
 /// #1850: FastStone asks for the phone's folders on its window's thread, one
 /// after the other, and each took the full wait.
 #[tokio::test(start_paused = true)]
@@ -158,6 +186,41 @@ fn a_placeholder_keeps_which_version_of_the_file_it_shows() {
     assert_eq!(version_in(b"DCIM/a.jpg"), None);
     assert_eq!(version_in(b"DCIM/a.jpg\0x:1"), None);
     assert_eq!(version_in(&[0xff, 0, b'1']), None);
+}
+
+#[test]
+fn only_a_file_that_got_longer_counts_as_appended_to() {
+    const HOUR: i64 = 3_600_000;
+    let date = 1_700_000_000_123;
+    let look = |size: u64, modified: i64| PhoneVersion { size, modified };
+    let appended = |identity: &[u8], here| was_appended_to(size_in(identity), version_in(identity), here);
+
+    // Fetched or sent by this version: whatever happens to its date.
+    for version in [Some(look(42, date)), None] {
+        let noted = identity_with_size(version, 42);
+        assert_eq!((size_in(&noted), version_in(&noted)), (Some(42), version));
+        for modified in [date, date - 123, date - 1_123, date + 877, date - 5 * HOUR, date + 5 * HOUR, 0] {
+            assert!(!appended(&noted, look(42, modified)), "{modified}");
+            assert!(appended(&noted, look(43, modified)), "{modified}");
+        }
+    }
+
+    // By a Nightly or 0.1.8, which noted the phone's version alone. The phone's date can be another
+    // than the file has here, and so can the size it gave.
+    let nightly = identity_of(Some(look(42, date)));
+    assert_eq!(size_in(&nightly), None);
+    for modified in [date, date - 1_123, date + 877, date - 5 * HOUR, date + 5 * HOUR] {
+        assert!(!appended(&nightly, look(42, modified)), "{modified}");
+    }
+    assert!(!appended(&nightly, look(43, date)) && !appended(&nightly, look(41, date + HOUR)));
+    assert!(appended(&nightly, look(43, date + HOUR)));
+
+    // By 0.1.7, which noted the path, also of a file whose name is a number.
+    for old in [&b"DCIM/a.jpg"[..], b"42", b"\0"] {
+        assert_eq!(size_in(old), None);
+        assert!(!appended(old, look(43, date + HOUR)));
+    }
+    assert_eq!(size_in(b"42\x0042:1700000000123"), None);
 }
 
 #[test]

@@ -29,6 +29,8 @@ async fn a_phone_can_only_list_and_view_windows_from_a_pc_that_shares_its_screen
         no_prompt: false,
         camera: false,
         monitor: None,
+        continue_open: false,
+        run: None,
         audio_routes: None,
     };
 
@@ -95,6 +97,8 @@ async fn a_phone_views_the_pcs_webcam_only_from_a_pc_that_offers_it() {
         no_prompt: false,
         camera: true,
         monitor: None,
+        continue_open: false,
+        run: None,
         audio_routes: None,
     };
 
@@ -224,6 +228,8 @@ async fn a_phone_picks_which_of_the_pcs_screens_it_views() {
         notification_key: None,
         camera: false,
         monitor: None,
+        continue_open: false,
+        run: None,
         audio_routes: None,
     };
     with_timeout("view the second screen", phone.node.mirror_start(pc_id, second)).await.unwrap();
@@ -263,6 +269,8 @@ async fn a_phone_viewing_a_pc_asks_for_its_sound_only_where_it_is_sent() {
         notification_key: None,
         camera: false,
         monitor: None,
+        continue_open: false,
+        run: None,
         audio_routes: None,
     };
 
@@ -328,6 +336,8 @@ async fn pc_mirror_stop_with_concurrent_requests(ordered: bool) {
         notification_key: None,
         camera: false,
         monitor: None,
+        continue_open: false,
+        run: None,
         audio_routes: None,
     };
     with_timeout("first screen start", phone.node.mirror_start(pc_id, options.clone())).await.unwrap();
@@ -399,6 +409,8 @@ async fn reverse_mirror_requires_pc_consent_and_remote_input_toggle() {
         notification_key: None,
         camera: false,
         monitor: None,
+        continue_open: false,
+        run: None,
         audio_routes: None,
     };
 
@@ -429,6 +441,13 @@ async fn reverse_mirror_requires_pc_consent_and_remote_input_toggle() {
         matches!(declined, Err(Error::Denied)),
         "expected Denied when consent hook rejects, got {declined:?}"
     );
+    // That's no question the PC's user could still answer, and the phone hears so.
+    wait_for(&mut phone, "the PC can't show it", |e| {
+        matches!(e, NodeEvent::MirrorNotice { device, session: MIRROR_SCREEN, code }
+            if *device == pc_id && code == nectarlink_core::MIRROR_NOTICE_PC_CAPTURE_FAILED)
+        .then_some(())
+    })
+    .await;
     assert!(pc.platform.mirror_asks.lock().unwrap().is_empty());
 
     // Once both `pc_mirror` is enabled on the PC AND the platform consent hook approves,

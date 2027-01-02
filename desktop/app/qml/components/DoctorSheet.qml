@@ -24,7 +24,9 @@ Sheet {
     function fixLabel(fix) {
         switch (fix) {
         case "firewall": return qsTr("Allow")
-        case "network-settings": return qsTr("Open settings")
+        case "network-settings":
+        case "firewall-settings":
+        case "local-network-settings": return qsTr("Open settings")
         case "reconnect": return qsTr("Reconnect")
         case "start-adb": return qsTr("Start adb")
         case "get-adb": return qsTr("Set up USB")
@@ -194,9 +196,8 @@ Sheet {
                 Txt { width: parent.width; text: qsTr("Round trip and speed"); role: "title"; size: 14; wrapMode: Text.WordWrap }
                 Txt {
                     width: parent.width
-                    text: Diagnostics.linkTestBusy
-                          ? qsTr("Measuring. This takes a few seconds.")
-                          : qsTr("Measures the connection to your phone.")
+                    visible: Diagnostics.linkTestBusy
+                    text: qsTr("Measuring. This takes a few seconds.")
                     role: "bodySmall"
                     muted: true
                     wrapMode: Text.WordWrap

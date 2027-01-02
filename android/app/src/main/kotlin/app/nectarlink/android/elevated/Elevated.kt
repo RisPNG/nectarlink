@@ -1324,7 +1324,7 @@ object Elevated {
         val granted = { context.checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS) == PackageManager.PERMISSION_GRANTED }
         if (granted()) return onGranted()
         if (!running) return
-        runCommand(InputServer.SECURE_SETTINGS_GRANT)
+        runCommand(HelperAllowedCommands.SECURE_SETTINGS_GRANT)
         // The helper runs `pm grant` after the line goes out: what needs the permission
         // waits for it, rather than finding it missing straight away.
         scope.launch {
@@ -1341,7 +1341,7 @@ object Elevated {
     private fun giveBackSecureSettingsIfUnneeded() {
         val granted = context.checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS) == PackageManager.PERMISSION_GRANTED
         if (SecureSettingsGrant.givesBack(BuildConfig.PLAY, needsSecureSettings(), granted)) {
-            runCommand(InputServer.SECURE_SETTINGS_REVOKE)
+            runCommand(HelperAllowedCommands.SECURE_SETTINGS_REVOKE)
         }
     }
 
@@ -1613,8 +1613,8 @@ object Elevated {
                         inputRefusal.blocked()
                         onInputBlocked()
                     }
-                    if (line.startsWith(InputServer.CLIP_IMAGE_PREFIX) ||
-                        line.startsWith(InputServer.CLIP_IMAGE_LARGE_PREFIX)
+                    if (line.startsWith(HelperClipboard.CLIP_IMAGE_PREFIX) ||
+                        line.startsWith(HelperClipboard.CLIP_IMAGE_LARGE_PREFIX)
                     ) {
                         parseClipboardImageEvent(line)?.let(onClipboardImageChanged)
                         return@forEach
@@ -1774,13 +1774,26 @@ object Elevated {
 
     /** Stops the helper and disconnects, and keeps it stopped until [start]. */
     suspend fun stop() = withContext(Dispatchers.IO) {
+        keepStopped()
+        lock.withLock { stopLocked() }
+    }
+
+    /**
+     * [stop] without waiting for a start that's under way: nothing starts any more, and the helper
+     * stops once that start is over. Not if something called [start] since: that one keeps it.
+     */
+    fun stopSoon(): Job {
+        keepStopped()
+        return scope.stopOnceFree(lock, wanted = { held }) { stopLocked() }
+    }
+
+    private fun keepStopped() {
         setHeld(true)
         cancelRetry()
         usbStartJob?.cancel()
         usbStartJob = null
         restarts.reset()
         usbEndedAt = null
-        lock.withLock { stopLocked() }
     }
 
     /** Stops the helper while paused for a banking app; [onNetworkChanged] starts it again when resumed. */
@@ -2039,6 +2052,9 @@ object Elevated {
                     send(writer, "${to}B $clip") && send(writer, "${to}K ${KeyEvent.KEYCODE_PASTE}")
                 }
             }
+            is MirrorInputEvent.Mouse -> MouseEvents.line(
+                MouseEvents.Line(event.x * w, event.y * h, event.buttons.toInt(), event.dx, event.dy, event.away),
+            )
             is MirrorInputEvent.Gamepad ->
                 "G ${event.buttons} ${event.lx} ${event.ly} ${event.rx} ${event.ry} ${event.lt} ${event.rt}"
         }
@@ -2127,6 +2143,8 @@ object Elevated {
                     client.setClipboard(event.text, null, false) &&
                         client.injectKey(targetDisplay, KeyEvent.KEYCODE_PASTE, 0)
             }
+            // The system service has no mouse to inject, and this phone doesn't offer one then.
+            is MirrorInputEvent.Mouse -> true
             is MirrorInputEvent.Gamepad ->
                 client.injectGamepad(
                     targetDisplay,
@@ -2474,7 +2492,7 @@ object Elevated {
                 if (parts.size < 6) return null
                 val seq = parts[1].toLongOrNull()?.takeIf { it > 0L } ?: return null
                 val mime = parts[2].trim().lowercase().takeIf { it.startsWith("image/") } ?: return null
-                val size = parts[3].toLongOrNull()?.takeIf { it in 1L..InputServer.MAX_AUTO_CLIP_IMAGE_BYTES } ?: return null
+                val size = parts[3].toLongOrNull()?.takeIf { it in 1L..HelperClipboard.MAX_AUTO_CLIP_IMAGE_BYTES } ?: return null
                 val uri = runCatching { String(decoder.decode(parts[4]), Charsets.UTF_8) }
                     .getOrNull()?.takeIf(String::isNotBlank) ?: return null
                 val timestampMs = parts[5].toLongOrNull()?.coerceAtLeast(0L) ?: 0L
@@ -2498,13 +2516,13 @@ object Elevated {
      */
     fun fetchClipboardImage(
         seq: Long,
-        maxBytes: Int = InputServer.MAX_AUTO_CLIP_IMAGE_BYTES.toInt(),
+        maxBytes: Int = HelperClipboard.MAX_AUTO_CLIP_IMAGE_BYTES.toInt(),
     ): ByteArray? {
         if (seq <= 0L || maxBytes <= 0) return null
         if (Looper.myLooper() == Looper.getMainLooper()) return null
         val (port, token) = helper ?: return null
         return runCatching {
-            HelperProof.open(port, token, "${InputServer.CLIP_IMAGE_CMD} $seq", PROOF_MS).use { stream ->
+            HelperProof.open(port, token, "${HelperClipboard.CLIP_IMAGE_CMD} $seq", PROOF_MS).use { stream ->
                 stream.soTimeout = CLIPBOARD_IMAGE_FETCH_MS
                 val dataIn = java.io.DataInputStream(stream.inputStream)
                 val len = dataIn.readInt()
@@ -2648,7 +2666,7 @@ object Elevated {
     fun reconnectNotificationListener(): Boolean {
         val writer = input ?: return false
         val user = android.os.Process.myUid() / PER_USER_RANGE
-        return send(writer, "C ${InputServer.listenerReconnectCommand(user)}")
+        return send(writer, "C ${HelperAllowedCommands.listenerReconnectCommand(user)}")
     }
 
     /** Runs an allowed shell command through the Elevated helper or system service. */
@@ -2792,6 +2810,13 @@ object Elevated {
         get() = input != null && activeService(NectarlinkServiceContract.CAP_INPUT_INJECTION) == null
 
     /**
+     * True when the PC's mouse can be a mouse here (#1856): the shell helper injects it. Not on a
+     * phone that refuses the helper's input, where Assist can play a finger's tap but no mouse.
+     */
+    val supportsMouse: Boolean
+        get() = supportsMultiTouch && !inputRefusal.refused
+
+    /**
      * Lifts the PC's fingers still down on [display] (null: the phone's own
      * screen), once that mirroring ends (#739): a key held on the PC when the
      * link dropped never sends its own lift.
@@ -2809,6 +2834,13 @@ object Elevated {
 
     /** True when the shell helper is running and can list/open owned secondary app profiles. */
     val supportsAppProfiles: Boolean get() = HelperOffers.appProfiles(helperConnected)
+
+    /** Whether an app window can go on with what its app has open on the phone, and give it back. */
+    val supportsAppContinue: Boolean get() = HelperOffers.appContinue(helperConnected, Build.VERSION.SDK_INT)
+
+    /** Whether a PC can have this phone's desktop in a window. */
+    fun supportsDesktop(context: Context): Boolean =
+        HelperOffers.desktop(helperConnected, supportsMouse, DesktopMode.of(context))
 
     /**
      * True when a PC may look after this phone's apps through the shell
@@ -2869,7 +2901,7 @@ object Elevated {
         val noLauncher: Boolean,
     )
 
-    /** An `ALLAPPS` line ([InputServer.allAppLine]), or null when it isn't one. */
+    /** An `ALLAPPS` line ([HelperApps.allAppLine]), or null when it isn't one. */
     internal fun parseAllAppLine(line: String): AllApp? {
         val parts = line.split('\t', limit = 3)
         if (parts.size < 2) return null
@@ -2900,7 +2932,7 @@ object Elevated {
                     val out = ArrayList<AllApp>()
                     val seen = HashSet<String>()
                     val reader = socket.getInputStream().bufferedReader(Charsets.UTF_8)
-                    while (out.size < InputServer.MAX_ALL_APPS) {
+                    while (out.size < HelperApps.MAX_ALL_APPS) {
                         val line = reader.readLine() ?: break
                         parseAllAppLine(line)?.takeIf { seen.add(it.pkg) }?.let(out::add)
                     }
@@ -2954,6 +2986,10 @@ object Elevated {
      * [width] × [height] pixels at [dpi], and streams it on the returned
      * stream (packets as [AppDisplay] writes them). Null when Elevated
      * isn't running.
+     *
+     * With [continues], the window goes on with what the app has open on the
+     * phone; with [unlessInFront], it ends at once while the phone shows the
+     * app. Both only through the helper: the system service opens it as ever.
      */
     fun openApp(
         pkg: String,
@@ -2964,9 +3000,11 @@ object Elevated {
         fps: Int,
         codec: String = "h264",
         userId: Int = 0,
+        continues: Boolean = false,
+        unlessInFront: Boolean = false,
     ): ElevatedDisplayStream? {
         if (!PACKAGE.matches(pkg) || userId !in 0..MAX_APP_USER) return null
-        if (userId == 0) {
+        if (userId == 0 && !(continues && supportsAppContinue) && pkg != DesktopMode.APP) {
             val client = activeService(NectarlinkServiceContract.CAP_APP_VIRTUAL_DISPLAY)
             if (client != null) {
                 val session = client.openAppDisplay(pkg, width, height, dpi, bitrate, fps, codec) ?: return null
@@ -2979,11 +3017,7 @@ object Elevated {
             }
         }
         val (port, token) = helper ?: return null
-        val command = if (userId > 0) {
-            "V $width $height $dpi $bitrate $fps $pkg $codec $userId"
-        } else {
-            "V $width $height $dpi $bitrate $fps $pkg $codec"
-        }
+        val command = HelperOffers.windowLine("V $width $height $dpi $bitrate $fps $pkg $codec", userId, continues, unlessInFront)
         return runCatching {
             SocketDisplayStream(HelperProof.open(port, token, command, PROOF_MS))
         }.onFailure { Log.w(TAG, "can't open an app window", it) }.getOrNull()

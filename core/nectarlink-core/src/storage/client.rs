@@ -25,12 +25,30 @@ pub(crate) async fn list(
     }
     // Page by page: a folder of thousands of photos doesn't fit one answer.
     let mut all: Vec<StorageEntry> = Vec::new();
+    let mut storage: Option<String> = None;
+    let mut space = None;
+    let mut asks = 1;
     let complete = loop {
         let offset = all.len() as u64;
-        let req = Envelope::new(types::STORAGE_LIST, &StorageList { path: path.clone(), offset })?;
+        let req = Envelope::new(types::STORAGE_LIST, &StorageList { path: path.clone(), offset, asks })?;
         let reply = session.request(req, REQUEST_TIMEOUT).await?;
         let body: StorageEntries = reply.expect_body(types::STORAGE_ENTRIES)?;
+        // A big folder takes a while to read there; the answer says that it's being read.
+        if body.working {
+            if asks >= MOST_ASKS {
+                return Err(Error::Timeout);
+            }
+            asks += 1;
+            continue;
+        }
+        asks = 1;
         let got = body.entries.len();
+        let on = body.storage_id().map(str::to_owned);
+        if offset == 0 {
+            space = body.storage_space();
+        }
+        // Pages of two storages aren't one folder's.
+        storage = if offset == 0 { on } else { storage.filter(|id| on.as_ref() == Some(id)) };
         all.extend(body.entries);
         if !body.more {
             break true;
@@ -40,7 +58,7 @@ pub(crate) async fn list(
         }
     };
     let entries = all.into_iter().filter_map(StorageEntry::sanitized).collect();
-    Ok(StorageFolder { entries, complete })
+    Ok(StorageFolder { entries, complete, storage, space })
 }
 
 pub(crate) async fn mkdir(shared: &Arc<Shared>, session: &Arc<Session>, path: String) -> Result<()> {
@@ -455,10 +473,11 @@ async fn run_save(
         max_size,
         wait_for: SAVE_WAITS_FOR,
         may_go_on: || true,
+        not_relayed: false,
         cancel: cancel.clone(),
         pause: pause_rx,
     };
-    let fetched = fetch.run(&mut writer, None, Some((initial_meta, initial_recv)), |doing| {
+    let fetched = fetch.run(&mut writer, None, Some((initial_meta, initial_recv)), |doing, _| {
         (transfer.state, transfer.done) = match doing {
             Doing::Running(done) => (TransferState::Running, done),
             Doing::Paused(done) => (TransferState::Paused, done),
@@ -472,6 +491,9 @@ async fn run_save(
             Ok(())
         }
         Err(Stopped::Cancelled) => Err(TransferState::Cancelled),
+        Err(Stopped::NotWritten(why)) => {
+            Err(TransferState::Failed(TransferFailure::Other(format!("can't write: {why}"))))
+        }
         Err(Stopped::Failed(failure)) => Err(TransferState::Failed(failure)),
     };
 
@@ -516,40 +538,27 @@ async fn run_save(
     }
 }
 
-/// Copies `path` from a connected device into the local file `dest`, in one
-/// stream. `dest` is there only once the whole file is; a file that changed on
-/// the other device meanwhile fails rather than being a bit of both versions.
+/// Copies `path` from a connected device into the local file `dest`, over connections that
+/// drop. `dest` changes only once the whole file is here; a file that changed on the other
+/// device meanwhile fails rather than being a bit of both versions.
 pub(crate) async fn download(
     shared: &Arc<Shared>,
-    session: &Arc<Session>,
+    peer: DeviceId,
     path: String,
     dest: PathBuf,
 ) -> Result<StorageReadMeta> {
-    let (meta, mut recv) = open_read_stream(shared, session, path.clone(), 0, None).await?;
     if let Some(parent) = dest.parent().filter(|p| !p.as_os_str().is_empty()) {
         tokio::fs::create_dir_all(parent).await?;
     }
-    let mut writer = PartWriter::new(tokio::fs::File::create(&dest).await?, PartFile::new(dest));
-    let mut got = 0u64;
-    while let Some(chunk) = recv.read_chunk(CHUNK_SIZE).await.map_err(|_| Error::Offline)? {
-        got += chunk.len() as u64;
-        if got > meta.length {
-            return Err(Error::Protocol("phone sent more bytes than length".into()));
-        }
-        writer.write_all(&chunk).await?;
-    }
-    if got != meta.length || meta.length != meta.size {
-        return Err(Error::Offline);
-    }
-    writer.flush_and_close().await?;
-    // Reading nothing of it tells its size and date now.
-    if let Ok((now, _)) = open_read_stream(shared, session, path, 0, Some(0)).await
-        && (now.size, now.modified) != (meta.size, meta.modified)
-    {
-        return Err(Error::Protocol("the file changed while it was copied".into()));
-    }
-    writer.part.disarm();
-    Ok(meta)
+    let partial = dest.with_file_name(save_part_name());
+    let file = tokio::fs::OpenOptions::new().write(true).create_new(true).open(&partial).await?;
+    let mut part = PartFile::new(partial.clone());
+    let options = StorageFetchOptions::new(DOWNLOAD_WAITS_FOR);
+    let StorageFetched { version, .. } =
+        fetch_to(shared, peer, path, (file, partial.clone()), options).await?;
+    tokio::fs::rename(&partial, &dest).await?;
+    part.disarm();
+    Ok(StorageReadMeta { size: version.size, modified: version.modified, length: version.size })
 }
 
 /// Compares the file `path` on the other device with the local file `source`,

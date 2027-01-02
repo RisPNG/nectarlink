@@ -230,12 +230,19 @@ pub(crate) fn queue_reason(why: &nectarlink_core::NotSent) -> String {
             tr!("Transfers", "There's no space on this PC to keep a copy for later. Send it again.")
         }
         NotSent::GaveUp => tr!("Transfers", "The transfer didn't go through."),
+        NotSent::PausedOlder => tr!("Transfers", "Paused when NectarLink went back to an older version"),
         // A queued link that went out but got no answer: it may not have opened.
         NotSent::NoAnswer => tr!("Errors", "The device didn't answer in time."),
         NotSent::ExpiredRequest => tr!("Transfers", "Expired (after 2 minutes)"),
         NotSent::ExpiredDay => tr!("Transfers", "Expired (waited more than 24 hours)"),
         NotSent::ExpiredWeek => tr!("Transfers", "Expired (waited more than 7 days)"),
+        NotSent::ExpiredTwoWeeks => tr!("Transfers", "Expired (waited more than 14 days)"),
     }
+}
+
+/// What a queued item is called.
+pub(crate) fn queued_title(item: &nectarlink_core::QueueItem) -> String {
+    queue_labels(item).0
 }
 
 fn queue_labels(item: &nectarlink_core::QueueItem) -> (String, String) {
@@ -284,11 +291,15 @@ pub fn send_queue_snapshot() -> (String, i32, bool) {
 }
 
 /// Whether a queued item already has its own row in Transfers: it is being
-/// sent and the transfer shows its progress there. Home and the queue panel
-/// leave such items out of the queue.
+/// sent and the transfer shows its progress there, or it's paused. Home and
+/// the queue panel leave such items out of the queue.
 pub(crate) fn has_live_row(s: &crate::state::AppState, item: &nectarlink_core::QueueItem) -> bool {
-    matches!(item.status, nectarlink_core::QueueStatus::Sending)
-        && s.transfers.iter().any(|t| t.transfer.id == item.id)
+    use nectarlink_core::QueueStatus;
+    s.transfers.iter().filter(|t| t.transfer.id == item.id).any(|t| match item.status {
+        QueueStatus::Sending => true,
+        QueueStatus::Waiting => t.transfer.state == nectarlink_core::TransferState::Paused,
+        _ => false,
+    })
 }
 
 /// Whether a queued item counts as still to go: waiting, or being sent
@@ -296,8 +307,9 @@ pub(crate) fn has_live_row(s: &crate::state::AppState, item: &nectarlink_core::Q
 /// the tray all count with this.
 pub(crate) fn counts_as_waiting(s: &crate::state::AppState, item: &nectarlink_core::QueueItem) -> bool {
     match item.status {
-        nectarlink_core::QueueStatus::Waiting => true,
-        nectarlink_core::QueueStatus::Sending => !has_live_row(s, item),
+        nectarlink_core::QueueStatus::Waiting | nectarlink_core::QueueStatus::Sending => {
+            !has_live_row(s, item)
+        }
         _ => false,
     }
 }
@@ -317,6 +329,8 @@ fn build_send_queue_snapshot(s: &crate::state::AppState) -> (String, i32, bool) 
             waiting_count = waiting_count.saturating_add(1);
         }
         let (status_str, reason) = match &item.status {
+            // Paused before it began: Transfers has it, as one that's being sent.
+            QueueStatus::Waiting if has_live_row(s, item) => ("sending", String::new()),
             QueueStatus::Waiting => ("waiting", String::new()),
             QueueStatus::Sending => ("sending", String::new()),
             QueueStatus::Failed { why } => {
@@ -350,6 +364,7 @@ fn build_send_queue_snapshot(s: &crate::state::AppState) -> (String, i32, bool) 
             .iter()
             .find(|d| d.id == item.peer)
             .is_some_and(|d| waits_on_bluetooth(item.kind, &d.link));
+        let sleeper = s.devices.iter().find(|d| d.id == item.peer && d.sleeps);
         arr.push(serde_json::json!({
             "id": item.id,
             "deviceId": item.peer.to_string(),
@@ -370,6 +385,8 @@ fn build_send_queue_snapshot(s: &crate::state::AppState) -> (String, i32, bool) 
             "attempts": item.attempts,
             "live": live,
             "overBluetooth": over_bluetooth,
+            // It waits for someone to open the app on that device.
+            "sleeps": sleeper.is_some_and(|d| !matches!(d.link, nectarlink_core::LinkState::Online { .. })),
         }));
     }
 
@@ -830,6 +847,14 @@ mod tests {
         let (_, waiting, has_failed) = build_send_queue_snapshot(&s);
         assert_eq!(waiting, 2);
         assert!(has_failed);
+        // One paused before it began is in Transfers, as paused, and doesn't wait.
+        s.transfers.push(make_transfer("t-paused"));
+        s.transfers.last_mut().unwrap().transfer.state = TransferState::Paused;
+        s.send_queue.push(make_item("t-paused", QueueStatus::Waiting));
+        let (json, waiting, _) = build_send_queue_snapshot(&s);
+        assert_eq!(waiting, 2);
+        let parsed: serde_json::Value = serde_json::from_str(&json).expect("valid json");
+        assert_eq!((&parsed[4]["status"], &parsed[4]["live"]), (&"sending".into(), &true.into()));
         // The tray counts with the same rule.
         assert_eq!(s.send_queue.iter().filter(|i| counts_as_waiting(&s, i)).count(), 2);
     }

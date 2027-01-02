@@ -73,7 +73,7 @@ awk -v version="$DISPLAY_VERSION" -v arch="${ARCH}" -v repository="$REPOSITORY" 
         print "X-AppImage-Name=NectarLink"
         print "X-AppImage-Version=" version
         print "X-AppImage-Arch=" arch
-        print "X-AppImage-Homepage=https://github.com/thtbee/nectarlink"
+        print "X-AppImage-Homepage=https://github.com/offhive/nectarlink"
         print "X-AppImage-UpdateURL=https://github.com/" repository
         in_entry = 0
     }

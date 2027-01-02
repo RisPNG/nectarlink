@@ -155,14 +155,19 @@ const FIRST_CONNECTION: Duration = Duration::from_secs(15);
 /// Runs `open`, which asks `device` for a window: at once, or when a pin or
 /// shortcut only just started NectarLink, once the phone has connected or
 /// [`FIRST_CONNECTION`] is over (the window then says it isn't connected).
+/// `open` gets the ID the phone has now: it may have been paired again since
+/// the shortcut was made ([`crate::replaced::id_now`]).
 /// A second click on the same one (`task`) meanwhile adds nothing.
-pub fn when_connected(device: DeviceId, task: String, open: impl FnOnce() + Send + 'static) {
+pub fn when_connected(device: DeviceId, task: String, open: impl FnOnce(DeviceId) + Send + 'static) {
     static WAITING: Mutex<Vec<String>> = Mutex::new(Vec::new());
     let waits = move || {
-        core_host::up_for() < FIRST_CONNECTION && core_host::host().hub.read(|s| may_connect_yet(s, &device))
+        core_host::up_for() < FIRST_CONNECTION && {
+            let now = crate::replaced::id_now(device);
+            core_host::host().hub.read(|s| may_connect_yet(s, &now))
+        }
     };
     if !waits() {
-        open();
+        open(crate::replaced::id_now(device));
         return;
     }
     {
@@ -177,7 +182,7 @@ pub fn when_connected(device: DeviceId, task: String, open: impl FnOnce() + Send
             tokio::time::sleep(Duration::from_millis(200)).await;
         }
         WAITING.lock().unwrap_or_else(|e| e.into_inner()).retain(|t| *t != task);
-        open();
+        open(crate::replaced::id_now(device));
     });
 }
 
@@ -778,6 +783,12 @@ mod tests {
                 can_wake: false,
                 reconnect: true,
                 removed_by_peer: false,
+                bluetooth_only: false,
+                bluetooth_only_there: false,
+                can_be_bluetooth_only: false,
+                sleeps: false,
+                asleep: false,
+                too_old: false,
             })
         };
         let mut s = AppState::default();

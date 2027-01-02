@@ -14,6 +14,9 @@ pub(super) enum ToastAction {
         device: DeviceId,
         item_id: Option<String>,
     },
+    /// Copies this text, which wasn't sent.
+    #[cfg(not(target_os = "linux"))]
+    Copy(String),
 }
 
 pub(super) static LAST_TOAST_ACTION: OnceLock<Mutex<Option<ToastAction>>> = OnceLock::new();
@@ -53,12 +56,27 @@ pub(crate) fn show_message_to_open(
     show_with(ToastAction::Open(address), message.into(), action_label.into());
 }
 
+/// Shows why `text` wasn't sent, with a chip that copies it (from any thread).
+#[cfg(not(target_os = "linux"))]
+pub(crate) fn show_message_to_copy(message: String, text: String) {
+    show_with(ToastAction::Copy(text), message, tr!("Chat", "Copy text"));
+}
+
 fn show_with(action: ToastAction, message: String, action_label: String) {
     set_last_toast_action(action);
     if let Some(qt) = controller() {
         let _ = qt.queue(move |object| {
             object.toast_with_action(QString::from(&message), QString::from(&action_label));
         });
+    }
+}
+
+/// What's said when something was queued for `device`, which isn't connected.
+pub(crate) fn queued_for(device: &DeviceId, name: &str) -> String {
+    match crate::sleepers::asleep(device) {
+        Some(name) if crate::doorbell::reaches(device) => crate::sleepers::sends_when_woken(&name),
+        Some(name) => crate::sleepers::sends_when_opened(&name),
+        None => tr!("SendTo", "%1 is offline. Will send when it's back.", name),
     }
 }
 
@@ -95,7 +113,7 @@ pub(crate) fn show_offline_queued_toast(device: DeviceId, item_id: Option<String
         })
     });
     set_last_toast_action(ToastAction::UndoQueuedSend { device, item_id: resolved_item_id });
-    let message = tr!("SendTo", "%1 is offline. Will send when it's back.", device_name);
+    let message = queued_for(&device, &device_name);
     let undo = tr!("App", "Undo");
     if let Some(qt) = controller() {
         let _ = qt.queue(move |object| {

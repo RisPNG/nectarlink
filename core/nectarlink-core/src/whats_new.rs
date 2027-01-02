@@ -590,7 +590,7 @@ Intro.
 ### New
 
 - **Two PCs work together.** Pair a PC with another PC, the
-  same way as a phone ([#432](https://github.com/thtbee/nectarlink/issues/432)).
+  same way as a phone ([#432](https://github.com/offhive/nectarlink/issues/432)).
 - **Scroll with the air mouse.** Drag two fingers.
 
 ### Fixed

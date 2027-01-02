@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
+use nectarlink_core::{CancellationToken, StorageFetchOptions, StorageFetchProgress};
+
 use super::*;
 
 /// A phone the PC allows browses its shared folders: the toggles named
@@ -75,6 +77,61 @@ async fn a_read_that_breaks_off_isnt_taken_for_a_whole_file() {
     assert_eq!(bytes.len(), 40);
 }
 
+/// The cable is pulled in the middle of a file and only mobile data is left: the rest stays on
+/// the phone while "Remote PC file access" is off, and goes on when Wi-Fi is back or it's on.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_rest_of_a_file_doesnt_go_over_mobile_data() {
+    use nectarlink_core::{FolderStorage, STORAGE_MOUNT, STORAGE_READ};
+    // More than the connection holds on its way.
+    const SIZE: u64 = 256 << 20;
+
+    let mut pc = device_with("Desktop", DeviceKind::Desktop, &[STORAGE_MOUNT]).await;
+    let mut phone = device_with("Pixel", DeviceKind::Phone, &[STORAGE_READ]).await;
+    let root = tempfile::tempdir().unwrap();
+    std::fs::File::create(root.path().join("video.mp4")).unwrap().set_len(SIZE).unwrap();
+    *phone.platform.storage.lock().unwrap() = Some(FolderStorage::new(root.path()));
+    pair_qr(&mut pc, &mut phone).await;
+    let (pc_id, phone_id) = (pc.node.device_id(), phone.node.device_id());
+    phone.node.set_device_toggle(pc_id, "storage", true).unwrap();
+
+    // How much of the file came, and whether that was all.
+    let read_with = async |then: &dyn Fn()| {
+        let opened = pc.node.storage_read_stream(phone_id, "video.mp4", 0, None).await;
+        let (_, mut recv) = opened.unwrap();
+        let mut got = recv.read_chunk(64 * 1024).await.unwrap().unwrap().len() as u64;
+        phone.node.storage_as_if_relayed(true);
+        then();
+        let whole = loop {
+            match recv.read_chunk(64 * 1024).await {
+                Ok(Some(chunk)) => got += chunk.len() as u64,
+                Ok(None) => break true,
+                Err(_) => break false,
+            }
+        };
+        phone.node.storage_as_if_relayed(false);
+        (got, whole)
+    };
+    let limit = Duration::from_secs(90);
+
+    let (got, whole) = tokio::time::timeout(limit, read_with(&|| ())).await.expect("it ends");
+    assert!(!whole && got < SIZE, "{got} bytes came");
+
+    let node = phone.node.clone();
+    let wifi_back = move || {
+        let node = node.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_secs(2)).await;
+            node.storage_as_if_relayed(false);
+        });
+    };
+    let came = tokio::time::timeout(limit, read_with(&wifi_back)).await.expect("it goes on");
+    assert_eq!(came, (SIZE, true));
+
+    phone.node.set_device_toggle(pc_id, "remote_files", true).unwrap();
+    let came = tokio::time::timeout(limit, read_with(&|| ())).await.expect("it goes on");
+    assert_eq!(came, (SIZE, true));
+}
+
 /// A whole file, or nothing at the place it was to go.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_phone_downloads_a_pcs_file_whole() {
@@ -106,6 +163,29 @@ async fn a_phone_downloads_a_pcs_file_whole() {
     let cut = into.path().join("cut.bin");
     assert!(phone.node.storage_download(pc_id, "big.bin", cut.clone()).await.is_err());
     assert!(!cut.exists(), "no part of a file is left as the file");
+    // One that's there stays as it was.
+    assert!(phone.node.storage_download(pc_id, "big.bin", empty.clone()).await.is_err());
+    assert_eq!(std::fs::read(&empty).unwrap(), b"");
+    pc.platform.storage_missing.store(0, std::sync::atomic::Ordering::Relaxed);
+
+    // The connection drops in the middle: it goes on, and takes the old one's place.
+    std::fs::write(shared.path().join("big.bin"), data(40 * 1024 * 1024 + 17, 6)).unwrap();
+    let phone_id = phone.node.device_id();
+    let mut hold = phone.node.hold_at("fetch.read");
+    let drops = async {
+        with_timeout("some of it is here", hold.reached()).await;
+        pc.node.set_reconnect(phone_id, false).unwrap();
+        eventually("offline", || phone.node.session_epoch(&pc_id).is_none()).await;
+        hold.release();
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        assert_eq!(std::fs::read(&dest).unwrap(), payload, "the old one is there meanwhile");
+        pc.node.set_reconnect(phone_id, true).unwrap();
+    };
+    let (came, ()) = tokio::join!(phone.node.storage_download(pc_id, "big.bin", dest.clone()), drops);
+    assert_eq!(came.unwrap().size, 40 * 1024 * 1024 + 17);
+    assert!(same_files(&shared.path().join("big.bin"), &dest));
+    let beside = std::fs::read_dir(dest.parent().unwrap()).unwrap().count();
+    assert_eq!(beside, 1, "no part of one is left");
 }
 
 /// Each device needs its own switch on the PC, and the app hears once about
@@ -199,9 +279,40 @@ async fn a_folder_too_big_for_one_answer_is_listed_whole() {
 
     let listed = with_timeout("list a big folder", phone.node.storage_list(pc_id, "Camera")).await.unwrap();
     assert_eq!(listed.len(), count, "every entry, across pages");
+    let reads = || pc.platform.storage_lists.load(std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(reads(), 1, "read once for all its pages");
     let mut names: Vec<_> = listed.iter().map(|e| e.name.clone()).collect();
     names.dedup();
     assert_eq!(names.len(), count, "no entry twice");
+
+    // Listed again, it's as it is by then.
+    std::fs::write(camera.join("new.jpg"), b"").unwrap();
+    let again = with_timeout("list it again", phone.node.storage_list(pc_id, "Camera")).await.unwrap();
+    assert_eq!((again.len(), reads()), (count + 1, 2));
+}
+
+/// Reading a folder can take longer than a request waits.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_folder_that_takes_long_to_read_is_waited_for() {
+    use nectarlink_core::{FolderStorage, STORAGE_MOUNT, STORAGE_READ};
+    use std::sync::atomic::Ordering;
+
+    let mut pc = device_with("Desktop", DeviceKind::Desktop, &[STORAGE_MOUNT]).await;
+    let mut phone = device_with("Pixel", DeviceKind::Phone, &[STORAGE_READ]).await;
+    let shared = tempfile::tempdir().unwrap();
+    std::fs::write(shared.path().join("a.jpg"), b"a").unwrap();
+    *phone.platform.storage.lock().unwrap() = Some(FolderStorage::new(shared.path()));
+    pair_qr(&mut pc, &mut phone).await;
+    phone.node.set_device_toggle(pc.node.device_id(), "storage", true).unwrap();
+    phone.platform.storage_list_ms.store(11_000, Ordering::SeqCst);
+
+    let listed = pc.node.storage_list(phone.node.device_id(), "").await.unwrap();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(
+        phone.platform.storage_lists.load(Ordering::SeqCst),
+        1,
+        "asking again waits for the same read"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -714,6 +825,59 @@ async fn storage_streams_share_one_allow_once_and_stay_quiet_after_not_now() {
     );
 }
 
+/// The connection goes with "Allow once?" open on the phone: what the PC asks once it's back
+/// waits for that answer, and Not now keeps the phone quiet.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_reconnect_brings_no_second_allow_once() {
+    use std::sync::atomic::Ordering::SeqCst;
+
+    use nectarlink_core::{
+        FolderStorage, ProximityRadio, ProximitySettings, STORAGE_MOUNT, STORAGE_READ, STORAGE_WRITE,
+    };
+
+    let mut pc = device_with("Desktop", DeviceKind::Desktop, &[STORAGE_MOUNT]).await;
+    let mut phone = device_with("Pixel", DeviceKind::Phone, &[STORAGE_READ, STORAGE_WRITE]).await;
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join("readme.txt"), b"0123456789abcdef").unwrap();
+    *phone.platform.storage.lock().unwrap() = Some(FolderStorage::new(root.path()));
+    pair_qr(&mut pc, &mut phone).await;
+    let (pc_id, phone_id) = (pc.node.device_id(), phone.node.device_id());
+    phone.node.set_device_toggle(pc_id, "storage", true).unwrap();
+    let settings = ProximitySettings { control: true, ..Default::default() };
+    phone.node.set_proximity_settings(pc_id, settings).unwrap();
+    phone.node.set_proximity_radio(ProximityRadio::Off);
+    let unsure = |v: &nectarlink_core::ProximityView| {
+        v.state == nectarlink_core::ProximityState::Unknown && v.gates.control
+    };
+    pc_hears_proximity(&mut pc, phone_id, "can't tell", unsure).await;
+
+    phone.platform.proximity_answer_ms.store(8000, SeqCst);
+    let asks = || phone.platform.proximity_asks.lock().unwrap().len();
+    let first = tokio::spawn({
+        let node = pc.node.clone();
+        async move { node.storage_read(phone_id, "readme.txt", 0, None).await }
+    });
+    until("the question", || asks() == 1).await;
+    phone.node.set_reconnect(pc_id, false).unwrap();
+    assert!(with_timeout("the first read", first).await.unwrap().is_err());
+    wait_for(&mut pc, "the phone offline", |e| match e {
+        NodeEvent::LinkChanged { device, link: LinkState::Offline { .. } } if *device == phone_id => Some(()),
+        _ => None,
+    })
+    .await;
+    phone.node.set_reconnect(pc_id, true).unwrap();
+    wait_online(&mut pc, phone_id).await;
+    pc_hears_proximity(&mut pc, phone_id, "still can't tell", unsure).await;
+
+    // Joined to the open question, and refused with it; then it's quiet.
+    for _ in 0..2 {
+        let read = pc.node.storage_read(phone_id, "readme.txt", 0, None);
+        let refused = with_timeout("read after the reconnect", read).await;
+        assert!(matches!(refused, Err(Error::PhoneAway)), "{refused:?}");
+    }
+    assert_eq!(asks(), 1, "one question");
+}
+
 /// An upload that names what it may replace never takes the place of another
 /// version, also not of one that came while it was sent.
 #[tokio::test(flavor = "multi_thread")]
@@ -830,6 +994,56 @@ async fn a_save_goes_on_after_the_connection_dropped() {
     assert_eq!(std::fs::read_dir(into.path()).unwrap().count(), 1, "no part of it is left");
 }
 
+/// Only mobile data is left in the middle of a file that may not go there: the copy waits for Wi-Fi
+/// as for a device that's away, and goes on from there.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_save_waits_while_only_mobile_data_is_left() {
+    use nectarlink_core::{FolderStorage, STORAGE_READ};
+
+    let mut pc = device_with("Desktop", DeviceKind::Desktop, &[STORAGE_READ]).await;
+    let mut phone = device("Pixel", DeviceKind::Phone).await;
+    let (shared, into) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let film = shared.path().join("film.mp4");
+    let size = write_big(&film, 2);
+    *pc.platform.storage.lock().unwrap() = Some(FolderStorage::new(shared.path()));
+    pair_qr(&mut pc, &mut phone).await;
+    let (pc_id, phone_id) = (pc.node.device_id(), phone.node.device_id());
+    pc.node.set_device_toggle(phone_id, "pc_folders", true).unwrap();
+    let relayed = |on| {
+        pc.node.storage_as_if_relayed(on);
+        phone.node.storage_as_if_relayed(on);
+    };
+
+    let mut hold = phone.node.hold_at("fetch.read");
+    let started = phone.node.storage_save(pc_id, "film.mp4", into.path().to_path_buf(), u64::MAX);
+    let id = with_timeout("start", started).await.unwrap().transfer_id;
+    let now = || phone.node.storage_save_transfer(&id).expect("still listed");
+    with_timeout("some of it is here", hold.reached()).await;
+    relayed(true);
+    hold.release();
+    // The PC holds the rest for 15 seconds first.
+    tokio::time::timeout(Duration::from_secs(60), async {
+        while now().state == TransferState::Running {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .expect("the PC stops sending");
+    assert_eq!(now().state, TransferState::Waiting);
+    let had = now().done;
+    assert!(had > 0 && had < size, "cut off in the middle: {had} of {size}");
+
+    relayed(false);
+    eventually("all of it is here", || now().state.is_finished()).await;
+    let TransferState::Done { saved } = now().state else { panic!("{:?}", now().state) };
+    assert!(same_files(&film, &saved[0]));
+
+    // Asked for over mobile data, it's refused right away.
+    relayed(true);
+    let again = phone.node.storage_save(pc_id, "film.mp4", into.path().to_path_buf(), u64::MAX);
+    assert!(matches!(with_timeout("asked", again).await, Err(nectarlink_core::Error::Denied)));
+}
+
 /// An update of the PC app waits while files go across, and not for one that hangs.
 #[tokio::test(flavor = "multi_thread")]
 async fn it_shows_when_part_of_a_file_last_went_across() {
@@ -860,7 +1074,8 @@ async fn it_shows_when_part_of_a_file_last_went_across() {
         hold.release();
         moved
     };
-    let fetch = pc.node.storage_fetch(phone_id, "film.mp4", file, part.clone(), WAIT, || true);
+    let options = StorageFetchOptions::new(WAIT);
+    let fetch = pc.node.storage_fetch(phone_id, "film.mp4", file, part.clone(), options);
     let (fetched, first) = with_timeout("fetch", async { tokio::join!(fetch, looks) }).await;
     assert_eq!(fetched.unwrap().version.size, 512 * 1024);
     let fetched_at = pc.node.storage_moved_at();
@@ -893,7 +1108,8 @@ async fn a_fetch_ends_when_the_file_changed_or_nobody_comes_back() {
     let fetch = async |name: &str, wait_for: Duration, may: bool| {
         let part = into.path().join(name);
         let file = tokio::fs::File::create(&part).await.unwrap();
-        pc.node.storage_fetch(phone_id, "film.mp4", file, part, wait_for, || may).await
+        let options = StorageFetchOptions::new(wait_for).may_go_on(|| may);
+        pc.node.storage_fetch(phone_id, "film.mp4", file, part, options).await
     };
     // Whole, with its version and what it holds.
     let size = write_big(&film, 1);
@@ -982,4 +1198,137 @@ async fn a_fetch_ends_when_the_file_changed_or_nobody_comes_back() {
     };
     let (ended, ()) = tokio::join!(fetch("refused", Duration::from_secs(3), false), refused);
     assert!(matches!(ended, Err(Error::Offline)), "{ended:?}");
+}
+
+/// What a fetch says while it's cut off, and that it can be stopped at any point.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_fetch_says_how_far_it_is_and_stops_when_told() {
+    use nectarlink_core::{FolderStorage, STORAGE_READ};
+
+    let mut pc = device("Desktop", DeviceKind::Desktop).await;
+    let mut phone = device_with("Pixel", DeviceKind::Phone, &[STORAGE_READ]).await;
+    let (root, into) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let film = root.path().join("film.mp4");
+    let size = write_big(&film, 1);
+    *phone.platform.storage.lock().unwrap() = Some(FolderStorage::new(root.path()));
+    pair_qr(&mut pc, &mut phone).await;
+    let (pc_id, phone_id) = (pc.node.device_id(), phone.node.device_id());
+    phone.node.set_device_toggle(pc_id, "storage", true).unwrap();
+
+    let heard = Mutex::new(Vec::<StorageFetchProgress>::new());
+    let fetch = async |name: &str, cancel: &CancellationToken| {
+        heard.lock().unwrap().clear();
+        let part = into.path().join(name);
+        let file = tokio::fs::File::create(&part).await.unwrap();
+        let options = StorageFetchOptions::new(Duration::from_secs(600))
+            .wait_at_start()
+            .cancel(cancel.clone())
+            .progress(|at| heard.lock().unwrap().push(at));
+        let fetch = pc.node.storage_fetch(phone_id, "film.mp4", file, part, options);
+        tokio::time::timeout(3 * WAIT, fetch).await.expect("it ends")
+    };
+    let waits = || heard.lock().unwrap().last().is_some_and(|at| at.waiting);
+
+    // Cut off halfway, it says that it waits, and never goes back.
+    let cancel = CancellationToken::new();
+    let mut hold = pc.node.hold_at("fetch.read");
+    let cut = async {
+        with_timeout("some of it is here", hold.reached()).await;
+        phone.node.set_reconnect(pc_id, false).unwrap();
+        eventually("offline", || pc.node.session_epoch(&phone_id).is_none()).await;
+        hold.release();
+        eventually("it waits", waits).await;
+        phone.node.set_reconnect(pc_id, true).unwrap();
+    };
+    let (whole, ()) = tokio::join!(fetch("whole", &cancel), cut);
+    assert_eq!(whole.unwrap().version.size, size);
+    assert!(same_files(&film, &into.path().join("whole")));
+    let told = std::mem::take(&mut *heard.lock().unwrap());
+    assert_eq!(told.first(), Some(&StorageFetchProgress { done: 0, size, waiting: false }));
+    assert_eq!(told.last(), Some(&StorageFetchProgress { done: size, size, waiting: false }));
+    assert!(told.is_sorted_by_key(|at| at.done), "{told:?}");
+    assert!(told.iter().all(|at| at.size == size), "{told:?}");
+
+    // Stopped while the phone hasn't answered yet.
+    eventually("back", || pc.node.session_epoch(&phone_id).is_some()).await;
+    let (let_go, hang) = std::sync::mpsc::channel::<()>();
+    let (hangs, is_hanging) = tokio::sync::oneshot::channel();
+    let platform = phone.platform.clone();
+    let hanging = std::thread::spawn(move || {
+        let _storage = platform.storage.lock().unwrap();
+        hangs.send(()).unwrap();
+        let _ = hang.recv();
+    });
+    is_hanging.await.unwrap();
+    let stop = async {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        cancel.cancel();
+    };
+    let (ended, ()) = tokio::join!(fetch("opening", &cancel), stop);
+    assert!(matches!(ended, Err(Error::Cancelled)), "{ended:?}");
+    assert!(heard.lock().unwrap().is_empty(), "it hadn't begun");
+    drop(let_go);
+    hanging.join().unwrap();
+
+    // Not there when it starts: it waits, comes whole once the phone is back, and can be
+    // stopped meanwhile.
+    for stopped in [true, false] {
+        phone.node.set_reconnect(pc_id, false).unwrap();
+        eventually("offline", || pc.node.session_epoch(&phone_id).is_none()).await;
+        let cancel = CancellationToken::new();
+        let then = async {
+            eventually("it waits", waits).await;
+            if stopped {
+                cancel.cancel();
+            } else {
+                phone.node.set_reconnect(pc_id, true).unwrap();
+            }
+        };
+        let (ended, ()) = tokio::join!(fetch("later", &cancel), then);
+        match ended {
+            Err(Error::Cancelled) => assert!(stopped),
+            ended => {
+                assert!(!stopped);
+                assert_eq!(ended.unwrap().version.size, size);
+            }
+        }
+        phone.node.set_reconnect(pc_id, true).unwrap();
+        eventually("back", || pc.node.session_epoch(&phone_id).is_some()).await;
+    }
+}
+
+/// One that doesn't fit, or is larger than wanted, says so before any of it comes.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_fetch_that_cant_end_well_doesnt_begin() {
+    use nectarlink_core::{FolderStorage, STORAGE_READ};
+
+    let mut pc = device("Desktop", DeviceKind::Desktop).await;
+    let mut phone = device_with("Pixel", DeviceKind::Phone, &[STORAGE_READ]).await;
+    let (root, into) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    std::fs::write(root.path().join("note.txt"), b"hello").unwrap();
+    *phone.platform.storage.lock().unwrap() = Some(FolderStorage::new(root.path()));
+    pair_qr(&mut pc, &mut phone).await;
+    let (pc_id, phone_id) = (pc.node.device_id(), phone.node.device_id());
+    phone.node.set_device_toggle(pc_id, "storage", true).unwrap();
+
+    let part = into.path().join("part");
+    let fetch = async |name: &str, options: StorageFetchOptions| {
+        let file = tokio::fs::File::create(&part).await.unwrap();
+        with_timeout("fetch", pc.node.storage_fetch(phone_id, name, file, part.clone(), options)).await
+    };
+    let options = || StorageFetchOptions::new(WAIT).wait_at_start();
+
+    let missing = fetch("missing.txt", options()).await;
+    assert!(matches!(missing, Err(Error::NotFound)), "{missing:?}");
+    let larger = fetch("note.txt", options().max_size(4)).await;
+    assert!(matches!(larger, Err(Error::TooLarge)), "{larger:?}");
+    assert_eq!(fetch("note.txt", options().max_size(5)).await.unwrap().version.size, 5);
+
+    // More than any drive has. Enough of it is there that the phone is still sending when its size is
+    // looked at: where a file ends early it breaks the read off, which can overtake its answer.
+    std::fs::File::create(root.path().join("huge.bin")).unwrap().set_len(64 << 20).unwrap();
+    phone.platform.storage_missing.store(1 << 60, std::sync::atomic::Ordering::Relaxed);
+    let huge = fetch("huge.bin", options()).await;
+    assert!(matches!(huge, Err(Error::NoSpace)), "{huge:?}");
+    assert_eq!(std::fs::metadata(&part).unwrap().len(), 0);
 }

@@ -257,13 +257,15 @@ fn a_late_end_leaves_other_calls_and_media_pause_in_place() {
     let ended_call = CallState { id: "old".into(), state: "ended".into(), ..call(None, None) };
     in_progress(|calls| calls.insert(device, active_call.clone()));
     ringing(|calls| calls.insert(device, ringing_call.clone()));
-    ongoing_calls(|calls| calls.0.insert(device, false));
+    ongoing_calls(|calls| calls.ongoing(device, "active", CallMedia::Pause, false, false));
 
     changed(device, &ended_call);
 
     assert_eq!(in_progress(|calls| calls.remove(&device)), Some(active_call));
     assert_eq!(ringing(|calls| calls.remove(&device)), Some(ringing_call));
-    assert!(ongoing_calls(|calls| calls.0.remove(&device)).is_some());
+    // Still seen to, so a later update wouldn't pause the media again.
+    assert_eq!(ongoing_calls(|calls| calls.ongoing(device, "active", CallMedia::Pause, false, false)), None);
+    ongoing_calls(|calls| calls.ended(device, None));
 }
 
 #[test]
@@ -407,4 +409,26 @@ fn only_a_clear_no_to_an_answer_counts() {
     for unknown in [Error::Timeout, Error::Offline, Error::Network("reset".into())] {
         assert!(!super::state::answer_refused(&unknown), "{unknown}");
     }
+}
+
+/// An app's call, and a phone call that came and went during it: music isn't for in between.
+#[test]
+fn pc_media_waits_for_the_last_call_of_a_phone() {
+    let (phone, other) = (DeviceId([1; 32]), DeviceId([2; 32]));
+    let mut calls = OngoingCalls::default();
+    let rings = |calls: &mut OngoingCalls, device: DeviceId, id: &str| {
+        calls.ongoing(device, id, CallMedia::Pause, true, false)
+    };
+    assert_eq!(rings(&mut calls, phone, "app:1"), Some(CallMedia::Pause));
+    assert_eq!(rings(&mut calls, phone, "7"), None, "seen to already");
+    assert!(!calls.ended(phone, Some("7")), "the app's goes on");
+    assert!(!calls.ended(phone, Some("7")), "said twice");
+    assert_eq!(rings(&mut calls, other, "7"), Some(CallMedia::Pause));
+    assert!(!calls.ended(phone, Some("app:1")), "the other phone's goes on");
+    assert!(calls.ended(other, Some("7")));
+    // The phone went, with all of them.
+    rings(&mut calls, phone, "app:1");
+    rings(&mut calls, phone, "7");
+    assert!(calls.ended(phone, None));
+    assert!(!calls.ended(phone, None) && !calls.ended(phone, Some("7")));
 }

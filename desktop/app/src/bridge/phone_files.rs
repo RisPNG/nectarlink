@@ -62,6 +62,7 @@ pub mod qobject {
         #[qproperty(i32, job_files_done, cxx_name = "jobFilesDone")]
         #[qproperty(f64, job_bytes, cxx_name = "jobBytes")]
         #[qproperty(f64, job_bytes_done, cxx_name = "jobBytesDone")]
+        #[qproperty(bool, job_waiting, cxx_name = "jobWaiting")]
         /// Files the phone has no trash for, waiting to be deleted for good or kept.
         #[qproperty(i32, untrashable)]
         /// Why the path typed in the path bar wasn't opened ("" for nothing to say).
@@ -205,6 +206,7 @@ pub struct PhoneFilesRust {
     job_files_done: i32,
     job_bytes: f64,
     job_bytes_done: f64,
+    job_waiting: bool,
     untrashable: i32,
     path_problem: QString,
     thumb_revision: i32,
@@ -234,6 +236,7 @@ fn local_path(url: &str) -> Option<PathBuf> {
 
 impl cxx_qt::Initialize for qobject::PhoneFiles {
     fn initialize(mut self: Pin<&mut Self>) {
+        let _step = crate::open_steps::step("PhoneFiles");
         self.as_mut().set_section(QString::from("photos"));
         self.as_mut().set_status(QString::from("idle"));
         self.as_mut().set_crumbs(QString::from("[]"));
@@ -284,6 +287,7 @@ impl qobject::PhoneFiles {
         self.as_mut().set_job_files_done(count(view.job_files_done));
         self.as_mut().set_job_bytes(view.job_bytes as f64);
         self.as_mut().set_job_bytes_done(view.job_bytes_done as f64);
+        self.as_mut().set_job_waiting(view.job_waiting);
         self.as_mut().set_untrashable(count(view.untrashable));
         self.as_mut().set_path_problem(QString::from(&view.path_problem));
         self.as_mut().set_thumb_revision((view.thumb_revision & 0x7fff_ffff) as i32);

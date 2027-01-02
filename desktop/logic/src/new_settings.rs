@@ -20,15 +20,22 @@ pub const NEW: &[(&str, &str)] = &[
     ("font", "appearance"),
     ("text-drawing", "appearance"),
     ("reduce-motion", "appearance"),
+    #[cfg(target_os = "linux")]
+    ("system-title-bar", "appearance"),
     ("phone-picture", "appearance"),
     ("island-size", "general"),
     ("toolbar-layout", "screen"),
     ("toolbar-beside", "screen"),
+    ("mirror-mouse", "screen"),
+    ("phone-desktop", "screen"),
+    ("mirror-shortcuts", "shortcuts"),
     ("mark-read-on-phone", "messages"),
     #[cfg(windows)]
     ("clipboard-excluded-apps", "clipboard"),
     #[cfg(windows)]
     ("webcam-auto-start", "camera"),
+    #[cfg(any(windows, target_os = "linux"))]
+    ("mic-auto-start", "sound"),
     ("media-time", "sound"),
     ("tray-media", "general"),
     ("hide-tray-icon", "general"),
@@ -45,16 +52,26 @@ pub const NEW: &[(&str, &str)] = &[
     ("media-player-order", "sound"),
     ("own-name", "devices"),
     ("pin-to-sidebar", "devices"),
+    #[cfg(not(target_os = "macos"))]
+    ("iphone-bluetooth", "devices"),
+    ("iphone-doorbell", "devices"),
     ("share-wifi", "devices"),
+    #[cfg(not(target_os = "macos"))]
+    ("bluetooth-only", "devices"),
     #[cfg(any(windows, target_os = "macos"))]
     ("beside-this-pc", "control"),
+    #[cfg(windows)]
+    ("admin-prompts", "control"),
     #[cfg(any(windows, target_os = "linux"))]
     ("unlock-pc", "lock_wake"),
     ("frame-rate", "screen"),
+    #[cfg(windows)]
+    ("extra-monitor", "screen"),
     ("ring-sound", "sound"),
     ("keep-popups-paused", "notifications"),
     ("badge-counts", "notifications"),
     ("notification-media", "notifications"),
+    ("own-popups", "notifications"),
     ("disconnect-alerts", "notifications"),
     ("received-folder", "files"),
     ("daily-count", "storage"),

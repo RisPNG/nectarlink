@@ -381,6 +381,7 @@ pub(super) fn refresh_shelf_items() {
 
 impl cxx_qt::Initialize for qobject::ClipboardOverlays {
     fn initialize(mut self: Pin<&mut Self>) {
+        let _step = crate::open_steps::step("ClipboardOverlays");
         self.as_mut().refresh_clipboard_history_policy();
         self.as_mut().set_timeline_preview(QString::from("[]"));
         self.as_mut().refresh_timeline_preview();
@@ -713,6 +714,11 @@ impl qobject::ClipboardOverlays {
         if super::app::layer_shell_supported() {
             super::native::ffi::linux_attach_layer_shell_overlays();
         }
+        #[cfg(target_os = "linux")]
+        platform::tray::apply_no_activate_style_by_title(&crate::i18n::translate(
+            "OwnPopupsWindow",
+            "NectarLink pop-ups",
+        ));
         // The Shelf stays an activating panel on macOS: there's no full-screen
         // check there, and click-away needs it to take focus.
         #[cfg(target_os = "macos")]

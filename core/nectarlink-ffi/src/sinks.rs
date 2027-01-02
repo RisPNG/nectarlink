@@ -54,6 +54,26 @@ impl std::fmt::Debug for PlatformAdapter {
     }
 }
 
+fn place(p: &core::SmsPlace) -> SmsPlace {
+    SmsPlace { date: p.date, id: p.id.clone() }
+}
+
+fn threads(threads: Vec<SmsThread>) -> Vec<core::SmsThread> {
+    threads
+        .into_iter()
+        .map(|t| core::SmsThread {
+            id: t.id,
+            addresses: t.addresses,
+            names: t.names,
+            snippet: t.snippet,
+            date: t.date,
+            unread: t.unread,
+            fresh: t.fresh,
+            photo: t.photo,
+        })
+        .collect()
+}
+
 /// A backup row from the phone, its columns in name order.
 pub(super) fn backup_row_to_core(row: BackupRow) -> core::backup::BackupRow {
     core::backup::BackupRow {
@@ -189,6 +209,8 @@ impl core::Platform for PlatformAdapter {
             app_user: options.app_user,
             no_prompt: options.no_prompt,
             notification_key: options.notification_key.clone(),
+            continue_open: options.continue_open,
+            run: options.run,
             audio_routes: options
                 .audio_routes
                 .as_ref()
@@ -229,6 +251,12 @@ impl core::Platform for PlatformAdapter {
     }
     fn mirror_stop_requested(&self, peer: &DeviceId, session: u32) {
         self.0.mirror_stop_requested(peer.to_string(), session);
+    }
+    fn mirror_run_stopped(&self, peer: &DeviceId, session: u32, run: u64, asked_here: bool) {
+        self.0.mirror_run_stopped(peer.to_string(), session, run, asked_here);
+    }
+    fn mirror_forbidden(&self, peer: &DeviceId) {
+        self.0.mirror_forbidden(peer.to_string());
     }
     fn mirror_keyframe_requested(&self, peer: &DeviceId, session: u32) {
         self.0.mirror_keyframe_requested(peer.to_string(), session);
@@ -416,22 +444,40 @@ impl core::Platform for PlatformAdapter {
             .collect())
     }
     fn sms_threads(&self, limit: u32) -> Result<Vec<core::SmsThread>, String> {
-        Ok(self
-            .0
-            .sms_threads(limit)
-            .map_err(|e| e.to_string())?
-            .into_iter()
-            .map(|t| core::SmsThread {
-                id: t.id,
-                addresses: t.addresses,
-                names: t.names,
-                snippet: t.snippet,
-                date: t.date,
-                unread: t.unread,
-                fresh: t.fresh,
-                photo: t.photo,
-            })
-            .collect())
+        Ok(threads(self.0.sms_threads(limit).map_err(|e| e.to_string())?))
+    }
+    fn sms_threads_before(
+        &self,
+        before: &core::SmsPlace,
+        limit: u32,
+    ) -> Result<Vec<core::SmsThread>, String> {
+        Ok(threads(self.0.sms_threads_before(place(before), limit).map_err(|e| e.to_string())?))
+    }
+    fn sms_threads_with(&self, people: &[String]) -> Result<Vec<core::SmsThread>, String> {
+        Ok(threads(self.0.sms_threads_with(people.to_vec()).map_err(|e| e.to_string())?))
+    }
+    fn sms_search(
+        &self,
+        text: &str,
+        before: Option<&core::SmsPlace>,
+        limit: u32,
+    ) -> Result<core::SmsResults, String> {
+        let results =
+            self.0.sms_search(text.to_owned(), before.map(place), limit).map_err(|e| e.to_string())?;
+        Ok(core::SmsResults {
+            found: results
+                .found
+                .into_iter()
+                .map(|f| core::SmsFound {
+                    thread: f.thread,
+                    message: f.message,
+                    date: f.date,
+                    outgoing: f.outgoing,
+                    text: f.text,
+                })
+                .collect(),
+            threads: threads(results.threads),
+        })
     }
     fn sms_messages(
         &self,
@@ -659,6 +705,29 @@ impl core::Platform for PlatformAdapter {
         let file = self.0.open_photo(id.to_owned(), shows.to_vec()).ok_or("it's gone")?;
         file_to_send(file).map_err(|e| e.to_string())
     }
+    fn open_photo_as_jpeg(&self, id: &str) -> Result<core::OutgoingFile, String> {
+        let file = self.0.open_photo_as_jpeg(id.to_owned()).ok_or("it's gone")?;
+        file_to_send(file).map_err(|e| e.to_string())
+    }
+    fn open_live_video(&self, id: &str) -> Option<core::OutgoingFile> {
+        file_to_send(self.0.open_live_video(id.to_owned())?).ok()
+    }
+    fn open_photo_to_read(&self, id: &str) -> Result<Option<core::OutgoingFile>, String> {
+        let file = self.0.open_photo_to_read(id.to_owned()).map_err(|e| e.to_string())?;
+        file.map(file_to_send).transpose().map_err(|e| e.to_string())
+    }
+    fn photo_read_over(&self, id: &str) {
+        self.0.photo_read_over(id.to_owned());
+    }
+    fn photos_open_slowly(&self) -> bool {
+        self.0.photos_open_slowly()
+    }
+    fn photo_file_done(&self, path: &std::path::Path) {
+        self.0.photo_file_done(path.to_string_lossy().into_owned());
+    }
+    fn photos_limited(&self) -> bool {
+        self.0.photos_limited()
+    }
     fn open_uri(&self, uri: &str) -> Result<std::fs::File, String> {
         #[cfg(unix)]
         {
@@ -708,6 +777,8 @@ impl core::Platform for PlatformAdapter {
                 height: i.height,
                 duration: i.duration,
                 album: i.album,
+                edited: i.edited,
+                live: i.live,
             })
             .collect())
     }
@@ -810,6 +881,13 @@ impl core::Platform for PlatformAdapter {
             })
             .collect())
     }
+    fn storage_id(&self, path: &str) -> Option<String> {
+        self.0.storage_id(path.to_owned())
+    }
+    fn storage_space(&self, path: &str) -> Option<core::StorageSpace> {
+        let space = self.0.storage_space(path.to_owned())?;
+        Some(core::StorageSpace { free: space.free, total: space.total })
+    }
     fn storage_open_read(&self, path: &str) -> Result<core::StorageReadFile, core::StorageError> {
         let file = self.0.storage_open_read(path.to_owned())?;
         let outgoing = file_to_send(file.source).map_err(|e| core::StorageError::Failed(e.to_string()))?;
@@ -860,12 +938,14 @@ impl core::Platform for PlatformAdapter {
     }
 }
 
-/// Key files written with the Android Keystore protector.
-const ANDROID_KEYSTORE_PROTECTOR: u8 = 2;
+/// Written into the key file, so one phone's file is never taken for another
+/// system's: 2 is the Android Keystore's (and the Mac's Keychain), 3 the
+/// iPhone's Keychain.
+const APP_PROTECTOR: u8 = if cfg!(target_os = "ios") { 3 } else { 2 };
 
 impl core::KeyProtector for KeyProtectorAdapter {
     fn id(&self) -> u8 {
-        ANDROID_KEYSTORE_PROTECTOR
+        APP_PROTECTOR
     }
     fn protect(&self, plaintext: &[u8]) -> std::io::Result<Vec<u8>> {
         self.0.protect(plaintext.to_vec()).map_err(std::io::Error::other)

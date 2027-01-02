@@ -7,6 +7,9 @@
 //! permission, the action's own rate limit, the user's confirmation, then the
 //! handler. Each call leaves an activity row, also one that was cut off;
 //! refused ones past the first few in a minute share one.
+//!
+//! What a tool does over the local automation API comes through [`Gateway::api`]:
+//! the same checks and the same row, and then the app does it.
 
 use std::{
     collections::{BTreeSet, HashMap},
@@ -29,9 +32,10 @@ use crate::{
     events::EventLog,
     folders::{self, Sending},
     host::{ActionHost, ConfirmRequest, Decision},
+    island::{self, ISLAND_STATUS},
     ratelimit::{RateLimiter, Refusal, Refusals},
     registry,
-    store::{Activity, Client, Store, now},
+    store::{API_CLIENT, Activity, Client, Store, now},
     untrusted,
 };
 
@@ -62,6 +66,9 @@ const CHOOSE_FOLDERS: &str = "Approve it in the NectarLink window. To send from 
 
 /// The permission `pc.power` needs, which a tile that shuts the PC down needs too.
 pub const POWER_GRANT: Grant = Grant { scope: Scope::PcActions, access: Access::Write };
+
+/// What the user can always allow the local automation API, beside what agents can be.
+const API_REMEMBERS: [&str; 2] = ["link.open", "call.control"];
 
 /// Actions that wait for a device that's away instead of failing.
 const WAIT_FOR_DEVICE: [&str; 3] = ["files.send", "link.open", "pc.wake"];
@@ -95,6 +102,53 @@ impl Review {
             && paths(self) == paths(now)
             && (self.outside() || !now.outside())
     }
+}
+
+/// Whose call it is.
+#[derive(Clone, Copy)]
+enum Who<'a> {
+    /// The agent with this token.
+    Agent(&'a str),
+    /// A tool that uses the local automation API, which checked its token.
+    Api,
+}
+
+/// Leave for one act of the local automation API. The app does it and says how it went, for
+/// the activity log; dropped without that, it's logged as cut off.
+#[derive(Debug)]
+pub struct Permit<'a> {
+    record: Record<'a>,
+    /// The arguments as the user was shown them: these are what's sent.
+    pub args: Value,
+    /// The files that may go, resolved ([`folders::outgoing`]).
+    pub files: Vec<PathBuf>,
+}
+
+impl Permit<'_> {
+    pub fn done(mut self, worked: bool) {
+        let outcome =
+            if worked { Ok(Value::Null) } else { Err(ActionError::internal("It couldn't be done.")) };
+        self.record.close(&outcome);
+    }
+
+    /// Nothing was done, as something that goes with it still waits for the user. Their yes to
+    /// this stays good for the same request a while longer, so they aren't asked twice.
+    pub fn waits(mut self) {
+        if let Some((id, mut approved)) = self.record.approved.take() {
+            approved.expires = TokioInstant::now() + Duration::from_secs(CONFIRM_EXPIRES_S);
+            lock(&self.record.gateway.pending).insert(id, approved);
+        }
+        self.record.close(&Err(ActionError::new(
+            Code::ConfirmationPending,
+            "It waits for the user's other answer.",
+        )));
+    }
+}
+
+/// When the user is asked about `def`. A person sits at many of the API's tools, with a button
+/// for one link or one ringing call, so for those the first yes can count for good.
+fn rule_for(client: &Client, def: &ActionDef) -> ConfirmRule {
+    if client.is_api() && API_REMEMBERS.contains(&def.id) { ConfirmRule::FirstUse } else { def.confirm }
 }
 
 /// Who is calling, and over what.
@@ -241,6 +295,8 @@ struct Answering {
     offer: Option<PathBuf>,
     /// What "Always allow" is kept as, if it may be given.
     remember: Option<String>,
+    /// The program a question about Nectar Island is about: either answer is kept for it.
+    program: Option<String>,
     pending: Waitlist,
     wait: Arc<Mutex<Wait>>,
     /// Its row in the activity log, for an answer no call waits for.
@@ -255,6 +311,11 @@ impl Answering {
         let mut paused = false;
         let late = {
             let mut wait = lock(&self.wait);
+            if let Some(program) = self.program.as_ref().filter(|_| answer != Decision::Expired)
+                && let Err(e) = self.store.set_island_program(program, answer != Decision::Deny)
+            {
+                tracing::warn!(error = %e, "can't keep the answer about a program in Nectar Island");
+            }
             match answer {
                 Decision::AllowAlways => self.always(),
                 Decision::Deny => paused = denied(&self.store, &self.denials, &self.client),
@@ -314,7 +375,8 @@ impl Answering {
             tracing::warn!(error = %e, "agent activity not saved");
         }
         self.host.agent_called();
-        if answer != Decision::Deny {
+        // A program of the Island needs no second yes: its next status shows.
+        if answer != Decision::Deny && self.program.is_none() {
             self.host.allowed_late(&self.client.display_name);
         }
     }
@@ -359,7 +421,8 @@ impl Drop for EventsWait<'_> {
     }
 }
 
-/// Counts a denial; three in ten minutes pause the client. Whether that happened now.
+/// Counts a denial; three in ten minutes pause the client, or for the local automation API
+/// what asks the user. Whether that happened now.
 fn denied(store: &Store, denials: &Denials, client: &Client) -> bool {
     let now = Instant::now();
     let mut denials = lock(denials);
@@ -368,7 +431,13 @@ fn denied(store: &Store, denials: &Denials, client: &Client) -> bool {
     list.push(now);
     if list.len() >= DENIALS_TO_PAUSE {
         list.clear();
-        if let Ok(Some(c)) = store.change_client(&client.id, |c| c.paused = true) {
+        if let Ok(Some(c)) = store.change_client(&client.id, |c| {
+            if c.is_api() {
+                c.asks_paused = true;
+            } else {
+                c.paused = true;
+            }
+        }) {
             tracing::warn!(client = %c.label, "agent paused after repeated denials");
             return true;
         }
@@ -433,11 +502,20 @@ impl Gateway {
 
     pub fn set_switches(&self, switches: Switches) {
         *self.switches.write().unwrap_or_else(|e| e.into_inner()) = switches;
+        // The local automation API has a switch of its own.
+        let agents = |p: &Pending| p.client_id != API_CLIENT;
         if !switches.enabled {
-            lock(&self.pending).clear();
+            withdraw(&self.pending, self.host.as_ref(), agents);
+            lock(&self.pending).retain(|_, p| !agents(p));
         } else if switches.read_only {
-            withdraw(&self.pending, self.host.as_ref(), |p| p.grant.access == Access::Write);
+            withdraw(&self.pending, self.host.as_ref(), |p| agents(p) && p.grant.access == Access::Write);
         }
+    }
+
+    /// The local automation API was turned off: what its tools asked is off the screen.
+    pub fn api_off(&self) {
+        withdraw(&self.pending, self.host.as_ref(), |p| p.client_id == API_CLIENT);
+        lock(&self.pending).retain(|_, p| p.client_id != API_CLIENT);
     }
 
     /// The user changed, paused or removed the agent `id`: what it may no longer do isn't
@@ -486,11 +564,75 @@ impl Gateway {
             .client_by_token(token)
             .map_err(|e| ActionError::internal(e.to_string()))?
             .ok_or_else(unknown_agent)?;
-        if client.paused {
-            return Err(ActionError::new(Code::ClientPaused, "This agent is paused in NectarLink.")
-                .user_action("Resume it in NectarLink: Settings > AI agents."));
+        not_paused(client)
+    }
+
+    /// Who calls, if they may call at all.
+    fn who(&self, who: Who<'_>) -> Result<Client, ActionError> {
+        match who {
+            Who::Agent(token) => self.authenticate(token),
+            Who::Api if !self.host.api_on() => {
+                Err(ActionError::new(Code::Denied, "The local automation API is turned off in NectarLink."))
+            }
+            Who::Api => {
+                not_paused(self.store.api_client().map_err(|e| ActionError::internal(e.to_string()))?)
+            }
         }
-        Ok(client)
+    }
+
+    /// Asks leave for something a tool wants to do over the local automation API: the same
+    /// checks, questions and log as for an agent. The app, which knows the API's own answers and
+    /// limits, then does it. `args` are the action's, with the device by its full ID.
+    pub async fn api(&self, action: &str, args: Value) -> Result<Permit<'_>, ActionError> {
+        let started = Instant::now();
+        let client = self.who(Who::Api)?;
+        let def = registry::for_api(action)
+            .ok_or_else(|| ActionError::new(Code::UnknownAction, format!("There's no action {action:?}.")))?;
+        let mut record = Record {
+            gateway: self,
+            client: client.clone(),
+            channel: "api",
+            action: def.id.to_owned(),
+            device: None,
+            summary: summarize(&args),
+            confirm: "none",
+            approved: None,
+            started,
+            reached: false,
+            open: true,
+        };
+        let args = check::as_sent(def.id, args);
+        match self.clear(Who::Api, &client, def, args, None, &mut record).await {
+            Ok((ctx, args)) => Ok(Permit { record, args, files: ctx.sending.unwrap_or_default() }),
+            Err(e) => {
+                record.close(&Err(e.clone()));
+                Err(e)
+            }
+        }
+    }
+
+    /// Whether `program` ([`island::name`]) may show a status in Nectar Island: the name it's kept
+    /// by. The user is asked once for each program, and may turn it on or off later. What it then
+    /// shows isn't logged: a status can change every second.
+    pub async fn island(&self, program: &str) -> Result<String, ActionError> {
+        self.who(Who::Api)?;
+        let kept = || self.store.island_program(program).map_err(|e| ActionError::internal(e.to_string()));
+        if kept()?.is_none() {
+            let known = self.store.island_programs().map_err(|e| ActionError::internal(e.to_string()))?;
+            if known.len() >= island::MAX_PROGRAMS {
+                return Err(ActionError::new(
+                    Code::RateLimited,
+                    "Too many programs have asked already. The user can remove some in NectarLink.",
+                )
+                .user_action(island::SETTINGS));
+            }
+            self.api(ISLAND_STATUS, json!({ "program": program })).await?.done(true);
+        }
+        match kept()? {
+            Some(kept) if kept.allowed => Ok(kept.name),
+            _ => Err(ActionError::new(Code::Denied, "The user turned this program off for Nectar Island.")
+                .user_action(island::SETTINGS)),
+        }
     }
 
     /// Shows the agent `who` that this is NectarLink on `port` ([`crate::hello`]).
@@ -523,12 +665,13 @@ impl Gateway {
         let def = self.actions.iter().find(|a| a.id == action_id || a.tool_name() == action_id);
         let mut record = Record {
             gateway: self,
-            client: &client,
+            client: client.clone(),
             channel: &caller.channel,
             action: def.map_or_else(|| untrusted::one_line(action_id, 60), |d| d.id.to_owned()),
             device: None,
             summary: if def.is_some() { summarize(&args) } else { String::new() },
             confirm: "none",
+            approved: None,
             started,
             reached: false,
             open: true,
@@ -558,8 +701,28 @@ impl Gateway {
         confirmation_id: Option<String>,
         record: &mut Record<'_>,
     ) -> Result<Value, ActionError> {
+        let (ctx, args) = self.clear(Who::Agent(token), client, def, args, confirmation_id, record).await?;
+        let _waits = (def.id == EVENTS_WAIT).then(|| self.wait_for_events(&client.id)).transpose()?;
+        let out = tokio::time::timeout(self.run_timeout, (def.run)(ctx, args))
+            .await
+            .map_err(|_| ActionError::new(Code::Timeout, "It took too long and was stopped."))??;
+        Ok(wrap(def, out))
+    }
+
+    /// Every check on a call, and the user's answer when it needs one: what the action then
+    /// runs with.
+    async fn clear(
+        &self,
+        who: Who<'_>,
+        client: &Client,
+        def: &'static ActionDef,
+        args: Value,
+        confirmation_id: Option<String>,
+        record: &mut Record<'_>,
+    ) -> Result<(Ctx, Value), ActionError> {
         self.check_grant(client, def)?;
-        if def.access == Access::Write {
+        // The API has its own, which its tools know.
+        if def.access == Access::Write && !client.is_api() {
             check::limits(&(def.input)(), &args)?;
         }
         (def.check)(&args)?;
@@ -588,7 +751,6 @@ impl Gateway {
         };
         let args = crate::ids::taken(def.id, args, device, node.as_deref(), self.host.as_ref());
         let review = self.review(client, def, &args, device, node.as_deref())?;
-        lock(&self.limits).check(&client.id, def.rate, Instant::now()).map_err(too_many)?;
         record.reached = true;
         let asked = Asked {
             args: &args,
@@ -598,12 +760,17 @@ impl Gateway {
             row: record.row("confirm_pending".into(), None),
             started: record.started,
         };
-        record.confirm = self.confirm(client, def, asked, review.as_ref(), confirmation_id).await?;
+        let confirmed = self.confirm(client, def, asked, review.as_ref(), confirmation_id).await;
+        if confirmed.as_ref().is_err_and(|e| matches!(e.code, Code::ClientPaused | Code::RateLimited)) {
+            // Nobody was asked: however often a tool tries, it can't fill the log.
+            record.reached = false;
+        }
+        (record.confirm, record.approved) = confirmed?;
         // Access can change while the user is deciding: turning agent access
         // off, removing or pausing the agent, a new key, narrower scopes or
         // devices, read-only mode, or the device's own permission must win
         // over an approval that was already open.
-        let current = self.authenticate(token)?;
+        let current = self.who(who)?;
         if current.id != client.id {
             return Err(unknown_agent());
         }
@@ -627,7 +794,6 @@ impl Gateway {
                 return Err(changed());
             }
         }
-        let _waits = (def.id == EVENTS_WAIT).then(|| self.wait_for_events(&client.id)).transpose()?;
         let ctx = Ctx {
             node,
             host: self.host.clone(),
@@ -638,10 +804,7 @@ impl Gateway {
             events: self.events.clone(),
             sending,
         };
-        let out = tokio::time::timeout(self.run_timeout, (def.run)(ctx, args))
-            .await
-            .map_err(|_| ActionError::new(Code::Timeout, "It took too long and was stopped."))??;
-        Ok(wrap(def, out))
+        Ok((ctx, args))
     }
 
     /// Counts one more call of `client`'s that waits for events: each holds a connection, and
@@ -673,7 +836,7 @@ impl Gateway {
             ))
             .details(json!({ "scope": def.grant().to_text() })));
         }
-        if def.access == Access::Write && self.switches().read_only {
+        if def.access == Access::Write && !client.is_api() && self.switches().read_only {
             return Err(ActionError::new(Code::ReadOnly, "Agents are read-only in NectarLink right now.")
                 .user_action("Turn off read-only in NectarLink: Settings > AI agents."));
         }
@@ -772,7 +935,9 @@ impl Gateway {
             ))
             .details(json!({ "scope": POWER_GRANT.to_text() })));
         }
-        if effects.runs_command {
+        // The switch is about what a device may run here; a tool on this PC isn't one, and the
+        // user is asked each time.
+        if effects.runs_command && !client.is_api() {
             let node = node.ok_or_else(not_ready)?;
             if !on_for_any_device(node, client, nectarlink_core::DECK_COMMANDS_TOGGLE)? {
                 return Err(ActionError::new(
@@ -793,7 +958,18 @@ impl Gateway {
         }))
     }
 
-    /// Asks the user when the rule says so. Returns how it was confirmed.
+    /// Counts a call that runs or asks the user. One that comes back for an answer isn't
+    /// another one, and one that's refused for a pause is none.
+    fn count(&self, client: &Client, def: &ActionDef) -> Result<(), ActionError> {
+        // A widget's or a panel's buttons may be pressed as fast as they like; what the user is
+        // asked about every time stays rare for tools too.
+        if client.is_api() && rule_for(client, def) != ConfirmRule::Always {
+            return Ok(());
+        }
+        lock(&self.limits).check(&client.id, def.rate, Instant::now()).map_err(too_many)
+    }
+
+    /// Asks the user when the rule says so. Returns how it was confirmed, and by which question.
     async fn confirm(
         &self,
         client: &Client,
@@ -801,20 +977,31 @@ impl Gateway {
         call: Asked<'_>,
         review: Option<&Review>,
         confirmation_id: Option<String>,
-    ) -> Result<&'static str, ActionError> {
+    ) -> Result<(&'static str, Option<(String, Pending)>), ActionError> {
         // Files from outside the chosen folders: asked about every time, whatever
         // was always allowed, until the user adds their folder.
         let outside = review.is_some_and(Review::outside);
         let offer = review.and_then(|r| r.sending.as_ref()).and_then(Sending::offer);
-        let rule =
-            if outside || review.is_some_and(|r| r.always_ask) { ConfirmRule::Always } else { def.confirm };
+        let rule = if outside || review.is_some_and(|r| r.always_ask) {
+            ConfirmRule::Always
+        } else {
+            rule_for(client, def)
+        };
         let remember = review.and_then(|r| r.remember_as.clone()).unwrap_or_else(|| def.id.to_owned());
         match rule {
-            ConfirmRule::Never => return Ok("none"),
+            ConfirmRule::Never => return self.count(client, def).map(|()| ("none", None)),
             // Choosing the folder was the answer.
-            ConfirmRule::FirstUse if def.id == FILES_SEND => return Ok("remembered"),
-            ConfirmRule::FirstUse if client.remembered.contains(&remember) => return Ok("remembered"),
+            ConfirmRule::FirstUse if def.id == FILES_SEND || client.remembered.contains(&remember) => {
+                return self.count(client, def).map(|()| ("remembered", None));
+            }
             _ => {}
+        }
+        if client.asks_paused {
+            return Err(ActionError::new(
+                Code::ClientPaused,
+                "The user said no several times, so what needs their answer is paused in NectarLink.",
+            )
+            .user_action(RESUME));
         }
         // An approval covers what the window showed, not only the arguments.
         let hash = match review {
@@ -865,10 +1052,12 @@ impl Gateway {
                             "The user has several requests of yours to answer already. Wait for those.",
                         ));
                     }
+                    self.count(client, def)?;
                     let id = format!("cf_{}", data_encoding::HEXLOWER.encode(&rand::random::<[u8; 8]>()));
                     let request = ConfirmRequest {
                         id: id.clone(),
                         client: client.display_name.clone(),
+                        api: client.is_api(),
                         action: def.id.to_owned(),
                         title: def.title.to_owned(),
                         device: call.device_name.map(|name| untrusted::one_line(name, 80)),
@@ -890,6 +1079,9 @@ impl Gateway {
                         action: def.id,
                         offer,
                         remember: (rule == ConfirmRule::FirstUse).then_some(remember),
+                        program: (def.id == ISLAND_STATUS)
+                            .then(|| call.args.get("program").and_then(Value::as_str).map(str::to_owned))
+                            .flatten(),
                         pending: self.pending.clone(),
                         wait: wait.clone(),
                         late: call.row,
@@ -943,7 +1135,8 @@ impl Gateway {
                 // confirmation all see the answer, and only the one that takes
                 // it from `pending` may act on it.
                 // A no is for all of them.
-                if lock(&self.pending).remove(&id).is_none() && answer != Decision::Deny {
+                let question = lock(&self.pending).remove(&id);
+                if question.is_none() && answer != Decision::Deny {
                     return Err(ActionError::new(
                         Code::NotFound,
                         "That confirmation was already used. Ask again.",
@@ -951,7 +1144,7 @@ impl Gateway {
                 }
                 match answer {
                     // What it means for later was seen to as it came ([`Answering`]).
-                    Decision::Allow | Decision::AllowAlways => Ok("pc"),
+                    Decision::Allow | Decision::AllowAlways => Ok(("pc", question.map(|q| (id, q)))),
                     Decision::Deny => Err(ActionError::new(
                         Code::ConfirmDenied,
                         because(
@@ -976,7 +1169,8 @@ impl Gateway {
     /// could push out what it did before by asking for things it can't have.
     fn audit(&self, r: &Record<'_>, outcome: &Result<Value, ActionError>) {
         if outcome.is_err() && !r.reached {
-            let known = self.actions.iter().any(|a| a.id == r.action);
+            let known =
+                self.actions.iter().any(|a| a.id == r.action) || registry::for_api(&r.action).is_some();
             let action = if known { r.action.as_str() } else { "an unknown action" };
             let refusal = lock(&self.refusals).note(&r.client.id, action, Instant::now());
             match refusal {
@@ -1042,14 +1236,17 @@ struct Asked<'a> {
 /// One call as the activity log will have it. Dropped before it's closed (the
 /// connection's own limit ran out, or the app is quitting), it's logged as cut
 /// off: what the action did by then has happened.
+#[derive(Debug)]
 struct Record<'a> {
     gateway: &'a Gateway,
-    client: &'a Client,
+    client: Client,
     channel: &'a str,
     action: String,
     device: Option<String>,
     summary: String,
     confirm: &'static str,
+    /// The question the user said yes to for this call.
+    approved: Option<(String, Pending)>,
     started: Instant,
     /// It got past every check, to the user or to its handler.
     reached: bool,
@@ -1088,6 +1285,18 @@ impl Drop for Record<'_> {
         self.reached = true;
         self.close(&Err(ActionError::new(Code::Timeout, "It was cut off.")));
     }
+}
+
+/// What the user can do about a pause.
+const RESUME: &str = "Resume it in NectarLink: Settings > AI agents.";
+
+fn not_paused(client: Client) -> Result<Client, ActionError> {
+    if client.paused {
+        let what = if client.is_api() { "The local automation API" } else { "This agent" };
+        return Err(ActionError::new(Code::ClientPaused, format!("{what} is paused in NectarLink."))
+            .user_action(RESUME));
+    }
+    Ok(client)
 }
 
 fn unknown_agent() -> ActionError {
@@ -1136,6 +1345,7 @@ fn decision_of(code: Code) -> &'static str {
         Code::Denied => "toggle_denied",
         Code::DeviceNotAllowed => "device_denied",
         Code::RateLimited => "rate_limited",
+        Code::ClientPaused => "refused",
         Code::ConfirmDenied => "confirm_denied",
         Code::ConfirmTimeout => "confirm_timeout",
         Code::ConfirmationPending => "confirm_pending",
@@ -1291,9 +1501,9 @@ fn canonical(v: &Value) -> String {
 
 /// Who and what for the activity log, never message content.
 fn summarize(args: &Value) -> String {
-    const KEEP: [&str; 13] = [
+    const KEEP: [&str; 14] = [
         "to", "number", "paths", "path", "source", "from", "url", "action", "app", "command", "kind",
-        "setting", "tile",
+        "setting", "tile", "program",
     ];
     let Value::Object(m) = args else { return String::new() };
     m.iter()

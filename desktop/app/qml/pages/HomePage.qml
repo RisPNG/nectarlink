@@ -15,6 +15,8 @@ Item {
     property bool externalDeviceBar: false
     // The picture on the phone shown is on its way (HomeDeviceCard).
     property bool pictureLoading: false
+    // The webcam card that asked for the picture last (HomeWebcamCard).
+    property Item previewCard: null
     property int current: AppController.currentDevice
     Connections {
         target: AppController
@@ -129,6 +131,9 @@ Item {
         readonly property HomeGallerySheet gallerySheet: gallerySheet
     }
 
+    // More to scroll at the bottom, while a question stands in the window's corner.
+    property real bottomRoom: 0
+
     visible: active
     readonly property bool resizing: Window.window && Window.window.resizing ? true : false
     // The pointer moving over Home wakes the Try Hive sample comb (hiveInvite).
@@ -235,7 +240,7 @@ Item {
     Flickable {
         id: homeFlick
         anchors.fill: parent
-        contentHeight: column.height + Theme.pageTop + Theme.contentPadding
+        contentHeight: column.height + Theme.pageTop + Theme.contentPadding + page.bottomRoom
         boundsBehavior: Flickable.StopAtBounds
         clip: true
 
@@ -540,6 +545,9 @@ Item {
         required property string proximityReason
         required property bool notifyHeldAway
 
+        // An iPhone whose app isn't open, and that nobody disconnected here.
+        readonly property bool asleep: !home.online && home.reconnect && Iphone.asleep(home.deviceId)
+
         // Dropped files go to the device on screen (and Messages shows it).
         // Kept while the page is hidden.
         Binding { target: page; property: "currentDeviceId"; value: home.deviceId; when: home.visible; restoreMode: Binding.RestoreNone }
@@ -579,30 +587,40 @@ Item {
 
         // How the phone is connected, for the phone card's chip and its one-row size.
         function linkIcon() {
-            return !home.online ? Icons.unlink
+            return home.asleep ? Icons.moon
+                : !home.online ? Icons.unlink
                 : home.path === "usb" || home.path === "usbnet" ? Icons.usb
                 : home.path === "bluetooth" ? Icons.bluetooth
                 : home.path === "relay" ? Icons.globe
                 : Icons.wifi
         }
-        function linkText() {
+        // `ms`: the delay to say, for one that isn't the phone's own.
+        function linkText(ms) {
             if (!home.online)
                 return !home.reconnect ? qsTr("Not reconnecting")
+                    : home.asleep ? qsTr("Asleep")
                     : home.lastSeen > 0 ? qsTr("Offline · %1").arg(page.relativeTime(home.lastSeen))
                                         : qsTr("Offline")
             // Seconds of delay say nothing useful, and a round trip of 0 isn't known yet.
-            const timed = home.rttMs >= 1 && home.rttMs < 1000
+            const rtt = ms === undefined ? home.rttMs : ms
+            const timed = rtt >= 1 && rtt < 1000
             switch (home.path) {
-            case "relay": return timed ? qsTr("Away · %1 ms").arg(home.rttMs) : qsTr("Away")
+            case "relay": return timed ? qsTr("Away · %1 ms").arg(rtt) : qsTr("Away")
             case "bluetooth": return qsTr("Bluetooth: notifications, texts and calls")
-            case "usbnet": return timed ? qsTr("USB network · %1 ms").arg(home.rttMs) : qsTr("USB network")
-            case "usb": return timed ? qsTr("USB · %1 ms").arg(home.rttMs) : qsTr("USB")
+            case "usbnet": return timed ? qsTr("USB network · %1 ms").arg(rtt) : qsTr("USB network")
+            case "usb": return timed ? qsTr("USB · %1 ms").arg(rtt) : qsTr("USB")
             }
             // A direct link while the phone isn't on Wi-Fi but has mobile
             // data: the PC is on the phone's hotspot (#1351).
             if (home.wifiBars < 0 && home.cellBars >= 0)
-                return qsTr("Hotspot") + (timed ? qsTr(" · %1 ms").arg(home.rttMs) : "")
-            return timed ? qsTr("Wi‑Fi · %1 ms").arg(home.rttMs) : qsTr("Wi‑Fi")
+                return qsTr("Hotspot") + (timed ? qsTr(" · %1 ms").arg(rtt) : "")
+            return timed ? qsTr("Wi‑Fi · %1 ms").arg(rtt) : qsTr("Wi‑Fi")
+        }
+        // The same in a word or two, for where it would be cut.
+        function linkWord() {
+            if (!home.online)
+                return qsTr("Offline")
+            return home.path === "bluetooth" ? qsTr("Bluetooth") : home.linkText(0)
         }
         function batteryText() {
             if (home.battery < 0)
@@ -871,6 +889,7 @@ Item {
                 cardId: "webcam"
                 controller: arrange
                 home: home
+                page: homeRefs.pageItem
                 column: homeRefs.column
                 grid: grid
                 homeFlick: homeRefs.homeFlick
@@ -1004,16 +1023,16 @@ Item {
         id: unencryptedSheet
     }
 
-    readonly property PhoneSoundOutputSheet phoneSoundOutput: phoneSoundOutputSheet
-    PhoneSoundOutputSheet {
-        page: page
-        id: phoneSoundOutputSheet
-    }
-
     readonly property OnDemand callSpeaker: callSpeakerSheet
     OnDemand {
         id: callSpeakerSheet
         CallSpeakerSheet {}
+    }
+
+    readonly property PhoneSoundOutputSheet phoneSoundOutput: phoneSoundOutputSheet
+    PhoneSoundOutputSheet {
+        page: page
+        id: phoneSoundOutputSheet
     }
 
     // Notifications from the last day that are gone from the phone.

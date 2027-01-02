@@ -8,8 +8,8 @@ fn opus_config(channels: u8) -> MirrorAudioConfig {
         codec: mirror::OPUS.into(),
         rate: mirror::OPUS_RATE,
         channels,
-        routes: None,
         capture: None,
+        routes: None,
     }
 }
 
@@ -48,8 +48,8 @@ fn pcm_sound_passes_through_as_it_came() {
         codec: mirror::PCM.into(),
         rate: 44_100,
         channels: 1,
-        routes: None,
         capture: None,
+        routes: None,
     };
     let (mut decoder, plays) = SoundDecoder::for_config(&pcm, true).unwrap();
     assert_eq!(plays, pcm);
@@ -75,8 +75,8 @@ fn opus_sound_plays_as_pcm_on_a_pc_that_offers_it() {
             codec: mirror::PCM.into(),
             rate: 48_000,
             channels: 2,
-            routes: None,
-            capture: None
+            capture: None,
+            routes: None
         }
     );
     let mut loudest = 0i16;
@@ -153,8 +153,10 @@ fn screen_view(audio: bool) -> MirrorStart {
         no_prompt: false,
         notification_key: None,
         camera: false,
-        audio_routes: None,
         monitor: None,
+        continue_open: false,
+        run: None,
+        audio_routes: None,
     }
 }
 
@@ -188,6 +190,19 @@ fn a_notification_goes_with_its_app_only_to_a_phone_that_opens_it() {
     let older = without_unoffered_notification(app.clone(), false);
     assert_eq!(older.notification_key, None);
     assert_eq!(MirrorStart { notification_key: app.notification_key.clone(), ..older }, app);
+}
+
+#[test]
+fn what_an_app_has_open_is_taken_over_only_by_a_phone_that_gives_it_back() {
+    let app = MirrorStart {
+        app: Some("com.example.chat".into()),
+        session: 3,
+        continue_open: true,
+        ..screen_view(false)
+    };
+    assert_eq!(without_unoffered_continue(app.clone(), true), app);
+    let older = without_unoffered_continue(app.clone(), false);
+    assert_eq!(older, MirrorStart { continue_open: false, ..app });
 }
 
 #[test]
@@ -303,6 +318,7 @@ async fn a_full_queue_drops_frames_until_a_keyframe() {
         resyncing: Mutex::new(false),
         audio: false,
         link_rate: Arc::default(),
+        run: None,
     };
     let send = |kind| tokio::task::block_in_place(|| stream.send(kind, 0, vec![1]));
     assert_eq!(send(PacketKind::Keyframe), MirrorSend::Queued);
@@ -330,6 +346,7 @@ async fn sound_drops_only_what_doesnt_fit() {
         resyncing: Mutex::new(false),
         audio: true,
         link_rate: Arc::default(),
+        run: None,
     };
     let send = |kind| tokio::task::block_in_place(|| stream.send(kind, 0, vec![1]));
     assert_eq!(send(PacketKind::Frame), MirrorSend::Queued);
@@ -351,6 +368,7 @@ async fn config_packet_wait_does_not_block_resyncing_lock() {
         resyncing: Mutex::new(false),
         audio: false,
         link_rate: Arc::default(),
+        run: None,
     });
     // Fill the 1-slot queue.
     let s1 = stream.clone();
@@ -389,6 +407,7 @@ fn the_first_reason_given_for_closing_is_the_one_kept() {
         resyncing: Mutex::new(false),
         audio: false,
         link_rate: Arc::default(),
+        run: None,
     };
     stream.close_because(MirrorEndReason::CaptureEnded);
     // The stop that follows the helper's end mustn't hide it (#1113).

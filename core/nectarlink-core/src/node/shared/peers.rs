@@ -73,19 +73,22 @@ impl Shared {
 
     /// Whether `peer` was heard over mDNS on this network in the last `within`.
     pub(crate) fn heard_on_lan(&self, peer: &DeviceId, within: Duration) -> bool {
-        lock(&self.lan_heard).get(peer).is_some_and(|at| at.elapsed() < within)
+        // The system's search says when a device is gone, not again and again that it's here.
+        self.sleep.is_listed(peer) || lock(&self.lan_heard).get(peer).is_some_and(|at| at.elapsed() < within)
     }
 
     /// Whether this device may dial `addr` for `peer` with the switches as they are now.
     fn may_dial(&self, peer: &DeviceId, addr: &SocketAddr) -> bool {
         if self.usb_peer_addr(peer) == Some(*addr) {
-            return true;
+            return self.bluetooth_only.allows_network(peer) || self.is_bt_port(addr.port());
         }
         // Another tunnel's, or this computer itself.
         if self.is_usb_addr(addr) || crate::loopback::is_this_computer(addr.ip()) {
             return false;
         }
-        !self.usb_only() && (self.internet_on() || self.is_lan_peer_ip(peer, addr.ip()))
+        !self.usb_only()
+            && self.bluetooth_only.allows_network(peer)
+            && (self.internet_on() || self.is_lan_peer_ip(peer, addr.ip()))
     }
 
     /// Sets what's dialed for `peer`: `addrs`, the newest, then what was known.
@@ -99,7 +102,7 @@ impl Shared {
             |a| a.ip().to_canonical().is_loopback() || self.is_lan_peer_ip(peer, a.ip()),
             internet,
         );
-        if kept.is_empty() && (self.internet_on() || self.usb_only()) {
+        if kept.is_empty() && (self.internet_on() || self.usb_only() || self.bluetooth_only.here(peer)) {
             self.memory.remove_endpoint_info(key);
         } else {
             self.memory.set_endpoint_info(EndpointInfo::new(key).with_ip_addrs(kept));
@@ -150,7 +153,10 @@ impl Shared {
             let local = self.local.read().unwrap_or_else(|e| e.into_inner());
             DeviceFacts::new(&local.device, local.capabilities().into_iter().collect(), local.power)
         };
-        let remote = DeviceFacts::new(&record.info, record.caps, record.power);
+        let mut remote = DeviceFacts::new(&record.info, record.caps, record.power);
+        // It's about whichever of the two is the iPhone.
+        let mut local = local;
+        (local.bridge, remote.bridge) = (self.bridges.state(peer), self.bridges.state(peer));
         let usb_only = self.usb_only();
         let mut paths = if usb_only { Vec::new() } else { vec![ConnectionPath::Lan] };
         if self.usb_peer_addr(peer).is_some()
@@ -183,10 +189,25 @@ impl Shared {
             .filter(|(name, default)| toggles.get(*name).copied().unwrap_or(*default))
             .map(|(name, _)| (*name).to_owned())
             .collect();
-        let update =
-            HelloUpdate { allows: Some(allows), usb_only: Some(self.usb_only()), ..Default::default() };
+        let update = HelloUpdate {
+            allows: Some(allows),
+            usb_only: Some(self.usb_only()),
+            bluetooth_only: self.bluetooth_only_for(&session.peer),
+            ..Default::default()
+        };
         if let Ok(env) = Envelope::new(types::HELLO_UPDATE, &update) {
             let _ = session.send(env).await;
+        }
+    }
+
+    /// Tells a peer what this device offers it now, and its power level if that changed too.
+    pub(in crate::node) async fn send_capabilities(&self, session: &Session, power: Option<PowerLevel>) {
+        let caps = Some(self.capabilities_for(&session.peer));
+        let update = HelloUpdate { caps, power, ..Default::default() };
+        if let Ok(env) = Envelope::new(types::HELLO_UPDATE, &update)
+            && let Err(e) = session.send(env).await
+        {
+            tracing::debug!(peer = %session.peer.short(), error = %e, "can't say what this device offers");
         }
     }
 
@@ -200,6 +221,11 @@ impl Shared {
         if changed {
             self.emit_capabilities(peer, true);
         }
+    }
+
+    /// Whether `peer` has its switch `toggle` for this device on, if it said.
+    pub(crate) fn allows_us(&self, peer: &DeviceId, toggle: &str) -> Option<bool> {
+        lock(&self.peer_allows).get(peer).map(|allows| allows.contains(toggle))
     }
 
     /// Recomputes a device's capability matrix and emits it if it changed.
@@ -232,37 +258,51 @@ impl Shared {
         }
     }
 
+    /// Whether a magic packet can wake `stored`: it goes over the network.
+    pub(crate) fn can_wake(&self, stored: &crate::store::PeerRecord) -> bool {
+        stored.wake_info.as_ref().is_some_and(|w| !w.macs.is_empty()) && !self.bluetooth_only.here(&stored.id)
+    }
+
     /// A stored device as the apps show it.
     pub(in crate::node) fn paired_device(&self, stored: crate::store::PeerRecord) -> PairedDevice {
         PairedDevice {
             link: self.link(&stored.id, stored.last_seen),
-            can_wake: stored.wake_info.as_ref().is_some_and(|w| !w.macs.is_empty()),
+            can_wake: self.can_wake(&stored),
             reconnect: self.reconnects(&stored.id),
+            bluetooth_only: self.bluetooth_only.here(&stored.id),
+            bluetooth_only_there: !self.bluetooth_only.here(&stored.id)
+                && self.bluetooth_only.there(&stored.id),
+            can_be_bluetooth_only: self.may_keep_to_bluetooth(&stored),
             removed_by_peer: self.removed_by_peer(&stored.id),
+            sleeps: peer_sleeps(&stored),
+            asleep: self.is_asleep(&stored.id),
+            too_old: self.is_too_old(&stored),
             id: stored.id,
             info: stored.info,
             paired_at: stored.paired_at,
         }
     }
 
-    /// Stores a newly paired device and starts keeping it connected. `account` tells it
-    /// from other accounts on the same computer (`PairConfirmed::account`).
+    /// Stores a newly paired device and starts keeping it connected. `place` tells it
+    /// from other accounts on the same computer, and from other computers with a copy of
+    /// its system.
     pub async fn complete_pairing(
         self: &Arc<Self>,
         peer: DeviceId,
         info: DeviceInfo,
-        account: Option<&str>,
+        place: &Place,
     ) -> Result<()> {
-        let info = info.sanitized();
+        // The version was for the pairing alone; each session says it.
+        let info = DeviceInfo { app: None, ..info.sanitized() };
         let paired_at = crate::now_unix();
         let mut reassigned_queue = false;
         // The same physical device paired again (after a reinstall it has a new identity):
         // move its history and queue to the new pairing and forget the old one. Only the
-        // install ID and the account decide; same-name devices (two family phones) stay
-        // separate. All in one step: if storing the new pairing fails, the old one is
+        // install ID, the account and the computer decide; same-name devices (two family
+        // phones) stay separate. All in one step: if storing the new pairing fails, the old one is
         // untouched.
         let online_peers: Vec<DeviceId> = self.live_sessions().into_iter().map(|s| s.peer).collect();
-        let replaced = self.store.upsert_peer_skipping(&peer, &info, account, paired_at, &online_peers)?;
+        let replaced = self.store.upsert_peer_skipping(&peer, &info, place, paired_at, &online_peers)?;
         for old in replaced {
             let _ = self.store.reassign_timeline(&old, &peer);
             let _ = self.store.reassign_send_queue_peer(&old, &peer);
@@ -294,6 +334,7 @@ impl Shared {
             self.emit(NodeEvent::ReconnectChanged { device: peer, on: true });
             self.relay_scope.notify_one();
         }
+        self.end_bluetooth_only_for_pairing(&peer)?;
         // As it is now: one paired already can still be connected, and no change of
         // its link follows to say so.
         let stored = self.store.get_peer(&peer)?.ok_or(Error::NotPaired)?;
@@ -408,7 +449,7 @@ impl Shared {
             sup.cancel.cancel();
         }
         if let Some(session) = lock(&self.sessions).remove(peer) {
-            session.close(CLOSE_NORMAL, b"unpaired");
+            session.close(CLOSE_NORMAL, UNPAIRED);
         }
         if existed {
             // They'd still have it, and would bring it back.
@@ -421,7 +462,6 @@ impl Shared {
             // Notes still waiting for it show as not sent now.
             self.emit(NodeEvent::TimelineChanged);
         }
-        self.linux_unlock_activity.clear_failures(peer);
         let (platform, pc) = (self.platform.clone(), *peer);
         let _ = tokio::task::spawn_blocking(move || {
             let _cleanup = linux_cleanup;
@@ -432,25 +472,34 @@ impl Shared {
             self.memory.remove_endpoint_info(key);
         }
         lock(&self.links).remove(peer);
+        self.sleep.forget(peer);
+        self.drop_send_helper(peer);
+        self.end_visit(peer);
         lock(&self.lan_seen).remove(peer);
         lock(&self.lan_heard).remove(peer);
         lock(&self.mdns_retried).remove(peer);
         lock(&self.dial_failures).remove(peer);
         lock(&self.declined_by_peer).remove(peer);
         lock(&self.cable_only_there).remove(peer);
+        self.bluetooth_only.forget(peer);
         lock(&self.go_along).remove(peer);
         lock(&self.removed_by_peer).remove(peer);
         lock(&self.router_peers).remove(peer);
+        self.hotspots.forget(peer);
         lock(&self.matrices).remove(peer);
         lock(&self.peer_allows).remove(peer);
+        self.bridges.forget(peer);
+        self.doorbell.gone(peer);
         lock(&self.remote).remove_peer(peer);
         // The session was taken out above, so `on_session_end` leaves this
         // here: a one-time "show my screen", say, must not outlive the pairing.
         self.forget_session_state(peer);
+        lock(&self.mirror_runs).forget(peer);
         self.proximity.forget(peer);
         lock(&self.storage).forget_saves(peer);
         self.deck.forget_peer(peer);
         self.shown_calls.forget(peer);
+        self.wallpaper.forget(peer);
         self.sound_not_carried(peer);
         let peer_id = *peer;
         self.stop_local_ring_if(move |ring| ring.peer == peer_id).await;

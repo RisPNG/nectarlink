@@ -11,6 +11,7 @@ import app.nectarlink
 //   1. Incoming / active phone call (caller name + Answer / Mute / On PC / Hang up)
 //   2. File transfer in progress (circular progress ring + transfer title & speed)
 //   3. Active media playback on Phone or PC (album art + scrolling song title + Play/Pause & Next)
+// With none of these, what another program on this PC shows (#1506): its name, icon and a short text.
 Window {
     id: islandWin
     // Right-to-left languages (Arabic) mirror the whole window.
@@ -49,10 +50,14 @@ Window {
         workArea = AppController.workArea()
     }
     function scheduleWorkAreaRefresh() {
+        // While the window is being made, the area was read a moment ago. Setting it
+        // from inside areaX's own first reading of dpr was a binding loop.
+        if (!islandReady)
+            return
         refreshWorkArea()
         // A monitor, scale or bar change moves the area the Island sits in.
         placeOnHyprland()
-        if (islandReady && anchoredPosition)
+        if (anchoredPosition)
             workAreaSettleTimer.restart()
     }
     Timer {
@@ -202,12 +207,22 @@ Window {
             toastLeaveTimer.restart()
         }
     }
+    // The notification that alerted is still there. Once it's gone the toast goes too:
+    // an older one never takes its place (#1917).
+    readonly property bool alertThere: NotificationList.alertCount > 0 && NotificationList.latestKey.length > 0
+    onAlertThereChanged: {
+        if (!alertThere) {
+            notificationToastTimer.stop()
+            notificationToastExpired = false
+            notificationToastActive = false
+        }
+    }
     Connections {
         target: NotificationList
         function onAlertRevisionChanged() {
             const cur = NotificationList.alertRevision
             if (cur !== islandWin.lastNotificationAlertRevision
-                && NotificationList.alertCount > 0
+                && islandWin.alertThere
                 && Preferences.nectarIslandNotifications
                 && !AppController.notificationsPaused) {
                 islandWin.notificationToastExpired = false
@@ -216,13 +231,6 @@ Window {
                 islandWin.peek()
             }
             islandWin.lastNotificationAlertRevision = cur
-        }
-        function onAlertCountChanged() {
-            if (NotificationList.alertCount === 0) {
-                notificationToastTimer.stop()
-                islandWin.notificationToastExpired = false
-                islandWin.notificationToastActive = false
-            }
         }
     }
 
@@ -780,14 +788,71 @@ Window {
         return qsTr("%1 MB/s").arg(Qt.locale().toString(b / (1024 * 1024), "f", 1))
     }
 
+    // ---- What other programs show (#1506, island_status.rs) ----
+    // Each `{ program, start, icon, text, value, endsAt, resetsAt, lines }`, the newest program
+    // first. The user allowed each of them. It's their text: drawn plain, with their name.
+    readonly property var statuses: { try { return JSON.parse(Agents.islandStatuses) } catch (e) { return [] } }
+    // Hidden with ×, by `start`: a status the program takes away and starts again shows.
+    property var dismissedStatuses: ({})
+    readonly property var visibleStatuses: statuses.filter(s => !dismissedStatuses[s.start])
+    // The program picked with the switch button, by `start`.
+    property int statusPick: 0
+    readonly property var status: visibleStatuses.find(s => s.start === statusPick) || visibleStatuses[0] || null
+    onStatusesChanged: {
+        const kept = {}
+        for (const s of statuses)
+            if (dismissedStatuses[s.start])
+                kept[s.start] = true
+        if (Object.keys(kept).length !== Object.keys(dismissedStatuses).length)
+            dismissedStatuses = kept
+    }
+    function nextStatus() {
+        const at = visibleStatuses.indexOf(status)
+        if (visibleStatuses.length > 1)
+            statusPick = visibleStatuses[(at + 1) % visibleStatuses.length].start
+    }
+    function dismissStatus() {
+        if (status === null)
+            return
+        const next = Object.assign({}, dismissedStatuses)
+        next[status.start] = true
+        dismissedStatuses = next
+    }
+    // When it ends or resets, until then: "Resets: 14:05", or with the day when it isn't today.
+    property real statusNow: Date.now()
+    readonly property string statusTime: {
+        if (status === null)
+            return ""
+        const resets = status.resetsAt !== null
+        const at = (resets ? status.resetsAt : status.endsAt) * 1000
+        if (at <= statusNow)
+            return ""
+        const locale = Qt.locale()
+        const clock = new Date(at).toLocaleTimeString(locale, Locale.ShortFormat)
+        const days = -Format.daysAgo(at, statusNow)
+        const when = days === 0 ? clock
+            : days < 7 ? new Date(at).toLocaleDateString(locale, "ddd") + " " + clock
+            : new Date(at).toLocaleDateString(locale, Locale.ShortFormat)
+        return resets ? qsTr("Resets: %1").arg(when) : qsTr("Ends: %1").arg(when)
+    }
+    Timer {
+        interval: 10 * 1000
+        repeat: true
+        triggeredOnStart: true
+        running: islandWin.visible && islandWin.expanded && islandWin.mode === "status"
+        onTriggered: islandWin.statusNow = Date.now()
+    }
+
     readonly property bool hasMediaCandidate: mediaTitle.length > 0 && (mediaPlaying || hasPlayingMedia || pausedKeep.running)
     readonly property string mode: {
         if (Preferences.nectarIslandCalls && PhoneCall.active && !callHidden) return "call"
         if (Preferences.nectarIslandTransfers && ((TransferList.active > 0 && !allTransfersDismissed) || transferJustFinished)) return "transfer"
         if (Preferences.nectarIslandMedia && hasMediaCandidate) return "media"
         // In the menu bar notifications stay banners.
-        if (Preferences.nectarIslandNotifications && !inMenuBar && notificationToastActive && NotificationList.alertCount > 0) return "notification"
+        if (Preferences.nectarIslandNotifications && !inMenuBar && notificationToastActive && alertThere) return "notification"
         if (Preferences.nectarIslandTransfers && TransferList.waitingCount > 0) return "waiting"
+        // In the menu bar there's no pill to show it in.
+        if (!inMenuBar && status !== null) return "status"
         // Set to show always (#1310): the pill waits with the phone's name.
         if (showWhen === "always") return "ready"
         return "idle"
@@ -807,7 +872,8 @@ Window {
     readonly property bool canUnhide: !inMenuBar && Preferences.nectarIsland
         && (timedHidden || callHidden || hiddenMediaTrack !== null
             || Object.keys(dismissedMedia).length > 0
-            || Object.keys(dismissedTransfers).length > 0)
+            || Object.keys(dismissedTransfers).length > 0
+            || Object.keys(dismissedStatuses).length > 0)
     onCanUnhideChanged: AppController.setIslandHidden(canUnhide)
 
     Timer {
@@ -847,6 +913,7 @@ Window {
         hiddenMediaTrack = null
         dismissedMedia = ({})
         dismissedTransfers = ({})
+        dismissedStatuses = ({})
         allTransfersDismissed = false
         recomputeMedia()
         recomputeTransfer()
@@ -1052,6 +1119,18 @@ Window {
                 icon: Icons.close
             })
             items.push({ separator: true })
+        } else if (mode === "status") {
+            items.push({
+                key: "status:hide",
+                label: qsTr("Hide"),
+                icon: Icons.eyeOff
+            })
+            items.push({
+                key: "status:off",
+                label: qsTr("Turn off for %1").arg(Format.name(status.program)),
+                icon: Icons.close
+            })
+            items.push({ separator: true })
         } else {
             items.push({
                 key: "app:open",
@@ -1143,6 +1222,11 @@ Window {
             if (NotificationList.latestDevice.length > 0 && NotificationList.latestKey.length > 0)
                 NotificationList.dismiss(NotificationList.latestDevice, NotificationList.latestKey)
             notificationToastActive = false
+        } else if (key === "status:hide") {
+            dismissStatus()
+        } else if (key === "status:off") {
+            if (status !== null)
+                Agents.allowIslandProgram(status.program, false)
         } else if (key === "app:open") {
             closePanel()
             AppController.activateRequested()
@@ -1198,7 +1282,7 @@ Window {
     // come first, so then the banner still shows.
     readonly property bool takesAlerts: onMac && Preferences.nectarIsland && !islandHidden
         && Preferences.nectarIslandNotifications
-        && (mode === "idle" || mode === "ready" || mode === "notification" || mode === "waiting")
+        && (mode === "idle" || mode === "ready" || mode === "notification" || mode === "waiting" || mode === "status")
     onTakesAlertsChanged: AppController.setIslandTakesAlerts(takesAlerts)
     Component.onDestruction: {
         islandMenu.close()
@@ -1882,6 +1966,8 @@ Window {
                     : qsTr("%n phone notifications", "", NotificationList.alertCount))
         if (mode === "waiting")
             return qsTr("%n waiting", "", TransferList.waitingCount)
+        if (mode === "status")
+            return status.program
         // At rest: the phone and its battery.
         if (DeviceList.count === 0 || DeviceList.revision < 0)
             return qsTr("No phone paired")
@@ -1949,6 +2035,8 @@ Window {
                 ? qsTr("Will send when %1 is back").arg(DeviceList.deviceNameAt(0))
                 : qsTr("Will send when connected")
         }
+        if (mode === "status")
+            return status.text
         return qsTr("Live calls, transfers and media")
     }
 

@@ -336,6 +336,15 @@ fn sync_interval_choices_backoff_and_local_cadence() {
 }
 
 #[test]
+fn a_folder_that_took_too_long_to_read_is_said_so() {
+    use nectarlink_core::Error;
+    assert!(went_away(&Error::Offline, false) && went_away(&Error::Offline, true));
+    assert!(went_away(&Error::Timeout, false));
+    assert!(!went_away(&Error::Timeout, true), "the phone is there");
+    assert!(!went_away(&Error::NotFound, false));
+}
+
+#[test]
 fn a_short_interval_gives_way_to_slow_folders_and_battery_saver() {
     let (five, minute) = (Duration::from_secs(5), Duration::from_secs(60));
     // A folder listed in no time keeps the chosen interval.
@@ -404,6 +413,31 @@ fn a_file_changed_on_this_pc_changes_the_fingerprint() {
     assert_ne!(fingerprint_of(&rules), edited, "a file added");
     let off = [FolderSyncRule { enabled: false, ..rule }];
     assert_eq!(fingerprint_of(&off), fingerprint_of(&[]), "a rule that's off isn't looked at");
+}
+
+/// The folder of a phone that's away isn't gone through, whoever else is connected.
+#[test]
+fn only_folders_whose_phone_is_there_are_looked_at() {
+    let (here, away) = (DeviceId([6; 32]), DeviceId([7; 32]));
+    let rule = |id: &str, phone: DeviceId, enabled| FolderSyncRule {
+        id: id.into(),
+        phone_id: phone.to_string(),
+        phone_folder: "Documents".into(),
+        pc_folder: "unused".into(),
+        mode: MODE_TWO_WAY.into(),
+        enabled,
+        remove_deleted: false,
+        ignore_patterns: Vec::new(),
+        include_dotfiles: false,
+    };
+    let rules = vec![rule("a", here, true), rule("b", away, true), rule("c", here, false)];
+    let ids = |there: &[DeviceId]| -> Vec<String> {
+        let there = there.iter().copied().collect();
+        with_phone_there(rules.clone(), &there).into_iter().map(|r| r.id).collect()
+    };
+    assert_eq!(ids(&[here]), ["a"]);
+    assert_eq!(ids(&[here, away]), ["a", "b"]);
+    assert!(ids(&[DeviceId([8; 32])]).is_empty(), "only a tablet that syncs nothing");
 }
 
 #[test]
@@ -1594,15 +1628,38 @@ struct TestStoragePlatform {
     locked: std::sync::Arc<Mutex<HashSet<String>>>,
     /// It's from before 0.1.8: asked for an empty folder, it deletes any.
     older: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    /// The IDs of the storages that folders at the top are on, if it's not the phone's own.
+    cards: std::sync::Arc<Mutex<HashMap<String, Option<String>>>>,
+    /// Folders at the top whose card is pulled out once this many more files came to them.
+    pulled: std::sync::Arc<Mutex<HashMap<String, usize>>>,
+}
+
+impl TestStoragePlatform {
+    /// Whether the card `path` is on is out.
+    fn is_out(&self, path: &str) -> bool {
+        let top = path.split('/').next().unwrap_or(path);
+        self.pulled.lock().unwrap().get(top) == Some(&0)
+    }
 }
 
 impl nectarlink_core::Platform for TestStoragePlatform {
+    fn storage_id(&self, path: &str) -> Option<String> {
+        if self.older.load(std::sync::atomic::Ordering::Relaxed) {
+            return None;
+        }
+        let top = path.split('/').next().unwrap_or(path);
+        let card = self.cards.lock().unwrap().get(top).cloned();
+        card.unwrap_or_else(|| Some("internal".into()))
+    }
     fn storage_list(
         &self,
         path: &str,
     ) -> Result<Vec<nectarlink_core::StorageEntry>, nectarlink_core::StorageError> {
         if self.locked.lock().unwrap().contains(path) {
             return Err(nectarlink_core::StorageError::Failed("busy".into()));
+        }
+        if self.is_out(path) {
+            return Err(nectarlink_core::StorageError::NotFound);
         }
         self.storage.as_ref().ok_or(nectarlink_core::StorageError::Unsupported)?.list(path)
     }
@@ -1624,9 +1681,17 @@ impl nectarlink_core::Platform for TestStoragePlatform {
         if self.locked.lock().unwrap().contains(path) {
             return Err(nectarlink_core::StorageError::Failed("busy".into()));
         }
+        let top = path.split('/').next().unwrap_or(path).to_owned();
+        if let Some(left) = self.pulled.lock().unwrap().get_mut(&top) {
+            assert!(*left > 0, "a file was sent for a card that's out");
+            *left -= 1;
+        }
         self.storage.as_ref().ok_or(nectarlink_core::StorageError::Unsupported)?.write(path, staged, modified)
     }
     fn storage_mkdir(&self, path: &str) -> Result<(), nectarlink_core::StorageError> {
+        if self.is_out(path) {
+            return Err(nectarlink_core::StorageError::NotFound);
+        }
         self.storage.as_ref().ok_or(nectarlink_core::StorageError::Unsupported)?.mkdir(path)
     }
     fn storage_rename(
@@ -1639,14 +1704,21 @@ impl nectarlink_core::Platform for TestStoragePlatform {
     }
     /// As the phone app does with All files access (`PhoneStorage.kt`): a photo, video or
     /// song goes to Android's trash, which renames it in its folder. One that's in there
-    /// already is deleted, and so is a folder with all it has. The listing shows both.
+    /// already is deleted, and so is a folder with all it has. The listing shows both. As
+    /// Android does, it gives one whose name is taken a number.
     fn storage_delete(&self, path: &str, confirmed: bool) -> Result<(), nectarlink_core::StorageError> {
         let storage = self.storage.as_ref().ok_or(nectarlink_core::StorageError::Unsupported)?;
         let (folder, name) = path.rsplit_once('/').map_or(("", path), |(folder, name)| (folder, name));
         let media = [".jpg", ".mp4", ".mp3"].iter().any(|ending| name.ends_with(ending));
         if media && !name.starts_with(".trashed-") && storage.open_read(path).is_ok() {
             let slash = if folder.is_empty() { "" } else { "/" };
-            return storage.rename(path, &format!("{folder}{slash}.trashed-1800000000-{name}"), false);
+            let (stem, ending) = name.rsplit_once('.').unwrap_or((name, ""));
+            let named = |number: u32| match number {
+                0 => format!("{folder}{slash}.trashed-1800000000-{name}"),
+                _ => format!("{folder}{slash}.trashed-1800000000-{stem} ({number}).{ending}"),
+            };
+            let free = (0..100).map(named).find(|to| storage.open_read(to).is_err());
+            return storage.rename(path, &free.expect("a free name"), false);
         }
         storage.delete(path, confirmed)
     }
@@ -1696,7 +1768,7 @@ async fn wait_online_peer(events: &mut tokio::sync::broadcast::Receiver<NodeEven
 /// A PC and a phone, paired and connected over real QUIC storage streams.
 pub(crate) struct Two {
     pub(crate) pc: Node,
-    phone: Node,
+    pub(crate) phone: Node,
     pub(crate) phone_id: DeviceId,
     /// The PC's synced folder.
     pc_sync: tempfile::TempDir,
@@ -1706,6 +1778,11 @@ pub(crate) struct Two {
     locked: std::sync::Arc<Mutex<HashSet<String>>>,
     /// The phone's app is from before 0.1.8.
     pub(crate) older: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    // Only the test with File Explorer changes them.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub(crate) cards: std::sync::Arc<Mutex<HashMap<String, Option<String>>>>,
+    /// How many more files a folder at the top takes before its card is pulled out.
+    pulled: std::sync::Arc<Mutex<HashMap<String, usize>>>,
     _state: [tempfile::TempDir; 2],
 }
 
@@ -1721,6 +1798,8 @@ impl Two {
         let phone_root = tempfile::tempdir().unwrap();
         let locked = Arc::new(Mutex::new(HashSet::new()));
         let older = Arc::default();
+        let cards = Arc::default();
+        let pulled = Arc::default();
         let make_info = |name: &str, kind: DeviceKind| DeviceInfo {
             name: name.into(),
             kind,
@@ -1730,13 +1809,20 @@ impl Two {
             accent: None,
             screen: None,
             install_id: None,
+            app: None,
         };
 
         let mut pc_cfg = NodeConfig::new(state[0].path(), make_info("PC", DeviceKind::Desktop), "0.1.8-test");
         pc_cfg.lan_discovery = false;
         pc_cfg.away_mode = false;
         pc_cfg.key_protector = Some(Arc::new(PlainKeyProtector));
-        let platform = TestStoragePlatform { storage: None, locked: Arc::default(), older: Arc::default() };
+        let platform = TestStoragePlatform {
+            storage: None,
+            locked: Arc::default(),
+            older: Arc::default(),
+            cards: Arc::default(),
+            pulled: Arc::default(),
+        };
         let pc = Node::start(pc_cfg, Arc::new(platform)).await.unwrap();
 
         // Phone advertises only the existing storage capabilities (compatible with older peers).
@@ -1750,6 +1836,8 @@ impl Two {
             storage: Some(FolderStorage::new(phone_root.path())),
             locked: locked.clone(),
             older: Arc::clone(&older),
+            cards: Arc::clone(&cards),
+            pulled: Arc::clone(&pulled),
         };
         let phone = Node::start(phone_cfg, Arc::new(platform)).await.unwrap();
 
@@ -1767,7 +1855,7 @@ impl Two {
         pc.set_device_toggle(phone_id, "storage", true).unwrap();
 
         let pc_sync = tempfile::tempdir().unwrap();
-        Two { pc, phone, phone_id, pc_sync, phone_root, locked, older, _state: state }
+        Two { pc, phone, phone_id, pc_sync, phone_root, locked, older, cards, pulled, _state: state }
     }
 
     pub(crate) async fn stop(self) {

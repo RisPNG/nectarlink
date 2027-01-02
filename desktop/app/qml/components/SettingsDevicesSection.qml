@@ -95,19 +95,26 @@ SettingsSection {
                             emphasized: deviceCard.online
                         }
                         Column {
+                            objectName: "deviceWords:" + deviceCard.deviceId
                             anchors.verticalCenter: parent.verticalCenter
                             width: parent.width - 36 - 12 - unpair.width - 12
                             Txt { width: parent.width; text: deviceCard.name; role: "title"; elide: Text.ElideRight }
                             Row {
-                                anchors.left: parent.left
+                                width: parent.width
                                 spacing: 6
                                 StatusDot {
-                                    anchors.verticalCenter: parent.verticalCenter
+                                    id: stateDot
+                                    // Beside the first line when the words need two.
+                                    y: (stateWords.height / stateWords.lineCount - height) / 2
                                     online: deviceCard.online
                                 }
                                 Txt {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: deviceCard.online ? qsTranslate("SettingsPage", "Connected") : qsTranslate("SettingsPage", "Not connected")
+                                    id: stateWords
+                                    width: parent.width - stateDot.width - parent.spacing
+                                    wrapMode: Text.WordWrap
+                                    text: deviceCard.online ? qsTranslate("SettingsPage", "Connected")
+                                        : deviceCard.device.asleep ? Iphone.asleepWord + " · " + Iphone.asleepNote(deviceCard.device.role, deviceCard.deviceId)
+                                        : qsTranslate("SettingsPage", "Not connected")
                                     role: "bodySmall"
                                     muted: true
                                 }
@@ -155,6 +162,40 @@ SettingsSection {
                             onToggled: (on) => Preferences.setRailPinned(deviceCard.deviceId, on)
                         }
                     }
+                    // #1905: nothing but Bluetooth for this phone. It's one setting for the two, which
+                    // the phone takes over once it's connected that way.
+                    ListRow {
+                        id: bluetoothOnlyRow
+                        objectName: "bluetoothOnly:" + deviceCard.deviceId
+                        readonly property bool platformExcluded: page.onMac
+                        readonly property var only: settingsLogic.bluetoothOnly(deviceCard.deviceId)
+                        readonly property bool isOn: Boolean(only.on)
+                        // The link's own setting is off, unless it runs for this alone.
+                        readonly property string link: Preferences.bluetoothLink || isOn ? Diagnostics.bluetoothLinkStatus : "off"
+                        width: parent.width
+                        visible: !platformExcluded && !deviceCard.isPc && deviceCard.device.os !== Iphone.os
+                        iconPath: StrokeIcons.bluetooth
+                        newKey: "bluetooth-only"
+                        title: qsTranslate("SettingsPage", "Bluetooth only")
+                        description: qsTranslate("SettingsPage", "Never uses Wi-Fi, the internet or a cable with this phone. Files, photos and mirroring need one of those.")
+                        reason: link === "no_adapter" ? qsTranslate("SettingsPage", "This PC has no Bluetooth")
+                            : link === "bt_off" ? qsTranslate("SettingsPage", "Bluetooth is off on this PC")
+                            : link === "not_paired" ? qsTranslate("SettingsPage", "No phone is paired over Bluetooth yet. Open Bluetooth settings on the phone, then select Pair over Bluetooth.")
+                            : isOn || link === "" ? (deviceCard.online || link === "" ? "" : qsTranslate("SettingsPage", "Waiting for the phone"))
+                            : only.there ? qsTranslate("SettingsPage", "It's on for this PC on %1. Turn it off there, or bring it near to connect over Bluetooth.").arg(deviceCard.name)
+                            : link === "off" ? qsTranslate("SettingsPage", "Turn on \"Bluetooth when there's no network\" first, under Connection.")
+                            : !only.possible ? qsTranslate("SettingsPage", "Turn on \"Bluetooth when there's no network\" on %1 first. It needs NectarLink 0.1.9.").arg(deviceCard.name)
+                            : ""
+                        reasonMuted: isOn && link !== "no_adapter" && link !== "bt_off" && link !== "not_paired"
+                        Toggle {
+                            objectName: "bluetoothOnlyToggle"
+                            label: qsTranslate("SettingsPage", "Bluetooth only with %1", "%1 is a device name").arg(deviceCard.name)
+                            checked: bluetoothOnlyRow.isOn
+                            // It can always be turned off.
+                            enabled: bluetoothOnlyRow.isOn || Boolean(bluetoothOnlyRow.only.possible)
+                            onToggled: (on) => Diagnostics.setBluetoothOnly(deviceCard.deviceId, on)
+                        }
+                    }
                     // Set on the phone (#862): read-only here.
                     ListRow {
                         width: parent.width
@@ -162,7 +203,7 @@ SettingsSection {
                             && deviceCard.awayControl
                         iconPath: StrokeIcons.location
                         title: qsTranslate("SettingsPage", "Mirroring and control: only while near")
-                        description: qsTranslate("SettingsPage", "Set on %1. Mirroring, app windows, control from this PC and file browsing need it nearby.").arg(deviceCard.name)
+                        description: qsTranslate("SettingsPage", "Set on %1. Covers app windows, files, photos, sending texts and calls too.").arg(deviceCard.name)
                         Button {
                             visible: AppController.canAskProximityOnPhone(deviceCard.deviceId)
                             variant: "text"
@@ -171,10 +212,48 @@ SettingsSection {
                             onClicked: AppController.askProximityOnPhone(deviceCard.deviceId)
                         }
                     }
+                    // Its notifications, calls and music with no app open.
+                    ListRow {
+                        objectName: "iphoneBluetooth:" + deviceCard.deviceId
+                        width: parent.width
+                        visible: IphoneBluetooth.supported && deviceCard.device.os === Iphone.os
+                        iconPath: StrokeIcons.bluetooth
+                        title: qsTranslate("SettingsPage", "iPhone over Bluetooth (Preview)")
+                        newKey: "iphone-bluetooth"
+                        description: Iphone.bluetoothWords(deviceCard.deviceId)
+                        Button {
+                            readonly property bool isSet: IphoneBluetooth.revision >= 0 && IphoneBluetooth.view(deviceCard.deviceId).length > 0
+                            objectName: "iphoneBluetoothOpen"
+                            variant: "tonal"
+                            size: "sm"
+                            text: isSet ? qsTranslate("SettingsPage", "Open") : qsTranslate("SettingsPage", "Set up")
+                            Accessible.name: qsTranslate("SettingsPage", "iPhone over Bluetooth (Preview)")
+                            onClicked: IphoneBluetooth.open(deviceCard.deviceId)
+                        }
+                    }
+                    // Waking its app over Bluetooth. The iPhone turns it on.
+                    ListRow {
+                        objectName: "doorbell:" + deviceCard.deviceId
+                        width: parent.width
+                        visible: deviceCard.device.os === Iphone.os
+                        iconPath: Icons.ring
+                        title: qsTranslate("SettingsPage", "Wake NectarLink on this iPhone (Preview)")
+                        newKey: "iphone-doorbell"
+                        description: Iphone.doorbellWords(deviceCard.deviceId)
+                        Button {
+                            objectName: "doorbellOff"
+                            visible: Iphone.canWake(deviceCard.deviceId)
+                            variant: "text"
+                            size: "sm"
+                            text: qsTranslate("SettingsPage", "Turn off")
+                            onClicked: IphoneBluetooth.endDoorbell(deviceCard.deviceId)
+                        }
+                    }
                     ListRow {
                         id: hotspotRow
                         width: parent.width
-                        visible: !deviceCard.isPc
+                        // No app may turn an iPhone's hotspot on.
+                        visible: !deviceCard.isPc && deviceCard.device.os !== Iphone.os
                         property string network: AppController.hotspotNetwork(deviceCard.deviceId)
                         iconPath: StrokeIcons.wifi
                         title: qsTranslate("SettingsPage", "Join this phone's hotspot")
@@ -263,7 +342,7 @@ SettingsSection {
                     iconPath: StrokeIcons.laptop
                     title: qsTranslate("SettingsPage", "This PC's name")
                     newKey: "own-name"
-                    description: qsTranslate("SettingsPage", "The name your other devices see. Leave it empty for the computer's name, %1.").arg(Preferences.hostName())
+                    description: qsTranslate("SettingsPage", "What your other devices show. Leave it empty for %1.").arg(Preferences.hostName())
                     Rectangle {
                         width: 200
                         height: 32

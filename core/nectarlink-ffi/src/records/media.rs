@@ -259,6 +259,35 @@ impl std::fmt::Debug for NotificationConversation {
     }
 }
 
+/// What this device's lock screen shows of a notification.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum LockScreen {
+    Shown,
+    /// That there is one and whose, without its title and text.
+    Private,
+    Secret,
+}
+
+impl From<LockScreen> for core::LockScreen {
+    fn from(l: LockScreen) -> Self {
+        match l {
+            LockScreen::Shown => core::LockScreen::Shown,
+            LockScreen::Private => core::LockScreen::Private,
+            LockScreen::Secret => core::LockScreen::Secret,
+        }
+    }
+}
+
+impl From<core::LockScreen> for LockScreen {
+    fn from(l: core::LockScreen) -> Self {
+        match l {
+            core::LockScreen::Shown => LockScreen::Shown,
+            core::LockScreen::Private => LockScreen::Private,
+            core::LockScreen::Secret => LockScreen::Secret,
+        }
+    }
+}
+
 /// A notification, as mirrored between devices
 /// (docs/protocol/notifications.md).
 #[derive(Clone, PartialEq, Eq, uniffi::Record)]
@@ -295,6 +324,9 @@ pub struct Notification {
     /// This post was accompanied by a notification sound on the sender.
     #[uniffi(default = false)]
     pub sounded: bool,
+    /// What the lock screen shows of it; `None` counts as all of it.
+    #[uniffi(default = None)]
+    pub lock_screen: Option<LockScreen>,
 }
 
 /// Something playing (or paused) on a device (docs/protocol/media.md).
@@ -452,6 +484,34 @@ impl From<core::PcOutput> for PcOutput {
     }
 }
 
+/// One of a paired PC's screens with its brightness.
+#[derive(Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PcBacklight {
+    pub id: String,
+    /// Empty when the PC doesn't know it.
+    pub name: String,
+    /// A laptop's own screen.
+    pub built_in: bool,
+    /// `0..=100`.
+    pub brightness: u8,
+}
+
+/// Never prints the screen's name or system ID (protocol v0 §11).
+impl std::fmt::Debug for PcBacklight {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PcBacklight")
+            .field("built_in", &self.built_in)
+            .field("brightness", &self.brightness)
+            .finish_non_exhaustive()
+    }
+}
+
+impl From<core::PcBacklight> for PcBacklight {
+    fn from(d: core::PcBacklight) -> Self {
+        PcBacklight { id: d.id, name: d.name, built_in: d.built_in, brightness: d.brightness }
+    }
+}
+
 /// What a mirroring video packet holds (docs/protocol/mirror.md).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum VideoPacketKind {
@@ -502,6 +562,18 @@ pub enum MirrorInputEvent {
         lt: u8,
         rt: u8,
     },
+    /// The PC's mouse as a mouse (#1856): where it is, the buttons held (1
+    /// left, 2 right, 4 middle), the notches its wheel turned (positive: right
+    /// / down) and whether it left the picture. Only a phone offering
+    /// `mirror.input.mouse` is sent it.
+    Mouse {
+        x: f32,
+        y: f32,
+        buttons: u8,
+        dx: f32,
+        dy: f32,
+        away: bool,
+    },
 }
 
 pub type MirrorInput = MirrorInputEvent;
@@ -515,6 +587,7 @@ impl std::fmt::Debug for MirrorInputEvent {
             MirrorInputEvent::Scroll { .. } => f.write_str("Scroll"),
             MirrorInputEvent::Key { key } => write!(f, "Key({key})"),
             MirrorInputEvent::Gamepad { buttons, .. } => write!(f, "Gamepad({buttons:#06x})"),
+            MirrorInputEvent::Mouse { buttons, .. } => write!(f, "Mouse({buttons:#04x})"),
         }
     }
 }
@@ -546,6 +619,9 @@ impl From<core::MirrorInput> for MirrorInputEvent {
             core::MirrorInput::Text { text } => MirrorInputEvent::Text { text },
             core::MirrorInput::Gamepad { buttons, lx, ly, rx, ry, lt, rt } => {
                 MirrorInputEvent::Gamepad { buttons, lx, ly, rx, ry, lt, rt }
+            }
+            core::MirrorInput::Mouse { x, y, buttons, dx, dy, away } => {
+                MirrorInputEvent::Mouse { x, y, buttons, dx, dy, away }
             }
         }
     }
@@ -636,6 +712,9 @@ impl From<MirrorInputEvent> for core::MirrorInput {
             MirrorInputEvent::Gamepad { buttons, lx, ly, rx, ry, lt, rt } => {
                 core::MirrorInput::Gamepad { buttons, lx, ly, rx, ry, lt, rt }
             }
+            MirrorInputEvent::Mouse { x, y, buttons, dx, dy, away } => {
+                core::MirrorInput::Mouse { x, y, buttons, dx, dy, away }
+            }
         }
     }
 }
@@ -716,6 +795,12 @@ pub struct MirrorOptions {
     /// The notification (its `StatusBarNotification.key`) whose click on the
     /// PC opened `app`: its screen opens in the window once the app is there.
     pub notification_key: Option<String>,
+    /// Go on with what `app` has open on the phone, and give it back when the window closes.
+    pub continue_open: bool,
+    /// Which mirroring of this PC it is, by its number, where both go by numbers: for
+    /// `mirror_open_run` and `mirror_end_run`. It allows nothing.
+    #[uniffi(default = None)]
+    pub run: Option<u64>,
     /// Separate capture of selected apps in a sound-only session.
     pub audio_routes: Option<MirrorAudioRoutes>,
 }
@@ -806,6 +891,54 @@ pub struct PhotoItem {
     /// Video duration in milliseconds; `None` for still photos.
     pub duration: Option<u32>,
     pub album: Option<String>,
+    /// Unix milliseconds; for a phone that can't always tell the size, so that
+    /// an edited photo is backed up again.
+    #[uniffi(default = None)]
+    pub edited: Option<i64>,
+    /// A Live Photo, whose video `open_live_video` gives.
+    #[uniffi(default = false)]
+    pub live: bool,
+}
+
+/// What a PC's backup of this phone's photos is doing (docs/protocol/photos.md).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum PhotoBackupStep {
+    /// Turned off on the PC.
+    Off,
+    /// It starts, or goes on, as soon as it can.
+    Waiting,
+    /// Held back until this phone is near: the PC syncs on Wi-Fi only.
+    Wifi,
+    Looking,
+    Copying,
+    /// Everything it can copy now is copied.
+    Done,
+    /// This phone doesn't let the PC have its photos.
+    Denied,
+    /// The drive of the backup's folder is full.
+    Full,
+    /// The backup's folder can't be written.
+    Folder,
+    /// It stopped for another reason, and tries again by itself.
+    Failed,
+    /// Something a newer PC says.
+    Unknown,
+}
+
+/// How a PC's backup of this phone's photos is going.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PhotoBackup {
+    pub step: PhotoBackupStep,
+    /// Whether videos are backed up too.
+    pub videos: bool,
+    /// While copying: items still to copy, the one under way among them.
+    pub left: u32,
+    /// Items backed up so far.
+    pub copied: u32,
+    /// Items that couldn't be copied and are tried again later.
+    pub held: u32,
+    /// When everything there was had last been copied, Unix seconds.
+    pub finished: Option<i64>,
 }
 
 /// A JPEG thumbnail for a gallery item (docs/protocol/photos.md).

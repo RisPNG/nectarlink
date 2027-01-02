@@ -105,11 +105,14 @@ impl Node {
     /// (the reconnect loop is about to wait `DEFER_DIAL` before a dial),
     /// `supervisor.session_ended` (the reconnect loop saw its session end and
     /// has done nothing about it yet), `files.saved` (a received transfer is saved
-    /// and its sender not told yet), `photos.read` (photos a PC asked for are about to
+    /// and its sender not told yet), `files.saved_before` (one that was saved earlier is
+    /// offered again, and about to be confirmed), `photos.read` (photos a PC asked for are about to
     /// be read, the PC answered already), `usb.verified` (a connection proved
     /// who a USB tunnel's peer is, and the tunnel doesn't count as up yet),
     /// `register.usb_read` (a new session's connection was read as over the
     /// cable or not, and is about to be settled against the session there is),
+    /// `register.store` (a new session was settled against the one there is, and what the
+    /// device said is about to be stored),
     /// `fetch.read` (a part of a file from another device is here, [`Node::storage_fetch`]
     /// and [`Node::storage_save`]), `fetch.longer` (all of it is, the file there got longer
     /// meanwhile, and its first part is about to be compared), and `shutdown.sessions_closed`
@@ -200,6 +203,7 @@ impl Node {
             let shared = self.shared.clone();
             tokio::spawn(async move {
                 crate::session::probe_after_network_change(&shared, &session, change).await;
+                shared.look_for_hotspot(&session, true);
             });
         }
         self.shared.nudge_reconnect();
@@ -217,17 +221,50 @@ impl Node {
     /// `may_connect`: adb may also connect to the phone's Wireless debugging, where adb
     /// found it at an address known to be the phone's. Nothing is turned on, paired or
     /// asked on the phone.
+    #[cfg(feature = "adb")]
     pub async fn adb_phone(
         &self,
         phone: DeviceId,
         proved: Option<&crate::ProvedAdb>,
         may_connect: bool,
     ) -> crate::AdbPhone {
-        crate::usb::find_phone(&self.shared, phone, proved, may_connect).await
+        let look = crate::AdbLook { proved: proved.cloned(), may_connect, ..Default::default() };
+        self.adb_phone_by(phone, look).await
+    }
+
+    /// [`Self::adb_phone`], by `look`: also at an address the user typed, or over the kind of
+    /// connection they picked. Wherever it's found, the phone proves itself the same way.
+    #[cfg(feature = "adb")]
+    pub async fn adb_phone_by(&self, phone: DeviceId, look: crate::AdbLook) -> crate::AdbPhone {
+        crate::usb::find_phone(&self.shared, phone, &look).await
+    }
+
+    /// The other way adb reaches the phone that `proved` is: by Wi-Fi beside a cable, or by a
+    /// cable beside Wi-Fi.
+    #[cfg(feature = "adb")]
+    pub async fn adb_other_way(
+        &self,
+        phone: DeviceId,
+        proved: &crate::ProvedAdb,
+    ) -> Option<crate::ProvedAdb> {
+        crate::usb::other_way(&self.shared, phone, proved).await
+    }
+
+    /// Pairs this PC's adb with `phone`'s Wireless debugging, by the code it shows: at `addr`,
+    /// or where adb finds it. Only when the user asks: this PC may use its debugging then.
+    #[cfg(feature = "adb")]
+    pub async fn adb_pair(
+        &self,
+        phone: DeviceId,
+        code: &str,
+        addr: Option<std::net::SocketAddr>,
+    ) -> crate::AdbPairing {
+        crate::usb::pair_phone(&self.shared, phone, code, addr).await
     }
 
     /// Whose forward `adb forward` on `local` (`tcp:5000`) would replace or remove, when it
     /// isn't `phone`'s own: NectarLink's tunnel, or another device's.
+    #[cfg(feature = "adb")]
     pub async fn adb_forward_owner(
         &self,
         phone: &crate::ProvedAdb,
@@ -275,6 +312,59 @@ impl Node {
             crate::actions::send_active_tasks(&self.shared, &session).await;
             self.shared.send_deck(&session).await;
         }
+    }
+
+    /// On an iPhone: `pc` is to take what this app's share sheet sends with the key whose
+    /// public half is `key`, or with none any more ([`crate::send_helper`]). Told now if
+    /// `pc` is connected, and again at every connection.
+    pub async fn set_share_key(&self, pc: DeviceId, key: Option<DeviceId>) -> Result<()> {
+        if !self.shared.store.is_paired(&pc)? {
+            return Err(Error::NotPaired);
+        }
+        self.shared.store.set_own_send_helper(&pc, key.as_ref())?;
+        if let Some(session) = self.shared.session(&pc) {
+            self.shared.tell_send_helper(&session).await;
+        }
+        Ok(())
+    }
+
+    /// Puts `text` on the clipboard of `pc`, which is connected and takes a share sheet's
+    /// key. By `id`, as the share sheet sends it: what it got from there already it doesn't
+    /// take again. `Offline` and `Unsupported` leave it to the usual ways.
+    pub async fn finish_shared_text(&self, pc: DeviceId, id: &str, text: &str) -> Result<()> {
+        self.shared.finish_text(&pc, id, text).await
+    }
+
+    /// Opens `url` on `pc`, in the same way.
+    pub async fn finish_shared_link(
+        &self,
+        pc: DeviceId,
+        id: &str,
+        url: &str,
+        title: Option<&str>,
+    ) -> Result<()> {
+        self.shared.finish_link(&pc, id, url, title).await
+    }
+
+    /// Sends `files` as the transfer `id` that this app's share sheet began, from where it
+    /// stopped. Otherwise as [`Node::send_files`].
+    pub async fn finish_shared_files(
+        &self,
+        pc: DeviceId,
+        id: String,
+        files: Vec<crate::OutgoingFile>,
+    ) -> Result<String> {
+        crate::transfer::send_as(&self.shared, pc, id, files).await
+    }
+
+    /// Where this app's share sheet reaches `pc`: it can't look for it itself.
+    pub fn share_addrs(&self, pc: DeviceId) -> Vec<std::net::SocketAddr> {
+        self.shared.addrs_for_share_sheet(&pc)
+    }
+
+    /// Whether `pc`, as last heard from, takes a key for this app's share sheet.
+    pub fn takes_share_key(&self, pc: DeviceId) -> bool {
+        self.shared.offers(&pc, crate::send_helper::CAP).unwrap_or(false)
     }
 
     /// Asks the LAN who's there often while a list of nearby devices is on

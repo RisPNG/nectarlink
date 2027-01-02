@@ -97,28 +97,6 @@ impl NectarlinkNode {
         self.run(async move { Ok(node.unpair(id).await?) }).await
     }
 
-    /// Asks a PC this phone is plugged into over USB to start this phone's
-    /// Elevated helper (`docs/protocol/elevated-usb.md`); returns its port.
-    pub async fn elevated_usb_start(
-        &self,
-        pc_id: String,
-        apk: String,
-        token: String,
-        grants: Vec<String>,
-    ) -> Result<u16> {
-        let id = parse_id(&pc_id)?;
-        let node = self.node.clone();
-        self.run(async move { Ok(node.elevated_usb_start(id, apk, token, grants).await?) }).await
-    }
-
-    /// Phone: whether the PC has debugging access to this phone over adb right now
-    /// (`docs/protocol/elevated-usb.md` §4). `false` for a PC that can't show it.
-    pub async fn has_adb_access(&self, pc_id: String) -> Result<bool> {
-        let id = parse_id(&pc_id)?;
-        let node = self.node.clone();
-        self.run(async move { Ok(node.has_adb_access(id).await?) }).await
-    }
-
     /// Asks paired device `id` for its part of the problem report being
     /// made; with `log`, its user is asked to share its recent log too
     /// (a `ReportLogArrived` event follows). `report_prepare` includes what
@@ -318,5 +296,40 @@ impl NectarlinkNode {
     /// back on (dials it right away). Kept across restarts.
     pub fn set_reconnect(&self, id: String, on: bool) -> Result<()> {
         Ok(self.node.set_reconnect(parse_id(&id)?, on)?)
+    }
+
+    /// Reaches a paired PC over nothing but Bluetooth, or in every way again. The PC takes it
+    /// over once the two are connected over Bluetooth. `Unsupported` when one of them has no
+    /// Bluetooth link (`PairedDevice.can_be_bluetooth_only`). Kept across restarts.
+    pub fn set_bluetooth_only(&self, id: String, on: bool) -> Result<()> {
+        Ok(self.node.set_bluetooth_only(parse_id(&id)?, on)?)
+    }
+}
+
+#[cfg(feature = "elevated")]
+#[uniffi::export]
+impl NectarlinkNode {
+    /// Asks a PC this phone is plugged into over USB to start this phone's
+    /// Elevated helper (`docs/protocol/elevated-usb.md`); returns its port.
+    pub async fn elevated_usb_start(
+        &self,
+        pc_id: String,
+        apk: String,
+        token: String,
+        grants: Vec<String>,
+    ) -> Result<u16> {
+        let id = parse_id(&pc_id)?;
+        let node = self.node.clone();
+        self.run(async move { Ok(node.elevated_usb_start(id, apk, token, grants).await?) }).await
+    }
+
+    /// Phone: whether the PC has debugging access to this phone over adb right now
+    /// (`docs/protocol/elevated-usb.md` §4). `false` for a PC that can't show it.
+    /// `wireless_port`: where this phone's own Wireless debugging listens, for a PC whose adb
+    /// has reached this phone before and lost it.
+    pub async fn has_adb_access(&self, pc_id: String, wireless_port: Option<u16>) -> Result<bool> {
+        let id = parse_id(&pc_id)?;
+        let node = self.node.clone();
+        self.run(async move { Ok(node.has_adb_access(id, wireless_port).await?) }).await
     }
 }

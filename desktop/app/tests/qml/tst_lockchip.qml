@@ -35,6 +35,8 @@ Item {
                 { tag: "Android", reason: "android:11", label: "Needs Android 11" },
                 { tag: "HarmonyOS", reason: "harmonyos", label: "Not on HarmonyOS" },
                 { tag: "server", reason: "headless", label: "Not on a server" },
+                { tag: "iPhone, never", reason: "iphone", label: "Not on iPhone" },
+                { tag: "iPhone, later", reason: "iphoneLater", label: "Not on iPhone yet" },
                 { tag: "anything else", reason: "notOnThisDevice", label: "Unavailable" }
             ]
         }
@@ -42,6 +44,18 @@ Item {
         function test_names_why_it_cant_work(data) {
             chip.feature = { state: "unsupported", reason: data.reason }
             compare(chip.label, data.label)
+        }
+
+        function test_what_another_pc_lacks_is_explained_here() {
+            AppController.highlightTarget = ""
+            chip.feature = { state: "locked", action: "enableAddon", target: "pc_screen" }
+            compare(chip.label, "Not set up there")
+            waitForRendering(chip, 500)
+            mouseClick(chip)
+            compare(AppController.highlightTarget, "", "no page of this PC adds it")
+            verify(chip.helpShown)
+            verify(chip.helpText.indexOf("Connection Doctor") > 0)
+            chip.hideHelp()
         }
 
         function test_the_keyboard_opens_the_page_too() {

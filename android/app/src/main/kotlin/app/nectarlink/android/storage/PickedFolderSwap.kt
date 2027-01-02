@@ -8,6 +8,7 @@ import android.provider.DocumentsContract
 import android.system.ErrnoException
 import android.system.Os
 import android.system.OsConstants
+import java.io.FileNotFoundException
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
@@ -106,7 +107,9 @@ internal class PickedFolderSwap(
     /**
      * Clears up what the app's end left of earlier saves in a folder with these [children]
      * (ID to name): unfinished copies go, and an old file that was moved aside gets its
-     * name back when nothing has it. Whether anything changed.
+     * name back. When something has that, it gets a number: nobody can say whether that's
+     * the new file or another one, and this may be the only copy of the old. A long name
+     * comes back as much of it as was kept. Whether anything changed.
      */
     fun tidy(children: List<Pair<String, String>>): Boolean {
         val taken = children.mapTo(HashSet()) { (_, name) -> PhoneStorage.nameKey(name) }
@@ -118,9 +121,9 @@ internal class PickedFolderSwap(
             if (kind == "part") {
                 deleteQuietly(Doc(id))
                 changed = true
-            } else if (end.length < SHORTENED_TO - 1 && taken.add(PhoneStorage.nameKey(end))) {
-                // A longer name may have been cut, so nobody knows the whole of it.
-                changed = renamed(Doc(id), end, exact = false) || changed
+            } else {
+                val free = freeName(end, taken) ?: continue
+                changed = renamed(Doc(id), free, exact = false) || changed
             }
         }
         return changed
@@ -225,6 +228,15 @@ internal class PickedFolderSwap(
         private val LEFTOVER = Regex("""\.nectarlink-(part|old)-([0-9a-f-]{36})-(.+)""", RegexOption.DOT_MATCHES_ALL)
         private const val SHORTENED_TO = 60
 
+        /** [end], or with a number when that's [taken], where it's added. */
+        private fun freeName(end: String, taken: MutableSet<String>): String? {
+            // Where a long name was cut, a dot would hide the file.
+            val name = if (end.length < SHORTENED_TO - 1) end else end.trimStart('.', ' ').ifEmpty { return null }
+            val dot = name.lastIndexOf('.').takeIf { it > 0 } ?: name.length
+            val names = sequenceOf(name) + (1..99).asSequence().map { "${name.take(dot)} ($it)${name.drop(dot)}" }
+            return names.firstOrNull { taken.add(PhoneStorage.nameKey(it)) }
+        }
+
         /** The end of a name, short enough to fit behind a prefix and an ID in 255 bytes. */
         private fun shortened(name: String): String {
             var tail = name.takeLast(SHORTENED_TO)
@@ -238,18 +250,26 @@ internal class PickedFolderSwap(
     }
 }
 
+/**
+ * Runs [block], which asks a folder app. Those throw whatever they like across the call, with
+ * the document's name in it, and the message goes to the PC and its log: it says [what] didn't
+ * work and the kind of failure, never the app's own words.
+ */
+internal inline fun <T> askFolderApp(what: String, block: () -> T): T = try {
+    block()
+} catch (e: FileNotFoundException) {
+    throw IOException("$what: ${e.javaClass.simpleName}", e)
+} catch (e: IOException) {
+    throw e
+} catch (e: RuntimeException) {
+    throw IOException("$what: ${e.javaClass.simpleName}", e)
+}
+
 /** A folder picked in Android's folder picker, under [treeUri]. */
 internal class TreeDocs(private val resolver: ContentResolver, private val treeUri: Uri) : PickedDocs {
     private fun uri(id: String): Uri = DocumentsContract.buildDocumentUriUsingTree(treeUri, id)
 
-    /** Folder apps throw whatever they like across the call. */
-    private inline fun <T> io(what: String, block: () -> T): T = try {
-        block()
-    } catch (e: IOException) {
-        throw e
-    } catch (e: RuntimeException) {
-        throw IOException("$what: ${e.message}", e)
-    }
+    private inline fun <T> io(what: String, block: () -> T): T = askFolderApp(what, block)
 
     override fun create(parentId: String, name: String): String = io("can't create a file") {
         val made = DocumentsContract.createDocument(resolver, uri(parentId), "application/octet-stream", name)
@@ -311,7 +331,13 @@ internal class TreeDocs(private val resolver: ContentResolver, private val treeU
                 if (e.errno != OsConstants.EINVAL) throw IOException("can't write: ${e.message}", e)
             }
             // Says so when the folder app reported a failure of its own.
-            if (pfd.canDetectErrors()) pfd.checkError()
+            if (pfd.canDetectErrors()) {
+                try {
+                    pfd.checkError()
+                } catch (e: IOException) {
+                    throw IOException("can't write: ${e.javaClass.simpleName}", e)
+                }
+            }
         }
     }
 }

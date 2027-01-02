@@ -41,6 +41,8 @@ mod imp {
 
     pub fn stop_for(_peer: &DeviceId) {}
 
+    pub fn stop_run(_peer: &DeviceId, _run: u64) {}
+
     pub fn stop_screen_for(_peer: &DeviceId) {}
 
     pub fn stop_camera_for(_peer: &DeviceId) {}
@@ -55,3 +57,12 @@ mod imp {
 }
 
 pub use imp::*;
+
+/// Only Linux with Wayland has a system dialog that chooses the screens.
+#[cfg(not(target_os = "linux"))]
+pub fn screens_choice() -> Option<bool> {
+    None
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn forget_screens() {}

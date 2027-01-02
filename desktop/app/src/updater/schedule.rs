@@ -199,7 +199,7 @@ fn look(checks: &mut Checks, ahead: &mut Ahead, task: &mut TaskThere) {
         let mut answered = true;
         if AUTO.load(Ordering::Relaxed) {
             CHECK_FAILED.store(false, Ordering::Relaxed);
-            check_now(false);
+            check(false, checks.asked);
             answered = !CHECK_FAILED.load(Ordering::Relaxed);
         }
         // Before what follows: that has the network to itself for a while.
@@ -209,14 +209,20 @@ fn look(checks: &mut Checks, ahead: &mut Ahead, task: &mut TaskThere) {
         }
         if answered && available().is_none() {
             clear_leftovers();
+            waiting::forget(&core_host::host().data_dir);
         }
+        tidy();
     }
     remind();
     if !installs_itself() {
+        waiting::forget(&core_host::host().data_dir);
         return;
     }
     if let Some(update) = available() {
         download_ahead(ahead, &update);
+        if let Some(ready) = staged_for(&update) {
+            waiting::note(&core_host::host().data_dir, crate::version::CURRENT, ready, unix_now());
+        }
     }
     if available().is_some_and(|update| {
         ahead.ready(&update, may_download_ahead) && attempt::may_try_now(&update.version)
@@ -230,19 +236,22 @@ fn look(checks: &mut Checks, ahead: &mut Ahead, task: &mut TaskThere) {
         // Only a copy this account owns installs by itself there ([`can_install_unattended`]).
         #[cfg(target_os = "linux")]
         let install = || -> Result<(), NotInstalled> {
-            let update = available().ok_or_else(|| "no update".to_owned())?;
+            let failed = NotInstalled::Task;
+            let update = available().ok_or_else(|| failed("no update".into()))?;
             attempt::note_asked(&core_host::host().data_dir, &update.version)
-                .map_err(|e| format!("couldn't note the attempt: {e}"))?;
-            let staged = stage(&update, |_, _| {}).map_err(|e| e.to_string())?;
-            Ok(install_linux(&update, &staged, false)?)
+                .map_err(|e| failed(format!("couldn't note the attempt: {e}")))?;
+            let staged = stage(&update, |_, _| {}).map_err(|e| failed(e.to_string()))?;
+            install_linux(&update, &staged, false).map_err(failed)
         };
         at_a_quiet_moment(quiet, download, || match install() {
             Ok(()) => {}
             Err(NotInstalled::NotNow) => tracing::info!("the automatic update waits for another time"),
-            Err(NotInstalled::Failed(e)) => {
-                tracing::warn!(error = e, "the automatic update didn't start");
-                // This copy never closed, so no start says it.
-                if attempt::failed_again(&core_host::host().data_dir) {
+            Err(e) => {
+                tracing::warn!(error = ?e, "the automatic update didn't start");
+                // This copy never closed, so no start says it. The user's own click does.
+                if attempt::failed_again(&core_host::host().data_dir)
+                    && !crate::bridge::updater::installing_now()
+                {
                     announce_update_failed(false);
                 }
             }
@@ -352,9 +361,14 @@ impl Drop for Checking<'_> {
 /// Checks now (blocking). `told`: the user asked, so say "up to date" too.
 /// Returns what to tell the user.
 pub fn check_now(told: bool) -> Option<String> {
+    check(told, told)
+}
+
+/// `asked`: see [`latest`].
+fn check(told: bool, asked: bool) -> Option<String> {
     let checking = Checking::start(&CHECKING)?;
     let started = *revision();
-    let result = latest();
+    let result = latest(asked);
     let current = revision();
     drop(checking);
     if *current != started || matches!(&result, Ok(Some(u)) if !eligible(started, *current, channel(), u)) {
@@ -369,7 +383,7 @@ pub fn check_now(told: bool) -> Option<String> {
             if new {
                 announce(&update);
             }
-            Some(tr!("Updater", "NectarLink %1 is available.", update.title()))
+            Some(tr!("Updater", "NectarLink %1 is available.", title(&update)))
         }
         Ok(None) => {
             nothing_newer();
@@ -377,7 +391,7 @@ pub fn check_now(told: bool) -> Option<String> {
                 if nectarlink_core::distribution::SINGLE_FEED {
                     tr!("Updater", "No newer package is available for this installation.")
                 } else {
-                    tr!("Updater", "NectarLink is up to date.")
+                    nothing_newer_text(went_back_from().as_deref(), crate::version::CURRENT)
                 }
             })
         }
@@ -442,7 +456,7 @@ fn tell(update: &Update, pops_up: bool) {
     toast::show(toast::Toast {
         device: TOAST_GROUP.into(),
         key: AVAILABLE_TOAST_KEY.into(),
-        title: tr!("Updater", "NectarLink %1 is available", update.title()),
+        title: tr!("Updater", "NectarLink %1 is available", title(update)),
         body: tr!("Updater", "Update now, or later from Settings."),
         attribution: "NectarLink".into(),
         icon: None,
@@ -456,8 +470,8 @@ fn tell(update: &Update, pops_up: bool) {
     });
 }
 
-/// How long nobody may have used the PC before an update installs by itself. `waits`: how long the
-/// update has been downloaded; `window`: whether NectarLink's window is open.
+/// How long nobody may have used the PC before an update installs by itself. `waits`: how long
+/// updates have waited ([`waiting`]); `window`: whether NectarLink's window is open.
 ///
 /// Many PCs go to sleep after a few minutes, and some are never left alone for longer. So a locked
 /// PC counts soon, and after a day a short pause does, with the window closed: NectarLink is only
@@ -473,15 +487,17 @@ pub(super) fn quiet_for(locked: bool, waits: Option<Duration>, window: bool) -> 
     }
 }
 
-/// Whether `copying` in the phone's folder or a folder sync holds an update back that has been
-/// downloaded for as long as `waits`. Not for ever: a program can read or write there every minute.
+/// Whether `copying` in the phone's folder or a folder sync, or another PC's mouse resting on this
+/// one, holds an update back when updates have waited for as long as `waits`. Not for ever: a
+/// program can read or write there every minute, and a mouse can be left here for days.
 pub(super) fn holds_back(copying: bool, waits: Option<Duration>) -> bool {
     const AT_MOST: Duration = Duration::from_secs(3 * 24 * 3600);
     copying && waits.is_none_or(|waits| waits < AT_MOST)
 }
 
 /// Nobody has used the PC for a while, and nothing is going on that an update
-/// would cut off: what quitting would ask about ([`crate::quit::gather`]), a
+/// would cut off: what quitting would ask about ([`crate::quit::gather`]), a phone that's the
+/// gamepad for a game included, another PC's mouse on this one, a
 /// screen or webcam still starting, a call, or files on their way in the phone's folder or a
 /// folder sync.
 pub(super) fn quiet() -> bool {
@@ -490,17 +506,18 @@ pub(super) fn quiet() -> bool {
     // signed in but not in use doesn't count, or the two would wait for each
     // other for good. Its copy is asked to make way too, and comes back.
     #[cfg(windows)]
-    if crate::platform::programs::used_in_another_session(APP_EXE) {
+    if !only_me() && crate::platform::programs::used_in_another_session(APP_EXE) {
         return false;
     }
     quiet_here()
 }
 
-/// [`quiet`], for this account only: while the update task runs, that counts as another one.
+/// [`quiet`], for this account only.
 pub(super) fn quiet_here() -> bool {
     // Where the desktop can't say, a locked PC is one nobody uses.
     let locked = crate::platform::session_locked();
-    let waits = available().and_then(|update| staged_for(&update));
+    let waits = available()
+        .and_then(|_| waiting::so_far(&core_host::host().data_dir, crate::version::CURRENT, unix_now()));
     let quiet_for = quiet_for(locked, waits, crate::core_stop::window_shown());
     let active =
         || crate::platform::input::user_active_within_ms(quiet_for.as_millis() as u32).unwrap_or(!locked);
@@ -513,7 +530,8 @@ pub(super) fn quiet_here() -> bool {
     let calling = crate::calls::active_or_ringing(None).is_some();
     let webcam = !matches!(crate::webcam::phase(), crate::webcam::Phase::Idle);
     let copying = holds_back(crate::storage::moving::copying(), waits);
-    !(mirroring || calling || webcam || copying || crate::pc_mirror::is_active())
+    let others_mouse = holds_back(crate::pointer_in::is_here(), waits);
+    !(mirroring || calling || webcam || copying || others_mouse || crate::pc_mirror::is_active())
         && crate::quit::gather(false).is_empty()
 }
 
@@ -528,17 +546,13 @@ pub(crate) fn in_use(active: impl FnOnce() -> bool) -> bool {
     active()
 }
 
-/// Whether the installer registered [`TASK`] on this PC.
+/// Whether setup registered [`TASK`] on this PC, with an updater that starts. Windows says it
+/// started the task even when it can't start the program.
 #[cfg(windows)]
 pub(super) fn task_registered() -> bool {
-    let Some(windows) = crate::platform::admin_folder::windows_dir() else { return false };
-    std::process::Command::new(windows.join(r"System32\schtasks.exe"))
-        .args(["/Query", "/TN", TASK])
-        .creation_flags(CREATE_NO_WINDOW)
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .status()
-        .is_ok_and(|s| s.success())
+    use nectarlink_update::installed::{in_use, works};
+    nectarlink_update::tasks::exists(TASK)
+        && install_dir().and_then(|dir| in_use(&dir)).is_some_and(|updater| works(&updater))
 }
 
 #[cfg(not(windows))]

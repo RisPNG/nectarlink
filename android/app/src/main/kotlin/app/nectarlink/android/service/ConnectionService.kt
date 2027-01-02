@@ -28,6 +28,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.lifecycleScope
+import app.nectarlink.android.bluetooth.networkHelps
 import app.nectarlink.android.BuildConfig
 import app.nectarlink.android.NectarlinkApplication
 import app.nectarlink.android.R
@@ -83,6 +84,8 @@ class ConnectionService : LifecycleService() {
         // after every startForegroundService() (a PC's USB wake after Quit is one), and stopping
         // before it crashes the app (#980).
         if (!startInForeground(initialStatus())) {
+            // Refused now, perhaps not later.
+            ComeBack.sync(this)
             stopAndRestore()
             return
         }
@@ -118,6 +121,7 @@ class ConnectionService : LifecycleService() {
                     .distinctUntilChanged()
                     .collectLatest { (unpaired, look) ->
                         if (unpaired) {
+                            ComeBack.cancel(this@ConnectionService)
                             stopAndRestore()
                             return@collectLatest
                         }
@@ -135,6 +139,10 @@ class ConnectionService : LifecycleService() {
                             post(look)
                         }
                     }
+            }
+            // The alarm that brings this back has its place only while the battery isn't limited.
+            launch {
+                core.state.map { it.backgroundUnrestricted to it.usbOnly }.distinctUntilChanged().collect { ComeBack.sync(this@ConnectionService) }
             }
             // USB only: with no PC on the cable there's nothing to keep running or to show. The
             // PC starts this again when it connects (usb.rs). The wait covers the PC's first
@@ -438,8 +446,9 @@ class ConnectionService : LifecycleService() {
                 // Nobody knows yet while the core starts, so it doesn't say that nothing is paired.
                 if (state.status is app.nectarlink.android.core.CoreStatus.Starting) maxOf(state.devices.size, 1) else state.devices.size,
                 // Not trying to reach PCs then (#397), so it shouldn't look like it is.
-                noNetwork = !state.hasNetwork && !state.awayMode && !state.usbOnly,
-                pause = state.dialingPause.takeIf { !state.awayMode },
+                // With only PCs that are reached over Bluetooth, no network is missing.
+                noNetwork = !state.hasNetwork && !state.awayMode && !state.usbOnly && state.networkHelps,
+                pause = state.dialingPause.takeIf { !state.awayMode && state.networkHelps },
                 usbOnly = state.usbOnly,
             )
 

@@ -14,14 +14,15 @@ QtObject {
     readonly property string discord: "https://nectarlink.org/discord"
     readonly property string x: "https://x.com/thtbee_"
     readonly property string donate: "https://buymeacoffee.com/thtbee_"
-    readonly property string repo: "https://github.com/thtbee/nectarlink"
-    readonly property string privacy: "https://github.com/thtbee/nectarlink/blob/main/docs/guide/privacy-and-security.md"
-    readonly property string pcAsMonitor: "https://github.com/thtbee/nectarlink/blob/main/docs/guide/pc-to-pc.md#as-a-monitor"
+    readonly property string repo: "https://github.com/offhive/nectarlink"
+    readonly property string privacy: "https://github.com/offhive/nectarlink/blob/main/docs/guide/privacy-and-security.md"
+    readonly property string pcAsMonitor: "https://github.com/offhive/nectarlink/blob/main/docs/guide/pc-to-pc.md#as-a-monitor"
     readonly property string androidSdkTerms: "https://developer.android.com/studio/terms"
     readonly property string oemUsb: "https://developer.android.com/studio/run/oem-usb"
+    readonly property string vbCable: "https://vb-audio.com/Cable/"
 
     // The hosts these may point at; anything else isn't opened.
-    readonly property var hosts: ["nectarlink.org", "x.com", "buymeacoffee.com", "github.com", "developer.android.com"]
+    readonly property var hosts: ["nectarlink.org", "x.com", "buymeacoffee.com", "github.com", "developer.android.com", "vb-audio.com"]
 
     // The address for `key`, or "" for a key that isn't one of the above.
     function url(key) {
@@ -37,6 +38,7 @@ QtObject {
         case "pcAsMonitor": return pcAsMonitor
         case "androidSdkTerms": return androidSdkTerms
         case "oemUsb": return oemUsb
+        case "vbCable": return vbCable
         default: return ""
         }
     }

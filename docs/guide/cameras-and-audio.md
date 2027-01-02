@@ -38,7 +38,7 @@ On a Mac, the add-on is the **NectarLink Webcam** camera extension inside Nectar
 #### Starting and Controlling the Webcam Stream
 
 1. Start the webcam from either side:
-   - **From your phone**: Tap **Webcam** on the Android Home screen and tap **Start webcam**.
+   - **From your phone**: Tap **Webcam** on the Android Home screen and tap **Start webcam**. While another phone is the webcam, it stays that, both the PC and the phone you started say so, and **Switch** on the PC's notification changes over. A phone the PC only asked by itself, for an app, gives way.
    - **From your PC**: Click **Phone as webcam** in the quick actions on the phone's Home, or open **Settings › Camera** and click **Start webcam**. The tile starts the source you chose last; its corner button (**Webcam source**) picks another and starts it, from the phone's camera or screen, a window on this PC, or a video file (see [Switching the source from Home](#switching-the-source-from-home)). For your privacy, **starting the webcam from the PC posts a confirmation request on your phone** (`<PC> wants to use your camera`) so your phone's camera never opens without your consent on the phone. To skip the tap for a PC you trust, turn on **Start the camera and microphone without asking** on that PC's page in the phone's **Settings › Your devices** (`Elevated`; off by default). Its webcam and microphone requests then start right away, even with the phone locked, and the **Stop** notification and Android's camera dot still show.
 2. While streaming, you can adjust the webcam from either your phone or your PC:
    - **Source** (`Settings › Camera` on PC): Choose what feeds **NectarLink Webcam**:
@@ -60,6 +60,7 @@ On Windows, the phone's camera can start by itself when an app opens **NectarLin
 - It starts once an app has had the camera open for about two seconds, so an app that only lists your cameras, or a page that looks at one for a moment, doesn't turn it on. Until the picture arrives, the app shows that the camera is starting.
 - It stops about ten seconds after the last app closes the camera. Going from a call's lobby into the call doesn't restart it.
 - **The phone still decides.** It shows the same request as **Start webcam**, and the camera starts when you tap it. For no tap at all, even with the phone locked, turn on **Start the camera and microphone without asking** for that PC on the phone (`Elevated`). If the screen doesn't open in time, with the phone in a pocket for example, the request stays on the phone for you to tap. The **Stop** notification and Android's camera dot show as always.
+- When the phone loses its connection for a moment, its camera starts again as soon as it's back, as long as the app still has the camera open. If the phone asks first, it asks again.
 - A webcam you started yourself isn't stopped. One you stop, on the PC or the phone, or a request you decline, isn't started again until the app closes the camera and opens it anew.
 - It uses the phone chosen in **Settings › Camera**, while that phone is connected over a network or a cable and allows its camera. If it connects while the app is still waiting, the camera starts then. A phone screen, a video file or a window as the source still starts by hand.
 
@@ -120,7 +121,8 @@ If your desktop PC lacks speakers, or you want to walk around the room while lis
    - Audio goes to the phone that turned **Use phone as speaker** on. When you turn it on from the PC, it goes to the first connected phone.
    - Unplugging your headphones mutes the PC's sound on the phone, so it doesn't go on aloud. Tap **Play aloud** in the notification, or plug headphones in again, to hear it. Opening a player or the PC's screen with its sound plays it aloud again too.
    - On Linux, the PC records its sound with `parec` (in `pulseaudio-utils`) or `pw-record` (in `pipewire-bin`). If neither works, **Phone as speaker** turns off and the PC says what to install. The Connection Doctor checks for them too.
-   - On Windows, your PC's own speakers go quiet while the phone plays its sound, so you don't hear it twice, and come back as they were when it stops, when the phone disconnects or when NectarLink quits. If NectarLink crashes meanwhile, they come back at its next start. Speakers you had muted stay muted. Turn off **Mute this PC while a phone plays its sound** in **Settings › Sound and media** to keep both playing. While NectarLink plays your phone's sound or a call on the PC, the PC's speakers stay on.
+   - On Windows and Linux, your PC's own speakers go quiet while the phone plays its sound, so you don't hear it twice, and come back as they were when it stops, when the phone disconnects or when NectarLink quits. If NectarLink crashes meanwhile, they come back at its next start. Speakers you had muted stay muted. Turn off **Mute this PC while a phone plays its sound** in **Settings › Sound and media** to keep both playing. While a phone's sound or a call is heard on the PC through NectarLink, the PC's speakers are on, and for 5 seconds after. Your phone's volume buttons change the PC's level without turning its speakers on. If you unmute the PC yourself, it stays on until the sound stops or the phone disconnects.
+   - Most Linux systems use PipeWire, where the speakers are muted. With PulseAudio 15 or later, muting would silence the phone too, so the sound goes to an output called **NectarLink** meanwhile. Choose another output to hear the PC again. With an older PulseAudio, or a virtual output as your default on PipeWire, the PC keeps playing: turn its volume down there. On a Mac it keeps playing too.
 3. From the **Sound** card on your phone (or in `Deck`), you can also adjust your PC's master volume slider, toggle mute, and switch between your PC's connected audio output devices.
 
 #### Your PC's sound outputs, from the phone
@@ -171,12 +173,32 @@ The PC's **Phone sound on this PC** row shows the active playback mode. **Playin
 
 Your phone's microphone can stand in for a PC microphone in calls, recordings and games.
 
+On Windows, set up a virtual audio cable once so other apps can hear the phone. In **Settings › Sound and media › Microphone for other apps**, choose **Set up**. NectarLink downloads [VB-CABLE](https://vb-audio.com/Cable/) from VB-Audio, checks that it's the package it knows and starts VB-Audio's setup. Approve the Windows administrator prompt, answer Windows if it asks about the driver, and restart your PC. If you already have the standard cable, choose **Manage** to use it.
+
+- **VB-CABLE is donationware by VB-Audio**, and all donations are welcome. Using it at work needs a [license from VB-Audio](https://vb-audio.com/Services/licensing.htm).
+- **Your speakers and microphone stay the default ones.** Windows can switch to the cable when it first appears, often after the restart. NectarLink switches back once, as long as it's running.
+- **On Windows on ARM**, or if the download doesn't work, install VB-CABLE yourself from VB-Audio's website and restart your PC. NectarLink finds it.
+
 1. On the PC, click **Mic** in **Phone controls** on the Home screen, or open **Settings › Sound and media** and click **Start** next to **Phone as microphone**.
 2. On the phone, tap **Start** in the notification that asks. With **Start the camera and microphone without asking** on for that PC on its page in the phone's **Settings › Your devices** (`Elevated`), it starts right away. While it's on, the phone shows a notification with **Stop**.
 3. Pick the phone in the app that should hear it:
-   - **On Windows**, NectarLink doesn't add a microphone of its own yet. It plays the phone's sound into an output, and with no virtual audio cable that output is your speakers, so other apps don't see a new microphone. Install a virtual audio cable such as [VB-CABLE](https://vb-audio.com/Cable/) and restart the PC if its installer asks. NectarLink then plays into **CABLE Input** by itself, unless you picked another output under **Output**. In Zoom, Teams, Discord, OBS or Windows' **Settings › System › Sound › Input**, choose **CABLE Output** as the microphone. **Phone as microphone** says which output it plays into.
-   - **On Linux**, NectarLink adds a microphone named after your phone (`<phone> (NectarLink)`) through PipeWire or PulseAudio while it's on. Pick it in your app or in your desktop's sound settings.
+   - **On Windows**, choose **NectarLink Microphone** in your call or recording app. Windows may add **(VB-Audio Virtual Cable)** or show **CABLE Output** or a name you chose. Check **Manage** for the current name. NectarLink sends the sound to **CABLE Input**. Keep your usual speakers as the Windows output because anything else sent to the cable goes to the microphone too. If the cable goes away while the microphone is on, NectarLink says so and plays into it again once it's back, never on your speakers instead.
+   - **On Linux**, NectarLink adds a microphone named after your phone (`<phone> (NectarLink)`) through PipeWire or PulseAudio while it's on. Pick it in your app or in your desktop's sound settings. With [Starting the microphone with your apps](#starting-the-microphone-with-your-apps) on, it's always there, as `NectarLink Phone Microphone`.
 4. Use **Microphone volume** to make it louder or quieter, and **Stop** on the PC or the phone to end it.
+
+To remove a VB-CABLE that NectarLink installed, stop the microphone and choose **Manage › Remove VB-CABLE**. Confirm and approve the Windows administrator prompt, then restart. This removes the cable for every app on the PC, and the phone plays where it did before. One you installed yourself is removed in Windows **Settings › Apps › Installed apps**. Uninstalling NectarLink leaves VB-CABLE on the PC.
+
+#### Starting the Microphone with Your Apps
+
+On Windows and Linux, the phone's microphone can start by itself when an app opens the one it plays into: **NectarLink Microphone** or **CABLE Output** with VB-CABLE, or `NectarLink Phone Microphone` on Linux. Turn on **Start when an app opens the microphone** in PC **Settings › Sound and media** (off by default). It needs a virtual audio cable or virtual microphone as the **Output**, since apps can't record from speakers.
+
+- It starts once an app has recorded for two to three seconds, so a page that only asks for permission doesn't turn it on. Until the phone's microphone is on, the app hears silence.
+- It stops about ten seconds after the last app closes the microphone.
+- **The phone still decides.** It shows the same request as **Start**, and the microphone starts when you tap it, or right away with **Start the camera and microphone without asking** on for that PC (`Elevated`). The **Stop** notification and Android's microphone dot show as always.
+- When the phone loses its connection for a moment, its microphone starts again as soon as it's back, as long as the app still records. If the phone asks first, it asks again.
+- A microphone you started yourself isn't stopped. One you stop, on the PC or the phone, or a request you decline, isn't started again until the app closes the microphone and opens it anew.
+- It uses the phone chosen under **Phone** in **Settings › Sound and media**, or the one whose microphone you started last, and no other: while that phone is away, nothing starts. Until there is one, it's the first connected phone that allows its microphone. Bluetooth alone isn't enough.
+- An app that listens all the time, such as voice control, keeps the phone's microphone on while it's set to this one. Pick another microphone in that app, or as the system's default. Windows' own sound settings can count as an app too while they show the microphone's level.
 
 ### 5. Voice Recorder: Record on Phone, Save on PC
 
@@ -197,7 +219,7 @@ Use your phone's microphone to record voice notes, interviews, or meeting memos 
 
 - **Stream PC audio to phone** (`Settings › Sound and media` on PC, default: **Off**): Streams real-time Windows system audio to your connected phone.
 - **Pause when the sound stops playing on the PC** (`Settings › Sound and media` on phone, default: **On**): Pauses media playing on your phone when its sound stops playing on the PC or the connection drops, so it doesn't keep playing from the phone's speaker. Calls are not paused.
-- **Mute this PC while a phone plays its sound** (`Settings › Sound and media` on PC, Windows and Linux, default: **On**): Mutes the PC's speakers while a phone plays its sound and puts them back afterwards. On Linux it applies to **Play on phone** and **Sound on phone**, not to **Phone as speaker**.
+- **Mute this PC while a phone plays its sound** (`Settings › Sound and media` on PC, Windows and Linux, default: **On**): Mutes the PC's speakers while a phone plays its sound and puts them back afterwards. It applies to **Phone as speaker**, **Play on phone** and **Sound on phone**.
 - **Boost sound for phone speakers** (`Settings › Sound and media` on PC, default: **Off**): More bass, treble and loudness in the PC's sound, for a phone's own speaker.
 - **Media during calls** (`Settings › Calls` on PC, default: **Pause**): Pauses PC media, lowers this PC's volume, or does nothing while your phone rings or is in a call, and puts it back when the call ends. **Not for calls my phone keeps quiet** (default: **On**) leaves it alone while a call rings that Do Not Disturb, vibrate or silent keeps quiet on the phone.
 - **Phone as microphone** (`Settings › Sound and media` on PC, and **Mic** in Home's **Phone controls**): **Start** asks the phone for its microphone. **Output** picks where its sound plays: a virtual audio cable's input (picked by itself when there is one), or speakers to listen in.

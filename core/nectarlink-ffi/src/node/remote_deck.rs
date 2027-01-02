@@ -15,7 +15,8 @@ fn mouse_button(name: &str) -> Result<core::MouseButton> {
 
 #[uniffi::export]
 impl NectarlinkNode {
-    /// Requests an unlock prompt for an already signed-in, locked Windows session.
+    /// Requests an unlock prompt for an already signed-in, locked Windows session, or a
+    /// Linux one whose lock screen waits for the phone.
     pub async fn unlock_from_phone(&self, id: String) -> Result<()> {
         let id = parse_id(&id)?;
         let node = self.node.clone();
@@ -35,6 +36,14 @@ impl NectarlinkNode {
         let id = parse_id(&id)?;
         let node = self.node.clone();
         self.run(async move { Ok(node.ask_pc_for_phone_sound(id).await?) }).await
+    }
+
+    /// Asks a paired PC to show this phone's screen. The PC then asks for it as it
+    /// always does, with `mirror_requested`, which its user already said yes to.
+    pub async fn ask_pc_to_show_screen(&self, id: String) -> Result<()> {
+        let id = parse_id(&id)?;
+        let node = self.node.clone();
+        self.run(async move { Ok(node.ask_pc_to_show_screen(id).await?) }).await
     }
 
     /// Shuts a paired PC down (only one that offers `pc.power.shutdown`).
@@ -376,6 +385,23 @@ impl NectarlinkNode {
         self.run(async move { Ok(node.set_pc_output(id, output, volume, muted).await?) }).await
     }
 
+    /// Asks a paired PC for its screens, each with its brightness, now and after
+    /// every change (`on`), or to stop. They come as `PcBacklights` events until
+    /// then, or until the connection ends. `Unsupported` from a PC that can't.
+    pub async fn watch_pc_backlights(&self, id: String, on: bool) -> Result<()> {
+        let id = parse_id(&id)?;
+        let node = self.node.clone();
+        self.run(async move { Ok(node.watch_pc_backlights(id, on).await?) }).await
+    }
+
+    /// Asks a paired PC to set the brightness (`0..=100`) of one of its screens,
+    /// and of no other one (`pc.backlight.set`).
+    pub async fn set_pc_backlight(&self, id: String, display: String, brightness: u8) -> Result<()> {
+        let id = parse_id(&id)?;
+        let node = self.node.clone();
+        self.run(async move { Ok(node.set_pc_backlight(id, display, brightness).await?) }).await
+    }
+
     /// Asks a connected paired peer on the target LAN to broadcast a Wake-on-LAN
     /// magic packet for `mac` (`wake.relay`).
     pub fn wake_via_relay(&self, relay_peer: String, mac: String, broadcast: Option<String>) -> Result<()> {
@@ -390,5 +416,62 @@ impl NectarlinkNode {
         };
         let node = self.node.clone();
         self.block_on_rt(async move { Ok(node.wake_via_relay(&peer_id, mac_bytes, bcast).await?) })
+    }
+
+    /// The owner's answer to `pc_id`'s administrator prompt. `yes` is this phone's
+    /// answer key's signature over the event's `yes_to_sign`; without it it's a No.
+    /// Fails while there's no live picture.
+    pub async fn answer_secure_desktop(
+        &self,
+        pc_id: String,
+        session_id: Vec<u8>,
+        yes: Option<Vec<u8>>,
+    ) -> Result<()> {
+        let id = parse_id(&pc_id)?;
+        let session_id: [u8; 16] = session_id
+            .try_into()
+            .map_err(|_| NectarlinkError::Internal { reason: "invalid session ID".into() })?;
+        let node = self.node.clone();
+        self.run(async move { Ok(node.answer_secure_desktop(id, session_id, yes).await?) }).await
+    }
+
+    /// Stops the consent-prompt session with `pc_id` (the user tapped Stop).
+    pub async fn stop_secure_desktop(&self, pc_id: String, session_id: Vec<u8>) -> Result<()> {
+        let id = parse_id(&pc_id)?;
+        let session_id: [u8; 16] = session_id
+            .try_into()
+            .map_err(|_| NectarlinkError::Internal { reason: "invalid session ID".into() })?;
+        let node = self.node.clone();
+        self.run(async move { Ok(node.stop_secure_desktop(id, session_id).await?) }).await
+    }
+
+    /// The owner opened the code box for `pc_id`.
+    pub async fn open_secure_desktop_code(&self, pc_id: String) -> Result<()> {
+        let id = parse_id(&pc_id)?;
+        let node = self.node.clone();
+        self.run(async move { Ok(node.open_secure_desktop_code(id).await?) }).await
+    }
+
+    /// The user typed the code `pc_id` shows on its screen. `answer_key` is the public
+    /// half (an uncompressed P-256 point) of a new key that signs this phone's Yes.
+    pub async fn submit_secure_desktop_code(
+        &self,
+        pc_id: String,
+        code: String,
+        answer_key: Vec<u8>,
+    ) -> Result<()> {
+        let id = parse_id(&pc_id)?;
+        let answer_key: [u8; 65] = answer_key
+            .try_into()
+            .map_err(|_| NectarlinkError::Internal { reason: "invalid answer key".into() })?;
+        let node = self.node.clone();
+        self.run(async move { Ok(node.submit_secure_desktop_code(id, code, answer_key).await?) }).await
+    }
+
+    /// The user cancelled the enrollment code dialog for `pc_id`.
+    pub async fn cancel_secure_desktop_enroll(&self, pc_id: String) -> Result<()> {
+        let id = parse_id(&pc_id)?;
+        let node = self.node.clone();
+        self.run(async move { Ok(node.cancel_secure_desktop_enroll(id).await?) }).await
     }
 }

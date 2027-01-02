@@ -4,7 +4,7 @@ import QtQuick
 import app.nectarlink
 
 // Settings › Permissions (#293): what each paired device allows, and what
-// this PC needs. A device's card has its power level, the Android
+// this PC needs. A device's card has its power level (Android's), the
 // permissions it hasn't allowed, then its own switches for this PC that
 // are off, and everything allowed folded into one row. Read-only: those
 // are granted on the device, so each has Ask on phone. This PC's own
@@ -15,8 +15,13 @@ Column {
     spacing: Theme.gutter
 
     // The device's own switches for this PC that Permissions lists.
-    function allowKeysFor(role) {
-        return role === "pc" ? ["clipboard", "clipboard_receive"] : logic.allowKeys
+    function allowKeysFor(role, deviceId) {
+        if (role === "pc")
+            return ["clipboard", "clipboard_receive"]
+        // An iPhone has no switch for what it can't do.
+        const needs = { storage: "files.browse_phone", mic: "media.phone_mic", unlock: "device.unlock" }
+        return logic.allowKeys.filter(k => !needs[k] || AppController.capsRevision < 0
+            || !Iphone.out(AppController.featureState(deviceId, needs[k])))
     }
 
     Glides {}
@@ -39,9 +44,9 @@ Column {
             readonly property var granted: (perms.permissions || []).filter(p => p.allowed)
             readonly property var allowSet: perms.allows === null || perms.allows === undefined ? null : perms.allows
             readonly property var notAllowed: allowSet === null ? []
-                : section.allowKeysFor(role).filter(k => allowSet.indexOf(k) < 0)
+                : section.allowKeysFor(role, deviceId).filter(k => allowSet.indexOf(k) < 0)
             readonly property var allowed: allowSet === null ? []
-                : section.allowKeysFor(role).filter(k => allowSet.indexOf(k) >= 0)
+                : section.allowKeysFor(role, deviceId).filter(k => allowSet.indexOf(k) >= 0)
             property bool showAllowed: false
             width: parent.width
 
@@ -89,7 +94,7 @@ Column {
                             }
                             Txt {
                                 anchors.verticalCenter: parent.verticalCenter
-                                text: card.online ? qsTr("Connected") : qsTr("Not connected")
+                                text: card.online ? qsTr("Connected") : Iphone.awayWord(card.deviceId, qsTr("Not connected"))
                                 role: "bodySmall"
                                 muted: true
                             }
@@ -279,6 +284,8 @@ Column {
                     title: qsTr("Virtual camera add-on")
                     description: Webcam.addonRegistered
                         ? qsTr("Registered for Zoom, Teams and Meet.")
+                        : Webcam.addonNeedsProgramFiles && Updater.onlyMe
+                        ? qsTranslate("SettingsPage", "Needs NectarLink installed for everyone on this PC. Your settings and pairings stay.")
                         : Webcam.addonNeedsProgramFiles
                         ? qsTr("Needs NectarLink in Program Files, its default folder. Reinstall it there; your settings and pairings stay.")
                         : qsTr("One-time setup (admin required) for Zoom, Teams and Meet.")
@@ -290,7 +297,16 @@ Column {
                         }
                         Button {
                             anchors.verticalCenter: parent.verticalCenter
-                            visible: !Webcam.addonRegistered
+                            visible: !Webcam.addonRegistered && Updater.onlyMe
+                            variant: "tonal"
+                            size: "sm"
+                            enabled: !Updater.updateBusy
+                            text: qsTranslate("SettingsPage", "Install for everyone…")
+                            onClicked: Updater.installForEveryone()
+                        }
+                        Button {
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible: !Webcam.addonRegistered && !Updater.onlyMe
                             variant: "tonal"
                             size: "sm"
                             enabled: !Webcam.addonBusy && !Webcam.addonNeedsProgramFiles
@@ -315,7 +331,17 @@ Column {
                     width: parent.width
                     iconPath: StrokeIcons.settingsLock
                     title: qsTr("Unlock this PC with the phone")
-                    description: qsTr("Needs NectarLink in Program Files, its default folder. Reinstall it there; your settings and pairings stay.")
+                    description: Updater.onlyMe
+                        ? qsTranslate("SettingsPage", "Needs NectarLink installed for everyone on this PC. Your settings and pairings stay.")
+                        : qsTr("Needs NectarLink in Program Files, its default folder. Reinstall it there; your settings and pairings stay.")
+                    Button {
+                        visible: Updater.onlyMe
+                        variant: "tonal"
+                        size: "sm"
+                        enabled: !Updater.updateBusy
+                        text: qsTranslate("SettingsPage", "Install for everyone…")
+                        onClicked: Updater.installForEveryone()
+                    }
                 }
             }
             Column {

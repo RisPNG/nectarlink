@@ -105,6 +105,7 @@ fn device() -> DeviceInfo {
             cutout_path: None,
         }),
         install_id: Some("0123456789abcdef0123456789abcdef".into()),
+        app: None,
     }
 }
 
@@ -123,6 +124,7 @@ fn hello(tag: Tag) -> Hello {
         power: PowerLevel::Assist,
         localsend: tag.since_0_1_7().then(|| LOCALSEND.into()),
         account: None,
+        computer: None,
     }
 }
 
@@ -133,6 +135,7 @@ fn hello_update(tag: Tag) -> HelloUpdate {
         device: None,
         allows: tag.since_0_1_7().then(|| vec!["clipboard".into(), "files".into()]),
         usb_only: None,
+        bluetooth_only: None,
     }
 }
 
@@ -157,6 +160,8 @@ fn mirror_start(tag: Tag) -> MirrorStart {
         notification_key: None,
         camera: false,
         monitor: None,
+        continue_open: false,
+        run: None,
         audio_routes: None,
     };
     match tag {

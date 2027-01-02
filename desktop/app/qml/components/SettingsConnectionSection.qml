@@ -6,6 +6,7 @@ import app.nectarlink
 // Settings, Connection: doctor, network, API and logs.
 SettingsSection {
     required property Item page
+    required property SettingsLogic settingsLogic
     required property OnDemand networkInterfaceSheet
     required property Loader relaySheet
     required property OnDemand logSheet
@@ -76,7 +77,7 @@ SettingsSection {
                 iconPath: StrokeIcons.terminal
                 title: qsTranslate("SettingsPage", "adb commands")
                 newKey: "adb-commands"
-                description: qsTranslate("SettingsPage", "Adds a page for adb commands on the selected phone. They run only from this PC.")
+                description: qsTranslate("SettingsPage", "Adds a page to run them on the selected phone.")
                 reason: AdbCommands.enabled && !Preferences.usbDebugging
                     ? qsTranslate("SettingsPage", "Needs Use USB debugging, which is off.") : ""
                 Row {
@@ -106,7 +107,10 @@ SettingsSection {
             ListRow {
                 id: bluetoothLinkRow
                 objectName: "bluetoothLinkRow"
-                readonly property string status: Preferences.bluetoothLink ? Diagnostics.bluetoothLinkStatus : "off"
+                // A phone that's only reached this way keeps it on.
+                readonly property var needs: settingsLogic.onlyOverBluetooth
+                readonly property bool isOn: Preferences.bluetoothLink || needs.length > 0
+                readonly property string status: isOn ? Diagnostics.bluetoothLinkStatus : "off"
                 readonly property bool canFix: status === "bt_off" || status === "not_paired"
                 width: parent.width
                 readonly property bool platformExcluded: page.onMac
@@ -114,7 +118,9 @@ SettingsSection {
                 iconPath: StrokeIcons.bluetooth
                 title: qsTranslate("SettingsPage", "Bluetooth when there's no network")
                 newKey: "bluetooth-link"
-                description: qsTranslate("SettingsPage", "Notifications, texts, calls and the clipboard work without Wi-Fi or data. Turn it on in the phone's Settings too.")
+                description: needs.length > 0
+                    ? qsTranslate("SettingsPage", "Stays on for %1, set to Bluetooth only under Devices.").arg(needs.join(", "))
+                    : qsTranslate("SettingsPage", "Notifications, texts, calls and the clipboard work without Wi-Fi or data. Turn it on in the phone's Settings too.")
                 reason: status === "no_adapter" ? qsTranslate("SettingsPage", "This PC has no Bluetooth")
                     : status === "bt_off" ? qsTranslate("SettingsPage", "Bluetooth is off on this PC")
                     : status === "not_paired" ? qsTranslate("SettingsPage", "No phone is paired over Bluetooth yet. Open Bluetooth settings on the phone, then select Pair over Bluetooth.")
@@ -143,7 +149,8 @@ SettingsSection {
                         objectName: "bluetoothLinkToggle"
                         anchors.verticalCenter: parent.verticalCenter
                         label: qsTranslate("SettingsPage", "Bluetooth when there's no network")
-                        checked: Preferences.bluetoothLink
+                        checked: bluetoothLinkRow.isOn
+                        enabled: bluetoothLinkRow.needs.length === 0
                         onToggled: function(v) {
                             Preferences.bluetoothLink = v
                             if (v)
@@ -153,7 +160,7 @@ SettingsSection {
                     // Back from Bluetooth settings: the phone may be paired now.
                     Connections {
                         target: Qt.application
-                        enabled: Preferences.bluetoothLink && bluetoothLinkRow.visible
+                        enabled: bluetoothLinkRow.isOn && bluetoothLinkRow.visible
                         function onStateChanged() {
                             if (Qt.application.state === Qt.ApplicationActive)
                                 Diagnostics.recheckBluetoothLink()
@@ -203,7 +210,7 @@ SettingsSection {
                 description: (Preferences.localApiEnabled && Preferences.localApiState === "listening"
                     ? qsTranslate("SettingsPage", "Listening on 127.0.0.1:%1 · Token in %2").arg(Preferences.localApiPort).arg(Preferences.localApiTokenPath)
                     : qsTranslate("SettingsPage", "Local HTTP server (127.0.0.1:%1) for scripts and tools.").arg(Preferences.localApiPort))
-                    + "\n" + qsTranslate("SettingsPage", "Tools that use it can send texts, place calls, send files and press Deck tiles without asking you.")
+                    + "\n" + qsTranslate("SettingsPage", "Tools that use it can act on your phones and this PC. NectarLink asks you before a text, a call, a Deck tile, or a file from a folder you haven't chosen under AI agents.")
                 reason: {
                     if (!Preferences.localApiEnabled)
                         return ""
@@ -284,7 +291,7 @@ SettingsSection {
                 width: parent.width
                 iconPath: StrokeIcons.code
                 title: qsTranslate("SettingsPage", "View the log")
-                description: qsTranslate("SettingsPage", "The newest lines, live. You can show only the lines with a word, such as usb.")
+                description: qsTranslate("SettingsPage", "The newest lines, live.")
                 Button {
                     variant: "outline"
                     size: "sm"

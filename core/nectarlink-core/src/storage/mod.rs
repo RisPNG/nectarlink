@@ -18,8 +18,8 @@ use bytes::Bytes;
 use iroh::endpoint::{RecvStream, SendStream};
 pub use nectarlink_protocol::messages::{
     StorageChanged, StorageDelete, StorageEntries, StorageEntry, StorageList, StorageMkdir, StorageRead,
-    StorageReadMeta, StorageRename, StorageThumb, StorageThumbData, StorageVersion, StorageWriteAccept,
-    StorageWriteDone, StorageWriteOffer, is_valid_storage_dir_path, is_valid_storage_id,
+    StorageReadMeta, StorageRename, StorageSpace, StorageThumb, StorageThumbData, StorageVersion,
+    StorageWriteAccept, StorageWriteDone, StorageWriteOffer, is_valid_storage_dir_path, is_valid_storage_id,
     is_valid_storage_name, is_valid_storage_path,
     storage::{MOUNT as STORAGE_MOUNT, READ as STORAGE_READ, THUMB as STORAGE_THUMB, WRITE as STORAGE_WRITE},
 };
@@ -63,6 +63,8 @@ const READ_BROKE_OFF: u32 = 1;
 const WRITE_PIECE: usize = 1024 * 1024;
 /// How long a save waits for the other device to come back, as a send does.
 const SAVE_WAITS_FOR: Duration = Duration::from_secs(10 * 60);
+/// The same for a download, which the app that asked for it waits for.
+const DOWNLOAD_WAITS_FOR: Duration = Duration::from_secs(60);
 const SAVE_PROGRESS_EVERY: Duration = Duration::from_millis(200);
 const NOTE_MOVED_EVERY: Duration = Duration::from_secs(10);
 /// How long reading a file here before it's sent counts as moving ([`still_moving`]).
@@ -70,6 +72,21 @@ const HASHES_FOR: Duration = Duration::from_secs(10 * 60);
 const FINISHED_SAVES_KEPT: usize = 64;
 const MAX_OPEN_FOLDERS_PER_PEER: usize = 256;
 const CHANGED_DEBOUNCE: Duration = Duration::from_millis(250);
+/// How long a device that can ask again waits for a folder to be read before it hears that it
+/// still is: well within its [`REQUEST_TIMEOUT`].
+const WORKING_AFTER: Duration = Duration::from_secs(5);
+/// How many times one page is asked for: two minutes.
+const MOST_ASKS: u32 = 24;
+/// How long a folder's list is kept for its next page after the one before.
+const LIST_KEPT_FOR: Duration = Duration::from_secs(60);
+/// The most lists of one device kept, and folders read for it, at once.
+const MOST_LISTS: usize = 8;
+/// How long a file in the middle of its way waits for another path once the devices are only
+/// connected over the internet and files may not go there ([`REMOTE_FILES_TOGGLE`]). Pulling a
+/// cable at home can lead over a relay for a moment. Shorter than [`STREAM_TIMEOUT`], after which
+/// the other device gives up by itself.
+const OFF_RELAY_WITHIN: Duration = Duration::from_secs(15);
+const OFF_RELAY_CHECK: Duration = Duration::from_millis(250);
 
 /// Why a phone storage operation failed on the platform side.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -111,6 +128,11 @@ pub struct StorageFolder {
     /// Whether that's all of them: not when it has more than [`MAX_LISTED`],
     /// or the other device stopped answering with some left.
     pub complete: bool,
+    /// What tells the storage it's on from another ([`crate::Platform::storage_id`]), if the
+    /// other device says so.
+    pub storage: Option<String>,
+    /// How much room that has ([`crate::Platform::storage_space`]), if it says so.
+    pub space: Option<StorageSpace>,
 }
 
 /// A background copy of a file from or to a phone's shared storage, started by
@@ -122,6 +144,27 @@ pub struct StorageSaveStarted {
     pub size: u64,
 }
 
+/// A folder of this device's as it was read, for every page of it.
+#[derive(Debug)]
+struct ReadFolder {
+    /// In the order they're sent ([`in_order`]).
+    entries: Vec<StorageEntry>,
+    storage: Option<String>,
+    space: Option<StorageSpace>,
+}
+
+type Reading = tokio::sync::watch::Receiver<Option<std::result::Result<Arc<ReadFolder>, StorageError>>>;
+
+/// A folder being read for a device, or read and kept for its next page.
+#[derive(Debug)]
+struct KeptList {
+    id: u64,
+    path: String,
+    reading: Reading,
+    /// When the device last asked for a page of it.
+    asked: tokio::time::Instant,
+}
+
 /// Per-node state for the storage service: one-time prompt tracking, folders
 /// each connected PC has listed, debounce timestamps for `storage.changed`,
 /// and active/recent background storage saves.
@@ -130,6 +173,9 @@ pub(crate) struct StorageState {
     prompted: HashSet<DeviceId>,
     open_folders: HashMap<DeviceId, HashSet<String>>,
     last_changed: HashMap<(DeviceId, String), Told>,
+    /// Newest last.
+    lists: HashMap<DeviceId, Vec<KeptList>>,
+    next_list: u64,
     /// Read/write streams running now, so taking access away stops them too.
     active: HashMap<DeviceId, HashMap<u64, ActiveStream>>,
     next_active: u64,
@@ -139,6 +185,9 @@ pub(crate) struct StorageState {
     finished_saves: VecDeque<String>,
     /// See [`crate::Node::storage_moved_at`].
     pub(crate) moved: Option<Instant>,
+    /// See [`crate::Node::storage_as_if_relayed`].
+    #[cfg(feature = "test-support")]
+    pub(crate) as_if_relayed: bool,
 }
 
 /// When a PC was last told that a folder changed, and whether it did again since.
@@ -228,6 +277,46 @@ impl StorageState {
         peers
     }
 
+    /// Keeps what `reading` brings of `path` for `peer`'s next pages, and its number. `None` with
+    /// too many of its folders being read already.
+    fn keep_list(&mut self, peer: DeviceId, path: &str, reading: Reading) -> Option<u64> {
+        let lists = self.lists.entry(peer).or_default();
+        let is_read = |list: &KeptList| list.reading.borrow().is_some();
+        // This one is newer.
+        lists.retain(|list| list.path != path || !is_read(list));
+        if lists.len() >= MOST_LISTS {
+            let oldest = lists.iter().position(is_read)?;
+            lists.remove(oldest);
+        }
+        let id = self.next_list;
+        self.next_list += 1;
+        let asked = tokio::time::Instant::now();
+        lists.push(KeptList { id, path: path.to_owned(), reading, asked });
+        Some(id)
+    }
+
+    /// The newest list of `path` kept for `peer`, which asks for a page of it.
+    fn kept_list(&mut self, peer: &DeviceId, path: &str) -> Option<(u64, Reading)> {
+        let list = self.lists.get_mut(peer)?.iter_mut().rev().find(|list| list.path == path)?;
+        list.asked = tokio::time::Instant::now();
+        Some((list.id, list.reading.clone()))
+    }
+
+    fn drop_list(&mut self, peer: &DeviceId, id: u64) {
+        if let Some(lists) = self.lists.get_mut(peer) {
+            lists.retain(|list| list.id != id);
+            if lists.is_empty() {
+                self.lists.remove(peer);
+            }
+        }
+    }
+
+    /// Until when the list `id` is kept, as far as is known now; `None` once it's gone.
+    fn list_kept_until(&self, peer: &DeviceId, id: u64) -> Option<tokio::time::Instant> {
+        let list = self.lists.get(peer)?.iter().find(|list| list.id == id)?;
+        Some(list.asked + LIST_KEPT_FOR)
+    }
+
     fn begin_active(&mut self, peer: DeviceId, relay: bool) -> (u64, CancellationToken) {
         let id = self.next_active;
         self.next_active += 1;
@@ -250,6 +339,7 @@ impl StorageState {
         self.prompted.remove(peer);
         self.open_folders.remove(peer);
         self.last_changed.retain(|(p, _), _| p != peer);
+        self.lists.remove(peer);
         if let Some(streams) = self.active.remove(peer) {
             for stream in streams.into_values() {
                 stream.cancel.cancel();
@@ -359,6 +449,33 @@ fn pc_allows(shared: &Shared, peer: &DeviceId) -> Result<bool> {
     Ok(!relay || toggles.get(REMOTE_FILES_TOGGLE).copied() != Some(false))
 }
 
+/// Whether files may go to or from `session`'s peer over the path it has now. Asked for each piece
+/// of a file: a stream that began on the cable or on Wi-Fi goes on over a relay when that's what is
+/// left, which can be the phone's mobile data.
+fn path_allows(shared: &Shared, session: &Session) -> bool {
+    !over_relay(shared, session) || shared.toggle_on(&session.peer, REMOTE_FILES_TOGGLE)
+}
+
+#[cfg_attr(not(feature = "test-support"), allow(unused_variables))]
+fn over_relay(shared: &Shared, session: &Session) -> bool {
+    let relay = session.path() == crate::ConnectionPath::Relay;
+    #[cfg(feature = "test-support")]
+    let relay = relay || state(shared).as_if_relayed;
+    relay
+}
+
+/// Holds a file while `allowed` says no, for up to [`OFF_RELAY_WITHIN`]. Whether it may go on.
+async fn path_again(allowed: impl Fn() -> bool) -> bool {
+    let until = tokio::time::Instant::now() + OFF_RELAY_WITHIN;
+    while !allowed() {
+        if tokio::time::Instant::now() >= until {
+            return false;
+        }
+        tokio::time::sleep(OFF_RELAY_CHECK).await;
+    }
+    true
+}
+
 fn check_phone_allowed(
     shared: &Shared,
     peer: &DeviceId,
@@ -389,9 +506,7 @@ fn check_phone_allowed(
             "this phone is away from the PC".into(),
         ));
     }
-    if shared.session(peer).is_some_and(|s| s.path() == crate::ConnectionPath::Relay)
-        && !shared.toggle_on(peer, REMOTE_FILES_TOGGLE)
-    {
+    if shared.session(peer).is_some_and(|session| !path_allows(shared, &session)) {
         return Err((
             ErrorCode::Denied,
             "remote file access over away mode is turned off for this device".into(),
@@ -494,16 +609,14 @@ struct StorageEntriesRef<'a> {
     entries: &'a [StorageEntry],
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     more: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    storage: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    space: Option<StorageSpace>,
 }
 
-/// Sanitizes, sorts, paginates, and frames a `storage.entries` reply so it
-/// fits within `max_frame_len`.
-fn build_storage_list_reply(
-    raw_entries: Vec<StorageEntry>,
-    offset: u64,
-    reply_to: Option<u64>,
-    max_frame_len: usize,
-) -> Result<Envelope> {
+/// Entries as they're sent: sanitized, folders first, then by name whatever its case.
+fn in_order(raw_entries: Vec<StorageEntry>) -> Vec<StorageEntry> {
     let mut keyed: Vec<(StorageEntry, String)> = raw_entries
         .into_iter()
         .filter_map(StorageEntry::sanitized)
@@ -516,20 +629,80 @@ fn build_storage_list_reply(
     keyed.sort_by(|(a, a_lower), (b, b_lower)| {
         b.is_dir.cmp(&a.is_dir).then_with(|| a_lower.cmp(b_lower)).then_with(|| a.name.cmp(&b.name))
     });
+    keyed.into_iter().map(|(e, _)| e).collect()
+}
+
+/// Has `path` read for `peer`, and kept for its next pages while it asks for them. `None` with
+/// too many of its folders being read already.
+fn read_folder(shared: &Arc<Shared>, peer: DeviceId, path: String) -> Option<(u64, Reading)> {
+    let (done, reading) = tokio::sync::watch::channel(None);
+    let id = state(shared).keep_list(peer, &path, reading.clone())?;
+    let (weak, platform) = (Arc::downgrade(shared), shared.platform.clone());
+    let read = move || {
+        let before = platform.storage_id(&path);
+        let entries = in_order(platform.storage_list(&path)?);
+        // A card can be changed while it's read: then it's neither's list.
+        let storage = before.filter(|id| platform.storage_id(&path).as_ref() == Some(id));
+        Ok(Arc::new(ReadFolder { entries, storage, space: platform.storage_space(&path) }))
+    };
+    tokio::spawn(async move {
+        let read = tokio::task::spawn_blocking(read)
+            .await
+            .unwrap_or_else(|e| Err(StorageError::Failed(e.to_string())));
+        let _ = done.send(Some(read));
+        // Thousands of names: not kept for a device that never asks for the rest.
+        loop {
+            let until = weak.upgrade().and_then(|shared| state(&shared).list_kept_until(&peer, id));
+            match until {
+                None => return,
+                Some(until) if until > tokio::time::Instant::now() => tokio::time::sleep_until(until).await,
+                Some(_) => {
+                    if let Some(shared) = weak.upgrade() {
+                        state(&shared).drop_list(&peer, id);
+                    }
+                }
+            }
+        }
+    });
+    Some((id, reading))
+}
+
+/// What `reading` brings, once it's there.
+async fn when_read(mut reading: Reading) -> std::result::Result<Arc<ReadFolder>, StorageError> {
+    loop {
+        let read = reading.borrow_and_update().clone();
+        if let Some(read) = read {
+            return read;
+        }
+        if reading.changed().await.is_err() {
+            return Err(StorageError::Failed("the folder wasn't read".into()));
+        }
+    }
+}
+
+/// Paginates and frames a `storage.entries` reply so it fits within `max_frame_len`; `sorted`
+/// is the whole folder ([`in_order`]). Also whether another page follows.
+fn build_storage_list_reply(
+    sorted: &[StorageEntry],
+    (storage, space): (Option<&str>, Option<StorageSpace>),
+    offset: u64,
+    reply_to: Option<u64>,
+    max_frame_len: usize,
+) -> Result<(Envelope, bool)> {
     // From `offset`, as many as fit one frame; the rest are another page (`more`).
     let offset = usize::try_from(offset).unwrap_or(usize::MAX);
-    let entries: Vec<StorageEntry> = keyed.into_iter().skip(offset).map(|(e, _)| e).collect();
+    let entries = sorted.get(offset..).unwrap_or_default();
     let left = entries.len();
     let mut count = left;
     let mut frame_buf = Vec::new();
     loop {
         let more = count < left;
-        let body = StorageEntriesRef { entries: &entries[..count], more };
+        let body = StorageEntriesRef { entries: &entries[..count], more, storage, space };
         let candidate = Envelope::new(types::STORAGE_ENTRIES, &body)?.reply_to(reply_to);
         frame_buf.clear();
         candidate.write_cbor(&mut frame_buf);
         if frame_buf.len() <= max_frame_len || count == 0 {
-            return Ok(candidate);
+            return Ok((candidate, more));
         }
         // A quarter at a time: one at a time meant thousands of
         // 1 MiB encodings for a big folder.
@@ -566,17 +739,44 @@ pub(crate) async fn handle(shared: &Arc<Shared>, session: &Arc<Session>, env: &E
                 return Ok(true);
             }
             shared.storage.lock().unwrap_or_else(|e| e.into_inner()).record_open_folder(peer, &req.path);
-            let platform = shared.platform.clone();
-            let path = req.path;
-            let res = tokio::task::spawn_blocking(move || platform.storage_list(&path))
-                .await
-                .unwrap_or_else(|e| Err(StorageError::Failed(e.to_string())));
-            match res {
-                Ok(raw_entries) => {
-                    let reply = build_storage_list_reply(raw_entries, req.offset, env.id, MAX_FRAME_LEN)?;
+            // The first page is of the folder as it is now. The others, and one asked for again,
+            // are of the list that's there or on its way.
+            let kept =
+                if req.offset > 0 || req.asks > 1 { state(shared).kept_list(&peer, &req.path) } else { None };
+            let Some((id, reading)) = kept.or_else(|| read_folder(shared, peer, req.path)) else {
+                let reply = Envelope::error(ErrorCode::Busy, "too many folders at once");
+                session.send(reply.reply_to(env.id)).await?;
+                return Ok(true);
+            };
+            let read = when_read(reading);
+            let read = if req.asks > 0 {
+                let Ok(read) = tokio::time::timeout(WORKING_AFTER, read).await else {
+                    let body = StorageEntries { more: true, working: true, ..Default::default() };
+                    let reply = Envelope::new(types::STORAGE_ENTRIES, &body)?.reply_to(env.id);
+                    session.send(reply).await?;
+                    return Ok(true);
+                };
+                read
+            } else {
+                read.await
+            };
+            match read {
+                Ok(folder) => {
+                    let space = folder.space.filter(|_| req.offset == 0);
+                    let (reply, more) = build_storage_list_reply(
+                        &folder.entries,
+                        (folder.storage.as_deref(), space),
+                        req.offset,
+                        env.id,
+                        MAX_FRAME_LEN,
+                    )?;
+                    if !more {
+                        state(shared).drop_list(&peer, id);
+                    }
                     session.send(reply).await?;
                 }
                 Err(err) => {
+                    state(shared).drop_list(&peer, id);
                     let (code, msg) = err.into_code_and_msg();
                     session.send(Envelope::error(code, msg).reply_to(env.id)).await?;
                 }
@@ -892,6 +1092,14 @@ pub(crate) async fn serve_read(
             let _ = send.reset(iroh::endpoint::VarInt::from_u32(READ_BROKE_OFF));
             return;
         };
+        let goes_on = tokio::select! {
+            () = active.cancel.cancelled() => false,
+            goes_on = path_again(|| path_allows(&shared, session)) => goes_on,
+        };
+        if !goes_on {
+            let _ = send.reset(iroh::endpoint::VarInt::from_u32(READ_BROKE_OFF));
+            return;
+        }
         sent += bytes.len() as u64;
         if send.write_chunk(bytes).await.is_err() {
             return;
@@ -1120,6 +1328,15 @@ pub(crate) async fn serve_write(
     let mut piece: Vec<u8> = Vec::new();
     let mut received = have;
     while received < offer.size {
+        // Not taken from the stream, the rest waits on the other device.
+        let goes_on = tokio::select! {
+            () = active.cancel.cancelled() => false,
+            goes_on = path_again(|| path_allows(&shared, session)) => goes_on,
+        };
+        if !goes_on {
+            keep_piece(&mut file, &piece).await;
+            return;
+        }
         let read = tokio::select! {
             () = active.cancel.cancelled() => {
                 keep_piece(&mut file, &piece).await;
@@ -1240,8 +1457,8 @@ mod fetch;
 mod folder;
 
 pub(crate) use client::*;
-pub use fetch::StorageFetched;
 pub(crate) use fetch::*;
+pub use fetch::{StorageFetchOptions, StorageFetchProgress, StorageFetched};
 pub use folder::*;
 
 #[cfg(test)]

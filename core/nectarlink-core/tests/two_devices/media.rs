@@ -416,6 +416,8 @@ async fn play_on_phone_lets_the_phone_watch_only_what_the_pc_offered() {
         notification_key: None,
         camera: false,
         monitor: None,
+        continue_open: false,
+        run: None,
         audio_routes: None,
     };
 

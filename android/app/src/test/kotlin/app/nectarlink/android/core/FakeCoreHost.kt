@@ -29,7 +29,8 @@ internal class FakeCoreHost(override val context: Context) : CoreHost {
     override var runScope: CoroutineScope? = null
     private val _state = MutableStateFlow(CoreState())
     override val state: StateFlow<CoreState> get() = _state
-    override val node: NectarlinkNode? = null
+    /** None, as in Core after a stop. A test that wants to know what a PC is told puts its own here. */
+    override var node: NectarlinkNode? = null
 
     /** How many times a collaborator changed the state. */
     var stateUpdates = 0
@@ -77,10 +78,10 @@ internal class FakeCoreHost(override val context: Context) : CoreHost {
         }
     }
 
-    /** A run's scope, as Core makes one in startCore(); cancelled as stop() cancels it. */
+    /** A [CoreRun]'s scope, without a node; its job is cancelled as a stop cancels it. */
     fun startRun(): Job {
-        val run = Job()
-        runScope = CoroutineScope(scope.coroutineContext + run)
-        return run
+        val run = CoreRun(Any(), scope, InputBacklog(), stopAsked = { false }, closeNode = {})
+        runScope = run.scope
+        return run.job
     }
 }

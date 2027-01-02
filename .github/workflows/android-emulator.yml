@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Additional permission: LICENSES/APP-STORE-EXCEPTION.md
 # The phone app on a real Android 12, in GitHub's emulator: the minified build
-# starts, updates from 0.1.7, pairs with the command-line node and passes files,
-# and the device tests run (.github/scripts/android_emulator.py). CI only compiles
-# those and never starts the app. On main and by hand; nothing waits on it.
+# starts, updates from 0.1.7, pairs with the command-line node, passes files and
+# comes back after Android closed it, and the device tests run
+# (.github/scripts/android_emulator.py). CI only compiles those and never starts
+# the app. On main and by hand; nothing waits on it.
 # The published APK has only ARM libraries, so this is an x86_64 build of the same
 # code, signed with a key made for the run.
 name: Android emulator
@@ -82,7 +83,7 @@ jobs:
       # run's: its code and data are the real ones, its signature isn't tested.
       - name: Get 0.1.7 and sign it with the same key
         env:
-          APK: https://github.com/thtbee/nectarlink/releases/download/v0.1.7/Nectarlink-0.1.7-android.apk
+          APK: https://github.com/offhive/nectarlink/releases/download/v0.1.7/Nectarlink-0.1.7-android.apk
           SHA256: d5d7b35702892f0f2b93381ac818a57e6149e9d3920bd8a0ed493d156de21bce
         run: |
           set -euo pipefail
@@ -172,8 +173,8 @@ jobs:
         id: boot
         timeout-minutes: 12
         run: python3 .github/scripts/android_emulator.py boot
-      # Each of these but the files installs the app anew, so one that fails
-      # doesn't hide what the others find.
+      # Each of these installs the app anew, but the two that go on from the pairing,
+      # so one that fails doesn't hide what the others find.
       - name: The minified app starts and stays up
         timeout-minutes: 10
         run: python3 .github/scripts/android_emulator.py start
@@ -190,6 +191,10 @@ jobs:
         if: ${{ !cancelled() && steps.pair.outcome == 'success' }}
         timeout-minutes: 8
         run: python3 .github/scripts/android_emulator.py files
+      - name: It comes back after Android closed it
+        if: ${{ !cancelled() && steps.pair.outcome == 'success' }}
+        timeout-minutes: 8
+        run: python3 .github/scripts/android_emulator.py killed
       - name: Device tests
         if: ${{ !cancelled() && steps.boot.outcome == 'success' }}
         timeout-minutes: 12

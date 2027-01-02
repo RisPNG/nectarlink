@@ -266,7 +266,7 @@ fn now_secs() -> u64 {
 fn fingerprint() -> String {
     let read = |path: &str| std::fs::read_to_string(path).ok().map(|s| s.trim().to_owned());
     fingerprint_of(
-        env!("CARGO_PKG_VERSION"),
+        crate::version::CURRENT,
         read("/proc/sys/kernel/osrelease").as_deref().unwrap_or(""),
         read("/sys/module/nvidia/version").as_deref(),
         &render_drivers(Path::new("/sys/class/drm")),

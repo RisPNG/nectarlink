@@ -31,9 +31,10 @@ use std::{
     time::{Duration, Instant},
 };
 
+use nectarlink_update::own_place;
 use sha2::{Digest, Sha256};
 
-use crate::{core_host, platform::http, second_place, state::Changes, version};
+use crate::{core_host, platform::http, state::Changes, version};
 
 /// The phone app's package.
 pub const PACKAGE: &str = "app.nectarlink";
@@ -533,7 +534,7 @@ fn tools_archive(repository: &str, host: &str) -> Option<Archive> {
             let file = element(body, "url")?;
             let size = element(body, "size")?.parse().ok()?;
             let sha1 = element(body, "checksum")?.to_ascii_lowercase();
-            if !crate::feed::is_plain_name(file)
+            if !nectarlink_update::feed::is_plain_name(file)
                 || sha1.len() != 40
                 || !sha1.bytes().all(|b| b.is_ascii_hexdigit())
             {
@@ -654,7 +655,7 @@ fn fetch_tools() -> Result<PathBuf, String> {
 /// The entries of a zip archive `want` picks, by name, inflated and checked
 /// against their CRC-32. Only what platform-tools uses is read: stored or
 /// deflated entries, no ZIP64, no encryption.
-fn unzip(zip: &[u8], want: impl Fn(&str) -> bool) -> Result<Vec<(String, Vec<u8>)>, String> {
+pub(crate) fn unzip(zip: &[u8], want: impl Fn(&str) -> bool) -> Result<Vec<(String, Vec<u8>)>, String> {
     let u16_at = |at: usize| zip.get(at..at + 2).map(|b| u16::from_le_bytes([b[0], b[1]]));
     let u32_at = |at: usize| zip.get(at..at + 4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]));
     let damaged = || "the archive is damaged".to_owned();
@@ -725,9 +726,9 @@ fn crc32(data: &[u8]) -> u32 {
 // ---- The phone app ----
 
 /// The newest phone app on this PC's update channel: (version, file).
-fn latest_apk() -> Result<(String, crate::feed::FeedFile), String> {
+fn latest_apk() -> Result<(String, nectarlink_update::feed::FeedFile), String> {
     let channel = crate::updater::channel();
-    let feed = crate::feed::fetch(channel, &mut Default::default())?.ok_or("no release feed")?;
+    let feed = crate::updater::read_feed(channel, &mut Default::default())?.ok_or("no release feed")?;
     // A new PC release can carry forward the last signed APK. Check the feed against the PC and the APK against the phone.
     if too_old(&feed.version, channel, crate::version::CURRENT) {
         return Err(format!("the release feed offers {}, older than this app", feed.version));
@@ -768,14 +769,14 @@ fn phone_app(serial: &str) -> Result<(String, PathBuf), Problem> {
     }
     let total = file.size;
     let mut last = Instant::now();
-    let wanted = second_place::Wanted {
+    let wanted = own_place::Wanted {
         version: &version,
         name: &file.name,
         url: &file.url,
         sha256: &file.sha256,
         size: file.size,
     };
-    second_place::download(&wanted, &path, MAX_APK, &|| true, |done, of| {
+    own_place::download(&wanted, &path, MAX_APK, http::HTTP, &|| true, |done, of| {
         if last.elapsed() > Duration::from_millis(120) {
             last = Instant::now();
             let total = if total > 0 { total } else { of };
@@ -783,8 +784,8 @@ fn phone_app(serial: &str) -> Result<(String, PathBuf), Problem> {
         }
     })
     .map_err(|e| match e {
-        second_place::Failed::Damaged => Problem::Damaged,
-        second_place::Failed::Network(e) | second_place::Failed::Disk(e) => Problem::Download(e),
+        own_place::Failed::Damaged => Problem::Damaged,
+        own_place::Failed::Network(e) | own_place::Failed::Disk(e) => Problem::Download(e),
     })?;
     Ok((version, path))
 }

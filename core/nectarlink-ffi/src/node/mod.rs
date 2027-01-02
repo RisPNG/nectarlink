@@ -10,6 +10,7 @@ mod files_queue;
 mod mirror_media;
 mod pairing;
 mod remote_deck;
+mod sleep;
 mod storage;
 mod wifi_share;
 
@@ -41,9 +42,30 @@ pub struct NodeOptions {
     /// Loopback TCP port (`127.0.0.1:<port>`) for the USB tunnel on Android.
     #[uniffi(default = Some(53319))]
     pub usb_port: Option<u16>,
+    /// What this phone offers from the start, on top of the built-in ones; the
+    /// same list `update_power` takes later.
+    #[uniffi(default = [])]
+    pub capabilities: Vec<String>,
+    /// Look for PCs with the core's own mDNS. Off on iOS, where the app looks
+    /// with Bonjour: a socket for multicast needs Apple's permission there.
+    #[uniffi(default = true)]
+    pub lan_discovery: bool,
+    /// Start asleep, as after `suspend`: for an app iOS started without showing it. The
+    /// first `resume` wakes it.
+    #[uniffi(default = false)]
+    pub asleep: bool,
     /// What to delete first, before anything can read it.
     #[uniffi(default = None)]
     pub start_empty: Option<StartEmpty>,
+}
+
+/// What a phone offers without its app saying so. An iPhone offers only what its
+/// app lists: it can't show its screen or hand over a photo the way Android does.
+fn with_built_in(mut capabilities: Vec<String>) -> Vec<String> {
+    if !cfg!(target_os = "ios") && !capabilities.iter().any(|c| c == core::MIRROR_VIEW) {
+        capabilities.push(core::MIRROR_VIEW.into());
+    }
+    capabilities
 }
 
 /// What's deleted from this phone as the node starts (#1810). Pinned clips, files and what
@@ -205,12 +227,19 @@ fn resync_events(node: &Node, missed: Vec<NodeEvent>) -> Vec<Event> {
         tracing::warn!(error = %e, "can't read paired devices to resynchronize");
         Vec::new()
     });
-    let mut events = Vec::with_capacity(devices.len() * 5 + 1 + missed.len());
+    let mut events = Vec::with_capacity(devices.len() * 8 + 1 + missed.len());
     for d in devices {
         events.push(Event::LinkChanged { id: d.id.to_string(), link: d.link.into() });
         events.push(Event::WakeInfoChanged { id: d.id.to_string(), can_wake: d.can_wake });
         events.push(Event::ReconnectChanged { id: d.id.to_string(), on: d.reconnect });
+        events.push(Event::BluetoothOnlyChanged {
+            id: d.id.to_string(),
+            on: d.bluetooth_only,
+            there: d.bluetooth_only_there,
+            possible: d.can_be_bluetooth_only,
+        });
         events.push(Event::RemovedByPeer { id: d.id.to_string(), removed: d.removed_by_peer });
+        events.push(Event::TooOldChanged { id: d.id.to_string(), too_old: d.too_old });
         events.push(Event::PeerInfoChanged { id: d.id.to_string(), info: d.info.into() });
         if let Ok(matrix) = node.capabilities(d.id) {
             events.push(Event::Capabilities { id: d.id.to_string(), features: features(&matrix) });
@@ -247,15 +276,21 @@ impl NectarlinkNode {
         config.away_mode = options.away_mode;
         config.usb_only = options.usb_only;
         config.downloads_dir = Some(PathBuf::from(options.downloads_dir));
+        config.asleep = options.asleep;
         config.copied_on_from = Some(PathBuf::from(options.copied_on_from));
         config.downloads_dir_picked = options.downloads_dir_picked;
         config.usb_port = options.usb_port;
         config.start_empty = options.start_empty.map(Into::into).unwrap_or_default();
-        config.pair_other_devices_only = true;
+        // Except in Apple's simulator, a build of its own that no phone runs: there the
+        // "PC" the tests pair with is on the same Mac, at the same address.
+        config.pair_other_devices_only = !cfg!(all(target_os = "ios", target_abi = "sim"));
         config.key_protector = Some(Arc::new(KeyProtectorAdapter(key_protector)));
-        if !config.capabilities.iter().any(|c| c == core::MIRROR_VIEW) {
-            config.capabilities.push(core::MIRROR_VIEW.into());
+        config.lan_discovery = options.lan_discovery;
+        if cfg!(target_os = "ios") {
+            config.capabilities.clear();
         }
+        config.capabilities.extend(options.capabilities);
+        config.capabilities = with_built_in(config.capabilities);
         let node =
             runtime.block_on(Node::start(config, Arc::new(PlatformAdapter(platform, listener.clone()))))?;
 
@@ -310,6 +345,18 @@ impl NectarlinkNode {
         self.node.device_id().to_string()
     }
 
+    /// Says whether this phone listens for PCs' Bluetooth links now. Only then can it be
+    /// reached over nothing else (`set_bluetooth_only`).
+    pub fn set_bluetooth_link(&self, on: bool) {
+        let node = self.node.clone();
+        self.runtime.spawn(async move { node.set_bluetooth_link(on).await });
+    }
+
+    /// Whether a PC is only reached over Bluetooth: the link is kept up for it then.
+    pub fn any_bluetooth_only(&self) -> bool {
+        self.node.any_bluetooth_only()
+    }
+
     /// Opens (once) the loopback port each incoming Bluetooth link is piped
     /// into, and returns it.
     pub fn start_bluetooth_listener(&self) -> Option<u16> {
@@ -355,10 +402,8 @@ impl NectarlinkNode {
 
     /// Updates this phone's power level and the capabilities it offers on
     /// top of the built-in ones (they depend on permissions and power).
-    pub async fn update_power(&self, power: PowerLevel, mut capabilities: Vec<String>) {
-        if !capabilities.iter().any(|c| c == core::MIRROR_VIEW) {
-            capabilities.push(core::MIRROR_VIEW.into());
-        }
+    pub async fn update_power(&self, power: PowerLevel, capabilities: Vec<String>) {
+        let capabilities = with_built_in(capabilities);
         let node = self.node.clone();
         self.run(async move { node.update_power(power.into(), capabilities).await }).await;
     }
@@ -391,6 +436,14 @@ impl NectarlinkNode {
         self.node.set_lan_addresses(addresses.iter().filter_map(|a| a.parse::<std::net::Ipv4Addr>().ok()));
     }
 
+    /// The phone's own IPv4 addresses on the hotspot and tethering links it shares, none
+    /// without one: a PC on them is reached there first. Anything that isn't an IPv4 address
+    /// is skipped. Call `network_changed` after.
+    pub fn set_hotspot_addresses(&self, addresses: Vec<String>) {
+        self.node
+            .set_hotspot_addresses(addresses.iter().filter_map(|a| a.parse::<std::net::Ipv4Addr>().ok()));
+    }
+
     /// Enables or disables connecting over mobile data / non-LAN paths at runtime.
     pub fn set_away_mode(&self, enabled: bool) {
         self.node.set_away_mode(enabled);
@@ -405,16 +458,6 @@ impl NectarlinkNode {
     /// relay or local discovery), or all the others again.
     pub fn set_usb_only(&self, enabled: bool) {
         self.node.set_usb_only(enabled);
-    }
-
-    /// Phone: keeps a nonce the PC `pc` sent through adb, so the tunnel that PC
-    /// opens next may pair without pairing mode, and returns this phone's device
-    /// ID with its signature on the two, which shows the PC who answered. Call it
-    /// only for the shell or root (the adb probe provider checks the caller's UID).
-    /// `None` when either isn't one.
-    pub fn answer_adb_probe(&self, pc: String, nonce: String) -> Option<AdbProbeAnswer> {
-        let core::AdbProbeAnswer { phone, signature } = self.node.answer_adb_probe(&pc, &nonce)?;
-        Some(AdbProbeAnswer { phone, signature })
     }
 
     pub fn relay_snapshot(&self) -> RelaySnapshot {
@@ -496,5 +539,19 @@ impl NectarlinkNode {
     pub async fn network_changed(&self) {
         let node = self.node.clone();
         self.run(async move { node.network_changed().await }).await;
+    }
+}
+
+#[cfg(feature = "elevated")]
+#[uniffi::export]
+impl NectarlinkNode {
+    /// Phone: keeps a nonce the PC `pc` sent through adb, so the tunnel that PC
+    /// opens next may pair without pairing mode, and returns this phone's device
+    /// ID with its signature on the two, which shows the PC who answered. Call it
+    /// only for the shell or root (the adb probe provider checks the caller's UID).
+    /// `None` when either isn't one.
+    pub fn answer_adb_probe(&self, pc: String, nonce: String) -> Option<AdbProbeAnswer> {
+        let core::AdbProbeAnswer { phone, signature } = self.node.answer_adb_probe(&pc, &nonce)?;
+        Some(AdbProbeAnswer { phone, signature })
     }
 }

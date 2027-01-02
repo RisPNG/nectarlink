@@ -38,6 +38,7 @@ import app.nectarlink.android.ui.home.HomeLayoutRules
 import app.nectarlink.android.ui.home.HomeLayoutStore
 import app.nectarlink.android.ui.remote.GamepadOptions
 import app.nectarlink.android.ui.remote.GamepadPrefs
+import app.nectarlink.android.ui.remote.PadArrangement
 import app.nectarlink.android.ui.remote.PcPenPrefs
 import app.nectarlink.android.ui.remote.PcViewerSound
 import app.nectarlink.android.ui.remote.hasStylus
@@ -57,7 +58,12 @@ import org.json.JSONObject
 /** Where a copied setting is kept on the phone. */
 internal sealed interface Place {
     /** A value in one of the app's preferences files. */
-    data class Saved(val file: String, val name: String) : Place
+    data class Saved(
+        val file: String,
+        val name: String,
+        /** The switch in the same [file] this one goes by until it's set itself. */
+        val follows: String? = null,
+    ) : Place
 
     /** The Home layout devices of [kind] start with. */
     data class Home(val kind: HomeDeviceKind) : Place
@@ -159,7 +165,7 @@ internal class SettingsNow(private val context: Context, private val state: Core
         is Place.Saved -> {
             val prefs = context.getSharedPreferences(place.file, Context.MODE_PRIVATE)
             when (val default = setting.default) {
-                is Boolean -> prefs.getBoolean(place.name, default)
+                is Boolean -> prefs.getBoolean(place.name, place.follows?.let { prefs.getBoolean(it, default) } ?: default)
                 is Int -> prefs.getInt(place.name, default)
                 is Float -> prefs.getFloat(place.name, default)
                 else -> prefs.getString(place.name, null) ?: default
@@ -360,16 +366,22 @@ internal object CopiedSettings {
                 after = { app, on -> GamepadPrefs.setAutoHideControls(app, on as Boolean) },
             ),
         )
-        fun gamepad(key: String, name: String, default: Any, takes: (Any) -> Any? = { it }) = add(
+        fun gamepad(key: String, name: String, default: Any, follows: String? = null, takes: (Any) -> Any? = { it }) = add(
             CopiedSetting(
-                key, Place.Saved(GamepadPrefs.PREFS, name), default,
+                key, Place.Saved(GamepadPrefs.PREFS, name, follows), default,
                 after = { app, _ -> GamepadPrefs.reloadOptions(app) },
                 takes = takes,
             ),
         )
-        gamepad("screen.gamepadSize", GamepadPrefs.SIZE, 100, oneOf(GamepadOptions.SIZES))
+        gamepad("screen.gamepadSize", GamepadPrefs.SIZE, 100, takes = oneOf(GamepadOptions.SIZES))
         gamepad("screen.gamepadVibration", GamepadPrefs.VIBRATION, true)
         gamepad("screen.gamepadTriggersPartway", GamepadPrefs.PARTWAY, false)
+        gamepad("screen.gamepadRumble", GamepadPrefs.RUMBLE, true, follows = GamepadPrefs.VIBRATION)
+        gamepad("screen.gamepadVisibility", GamepadPrefs.VISIBILITY, 66, takes = oneOf(GamepadOptions.VISIBILITIES))
+        // As the app writes it: what it doesn't know in a file stays out.
+        val arranged = { text: Any -> PadArrangement.read(text as String)?.write() }
+        gamepad("screen.gamepadArrangement", GamepadPrefs.ARRANGEMENT, "", takes = arranged)
+        gamepad("screen.gamepadArrangementOverPicture", GamepadPrefs.ARRANGEMENT_OVER_PICTURE, "", takes = arranged)
         add(
             CopiedSetting(
                 "screen.controlPages", Place.ControlPages, PagesJson.write(PageKinds.standard()),

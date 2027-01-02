@@ -116,6 +116,7 @@ impl From<DeviceInfo> for core::DeviceInfo {
             accent: i.accent,
             screen: i.screen.map(Into::into),
             install_id: i.install_id,
+            app: None,
         }
         .sanitized()
     }
@@ -203,7 +204,11 @@ impl From<core::PairedDevice> for PairedDevice {
             link: d.link.into(),
             can_wake: d.can_wake,
             reconnect: d.reconnect,
+            bluetooth_only: d.bluetooth_only,
+            bluetooth_only_there: d.bluetooth_only_there,
+            can_be_bluetooth_only: d.can_be_bluetooth_only,
             removed_by_peer: d.removed_by_peer,
+            too_old: d.too_old,
         }
     }
 }
@@ -238,6 +243,7 @@ impl From<core::PairingFailure> for PairingFailure {
             core::PairingFailure::Expired => PairingFailure::Expired,
             core::PairingFailure::Unreachable => PairingFailure::Unreachable,
             core::PairingFailure::NotPairing => PairingFailure::NotPairing,
+            core::PairingFailure::TooOld => PairingFailure::TooOld,
             core::PairingFailure::Other(message) => PairingFailure::Other { message },
         }
     }
@@ -416,6 +422,7 @@ impl From<core::Notification> for Notification {
             silent: n.silent,
             ongoing: n.ongoing,
             sounded: n.sounded,
+            lock_screen: Some(n.lock_screen.into()),
             icon: n.icon,
             image: n.image,
             live: n.live.map(Into::into),
@@ -442,10 +449,36 @@ impl From<Notification> for core::Notification {
             silent: n.silent,
             ongoing: n.ongoing,
             sounded: n.sounded,
+            lock_screen: n.lock_screen.map(Into::into).unwrap_or_default(),
             icon: n.icon,
             image: n.image,
             live: n.live.map(Into::into),
             conversation: n.conversation.map(Into::into),
+        }
+    }
+}
+
+impl From<core::PhotoBackupState> for PhotoBackup {
+    fn from(s: core::PhotoBackupState) -> Self {
+        PhotoBackup {
+            step: match s.step {
+                core::PhotoBackupStep::Off => PhotoBackupStep::Off,
+                core::PhotoBackupStep::Waiting => PhotoBackupStep::Waiting,
+                core::PhotoBackupStep::Wifi => PhotoBackupStep::Wifi,
+                core::PhotoBackupStep::Looking => PhotoBackupStep::Looking,
+                core::PhotoBackupStep::Copying => PhotoBackupStep::Copying,
+                core::PhotoBackupStep::Done => PhotoBackupStep::Done,
+                core::PhotoBackupStep::Denied => PhotoBackupStep::Denied,
+                core::PhotoBackupStep::Full => PhotoBackupStep::Full,
+                core::PhotoBackupStep::Folder => PhotoBackupStep::Folder,
+                core::PhotoBackupStep::Failed => PhotoBackupStep::Failed,
+                core::PhotoBackupStep::Unknown => PhotoBackupStep::Unknown,
+            },
+            videos: s.videos,
+            left: s.left,
+            copied: s.copied,
+            held: s.held,
+            finished: s.finished,
         }
     }
 }
@@ -660,6 +693,14 @@ impl Event {
             }
             NodeEvent::SmsChanged { device, thread } => Event::SmsChanged { id: device.to_string(), thread },
             NodeEvent::PhotosChanged { device } => Event::PhotosChanged { id: device.to_string() },
+            // Phones ask; no phone is asked.
+            NodeEvent::PhotoBackupWanted { .. } => return None,
+            NodeEvent::PhotoBackup { device, state } => {
+                Event::PhotoBackup { id: device.to_string(), backup: state.into() }
+            }
+            NodeEvent::PhotoBackupSending { device, sent, total, over } => {
+                Event::PhotoBackupSending { id: device.to_string(), sent, total, over }
+            }
             NodeEvent::Mirroring { device, session, on } => {
                 Event::Mirroring { id: device.to_string(), session, on }
             }
@@ -667,6 +708,19 @@ impl Event {
                 if code == core::MIRROR_NOTICE_PC_CAPTURE_FAILED =>
             {
                 Event::PcMirrorCaptureFailed { id: device.to_string() }
+            }
+            NodeEvent::MirrorNotice { device, session: core::MIRROR_SCREEN, code }
+                if code == core::MIRROR_NOTICE_PC_REFUSED =>
+            {
+                Event::PcMirrorRefused { id: device.to_string() }
+            }
+            NodeEvent::MirrorNotice { device, session: core::MIRROR_SCREEN, code }
+                if code == core::MIRROR_NOTICE_WEBCAM_IN_USE || code == core::MIRROR_NOTICE_MIC_IN_USE =>
+            {
+                Event::OtherPhoneInUse {
+                    id: device.to_string(),
+                    camera: code == core::MIRROR_NOTICE_WEBCAM_IN_USE,
+                }
             }
             NodeEvent::MirrorNotice { device, session: core::MIRROR_SCREEN, code }
                 if code == core::MIRROR_NOTICE_PC_SECURE_SCREEN
@@ -679,13 +733,43 @@ impl Event {
                     locked: code == core::MIRROR_NOTICE_PC_LOCKED,
                 }
             }
+            NodeEvent::SecureDesktopActive { device, session_id, width, height, yes_to_sign } => Event::SecureDesktopActive {
+                id: device.to_string(),
+                session_id: session_id.to_vec(),
+                width,
+                height,
+                yes_to_sign,
+            },
+            NodeEvent::SecureDesktopFrame { device, session_id, width, height, jpeg } => {
+                Event::SecureDesktopFrame {
+                    id: device.to_string(),
+                    session_id: session_id.to_vec(),
+                    width,
+                    height,
+                    jpeg,
+                }
+            }
+            NodeEvent::SecureDesktopLive { device, session_id, live } => {
+                Event::SecureDesktopLive { id: device.to_string(), session_id: session_id.to_vec(), live }
+            }
+            NodeEvent::SecureDesktopEnded { device, session_id, reason } => Event::SecureDesktopEnded {
+                id: device.to_string(),
+                session_id: session_id.to_vec(),
+                reason,
+            },
+            NodeEvent::SecureDesktopEnrollAsk { device, replaces_pin, retry } => {
+                Event::SecureDesktopEnrollAsk { id: device.to_string(), replaces_pin, retry }
+            }
+            NodeEvent::SecureDesktopEnrollEnded { device, enrolled, reason } => {
+                Event::SecureDesktopEnrollEnded { id: device.to_string(), enrolled, reason }
+            }
             NodeEvent::PhoneScreenOver { device, why } => {
                 Event::PhoneScreenOver { id: device.to_string(), why: why.into() }
             }
             NodeEvent::PhoneScreenTouchBlocked { device } => {
                 Event::PhoneScreenTouchBlocked { id: device.to_string() }
             }
-            NodeEvent::Webcam { device, on } => Event::Webcam { id: device.to_string(), on },
+            NodeEvent::Webcam { device, on, .. } => Event::Webcam { id: device.to_string(), on },
             NodeEvent::CameraCaptureRequested { .. }
             | NodeEvent::CameraCaptureReceived { .. }
             | NodeEvent::CameraCaptureCancelled { .. }
@@ -715,9 +799,23 @@ impl Event {
             NodeEvent::ReconnectChanged { device, on } => {
                 Event::ReconnectChanged { id: device.to_string(), on }
             }
+            NodeEvent::BluetoothOnlyChanged { device, on, there, possible } => {
+                Event::BluetoothOnlyChanged { id: device.to_string(), on, there, possible }
+            }
             NodeEvent::RemovedByPeer { device, removed } => {
                 Event::RemovedByPeer { id: device.to_string(), removed }
             }
+            NodeEvent::TooOldChanged { device, too_old } => {
+                Event::TooOldChanged { id: device.to_string(), too_old }
+            }
+            NodeEvent::NetworkStuck => Event::NetworkStuck,
+            NodeEvent::LanAnnouncementChanged => Event::LanAnnouncementChanged,
+            NodeEvent::DoorbellChanged { device, set: false } => {
+                Event::DoorbellEnded { id: device.to_string() }
+            }
+            // About a phone that sleeps: only PCs show, wake and wait for one.
+            NodeEvent::DoorbellChanged { set: true, .. } | NodeEvent::Visited { .. } => return None,
+            NodeEvent::AsleepChanged { .. } | NodeEvent::QueueDropped { .. } => return None,
             NodeEvent::DeckLayout { device, layout } => {
                 Event::DeckLayout { id: device.to_string(), layout: layout.into() }
             }
@@ -728,6 +826,13 @@ impl Event {
                 id: device.to_string(),
                 outputs: outputs.into_iter().map(Into::into).collect(),
             },
+            NodeEvent::PadRumble { device, strong, weak } => {
+                Event::PadRumble { id: device.to_string(), strong, weak }
+            }
+            NodeEvent::PcBacklights { device, backlights } => Event::PcBacklights {
+                id: device.to_string(),
+                backlights: backlights.into_iter().map(Into::into).collect(),
+            },
             NodeEvent::StorageRequested { device } => Event::StorageRequested { id: device.to_string() },
             NodeEvent::StorageChanged { device, path } => {
                 Event::StorageChanged { id: device.to_string(), path }
@@ -735,6 +840,9 @@ impl Event {
             NodeEvent::TimelineChanged => Event::TimelineChanged,
             NodeEvent::ChatReceived { device, id, text } => {
                 Event::ChatReceived { id: device.to_string(), note_id: id, text }
+            }
+            NodeEvent::ChatChanged { device, id, text } => {
+                Event::ChatChanged { id: device.to_string(), note_id: id, text }
             }
             NodeEvent::LocalSendChanged => Event::LocalSendChanged,
             NodeEvent::QueueChanged => Event::QueueChanged,

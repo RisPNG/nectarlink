@@ -115,7 +115,7 @@ impl Shared {
         for id in ids {
             if let Ok(env) = Envelope::new(
                 types::FILES_CANCEL,
-                &nectarlink_protocol::messages::FilesControl { id: id.clone() },
+                &nectarlink_protocol::messages::FilesControl { id: self.id_over_there(&id) },
             ) && session.send(env).await.is_ok()
             {
                 sent.push(id);
@@ -140,6 +140,98 @@ impl Shared {
         let Some(session) = self.session(&peer) else { return };
         let shared = self.clone();
         self.runtime.spawn(async move { shared.deliver_transfer_cancels(&session, vec![id]).await });
+    }
+
+    /// Notes that the send `id` began anew this many `times`.
+    pub(crate) fn note_begun_anew(&self, id: &str, times: u8) {
+        if times > 0 {
+            lock(&self.begun_anew).insert(id.to_owned(), times);
+        }
+    }
+
+    /// The ID the other device knows the transfer `id` by. A send whose files changed after a part
+    /// of them went out has another one there each time, so the old part never becomes the start of
+    /// the new file. Here it stays the one send.
+    pub(crate) fn id_over_there(&self, id: &str) -> String {
+        match lock(&self.begun_anew).get(id) {
+            Some(times) => format!("{id}-r{times}"),
+            None => id.to_owned(),
+        }
+    }
+
+    /// The transfer the other device calls `id` ([`Self::id_over_there`]). `None` for what a send
+    /// was called before it began anew: that's over.
+    pub(crate) fn id_here<'a>(&self, id: &'a str) -> Option<&'a str> {
+        if let Some((own, times)) = id.rsplit_once("-r")
+            && let Ok(times) = times.parse::<u8>()
+        {
+            let now = lock(&self.begun_anew).get(own).copied();
+            if now.is_some() || self.store.has_queue_item(own) {
+                return now.is_none_or(|now| now == times).then_some(own);
+            }
+        }
+        (!lock(&self.begun_anew).contains_key(id)).then_some(id)
+    }
+
+    /// Tells `peer` to let go of what it has of a send under `old`, its ID there until now.
+    pub(crate) fn drop_over_there(self: &Arc<Self>, peer: DeviceId, old: String) {
+        let Some(session) = self.session(&peer) else { return };
+        self.runtime.spawn(async move {
+            let control = nectarlink_protocol::messages::FilesControl { id: old };
+            if let Ok(env) = Envelope::new(types::FILES_CANCEL, &control) {
+                let _ = session.send(env).await;
+            }
+        });
+    }
+
+    /// Pauses the transfer `id`, or lets it go on. For a queued send that's kept, so it stays
+    /// paused when the app starts again, also without a worker or a control: its device can be
+    /// away. The apps hear of it here when nobody works on it.
+    pub(crate) fn set_transfer_paused(&self, id: &str, on: bool) {
+        let at_work = {
+            // One lock for both: a worker that takes the send up now sees all of it or nothing.
+            let map = lock(&self.transfers);
+            let ctrl = map.get(id);
+            if let Some(ctrl) = ctrl {
+                // Not `send`, which changes nothing while nobody listens.
+                ctrl.paused.send_replace(on);
+            }
+            match self.store.pause_send(id, on) {
+                Ok(false) => return,
+                Ok(true) => {}
+                Err(e) => tracing::warn!(error = %e, %id, on, "can't keep whether a send is paused"),
+            }
+            ctrl.is_some_and(|ctrl| ctrl.running)
+        };
+        if !at_work {
+            self.tell_queued_send(id);
+        }
+        if !on {
+            self.queue_notify.notify_waiters();
+        }
+    }
+
+    /// Tells the apps how the queued send `id` stands that nobody works on now.
+    pub(crate) fn tell_queued_send(&self, id: &str) {
+        let Ok(Some((item, payload, ..))) = self.store.get_queue_item(id) else { return };
+        let state = match &item.status {
+            crate::QueueStatus::Failed { why } | crate::QueueStatus::Expired { why } => {
+                transfer::TransferState::Failed(transfer::TransferFailure::Other(why.to_string()))
+            }
+            _ if self.store.is_send_paused(id).unwrap_or(false) => transfer::TransferState::Paused,
+            _ => transfer::TransferState::Waiting,
+        };
+        self.emit_queued_file_transfer(&item, &payload, state);
+    }
+
+    /// The sends still paused from the app's last run, for the first who listens.
+    pub(in crate::node) fn tell_unheard_pauses(&self) {
+        for id in std::mem::take(&mut *lock(&self.paused_unheard)) {
+            let at_work = lock(&self.transfers).get(&id).is_some_and(|ctrl| ctrl.running);
+            if !at_work && self.store.is_send_paused(&id).unwrap_or(false) {
+                self.tell_queued_send(&id);
+            }
+        }
     }
 
     /// Tells the apps of queued send `q_item` as a transfer in `state`, if it's one of files.
@@ -210,14 +302,9 @@ impl Shared {
             crate::store::DroppedFile::Dropped => {}
         }
         // Its row among the transfers, if it has one, tells of the files still to go.
-        let paused = lock(&self.transfers).get(id).map(|ctrl| *ctrl.paused.borrow());
-        if let Some(paused) = paused
-            && let Ok(Some((item, payload, ..))) = self.store.get_queue_item(id)
-            && item.status == crate::QueueStatus::Waiting
-        {
-            let state =
-                if paused { transfer::TransferState::Paused } else { transfer::TransferState::Waiting };
-            self.emit_queued_file_transfer(&item, &payload, state);
+        let shown = lock(&self.transfers).contains_key(id) || self.store.is_send_paused(id).unwrap_or(false);
+        if shown {
+            self.tell_queued_send(id);
         }
         self.emit(NodeEvent::QueueChanged);
         self.queue_notify.notify_waiters();
@@ -332,7 +419,9 @@ impl Shared {
             return (ctrl.cancel.clone(), ctrl.paused.subscribe());
         }
         let cancel = CancellationToken::new();
-        let (paused, rx) = tokio::sync::watch::channel(false);
+        let stays_paused =
+            direction == transfer::Direction::Outgoing && self.store.is_send_paused(id).unwrap_or(false);
+        let (paused, rx) = tokio::sync::watch::channel(stays_paused);
         map.insert(
             id.to_owned(),
             TransferControl {
@@ -370,6 +459,9 @@ impl Shared {
             return false;
         }
         let _ = ctrl.paused.send(true);
+        if let Err(e) = self.store.pause_send(id, true) {
+            tracing::warn!(error = %e, %id, "can't keep that a send is paused");
+        }
         true
     }
 
@@ -436,22 +528,32 @@ impl Shared {
     }
 
     pub(crate) fn resume_transfer_from_peer(&self, id: &str, peer: DeviceId) {
-        let mut map = lock(&self.transfers);
-        if peer != DeviceId([0; 32]) && lock(&self.cancelled_transfers).contains(&(peer, id.to_owned())) {
-            return;
-        }
-        if let Some(ctrl) = map.get_mut(id)
-            && (ctrl.peer == peer || ctrl.peer == DeviceId([0; 32]))
         {
-            if !*ctrl.paused.borrow() && ctrl.direction == transfer::Direction::Outgoing {
-                ctrl.early_resume = Some(std::time::Instant::now());
+            let mut map = lock(&self.transfers);
+            if peer != DeviceId([0; 32]) && lock(&self.cancelled_transfers).contains(&(peer, id.to_owned())) {
+                return;
             }
-            let _ = ctrl.paused.send(false);
-            // An incoming one keeps what it showed until data arrives again.
-            if ctrl.direction == transfer::Direction::Outgoing {
-                ctrl.paused_transfer = None;
+            match map.get_mut(id) {
+                Some(ctrl) if ctrl.peer == peer || ctrl.peer == DeviceId([0; 32]) => {
+                    if !*ctrl.paused.borrow() && ctrl.direction == transfer::Direction::Outgoing {
+                        ctrl.early_resume = Some(std::time::Instant::now());
+                    }
+                    // An incoming one keeps what it showed until data arrives again.
+                    if ctrl.direction == transfer::Direction::Outgoing {
+                        ctrl.paused_transfer = None;
+                    }
+                }
+                Some(_) => return,
+                // Paused in the app's last run, and no worker had it since.
+                None => {
+                    let row = self.store.get_queue_item(id);
+                    if !matches!(row, Ok(Some((item, ..))) if item.peer == peer) {
+                        return;
+                    }
+                }
             }
         }
+        self.set_transfer_paused(id, false);
     }
 
     pub(crate) async fn cancel_transfer_from_peer(&self, id: &str, peer: DeviceId) {
@@ -511,23 +613,7 @@ impl Shared {
             let photo = transfer::take_photo_transfer(peer, id);
             transfer::take_quiet_transfer(peer, id) || photo
         };
-        let paused = paused.or_else(|| {
-            asked_for.then(|| transfer::Transfer {
-                id: id.to_owned(),
-                device: peer,
-                direction: transfer::Direction::Incoming,
-                names: Vec::new(),
-                files: 0,
-                total: 0,
-                done: 0,
-                reading: None,
-                state: transfer::TransferState::Cancelled,
-                recording: false,
-                markers: Vec::new(),
-                open_on_arrival: false,
-                share_on_arrival: false,
-            })
-        });
+        let paused = paused.or_else(|| asked_for.then(|| cancelled_unseen(id, peer)));
         if !found_active_incoming {
             self.remove_incoming_staging_for(peer, id).await;
         }
@@ -537,8 +623,43 @@ impl Shared {
         }
     }
 
+    /// Photos this device asked for, under the ID it just learned and marked. If their cancel
+    /// was faster than that, it found nothing to end and told nobody: whoever asked is told now.
+    ///
+    /// Only one of the two does it: the cancel is noted before it looks for the mark, and the
+    /// mark is there before this looks for the cancel, so whoever takes the mark comes second.
+    pub(crate) fn tell_early_cancel(&self, id: &str, peer: DeviceId) {
+        if !self.is_transfer_cancelled(peer, id) {
+            return;
+        }
+        // Once a receive began, it reports its own end.
+        let begun = lock(&self.transfers).contains_key(id);
+        if begun || lock(&self.latest).has_transfer(id) {
+            return;
+        }
+        let photo = transfer::take_photo_transfer(peer, id);
+        if transfer::take_quiet_transfer(peer, id) || photo {
+            self.clear_incoming_target(peer, id);
+            self.emit(NodeEvent::Transfer(cancelled_unseen(id, peer)));
+        }
+    }
+
     pub(crate) fn cancel_queue_or_transfer(self: &Arc<Self>, id: &str) -> Result<bool> {
         self.localsend.resolve_transfer_approval(id, false);
+        // Before the row goes, which alone knows it since a restart: what the other device calls
+        // the send now, if it began anew.
+        if let Ok(times) = self.store.begun_anew(id) {
+            self.note_begun_anew(id, times);
+        }
+        let over_there = self.id_over_there(id);
+        // The other device is told by that name, however long it's away.
+        let keep_cancelled = |peer: &DeviceId| {
+            let now = crate::now_unix();
+            if over_there != id {
+                let _ = self.store.record_cancelled_transfer(peer, &over_there, now, true);
+            }
+            let _ = self.store.record_cancelled_transfer(peer, id, now, over_there == id);
+        };
         // The live transfer is cancelled first, so a database error can't
         // leave it running.
         let target = {
@@ -583,7 +704,7 @@ impl Shared {
             && peer != DeviceId([0; 32])
             && !id.is_empty()
         {
-            let _ = self.store.record_cancelled_transfer(&peer, id, crate::now_unix(), true);
+            keep_cancelled(&peer);
         }
         // One that can't be read is removed like any other, but there's nothing to tell of it.
         let was_queued = self.store.has_queue_item(id);
@@ -610,7 +731,7 @@ impl Shared {
                 && let Some(peer) = queued_file_peer
             {
                 lock(&self.cancelled_transfers).insert((peer, id.to_owned()));
-                let _ = self.store.record_cancelled_transfer(&peer, id, crate::now_unix(), true);
+                keep_cancelled(&peer);
             }
             transfer::cleanup_staging_id(self, id);
             self.emit(NodeEvent::QueueChanged);
@@ -635,7 +756,7 @@ impl Shared {
                         shared.remove_incoming_staging_for(peer, &id_owned).await;
                     }
                     if let Some(session) = shared.session(&peer) {
-                        shared.deliver_transfer_cancels(&session, vec![id_owned]).await;
+                        shared.deliver_transfer_cancels(&session, vec![over_there]).await;
                     }
                 });
             }
@@ -644,7 +765,7 @@ impl Shared {
 
         if removed_queue.is_some() {
             if let Some(peer) = queued_file_peer {
-                self.notify_transfer_cancelled(peer, id.to_owned());
+                self.notify_transfer_cancelled(peer, over_there);
             }
             return Ok(true);
         }
@@ -665,5 +786,24 @@ impl Shared {
         if map.get(id).is_some_and(|ctrl| ctrl.peer == peer) {
             map.remove(id);
         }
+    }
+}
+
+/// The end of a transfer that was asked for and never offered.
+fn cancelled_unseen(id: &str, peer: DeviceId) -> transfer::Transfer {
+    transfer::Transfer {
+        id: id.to_owned(),
+        device: peer,
+        direction: transfer::Direction::Incoming,
+        names: Vec::new(),
+        files: 0,
+        total: 0,
+        done: 0,
+        reading: None,
+        state: transfer::TransferState::Cancelled,
+        recording: false,
+        markers: Vec::new(),
+        open_on_arrival: false,
+        share_on_arrival: false,
     }
 }

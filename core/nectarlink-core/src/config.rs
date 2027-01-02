@@ -47,6 +47,10 @@ pub struct NodeConfig {
     /// It never leaves this device: each peer gets a hash of it made for that peer
     /// alone, and only with an install ID in `device`. `None` on phones.
     pub account: Option<String>,
+    /// On a computer, what its hardware says it is (the UUID in its firmware), so two
+    /// computers with a copy of one system stay two devices. Goes out as `account` does:
+    /// only as a hash made for each peer. `None` where the system doesn't tell.
+    pub computer: Option<String>,
     /// The app version, e.g. "0.1.0".
     pub app_version: String,
     /// This device's power level (phones) or [`PowerLevel::NotApplicable`].
@@ -62,6 +66,10 @@ pub struct NodeConfig {
     pub network_interface: Option<String>,
     /// Discover and announce on the local network via mDNS.
     pub lan_discovery: bool,
+    /// Start as after [`Node::suspend`](crate::Node::suspend): nothing is dialed or
+    /// accepted until [`Node::resume`](crate::Node::resume). For an app its system started
+    /// without showing it.
+    pub asleep: bool,
     /// Fixed UDP port to listen on (0 = any). A fixed port makes firewall
     /// rules simpler on the desktop.
     pub port: u16,
@@ -223,6 +231,7 @@ impl NodeConfig {
             data_dir: data_dir.into(),
             device,
             account: None,
+            computer: None,
             app_version: app_version.into(),
             power: PowerLevel::NotApplicable,
             away_mode: false,
@@ -230,6 +239,7 @@ impl NodeConfig {
             #[cfg(target_os = "linux")]
             network_interface: None,
             lan_discovery: true,
+            asleep: false,
             port: 0,
             first_port: None,
             key_protector: None,
@@ -266,6 +276,7 @@ impl fmt::Debug for NodeConfig {
             .field("away_mode", &self.away_mode)
             .field("usb_only", &self.usb_only)
             .field("lan_discovery", &self.lan_discovery)
+            .field("asleep", &self.asleep)
             .field("port", &self.port)
             .field("localsend_port", &self.localsend_port)
             .field("usb_port", &self.usb_port)
@@ -361,6 +372,16 @@ pub trait Platform: Send + Sync + 'static {
         Err(crate::unlock::FromPhoneRefusal::NotReady)
     }
 
+    /// A paired phone asks this Linux PC to start an unlock: tells the lock screen
+    /// that waits for it to begin an ordinary attempt. Unlocks nothing itself.
+    /// `Err` says why there is none, for the phone to show. It must not block.
+    fn linux_unlock_from_phone(
+        &self,
+        _phone: crate::DeviceId,
+    ) -> Result<(), crate::unlock::FromPhoneRefusal> {
+        Err(crate::unlock::FromPhoneRefusal::NotReady)
+    }
+
     /// Lock or sleep this PC (a paired phone asked). A lock runs before the
     /// phone gets its answer, which says whether it worked; the others run
     /// after it. `Err` holds a reason for logs.
@@ -430,6 +451,57 @@ pub trait Platform: Send + Sync + 'static {
     /// it named `….jpg`, where this phone can make one. Empty: as it is.
     fn open_photo(&self, _id: &str, _shows: &[String]) -> Result<crate::OutgoingFile, String> {
         Err("this device doesn't share photos".into())
+    }
+
+    /// Like [`open_photo`](Self::open_photo) for a PC that keeps the photo and
+    /// asked for JPEG: a HEIC or HEIF photo at its full size, with its date
+    /// and place, named `….jpg`; anything else, and a photo this phone can't
+    /// convert, as it is.
+    fn open_photo_as_jpeg(&self, id: &str) -> Result<crate::OutgoingFile, String> {
+        self.open_photo(id, &[])
+    }
+
+    /// The video of the Live Photo `id`; `None` for any other photo.
+    fn open_live_video(&self, _id: &str) -> Option<crate::OutgoingFile> {
+        None
+    }
+
+    /// Open the photo or video `id` to read a part of it (`photos.read`): a
+    /// file that can be sought in, opened anew each time, as [`open_photo`](Self::open_photo)
+    /// without formats gives it. `None` when it's gone, `Err` (a reason for
+    /// logs) when it's there but can't be read now. A PC that plays a video
+    /// asks for each MB of it, so what's costly is best done once and kept
+    /// until a while after [`photo_read_over`](Self::photo_read_over). This may take as long as it
+    /// has to: the PC waits, or stops the read.
+    fn open_photo_to_read(&self, id: &str) -> Result<Option<crate::OutgoingFile>, String> {
+        Ok(self
+            .open_photo(id, &[])
+            .inspect_err(|reason| tracing::info!(reason, "a photo to read from can't be opened"))
+            .ok())
+    }
+
+    /// A read of `id` ended: called once for each
+    /// [`open_photo_to_read`](Self::open_photo_to_read), also while that is still
+    /// running, when the PC doesn't wait for it any more. It comes from another
+    /// thread, so when the PC gives up at once it can even be the first of the
+    /// two. Must not block.
+    fn photo_read_over(&self, _id: &str) {}
+
+    /// Whether opening a photo can take long: one that's only in the cloud has
+    /// to come from there first. A PC that asks for photos then hears at once
+    /// that they're coming, and they're opened after that.
+    fn photos_open_slowly(&self) -> bool {
+        false
+    }
+
+    /// The transfer an opened photo's file was for is over: a copy made for it
+    /// can go.
+    fn photo_file_done(&self, _path: &std::path::Path) {}
+
+    /// Whether this phone's user chose which photos the app may see, so there
+    /// are more than [`photo_list`](Self::photo_list) gives.
+    fn photos_limited(&self) -> bool {
+        false
     }
 
     /// Open a platform content reference (such as an Android `content://` URI
@@ -537,6 +609,27 @@ pub trait Platform: Send + Sync + 'static {
     /// The PC stopped watching: stop sharing the screen or app window.
     fn mirror_stop_requested(&self, _peer: &nectarlink_protocol::DeviceId, _session: u32) {}
 
+    /// The same from a device that numbers its mirrorings (`MirrorStart::run`): it's for the one
+    /// with the number `run` and those before it. One the app started since, with a higher number,
+    /// goes on: every stop comes here, also a late one, as a question about it may still be up. So
+    /// an app that offers `MIRROR_RUN` compares the numbers itself. With `asked_here` it's one
+    /// that this device asked the other for, and the number is this device's own.
+    fn mirror_run_stopped(
+        &self,
+        peer: &nectarlink_protocol::DeviceId,
+        session: u32,
+        _run: u64,
+        _asked_here: bool,
+    ) {
+        self.mirror_stop_requested(peer, session);
+    }
+
+    /// This phone's user doesn't let `peer` see it now: its mirroring was switched off, or the phone
+    /// moved away from a PC that may only while it's near. What ran is stopped as always
+    /// ([`Self::mirror_stop_requested`]), and nothing is kept for `peer` to come back to, as after
+    /// a lost connection.
+    fn mirror_forbidden(&self, _peer: &nectarlink_protocol::DeviceId) {}
+
     /// A paired PC asked to uninstall `pkg` (`mirror.apps.uninstall`, D349).
     /// `Ok` once it's gone; `Err` (a reason for logs) when it can't.
     fn app_uninstall_requested(
@@ -564,6 +657,10 @@ pub trait Platform: Send + Sync + 'static {
     /// A paired phone asked this PC to play its sound (`mirror.listen.ask`, #398).
     fn phone_sound_asked(&self, _peer: &nectarlink_protocol::DeviceId) {}
 
+    /// A paired phone asked this PC to show its screen (`mirror.view.ask`): ask for it
+    /// with [`Node::mirror_start`](crate::Node::mirror_start), as when the PC's own user
+    /// does.
+    fn phone_offers_screen(&self, _peer: &nectarlink_protocol::DeviceId) {}
     /// A paired phone's user stopped sharing its standalone sound with this PC.
     fn phone_sound_stopped(&self, _peer: &nectarlink_protocol::DeviceId) {}
 
@@ -698,6 +795,34 @@ pub trait Platform: Send + Sync + 'static {
         _before: Option<i64>,
         _limit: u32,
     ) -> Result<Vec<crate::SmsMessage>, String> {
+        Err("this device has no messages".into())
+    }
+
+    /// The conversations after `before`, in the order of
+    /// [`SmsPlace::order`](nectarlink_protocol::messages::SmsPlace::order), the greatest first
+    /// (a PC asked; offered as `sms.history`).
+    fn sms_threads_before(
+        &self,
+        _before: &crate::SmsPlace,
+        _limit: u32,
+    ) -> Result<Vec<crate::SmsThread>, String> {
+        Err("this device has no messages".into())
+    }
+
+    /// The conversations with exactly `people`, their numbers however they're written (a PC
+    /// asked; offered as `sms.history`).
+    fn sms_threads_with(&self, _people: &[String]) -> Result<Vec<crate::SmsThread>, String> {
+        Err("this device has no messages".into())
+    }
+
+    /// The messages with `text` in them after `before`, in the same order, each with its whole
+    /// text, and the conversations they're in (a PC asked; offered as `sms.history`).
+    fn sms_search(
+        &self,
+        _text: &str,
+        _before: Option<&crate::SmsPlace>,
+        _limit: u32,
+    ) -> Result<crate::SmsResults, String> {
         Err("this device has no messages".into())
     }
 
@@ -1070,10 +1195,44 @@ pub trait Platform: Send + Sync + 'static {
     /// more: follow the volume of every output only meanwhile.
     fn watch_pc_outputs(&self, _on: bool) {}
 
+    /// This PC's screens whose brightness it can set now, each with its level
+    /// (`pc.backlights`, `docs/protocol/deck.md` §2.9). Read only while a phone
+    /// looks at them. Call [`crate::Node::pc_backlights_changed`] after a change.
+    fn pc_backlights(&self) -> Vec<crate::PcBacklight> {
+        Vec::new()
+    }
+
+    /// Set the brightness (`0..=100`) of `id`, one of [`Self::pc_backlights`],
+    /// and of no other screen (`pc.backlight.set`). The per-device permission has
+    /// been checked. `Err` holds a reason for logs.
+    fn set_pc_backlight(
+        &self,
+        _from: &nectarlink_protocol::DeviceId,
+        _id: &str,
+        _brightness: u8,
+    ) -> Result<(), String> {
+        Err("this device can't set its screens' brightness".into())
+    }
+
+    /// A phone looks at [`Self::pc_backlights`] now (`on`), or none does any
+    /// more: look for changes made on the PC only meanwhile.
+    fn watch_pc_backlights(&self, _on: bool) {}
+
     /// List immediate children of `path` (`""` for the shared storage root) on
     /// this phone (`storage.list`, `docs/protocol/storage.md`).
     fn storage_list(&self, _path: &str) -> Result<Vec<crate::StorageEntry>, crate::StorageError> {
         Err(crate::StorageError::Unsupported)
+    }
+
+    /// What tells the storage `path` is on from another one, such as an SD card's own ID: two
+    /// cards can have the same name. `None` when that can't be told.
+    fn storage_id(&self, _path: &str) -> Option<String> {
+        None
+    }
+
+    /// How much room the storage `path` is on has. `None` when that can't be told.
+    fn storage_space(&self, _path: &str) -> Option<crate::StorageSpace> {
+        None
     }
 
     /// Open a file in this phone's shared storage for ranged reading (`storage.read`).
@@ -1250,6 +1409,25 @@ pub trait Platform: Send + Sync + 'static {
 
     /// The peer cancelled an in-flight Continuity Camera capture (`camera.capture.cancel`).
     fn camera_capture_cancelled(&self, _peer: &nectarlink_protocol::DeviceId, _request_id: &str) {}
+
+    /// PC side: a paired phone with `remote_input` on opened or checked remote
+    /// control (`remote.check`). Used on Windows to wake the secure-desktop
+    /// helper if `winsta0\Winlogon` is already up.
+    fn remote_checked(&self, _peer: &nectarlink_protocol::DeviceId) {}
+
+    /// PC side: a phone with remote control on sent an `sd.*` message for the
+    /// SYSTEM helper or the elevated setup step. The desktop app relays it
+    /// unread; it can't read or forge what's inside.
+    fn secure_desktop_message(
+        &self,
+        _peer: &nectarlink_protocol::DeviceId,
+        _env: nectarlink_protocol::Envelope,
+    ) {
+    }
+
+    /// PC side: `peer` disconnected, was unpaired, or lost remote control, so
+    /// any secure-desktop relay or enrollment for it stops.
+    fn secure_desktop_peer_gone(&self, _peer: &nectarlink_protocol::DeviceId) {}
 }
 
 /// A platform that does nothing; useful for tests and headless tools.

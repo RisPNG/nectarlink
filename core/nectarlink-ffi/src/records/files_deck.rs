@@ -260,6 +260,13 @@ pub struct StorageReadFile {
     pub modified: i64,
 }
 
+/// How much room one of this phone's storages has, in bytes.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct StorageSpace {
+    pub free: u64,
+    pub total: u64,
+}
+
 /// Result of writing a file into this phone's storage (`storage.write`).
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct StorageWriteDone {
@@ -351,9 +358,11 @@ pub enum FfiNotSent {
     NoRoomToKeep,
     NoAnswer,
     GaveUp,
+    PausedOlder,
     ExpiredRequest,
     ExpiredDay,
     ExpiredWeek,
+    ExpiredTwoWeeks,
     Failed,
 }
 
@@ -374,9 +383,11 @@ impl From<core::NotSent> for FfiNotSent {
             core::NotSent::NoRoomToKeep => FfiNotSent::NoRoomToKeep,
             core::NotSent::NoAnswer => FfiNotSent::NoAnswer,
             core::NotSent::GaveUp => FfiNotSent::GaveUp,
+            core::NotSent::PausedOlder => FfiNotSent::PausedOlder,
             core::NotSent::ExpiredRequest => FfiNotSent::ExpiredRequest,
             core::NotSent::ExpiredDay => FfiNotSent::ExpiredDay,
             core::NotSent::ExpiredWeek => FfiNotSent::ExpiredWeek,
+            core::NotSent::ExpiredTwoWeeks => FfiNotSent::ExpiredTwoWeeks,
             core::NotSent::Failed => FfiNotSent::Failed,
         }
     }

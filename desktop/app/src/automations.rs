@@ -538,9 +538,15 @@ fn settle(phone: &DeviceId, mark: u64) {
 /// round-trip time is neither, nor is a new session that replaced the last
 /// one while it was online, and nor is a move to another path: leaving
 /// home moves the phone to the internet without it disconnecting, and a
-/// "When phone connects: Lock PC" rule mustn't lock the PC then.
+/// "When phone connects: Lock PC" rule mustn't lock the PC then. For an iPhone,
+/// which is only connected while its app is open, neither ever runs.
 pub fn on_link_change(device: &DeviceId, change: LinkChange) {
     match change {
+        // A phone that sleeps comes and goes with its app, all day long: that
+        // says nothing about where it is, so neither rule runs for it.
+        LinkChange::Connected | LinkChange::Disconnected if crate::sleepers::sleeps(device) => {
+            waiting(|w| w.returned(device));
+        }
         LinkChange::Connected => {
             if !waiting(|w| w.returned(device)) {
                 fire_trigger(TRIGGER_PHONE_CONNECTED, device);
@@ -568,7 +574,11 @@ pub fn on_link_change(device: &DeviceId, change: LinkChange) {
 /// A phone never rings longer than this for one call.
 const RINGS_AT_MOST: Duration = Duration::from_secs(90);
 
-/// The calls the phones reported and didn't end yet, so "When phone rings" runs once for each:
+/// The most calls kept as going on.
+const MOST_CALLS: usize = 32;
+
+/// The calls the phones reported and didn't end yet, so "When phone rings" and "When call
+/// ended" run once for each:
 /// a phone says a call rings again when it learns the number, when its ringer is silenced and
 /// when it reconnects.
 struct Rung(Vec<RungCall>);
@@ -607,15 +617,41 @@ impl Rung {
         }
     }
 
-    /// `call` was answered: another one that rings now is a new one, also from the same number.
-    fn answered(&mut self, phone: &DeviceId, call: &CallState) {
+    /// `call` goes on: another one that rings now is a new one, also from the same number. One
+    /// that was dialed, or was going on before this PC heard of it, is known from here on.
+    fn answered(&mut self, phone: &DeviceId, call: &CallState, now: Instant) {
+        let same = |r: &RungCall| {
+            r.phone == *phone
+                && (r.call.id == call.id || r.call.state == "ringing" && same_ring(&r.call, call))
+        };
+        let place = self.0.iter().position(same);
         for known in self.0.iter_mut().filter(|r| r.phone == *phone && r.call.app == call.app) {
             known.call.state.clone_from(&call.state);
         }
+        let going_on = CallState { photo: None, ..call.clone() };
+        match place {
+            Some(place) => self.0[place].call = going_on,
+            None => {
+                // An end can get lost, so not without a limit.
+                if self.0.len() >= MOST_CALLS {
+                    self.0.remove(0);
+                }
+                self.0.push(RungCall { phone: *phone, call: going_on, since: now });
+            }
+        }
     }
 
-    fn ended(&mut self, phone: &DeviceId, id: &str) {
-        self.0.retain(|r| r.phone != *phone || r.call.id != id);
+    /// `phone` says call `id` is over: whether a call ended with it. Not one that's over
+    /// already, nor one that rings on under another ID.
+    fn ended(&mut self, phone: &DeviceId, id: &str) -> bool {
+        let Some(place) = self.0.iter().position(|r| r.phone == *phone && r.call.id == id) else {
+            return false;
+        };
+        let over = self.0.remove(place).call;
+        over.state != "ringing"
+            || !self.0.iter().any(|r| {
+                r.phone == *phone && r.call.state == "ringing" && over.app.is_none() && r.call.app.is_none()
+            })
     }
 
     fn forget(&mut self, phone: &DeviceId) {
@@ -650,16 +686,11 @@ pub fn on_event(event: &NodeEvent) {
     match event {
         NodeEvent::Call { device, call } => match call.state.as_str() {
             // Not forgotten when the phone disconnects: it may come back while it still rings.
-            "ringing" => {
-                if rung(|r| r.rings(device, call, Instant::now())) {
-                    fire_trigger(TRIGGER_CALL_RINGING, device);
-                }
+            "ringing" if rung(|r| r.rings(device, call, Instant::now())) => {
+                fire_trigger(TRIGGER_CALL_RINGING, device);
             }
-            "active" => rung(|r| r.answered(device, call)),
-            "ended" => {
-                rung(|r| r.ended(device, &call.id));
-                fire_trigger(TRIGGER_CALL_ENDED, device);
-            }
+            "active" => rung(|r| r.answered(device, call, Instant::now())),
+            "ended" if rung(|r| r.ended(device, &call.id)) => fire_trigger(TRIGGER_CALL_ENDED, device),
             _ => {}
         },
         NodeEvent::DeviceRemoved(device) => {
@@ -733,6 +764,38 @@ mod tests {
         settle(&PHONE, waiting(|w| w.last));
         assert_eq!(FIRED.with(|f| f.borrow().clone()), [TRIGGER_PHONE_DISCONNECTED]);
         PCS.with(|pcs| pcs.borrow_mut().clear());
+    }
+
+    /// A device that says it sleeps leaves whenever its app isn't open. This PC
+    /// tells such devices it knows that (`presence.knows-sleep`), so it must:
+    /// an iPhone pairs with no PC that doesn't.
+    #[test]
+    fn a_phone_that_sleeps_runs_no_rule_by_coming_or_going() {
+        let listed: serde_json::Value =
+            serde_json::from_str(include_str!("../../../docs/protocol/capabilities.json")).unwrap();
+        let knows = listed["capabilities"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|cap| cap["id"] == nectarlink_protocol::capabilities::PRESENCE_KNOWS_SLEEP);
+        let sent_by = knows.expect("a PC says that it knows")["sent_by"].as_array().unwrap();
+        for pc in ["pc/windows", "pc/linux", "pc/macos"] {
+            assert!(sent_by.iter().any(|sender| sender == pc), "{pc}");
+        }
+
+        FIRED.with(|f| f.borrow_mut().clear());
+        waiting(|w| *w = Waiting::new());
+        crate::sleepers::SLEEPERS.with(|s| s.borrow_mut().push(PHONE));
+        for _ in 0..3 {
+            on_link_change(&PHONE, LinkChange::Connected);
+            on_link_change(&PHONE, LinkChange::Disconnected);
+            settle(&PHONE, waiting(|w| w.last));
+        }
+        assert!(FIRED.with(|f| f.borrow().is_empty()));
+        // What it says itself still counts: a call, its battery.
+        fire_trigger(TRIGGER_CALL_ENDED, &PHONE);
+        assert_eq!(FIRED.with(|f| f.borrow().clone()), [TRIGGER_CALL_ENDED]);
+        crate::sleepers::SLEEPERS.with(|s| s.borrow_mut().clear());
     }
 
     #[test]
@@ -862,6 +925,44 @@ mod tests {
         // A phone whose app restarted while it rang gives the call another ID.
         assert_eq!(rings(&[first[1].clone(), call("9", "ringing", sam)]), 1);
         assert_eq!(rings(&[first[1].clone(), call("9", "ringing", ada)]), 2);
+    }
+
+    /// The triggers these reports fire.
+    fn fired(calls: &[CallState]) -> Vec<String> {
+        rings(calls);
+        FIRED.with(|f| f.borrow().clone())
+    }
+
+    #[test]
+    fn a_call_that_ended_runs_its_rules_once() {
+        let sam = Some("+12125550100");
+        let (rang, on, over) = (TRIGGER_CALL_RINGING, TRIGGER_CALL_ENDED, call("1", "ended", sam));
+        assert_eq!(fired(&[call("1", "ringing", sam), over.clone(), over.clone()]), [rang, on]);
+        // Dialed, or going on before this PC heard of it.
+        assert_eq!(fired(&[call("1", "active", sam), over.clone(), over.clone()]), [on]);
+        assert!(fired(std::slice::from_ref(&over)).is_empty(), "nobody knew of it");
+        // Beside another that rings.
+        let app = CallState { app: Some("Chat".into()), ..call("app:1", "ringing", None) };
+        assert_eq!(fired(&[call("1", "active", sam), app, over]), [rang, on]);
+    }
+
+    /// As the core tells of it: the call that's there, then the end of the one with the old ID.
+    #[test]
+    fn a_phone_whose_app_restarted_in_a_call_still_has_one_call() {
+        let sam = Some("+12125550100");
+        let (rang, ended) = (TRIGGER_CALL_RINGING, TRIGGER_CALL_ENDED);
+        let start = [call("1", "ringing", sam), call("9", "ringing", sam), call("1", "ended", sam)];
+        assert_eq!(fired(&start), [rang]);
+        let then = [&start[..], &[call("9", "active", sam), call("9", "ended", sam)]].concat();
+        assert_eq!(fired(&then), [rang, ended]);
+        // Answered meanwhile.
+        let answered = [
+            call("1", "ringing", sam),
+            call("9", "active", sam),
+            call("1", "ended", sam),
+            call("9", "ended", sam),
+        ];
+        assert_eq!(fired(&answered), [rang, ended]);
     }
 
     #[test]

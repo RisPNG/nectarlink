@@ -27,10 +27,10 @@ use nectarlink_protocol::{
     messages::{
         AppIconKey, AppIconsGet, AppIconsList, AppManage, AppsQuery, MirrorAudioConfig, MirrorConfig,
         MirrorDisplay, MirrorDisplays, MirrorInput, MirrorMouse, MirrorNotice, MirrorOpenNotification,
-        MirrorPower, MirrorResize, MirrorRotate, MirrorSession, MirrorSound, MirrorStart, MirrorStop,
-        MirrorVolume, MirrorWindow, MirrorWindows, PhoneApp, PhoneAppIcon, PhoneApps, PointerAt, PointerEdge,
-        PointerEnter, PointerMove, PointerScreen, StreamHeader, app_manage, is_icon_rev, is_valid_hd_icon,
-        mirror, types,
+        MirrorPower, MirrorResize, MirrorRotate, MirrorRun, MirrorSession, MirrorSound, MirrorStart,
+        MirrorStop, MirrorVolume, MirrorWindow, MirrorWindows, PhoneApp, PhoneAppIcon, PhoneApps, PointerAt,
+        PointerEdge, PointerEnter, PointerMove, PointerScreen, StreamHeader, app_manage, is_icon_rev,
+        is_valid_hd_icon, mirror, types,
     },
     read_sound_packet, read_video_packet, video_packet_header, write_frame,
 };
@@ -52,6 +52,9 @@ pub const PC_CAMERA_TOGGLE: &str = "pc_camera";
 /// The [`NodeEvent::MirrorNotice`] code this side gives itself, never sent: the
 /// connection went, so the mirroring ends without anyone having stopped it.
 pub const CONNECTION_LOST: &str = "connection_lost";
+/// The same for a phone that sleeps: its system stopped the app, or it's out of reach.
+/// It shares its screen again only when its user starts it.
+pub const PHONE_ASLEEP: &str = "phone_asleep";
 
 /// Why a phone's platform refuses a PC's mouse (and the phone answers, as
 /// `unsupported`): it asks before it shares its screen, and doesn't share it
@@ -215,12 +218,14 @@ mod audio;
 mod monitor;
 mod pc;
 mod phone;
+mod run;
 mod stream;
 
 use audio::*;
 pub(crate) use monitor::MonitorViews;
 pub(crate) use pc::*;
 pub use phone::*;
+pub(crate) use run::{MirrorRuns, Seen};
 pub use stream::*;
 
 #[cfg(test)]

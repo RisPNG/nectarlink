@@ -26,7 +26,7 @@ Other ways to send to it:
 
 - **Send to** in File Explorer's right-click menu, and the right-click menus of file managers on Linux, list your paired PCs along with your phones.
 - **The Shelf** sends to the device you pick next to its search box, so pick the other PC there and what you send goes to that PC. Until you pick one, it sends to the device open on Home while it's connected.
-- **One mouse and keyboard.** From Windows, your mouse can go over the screen edge onto a Windows, Linux or Mac PC and type there. See [One mouse and keyboard for two PCs](input-and-control.md#one-mouse-and-keyboard-for-two-pcs-over-the-screen-edge).
+- **One mouse and keyboard.** From Windows or a Mac, your mouse can go over the screen edge onto a Windows, Linux or Mac PC and type there. See [One mouse and keyboard for two PCs](input-and-control.md#one-mouse-and-keyboard-for-two-pcs-over-the-screen-edge).
 
 ## The other PC's screen
 
@@ -39,7 +39,7 @@ Other ways to send to it:
 While you look, the other PC shows it: a notification with **Stop sharing**, a mark on its tray icon with **Stop sharing the screen** in the menu, and **Sharing screen with** your PC in its window's title bar, with **Stop**.
 
 - **Which PCs.** A PC on Windows or Linux can show its screen; a Mac can look at another PC's screen, but doesn't show its own yet. Both need NectarLink 0.1.8 or later.
-- **On Linux** with Wayland, the system also asks which monitors to share, and those are the ones you can pick. With X11 all monitors show as one picture.
+- **On Linux** with Wayland, the system also asks which monitors to share, and those are the ones you can pick. It remembers them: after adding a monitor there, click **Ask again** at **Choose the shared screens again** in that PC's **Settings › Screen**. With X11 all monitors show as one picture.
 - **Its lock screen and permission prompts** (User Account Control) can't be shown. The last picture stays, dimmed, until someone unlocks or answers there.
 - **One way at a time.** While one PC looks at the other, the other can't look back.
 - **Picture quality** follows **Mirror quality** and **Frame rate** in your **Settings › Screen**. A picture wider than 2560 pixels is made smaller on the way, so small text on a 4K monitor is a little softer. [As a monitor](#as-a-monitor) it isn't.
@@ -56,7 +56,11 @@ A spare laptop can be one more monitor for your PC. On the laptop, open **See it
 - **When another device looks at that PC**, such as a phone in **Control PC** or with **Play on phone**, the monitor waits. Both PCs say so, and it comes back by itself 10 to 20 seconds after the other one is done. With **Allow once**, only within the 2 minutes. **Stop sharing** on that PC ends it for every PC that waits, also one that is off or away right now: it comes back only when someone opens it there.
 - **When you stop it** on either PC, it doesn't come back by itself. While it waits for a lost connection, the other PC has nothing to stop. If you don't want it back, turn off **Share this PC's screen** for the laptop there. After **Allow once** that switch is already off: lock the PC, or let the 2 minutes pass.
 - **When the monitor you chose isn't there**, because its driver is off or its cable is out, the laptop says so and waits for it. It never shows another one by itself. You can pick another one there. If it goes away while you use it, the laptop waits for it too with **Allow for this device**; after **Allow once** the view ends then, and **Try again** asks there.
-- **A virtual monitor on Windows stays while the laptop is away**, so the mouse and windows can end up on it. To avoid that, choose **Disconnect this display** for it in Windows' display settings.
+- **A virtual monitor on Windows goes while nobody looks at it**, so the mouse and windows don't end up on it. 30 seconds after the laptop stops, Windows turns it off, as with **Disconnect this display** in its display settings, and moves its windows to the others. When the laptop asks for it again, it's back at its old place and size. Your other monitors stay as they are.
+  - That PC does neither while it's locked: the monitor goes, or comes back, once it's unlocked. It also stays on while another device looks at that PC, and while a game has the whole screen.
+  - It stays if it's your main display, if it shows the same as another monitor, or if it's between two others, which would have to move together.
+  - If you close NectarLink in between, the monitor stays off until NectarLink runs again and the laptop asks for it. Uninstalling NectarLink turns it on again. You can also choose **Extend desktop to this display** for it in Windows' display settings; then it stays until a laptop has shown it again.
+  - To keep it always, turn off **Turn off the extra monitor when it isn't used** in that PC's **Settings › Screen**.
 - **Sharp text.** Give the virtual monitor a resolution close to the laptop's own screen. 1920 × 1080 looks soft on a MacBook with a Retina display: pick 2560 × 1600 or more in Windows' display settings, and a scale of 150% or 200%.
 - **HDR isn't sent.** Leave it off for that monitor; the picture is the same without it.
 - **Size.** Up to 3840 pixels wide where the sending PC's graphics card can encode that, otherwise 2560. On Linux more than 2560 needs an NVIDIA card. If your Linux desktop is scaled, a real monitor's picture is a little softer; a new virtual screen is not.

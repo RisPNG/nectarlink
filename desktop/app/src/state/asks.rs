@@ -92,7 +92,11 @@ impl Asks {
         now: Instant,
     ) -> bool {
         let expired = self.expire(now);
-        if self.waits(device, kind) {
+        if let Some(ask) = self.asks.iter_mut().find(|a| a.device == device && a.kind == kind) {
+            // What was shown is what's allowed. Only the number is the newest: that one waits now.
+            if let (Some(asked), Some(options)) = (&mut ask.options, options) {
+                asked.run = options.run;
+            }
             return expired;
         }
         if self.quiet.contains_key(&device) || self.asks.len() >= MAX_ASKS {
@@ -124,6 +128,20 @@ impl Asks {
     pub fn withdraw(&mut self, device: DeviceId, kind: Option<AskKind>, now: Instant) -> bool {
         let before = self.asks.len();
         self.asks.retain(|a| a.device != device || kind.is_some_and(|k| a.kind != k));
+        self.show_next(now);
+        self.asks.len() != before
+    }
+
+    /// Takes away what `device` asks to see of this PC with a number up to `run`, or without one. What
+    /// it has asked for since stays.
+    pub fn withdraw_up_to(&mut self, device: DeviceId, run: u64, now: Instant) -> bool {
+        let before = self.asks.len();
+        self.asks.retain(|a| {
+            let number = a.options.as_ref().and_then(|options| options.run);
+            a.device != device
+                || !matches!(a.kind, AskKind::Screen | AskKind::Webcam)
+                || number.is_some_and(|number| number > run)
+        });
         self.show_next(now);
         self.asks.len() != before
     }
@@ -209,6 +227,59 @@ mod tests {
         assert!(asks.answer(A, AskKind::Screen, true, t).is_some());
         assert_eq!(open(&asks), Some((B, AskKind::Screen)));
         assert_ne!(asks.open().unwrap().id, first, "the next question is another one");
+    }
+
+    fn asked(window: Option<&str>, run: u64) -> Option<MirrorStart> {
+        Some(MirrorStart {
+            max_size: 1280,
+            fps: 30,
+            bitrate: 4_000_000,
+            audio: false,
+            session: nectarlink_core::MIRROR_SCREEN,
+            app: None,
+            stay_awake: false,
+            screen_off: false,
+            watch: None,
+            sound_only: false,
+            display: None,
+            app_user: None,
+            window: window.map(str::to_owned),
+            no_prompt: false,
+            notification_key: None,
+            camera: false,
+            monitor: None,
+            continue_open: false,
+            run: Some(run),
+            audio_routes: None,
+        })
+    }
+
+    #[test]
+    fn asked_again_the_question_stays_and_the_answer_is_for_the_newest() {
+        let (mut asks, t) = (Asks::default(), Instant::now());
+        assert!(asks.add(A, AskKind::Screen, asked(Some("1:2:3"), 4), t));
+        assert!(!asks.add(A, AskKind::Screen, asked(None, 5), t));
+        let answered = asks.answer(A, AskKind::Screen, true, t).unwrap().options.unwrap();
+        assert_eq!(answered.run, Some(5), "the one it waits for");
+        assert_eq!(answered.window.as_deref(), Some("1:2:3"), "and no more than was shown");
+    }
+
+    #[test]
+    fn a_question_is_taken_back_by_its_number() {
+        let (mut asks, t) = (Asks::default(), Instant::now());
+        asks.add(A, AskKind::Webcam, asked(None, 5), t);
+        asks.add(A, AskKind::Screen, asked(None, 6), t);
+        asks.add(A, AskKind::Sound, None, t);
+        asks.add(B, AskKind::Screen, asked(None, 5), t);
+        assert!(!asks.withdraw_up_to(A, 4, t), "it has asked anew since");
+        assert!(asks.withdraw_up_to(A, 5, t));
+        assert!(!asks.waits(A, AskKind::Webcam));
+        assert!(asks.waits(A, AskKind::Screen) && asks.waits(A, AskKind::Sound));
+        assert!(asks.waits(B, AskKind::Screen), "another device's number");
+        assert!(asks.withdraw_up_to(A, 6, t));
+        assert!(!asks.waits(A, AskKind::Screen));
+        assert_eq!(open(&asks), Some((A, AskKind::Sound)), "the next one comes up");
+        assert!(asks.add(A, AskKind::Screen, asked(None, 7), t), "it isn't quiet for that");
     }
 
     #[test]

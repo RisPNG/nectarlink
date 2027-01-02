@@ -79,6 +79,21 @@ impl Session {
     }
 }
 
+/// What a phone was asked for, until it's told to stop.
+#[derive(Debug, Clone, Copy)]
+struct Remote {
+    session: Session,
+    /// Its number, where the phone goes by them: a stop for it leaves the phone's screen alone,
+    /// which goes as session 0 too.
+    run: Option<u64>,
+}
+
+impl Remote {
+    async fn stop(self, node: &nectarlink_core::Node) {
+        node.mirror_stop_run(self.session.device, MIRROR_SCREEN, self.run).await;
+    }
+}
+
 /// The one phone whose sound plays here, if any.
 static ACTIVE: Mutex<Option<Session>> = Mutex::new(None);
 static NEXT_REQUEST: AtomicU64 = AtomicU64::new(1);
@@ -87,7 +102,7 @@ static ACTIVE_ROUTES: Mutex<Option<Arc<MirrorAudioRoutes>>> = Mutex::new(None);
 
 pub(crate) use routes::available as app_routes_available;
 /// Serialize remote stop/start commands, including rapid source changes.
-static REMOTE: tokio::sync::Mutex<Option<Session>> = tokio::sync::Mutex::const_new(None);
+static REMOTE: tokio::sync::Mutex<Option<Remote>> = tokio::sync::Mutex::const_new(None);
 
 fn active() -> Option<Session> {
     *ACTIVE.lock().unwrap_or_else(|e| e.into_inner())
@@ -194,6 +209,7 @@ impl Playback {
 
     pub(crate) fn push(&mut self, mut data: Vec<u8>) {
         if !self.phone {
+            crate::pc_mute::playing_here(&data);
             self.player.push(data);
             return;
         }
@@ -206,6 +222,7 @@ impl Playback {
         }
         if !crate::mirror::muted() {
             scale(&mut data, crate::settings::phone_sound_volume());
+            crate::pc_mute::playing_here(&data);
             self.player.push(data);
         }
     }
@@ -459,14 +476,15 @@ fn start(device: DeviceId, name: String, quiet: bool, reconnecting: Option<Sessi
             return;
         }
         if let Some(previous) = remote.take()
-            && reconnecting.is_none_or(|session| session.device != previous.device)
+            && reconnecting.is_none_or(|session| session.device != previous.session.device)
         {
-            node.mirror_stop(previous.device, MIRROR_SCREEN).await;
+            previous.stop(&node).await;
         }
         if !is_current(session) {
             return;
         }
-        *remote = Some(session);
+        let run = node.mirror_new_run(device, MIRROR_SCREEN);
+        *remote = Some(Remote { session, run });
         let options = MirrorStart {
             max_size: 0,
             fps: 0,
@@ -485,8 +503,10 @@ fn start(device: DeviceId, name: String, quiet: bool, reconnecting: Option<Sessi
             no_prompt: quiet,
             notification_key: None,
             camera: false,
-            audio_routes: audio_routes.as_deref().cloned(),
             monitor: None,
+            continue_open: false,
+            run,
+            audio_routes: audio_routes.as_deref().cloned(),
         };
         // The phone creates its remote volume session when the stream starts.
         // Tell it the saved level first, in the same ordered control stream,
@@ -563,9 +583,8 @@ fn stop_remote(session: Session) {
     let Some(node) = core_host::node() else { return };
     core_host::spawn(async move {
         let mut remote = REMOTE.lock().await;
-        if remote.is_some_and(|s| s.request == session.request) {
-            *remote = None;
-            node.mirror_stop(session.device, MIRROR_SCREEN).await;
+        if let Some(asked) = remote.take_if(|asked| asked.session.request == session.request) {
+            asked.stop(&node).await;
         }
     });
 }
@@ -573,7 +592,7 @@ fn stop_remote(session: Session) {
 fn forget_remote(session: Session) {
     core_host::spawn(async move {
         let mut remote = REMOTE.lock().await;
-        let _ = remote.take_if(|s| s.request == session.request);
+        let _ = remote.take_if(|asked| asked.session.request == session.request);
     });
 }
 
@@ -607,9 +626,8 @@ pub fn stop_before_screen(
     let node = core_host::node()?;
     Some(async move {
         let mut remote = REMOTE.lock().await;
-        if remote.is_some_and(|s| s.request == session.request) {
-            *remote = None;
-            node.mirror_stop(session.device, MIRROR_SCREEN).await;
+        if let Some(asked) = remote.take_if(|asked| asked.session.request == session.request) {
+            asked.stop(&node).await;
         }
     })
 }
@@ -617,8 +635,7 @@ pub fn stop_before_screen(
 /// The sink for `device`'s sound stream while it plays here without a window.
 pub fn sink(device: &DeviceId) -> Option<Arc<dyn MirrorSink>> {
     let active = ACTIVE.lock().unwrap_or_else(|e| e.into_inner());
-    let session =
-        active.filter(|s| s.device == *device && matches!(s.phase, Phase::Asking | Phase::Playing))?;
+    let session = active.filter(|s| s.device == *device)?;
     let audio_routes = ACTIVE_ROUTES.lock().unwrap_or_else(|e| e.into_inner()).clone();
     Some(Arc::new(Sink { session, audio_routes, player: Mutex::new(None) }))
 }
@@ -703,8 +720,8 @@ impl MirrorSink for Sink {
                     s.request == self.session.request && matches!(s.phase, Phase::Asking | Phase::Playing)
                 }) {
                     s.phase = Phase::Playing;
-                    s.capture = capture;
                     s.calls_armed = !s.for_apps;
+                    s.capture = capture;
                     true
                 } else {
                     false
@@ -730,7 +747,7 @@ impl MirrorSink for Sink {
     }
 
     fn audio(&self, _time_us: u64, data: Vec<u8>) {
-        if !active().is_some_and(|s| s.request == self.session.request && s.phase == Phase::Playing) {
+        if !is_current(self.session) {
             return;
         }
         match self.player.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
@@ -872,6 +889,7 @@ mod tests {
                     accent: None,
                     screen: None,
                     install_id: None,
+                    app: None,
                 },
                 paired_at: 0,
                 link: LinkState::Online { path: ConnectionPath::Lan, rtt_ms: 4 },
@@ -879,6 +897,9 @@ mod tests {
                 power: PowerLevel::Basic,
                 reconnect: true,
                 removed_by_peer: false,
+                bluetooth_only: Default::default(),
+                sleeps: false,
+                asleep: false,
                 proximity: None,
             });
             state.matrices.insert(

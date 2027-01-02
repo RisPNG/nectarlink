@@ -41,6 +41,8 @@ pub mod history;
 #[allow(unsafe_code)]
 pub mod home_discovery;
 #[allow(unsafe_code)]
+pub mod iphone_bluetooth;
+#[allow(unsafe_code)]
 pub mod keymap;
 #[allow(unsafe_code)]
 pub mod media;
@@ -54,6 +56,8 @@ pub mod mirror_drag;
 pub mod native;
 #[allow(unsafe_code)]
 pub mod notifications;
+#[allow(unsafe_code)]
+pub mod own_popups;
 #[allow(unsafe_code)]
 pub mod pairing;
 #[allow(unsafe_code)]

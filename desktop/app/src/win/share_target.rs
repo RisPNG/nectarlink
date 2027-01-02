@@ -128,7 +128,7 @@ pub fn ensure_sparse_package(data_dir: PathBuf) {
             }
         }
         let asked = data_dir.join("sparse-package-asked");
-        let version = env!("CARGO_PKG_VERSION");
+        let version = crate::version::CURRENT;
         if std::fs::read_to_string(&asked).is_ok_and(|v| v.trim() == version) {
             return tracing::warn!(
                 "sparse package not registered: Share and notification buttons won't work"
@@ -224,7 +224,7 @@ fn locked_custom_folder(dir: &Path) -> bool {
 /// Whether `dir` is under Program Files (either one), which setup doesn't
 /// lock itself. From Windows, not the environment, which the user can set
 /// to anything.
-fn in_program_files(dir: &Path) -> bool {
+pub(super) fn in_program_files(dir: &Path) -> bool {
     use windows::Win32::UI::Shell::{FOLDERID_ProgramFiles, FOLDERID_ProgramFilesX86};
     let bases: Vec<PathBuf> = [&FOLDERID_ProgramFiles, &FOLDERID_ProgramFilesX86]
         .into_iter()

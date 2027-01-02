@@ -45,6 +45,17 @@ impl Node {
         self.shared.session(peer).map(|s| s.epoch)
     }
 
+    /// Whether `peer` is reached without the internet: over a cable, Bluetooth, or a direct
+    /// path to an address of this network or a private one, a tailnet included. A relay
+    /// never counts, nor does a direct path across the internet, although both of its ends
+    /// show it as [`ConnectionPath::Lan`]. `None` while it's offline, and for the moment no
+    /// path is chosen yet.
+    pub fn is_near(&self, peer: &DeviceId) -> Option<bool> {
+        let session = self.shared.session(peer)?;
+        let here = session.selected_direct_addr().map(|addr| self.shared.is_lan_peer_ip(peer, addr.ip()));
+        near(session.path(), here)
+    }
+
     /// [`Self::session_epoch`], and whether that session took over from one that still worked,
     /// as when a cable is plugged in: then nothing that was on the other device is gone.
     pub fn session_carried_on(&self, peer: &DeviceId) -> Option<(u64, bool)> {
@@ -70,6 +81,40 @@ impl Node {
     #[cfg(feature = "test-support")]
     pub fn take_for_usb_network(&self, port: u16) {
         self.shared.local_nets.usb_ports.lock().unwrap_or_else(|e| e.into_inner()).insert(port);
+    }
+
+    /// Takes a device at `port` of this computer for one over a hotspot, as all of this
+    /// computer is one address.
+    #[cfg(feature = "test-support")]
+    pub fn take_for_hotspot(&self, port: u16) {
+        self.shared.hotspots.ports.lock().unwrap_or_else(|e| e.into_inner()).insert(port);
+    }
+
+    /// Takes a device at `port` of this computer for one at its public address, where this is
+    /// about choosing a path. Unlocking goes on taking it for local.
+    #[cfg(feature = "test-support")]
+    pub fn take_for_public(&self, port: u16) {
+        self.shared.hotspots.public_ports.lock().unwrap_or_else(|e| e.into_inner()).insert(port);
+    }
+
+    /// Waits for the session with `peer` to be over a hotspot, as before an unlock.
+    #[cfg(feature = "test-support")]
+    pub async fn wait_for_hotspot(&self, peer: &DeviceId) {
+        if let Some(session) = self.shared.session(peer) {
+            self.shared.prefer_hotspot(&session).await;
+        }
+    }
+
+    /// Names `addr` as another address of this device to those it's connected to.
+    #[cfg(feature = "test-support")]
+    pub async fn name_addr(&self, addr: std::net::SocketAddr) {
+        self.shared.endpoint.add_external_addr(addr).await;
+    }
+
+    /// The address of `peer` the session uses now, `None` over a relay or a tunnel.
+    #[cfg(feature = "test-support")]
+    pub fn link_addr(&self, peer: &DeviceId) -> Option<std::net::SocketAddr> {
+        self.shared.session(peer)?.selected_direct_addr()
     }
 
     /// Starts opening a path to `addr`, where nobody answers, on the session with `peer`.
@@ -123,5 +168,30 @@ impl Node {
         })
         .await;
         found.unwrap_or(Err(Error::Offline))
+    }
+}
+
+/// `here`: whether the direct path in use ends on this network, `None` with none chosen.
+fn near(path: ConnectionPath, here: Option<bool>) -> Option<bool> {
+    match path {
+        ConnectionPath::Usb | ConnectionPath::UsbNetwork | ConnectionPath::Bluetooth => Some(true),
+        ConnectionPath::Relay => Some(false),
+        ConnectionPath::Lan => here,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_direct_path_across_the_internet_is_not_near() {
+        assert_eq!(near(ConnectionPath::Lan, Some(true)), Some(true));
+        assert_eq!(near(ConnectionPath::Lan, Some(false)), Some(false));
+        assert_eq!(near(ConnectionPath::Lan, None), None, "no path chosen yet");
+        assert_eq!(near(ConnectionPath::Relay, None), Some(false));
+        for cable in [ConnectionPath::Usb, ConnectionPath::UsbNetwork, ConnectionPath::Bluetooth] {
+            assert_eq!(near(cable, None), Some(true), "{cable:?}");
+        }
     }
 }

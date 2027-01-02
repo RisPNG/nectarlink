@@ -32,7 +32,7 @@ impl Node {
         let can_ask = record.caps.contains(PermAsk::CAP);
         Ok(PeerPermissions {
             power: record.power.effective(),
-            permissions: features::phone_permissions(&record.caps),
+            permissions: features::phone_permissions(&record.info.os, &record.caps),
             allows: lock(&self.shared.peer_allows).get(&peer).cloned(),
             can_ask,
         })
@@ -92,9 +92,39 @@ impl Node {
             if let Some(session) = self.shared.session(&peer) {
                 session.close(CLOSE_NORMAL, RECONNECT_OFF);
             }
+            self.shared.recheck_send_helpers();
         }
         self.shared.emit(NodeEvent::ReconnectChanged { device: peer, on });
+        // A device kept disconnected on purpose isn't waited for.
+        self.shared.refresh_asleep(&peer);
         self.shared.relay_scope.notify_one();
+        Ok(())
+    }
+
+    /// Reaches a paired device over nothing but Bluetooth, or in every way again: no network,
+    /// no internet or relay, and no cable. What's connected another way closes.
+    ///
+    /// It's one setting for the two devices. The other one takes it over once they're
+    /// connected over Bluetooth, and either can turn it off then. Until that, it's only on
+    /// here, so turning it off again is enough when Bluetooth doesn't work. It's kept across
+    /// restarts, and pairing the two again ends it.
+    ///
+    /// Turning it on is [`Error::Unsupported`] when one of the two has no Bluetooth link
+    /// ([`Node::set_bluetooth_link`]), isn't a phone and a PC, or this device only connects
+    /// over USB ([`Node::set_usb_only`]): [`PairedDevice::can_be_bluetooth_only`].
+    pub fn set_bluetooth_only(&self, peer: DeviceId, on: bool) -> Result<()> {
+        let record = self.shared.store.get_peer(&peer)?.ok_or(Error::NotPaired)?;
+        if self.shared.bluetooth_only.here(&peer) == on {
+            return Ok(());
+        }
+        if on && !self.shared.may_keep_to_bluetooth(&record) {
+            return Err(Error::Unsupported);
+        }
+        self.shared.change_bluetooth_only(&peer, on, true)?;
+        if let Some(session) = self.shared.session(&peer).filter(|s| s.on_bluetooth()) {
+            let shared = self.shared.clone();
+            self.shared.runtime.spawn(async move { shared.say_bluetooth_only(&session).await });
+        }
         Ok(())
     }
 
@@ -117,13 +147,24 @@ impl Node {
         self.shared.refresh_capabilities(&peer);
         if let Some(session) = self.shared.session(&peer) {
             let shared = self.shared.clone();
-            self.shared.runtime.spawn(async move { shared.send_allows(&session).await });
+            // It hears of a lock screen that waits only while it may unlock this device.
+            let offers_change =
+                toggle == crate::unlock::TOGGLE && shared.we_offer(crate::linux_unlock::FROM_PHONE);
+            self.shared.runtime.spawn(async move {
+                shared.send_allows(&session).await;
+                if offers_change {
+                    shared.send_capabilities(&session, None).await;
+                }
+            });
         }
         if toggle == notifications::TOGGLE {
             self.notifications_toggled(peer, enabled);
         }
         if toggle == crate::media::TOGGLE {
             self.shared.media_toggled(peer, enabled);
+        }
+        if [notifications::TOGGLE, crate::media::TOGGLE, crate::calls::TOGGLE].contains(&toggle) {
+            self.shared.bridge_toggled(peer, enabled);
         }
         if toggle == crate::toggles::TOGGLE {
             self.shared.toggles_toggled(peer, enabled);
@@ -135,7 +176,11 @@ impl Node {
             self.shared.wallpaper_toggled(peer);
         }
         if toggle == crate::actions::POWER_TOGGLE || toggle == crate::deck::INPUT_TOGGLE {
-            crate::deck::outputs::permission_changed(&self.shared, &peer);
+            crate::deck::watched::permission_changed::<crate::deck::outputs::Outputs>(&self.shared, &peer);
+            crate::deck::watched::permission_changed::<crate::deck::backlights::Backlights>(
+                &self.shared,
+                &peer,
+            );
         }
         if (toggle == crate::actions::POWER_TOGGLE || toggle == crate::deck::INPUT_TOGGLE)
             && let Some(session) = self.shared.session(&peer)
@@ -214,6 +259,7 @@ impl Node {
         }
         if toggle == crate::remote::TOGGLE && !enabled {
             lock(&self.shared.pc_control_sessions).remove(&peer);
+            self.shared.platform.secure_desktop_peer_gone(&peer);
         }
         // Only the switch that counts for this kind of device: `pc_mirror`
         // left on for a PC says nothing about what it may see.
@@ -256,7 +302,11 @@ impl Node {
             }
             let platform = self.shared.platform.clone();
             let local_sessions = sessions_to_stop.clone();
+            let forbidden = self.shared.is_phone();
             drop(self.shared.runtime.spawn_blocking(move || {
+                if forbidden {
+                    platform.mirror_forbidden(&peer);
+                }
                 for s in local_sessions {
                     platform.mirror_stop_requested(&peer, s);
                 }
@@ -311,6 +361,7 @@ impl Node {
     /// ([`Self::set_pc_control_session_allowed`]) ends with it.
     pub fn set_pc_mirror_session_allowed(&self, peer: DeviceId, allowed: bool) {
         if allowed {
+            lock(&self.shared.mirror_runs).new_yes(&peer, crate::mirror::Seen::Screen);
             lock(&self.shared.pc_mirror_sessions).insert(peer);
         } else {
             self.shared.end_one_time_view(&peer);
@@ -394,6 +445,9 @@ impl Node {
 
     /// Lets `peer` view this PC's webcam until it disconnects ("Allow once").
     pub fn set_pc_camera_session_allowed(&self, peer: DeviceId, allowed: bool) {
+        if allowed {
+            lock(&self.shared.mirror_runs).new_yes(&peer, crate::mirror::Seen::Camera);
+        }
         let mut set = lock(&self.shared.pc_camera_sessions);
         if allowed {
             set.insert(peer);

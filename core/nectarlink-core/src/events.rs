@@ -56,9 +56,28 @@ pub struct PairedDevice {
     /// Whether this device reconnects to it by itself (see
     /// [`Node::set_reconnect`](crate::Node::set_reconnect)).
     pub reconnect: bool,
+    /// Whether it's reached over nothing but Bluetooth
+    /// ([`Node::set_bluetooth_only`](crate::Node::set_bluetooth_only)).
+    pub bluetooth_only: bool,
+    /// Whether that's on over there though not here: it turned this device away on another
+    /// path. It ends once the two are connected over Bluetooth, or when it's off there too.
+    pub bluetooth_only_there: bool,
+    /// Whether it can be turned on here now: both apps keep a Bluetooth link up.
+    pub can_be_bluetooth_only: bool,
     /// Whether it turned this device away because it was removed over there. Nothing
     /// dials it then, until it's paired again or the user asks for a refresh.
     pub removed_by_peer: bool,
+    /// Whether it's a device whose system stops the app whenever it isn't open (an
+    /// iPhone), connected or not. It comes and goes all day: nothing should run,
+    /// alert or count because it connected or disconnected.
+    pub sleeps: bool,
+    /// Whether it's asleep now ([`Node::is_asleep`](crate::Node::is_asleep)): not
+    /// connected, and not gone either.
+    pub asleep: bool,
+    /// On a device that sleeps: whether that one doesn't know such devices, so this
+    /// one doesn't reconnect to it until it's updated. Turning reconnecting on again
+    /// ([`Node::set_reconnect`](crate::Node::set_reconnect)) checks once.
+    pub too_old: bool,
 }
 
 /// A device found on the local network that could be paired with.
@@ -85,6 +104,9 @@ pub enum PairingFailure {
     /// The other device was reached but isn't showing its pairing screen,
     /// so it refused (nobody can start pairing with it uninvited, #514).
     NotPairing,
+    /// The other device's NectarLink is too old for this one, which sleeps: update it
+    /// there, then pair again. Nothing was stored.
+    TooOld,
     /// Anything else; the string is for logs.
     Other(String),
 }
@@ -234,6 +256,24 @@ pub enum NodeEvent {
     PhotosChanged {
         device: DeviceId,
     },
+    /// A phone asked for its photos to be backed up now; how that goes is told with
+    /// [`Node::tell_photo_backup`](crate::Node::tell_photo_backup).
+    PhotoBackupWanted {
+        device: DeviceId,
+    },
+    /// How a PC's backup of this phone's photos is going.
+    PhotoBackup {
+        device: DeviceId,
+        state: crate::PhotoBackupState,
+    },
+    /// A photo for a PC's backup is on its way, instead of a [`Transfer`](Self::Transfer)
+    /// for it: `sent` of `total` bytes. `over` when it ended, however it did.
+    PhotoBackupSending {
+        device: DeviceId,
+        sent: u64,
+        total: u64,
+        over: bool,
+    },
     /// A call on a phone rang, was answered or ended.
     Call {
         device: DeviceId,
@@ -268,7 +308,7 @@ pub enum NodeEvent {
     },
     /// A phone says something about a mirroring shown here (`mirror.notice`),
     /// by code (`mirror::NOTICE_*`), or this side does that the connection went
-    /// (`MIRROR_CONNECTION_LOST`); `Mirroring` with `on: false` follows that one.
+    /// (`MIRROR_CONNECTION_LOST`, or `MIRROR_PHONE_ASLEEP`); `Mirroring` with `on: false` follows that one.
     MirrorNotice {
         device: DeviceId,
         session: u32,
@@ -353,12 +393,53 @@ pub enum NodeEvent {
         device: DeviceId,
         on: bool,
     },
+    /// A paired device is reached over nothing but Bluetooth now, or in every way again
+    /// ([`PairedDevice::bluetooth_only`]), or whether it can be changed (`there`:
+    /// [`PairedDevice::bluetooth_only_there`], `possible`:
+    /// [`PairedDevice::can_be_bluetooth_only`]). Also sent when nothing in it did.
+    BluetoothOnlyChanged {
+        device: DeviceId,
+        on: bool,
+        there: bool,
+        possible: bool,
+    },
     /// A paired device was found to have removed this one (`removed`), or it connected
     /// again after that ([`PairedDevice::removed_by_peer`]).
     RemovedByPeer {
         device: DeviceId,
         removed: bool,
     },
+    /// A paired device that sleeps fell asleep or isn't asleep any more: it connected,
+    /// was away for 12 hours, or was told to stay disconnected
+    /// ([`PairedDevice::asleep`]). Right before the [`NodeEvent::LinkChanged`] it
+    /// belongs to.
+    AsleepChanged {
+        device: DeviceId,
+        asleep: bool,
+    },
+    /// The doorbell with a device ([`crate::doorbell`]) was set up, on a PC, or
+    /// ended, on both sides.
+    DoorbellChanged {
+        device: DeviceId,
+        set: bool,
+    },
+    /// A sleeping phone was woken and came by for what waits for it. It has no
+    /// session and counts as asleep all the while.
+    Visited {
+        device: DeviceId,
+    },
+    /// On a device that sleeps: a paired device turned out not to know such devices, or
+    /// to know them again ([`PairedDevice::too_old`]).
+    TooOldChanged {
+        device: DeviceId,
+        too_old: bool,
+    },
+    /// What the system should announce for this device changed
+    /// ([`Node::system_announcement`](crate::Node::system_announcement)).
+    LanAnnouncementChanged,
+    /// After [`Node::resume`](crate::Node::resume): the new sockets take nothing. The app
+    /// shuts the node down and starts it again.
+    NetworkStuck,
     /// A paired PC's Deck layout arrived or changed (`docs/protocol/deck.md`).
     DeckLayout {
         device: DeviceId,
@@ -375,6 +456,20 @@ pub enum NodeEvent {
         device: DeviceId,
         outputs: Vec<crate::PcOutput>,
     },
+    /// How this phone's controller on a paired PC vibrates now, as a game there asked
+    /// (`remote.rumble`): 0 to 255 for each motor. Repeated while either is above 0, so
+    /// without one for a second it's over.
+    PadRumble {
+        device: DeviceId,
+        strong: u8,
+        weak: u8,
+    },
+    /// The screens of a paired PC this phone looks at, each with its brightness
+    /// ([`Node::watch_pc_backlights`](crate::Node::watch_pc_backlights)).
+    PcBacklights {
+        device: DeviceId,
+        backlights: Vec<crate::PcBacklight>,
+    },
     /// A paired device asked for this device's files while its toggle for them
     /// is off (`storage` on a phone, `pc_folders` on a PC). Emitted once per
     /// device, so the app can say so.
@@ -390,11 +485,15 @@ pub enum NodeEvent {
     Webcam {
         device: DeviceId,
         on: bool,
+        /// It stopped because the connection went: nobody stopped it.
+        lost: bool,
     },
     /// A paired phone's microphone started or stopped arriving on this PC.
     Mic {
         device: DeviceId,
         on: bool,
+        /// As in [`NodeEvent::Webcam`].
+        lost: bool,
     },
     /// A paired PC's microphone for the call in progress (`call.audio`):
     /// 16 kHz mono 16-bit PCM for this phone to put into the call.
@@ -445,6 +544,13 @@ pub enum NodeEvent {
         id: String,
         text: String,
     },
+    /// A paired device changed a note it had sent, to `text`, or a note in the chat with
+    /// it was deleted there (`None`): for a notification that still shows it.
+    ChatChanged {
+        device: DeviceId,
+        id: String,
+        text: Option<String>,
+    },
     /// LocalSend interop state or discovered LocalSend peers changed.
     LocalSendChanged,
     /// A PCM audio frame arrived from a paired PC (`audio.pcm`).
@@ -456,10 +562,65 @@ pub enum NodeEvent {
     },
     /// The persistent outgoing send queue changed.
     QueueChanged,
+    /// Something queued for a device that sleeps waited as long as it may and won't be
+    /// sent. Files stay in the queue as expired, for sending them again
+    /// ([`Node::retry_queue_item`](crate::Node::retry_queue_item)); the rest is gone,
+    /// so `link` has a link's address.
+    QueueDropped {
+        item: crate::QueueItem,
+        link: Option<String>,
+    },
     /// Queued outgoing items were dropped because a device was unpaired.
     QueueDroppedOnUnpair {
         peer: DeviceId,
         peer_name: String,
         dropped_count: u32,
+    },
+    /// Phone side: a UAC consent prompt on a paired Windows PC started a live,
+    /// authenticated session (its first record decrypted). `yes_to_sign` is what
+    /// this phone's answer key signs, after the owner's finger, to say Yes to it.
+    SecureDesktopActive {
+        device: DeviceId,
+        session_id: [u8; 16],
+        width: u32,
+        height: u32,
+        yes_to_sign: Vec<u8>,
+    },
+    /// Phone side: one authenticated picture of that prompt.
+    SecureDesktopFrame {
+        device: DeviceId,
+        session_id: [u8; 16],
+        width: u32,
+        height: u32,
+        jpeg: Vec<u8>,
+    },
+    /// Phone side: the helper went quiet (`live` false: the picture is stale, and
+    /// no answer is sent) or came back.
+    SecureDesktopLive {
+        device: DeviceId,
+        session_id: [u8; 16],
+        live: bool,
+    },
+    /// Phone side: the session ended.
+    SecureDesktopEnded {
+        device: DeviceId,
+        session_id: [u8; 16],
+        reason: String,
+    },
+    /// Phone side: a PC's elevated setup step asks to enroll this phone and
+    /// shows a code on its screen. Any paired PC can ask: the code box opens only
+    /// once the owner says so (`Node::open_secure_desktop_code`). `replaces_pin`
+    /// when this phone already trusts another key for that PC; `retry` after
+    /// a code that didn't match (the PC now shows a new one).
+    SecureDesktopEnrollAsk {
+        device: DeviceId,
+        replaces_pin: bool,
+        retry: bool,
+    },
+    /// Phone side: enrollment finished (`enrolled`) or stopped, with a reason.
+    SecureDesktopEnrollEnded {
+        device: DeviceId,
+        enrolled: bool,
+        reason: String,
     },
 }

@@ -64,6 +64,28 @@ QtObject {
         }
     }
 
+    // NectarLink's own pop-ups for phone notifications, while there are any.
+    property var ownPopupsWindow: null
+    readonly property Component ownPopupsWindowComponent: Component {
+        OwnPopupsWindow {}
+    }
+    function syncOwnPopups() {
+        const any = OwnPopups.items.length > 2
+        if (any && !app.ownPopupsWindow) {
+            app.ownPopupsWindow = ownPopupsWindowComponent.createObject(app)
+            if (!app.ownPopupsWindow)
+                console.warn("OwnPopupsWindow createObject failed:", ownPopupsWindowComponent.errorString())
+            else
+                app.ownPopupsWindow.writingChanged.connect(app.syncOwnPopups)
+        // Not over a reply being written: that's there until it's closed.
+        } else if (!any && app.ownPopupsWindow && !app.ownPopupsWindow.writing) {
+            app.ownPopupsWindow.destroy()
+            app.ownPopupsWindow = null
+            if (!app.mainWindow)
+                trayTrimTimer.restart()
+        }
+    }
+
     readonly property ShelfHost shelfHost: ShelfHost {
         onReleased: app.trayTrimTimer.restart()
     }
@@ -418,6 +440,8 @@ QtObject {
         app.syncCameraWindow()
         app.syncEdgeDropWindow()
         app.syncIslandWindow()
+        OwnPopups.itemsChanged.connect(app.syncOwnPopups)
+        app.syncOwnPopups()
         if (!startMinimized) {
             showMain()
         } else {

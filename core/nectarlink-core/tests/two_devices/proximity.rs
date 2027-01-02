@@ -283,6 +283,8 @@ fn screen_options() -> nectarlink_core::MirrorStart {
         notification_key: None,
         camera: false,
         monitor: None,
+        continue_open: false,
+        run: None,
         audio_routes: None,
     }
 }
@@ -312,6 +314,10 @@ async fn mirroring_needs_the_phone_near_and_stops_when_it_moves_away() {
     pc_hears_proximity(&mut pc, phone_id, "near", |v| v.state == nectarlink_core::ProximityState::Near).await;
     with_timeout("start", pc.node.mirror_start(phone_id, options)).await.expect("starts while near");
 
+    let forbidden =
+        || phone.platform.mirror_asks.lock().unwrap().iter().filter(|ask| *ask == "forbidden").count();
+    let while_near = forbidden();
+
     // Away again: the phone says why by code, then stops with no reason
     // text, and the PC's "moves away" rules run for a confirmed move.
     phone.node.set_proximity_settings(pc_id, control_room).unwrap();
@@ -331,13 +337,24 @@ async fn mirroring_needs_the_phone_near_and_stops_when_it_moves_away() {
     .await;
     assert_eq!(notice.as_deref(), Some(nectarlink_core::proximity::NOTICE_PHONE_AWAY));
     assert_eq!(walked, Some(true), "moved away");
+    until("the phone's app keeps nothing for it", || forbidden() > while_near).await;
+    // Its switch says the same, also with the PC gone.
+    pc.node.shutdown().await;
+    let while_away = forbidden();
+    phone.node.set_device_toggle(pc_id, "mirroring", false).unwrap();
+    until("nor with its switch off", || forbidden() > while_away).await;
 }
 
 /// New texts, calls and photos stay on the phone while it's away, older ones
 /// can still be read, and the PC is caught up when it's back.
 #[tokio::test(flavor = "multi_thread")]
 async fn what_comes_in_while_the_phone_is_away_stays_on_it_until_its_back() {
-    let caps = [nectarlink_core::SMS_READ, nectarlink_core::SMS_SEND, nectarlink_core::CALLS_LOG];
+    let caps = [
+        nectarlink_core::SMS_READ,
+        nectarlink_core::SMS_SEND,
+        nectarlink_core::SMS_HISTORY,
+        nectarlink_core::CALLS_LOG,
+    ];
     let mut pc = device_with("Desktop", DeviceKind::Desktop, &[nectarlink_core::SMS_SHOW]).await;
     let mut phone = device_with("Pixel", DeviceKind::Phone, &caps).await;
     pair_qr(&mut pc, &mut phone).await;
@@ -354,6 +371,12 @@ async fn what_comes_in_while_the_phone_is_away_stays_on_it_until_its_back() {
         with_timeout("older texts", pc.node.sms_messages(phone_id, "1".into(), None, 5)).await.unwrap();
     assert!(messages.iter().all(|m| m.date != later), "the new text stayed on the phone");
     assert!(!messages.is_empty(), "older ones can be read");
+    // Nor does a search show it, neither as found nor as the conversation's latest text.
+    let found = with_timeout("search", pc.node.sms_search(phone_id, "at ".into(), None, 5)).await.unwrap();
+    assert_eq!(found.found.iter().map(|f| f.date).collect::<Vec<_>>(), [99, 98, 97, 96, 95]);
+    assert!(found.threads.iter().all(|t| t.date == 99 && t.snippet == "at 99" && t.unread == 0));
+    let new = with_timeout("its words", pc.node.sms_search(phone_id, format!("at {later}"), None, 5)).await;
+    assert_eq!(new.unwrap(), Default::default(), "looking for its words says nothing either");
     // Sending is the other limit's, which is off.
     with_timeout("send", pc.node.sms_send(phone_id, vec!["+15550100".into()], "hi".into())).await.unwrap();
 
@@ -369,6 +392,8 @@ async fn what_comes_in_while_the_phone_is_away_stays_on_it_until_its_back() {
     .await;
     let messages = with_timeout("texts", pc.node.sms_messages(phone_id, "1".into(), None, 5)).await.unwrap();
     assert_eq!(messages[0].date, later);
+    let found = with_timeout("found", pc.node.sms_search(phone_id, "at ".into(), None, 1)).await.unwrap();
+    assert_eq!((found.found[0].date, found.threads[0].date), (later, later));
 }
 
 /// With mirroring and control only while near: no texts sent, no calls placed

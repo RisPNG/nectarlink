@@ -50,7 +50,10 @@ Item {
         function init() {
             Agents.confirmation = ""
             Agents.sendFolders = "[]"
+            Agents.islandPrograms = "[]"
             Preferences.agentAccessEnabled = true
+            Preferences.localApiEnabled = false
+            Agents.clients = "[]"
             folderAsked.clear()
             Agents.calls = []
             Agents.devices = JSON.stringify([{ id: "a", name: "Pixel 9" }, { id: "b", name: "Tablet" }])
@@ -135,11 +138,96 @@ Item {
             verify(!sheetButton("Always from this folder"))
         }
 
+        function test_a_tool_of_the_local_api_is_named_as_one() {
+            Agents.confirmation = JSON.stringify({
+                id: "cf_3", client: "Local automation API", action: "phone.type", title: "Type on the phone",
+                device: "Pixel 9", target: [], details: [{ label: "text", value: "hi" }], canRemember: true, api: true
+            })
+            tryVerify(() => sheet.opened)
+            const whose = findChild(root.Window.contentItem, "agentWhose")
+            verify(whose.text.indexOf("local automation API") >= 0)
+            verify(sheetButton("Always allow for tools") && !sheetButton("Always allow for this agent"))
+        }
+
+        function test_the_local_api_shows_with_agent_access_off() {
+            const tool = { id: "local_api", label: "local api", name: "Local automation API", api: true, preset: "custom",
+                           grants: [], devices: null, remembered: ["link.open"], paused: false, lastUsed: 5 }
+            Agents.clients = JSON.stringify([tool])
+            Preferences.agentAccessEnabled = false
+            const card = findChild(section, "agentClients")
+            verify(!card.visible, "off, it isn't there")
+            Preferences.localApiEnabled = true
+            tryVerify(() => card.visible)
+            const button = text => root.find(card, i => i.text === text && i.clicked !== undefined && i.visible)
+            tryVerify(() => button("Pause") !== null)
+            verify(!button("Connect") && !button("Remove"), "it isn't connected or removed here")
+            verify(findChild(section, "agentSendFolders").visible)
+            button("Permissions").clicked()
+            tryVerify(() => button("Ask again") !== null)
+            verify(!root.find(card, i => i.text === "Only chosen devices" && i.visible))
+        }
+
+        function test_the_row_says_which_pause_it_is_and_resume_ends_either() {
+            const show = (paused, asksPaused) => {
+                Agents.clients = JSON.stringify([{ id: "local_api", label: "local api", name: "Local automation API",
+                    api: true, preset: "custom", grants: [], devices: null, remembered: [], paused: paused,
+                    asksPaused: asksPaused, lastUsed: 5 }])
+            }
+            const titled = text => root.find(findChild(section, "agentClients"), i => i.title === text) !== null
+            const button = text => root.find(findChild(section, "agentClients"),
+                                             i => i.text === text && i.clicked !== undefined && i.visible)
+            Preferences.localApiEnabled = true
+            for (const [paused, asks, title] of [
+                    [false, true, "Local automation API · requests that ask you are paused"],
+                    [true, false, "Local automation API · paused"]]) {
+                show(paused, asks)
+                tryVerify(() => titled(title), 3000, title)
+                button("Resume").clicked()
+                compare(Agents.calls[Agents.calls.length - 1], ["setPaused", "local_api", false])
+            }
+            show(false, false)
+            tryVerify(() => titled("Local automation API"))
+            verify(button("Pause") !== null)
+        }
+
         function test_other_requests_say_nothing_about_folders() {
             ask([{ label: "to", value: "+15550100" }], [{ label: "message", value: "On my way" }])
             tryVerify(() => sheet.opened)
             verify(!findChild(root.Window.contentItem, "agentOutside").visible)
             verify(sheetButton("Allow once"))
+        }
+
+        function test_a_program_is_allowed_into_the_island_for_good_or_not() {
+            Agents.confirmation = JSON.stringify({
+                id: "cf_4", client: "Local automation API", action: "island.status",
+                title: "Show a status in Nectar Island", device: null,
+                target: [{ label: "app", value: "CC Switch" }], details: [], canRemember: false, api: true
+            })
+            tryVerify(() => sheet.opened)
+            verify(root.find(findChild(root.Window.contentItem, "agentTarget"), i => i.text === "CC Switch"))
+            verify(findChild(root.Window.contentItem, "agentIsland").visible)
+            verify(sheetButton("Deny") && !sheetButton("Allow once") && !sheetButton("Always allow for tools"))
+            const allow = sheetButton("Allow")
+            tryVerify(() => allow.enabled, 3000)
+            allow.clicked()
+            compare(Agents.answers[Agents.answers.length - 1], ["cf_4", "allow"])
+        }
+
+        function test_each_program_in_the_island_has_its_switch() {
+            const card = findChild(section, "islandPrograms")
+            Preferences.localApiEnabled = true
+            verify(!card.visible, "nobody asked yet")
+            Agents.islandPrograms = JSON.stringify([{ name: "CC Switch", allowed: true }, { name: "Build", allowed: false }])
+            tryVerify(() => card.visible)
+            const toggle = name => root.find(card, i => i.label === name && i.flip !== undefined)
+            tryVerify(() => toggle("Build") !== null)
+            verify(toggle("CC Switch").checked && !toggle("Build").checked)
+            toggle("CC Switch").flip()
+            compare(Agents.calls[Agents.calls.length - 1], ["allowIslandProgram", "CC Switch", false])
+            root.find(card, i => i.text === "Remove from list" && i.clicked !== undefined).clicked()
+            compare(Agents.calls[Agents.calls.length - 1], ["removeIslandProgram", "CC Switch"])
+            Preferences.localApiEnabled = false
+            verify(!card.visible)
         }
 
         function test_the_folders_agents_send_from_can_be_added_and_removed() {

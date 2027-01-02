@@ -13,6 +13,7 @@ fn control_state(caps: &[&str], power: nectarlink_core::PowerLevel) -> Option<ne
         os_ver: "12".into(),
         caps: caps.iter().map(|c| (*c).to_owned()).collect(),
         power,
+        bridge: Default::default(),
     };
     let pc = DeviceFacts {
         kind: DeviceKind::Desktop,
@@ -20,6 +21,7 @@ fn control_state(caps: &[&str], power: nectarlink_core::PowerLevel) -> Option<ne
         os_ver: "10.0.26200".into(),
         caps: ["mirror.view".to_owned()].into(),
         power: PowerLevel::NotApplicable,
+        bridge: Default::default(),
     };
     let toggles = std::collections::HashMap::new();
     compute(
@@ -171,6 +173,66 @@ fn an_app_window_nobody_answered_for_says_what_to_do() {
     on_event(&ended);
     let reason = said();
     assert!(reason.contains("Telefon") && !reason.contains("Tap Allow"), "{reason}");
+}
+
+/// A phone's desktop that doesn't come up says which part didn't, in this PC's words.
+#[test]
+fn a_desktop_that_doesnt_come_up_says_why() {
+    use super::{Phase, Shown, Window, on_event, state};
+    use nectarlink_core::{DeviceId, MIRROR_DESKTOP_APP, NodeEvent};
+    let (device, session) = (DeviceId([0xa8; 32]), 32);
+    let window = Window { device, session };
+    let shown = Shown {
+        phase: Phase::Asking,
+        app: Some("Desktop".into()),
+        pkg: Some(MIRROR_DESKTOP_APP.into()),
+        restarting: false,
+        pending_notification: None,
+    };
+    state(|s| s.windows.insert(window, shown));
+    let said = |reason: &str| {
+        on_event(&NodeEvent::MirrorEnded { device, session, reason: reason.into() });
+        state(|s| s.end_reasons.remove(&window)).unwrap()
+    };
+    // The words the phone sends (`DesktopMode.kt`).
+    let codes =
+        ["desktop_no_windows", "desktop_no_home", "desktop_no_display", "desktop_locked", "desktop_closed"];
+    let texts: std::collections::HashSet<String> = codes.iter().map(|code| said(code)).collect();
+    assert_eq!(texts.len(), codes.len(), "each its own: {texts:?}");
+    assert!(texts.iter().all(|text| !text.contains("desktop_")), "{texts:?}");
+    // One from a newer phone.
+    assert!(said("desktop_other").contains("didn't open"));
+    // One that doesn't come back after a lost connection takes its apps with it.
+    let gone = |desktop| super::connection_gone(desktop, "Pixel");
+    assert!(gone(true).starts_with(&gone(false)) && gone(true).ends_with(&said("desktop_closed")));
+    assert!(!gone(false).contains("desktop"));
+    state(|s| s.windows.remove(&window));
+}
+
+/// The phone's stop and its stream each tell of the end, and only the stop says why.
+#[test]
+fn a_window_that_ended_keeps_the_reason_when_its_end_is_told_again() {
+    use super::{Phase, Shown, Window, state};
+    use nectarlink_core::DeviceId;
+    let window = Window { device: DeviceId([0xa9; 32]), session: 33 };
+    assert!(!state(|s| s.ends(&window, true)), "closed here");
+    let shown = |phase| Shown {
+        phase,
+        app: Some("Maps".into()),
+        pkg: Some("maps".into()),
+        restarting: false,
+        pending_notification: None,
+    };
+    for open in [Phase::Asking, Phase::Showing] {
+        state(|s| s.windows.insert(window, shown(open)));
+        assert!(state(|s| s.ends(&window, true)) && state(|s| s.ends(&window, false)));
+    }
+    state(|s| s.windows.insert(window, shown(Phase::Ended(Some("The phone is locked.".into())))));
+    assert!(!state(|s| s.ends(&window, false)));
+    // The stream's end was quicker than the stop.
+    state(|s| s.windows.insert(window, shown(Phase::Ended(None))));
+    assert!(state(|s| s.ends(&window, true)));
+    state(|s| s.windows.remove(&window));
 }
 
 /// The cable was pulled and Elevated can't start without it: that's why the
@@ -696,6 +758,41 @@ fn only_the_last_queued_picture_waits_for_the_window() {
 }
 
 #[test]
+fn a_phone_paired_again_keeps_what_was_chosen_for_its_windows() {
+    use super::state::SavedWindows;
+    let [old, new, other] = [1, 2, 3].map(|n| nectarlink_core::DeviceId([n; 32]));
+    let place = |x| super::WindowGeometry { x, y: 0, width: 400, height: 800 };
+    let monitor = super::SavedMonitor { screen: "Dell".into(), width: 1920, height: 1080, theirs: None };
+    let app = |device| format!("{device}/com.example.maps");
+    // Every field, with nothing from a default: a new one has to be filled here.
+    let mut saved = SavedWindows {
+        geometry: [(app(old), place(10)), (app(other), place(30))].into(),
+        recent: [(old.to_string(), vec!["com.example.maps".into()])].into(),
+        fixed: [app(old)].into(),
+        zoom: [(app(old), 120)].into(),
+        fixed_zoom: [(app(old), 90)].into(),
+        dark: [format!("{old}/{}", super::SCREEN_GEOMETRY)].into(),
+        continues: [app(old)].into(),
+        monitors: [(old.to_string(), monitor)].into(),
+        copy_hints: [old.to_string()].into(),
+        last_screen: Some(old.to_string()),
+    };
+    assert!(saved.move_device(&old, &new));
+    let json = serde_json::to_string(&saved).unwrap();
+    assert!(!json.contains(&old.to_string()), "nothing is left under the old one: {json}");
+    assert!(saved.continues.contains(&app(new)) && saved.fixed.contains(&app(new)));
+    assert_eq!((saved.zoom[&app(new)], saved.fixed_zoom[&app(new)]), (120, 90));
+    assert_eq!((saved.geometry[&app(new)].x, saved.geometry[&app(other)].x), (10, 30));
+    assert_eq!(saved.last_screen, Some(new.to_string()));
+    assert!(!saved.move_device(&old, &new), "once");
+
+    // Moved in the meantime: that stays.
+    saved.geometry.insert(app(old), place(50));
+    assert!(saved.move_device(&old, &new));
+    assert_eq!(saved.geometry[&app(new)].x, 10);
+}
+
+#[test]
 fn an_unpaired_phones_windows_are_forgotten() {
     use super::state::SavedWindows;
     let [gone, kept] = [1, 2].map(|n| nectarlink_core::DeviceId([n; 32]));
@@ -708,7 +805,8 @@ fn an_unpaired_phones_windows_are_forgotten() {
         saved.zoom.insert(app.clone(), 120);
         saved.fixed_zoom.insert(app.clone(), 90);
         saved.fixed.insert(app.clone());
-        saved.dark.insert(app);
+        saved.dark.insert(app.clone());
+        saved.continues.insert(app);
         let monitor = super::SavedMonitor { screen: "Dell".into(), width: 1920, height: 1080, theirs: None };
         saved.monitors.insert(device.to_string(), monitor);
         saved.copy_hints.insert(device.to_string());
@@ -720,6 +818,18 @@ fn an_unpaired_phones_windows_are_forgotten() {
     assert!(json.contains(&kept.to_string()));
     assert_eq!((saved.recent.len(), saved.geometry.len(), saved.zoom.len()), (1, 1, 1));
     assert!(!saved.forget(&gone), "nothing left of it");
+}
+
+/// Windows start apps anew unless that was chosen, and a file from before it still loads.
+#[test]
+fn going_on_with_whats_open_is_off_until_chosen() {
+    use super::state::SavedWindows;
+    let mut saved: SavedWindows = serde_json::from_str(r#"{"dark": ["phone/com.example.chat"]}"#).unwrap();
+    assert!(saved.continues.is_empty());
+    assert!(!serde_json::to_string(&saved).unwrap().contains("continues"));
+    saved.continues.insert("phone/com.example.chat".into());
+    let again: SavedWindows = serde_json::from_str(&serde_json::to_string(&saved).unwrap()).unwrap();
+    assert!(again.continues.contains("phone/com.example.chat"));
 }
 
 /// Turning Flex mode off is what makes taps land right in a game that goes by the

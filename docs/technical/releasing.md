@@ -10,7 +10,7 @@ by the `Release` workflow's draft job:
 
 | File | Built by |
 |---|---|
-| `Nectarlink-<version>-x64-setup.exe` | The `windows` job: `scripts/package.ps1`, then checks that it updates the last release and installs and uninstalls |
+| `Nectarlink-<version>-x64-setup.exe` | The `windows` job: `scripts/package.ps1`, then a check that it installs and uninstalls. `windows-upgrade` checks that it updates 0.1.7 and the last release |
 | `Nectarlink-<version>-arm64-setup.exe` | The `windows-arm64` job: cross-compiled and packaged via `scripts/package.ps1 -Arch arm64`. `windows-arm64-start` installs it on an ARM machine, opens the window once and quits (`scripts/smoke-start.ps1`) |
 | `Nectarlink-<version>-macos-universal.dmg` | `macos-build` compiles the app for Apple silicon and Intel side by side, `macos-app` joins them (`desktop/packaging/macos/build-dmg.sh`), and `macos` signs and notarizes it when the Apple secrets are set (see Signing), then checks that it launches |
 | `nectarlink_<version>_amd64.deb`, `nectarlink-<version>-1.x86_64.rpm`, `Nectarlink-<version>-x86_64.AppImage`, its `.AppImage.zsync`, `Nectarlink-<version>-linux-x86_64.tar.gz` | The `linux` job's x86_64 build (Ubuntu 24.04), which checks that each package starts and that `install.sh` installs and removes it |
@@ -123,7 +123,7 @@ Installs follow a channel, picked in Settings: **Stable** (releases) or
 (`stable.sig.json`, `nightly.sig.json`), carrying the newest build's version,
 name, notes page, each file's download address and SHA-256, and its monotonic
 `seq` and `signed_at` timestamp (`.github/scripts/write-feed.py`; the format
-and verification are in `desktop/app/src/feed.rs` and
+and verification are in `desktop/update/src/feed.rs` and
 `core/nectarlink-feed-signature`). Current apps read only the signed
 `<channel>.sig.json` feed with a conditional request (`If-None-Match`), so an
 unchanged feed costs a few hundred bytes; they verify both Ed25519 and ML-DSA-65
@@ -138,7 +138,8 @@ nightly.
 
 `nightly.yml` runs only when started by hand (Actions, or
 `gh workflow run Nightly`, with `-f summary="..."` for the paragraph that
-opens its notes; without one it's written from the commits). When `main` changed (more than docs) since
+opens its notes; without one it's written from the commits). The iPhone app's commits stay out
+of the notes, and of a canary's, until `IPHONE_APP_IS_OUT` in `release-notes.py` is true. When `main` changed (more than docs or the iPhone app) since
 the last nightly and CI passed on it, it builds `<next>-nightly.N` with
 `build.yml`, publishes it as a pre-release named for a flower
 (`nightly-name.py`, "Golden Lavender"), points the nightly feed at it and keeps
@@ -166,8 +167,9 @@ reinstalling.
 
 ### The second place
 
-The apps ask `https://downloads.nectarlink.org` when GitHub doesn't give them a feed or a file
-(from 0.1.8 and nightly.11 on; versions before only know GitHub). It's a Cloudflare R2 bucket,
+The apps ask `https://downloads.nectarlink.org` first, and GitHub for what it doesn't give, for a check
+somebody waits for, and once a day. 0.1.8 asks it when GitHub doesn't give a feed or a file (from
+nightly.11 on); versions before only know GitHub. It's a Cloudflare R2 bucket,
 `nectarlink-downloads`, with
 
 - `v<version>/<file name>`: every file the version's feed names, cached for a year;
@@ -177,7 +179,8 @@ The apps ask `https://downloads.nectarlink.org` when GitHub doesn't give them a 
 
 `.github/scripts/second-place.py` fills it, as the last step of `nightly.yml` and `channels.yml`: the
 files first, each checked against the signed feed, and then the feed. By then everything on GitHub is
-published, so a failure there makes the run red and changes nothing else. Afterwards it removes older
+published, so a failure there makes the run red and changes nothing else: the apps still find the new version at
+GitHub, most of them within a day. Do it again soon all the same. Afterwards it removes older
 versions: the newest two releases, the newest two nightlies and what the feeds there name stay. A
 version is 0.7 to 0.8 GB, and 10 GB are free.
 
@@ -200,18 +203,26 @@ curl -sI https://downloads.nectarlink.org/channels/nightly.sig.json
 
 which has to answer 200 without a redirect or a challenge page: the apps take neither.
 
-**When the repository moves** (to an organisation, say), the feeds go on naming files under
-`github.com/thtbee/nectarlink`: every installed app drops any other address. `write-feed.py` writes them that
-way whatever the repository is called. GitHub sends the old address on to the new one until somebody
-takes the old name, and after that the apps take the files, and the feeds, from the second place. Those
-from before nightly.11 can't, and need the old address, so leave `thtbee/nectarlink` free.
+**The repository has moved** from `thtbee/nectarlink` to `offhive/nectarlink`, in January 2027. The feeds go on
+naming files and notes under `github.com/thtbee/nectarlink`, as `write-feed.py` writes them: apps up to
+0.1.9-nightly.1 drop any other address. Later ones read their feeds from the new address and take files and notes under
+either of the two, and no other. GitHub answers for the old address:
+`raw.githubusercontent.com` directly, a release's file with a redirect on HTTPS, which every version
+follows. That ends when somebody takes the old name. After that the apps take the files, and the feeds, from
+the second place. Those from before 0.1.8-nightly.11 can't, and need the old address, so never make or fork a
+repository called `nectarlink` under `thtbee`. Everything else links to the new one:
+`.github/scripts/check_addresses.py` lists what may still name the old one, and CI fails for the rest.
+
+The proof that a release's sums came from the release workflow doesn't move along: GitHub finds it only under
+the repository's name at the time. `channels.yml` asks under the name of now, and for 0.1.7 and 0.1.8 it then
+checks the copies in `.github/attestations` (`check-sums.sh`), so the stable feed can still be pointed at them.
 
 ### Canary
 
 `canary.yml` builds `main` as it is, for people who want to try what landed
 before a nightly. It runs twice a day (03:17 and 15:17 UTC) and builds the
 newest commit CI has built and tested, when the apps changed since the last
-canary (not for docs, `.github/` or `tools/report-worker/` alone). Start one by
+canary (not for docs, `.github/`, the iPhone app or `tools/report-worker/` alone). Start one by
 hand with `gh workflow run Canary` (`-f force=true` builds even when nothing
 changed). The new files are uploaded as a draft before the old canary goes, so
 its links keep working in the meantime.
@@ -302,7 +313,7 @@ Signing. Either plugs in after `package.ps1` builds the installer, before
 
 ## How the apps update
 
-- **Windows** (`desktop/app/src/updater/`): checks its channel's feed 30
+- **Windows** (`desktop/app/src/updater/` and `desktop/update/`): checks its channel's feed 30
   seconds after start, then every 12 hours on Stable and every hour on
   Nightly (twice as long on battery), sooner after a check that failed, when
   the window opens, and when a phone tells it of a
@@ -314,10 +325,12 @@ Signing. Either plugs in after `package.ps1` builds the installer, before
   `stage_ahead`), waits until nobody has used the PC for a few minutes
   (`quiet_for`) and nothing is in
   progress, then starts the **Nectarlink Update** task that the installer
-  registers (`desktop/installer/nectarlink.nsi`). The task runs as SYSTEM,
-  downloads and checks the installer itself, and runs it silently; a hidden
-  relauncher reopens the app afterwards. The task logs to `update.log` in the
-  install folder. Details and the security reasoning:
+  registers (`desktop/installer/nectarlink.nsi`). It runs a small program of its
+  own, `nectarlink-updater.exe`, as SYSTEM, which downloads and checks the
+  installer itself, has it unpacked beside the running version, waits until the
+  app tried that (`--trial`), and then installs it. The same program, left
+  waiting as the user, reopens the app. The task logs to `update.log` in the
+  install folder and writes the result to `update-result.json`. Details and the security reasoning:
   [security model](security-model.md#automatic-updates-and-release-verification).
 - **Android** (`update/AppUpdater.kt`): hears of new builds from its PC
   (`onHint`), and checks on its own daily on Stable or every hour on
@@ -325,12 +338,47 @@ Signing. Either plugs in after `package.ps1` builds the installer, before
   Android 12 and later skip the confirmation once NectarLink installed the
   running version itself; the first update after a manual install asks once.
 
+**Going back.** `.github/scripts/oldest-ok.txt` is the oldest version a PC may go back
+to; it goes into every feed as `oldest_ok`, and into setup, for a PC updated by hand. Raise it to the fixed
+version when a release closes a security hole, to the first nightly that has the fix if there is one: a release
+counts as newer than its own nightlies. A number above the feed's own version is ignored.
+A later version can come without the updater: its setup, its own task and `winget` work over one that has it, and
+the updater leaves such a version alone (`PutInPlace`; the part `without` of `scripts/test-updater.ps1`). A PC never takes a lower one again. What setup changes besides the files (folder rights, tasks, the
+registry) isn't undone when a PC goes back, so it has to stay readable by the version before.
+
+**The updater itself** goes into use last: setup puts a new one beside the old one, and the task points to it
+once the new version ran properly: it takes the other's name, so the tasks stay as setup registered them.
+The updater must never register a task itself (Defender takes that for malware). When a definition in
+`desktop/update/src/tasks.rs` changes, raise `TASKS_LEVEL` in `nectarlink.nsi`, and the next setup registers them anew. Antivirus programs and Smart App
+Control judge an unsigned program by its reputation, so the fewer different updaters there are, the better:
+its version number is its own and nothing from the app's goes into it. `scripts/build-updater.ps1` builds it with
+the C runtime in it, as it runs where the app's copy isn't, and `package.ps1` stops when it needs a DLL that
+doesn't come with Windows.
+
+For now it's still rebuilt with every release, and a rebuild isn't the same file: the compiler, a dependency or
+another crate's version number changes a few bytes. To ship the same file until its code changes:
+
+1. A file in the repository, `desktop/update/shipped.json`, names for x64 and ARM64 the updater in use: the
+   release it's attached to, its SHA-256, and a hash of what it was built from (`desktop/update/`,
+   `core/nectarlink-feed-signature/`, their dependencies in `Cargo.lock` and `rust-toolchain.toml`).
+2. `scripts/package.ps1` works that hash out again. The same: it downloads that updater, checks its SHA-256 and
+   packs it. Different: it builds a new one. A download that fails or doesn't match stops the build and never
+   falls back to a rebuilt one.
+3. A release with a new updater attaches it as a file of its own, listed in `SHA256SUMS.txt`, and a commit
+   afterwards updates `shipped.json`. Nightlies in between build theirs, as nobody keeps those for long.
+4. A security fix in a dependency changes the hash, so it's never held back by this. CI builds the updater from
+   source either way, so its tests always run on the code in the repository.
+
 ## Testing an update before publishing
+
+`.github/workflows/updater.yml` (started by hand) runs whole updates on Windows with builds that crash, hang,
+miss a DLL or can't use the data, cuts the swap and the way back off at every step, checks what the task
+refuses, and installs on a Windows without the Visual C++ runtime.
 
 CI runs `scripts/smoke-update-arrives.ps1` on each Windows build: it installs the build, leaves it alone, and
 waits until the app has found the newest published version in the real feed, downloaded it before a quiet moment,
-installed it and opened again. It does so once from GitHub and once from the second place, with GitHub out of
-reach. Right after a release there's nothing newer than the build, and it says so.
+installed it and opened again. It does so once from GitHub, with the second place out of reach, and once from the
+second place, with GitHub out of reach. Right after a release there's nothing newer than the build, and it says so.
 
 The last nightly is the rehearsal: it's built, signed, published and installed
 the way the release will be. So update the last release to it, before the tag:

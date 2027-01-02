@@ -341,7 +341,7 @@ Pop-Location
 ### Media Sessions Under Page Heap
 
 Windows swaps what a media session says without a lock, so NectarLink reads it only from the
-session's own events ([#1510](https://github.com/thtbee/nectarlink/issues/1510)). To check it on a
+session's own events ([#1510](https://github.com/offhive/nectarlink/issues/1510)). To check it on a
 PC, run the stress test on a copy of the test program with page heap on, which ends the program at
 the first use of freed memory. The registry steps need an administrator PowerShell, and only touch
 the name of the copy:
@@ -420,4 +420,4 @@ Pop-Location
 
 ### The Phone App on an Emulator
 
-The `Android emulator` workflow (`.github/workflows/android-emulator.yml`) runs on main and by hand (`gh workflow run android-emulator.yml --ref <branch>`). On an Android 12 emulator, `.github/scripts/android_emulator.py` starts the minified app, updates it from 0.1.7, pairs it with `nectarlink daemon`, passes a file each way and runs the device tests. The app is an x86_64 build signed with a key made for the run, and 0.1.7 is signed again with that key, so it says nothing about the ARM libraries or the signature of the APK that's published. The `emulator-logs` artifact has the logs, and a screenshot and Android's log for each step that failed.
+The `Android emulator` workflow (`.github/workflows/android-emulator.yml`) runs on main and by hand (`gh workflow run android-emulator.yml --ref <branch>`). On an Android 12 emulator, `.github/scripts/android_emulator.py` starts the minified app, updates it from 0.1.7, pairs it with `nectarlink daemon`, passes a file each way, ends its process to see it come back by itself, and runs the device tests. The app is an x86_64 build signed with a key made for the run, and 0.1.7 is signed again with that key, so it says nothing about the ARM libraries or the signature of the APK that's published. The `emulator-logs` artifact has the logs, and a screenshot and Android's log for each step that failed.

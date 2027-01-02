@@ -31,6 +31,7 @@ fn make_config(dir: &TempDir, name: &str, kind: DeviceKind) -> NodeConfig {
             accent: None,
             screen: None,
             install_id: None,
+            app: None,
         },
         "0.1.0-scale",
     );
@@ -146,6 +147,7 @@ async fn scale_5000_timeline_entries_and_200_chat_threads() {
             silent: false,
             ongoing: false,
             sounded: false,
+            lock_screen: Default::default(),
             actions: vec![NotificationAction { id: "reply".into(), title: "Reply".into(), reply: true }],
             icon: None,
             image: None,
