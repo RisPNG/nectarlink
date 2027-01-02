@@ -127,7 +127,7 @@ class KeptDesktopTest {
         MirrorOptions(
             maxSize = 1920u, fps = 60u, bitrate = 8_000_000u, audio = false, session = 1u, app = DesktopMode.APP,
             stayAwake = false, screenOff = false, soundOnly = false, appUser = null, noPrompt = byItself,
-            notificationKey = null, continueOpen = false, run = run,
+            notificationKey = null, continueOpen = false, run = run, audioRoutes = null,
         ),
         ShareStops.count(pc, ScreenYes.Sight.APP_WINDOWS),
         unlessInFront = byItself,
