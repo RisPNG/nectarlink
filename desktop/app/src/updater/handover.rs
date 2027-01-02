@@ -8,7 +8,7 @@ use super::*;
 /// Why the update handed to the task isn't being installed, while this app goes on.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum NotInstalled {
-    /// The task doesn't work here. In English, for the log.
+    /// The task doesn't work here, or on Linux the install didn't start. For the log.
     Task(String),
     /// The task works, but the update didn't get as far as replacing this app.
     #[cfg_attr(not(windows), allow(dead_code))]

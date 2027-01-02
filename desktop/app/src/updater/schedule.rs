@@ -236,11 +236,12 @@ fn look(checks: &mut Checks, ahead: &mut Ahead, task: &mut TaskThere) {
         // Only a copy this account owns installs by itself there ([`can_install_unattended`]).
         #[cfg(target_os = "linux")]
         let install = || -> Result<(), NotInstalled> {
-            let update = available().ok_or_else(|| "no update".to_owned())?;
+            let failed = NotInstalled::Task;
+            let update = available().ok_or_else(|| failed("no update".into()))?;
             attempt::note_asked(&core_host::host().data_dir, &update.version)
-                .map_err(|e| format!("couldn't note the attempt: {e}"))?;
-            let staged = stage(&update, |_, _| {}).map_err(|e| e.to_string())?;
-            Ok(install_linux(&update, &staged, false)?)
+                .map_err(|e| failed(format!("couldn't note the attempt: {e}")))?;
+            let staged = stage(&update, |_, _| {}).map_err(|e| failed(e.to_string()))?;
+            install_linux(&update, &staged, false).map_err(failed)
         };
         at_a_quiet_moment(quiet, download, || match install() {
             Ok(()) => {}
