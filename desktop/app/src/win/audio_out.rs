@@ -555,7 +555,7 @@ fn render(
         let mut changes = super::audio::device_changes();
         let mut wanted = wanted;
         let (device, mut id) = pick_output(&devices, wanted)?;
-        let open = |device: IMMDevice| -> windows::core::Result<(IAudioClient, IAudioRenderClient, u32)> {
+        let open_on = |device: IMMDevice| -> windows::core::Result<(IAudioClient, IAudioRenderClient, u32)> {
             let client: IAudioClient = device.Activate(CLSCTX_ALL, None)?;
             // Windows converts the rate and channels to the device's own.
             client.Initialize(
@@ -573,14 +573,14 @@ fn render(
             let output: IAudioRenderClient = client.GetService()?;
             Ok((client, output, size))
         };
-        let (client, output, size) = match open(device) {
+        let (client, output, size) = match open_on(device) {
             Ok(stream) => stream,
             Err(e) if matches!(wanted, Wanted::Preferred(_)) => {
                 tracing::warn!(error = %e, "can't open the selected sound output; using the default");
                 wanted = &Wanted::Default;
                 let (device, default) = pick_output(&devices, wanted)?;
                 id = default;
-                open(device)?
+                open_on(device)?
             }
             Err(e) => return Err(e),
         };
